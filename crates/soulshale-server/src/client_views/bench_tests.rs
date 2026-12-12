@@ -66,9 +66,13 @@ fn hooks(global: &Global, case: &str, player: u128, others: &[u128]) {
     per_call(&format!("{case}: arrival hook"), 100_000, || {
         arrived(global, &sink, black_box(player));
     });
-    per_call(&format!("{case}: leave hook (reconfiguration)"), 100_000, || {
-        left(global, black_box(player), true);
-    });
+    per_call(
+        &format!("{case}: leave hook (reconfiguration)"),
+        100_000,
+        || {
+            left(global, black_box(player), true);
+        },
+    );
     per_call(&format!("{case}: tick hook"), 1_000_000, || tick(global));
     let views = &global.client_views;
     per_call(
@@ -149,7 +153,12 @@ fn client_view_hooks() {
             },
         );
     }
-    hooks(global, "plugin with 10 bars, a board, a border", player, &others);
+    hooks(
+        global,
+        "plugin with 10 bars, a board, a border",
+        player,
+        &others,
+    );
     drop(server);
     let _ = std::fs::remove_dir_all(&dir);
 }

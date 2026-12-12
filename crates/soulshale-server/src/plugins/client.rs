@@ -830,8 +830,9 @@ impl ClientGlobal for Services {
                 "an amplifier outside 0 to 255 or a duration below -1",
             ));
         }
-        // The wire's bits: ambient 1, visible 2, show icon 4.
-        let mut flags = 0;
+        // The wire's bits: ambient 1, visible 2, show icon 4, blend 8. Shown like a newly added
+        // effect (`onEffectAdded`): the client blends its visuals in.
+        let mut flags = 8;
         if spec.flags & effect_flag::AMBIENT != 0 {
             flags |= 1;
         }
