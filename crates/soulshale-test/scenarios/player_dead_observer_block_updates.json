@@ -1,0 +1,27 @@
+{
+  "description": "A watching player is killed (tick 3); 20 ticks after its death ChunkMap.removeEntity empties its chunk view, so the short grass the other player breaks at tick 35 reaches it only as the break event (2001), without a block_update. After it respawns next to the digger (tick 45) its chunks are sent again and the grass broken at tick 70 reaches it with its block_update. The dig packet class is compared byte for byte.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "rules": {"spawn_monsters": "false", "respawn_radius": "0"},
+  "region": [[2, -62, 2], [14, -56, 12]],
+  "ticks": 90,
+  "dimensions": true,
+  "client_classes": ["dig"],
+  "entities": [
+    {"name": "p", "type": "minecraft:player", "client": true, "pos": [8.5, -60.0, 5.5], "rot": [0.0, 0.0]},
+    {"name": "o", "type": "minecraft:player", "client": true, "pos": [5.5, -60.0, 7.5], "rot": [-90.0, 0.0]}
+  ],
+  "setup": [
+    {"op": "set", "pos": [8, -61, 7], "block": "minecraft:grass_block"},
+    {"op": "set", "pos": [8, -60, 7], "block": "minecraft:short_grass"},
+    {"op": "set", "pos": [10, -61, 7], "block": "minecraft:grass_block"},
+    {"op": "set", "pos": [10, -60, 7], "block": "minecraft:short_grass"}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setworldspawn 5 -60 7"},
+    {"tick": 3, "op": "command", "command": "kill o"},
+    {"tick": 35, "op": "packet", "entity": "p", "packet": "player_action", "data": "000000020000007fc40101", "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 8, y: -60, z: 7 }, direction: 1, sequence: 1 }"},
+    {"tick": 45, "op": "packet", "entity": "o", "packet": "client_command", "data": "00", "what": "ClientCommand { action: PerformRespawn }"},
+    {"tick": 70, "op": "packet", "entity": "p", "packet": "player_action", "data": "000000028000007fc40102", "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 10, y: -60, z: 7 }, direction: 1, sequence: 2 }"}
+  ]
+}
