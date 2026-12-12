@@ -261,6 +261,56 @@ pub trait LentMenu {
     fn level(&self) -> Option<&crate::level::Level> {
         None
     }
+    /// The player's level to change, when the lent menu holds it: plugin block, block entity
+    /// and block container writes inside the click apply at once. The click re-checks the
+    /// menu afterwards when they did ([`crate::level::Level::plugin_writes`]).
+    fn level_mut(&mut self) -> Option<&mut crate::level::Level> {
+        None
+    }
+}
+
+/// A level a hook site lends writable to the handlers of one event
+/// ([`GameHooks::event_level`], [`GameHooks::player_interact_level`]): plugin block, block
+/// entity and block container writes apply at once, as on Paper. The site owns the level for
+/// the event and re-validates its running action afterwards when
+/// [`crate::level::Level::plugin_writes`] moved; nested events stay read-only.
+pub struct LentLevel<'a> {
+    /// The level.
+    pub level: &'a mut Level,
+    /// The acting player (UUID) and its inventory, out of the level while its own packets are
+    /// handled: read only.
+    pub player: Option<(u128, &'a crate::inventory::PlayerInventory)>,
+    /// The acting player's attribute modifiers, out of the level with it.
+    pub attributes: Option<LentAttributes<'a>>,
+}
+
+impl std::fmt::Debug for LentLevel<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LentLevel")
+            .field("player", &self.player.map(|(uuid, _)| uuid))
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> LentLevel<'a> {
+    /// A whole level, no acting player.
+    pub fn of(level: &'a mut Level) -> Self {
+        LentLevel {
+            level,
+            player: None,
+            attributes: None,
+        }
+    }
+
+    /// The read-only view of it (what [`GameHooks::event`] gets).
+    pub fn hook_world(&self) -> HookWorld<'_> {
+        HookWorld {
+            level: Some(self.level),
+            entities: Some(&self.level.entities),
+            player: self.player,
+            attributes: self.attributes,
+        }
+    }
 }
 
 impl std::fmt::Debug for HookWorld<'_> {
@@ -566,6 +616,12 @@ pub trait GameHooks: Sync {
         self.event(world, event);
     }
 
+    /// [`Self::event`] with the level lent writable ([`LentLevel`]). The default lends it
+    /// read-only, as [`Self::event`].
+    fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut Event) {
+        self.event(lent.hook_world(), event);
+    }
+
     /// How many changes plugins deferred on this thread so far (writes they could not make
     /// inside an event): a player's packet after which it changed ends the player's packets
     /// of the tick, so the next one sees the change.
@@ -820,6 +876,20 @@ pub trait GameHooks: Sync {
         _block: Option<InteractBlock>,
     ) -> bool {
         true
+    }
+
+    /// [`Self::player_interact`] with the level lent writable ([`LentLevel`]). The default
+    /// lends it read-only.
+    fn player_interact_level(
+        &self,
+        lent: &mut LentLevel<'_>,
+        player: u128,
+        action: u32,
+        hand: u32,
+        item: &crate::item::ItemStack,
+        block: Option<InteractBlock>,
+    ) -> bool {
+        self.player_interact(lent.hook_world(), player, action, hand, item, block)
     }
 
     /// A structure search is about to run (`STRUCTURES_LOCATE`, Paper's

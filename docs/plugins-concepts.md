@@ -32,7 +32,10 @@ time and weather, item stacks, configuration) work from any thread and need no c
 
 Event handlers run on the owner of the event's subject, so the subject is always reachable
 through their context. Some events fire while their world is ticking (a player's movement); their
-context is read-only, which the event's documentation says.
+context is read-only, which the event's documentation says. Player interactions, clicks, drags
+and crafts in a container's menu and hopper moves lend their world's blocks: a handler's block,
+block entity and block container writes apply at once, it reads them back, and the click or move
+after it runs on them (one that no longer fits, e.g. on a removed chest, does nothing).
 
 `enable` and `disable` run on the global owner, which owns no world. A plugin that needs every
 world in `enable` (a host for another plugin API) sets `EXCLUSIVE_LIFECYCLE`: the server then

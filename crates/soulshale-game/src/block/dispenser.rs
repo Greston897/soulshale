@@ -166,10 +166,19 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
             f64::from(front.y) + 0.5,
             f64::from(front.z) + 0.5,
         );
-        match ContainerRef::at_point(level, centre) {
-            Some(into) if !super::hopper::move_allowed(level, container, into, &stack, None) => {
-                stack
-            }
+        let target = ContainerRef::at_point(level, centre);
+        let writes = level.plugin_writes();
+        let allowed = target
+            .is_none_or(|into| super::hopper::move_allowed(level, container, into, &stack, None));
+        // Plugins that wrote the world during the event: the slot keeps what they left there,
+        // no stale copy goes back.
+        if let Some(into) = target
+            && !super::hopper::unchanged_by_plugins(level, writes, (container, slot, &stack), into)
+        {
+            return;
+        }
+        match target {
+            Some(_) if !allowed => stack,
             // `DropperBlock.dispenseFrom`: one item into the container in front (if not cancelled).
             Some(into) => {
                 let rest = super::hopper::add_item(

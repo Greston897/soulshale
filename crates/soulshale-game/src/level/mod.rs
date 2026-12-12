@@ -420,6 +420,10 @@ pub struct Level {
     /// The plugin hooks of this world; `None` without plugins, so hook sites cost one
     /// branch ([`Level::hooks_for`]).
     hooks: Option<Arc<dyn crate::hooks::GameHooks + Send>>,
+    /// How many writes plugins made to this level through a hook site's lent level
+    /// ([`crate::hooks::LentLevel`]): the site compares it around the event to know whether
+    /// the world changed under its running action. Only the plugin write path bumps it.
+    plugin_writes: u64,
     /// The server's dispatcher for command blocks and command block minecarts.
     pub(crate) command_runner:
         Option<Arc<dyn crate::block::technical::command_block::CommandRunner>>,
@@ -468,6 +472,18 @@ impl Level {
             Some(h) if h.wants(kind) => Some(Arc::clone(h)),
             _ => None,
         }
+    }
+
+    /// How many writes plugins made to this level so far ([`Self::note_plugin_write`]).
+    #[inline]
+    pub fn plugin_writes(&self) -> u64 {
+        self.plugin_writes
+    }
+
+    /// Counts one plugin write (the server's plugin write path, never the game's own changes).
+    #[inline]
+    pub fn note_plugin_write(&mut self) {
+        self.plugin_writes = self.plugin_writes.wrapping_add(1);
     }
 
     /// Whether a plugin listens to `kind` ([`Self::hooks_for`] without taking the hooks).
@@ -566,6 +582,7 @@ impl Level {
             command_runner: None,
             loot_access: None,
             hooks: None,
+            plugin_writes: 0,
             poi_changes: Vec::new(),
         };
         level.entities.poi = crate::poi::PoiManager::new_live();

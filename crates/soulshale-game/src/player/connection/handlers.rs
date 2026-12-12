@@ -198,7 +198,19 @@ impl Connection {
                     return;
                 }
                 // Plugins may cancel the click: nothing changes, the client is corrected.
+                let writes = view.level.plugin_writes();
                 if !view.click_events(hooks, actor.uuid, p.slot, p.button, p.input) {
+                    crate::menu::send_all(view, sink);
+                    return;
+                }
+                // Their handlers may have changed the world under the click (the menu's
+                // block entity replaced or gone, its contents dropped): the click runs only on
+                // a menu that is still valid, else it is skipped and the client corrected (the
+                // menu closes with the next `stillValid`). The click itself reads the slots
+                // live, never a copy from before the event.
+                if !view.still_valid_after(writes, actor.entity, &in_range, &|b| {
+                    actor.within_entity_range(b, 4.0)
+                }) {
                     crate::menu::send_all(view, sink);
                     return;
                 }

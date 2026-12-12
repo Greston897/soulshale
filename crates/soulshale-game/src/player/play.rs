@@ -400,6 +400,45 @@ impl PlayContext<'_> {
             .with_attributes(self.attributes)
     }
 
+    /// `PLAYER_INTERACT` of this player's action with the item in `hand`: `false` when a
+    /// plugin cancelled it. The level is lent writable to the handlers
+    /// ([`crate::hooks::LentLevel`]), so their block writes apply at once and they read them
+    /// back; the action after it reads the world live.
+    pub fn interact_event(
+        &mut self,
+        action: u32,
+        hand: Hand,
+        block: Option<crate::hooks::InteractBlock>,
+    ) -> bool {
+        let item = match hand {
+            Hand::MainHand => self.inventory.selected_item(),
+            Hand::OffHand => &self.inventory.offhand,
+        };
+        let player = self.actor.uuid;
+        let Some(level) = self.level.level_mut() else {
+            let world = self
+                .level
+                .hook_world()
+                .with_player(player, self.inventory)
+                .with_attributes(self.attributes);
+            return self.hooks.player_interact(
+                world,
+                player,
+                action,
+                hand_index(hand),
+                item,
+                block,
+            );
+        };
+        let mut lent = crate::hooks::LentLevel {
+            level,
+            player: Some((player, &*self.inventory)),
+            attributes: self.attributes,
+        };
+        self.hooks
+            .player_interact_level(&mut lent, player, action, hand_index(hand), item, block)
+    }
+
     /// `ServerPlayer.awardStat`.
     /// Bukkit's `PlayerStatisticIncrementEvent` fires at once, as Paper fires it.
     pub fn award_stat(&mut self, stat: Stat, count: i32) {

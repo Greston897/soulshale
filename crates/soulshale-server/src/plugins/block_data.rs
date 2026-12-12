@@ -8,7 +8,7 @@ use soulshale_game::level::Level;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_plugin_host::api::{Error, Result, persistent};
 
-use super::{PluginWorld, ReadWorld, block_spawn};
+use super::{LevelWrite, ReadWorld, block_spawn};
 
 /// Where Bukkit servers keep the persistent data of a block entity.
 const BUKKIT_VALUES: &str = "PublicBukkitValues";
@@ -96,11 +96,11 @@ pub(super) fn data_keys(
 
 /// Changes the persistent data of the block entity at `pos`; an empty compound goes.
 fn edit(
-    w: &mut PluginWorld<'_>,
+    w: &mut impl LevelWrite,
     pos: BlockPos,
     f: impl FnOnce(&mut Compound) -> Result<()>,
 ) -> Result<()> {
-    let level = w.0.level_mut();
+    let level = w.level_mut()?;
     let mut d = values(level, pos)?.cloned().unwrap_or_default();
     f(&mut d)?;
     let value = (!d.is_empty()).then_some(Tag::Compound(d));
@@ -111,7 +111,7 @@ fn edit(
 }
 
 pub(super) fn set_data(
-    w: &mut PluginWorld<'_>,
+    w: &mut impl LevelWrite,
     pos: BlockPos,
     key: &str,
     value: &DataValue,
@@ -127,7 +127,7 @@ pub(super) fn set_data(
     })
 }
 
-pub(super) fn remove_data(w: &mut PluginWorld<'_>, pos: BlockPos, key: &str) -> Result<()> {
+pub(super) fn remove_data(w: &mut impl LevelWrite, pos: BlockPos, key: &str) -> Result<()> {
     let key = persistent::key(key)?;
     edit(w, pos, |d| {
         d.remove(&key);
@@ -141,7 +141,7 @@ pub(super) fn entity_nbt_bytes(w: &impl ReadWorld, pos: BlockPos) -> Result<Vec<
 }
 
 pub(super) fn merge_entity_nbt_bytes(
-    w: &mut PluginWorld<'_>,
+    w: &mut impl LevelWrite,
     pos: BlockPos,
     nbt: &[u8],
 ) -> Result<()> {

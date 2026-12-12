@@ -11,7 +11,7 @@ use soulshale_nbt::Tag;
 use soulshale_plugin_host::api::{Error, Result};
 
 use super::entity_gaps::{boolean, flag, float, int, uuid, whole};
-use super::{PluginWorld, ReadWorld};
+use super::{LevelWrite, ReadWorld};
 
 fn at(pos: BlockPos) -> soulshale_base::BlockPos {
     soulshale_base::BlockPos::new(pos.x, pos.y, pos.z)
@@ -84,8 +84,8 @@ fn paper_state(level: &Level, pos: soulshale_base::BlockPos, prop: u32) -> Resul
 }
 
 /// Sets a property of the block position.
-pub(super) fn set(w: &mut PluginWorld<'_>, pos: BlockPos, prop: u32, value: &Value) -> Result<()> {
-    let level = w.0.level_mut();
+pub(super) fn set(w: &mut impl LevelWrite, pos: BlockPos, prop: u32, value: &Value) -> Result<()> {
+    let level = w.level_mut()?;
     let pos = at(pos);
     if level.loaded_block(pos).is_none() {
         return Err(Error::not_found("the chunk is not loaded"));

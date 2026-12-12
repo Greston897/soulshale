@@ -910,12 +910,9 @@ impl Connection {
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_AIR`: cancelled, nobody sees the
                 // swing.
                 let swing = !play.hooks.wants(crate::hooks::EventKind::PlayerInteract)
-                    || play.hooks.player_interact(
-                        play.hook_world(),
-                        play.actor.uuid,
+                    || play.interact_event(
                         crate::hooks::codes::interact::LEFT_CLICK_AIR,
-                        crate::hooks::codes::hand::MAIN,
-                        play.inventory.selected_item(),
+                        Hand::MainHand,
                         None,
                     );
                 if swing && Self::arm_swing_event(play) {

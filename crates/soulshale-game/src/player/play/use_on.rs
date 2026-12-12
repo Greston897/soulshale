@@ -4,8 +4,8 @@ use super::super::sink::PacketSink;
 use super::{
     Digging, LevelReader, PlayContext, Swing, after_item_use, any_block_use, block_effects,
     block_update, build_limit_message, can_light, dig_events, direction_wrapped, events_ids,
-    hand_index, has_use_action, held, is_game_master_block, item_use, open_menu, relative,
-    use_ender_eye, was_block_placement_attempt, wear, wire,
+    hand_index, has_use_action, is_game_master_block, item_use, open_menu, relative, use_ender_eye,
+    was_block_placement_attempt, wear, wire,
 };
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::place::{self, PlaceContext};
@@ -71,12 +71,9 @@ impl Digging {
             } else if !ctx.level.within_border(pos) {
                 // `mayInteract` refuses: Vanilla answers with the build limit message.
                 build_limit_message(sink, true, max_y);
-            } else if !ctx.hooks.player_interact(
-                ctx.hook_world(),
-                ctx.actor.uuid,
+            } else if !ctx.interact_event(
                 crate::hooks::codes::interact::USE_ON_BLOCK,
-                hand_index(p.hand),
-                held(ctx, p.hand),
+                p.hand,
                 Some((
                     pos,
                     Direction::ALL
