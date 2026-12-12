@@ -739,13 +739,15 @@ fn schedule_if_spreading(level: &mut Level, state: BlockState, pos: BlockPos) {
 }
 
 /// `LiquidBlock.shouldSpreadLiquid`: lava touching water hardens, water beside blue ice turns
-/// into brittle ice (26.4; plugins may cancel both: `BLOCK_FORM`).
+/// into brittle ice (26.4; plugins may cancel both: `BLOCK_FORM`). Its neighbour reads are
+/// `getBlockState`, which loads a neighbour chunk that is not accessible: a liquid at the
+/// border of a full chunk keeps the chunk beside it loaded for a tick.
 fn should_spread_liquid(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
     use crate::hooks::EventKind::BlockForm as FORM;
     if Kind::Water.is_same(state.fluid_state()) {
         for direction in HORIZONTAL {
             if level
-                .block(pos.relative(direction.opposite()))
+                .block_loading(pos.relative(direction.opposite()))
                 .is(ids::BLUE_ICE)
             {
                 let ice = ids::BRITTLE_ICE.default_state();
@@ -763,7 +765,7 @@ fn should_spread_liquid(level: &mut Level, state: BlockState, pos: BlockPos) -> 
     let over_soul_soil = level.block(pos.below()).is(ids::SOUL_SOIL);
     for direction in POSSIBLE_FLOW_DIRECTIONS {
         let neighbour = pos.relative(direction.opposite());
-        if Kind::Water.is_same(level.fluid(neighbour)) {
+        if Kind::Water.is_same(level.block_loading(neighbour).fluid_state()) {
             let block = if level.fluid(pos).info().source {
                 ids::OBSIDIAN
             } else {
@@ -775,7 +777,7 @@ fn should_spread_liquid(level: &mut Level, state: BlockState, pos: BlockPos) -> 
             }
             return false;
         }
-        if over_soul_soil && level.block(neighbour).is(ids::BLUE_ICE) {
+        if over_soul_soil && level.block_loading(neighbour).is(ids::BLUE_ICE) {
             let basalt = ids::BASALT.default_state();
             if super::hook_events::allows(level, FORM, pos, basalt) {
                 level.set_block_and_update(pos, basalt);

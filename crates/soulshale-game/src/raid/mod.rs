@@ -748,17 +748,19 @@ impl Raids {
         Some((id, triggered))
     }
 
-    /// `Raids.CODEC` written.
+    /// `Raids.CODEC` written; `raids` is an optional field with an empty default, left out
+    /// without raids.
     pub fn save(&self) -> Compound {
-        let list: Vec<Tag> = self
-            .raids
-            .iter()
-            .map(|(id, r)| Tag::Compound(save_raid(*id, r)))
-            .collect();
-        Compound::new()
-            .with("raids", List(list))
-            .with("next_id", self.next_id)
-            .with("tick", self.tick)
+        let mut out = Compound::new();
+        if !self.raids.is_empty() {
+            let list: Vec<Tag> = self
+                .raids
+                .iter()
+                .map(|(id, r)| Tag::Compound(save_raid(*id, r)))
+                .collect();
+            out.insert("raids", List(list));
+        }
+        out.with("next_id", self.next_id).with("tick", self.tick)
     }
 
     /// `Raids.load(tag)`.

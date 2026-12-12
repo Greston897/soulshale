@@ -1844,6 +1844,16 @@
       "field_type": "text"
     },
     {
+      "name": "Storage: Extra Data",
+      "description": "Where the data Vanilla has no place for is kept: when players played first and last (plugins read it) and a plugin-set spawn of the Nether and the End. `\"soulshale\"` keeps it in Soulshale's own keys, so a Vanilla world holds nothing else; `\"spigot\"` and `\"paper\"` keep it where those servers do, so the world moves there with it. Data in the other places is still read. default: soulshale.toml decides, else the profile (paper profile: paper). soulshale.toml: storage.extra-data.",
+      "env_variable": "SOULSHALE_STORAGE__EXTRA_DATA",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,soulshale,spigot,paper",
+      "field_type": "text"
+    },
+    {
       "name": "Storage: World Format",
       "description": "Format of the chunk, entity and POI files of new worlds: `\"soulshale\"`, the own format (about 1.75 × smaller than Anvil, loads and saves several times faster, `soulshale export` writes a Vanilla copy), or `\"anvil\"`, Vanilla's region files. An existing world keeps its format unless `convert-world` is set. default: soulshale.toml decides, else the profile (paper profile: soulshale). soulshale.toml: storage.world-format.",
       "env_variable": "SOULSHALE_STORAGE__WORLD_FORMAT",
