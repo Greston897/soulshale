@@ -26,6 +26,7 @@ pub fn check(root: &Path) -> Result<()> {
     let actual = actual(root)?;
     let problems = compare(&documented, &actual);
     if problems.is_empty() {
+        println!("lints: the architecture guide's crate table matches the workspace");
         Ok(())
     } else {
         Err(format!(
