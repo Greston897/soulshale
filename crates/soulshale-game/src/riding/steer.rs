@@ -9,6 +9,7 @@ use crate::entities::Entities;
 use crate::level::Level;
 use crate::mob::{MobContext, physics};
 use crate::player::floating;
+use crate::survival::player::Env;
 
 /// `handleMoveVehicle`: the vehicle the player steers moves to where its client put it, unless
 /// that is too far or into blocks; then the client gets the server's position back. The
@@ -18,6 +19,7 @@ use crate::player::floating;
 pub fn move_vehicle(
     level: &Level,
     ents: &mut Entities,
+    env: &mut Env<'_>,
     cx: &mut MobContext,
     player: EntityId,
     target: Vec3,
@@ -89,6 +91,24 @@ pub fn move_vehicle(
             delta,
             moved,
         );
+    }
+    // `vehicle.move`: a steered mob's step and swim sounds and game events, also when the
+    // move is sent back afterwards.
+    if ents.mob(vehicle).is_some() {
+        if let Some(mut e) = ents.store.get_mut(vehicle) {
+            e.set_pos(old + moved);
+        }
+        let mut t = crate::mob::Tick {
+            level,
+            ents: &mut *ents,
+            env: &mut *env,
+            cx: &mut *cx,
+            id: vehicle,
+        };
+        crate::mob::living::steered_move_emission(&mut t, moved);
+        if let Some(mut e) = ents.store.get_mut(vehicle) {
+            e.set_pos(old);
+        }
     }
     let (delta_y, moved_y) = (delta.y, moved.y);
     let mut err = target - (old + moved);

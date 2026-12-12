@@ -1,0 +1,143 @@
+{
+  "description": "A nautilus spawned just above water dries out for two ticks before it sinks (vehicles family): each change of its air supply makes its synched data dirty, so the tracker syncs its position that tick and a player who starts tracking it later gets the sunk position.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_combat": true,
+  "player_state": true,
+  "block_entities": true,
+  "feedback": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -2,
+      -62,
+      -2
+    ],
+    [
+      24,
+      -55,
+      12
+    ]
+  ],
+  "ticks": 12,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -61,
+        3
+      ],
+      "to": [
+        15,
+        -59,
+        12
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "fill",
+      "from": [
+        2,
+        -60,
+        2
+      ],
+      "to": [
+        6,
+        -58,
+        6
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        3,
+        -60,
+        3
+      ],
+      "to": [
+        5,
+        -58,
+        5
+      ],
+      "block": "minecraft:air"
+    }
+  ],
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        0.0,
+        0
+      ]
+    },
+    {
+      "name": "vehicle",
+      "type": "minecraft:nautilus",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0.0,
+        0
+      ],
+      "motion": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "seed": 5
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "execute positioned 4.5 -60 4.5 run tag @e[type=minecraft:nautilus,sort=nearest,limit=1] add main"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[tag=main,limit=1] {Owner:[I;1,2,3,4]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity @e[tag=main,limit=1] saddle with minecraft:saddle"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "ride alex mount @e[tag=main,limit=1]"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "player_input",
+      "data": "20",
+      "what": "PlayerInput(Input { forward: false, backward: false, left: false, right: false, jump: false, shift: true, sprint: false })"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "player_input",
+      "data": "00",
+      "what": "PlayerInput(Input { forward: false, backward: false, left: false, right: false, jump: false, shift: false, sprint: false })"
+    }
+  ]
+}

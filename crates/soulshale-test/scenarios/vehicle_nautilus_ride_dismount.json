@@ -1,0 +1,127 @@
+{
+  "description": "A player mounting a saddled nautilus in water, steering it and dismounting (vehicles family); the nautilus' own random after the ride.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_combat": true,
+  "player_state": true,
+  "block_entities": true,
+  "feedback": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -2,
+      -62,
+      -2
+    ],
+    [
+      24,
+      -55,
+      12
+    ]
+  ],
+  "ticks": 42,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -61,
+        3
+      ],
+      "to": [
+        15,
+        -59,
+        12
+      ],
+      "block": "minecraft:water"
+    }
+  ],
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0.0,
+        0
+      ]
+    },
+    {
+      "name": "vehicle",
+      "type": "minecraft:nautilus",
+      "pos": [
+        4.5,
+        -60.0,
+        4.5
+      ],
+      "rot": [
+        0.0,
+        0
+      ],
+      "motion": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "seed": 5
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "execute positioned 4.5 -60 4.5 run tag @e[type=minecraft:nautilus,sort=nearest,limit=1] add main"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "data merge entity @e[tag=main,limit=1] {Owner:[I;1,2,3,4]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity @e[tag=main,limit=1] saddle with minecraft:saddle"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "interact",
+      "data": "0000f9ff7fff4cc900",
+      "what": "Interact { entity_id: 0, hand: MainHand, location: LpVec3(Vec3 { x: 0.0, y: 0.3, z: 0.0 }), using_secondary_action: false }",
+      "target": "vehicle"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_vehicle",
+      "data": "4012000000000000c04e0000000000004014666666666666000000000000000001",
+      "what": "MoveVehicle { x: 4.5, y: -60.0, z: 5.1, y_rot: 0.0, x_rot: 0.0, on_ground: true }"
+    },
+    {
+      "tick": 30,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_vehicle",
+      "data": "4012000000000000c04e0000000000004021000000000000000000000000000001",
+      "what": "MoveVehicle { x: 4.5, y: -60.0, z: 8.5, y_rot: 0.0, x_rot: 0.0, on_ground: true }"
+    },
+    {
+      "tick": 34,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "player_input",
+      "data": "20",
+      "what": "PlayerInput(Input { forward: false, backward: false, left: false, right: false, jump: false, shift: true, sprint: false })"
+    }
+  ]
+}

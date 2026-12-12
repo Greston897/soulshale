@@ -1,0 +1,85 @@
+{
+  "description": "TNT minecarts summoned onto one rail spot and the next blocks (vehicles family): they push each other apart and the first collision explosion sets off a chain in the same tick; the explosion strengths decide the blocks destroyed.",
+  "tier": "fast",
+  "dimensions": false,
+  "client_view": false,
+  "client_combat": false,
+  "player_state": false,
+  "block_entities": true,
+  "feedback": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -2,
+      -62,
+      -2
+    ],
+    [
+      24,
+      -55,
+      12
+    ]
+  ],
+  "ticks": 2,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        1,
+        -60,
+        2
+      ],
+      "to": [
+        22,
+        -60,
+        2
+      ],
+      "block": "minecraft:rail[shape=east_west]"
+    }
+  ],
+  "entities": [],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 8.5 -60 2.5 {Motion:[0d,0d,0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 8.5 -60 2.5 {Motion:[0d,0d,0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 8.5 -60 2.5 {Motion:[0d,0d,0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 8.5 -60 2.5 {Motion:[0d,0d,0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 8.5 -60 2.5 {Motion:[0d,0d,0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 9.5 -60 2.5 {Motion:[0d,0d,0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 10.5 -60 2.5 {Motion:[0d,0d,0d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:tnt_minecart 11.5 -60 2.5 {Motion:[0d,0d,0d]}"
+    }
+  ]
+}
