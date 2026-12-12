@@ -80,6 +80,7 @@ impl Conn {
             out: Vec::new(),
             inflater: Inflater::default(),
             metrics,
+            view: crate::views::ClientView::default(),
         }
     }
 

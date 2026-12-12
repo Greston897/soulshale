@@ -75,12 +75,15 @@ pub(crate) fn broadcast_border(
     packet: &impl Packet,
 ) {
     let views = &global.client_views;
+    // Without own borders every player gets it: no lookup per player.
+    let skip_own = views.any_own_border();
     broadcast_world(
         entities.all_players().filter(|&(id, _)| {
-            entities
-                .store
-                .get(id)
-                .is_none_or(|e| !views.has_own_border(e.uuid()))
+            !skip_own
+                || entities
+                    .store
+                    .get(id)
+                    .is_none_or(|e| !views.has_own_border(e.uuid()))
         }),
         packet,
     );
