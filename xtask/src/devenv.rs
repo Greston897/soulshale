@@ -392,9 +392,12 @@ fn status_reader(host: &str) -> Vec<String> {
     }
 }
 
-/// Whether `host` is one of the benchmark machines (role `bench` of provision.sh).
+/// The benchmark machines (role `bench` of provision.sh), each with its own benchmark lock.
+pub(crate) const BENCH_MACHINES: [&str; 3] = [AB_HOST, BENCH_HOST, MINIPC_HOST];
+
+/// Whether `host` is one of the benchmark machines.
 fn is_bench(host: &str) -> bool {
-    [BENCH_HOST, MINIPC_HOST, AB_HOST].contains(&host)
+    BENCH_MACHINES.contains(&host)
 }
 
 /// An incident id as `soulshale-incidents` writes it (`20261125-102719-30001-crash`).

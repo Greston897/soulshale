@@ -37,7 +37,7 @@ use serde_json::{Value, json};
 
 use crate::Result;
 pub(crate) use load::{load_sample, load_window};
-pub(crate) use lock::{LOCK_HELD, Lock};
+pub(crate) use lock::{LOCK_HELD, Lock, overview as lock_overview};
 use target_run::{prepare_and_ramp, run_settings, stop_target};
 
 mod bots;
