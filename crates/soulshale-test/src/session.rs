@@ -399,6 +399,15 @@ pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Resul
     scenario_from(dir, &Start::session(dir), None, max_ticks, only)
 }
 
+/// The player `name` left the recording at `tick` (`left` of its spec): both servers keep it as
+/// an idle body; Vanilla does not count it floating from there on, which would kick it after
+/// the recorded server let it go.
+fn mark_left(entities: &mut [Value], name: &str, tick: u32) {
+    if let Some(spec) = entities.iter_mut().rev().find(|e| e["name"] == name) {
+        spec["left"] = json!(tick);
+    }
+}
+
 /// Ends the replay before an untracked change or the cut: drops the actions from there on.
 fn end_early(
     dir: &Path,
@@ -511,11 +520,7 @@ pub fn scenario_from(
             }
             entities.push(spec);
         } else if let Some(name) = entry["leave"].as_str() {
-            // Both servers keep it as an idle body; Vanilla does not count it floating from
-            // here on, which would kick it after the recorded server let it go.
-            if let Some(spec) = entities.iter_mut().rev().find(|e| e["name"] == name) {
-                spec["left"] = json!(tick);
-            }
+            mark_left(&mut entities, name, tick);
         } else if entry["player"].as_str().is_some_and(left_out) {
             // A left-out player's actions are dropped.
         } else if let (Some(player), Some(dimension)) =
