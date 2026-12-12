@@ -167,13 +167,13 @@ mod tests {
         let out = std::env::temp_dir().join(format!("soulshale-saved-rt-{}", std::process::id()));
         let mut count = 0;
         for scope in scopes {
-            let Ok(namespaces) = std::fs::read_dir(scope.join("data")) else {
+            let Ok(namespaces) = soulshale_platform::fs::read_dir(scope.join("data")) else {
                 continue;
             };
             for namespace in namespaces {
                 let namespace = namespace.unwrap();
                 let ns = namespace.file_name().into_string().unwrap();
-                for file in std::fs::read_dir(namespace.path()).unwrap() {
+                for file in soulshale_platform::fs::read_dir(namespace.path()).unwrap() {
                     let name = file.unwrap().file_name().into_string().unwrap();
                     let Some(path) = name.strip_suffix(".dat") else {
                         continue;
@@ -193,15 +193,16 @@ mod tests {
             }
         }
         assert!(count > 10, "only {count} files");
-        std::fs::remove_dir_all(&out).unwrap();
+        soulshale_platform::fs::remove_dir_all(&out).unwrap();
     }
 
     #[test]
     fn registered_data_is_written_when_dirty_and_others_are_untouched() {
         let dir = std::env::temp_dir().join(format!("soulshale-saved-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
         write_saved_data(&dir, "minecraft:raids", Compound::new().with("tick", 5)).unwrap();
-        let before = std::fs::read(saved_data_path(&dir, "minecraft:raids")).unwrap();
+        let before =
+            soulshale_platform::fs::read(saved_data_path(&dir, "minecraft:raids")).unwrap();
         let writer = FileWriter::start().unwrap();
         let store = SavedDataStore::new(&dir, writer.clone());
         store.register(Arc::new(Counter(AtomicBool::new(true))));
@@ -213,14 +214,14 @@ mod tests {
             store.read("soulshale:counter").unwrap(),
             Some(Compound::new().with("n", 7))
         );
-        std::fs::remove_file(&path).unwrap();
+        soulshale_platform::fs::remove_file(&path).unwrap();
         store.save();
         writer.flush();
         assert!(!path.exists());
         assert_eq!(
-            std::fs::read(saved_data_path(&dir, "minecraft:raids")).unwrap(),
+            soulshale_platform::fs::read(saved_data_path(&dir, "minecraft:raids")).unwrap(),
             before
         );
-        std::fs::remove_dir_all(&dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(&dir).unwrap();
     }
 }

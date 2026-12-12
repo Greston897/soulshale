@@ -578,6 +578,6 @@ mod tests {
         assert_eq!(again.spawn, level.spawn);
         assert_eq!(again.game_time, level.game_time);
         assert_kept(data, &again.to_nbt(), &["LastPlayed"]);
-        std::fs::remove_dir_all(&out).unwrap();
+        soulshale_platform::fs::remove_dir_all(&out).unwrap();
     }
 }

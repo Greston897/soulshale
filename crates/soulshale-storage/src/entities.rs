@@ -37,7 +37,7 @@ impl EntityStorage {
         let key = pos.region();
         if !self.regions.contains_key(&key) {
             if create {
-                std::fs::create_dir_all(&self.dir)?;
+                soulshale_platform::fs::create_dir_all(&self.dir)?;
             }
             let path = self.dir.join(format!("r.{}.{}.mca", key.0, key.1));
             let Some(region) = RegionFile::open(&path, create)? else {

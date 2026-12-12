@@ -810,7 +810,8 @@ pub(crate) fn profile_finished(
         crate::session_recording::utc_name(soulshale_platform::time::wall())
     );
     let path = dir.join(&name);
-    let written = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&path, text));
+    let written = soulshale_platform::fs::create_dir_all(dir)
+        .and_then(|()| soulshale_platform::fs::write(&path, text));
     if let Err(e) = &written {
         log::warn!("Cannot write the profile {}: {e}", path.display());
     }

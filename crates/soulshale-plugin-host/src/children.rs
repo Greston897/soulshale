@@ -101,7 +101,7 @@ impl Inner {
             .filter(|l| *l <= 0xffff)
             .ok_or_else(|| Error::new(status::LIMIT, "too many plugins"))?;
         let data_dir = parent.data_dir.join(&manifest.id);
-        std::fs::create_dir_all(&data_dir)
+        soulshale_platform::fs::create_dir_all(&data_dir)
             .map_err(|e| Error::new(status::ERROR, format!("{}: {e}", data_dir.display())))?;
         let tag = crash::Tag::new(&manifest.id, &sha256);
         plugins.push(Arc::new(Plugin {

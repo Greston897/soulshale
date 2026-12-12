@@ -537,7 +537,7 @@ pub(super) fn edit_file(
         ]
     };
     let file = server.dir().join(SOULSHALE_FILE);
-    let text = std::fs::read_to_string(&file).map_err(|e| fail(e.to_string()))?;
+    let text = soulshale_platform::fs::read_to_string(&file).map_err(|e| fail(e.to_string()))?;
     let Some(edited) = change(&text).map_err(fail)? else {
         return Ok(None);
     };

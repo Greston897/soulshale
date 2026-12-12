@@ -246,7 +246,7 @@ impl Server {
         let name = name.to_owned();
         let spawned =
             soulshale_platform::thread::named(format!("Delete fork {name}")).spawn(move || {
-                match std::fs::remove_dir_all(&dir) {
+                match soulshale_platform::fs::remove_dir_all(&dir) {
                     Ok(()) => {
                         log::info!("Deleted the fork {name}");
                         report(Step::Deleted { name });
@@ -378,13 +378,14 @@ impl Server {
             if job.reset {
                 // Still the checked fork: removed only now, so a failed copy keeps it.
                 fork::check_fork(&self.dir, &self.fork_reserved(), &name)?;
-                std::fs::remove_dir_all(&dir)
+                soulshale_platform::fs::remove_dir_all(&dir)
                     .map_err(|e| format!("cannot remove the old fork: {e}"))?;
             } else if dir.symlink_metadata().is_ok() {
-                let _ = std::fs::remove_dir_all(&tmp);
+                let _ = soulshale_platform::fs::remove_dir_all(&tmp);
                 return Err(format!("{name}/ was created meanwhile"));
             }
-            std::fs::rename(&tmp, &dir).map_err(|e| format!("cannot move the copy: {e}"))?;
+            soulshale_platform::fs::rename(&tmp, &dir)
+                .map_err(|e| format!("cannot move the copy: {e}"))?;
             self.open_fork(&job.info, true)?;
             Ok(bytes)
         });
@@ -422,7 +423,7 @@ impl Server {
 fn copy_files(server_dir: &Path, job: &Job, report: &Report) -> Result<u64, String> {
     let tmp = fork::tmp_dir(server_dir, &job.info.name);
     if tmp.symlink_metadata().is_ok() {
-        std::fs::remove_dir_all(&tmp)
+        soulshale_platform::fs::remove_dir_all(&tmp)
             .map_err(|e| format!("cannot remove the old {}: {e}", tmp.display()))?;
     }
     let key = crate::worlds::dimension_key(&job.info.name)?;
@@ -478,7 +479,7 @@ fn copy_files(server_dir: &Path, job: &Job, report: &Report) -> Result<u64, Stri
         job.info.write(&tmp).map_err(|e| e.to_string())
     });
     if let Err(e) = written {
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = soulshale_platform::fs::remove_dir_all(&tmp);
         return Err(e);
     }
     Ok(progress.done.load(Ordering::Relaxed))

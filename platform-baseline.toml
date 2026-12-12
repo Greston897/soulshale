@@ -4,14 +4,14 @@
 # gain any; after removing some, lower its entry here in the same change, never raise it. A core
 # crate not named here has none: for it the ban is hard. The rule is in CONTRIBUTING.md.
 
-"crates/soulshale-base" = { paths = 40, crates = ["nix"] }
-"crates/soulshale-bedrock" = { paths = 129, crates = ["tokio-net", "ureq"] }
-"crates/soulshale-config" = { paths = 34, crates = [] }
-"crates/soulshale-datapack" = { paths = 61, crates = ["ureq"] }
-"crates/soulshale-game" = { paths = 5, crates = [] }
-"crates/soulshale-net" = { paths = 218, crates = ["libc", "nix", "socket2", "tokio-net", "ureq"] }
-"crates/soulshale-plugin-host" = { paths = 163, crates = ["libc", "libloading", "windows-sys"] }
+"crates/soulshale-base" = { paths = 35, crates = ["nix"] }
+"crates/soulshale-bedrock" = { paths = 122, crates = ["tokio-net", "ureq"] }
+"crates/soulshale-config" = { paths = 4, crates = [] }
+"crates/soulshale-datapack" = { paths = 8, crates = ["ureq"] }
+"crates/soulshale-game" = { paths = 0, crates = [] }
+"crates/soulshale-net" = { paths = 210, crates = ["libc", "nix", "socket2", "tokio-net", "ureq"] }
+"crates/soulshale-plugin-host" = { paths = 133, crates = ["libc", "libloading", "windows-sys"] }
 "crates/soulshale-protocol" = { paths = 1, crates = [] }
-"crates/soulshale-server" = { paths = 243, crates = ["nix", "tokio-net", "ureq"] }
-"crates/soulshale-storage" = { paths = 193, crates = ["ureq"] }
-"crates/soulshale-worldgen" = { paths = 15, crates = [] }
+"crates/soulshale-server" = { paths = 42, crates = ["nix", "tokio-net", "ureq"] }
+"crates/soulshale-storage" = { paths = 7, crates = ["ureq"] }
+"crates/soulshale-worldgen" = { paths = 4, crates = [] }

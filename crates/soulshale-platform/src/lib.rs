@@ -5,11 +5,11 @@
 //! in full, so a new target is a checklist the compiler checks. The backend is chosen at
 //! compile time ([`Current`]): `native` on Linux, macOS and Windows, `wasi` on WebAssembly with
 //! WASI. The core calls the functions of the area modules ([`time`], [`thread`], [`limits`],
-//! [`random`]), which go straight to the backend: no `dyn`, no indirection, on native the same
-//! machine code as before the layer. So a facade keeps the inlining of what it replaces: one
-//! that stands for a std call (the clock) is `#[inline(always)]`, one that stands for a
-//! function of the core (thread builder, limits) is a plain function; the backend methods
-//! behind them are inline.
+//! [`random`], [`fs`]), which go straight to the backend: no `dyn`, no indirection, on native
+//! the same machine code as before the layer. So a facade keeps the inlining of what it
+//! replaces: one that stands for a std call (the clock) is `#[inline(always)]`, one that stands
+//! for a function of the core (thread builder, limits, positional file IO) is a plain function;
+//! the backend methods behind them are inline.
 //!
 //! What a target cannot do is a capability of its backend (a `const` such as
 //! [`thread::Threads::CLASSES`]); the features that depend on it switch themselves off with a
@@ -18,6 +18,7 @@
 //! The rule for the core (all library crates): no operating-system API outside this crate.
 //! `cargo xtask lints` checks it (`platform-baseline.toml`).
 
+pub mod fs;
 pub mod limits;
 pub mod random;
 pub mod thread;

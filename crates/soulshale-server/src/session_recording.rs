@@ -164,14 +164,14 @@ impl Drop for SessionRecording {
 pub(crate) const COMPLETE: &str = "complete";
 
 fn mark_complete(dir: &Path) {
-    if let Err(e) = std::fs::write(dir.join(COMPLETE), b"") {
+    if let Err(e) = soulshale_platform::fs::write(dir.join(COMPLETE), b"") {
         log::warn!("Session {}: {e}", dir.display());
     }
 }
 
 struct Session {
     dir: PathBuf,
-    out: BufWriter<std::fs::File>,
+    out: BufWriter<soulshale_platform::fs::File>,
     /// Ticks since the snapshot.
     tick: u64,
     /// Recorded players: entity, network id, anonymous id.
@@ -668,8 +668,10 @@ impl SessionRecording {
                             "{head},\"chunks\":{count},\"bytes\":{bytes},\
                              \"capture_ms\":{capture_ms:.2},\"write_ms\":{write_ms:.1}}}\n"
                         );
-                        let done = std::fs::write(tmp.join("state.json"), state)
-                            .and_then(|()| std::fs::rename(&tmp, root.join(tick.to_string())));
+                        let done = soulshale_platform::fs::write(tmp.join("state.json"), state)
+                            .and_then(|()| {
+                                soulshale_platform::fs::rename(&tmp, root.join(tick.to_string()))
+                            });
                         match done {
                             Ok(()) => log::info!(
                                 "Session checkpoint at tick {tick}: {count} chunks, {} KiB, \
@@ -682,7 +684,7 @@ impl SessionRecording {
                     }
                     Err(e) => {
                         log::warn!("Session checkpoint at tick {tick} not written: {e}");
-                        let _ = std::fs::remove_dir_all(&tmp);
+                        let _ = soulshale_platform::fs::remove_dir_all(&tmp);
                     }
                 }
             });
@@ -1069,9 +1071,10 @@ impl Session {
             start.difficulty,
             start.settings
         );
-        std::fs::write(dir.join("meta.json"), format!("{meta_head}}}\n"))
+        soulshale_platform::fs::write(dir.join("meta.json"), format!("{meta_head}}}\n"))
             .map_err(|e| e.to_string())?;
-        let file = std::fs::File::create(dir.join("packets.jsonl")).map_err(|e| e.to_string())?;
+        let file = soulshale_platform::fs::File::create(dir.join("packets.jsonl"))
+            .map_err(|e| e.to_string())?;
         let session = Session {
             dir,
             out: BufWriter::new(file),
@@ -1129,8 +1132,8 @@ impl Session {
             serde_json::Value::from(self.bedrock.clone())
         );
         let tmp = self.dir.join("meta.json.tmp");
-        if let Err(e) = std::fs::write(&tmp, meta)
-            .and_then(|()| std::fs::rename(&tmp, self.dir.join("meta.json")))
+        if let Err(e) = soulshale_platform::fs::write(&tmp, meta)
+            .and_then(|()| soulshale_platform::fs::rename(&tmp, self.dir.join("meta.json")))
         {
             log::warn!("Cannot write {}/meta.json: {e}", self.dir.display());
         }
@@ -1315,7 +1318,7 @@ fn write_checkpoint(
     use std::collections::btree_map::{BTreeMap, Entry};
     let folders = ["region", "entities", "poi"];
     for folder in folders {
-        std::fs::create_dir_all(world.join(folder))?;
+        soulshale_platform::fs::create_dir_all(world.join(folder))?;
     }
     let mut files: BTreeMap<(usize, i32, i32), RegionFile> = BTreeMap::new();
     let (mut count, mut bytes) = (0, 0u64);

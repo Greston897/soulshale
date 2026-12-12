@@ -301,7 +301,7 @@ impl OpenFile {
                         .duration_since(soulshale_platform::time::UNIX_EPOCH)
                         .map_or(0, |d| d.as_millis());
                     let aside = crate::files::with_suffix(path, &format!(".damaged-{millis}"));
-                    std::fs::rename(path, &aside)?;
+                    soulshale_platform::fs::rename(path, &aside)?;
                     log::error!(
                         "{e}; the file is kept as {} and a new one is started",
                         aside.display()
@@ -905,7 +905,7 @@ impl StoreInner {
         } else {
             let create = writes.iter().any(|w| w.2.is_some());
             if create && let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
+                let _ = soulshale_platform::fs::create_dir_all(dir);
             }
             OpenFile::open(self.format, path, create).map(|mut file| {
                 if self.settings.sync

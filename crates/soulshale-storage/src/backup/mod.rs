@@ -15,8 +15,8 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+use soulshale_platform::fs::{self, File};
 use soulshale_platform::time::{SystemTime, UNIX_EPOCH};
-use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 

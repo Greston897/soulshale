@@ -175,7 +175,7 @@ fn place(tag: Option<&Tag>) -> Option<(String, [i32; 3])> {
 /// last position, the respawn point (bed, anchor) and the last death location.
 pub fn protect_players(level_dir: &Path, dimension: &str, radius: i32, out: &mut Protected) {
     let dir = level_dir.join("players").join("data");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
+    let Ok(entries) = soulshale_platform::fs::read_dir(&dir) else {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
@@ -234,11 +234,11 @@ pub fn stored_bytes(dimension_dir: &Path) -> u64 {
     ["region", "entities", "poi"]
         .iter()
         .map(|folder| {
-            std::fs::read_dir(dimension_dir.join(folder)).map_or(0, |entries| {
+            soulshale_platform::fs::read_dir(dimension_dir.join(folder)).map_or(0, |entries| {
                 entries
                     .filter_map(Result::ok)
                     .filter_map(|e| e.metadata().ok())
-                    .filter(std::fs::Metadata::is_file)
+                    .filter(soulshale_platform::fs::Metadata::is_file)
                     .map(|m| m.len())
                     .sum::<u64>()
             })

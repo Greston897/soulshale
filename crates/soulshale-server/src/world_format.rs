@@ -213,7 +213,7 @@ pub(crate) struct Offline {
     pub(crate) config: Config,
     pub(crate) level_name: String,
     pub(crate) infos: Vec<WorldInfo>,
-    _lock: std::fs::File,
+    _lock: soulshale_platform::fs::File,
 }
 
 pub(crate) fn open_offline(dir: &Path) -> Result<Offline, StartError> {

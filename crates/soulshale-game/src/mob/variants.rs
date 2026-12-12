@@ -532,23 +532,23 @@ mod tests {
         let custom =
             std::env::temp_dir().join(format!("soulshale-variants-{}", std::process::id()));
         let dir = custom.join("data/minecraft/wolf_variant");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
+        soulshale_platform::fs::create_dir_all(&dir).unwrap();
+        soulshale_platform::fs::write(
             dir.join("black.json"),
             r#"{"assets":{"angry":"a","tame":"t","wild":"w"},"baby_assets":{"angry":"a","tame":"t","wild":"w"},
                "spawn_conditions":[{"condition":{"type":"minecraft:biome","biomes":["minecraft:plains"]},"priority":5}]}"#,
         )
         .unwrap();
         let sounds = custom.join("data/minecraft/pig_sound_variant");
-        std::fs::create_dir_all(&sounds).unwrap();
-        std::fs::write(
+        soulshale_platform::fs::create_dir_all(&sounds).unwrap();
+        soulshale_platform::fs::write(
             sounds.join("zz_custom.json"),
             r#"{"adult_sounds":{"ambient_sound":"minecraft:entity.cat.ambient","death_sound":"d","eat_sound":"e","hurt_sound":"h","step_sound":{"sound_id":"minecraft:block.stone.step"}},
                "baby_sounds":{"ambient_sound":"a","death_sound":"d","eat_sound":"e","hurt_sound":"h","step_sound":"s"}}"#,
         )
         .unwrap();
         let (v, wolves) = compile(&[pack.as_path(), custom.as_path()]);
-        std::fs::remove_dir_all(&custom).ok();
+        soulshale_platform::fs::remove_dir_all(&custom).ok();
         let plains = biome("minecraft:plains", &[]);
         assert_eq!(
             pick_in(&v, Variant::Wolf, Some(&plains)),

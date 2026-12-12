@@ -117,7 +117,7 @@ pub(super) fn names(global: &Global) -> Vec<String> {
     let Some((dir, level)) = global.operator.backups.location() else {
         return Vec::new();
     };
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut names = vec!["latest".to_owned()];

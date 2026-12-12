@@ -7,7 +7,9 @@
 "crates/soulshale-abi" = 51
 "crates/soulshale-base" = 20
 "crates/soulshale-net" = 1
-"crates/soulshale-platform" = 13
+# 15: + `pread`/`pwrite` of the WASI backend (positional file IO; std's WASI `FileExt` is
+# unstable).
+"crates/soulshale-platform" = 15
 "crates/soulshale-plugin" = 111
 "crates/soulshale-plugin-host" = 177
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 21

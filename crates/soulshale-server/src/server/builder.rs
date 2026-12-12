@@ -1267,7 +1267,7 @@ struct ServerParts {
     factory: crate::worlds::WorldFactory,
     world_gen: crate::world_setup::WorldGen,
     io: IoPool,
-    session_lock: std::fs::File,
+    session_lock: soulshale_platform::fs::File,
 }
 
 impl Server {

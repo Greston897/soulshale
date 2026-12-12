@@ -159,7 +159,7 @@ fn load_key(path: Option<&Path>) -> p384::SecretKey {
     let Some(path) = path else {
         return <p384::SecretKey as p384::elliptic_curve::Generate>::generate();
     };
-    if let Ok(text) = std::fs::read_to_string(path)
+    if let Ok(text) = soulshale_platform::fs::read_to_string(path)
         && let Some(key) = hex(text.trim()).and_then(|b| p384::SecretKey::from_slice(&b).ok())
     {
         return key;
@@ -169,10 +169,8 @@ fn load_key(path: Option<&Path>) -> p384::SecretKey {
         let _ = write!(s, "{b:02x}");
         s
     });
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut options = soulshale_platform::fs::OpenOptions::new();
+    soulshale_platform::fs::owner_only(options.write(true).create_new(true));
     match options
         .open(path)
         .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))

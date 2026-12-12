@@ -17,9 +17,9 @@
     clippy::as_conversions
 )]
 
+use soulshale_platform::fs::File;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs::File;
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -281,7 +281,7 @@ impl PackRepository {
             });
         }
         // `FolderRepositorySource.loadPacks`.
-        if let Err(e) = std::fs::create_dir_all(&self.folder) {
+        if let Err(e) = soulshale_platform::fs::create_dir_all(&self.folder) {
             log::warn!("Failed to list packs in {}: {e}", self.folder.display());
         }
         discover(&self.folder, true, |name, location| {
@@ -502,7 +502,7 @@ fn enable_forced_feature_packs(repository: &mut PackRepository, forced: &[String
 /// `folder`, by file name. With `validate`, symbolic links are refused like Vanilla's default
 /// `DirectoryValidator`, inside pack folders too.
 fn discover(folder: &Path, validate: bool, mut found: impl FnMut(&str, Location)) {
-    let Ok(read) = std::fs::read_dir(folder) else {
+    let Ok(read) = soulshale_platform::fs::read_dir(folder) else {
         return;
     };
     for entry in read.filter_map(Result::ok).take(MAX_PACKS) {
@@ -510,7 +510,7 @@ fn discover(folder: &Path, validate: bool, mut found: impl FnMut(&str, Location)
         let Some(name) = path.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
             continue;
         };
-        let Ok(mut meta) = std::fs::symlink_metadata(&path) else {
+        let Ok(mut meta) = soulshale_platform::fs::symlink_metadata(&path) else {
             continue;
         };
         if meta.file_type().is_symlink() {
@@ -521,7 +521,7 @@ fn discover(folder: &Path, validate: bool, mut found: impl FnMut(&str, Location)
                 );
                 continue;
             }
-            let Ok(target) = std::fs::metadata(&path) else {
+            let Ok(target) = soulshale_platform::fs::metadata(&path) else {
                 continue;
             };
             meta = target;
@@ -547,7 +547,7 @@ fn check_tree(dir: &Path) -> Result<(), String> {
     let mut stack = vec![(dir.to_path_buf(), 0usize)];
     let mut seen = 0usize;
     while let Some((dir, depth)) = stack.pop() {
-        let read = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
+        let read = soulshale_platform::fs::read_dir(&dir).map_err(|e| e.to_string())?;
         for entry in read {
             let entry = entry.map_err(|e| e.to_string())?;
             seen = seen.saturating_add(1);
@@ -877,7 +877,7 @@ fn overlays(section: &Value) -> Result<Vec<String>, String> {
 /// older extractions of the same file are removed. Bounded by [`MAX_FILES`] and
 /// [`MAX_EXTRACTED`].
 fn extract(file: &Path, cache: &Path) -> Result<PathBuf, Error> {
-    let meta = std::fs::metadata(file).map_err(io_err(file))?;
+    let meta = soulshale_platform::fs::metadata(file).map_err(io_err(file))?;
     let name: String = file
         .file_name()
         .and_then(|n| n.to_str())
@@ -914,26 +914,26 @@ fn extract(file: &Path, cache: &Path) -> Result<PathBuf, Error> {
     if dir.join(COMPLETE).exists() {
         return Ok(dir);
     }
-    std::fs::create_dir_all(cache).map_err(io_err(cache))?;
-    if let Ok(read) = std::fs::read_dir(cache) {
+    soulshale_platform::fs::create_dir_all(cache).map_err(io_err(cache))?;
+    if let Ok(read) = soulshale_platform::fs::read_dir(cache) {
         for old in read.filter_map(Result::ok) {
             let old_name = old.file_name();
             let old_name = old_name.to_string_lossy();
             if old_name.starts_with(&prefix) && old_name.len() == dir_name_len(&prefix) {
-                let _ = std::fs::remove_dir_all(old.path());
+                let _ = soulshale_platform::fs::remove_dir_all(old.path());
             }
         }
     }
     let tmp = cache.join(format!("{prefix}{key}.{}.tmp", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = soulshale_platform::fs::remove_dir_all(&tmp);
     let result = extract_into(file, &tmp);
     if let Err(e) = result {
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = soulshale_platform::fs::remove_dir_all(&tmp);
         return Err(e);
     }
     File::create(tmp.join(COMPLETE)).map_err(io_err(&tmp))?;
-    if let Err(e) = std::fs::rename(&tmp, &dir) {
-        let _ = std::fs::remove_dir_all(&tmp);
+    if let Err(e) = soulshale_platform::fs::rename(&tmp, &dir) {
+        let _ = soulshale_platform::fs::remove_dir_all(&tmp);
         if !dir.join(COMPLETE).exists() {
             return Err(io_err(&dir)(e));
         }
@@ -954,7 +954,7 @@ fn extract_into(file: &Path, dir: &Path) -> Result<(), Error> {
             format!("more than {MAX_FILES} files"),
         ));
     }
-    std::fs::create_dir_all(dir).map_err(io_err(dir))?;
+    soulshale_platform::fs::create_dir_all(dir).map_err(io_err(dir))?;
     let mut left = MAX_EXTRACTED;
     for i in 0..zip.len() {
         let entry = zip
@@ -969,7 +969,7 @@ fn extract_into(file: &Path, dir: &Path) -> Result<(), Error> {
         };
         let to = dir.join(rel);
         if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+            soulshale_platform::fs::create_dir_all(parent).map_err(io_err(parent))?;
         }
         let mut out = BufWriter::new(File::create(&to).map_err(io_err(&to))?);
         let written = std::io::copy(&mut entry.take(left.saturating_add(1)), &mut out)
@@ -1001,8 +1001,8 @@ mod tests {
     fn temp(name: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("soulshale-packs-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
+        soulshale_platform::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
@@ -1015,8 +1015,8 @@ mod tests {
 
     fn folder_pack(folder: &Path, name: &str, meta: &str) {
         let dir = folder.join(name);
-        std::fs::create_dir_all(dir.join("data")).unwrap();
-        std::fs::write(dir.join("pack.mcmeta"), meta).unwrap();
+        soulshale_platform::fs::create_dir_all(dir.join("data")).unwrap();
+        soulshale_platform::fs::write(dir.join("pack.mcmeta"), meta).unwrap();
     }
 
     fn zip_pack(folder: &Path, name: &str, files: &[(&str, &str)]) {
@@ -1035,7 +1035,7 @@ mod tests {
     fn vanilla(root: &Path) -> PathBuf {
         let vanilla = root.join("vanilla");
         let bundled = vanilla.join("data/minecraft/datapacks");
-        std::fs::create_dir_all(&bundled).unwrap();
+        soulshale_platform::fs::create_dir_all(&bundled).unwrap();
         folder_pack(
             &bundled,
             "trade_rebalance",
@@ -1048,10 +1048,10 @@ mod tests {
     fn discovers_and_configures_like_vanilla() {
         let root = temp("configure");
         let folder = root.join("datapacks");
-        std::fs::create_dir_all(&folder).unwrap();
+        soulshale_platform::fs::create_dir_all(&folder).unwrap();
         folder_pack(&folder, "b", &mcmeta(""));
         folder_pack(&folder, "not_a_pack", "{}");
-        std::fs::create_dir_all(folder.join("empty")).unwrap();
+        soulshale_platform::fs::create_dir_all(folder.join("empty")).unwrap();
         zip_pack(
             &folder,
             "a.zip",
@@ -1103,7 +1103,7 @@ mod tests {
             ["vanilla", "file/a.zip", "file/b", "trade_rebalance"]
         );
         assert_eq!(features, ["minecraft:vanilla", "minecraft:trade_rebalance"]);
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = soulshale_platform::fs::remove_dir_all(&root);
     }
 
     #[test]

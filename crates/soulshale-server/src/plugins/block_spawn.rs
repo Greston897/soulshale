@@ -246,6 +246,6 @@ mod tests {
         assert_eq!(own_spawn(&again), Some(spawn));
         let overrides = again.read(LEVEL_OVERRIDES).expect("read").expect("file");
         assert_eq!(overrides.get("other"), Some(&Tag::Int(1)));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
     }
 }

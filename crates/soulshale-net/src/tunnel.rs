@@ -166,7 +166,7 @@ impl Drop for Tunnel {
 fn load_or_create_key(dir: &Path) -> Result<Ed25519KeyPair, String> {
     let path = dir.join(KEY_FILE);
     let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
-    match std::fs::read(&path) {
+    match soulshale_platform::fs::read(&path) {
         Ok(bytes) => {
             return Ed25519KeyPair::from_pkcs8_maybe_unchecked(&bytes)
                 .map_err(|e| fail(&format!("not a tunnel key ({e}); delete it for a new one")));
@@ -176,10 +176,8 @@ fn load_or_create_key(dir: &Path) -> Result<Ed25519KeyPair, String> {
     }
     let pkcs8 =
         Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).map_err(|e| fail(&e))?;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut options = soulshale_platform::fs::OpenOptions::new();
+    soulshale_platform::fs::owner_only(options.write(true).create_new(true));
     let mut file = options.open(&path).map_err(|e| fail(&e))?;
     std::io::Write::write_all(&mut file, pkcs8.as_ref()).map_err(|e| fail(&e))?;
     file.sync_all().map_err(|e| fail(&e))?;
@@ -785,10 +783,10 @@ mod tests {
     #[test]
     fn the_key_is_created_once() {
         let dir = std::env::temp_dir().join(format!("soulshale-tunnel-key-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        soulshale_platform::fs::create_dir_all(&dir).unwrap();
         let a = load_or_create_key(&dir).unwrap();
         let b = load_or_create_key(&dir).unwrap();
         assert_eq!(a.public_key().as_ref(), b.public_key().as_ref());
-        std::fs::remove_dir_all(&dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(&dir).unwrap();
     }
 }

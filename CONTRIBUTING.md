@@ -105,6 +105,10 @@ builds for any target the layer has a backend for: `native` (Linux, macOS, Windo
   target: no `dyn` and no runtime choice, on native the same machine code as before. A facade
   keeps the inlining of what it stands for: `#[inline(always)]` for a std call on a hot path
   (the clock), a plain function for what was a function of the core.
+- **Files:** `soulshale_platform::fs` is `std::fs` (the same types on every target) plus what
+  std offers only per system: positional reads and writes (`fs::read_exact_at`,
+  `fs::write_all_at`), files and folders only the owner may read (`fs::owner_only`,
+  `fs::restrict_dir`) and symbolic links (`fs::symlink`).
 - **The rule:** outside the platform crate, the program shells (`soulshale`, `soulshale-proxy`),
   the test harness, tools and tests, no code uses `std::fs`, `std::net`, `std::process`,
   `std::env`, `std::os`, `std::thread::{spawn, Builder, sleep, available_parallelism}`,

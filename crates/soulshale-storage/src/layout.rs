@@ -8,7 +8,7 @@
 //! `<level>_<namespace>_<path>/dimensions/<namespace>/<path>/`. Players, `level.dat` and the
 //! world-wide saved data stay in `<level>/` in both layouts.
 
-use std::fs;
+use soulshale_platform::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 

@@ -333,7 +333,7 @@ fn or_set(value: i64) -> Change {
 fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
     let path = dir.join("cache").join("hardware.toml");
     let fingerprint = fingerprint(limits);
-    let cached: Option<toml::Table> = std::fs::read_to_string(&path)
+    let cached: Option<toml::Table> = soulshale_platform::fs::read_to_string(&path)
         .ok()
         .and_then(|text| text.parse().ok())
         .filter(|t: &toml::Table| {
@@ -355,8 +355,8 @@ fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
     table.insert("fingerprint".to_owned(), fingerprint.into());
     table.insert("score".to_owned(), i64::from(score).into());
     table.insert("runs".to_owned(), (runs + 1).into());
-    let written = std::fs::create_dir_all(path.parent().unwrap_or(dir))
-        .and_then(|()| std::fs::write(&path, table.to_string()));
+    let written = soulshale_platform::fs::create_dir_all(path.parent().unwrap_or(dir))
+        .and_then(|()| soulshale_platform::fs::write(&path, table.to_string()));
     if let Err(e) = written {
         log::debug!("Cannot cache the hardware score in {}: {e}", path.display());
     }

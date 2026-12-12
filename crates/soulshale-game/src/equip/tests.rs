@@ -62,7 +62,7 @@ const PATTERNS: &[&str] = &[
 ];
 
 fn scan(dir: &Path, crates: &Path, found: &mut BTreeMap<String, usize>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
@@ -77,7 +77,7 @@ fn scan(dir: &Path, crates: &Path, found: &mut BTreeMap<String, usize>) {
         if path.extension().is_none_or(|e| e != "rs") || name == "tests.rs" {
             continue;
         }
-        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let text = soulshale_platform::fs::read_to_string(&path).unwrap_or_default();
         let n: usize = PATTERNS.iter().map(|p| text.matches(p).count()).sum();
         if n > 0 {
             let rel = path.strip_prefix(crates).unwrap_or(&path);
@@ -90,7 +90,11 @@ fn scan(dir: &Path, crates: &Path, found: &mut BTreeMap<String, usize>) {
 fn mob_equipment_is_set_through_set_item_slot() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut found = BTreeMap::new();
-    for entry in std::fs::read_dir(&crates).into_iter().flatten().flatten() {
+    for entry in soulshale_platform::fs::read_dir(&crates)
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
         scan(&entry.path().join("src"), &crates, &mut found);
     }
     let baseline: BTreeMap<String, usize> = DIRECT_WRITES

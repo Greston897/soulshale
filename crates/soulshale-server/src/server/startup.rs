@@ -1,8 +1,8 @@
 //! The step from the start to the first tick: the chunks of the saved tickets
 //! (`prepareLevels`) and what came in meanwhile.
 
+use soulshale_platform::fs::{self, File};
 use soulshale_platform::time::Duration;
-use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 
@@ -77,9 +77,9 @@ pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {
 }
 
 /// Opens the tick log named by `SOULSHALE_TICK_LOG` (relative to the working directory), if set.
-pub(super) fn open_tick_log() -> Option<std::io::BufWriter<std::fs::File>> {
+pub(super) fn open_tick_log() -> Option<std::io::BufWriter<soulshale_platform::fs::File>> {
     let path = std::env::var_os("SOULSHALE_TICK_LOG")?;
-    match std::fs::File::create(&path) {
+    match soulshale_platform::fs::File::create(&path) {
         Ok(file) => Some(std::io::BufWriter::new(file)),
         Err(e) => {
             log::warn!(

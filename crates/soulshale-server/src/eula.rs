@@ -1,7 +1,7 @@
 //! The Minecraft EULA check (Vanilla's `Eula`): the server only starts once `eula.txt` says
 //! `eula=true`, or when `SOULSHALE_EULA=true` is set (Vanilla's `-Dcom.mojang.eula.agree=true`).
 
-use std::fs;
+use soulshale_platform::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 

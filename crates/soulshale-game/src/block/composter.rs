@@ -203,7 +203,7 @@ impl IntProvider {
 pub fn load_providers(roots: &[PathBuf]) -> HashMap<String, IntProvider> {
     let mut files = BTreeMap::new();
     for root in roots {
-        let Ok(namespaces) = std::fs::read_dir(root.join("data")) else {
+        let Ok(namespaces) = soulshale_platform::fs::read_dir(root.join("data")) else {
             continue;
         };
         for ns in namespaces.flatten() {
@@ -454,11 +454,11 @@ mod provider_tests {
             ("cooking/other.json", r#"{"type": "minecraft:div"}"#),
         ] {
             let path = dir.join(file);
-            std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
-            std::fs::write(path, json).expect("write");
+            soulshale_platform::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
+            soulshale_platform::fs::write(path, json).expect("write");
         }
         let providers = load_providers(std::slice::from_ref(&root));
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = soulshale_platform::fs::remove_dir_all(&root);
         assert_eq!(
             providers,
             [

@@ -58,12 +58,12 @@ impl ForkInfo {
             "creative": self.creative,
         });
         let text = serde_json::to_string_pretty(&value).map_err(io::Error::other)?;
-        std::fs::write(dir.join(MARKER), text)
+        soulshale_platform::fs::write(dir.join(MARKER), text)
     }
 
     /// The marker of the folder `dir` (named `name`); `None` if it is no fork.
     pub(crate) fn read(dir: &Path, name: &str) -> Option<ForkInfo> {
-        let text = std::fs::read_to_string(dir.join(MARKER)).ok()?;
+        let text = soulshale_platform::fs::read_to_string(dir.join(MARKER)).ok()?;
         let value: serde_json::Value = serde_json::from_str(&text).ok()?;
         Some(ForkInfo {
             name: name.to_owned(),
@@ -94,7 +94,7 @@ pub(crate) fn now() -> u64 {
 
 /// The forks in the server folder `dir`, by name.
 pub(crate) fn list(dir: &Path) -> Vec<ForkInfo> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut forks: Vec<ForkInfo> = entries
@@ -197,7 +197,7 @@ pub(crate) struct Progress {
 /// The files below `dir` that belong to a copy (not `session.lock`, temp files), with their
 /// sizes, relative to `dir`.
 fn files_below(dir: &Path, rel: &Path, out: &mut Vec<(PathBuf, u64)>) -> io::Result<()> {
-    let entries = match std::fs::read_dir(dir.join(rel)) {
+    let entries = match soulshale_platform::fs::read_dir(dir.join(rel)) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound && rel.as_os_str().is_empty() => {
             return Ok(());
@@ -236,9 +236,9 @@ pub(crate) fn copy_tree(
     progress: &Progress,
     stop: &AtomicBool,
 ) -> io::Result<()> {
-    let source = std::fs::canonicalize(from)?;
-    std::fs::create_dir_all(to)?;
-    let target = std::fs::canonicalize(to)?;
+    let source = soulshale_platform::fs::canonicalize(from)?;
+    soulshale_platform::fs::create_dir_all(to)?;
+    let target = soulshale_platform::fs::canonicalize(to)?;
     if target.starts_with(&source) || source.starts_with(&target) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -292,7 +292,7 @@ pub(crate) fn copy_tree(
 fn copy_file(source: &Path, target: &Path, rel: &Path) -> io::Result<()> {
     let to = target.join(rel);
     if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent)?;
+        soulshale_platform::fs::create_dir_all(parent)?;
     }
     let from = source.join(rel);
     let name = rel
@@ -301,9 +301,9 @@ fn copy_file(source: &Path, target: &Path, rel: &Path) -> io::Result<()> {
         .unwrap_or_default();
     let copied = if in_place(&name) {
         let _gate = soulshale_storage::region::gate(&name);
-        std::fs::copy(&from, &to)
+        soulshale_platform::fs::copy(&from, &to)
     } else {
-        std::fs::copy(&from, &to)
+        soulshale_platform::fs::copy(&from, &to)
     };
     match copied {
         Ok(_) => Ok(()),
@@ -331,7 +331,7 @@ impl Forks {
     /// Reads the visitors' game modes of the server folder `dir`.
     pub(crate) fn load(dir: &Path) -> Forks {
         let forks = Forks::default();
-        let Ok(text) = std::fs::read_to_string(dir.join(VISITORS_FILE)) else {
+        let Ok(text) = soulshale_platform::fs::read_to_string(dir.join(VISITORS_FILE)) else {
             return forks;
         };
         let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
@@ -443,7 +443,7 @@ pub(crate) fn visitor_mode(
 fn save_visitors(dir: &Path, visitors: &HashMap<u128, GameMode>) {
     let path = dir.join(VISITORS_FILE);
     if visitors.is_empty() {
-        let _ = std::fs::remove_file(&path);
+        let _ = soulshale_platform::fs::remove_file(&path);
         return;
     }
     let map: serde_json::Map<String, serde_json::Value> = visitors
@@ -458,7 +458,9 @@ fn save_visitors(dir: &Path, visitors: &HashMap<u128, GameMode>) {
     let text =
         serde_json::to_string_pretty(&serde_json::json!({ "visitors": map })).unwrap_or_default();
     let tmp = dir.join(format!("{VISITORS_FILE}.tmp"));
-    if let Err(e) = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path)) {
+    if let Err(e) = soulshale_platform::fs::write(&tmp, text)
+        .and_then(|()| soulshale_platform::fs::rename(&tmp, &path))
+    {
         log::warn!("Cannot write {}: {e}", path.display());
     }
 }

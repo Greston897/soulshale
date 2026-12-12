@@ -911,8 +911,8 @@ impl Engine {
                 Err(reason) => source.send_failure(env.global, *reason),
             }
         }
-        let written =
-            std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(&output), trace));
+        let written = soulshale_platform::fs::create_dir_all(&dir)
+            .and_then(|()| soulshale_platform::fs::write(dir.join(&output), trace));
         if let Err(e) = written {
             log::warn!("Tracing failed: {e}");
             source.send_failure(

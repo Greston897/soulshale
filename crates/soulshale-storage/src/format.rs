@@ -24,7 +24,7 @@
 //! (those of a removed data pack) stop a conversion instead of being left behind.
 
 use soulshale_base::jcast;
-use std::fs;
+use soulshale_platform::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

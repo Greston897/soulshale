@@ -100,7 +100,7 @@ pub(crate) fn server_links(p: &ServerProperties) -> Vec<ServerLink> {
 /// `DedicatedServer.readCodeOfConducts`: `codeofconduct/<language>.txt`; the folder must exist.
 pub(crate) fn codes_of_conduct(dir: &Path) -> Result<BTreeMap<String, String>, String> {
     let folder = dir.join("codeofconduct");
-    let entries = std::fs::read_dir(&folder).map_err(|_| {
+    let entries = soulshale_platform::fs::read_dir(&folder).map_err(|_| {
         format!(
             "Code of Conduct folder does not exist: {}",
             folder.display()
@@ -116,7 +116,7 @@ pub(crate) fn codes_of_conduct(dir: &Path) -> Result<BTreeMap<String, String>, S
         else {
             continue;
         };
-        let text = std::fs::read_to_string(&path)
+        let text = soulshale_platform::fs::read_to_string(&path)
             .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
         codes.insert(language.to_lowercase(), text);
     }
@@ -148,7 +148,7 @@ pub(crate) fn server_icon_png(dir: &Path, level_name: &str) -> Option<Vec<u8>> {
     ]
     .into_iter()
     .find(|p| p.is_file())?;
-    let bytes = match std::fs::read(&path) {
+    let bytes = match soulshale_platform::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(e) => {
             log::error!("Couldn't load server icon: {e}");

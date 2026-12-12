@@ -9,7 +9,7 @@ use crate::region::RegionFile;
 /// The records of a region folder by chunk position.
 fn records(dir: &Path) -> Vec<(ChunkPos, Compound)> {
     let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
         return out;
     };
     let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
@@ -149,7 +149,7 @@ fn compare_force_upgrade(reference: &Path) -> (usize, usize) {
             }
         }
     }
-    std::fs::write(reference.join("diff.txt"), lines.join("\n")).unwrap();
+    soulshale_platform::fs::write(reference.join("diff.txt"), lines.join("\n")).unwrap();
     (compared, lines.len())
 }
 
@@ -560,13 +560,13 @@ fn escape_room_entities_upgrade() {
     };
     let zip = Path::new(&home)
         .join(".cache/soulshale/parity-worlds/escape_room/download/escape_room.zip");
-    let Ok(file) = std::fs::File::open(&zip) else {
+    let Ok(file) = soulshale_platform::fs::File::open(&zip) else {
         eprintln!("skipped: {} is not there", zip.display());
         return;
     };
     let mut archive = zip::ZipArchive::new(file).unwrap();
     let dir = std::env::temp_dir().join(format!("soulshale-datafix-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    soulshale_platform::fs::create_dir_all(&dir).unwrap();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
         let name = entry
@@ -576,12 +576,12 @@ fn escape_room_entities_upgrade() {
         if let Some(region) = name.strip_prefix("Escape/entities/")
             && region.ends_with(".mca")
         {
-            let mut out = std::fs::File::create(dir.join(region)).unwrap();
+            let mut out = soulshale_platform::fs::File::create(dir.join(region)).unwrap();
             std::io::copy(&mut entry, &mut out).unwrap();
         }
     }
     let records = records(&dir);
-    std::fs::remove_dir_all(&dir).unwrap();
+    soulshale_platform::fs::remove_dir_all(&dir).unwrap();
     assert_ne!(
         records,
         [] as [(soulshale_base::ChunkPos, soulshale_nbt::Compound); 0]

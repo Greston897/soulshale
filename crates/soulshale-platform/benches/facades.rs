@@ -1,8 +1,8 @@
 //! The platform facades against the calls they stand for: the same time per call (the
-//! facades are inline and bind to the native backend at compile time).
+//! facades bind to the native backend at compile time).
 
 use microbench::{Bench, bench_group, bench_main, black_box};
-use soulshale_platform::{limits, thread, time};
+use soulshale_platform::{fs, limits, thread, time};
 
 fn clocks(c: &mut Bench) {
     c.bench_function("time_now", |b| b.iter(|| black_box(time::now())));
@@ -27,5 +27,39 @@ fn process(c: &mut Bench) {
     });
 }
 
-bench_group!(benches, clocks, process);
+fn files(c: &mut Bench) {
+    let path = std::env::temp_dir().join(format!("soulshale-facades-{}", std::process::id()));
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&path)
+        .expect("a temporary file");
+    let sector = [7u8; 4096];
+    fs::write_all_at(&file, &sector, 0).expect("write the sector");
+    let mut buf = [0u8; 4096];
+    c.bench_function("fs_read_exact_at", |b| {
+        b.iter(|| fs::read_exact_at(&file, black_box(&mut buf), black_box(0)));
+    });
+    #[cfg(unix)]
+    c.bench_function("std_read_exact_at", |b| {
+        b.iter(|| {
+            std::os::unix::fs::FileExt::read_exact_at(&file, black_box(&mut buf), black_box(0))
+        });
+    });
+    c.bench_function("fs_write_all_at", |b| {
+        b.iter(|| fs::write_all_at(&file, black_box(&sector), black_box(0)));
+    });
+    #[cfg(unix)]
+    c.bench_function("std_write_all_at", |b| {
+        b.iter(|| {
+            std::os::unix::fs::FileExt::write_all_at(&file, black_box(&sector), black_box(0))
+        });
+    });
+    drop(file);
+    let _ = std::fs::remove_file(&path);
+}
+
+bench_group!(benches, clocks, process, files);
 bench_main!(benches);

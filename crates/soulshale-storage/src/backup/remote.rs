@@ -7,10 +7,10 @@
 //! upload goes on where it stopped. Failed requests are retried with growing pauses; a sync that
 //! still fails is done again after the next backup. Credentials never appear in messages.
 
+use soulshale_platform::fs::{self, File, OpenOptions};
 use soulshale_platform::time::{Duration, UNIX_EPOCH};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
-use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

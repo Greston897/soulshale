@@ -1,0 +1,66 @@
+//! Files and folders.
+//!
+//! The types and functions are std's on every target (std implements them for each, on WASI
+//! through the host's file system), so the core uses `soulshale_platform::fs` exactly like
+//! `std::fs`. What std offers only per operating system is here as one function each, served
+//! by the backend: positional reads and writes (the region files), files and folders only the
+//! owner may read (keys, secrets), and symbolic links.
+
+pub use std::fs::*;
+
+use std::io;
+use std::path::Path;
+
+use crate::Current;
+
+/// What a backend does with files beyond std's common API.
+pub trait Files {
+    /// Fills `buf` from `file` at `offset`, without moving a shared cursor.
+    fn read_exact_at(file: &File, buf: &mut [u8], offset: u64) -> io::Result<()>;
+    /// Writes all of `buf` into `file` at `offset`, without moving a shared cursor.
+    fn write_all_at(file: &File, buf: &[u8], offset: u64) -> io::Result<()>;
+    /// Makes `options` create a file only its owner may read and write, where the target has
+    /// such permissions.
+    fn owner_only(options: &mut OpenOptions);
+    /// Lets only the owner into the folder `path`, where the target has such permissions.
+    fn restrict_dir(path: &Path) -> io::Result<()>;
+    /// Whether every user of the machine may read the file of `metadata`.
+    fn readable_by_everyone(metadata: &Metadata) -> bool;
+    /// Makes `link` a symbolic link to `original`, which is a folder if `dir`.
+    fn symlink(original: &Path, link: &Path, dir: bool) -> io::Result<()>;
+}
+
+/// Fills `buf` from `file` at `offset`, without moving a shared cursor (several threads may
+/// read one file at once).
+pub fn read_exact_at(file: &File, buf: &mut [u8], offset: u64) -> io::Result<()> {
+    <Current as Files>::read_exact_at(file, buf, offset)
+}
+
+/// Writes all of `buf` into `file` at `offset`, without moving a shared cursor.
+pub fn write_all_at(file: &File, buf: &[u8], offset: u64) -> io::Result<()> {
+    <Current as Files>::write_all_at(file, buf, offset)
+}
+
+/// Makes `options` create a file only its owner may read and write (mode 600 on Unix); a file
+/// that exists keeps its permissions.
+pub fn owner_only(options: &mut OpenOptions) -> &mut OpenOptions {
+    <Current as Files>::owner_only(options);
+    options
+}
+
+/// Lets only the owner into the folder `path` (mode 700 on Unix).
+pub fn restrict_dir(path: &Path) -> io::Result<()> {
+    <Current as Files>::restrict_dir(path)
+}
+
+/// Whether every user of the machine may read the file of `metadata` (false where the target
+/// has no such permissions).
+pub fn readable_by_everyone(metadata: &Metadata) -> bool {
+    <Current as Files>::readable_by_everyone(metadata)
+}
+
+/// Makes `link` a symbolic link to `original`, which is a folder if `dir` (Windows tells the
+/// two kinds apart). Fails with [`io::ErrorKind::Unsupported`] where the target has none.
+pub fn symlink(original: &Path, link: &Path, dir: bool) -> io::Result<()> {
+    <Current as Files>::symlink(original, link, dir)
+}

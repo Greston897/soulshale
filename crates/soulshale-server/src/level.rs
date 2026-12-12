@@ -618,7 +618,7 @@ mod tests {
     #[test]
     fn paper_per_world_data_is_used_and_kept() {
         let dir = std::env::temp_dir().join(format!("vl-paper-level-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
         let overworld = soulshale_storage::dimension_dir(&dir, "minecraft:overworld");
         let rules = Compound::new().with("minecraft:keep_inventory", Tag::Byte(1));
         soulshale_storage::write_saved_data(&overworld, GAME_RULES, rules).unwrap();
@@ -655,6 +655,6 @@ mod tests {
                 .unwrap();
             assert_eq!(saved.get("minecraft:keep_inventory"), Some(&Tag::Byte(0)));
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
     }
 }

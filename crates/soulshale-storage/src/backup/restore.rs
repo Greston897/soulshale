@@ -5,8 +5,8 @@
 //! restore in [`PENDING_RESTORE`]; the server applies it at its next start, after locking the
 //! world and before reading it, and keeps the replaced worlds as a named backup first.
 
+use soulshale_platform::fs::{self, File};
 use std::collections::BTreeMap;
-use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 

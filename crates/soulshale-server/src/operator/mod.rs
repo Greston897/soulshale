@@ -66,7 +66,7 @@ impl OperatorState {
             trim: trim::Trims::default(),
         };
         let path = dir.join(STATE_FILE);
-        let text = match std::fs::read_to_string(&path) {
+        let text = match soulshale_platform::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return state,
             Err(e) => {
@@ -119,7 +119,7 @@ impl OperatorState {
         let path = self.dir.join(STATE_FILE);
         let maintenance = self.maintenance();
         if maintenance.is_none() {
-            if let Err(e) = std::fs::remove_file(&path)
+            if let Err(e) = soulshale_platform::fs::remove_file(&path)
                 && e.kind() != std::io::ErrorKind::NotFound
             {
                 log::warn!("Cannot remove {}: {e}", path.display());
@@ -131,7 +131,8 @@ impl OperatorState {
         });
         let text = serde_json::to_string_pretty(&value).unwrap_or_default();
         let tmp = self.dir.join(format!("{STATE_FILE}.tmp"));
-        let written = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path));
+        let written = soulshale_platform::fs::write(&tmp, text)
+            .and_then(|()| soulshale_platform::fs::rename(&tmp, &path));
         if let Err(e) = written {
             log::warn!("Cannot write {}: {e}", path.display());
         }

@@ -222,14 +222,15 @@ impl Access {
             unreadable,
             proxy_admins: soulshale_base::hash::FxHashSet::default(),
         };
-        let idle_timeout = std::fs::read_to_string(dir.join(soulshale_config::PROPERTIES_FILE))
-            .ok()
-            .and_then(|t| {
-                soulshale_config::properties::parse(&t)
-                    .get("player-idle-timeout")
-                    .and_then(|v| v.trim().parse().ok())
-            })
-            .unwrap_or(0);
+        let idle_timeout =
+            soulshale_platform::fs::read_to_string(dir.join(soulshale_config::PROPERTIES_FILE))
+                .ok()
+                .and_then(|t| {
+                    soulshale_config::properties::parse(&t)
+                        .get("player-idle-timeout")
+                        .and_then(|v| v.trim().parse().ok())
+                })
+                .unwrap_or(0);
         Access {
             dir: dir.to_owned(),
             lists: Mutex::new(lists),
@@ -336,7 +337,7 @@ impl Access {
     /// Writes one setting into `server.properties`.
     fn write_property(&self, key: &str, value: &str) {
         let path = self.dir.join(soulshale_config::PROPERTIES_FILE);
-        let mut map = std::fs::read_to_string(&path)
+        let mut map = soulshale_platform::fs::read_to_string(&path)
             .map(|t| soulshale_config::properties::parse(&t))
             .unwrap_or_default();
         map.insert(key.to_owned(), value.to_owned());
@@ -740,7 +741,7 @@ fn read_list<T>(
     unreadable: &mut Vec<&'static str>,
 ) -> Vec<T> {
     let path = dir.join(file);
-    let text = match std::fs::read_to_string(&path) {
+    let text = match soulshale_platform::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             write_list(&path, &[]);
@@ -774,10 +775,11 @@ fn write_list(path: &Path, items: &[serde_json::Value]) {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
-    let written = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, path));
+    let written = soulshale_platform::fs::write(&tmp, text)
+        .and_then(|()| soulshale_platform::fs::rename(&tmp, path));
     if let Err(e) = written {
         log::error!("Failed to write {}: {e}", path.display());
-        let _ = std::fs::remove_file(&tmp);
+        let _ = soulshale_platform::fs::remove_file(&tmp);
     }
 }
 
@@ -788,7 +790,7 @@ mod tests {
     #[test]
     fn ops_and_whitelist_round_trip() {
         let dir = std::env::temp_dir().join(format!("vl-access-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).ok();
+        soulshale_platform::fs::create_dir_all(&dir).ok();
         let access = Access::load(&dir, false, 4, false);
         let alice = 0x10920508_d5d8_3eed_93d2_92f193afe7d7;
         assert!(access.op(alice, "Alice"));
@@ -802,13 +804,13 @@ mod tests {
         assert!(reloaded.deop(alice));
         assert!(reloaded.whitelist_remove(alice));
         assert!(!reloaded.is_whitelisted(alice));
-        std::fs::remove_dir_all(&dir).ok();
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn bans_round_trip() {
         let dir = std::env::temp_dir().join(format!("vl-bans-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).ok();
+        soulshale_platform::fs::create_dir_all(&dir).ok();
         let access = Access::load(&dir, false, 4, false);
         access.ban(UserBan {
             uuid: Uuid(7),
@@ -828,7 +830,7 @@ mod tests {
         assert!(reloaded.pardon(7));
         assert!(!reloaded.pardon(7));
         assert!(reloaded.pardon_ip("10.0.0.1"));
-        std::fs::remove_dir_all(&dir).ok();
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 
     /// A hand-written ops entry never gets more than it says: no `level` is 0 like Vanilla.
@@ -856,7 +858,7 @@ mod tests {
         assert_eq!(canonical_ip("::ffff:10.0.0.1"), "10.0.0.1");
         assert_eq!(canonical_ip("[::1]"), "::1");
         let dir = std::env::temp_dir().join(format!("vl-ipban-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).ok();
+        soulshale_platform::fs::create_dir_all(&dir).ok();
         let access = Access::load(&dir, false, 4, false);
         access.ban_ip(IpBan {
             ip: "2001:db8:0::1".into(),
@@ -864,32 +866,34 @@ mod tests {
         });
         assert!(access.is_ip_banned("2001:db8::1"));
         assert!(access.ip_ban_of("2001:0db8:0000::0001").is_some());
-        std::fs::remove_dir_all(&dir).ok();
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 
     /// A list that cannot be parsed is kept as it is, not overwritten with the next change.
     #[test]
     fn unreadable_lists_are_not_overwritten() {
         let dir = std::env::temp_dir().join(format!("vl-broken-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).ok();
-        std::fs::write(dir.join(OPS_FILE), "[{broken").ok();
+        soulshale_platform::fs::create_dir_all(&dir).ok();
+        soulshale_platform::fs::write(dir.join(OPS_FILE), "[{broken").ok();
         let access = Access::load(&dir, false, 4, false);
         assert!(access.op(7, "Bob"));
         assert_eq!(
-            std::fs::read_to_string(dir.join(OPS_FILE)).ok().as_deref(),
+            soulshale_platform::fs::read_to_string(dir.join(OPS_FILE))
+                .ok()
+                .as_deref(),
             Some("[{broken")
         );
         // The other lists are written through a temporary file.
         assert!(access.whitelist_add(7, "Bob"));
         assert!(!dir.join("whitelist.json.tmp").exists());
         assert_eq!(Access::load(&dir, true, 4, false).whitelisted(), vec![7]);
-        std::fs::remove_dir_all(&dir).ok();
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn names_resolve_exact_spelling_first() {
         let dir = std::env::temp_dir().join(format!("vl-names-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).ok();
+        soulshale_platform::fs::create_dir_all(&dir).ok();
         let access = Access::load(&dir, false, 4, false);
         access.remember_user(1, "Notch");
         access.remember_user(2, "notch");
@@ -902,7 +906,7 @@ mod tests {
             Access::load(&dir, false, 4, false).find_name("alex"),
             Some((3, "Alex".to_owned()))
         );
-        std::fs::remove_dir_all(&dir).ok();
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

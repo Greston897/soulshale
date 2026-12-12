@@ -237,7 +237,7 @@ impl SharedTerrain {
     /// the searches' results: seed, packs, dimension, this code). Takes the file's memo over now
     /// if it was written for `key`, so the next start searches for nothing.
     pub fn persist_memo(&self, path: std::path::PathBuf, key: u64) {
-        let loaded = std::fs::read(&path)
+        let loaded = soulshale_platform::fs::read(&path)
             .ok()
             .and_then(|bytes| TerrainMemo::decode(&bytes, key));
         let current = loaded.as_ref().is_some_and(TerrainMemo::has_rings);
@@ -274,9 +274,9 @@ impl SharedTerrain {
         let written = file
             .path
             .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&temp, memo.encode(file.key)))
-            .and_then(|()| std::fs::rename(&temp, &file.path));
+            .map_or(Ok(()), soulshale_platform::fs::create_dir_all)
+            .and_then(|()| soulshale_platform::fs::write(&temp, memo.encode(file.key)))
+            .and_then(|()| soulshale_platform::fs::rename(&temp, &file.path));
         if let Err(e) = written {
             log::debug!(
                 "cannot keep the generator memo in {}: {e}",

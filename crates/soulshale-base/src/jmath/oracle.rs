@@ -81,7 +81,7 @@ impl Drop for Helper {
         let _ = self.child.kill();
         let _ = self.child.wait();
         if let Some(dir) = self.class_dir.take() {
-            let _ = std::fs::remove_dir_all(dir);
+            let _ = soulshale_platform::fs::remove_dir_all(dir);
         }
     }
 }
@@ -124,27 +124,28 @@ impl JavaMath {
     fn start(&self) -> std::io::Result<Helper> {
         let class_dir = private_dir()?;
         let spawned =
-            std::fs::write(class_dir.join("SoulshaleMath.class"), HELPER_CLASS).and_then(|()| {
-                Command::new(&self.java)
-                    .args([
-                        "-Xint",
-                        "-XX:+UseSerialGC",
-                        "-Xmx4m",
-                        "-Xss256k",
-                        "-XX:-UsePerfData",
-                        "-cp",
-                    ])
-                    .arg(&class_dir)
-                    .arg("SoulshaleMath")
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::null())
-                    .spawn()
-            });
+            soulshale_platform::fs::write(class_dir.join("SoulshaleMath.class"), HELPER_CLASS)
+                .and_then(|()| {
+                    Command::new(&self.java)
+                        .args([
+                            "-Xint",
+                            "-XX:+UseSerialGC",
+                            "-Xmx4m",
+                            "-Xss256k",
+                            "-XX:-UsePerfData",
+                            "-cp",
+                        ])
+                        .arg(&class_dir)
+                        .arg("SoulshaleMath")
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::null())
+                        .spawn()
+                });
         let mut child = match spawned {
             Ok(child) => child,
             Err(e) => {
-                let _ = std::fs::remove_dir_all(&class_dir);
+                let _ = soulshale_platform::fs::remove_dir_all(&class_dir);
                 return Err(e);
             }
         };
@@ -192,7 +193,7 @@ impl JavaMath {
             );
         }
         if let Some(dir) = helper.class_dir.take() {
-            let _ = std::fs::remove_dir_all(dir);
+            let _ = soulshale_platform::fs::remove_dir_all(dir);
         }
         Ok(results)
     }
@@ -266,6 +267,6 @@ fn private_dir() -> std::io::Result<PathBuf> {
     let dir =
         std::env::temp_dir().join(format!("soulshale-math-{}-{nanos:09}", std::process::id()));
     // `create_dir` fails when the path exists: nobody else's class is ever loaded.
-    std::fs::create_dir(&dir)?;
+    soulshale_platform::fs::create_dir(&dir)?;
     Ok(dir)
 }

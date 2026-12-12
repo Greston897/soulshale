@@ -8,8 +8,8 @@
 //! `minecraft:` namespace may be left out, a dimension with dots is written in quotes:
 //! `worlds."pack:a.b".<key>`).
 
+use soulshale_platform::fs;
 use std::fmt::Write as _;
-use std::fs;
 use std::io;
 use std::path::Path;
 

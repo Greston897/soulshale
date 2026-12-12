@@ -479,7 +479,8 @@ jobs:
           cargo check --locked --target wasm32-wasip1-threads \
             -p soulshale-platform -p soulshale-base -p soulshale-nbt -p soulshale-data \
             -p soulshale-chunk -p soulshale-protocol -p soulshale-config -p soulshale-datapack \
-            -p soulshale-command -p soulshale-light -p soulshale-world -p soulshale-multiversion
+            -p soulshale-command -p soulshale-light -p soulshale-world -p soulshale-multiversion \
+            -p soulshale-storage -p soulshale-worldgen -p soulshale-game
       # clang-cl takes an MSVC version older than the one libdeflate requires unless told; the
       # proxy's library does not build for Windows yet (its player handover is Unix-only).
       - name: Windows (x86_64-pc-windows-msvc)

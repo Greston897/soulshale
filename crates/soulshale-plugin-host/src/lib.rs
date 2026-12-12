@@ -689,7 +689,7 @@ impl PluginHost {
         if !enabled {
             return host;
         }
-        if let Err(e) = std::fs::create_dir_all(dir) {
+        if let Err(e) = soulshale_platform::fs::create_dir_all(dir) {
             log::error!("Cannot create {}: {e}", dir.display());
             return host;
         }
@@ -830,7 +830,7 @@ impl PluginHost {
                 .unwrap_or_else(PoisonError::into_inner);
             let local = u32::try_from(plugins.len()).map_err(|_| "too many plugins")?;
             let data_dir = self.inner.dir.join(&manifest.id);
-            std::fs::create_dir_all(&data_dir)
+            soulshale_platform::fs::create_dir_all(&data_dir)
                 .map_err(|e| format!("{}: {e}", data_dir.display()))?;
             plugins.push(Arc::new(Plugin {
                 manifest: manifest.clone(),
@@ -1048,7 +1048,7 @@ impl PluginHost {
         {
             return Err(refused);
         }
-        let bytes = std::fs::read(&package.library)
+        let bytes = soulshale_platform::fs::read(&package.library)
             .map_err(|e| format!("{}: {e}", package.library.display()))?;
         if loader::sha256_bytes(&bytes) != package.sha256 {
             return Err(format!(
@@ -1063,7 +1063,8 @@ impl PluginHost {
             std::process::id(),
             loader::library_file(&package.manifest.library)
         ));
-        std::fs::write(&copy, &bytes).map_err(|e| format!("{}: {e}", copy.display()))?;
+        soulshale_platform::fs::write(&copy, &bytes)
+            .map_err(|e| format!("{}: {e}", copy.display()))?;
         let info = entry::open(&copy, &package.manifest, self.inner.settings.data_version)?;
 
         // Save the state and stop the old build.
@@ -1278,7 +1279,7 @@ const WITHOUT: &str = "WARNING: what it provides is off while players can join: 
                        and login plugins. Stop the server if it must not run without them";
 
 fn canonical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+    soulshale_platform::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
 #[cfg(test)]

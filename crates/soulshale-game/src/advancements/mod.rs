@@ -895,7 +895,7 @@ mod tests {
         crate::loot::collect_json(&dir, "minecraft:", &mut paths);
         let files: BTreeMap<String, String> = paths
             .into_iter()
-            .map(|(id, path)| (id, std::fs::read_to_string(path).unwrap()))
+            .map(|(id, path)| (id, soulshale_platform::fs::read_to_string(path).unwrap()))
             .collect();
         let set = std::sync::Arc::new(Advancements::load(&files));
         let missing: Vec<&String> = files.keys().filter(|id| set.index(id).is_none()).collect();

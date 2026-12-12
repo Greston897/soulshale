@@ -8,8 +8,8 @@
 //! file, synced and renamed, so it is complete or absent. A damaged batch is refused as a
 //! whole.
 
+use soulshale_platform::fs;
 use soulshale_platform::time::UNIX_EPOCH;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -572,6 +572,6 @@ mod tests {
             .join("players/advancements")
             .join(format!("{}.json", uuid_string(7)));
         assert!(file.is_file());
-        std::fs::remove_dir_all(&dir).ok();
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 }

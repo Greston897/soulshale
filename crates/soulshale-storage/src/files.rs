@@ -5,7 +5,7 @@
 //! `<name>_old` (Vanilla's `level.dat_old` and `<uuid>.dat_old`), and reads fall back to it when
 //! the file itself is missing or damaged.
 
-use std::fs::{self, File, OpenOptions};
+use soulshale_platform::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

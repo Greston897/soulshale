@@ -387,7 +387,7 @@ pub(crate) fn reload_summary(done: &RestartDone, entries: &[PluginEntry]) -> Vec
 
 /// Jar files in the plugins folder, for the tab completion of `soulshale plugins load`.
 pub(crate) fn files(global: &Global) -> Vec<String> {
-    let Ok(dir) = std::fs::read_dir(global.plugins.dir()) else {
+    let Ok(dir) = soulshale_platform::fs::read_dir(global.plugins.dir()) else {
         return Vec::new();
     };
     let mut names: Vec<String> = dir

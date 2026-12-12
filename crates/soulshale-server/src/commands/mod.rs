@@ -321,13 +321,15 @@ pub(crate) fn load_advancements_from(
 ) -> soulshale_game::advancements::Advancements {
     let mut files = functions::list(roots, "advancement", ".json")
         .into_iter()
-        .filter_map(|(id, file)| match std::fs::read_to_string(&file) {
-            Ok(text) => Some((id, text)),
-            Err(e) => {
-                log::error!("Couldn't read advancement {id}: {e}");
-                None
-            }
-        })
+        .filter_map(
+            |(id, file)| match soulshale_platform::fs::read_to_string(&file) {
+                Ok(text) => Some((id, text)),
+                Err(e) => {
+                    log::error!("Couldn't read advancement {id}: {e}");
+                    None
+                }
+            },
+        )
         .collect::<std::collections::BTreeMap<_, _>>();
     for (id, json) in plugin {
         files.entry(id.clone()).or_insert_with(|| json.clone());

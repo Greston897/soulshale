@@ -8,7 +8,7 @@
 //! after an interrupted update finds the old layer. Without Bukkit jars nothing happens; with
 //! `plugins.openbukkit.pins` set, the layer only starts when every jar is pinned.
 
-use std::fs;
+use soulshale_platform::fs;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -514,17 +514,7 @@ fn carry_over(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<()
 /// Recreates the symbolic link `source` (runtimes have some) as `target`.
 fn copy_link(source: &Path, target: &Path) -> Result<()> {
     let link = fs::read_link(source).map_err(|e| format!("{}: {e}", source.display()))?;
-    #[cfg(unix)]
-    let made = std::os::unix::fs::symlink(&link, target);
-    #[cfg(windows)]
-    let made = if source.is_dir() {
-        std::os::windows::fs::symlink_dir(&link, target)
-    } else {
-        std::os::windows::fs::symlink_file(&link, target)
-    };
-    #[cfg(not(any(unix, windows)))]
-    let made: std::io::Result<()> = Err(std::io::ErrorKind::Unsupported.into());
-    made.map_err(|e| format!("{}: {e}", target.display()))
+    fs::symlink(&link, target, source.is_dir()).map_err(|e| format!("{}: {e}", target.display()))
 }
 
 /// The pinned Java runtime of `target`: `(version, file name, URL, SHA-256)`.

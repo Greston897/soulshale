@@ -347,9 +347,11 @@ fn create(
     if dir.exists() {
         return Err(err("commands.datapack.create.already_exists", &[id]));
     }
-    let written = std::fs::create_dir(&dir)
-        .and_then(|()| std::fs::create_dir(dir.join("data")))
-        .and_then(|()| std::fs::write(dir.join("pack.mcmeta"), pack_mcmeta(&description)));
+    let written = soulshale_platform::fs::create_dir(&dir)
+        .and_then(|()| soulshale_platform::fs::create_dir(dir.join("data")))
+        .and_then(|()| {
+            soulshale_platform::fs::write(dir.join("pack.mcmeta"), pack_mcmeta(&description))
+        });
     if let Err(e) = written {
         log::warn!("Failed to create pack at {}: {e}", folder.display());
         return Err(err("commands.datapack.create.io_failure", &[id]));

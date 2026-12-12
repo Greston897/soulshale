@@ -2,10 +2,14 @@
 //! `wasi-threads`. The host (wasmtime, or the browser's JS host) provides the clocks and the
 //! files; it sets no limits the process could read, and threads have no scheduling classes.
 
+use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::num::NonZeroUsize;
+use std::os::fd::AsRawFd as _;
+use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::fs::Files;
 use crate::limits::{Limits, ProcessStats};
 use crate::random::Random;
 use crate::thread::{STACK, ThreadClass, Threads};
@@ -135,4 +139,83 @@ impl Limits for Wasi {
 
 impl Random for Wasi {
     type Rng = getrandom::SysRng;
+}
+
+impl Files for Wasi {
+    #[inline]
+    fn read_exact_at(file: &File, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
+        while !buf.is_empty() {
+            let offset_arg =
+                libc::off_t::try_from(offset).map_err(|_| io::ErrorKind::InvalidInput)?;
+            // SAFETY: `buf` is valid for writes of its length and `file` stays open for the call.
+            let n = unsafe {
+                libc::pread(
+                    file.as_raw_fd(),
+                    buf.as_mut_ptr().cast(),
+                    buf.len(),
+                    offset_arg,
+                )
+            };
+            match n {
+                0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+                n if n < 0 => {
+                    let e = io::Error::last_os_error();
+                    if e.kind() != io::ErrorKind::Interrupted {
+                        return Err(e);
+                    }
+                }
+                n => {
+                    let n = n.unsigned_abs();
+                    buf = &mut buf[n..];
+                    offset += n as u64;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn write_all_at(file: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
+        while !buf.is_empty() {
+            let offset_arg =
+                libc::off_t::try_from(offset).map_err(|_| io::ErrorKind::InvalidInput)?;
+            // SAFETY: `buf` is valid for reads of its length and `file` stays open for the call.
+            let n = unsafe {
+                libc::pwrite(file.as_raw_fd(), buf.as_ptr().cast(), buf.len(), offset_arg)
+            };
+            match n {
+                0 => return Err(io::ErrorKind::WriteZero.into()),
+                n if n < 0 => {
+                    let e = io::Error::last_os_error();
+                    if e.kind() != io::ErrorKind::Interrupted {
+                        return Err(e);
+                    }
+                }
+                n => {
+                    let n = n.unsigned_abs();
+                    buf = &buf[n..];
+                    offset += n as u64;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn owner_only(_options: &mut OpenOptions) {}
+
+    #[inline]
+    fn restrict_dir(_path: &Path) -> io::Result<()> {
+        Ok(())
+    }
+
+    #[inline]
+    fn readable_by_everyone(_metadata: &Metadata) -> bool {
+        false
+    }
+
+    #[inline]
+    fn symlink(_original: &Path, _link: &Path, _dir: bool) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }

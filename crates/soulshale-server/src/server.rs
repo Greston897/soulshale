@@ -1,9 +1,9 @@
 //! Startup, the tick loop (a port of Vanilla's `MinecraftServer.runServer`), world threads,
 //! global phases, autosave, config reload and shutdown.
 use soulshale_base::jcast;
+use soulshale_platform::fs::{self, File};
 use soulshale_platform::time::{Duration, Instant};
 use std::collections::VecDeque;
-use std::fs::{self, File};
 use std::io::Write as _;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;

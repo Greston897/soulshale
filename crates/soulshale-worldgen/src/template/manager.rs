@@ -317,9 +317,9 @@ impl StructureTemplateManager {
         };
         let bytes = template.to_gzip().map_err(|e| failed(&e))?;
         if let Some(parent) = file.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| failed(&e))?;
+            soulshale_platform::fs::create_dir_all(parent).map_err(|e| failed(&e))?;
         }
-        std::fs::write(&file, bytes).map_err(|e| failed(&e))?;
+        soulshale_platform::fs::write(&file, bytes).map_err(|e| failed(&e))?;
         self.forget_outline(&id);
         Ok(true)
     }
@@ -355,7 +355,7 @@ impl StructureTemplateManager {
             .as_deref()
             .and_then(|dir| Self::generated_file(dir, id))
         {
-            match std::fs::read(&file) {
+            match soulshale_platform::fs::read(&file) {
                 Ok(bytes) => {
                     // `tryLoad`: a source that fails counts as not having the template.
                     if let Ok(template) = parse(&bytes) {
@@ -375,7 +375,7 @@ impl StructureTemplateManager {
             let Some(file) = Self::file(root, id) else {
                 return Ok(None);
             };
-            match std::fs::read(&file) {
+            match soulshale_platform::fs::read(&file) {
                 Ok(bytes) => {
                     let template =
                         parse(&bytes).map_err(|e| Error::new(format!("structure {id}: {e}")))?;
@@ -439,7 +439,7 @@ impl StructureTemplateManager {
     pub fn list_templates(&self) -> Result<Vec<String>, Error> {
         let mut ids = Vec::new();
         if let Some(dir) = &self.generated
-            && let Ok(namespaces) = std::fs::read_dir(dir)
+            && let Ok(namespaces) = soulshale_platform::fs::read_dir(dir)
         {
             for namespace in namespaces.flatten() {
                 let Some(ns) = namespace.file_name().to_str().map(str::to_owned) else {
@@ -458,7 +458,7 @@ impl StructureTemplateManager {
             .clone();
         for root in &roots {
             let data = root.join("data");
-            let Ok(namespaces) = std::fs::read_dir(&data) else {
+            let Ok(namespaces) = soulshale_platform::fs::read_dir(&data) else {
                 continue;
             };
             for namespace in namespaces {
@@ -500,8 +500,8 @@ const RESERVED: [&str; 24] = [
 ];
 
 fn collect(base: &Path, dir: &Path, ns: &str, out: &mut Vec<String>) -> Result<(), Error> {
-    let entries =
-        std::fs::read_dir(dir).map_err(|e| Error::new(format!("{}: {e}", dir.display())))?;
+    let entries = soulshale_platform::fs::read_dir(dir)
+        .map_err(|e| Error::new(format!("{}: {e}", dir.display())))?;
     for entry in entries {
         let path = entry
             .map_err(|e| Error::new(format!("{}: {e}", dir.display())))?

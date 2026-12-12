@@ -11,9 +11,9 @@
 //! file <sha-256 hex> <size> <modified, unix nanoseconds>\t<path, escaped>
 //! ```
 
+use soulshale_platform::fs::{self, File};
 use soulshale_platform::time::{SystemTime, UNIX_EPOCH};
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 

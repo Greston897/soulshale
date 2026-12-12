@@ -102,7 +102,7 @@ impl CommandStorage {
     /// Every `<namespace>:command_storage` below `data/` of the world.
     fn load(data: &SavedDataStore) -> CommandStorage {
         let mut storage = CommandStorage::default();
-        let Ok(dirs) = std::fs::read_dir(data.dir().join("data")) else {
+        let Ok(dirs) = soulshale_platform::fs::read_dir(data.dir().join("data")) else {
             return storage;
         };
         for dir in dirs.flatten() {

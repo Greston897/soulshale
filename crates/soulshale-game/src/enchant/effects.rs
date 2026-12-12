@@ -987,7 +987,8 @@ mod value_tests {
             "/../soulshale-test/datapacks/enchant_effects/data/soulshale_test/enchantment/"
         );
         for name in ["blast", "stomp", "pulse", "shatter"] {
-            let text = std::fs::read_to_string(format!("{dir}{name}.json")).unwrap_or_default();
+            let text = soulshale_platform::fs::read_to_string(format!("{dir}{name}.json"))
+                .unwrap_or_default();
             let json: Value = serde_json::from_str(&text).unwrap_or_default();
             let e = Enchantment::parse(name, &json);
             let effects: Vec<&EntityEffect> = e

@@ -38,7 +38,9 @@ pub use toml;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::{fmt, fs, io};
+use std::{fmt, io};
+
+use soulshale_platform::fs;
 
 /// File name of the Vanilla properties.
 pub const PROPERTIES_FILE: &str = "server.properties";
@@ -775,40 +777,27 @@ pub(crate) fn loggable(key: &str, value: &toml::Value) -> String {
 /// owner (on Unix), since configuration files may hold secrets; an existing file keeps its
 /// permissions.
 pub fn write_private(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write as _;
-        use std::os::unix::fs::OpenOptionsExt as _;
-        let mut file = fs::OpenOptions::new()
+    use std::io::Write as _;
+    let mut file = fs::owner_only(
+        fs::OpenOptions::new()
             .write(true)
             .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
-        file.write_all(contents.as_ref())
-    }
-    #[cfg(not(unix))]
-    {
-        fs::write(path, contents)
-    }
+            .truncate(true),
+    )
+    .open(path)?;
+    file.write_all(contents.as_ref())
 }
 
 /// Logs a warning when `path`, which holds `secrets`, is readable by every user of the machine
 /// (Unix).
 pub fn warn_if_world_readable(path: &Path, secrets: &str) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        if fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o004 != 0) {
-            log::warn!(
-                "{} holds {secrets} and is readable by every user of this machine: restrict it \
-                 (chmod 600)",
-                path.display()
-            );
-        }
+    if fs::metadata(path).is_ok_and(|m| fs::readable_by_everyone(&m)) {
+        log::warn!(
+            "{} holds {secrets} and is readable by every user of this machine: restrict it \
+             (chmod 600)",
+            path.display()
+        );
     }
-    #[cfg(not(unix))]
-    let _ = (path, secrets);
 }
 
 /// The comment above `profile` in `soulshale.toml`.
@@ -847,9 +836,7 @@ fn backup_properties(dir: &Path) -> Result<(), ConfigError> {
     fs::create_dir_all(&backup).map_err(|e| ConfigError::io(&backup, &e))?;
     // Readable by the owner only: the file holds the RCON password.
     let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    fs::owner_only(options.write(true).create_new(true));
     let mut source = fs::File::open(&from).map_err(|e| ConfigError::io(&from, &e))?;
     let mut copy = options.open(&to).map_err(|e| ConfigError::io(&to, &e))?;
     io::copy(&mut source, &mut copy).map_err(|e| ConfigError::io(&to, &e))?;
