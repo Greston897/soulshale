@@ -797,6 +797,44 @@ blocks_write!(LevelView<'_> {});
 mod tests {
     use super::*;
 
+    /// Block writes of an event's handlers: `WRONG_OWNER` in a read-only view; applied at once
+    /// and counted on the level ([`Level::plugin_writes`]) where the hook site lends its level.
+    #[test]
+    fn lent_level_takes_block_writes() {
+        use soulshale_data::block::BlockId;
+        use soulshale_game::hooks::HookWorld;
+        let mut level = crate::test_level::flat_level();
+        let stacks = super::super::items::Stacks::default();
+        let stone = BlockId::by_name("minecraft:stone")
+            .expect("block")
+            .default_state();
+        let world = WorldHandle {
+            index: 0,
+            generation: 0,
+        };
+        let pos = BlockPos { x: 2, y: -59, z: 2 };
+        let at = soulshale_base::BlockPos::new(2, -59, 2);
+        let mut read_only = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+        let refused = read_only.set(world, pos, u32::from(stone.0), set_mode::UPDATE);
+        assert_eq!(refused.map_err(|e| e.code), Err(status::WRONG_OWNER));
+        let before = level.plugin_writes();
+        let lent = soulshale_game::hooks::LentLevel::of(&mut level);
+        let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+        view.level_mut = Some(&mut *lent.level);
+        assert_eq!(
+            view.set(world, pos, u32::from(stone.0), set_mode::UPDATE)
+                .map_err(|e| e.code),
+            Ok(true)
+        );
+        // The handler reads its own write back.
+        assert_eq!(
+            view.get(world, pos).map_err(|e| e.code),
+            Ok(u32::from(stone.0))
+        );
+        assert_eq!(level.block(at), stone);
+        assert_eq!(level.plugin_writes(), before + 1);
+    }
+
     /// The section fast path of `get_box` gives what one `loaded_block` per position gives:
     /// paletted and single-value sections, the lowest and highest section of the build
     /// height and a chunk that is not loaded.
