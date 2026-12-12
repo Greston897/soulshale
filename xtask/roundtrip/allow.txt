@@ -116,13 +116,26 @@ v0-xu value players/data/<uuid>.dat/*
 # Spigot runs a tick before the freeze: entities move and count down (a lead falls), the jukebox
 # counter and the player's position change.
 s0x-s0xs value */Entities[U]/*
-s0x-s0xs value */region/r.mca@/block_entities[P]/ticks_since_song_started
 s0x-s0xs value players/data/<uuid>.dat/Pos[]
+# Whether its forced chunks are loaded and ticking in that tick varies from run to run (the s0-ss
+# baseline of one commit has their changes in some runs and not in others): then block entities
+# count (furnaces, hoppers, hives, jukeboxes), a sculk sensor takes its pending vibration, a
+# spawner picks its spawn_data, a vault sets state_updating_resumes_at, and scheduled block and
+# fluid ticks run (water flows a block).
+s0x-s0xs * */region/r.mca@/block_entities[P]/*
+s0x-s0xs * */region/r.mca@/block_ticks*
+s0x-s0xs * */region/r.mca@/fluid_ticks*
+s0x-s0xs value */region/r.mca@/sections[]/block_states
 
 # --- The joining player ------------------------------------------------------------------------
 # Motion and onGround of the player who joins for a few seconds.
 * value players/data/<uuid>.dat/Motion[]
 * value players/data/<uuid>.dat/OnGround
+# With the vanilla profile (storage.extra-data = "soulshale") Soulshale keeps when the player
+# played in its own compound of the player's file, like its section of level.dat: Vanilla drops
+# it, the next Soulshale run updates it.
+* only * players/data/<uuid>.dat/soulshale
+* value players/data/<uuid>.dat/soulshale/*
 
 # --- Old worlds upgraded (old) -----------------------------------------------------------------
 # Both servers save every chunk, entity and POI record they upgraded (#1049), but they load a
@@ -177,11 +190,6 @@ o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B dimensions/*/poi/r.mca@/Secti
 # An old AngerTime of 0 turns into anger_end_time at the game time in Vanilla and 0 in
 # Soulshale: both mean not angry.
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value */entities/r.mca@/Entities[U]*/anger_end_time
-# Soulshale writes the Bukkit and Paper play times into player files (#571) and keeps the Nether
-# and End spawns in Paper's level_overrides.dat (#577).
-o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B players/data/<uuid>.dat/Paper
-o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B players/data/<uuid>.dat/bukkit
-o1204v-o1204x,o1214v-o1214x,o12111v-o12111x file only B dimensions/*/data/paper/level_overrides.dat
 # Two Soulshale runs: whether a retrogen chunk is full again at the save depends on timing.
 o12111x-o12111s value */region/r.mca@/LastUpdate
 o12111x-o12111s only * */region/r.mca@/retrogen
@@ -214,20 +222,13 @@ o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B */data/minecraft/chunk_ticket
 # Scores are listed in hash order.
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value data/minecraft/scoreboard.dat/data/PlayerScores[]/*
 # The test player joins these worlds for the first time. The servers keep it for a different
-# number of ticks, which its time statistics and warden warning timer count; Soulshale writes
-# Bukkit's and Paper's play times into its file and Paper's spawn overrides of the Nether and
-# the End, which Vanilla ignores.
+# number of ticks, which its time statistics and warden warning timer count.
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value players/stats/<uuid>.json/stats/minecraft:custom/*
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value players/data/<uuid>.dat/warden_spawn_tracker/ticks_since_last_warning
-o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B players/data/<uuid>.dat/Paper
-o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B players/data/<uuid>.dat/bukkit
-o1204v-o1204x,o1214v-o1214x,o12111v-o12111x file only B dimensions/minecraft/*/data/paper/level_overrides.dat
 # The joining player's spawn spot is spread at random.
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x,o12111x-o12111s value players/data/<uuid>.dat/Pos[]
 # Both are Soulshale runs: their join times differ. Spigot's layout keeps level.dat in the
 # dimension folders it moves the dimensions out of.
-o12111x-o12111s value players/data/<uuid>.dat/Paper/*
-o12111x-o12111s value players/data/<uuid>.dat/bukkit/*
 o12111x-o12111s file only B level.dat
 
 # --- Data of mods and other servers (mod) -------------------------------------------------------
