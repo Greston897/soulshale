@@ -924,6 +924,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Entity Tracking › Move Rechecks Viewers",
+      "description": "Every move of a player also checks again which players see it, like Vanilla's `ChunkMap.move`: a player standing still sees another one that walks up to it or joins next to it at once. Off, this is checked when the moving player enters another chunk section, or at the standing player's own next move (a client sends one at least every second). Deviation: a player may appear to or vanish for one standing still up to a second later. Saves a check per pair of nearby players and move, which grows with players squared in a crowd. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: false). soulshale.toml: performance.entity-tracking.move-rechecks-viewers.",
+      "env_variable": "SOULSHALE_PERFORMANCE__ENTITY_TRACKING__MOVE_RECHECKS_VIEWERS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Crowd › Near Radius",
       "description": "Players farther than this many blocks (horizontally) from a viewer are in its far tier: their movement, rotation and head reach that viewer every `far-interval` ticks instead of with every Vanilla update. Coming nearer, the viewer gets their exact position at once. Deviation: far players move less smoothly (the client interpolates between the updates). \"disabled\" sends every player's movement to everyone at Vanilla's rate. Applies to every world. Range: 8 to 512. Also accepts disabled. Empty: soulshale.toml decides, else the profile (paper profile: disabled). soulshale.toml: performance.crowd.near-radius.",
       "env_variable": "SOULSHALE_PERFORMANCE__CROWD__NEAR_RADIUS",
