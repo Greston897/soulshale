@@ -45,7 +45,7 @@ that the table below does not name.
 
 ```mermaid
 flowchart TB
-    shell["Program shells: soulshale, soulshale-proxy"]
+    shell["Program shells: soulshale, soulshale-proxy, soulshale-web"]
     server["Server: soulshale-server (tick loop, world threads, wiring)"]
     game["Game: soulshale-game, soulshale-command"]
     world["World model: soulshale-world, soulshale-worldgen, soulshale-light, soulshale-storage, soulshale-datafix"]
@@ -99,6 +99,7 @@ change.
 | `soulshale-server` | `soulshale-abi`, `soulshale-base`, `soulshale-bedrock`, `soulshale-chunk`, `soulshale-command`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Wires everything: startup, slots (`ServerBuilder`), tick loop, world threads, compute pool, command execution, the plugin bridge, autosave, shutdown, watchdog. |
 | `soulshale` | `soulshale-base`, `soulshale-config`, `soulshale-data`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage` | The program shell: command line, logging, terminal, allocator, control socket, update handover. Everything else goes through `soulshale-server`. |
 | `soulshale-proxy` | `soulshale-base`, `soulshale-bedrock`, `soulshale-config`, `soulshale-multiversion`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol` | The proxy program in front of several servers. |
+| `soulshale-web` | `soulshale-platform`, `soulshale-server` | The web shell: the server in a browser tab (`wasm32-wasip1-threads`) with its JavaScript host in `web/` (WASI over the tab's private file system, streams to the relay over WebSocket). |
 | `soulshale-test` | `soulshale-base`, `soulshale-chunk`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-nbt`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Test harness: headless worlds, parity scenarios against Vanilla, goldens. |
 
 ## Who owns what

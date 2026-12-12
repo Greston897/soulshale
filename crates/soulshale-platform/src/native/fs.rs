@@ -1,4 +1,4 @@
-use std::fs::{File, Metadata, OpenOptions};
+use std::fs::{File, Metadata, OpenOptions, TryLockError};
 use std::io;
 use std::path::Path;
 
@@ -125,5 +125,9 @@ impl Files for Native {
     #[cfg(windows)]
     fn free_space(_path: &Path) -> Option<u64> {
         None
+    }
+
+    fn try_lock(file: &File) -> Result<(), TryLockError> {
+        file.try_lock()
     }
 }

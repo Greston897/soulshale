@@ -29,19 +29,20 @@ impl Limits for Native {
 
         let size =
             u32::try_from(std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()).ok()?;
-        // SAFETY: a plain C struct for which all zero bytes are valid.
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-        // SAFETY: a null handle asks for the job of the calling process; `info` is writable and
-        // `size` bytes long. Outside a job the call fails and nothing is written.
-        let ok = unsafe {
-            QueryInformationJobObject(
+        // SAFETY: a plain C struct for which all zero bytes are valid. A null handle asks for
+        // the job of the calling process; `info` is writable and `size` bytes long. Outside a
+        // job the call fails and nothing is written.
+        let (info, ok) = unsafe {
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            let ok = QueryInformationJobObject(
                 std::ptr::null_mut(),
                 JobObjectExtendedLimitInformation,
                 (&raw mut info).cast(),
                 size,
                 std::ptr::null_mut(),
-            )
-        } != 0;
+            ) != 0;
+            (info, ok)
+        };
         if !ok {
             return None;
         }

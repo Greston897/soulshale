@@ -149,7 +149,7 @@ pub(crate) fn lock_world(level_dir: &Path) -> Result<File, StartError> {
         .write(true)
         .open(&path)
         .map_err(|e| StartError::io(&path, &e))?;
-    match file.try_lock() {
+    match fs::try_lock(&file) {
         Ok(()) => {}
         Err(fs::TryLockError::WouldBlock) => return Err(StartError::WorldInUse(path)),
         Err(fs::TryLockError::Error(e)) => return Err(StartError::io(&path, &e)),

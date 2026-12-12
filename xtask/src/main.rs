@@ -36,6 +36,7 @@
 //! cargo xtask testserver incidents [list [<count>] | show <id> | fetch [<id>...]]
 //! cargo xtask docker [--proxy] [--push] [--in-docker] [--tag <tag>]...
 //! cargo xtask egg [--check] | egg smoke [--image <ref>]
+//! cargo xtask web [--serve <addr>] [--smoke <server folder>]
 //! cargo xtask config-docs [--check]
 //! cargo xtask loadtest [--server soulshale|paper|folia|both] [--steps <n,...>] [--hold <s>] ...
 //! cargo xtask loadtest weak [--minutes <n>] [--binary <file>] [--rule <key>=<value>]... [--small] [--expect-view-distance <n>] [--hold-view-distance <n>] [--max-owned-mib <n>]
@@ -94,6 +95,7 @@ mod unsafe_count;
 mod vectors;
 mod version;
 mod weak;
+mod web;
 mod worldgen;
 
 use std::path::{Path, PathBuf};
@@ -351,6 +353,10 @@ pub const USAGE: &str = "usage:
       Crashes and suspicious disconnects that soulshale-incidents saved on the test server:
       list the newest (default 20), show one (summary and backtrace), or download bundles into
       target/incidents/<id>/ (without ids: all not downloaded yet).
+  cargo xtask web [--serve <addr>] [--smoke <server folder>]
+      Build the web shell (the server in a browser tab) into target/web/ with the WASI SDK in
+      WASI_SDK_PATH. --serve serves it with cross-origin isolation (default 127.0.0.1:8080);
+      --smoke starts it under Node with its files in <server folder> and stops it again.
   cargo xtask docker [--proxy] [--push] [--in-docker] [--tag <tag>]...
       Build the server image (Dockerfile) for linux/amd64 and linux/arm64, tagged dev and the
       short commit hash, as $SOULSHALE_IMAGE (default soulshale; --push needs it set to
@@ -665,6 +671,7 @@ fn main() -> ExitCode {
         ["testserver", rest @ ..] => devenv::testserver(&repo_root(), rest),
         ["docker", rest @ ..] => docker::run_docker(&repo_root(), rest),
         ["egg", rest @ ..] => egg::run(&repo_root(), rest),
+        ["web", rest @ ..] => web::run(&repo_root(), rest),
         ["config-docs", rest @ ..] => configdoc::run(&repo_root(), rest),
         ["loadtest", "weak", rest @ ..] => weak::run(&repo_root(), rest),
         ["loadtest", rest @ ..] => loadtest::run(&repo_root(), rest),
