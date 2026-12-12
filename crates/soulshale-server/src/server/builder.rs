@@ -243,9 +243,7 @@ impl ServerBuilder {
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
         let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
-        // Worlds saved before 26.1 get Vanilla's file fixes before anything of them is read.
-        let fixed = soulshale_storage::world_fix::fix_world(&dir, &level_name);
-        crate::worlds::log_world_fix(&level_name, fixed)?;
+        crate::worlds::upgrade_old_world(&dir, &level_name, &config)?;
         let layout = crate::world_format::layout(&config);
         let writer = FileWriter::start().map_err(|e| StartError::io(&level_dir, &e))?;
         let player_store = player_data(self.player_data, &plugins, &config, &level_dir, &writer)?;

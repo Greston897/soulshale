@@ -293,7 +293,7 @@ const SHARDS_3447: &[(&str, &str)] = &[
 ];
 
 /// `ItemStackSpawnEggFix` (3209): the egg of a pig spawn egg's entity.
-const SPAWN_EGGS: &[&str] = &[
+pub(super) const SPAWN_EGGS: &[&str] = &[
     "bat",
     "blaze",
     "cave_spider",
@@ -416,7 +416,8 @@ pub(super) fn block_name(key: i32, name: &str) -> Option<&'static str> {
 pub(super) fn block_state(c: &mut Compound, key: i32) {
     // `CauldronRenameFix`.
     if key == 2679_0 {
-        if get_str(c, "Name").is_some_and(|n| ns(n) == "minecraft:cauldron") {
+        // Vanilla compares the name as it is, without a namespace added.
+        if get_str(c, "Name") == Some("minecraft:cauldron") {
             let level = compound_mut(c, "Properties")
                 .and_then(|p| get_str(p, "level").map(str::to_owned))
                 .unwrap_or_else(|| "0".to_owned());
@@ -557,9 +558,10 @@ pub(super) fn entity(c: &mut Compound, key: i32) {
     }
 }
 
-/// `EntityVariantFix`: the number in `from` becomes the named `variant`.
+/// `EntityVariantFix`: the number in `from` becomes the named `variant`. Vanilla's fix sets
+/// `variant` next to the old field and keeps that one.
 fn variant(c: &mut Compound, from: &str, name: fn(i64) -> &'static str) {
-    let Some(old) = c.remove(from) else {
+    let Some(old) = c.get(from).cloned() else {
         return;
     };
     let value = match old.as_i64().map(name) {

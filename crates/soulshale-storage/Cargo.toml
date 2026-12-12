@@ -33,6 +33,7 @@ microbench.workspace = true
 [[bench]]
 name = "storage"
 harness = false
+toml.workspace = true
 
 [lints]
 workspace = true

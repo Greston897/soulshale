@@ -2156,6 +2156,7 @@ dependencies = [
  "soulshale-datafix",
  "soulshale-nbt",
  "soulshale-platform",
+ "toml",
  "twox-hash",
  "zip",
  "zstd",
