@@ -131,7 +131,7 @@ pub fn spawn_crystal(
     ents.spawned(
         Some(level),
         id,
-        soulshale_abi::events::spawn_reason::DEFAULT,
+        crate::hooks::codes::spawn_reason::DEFAULT,
         0,
     );
     id

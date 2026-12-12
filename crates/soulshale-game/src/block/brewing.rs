@@ -7,7 +7,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
@@ -253,7 +253,7 @@ fn brew_event(
         pos,
         state: Some(state),
         item: soulshale_nbt::snbt::to_string(&Tag::List(List(list))),
-        ..crate::hooks::Event::new(event::BREW)
+        ..crate::hooks::Event::new(EventKind::Brew)
     };
     hooks.event(crate::hooks::HookWorld::NONE, &mut ev);
     if ev.cancelled {
@@ -282,8 +282,8 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         return;
     };
     let recipes = &data.recipes;
-    let hooks = level.hooks_for(event::BREW);
-    let start_hooks = level.hooks_for(event::BREWING_START);
+    let hooks = level.hooks_for(EventKind::Brew);
+    let start_hooks = level.hooks_for(EventKind::BrewingStart);
     // The timers and the fuel uses are no slots: only a tick that changes the stacks
     // (`contents`) counts as a change for the hoppers at the stand.
     let Some(BlockEntity::BrewingStand(stand)) = level.block_entities.get_mut_unchanged(pos) else {
@@ -297,7 +297,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         // Bukkit's `BrewingStandFuelEvent`: a cancelled one ends the tick (Paper returns from
         // `serverTick`); plugins may change the uses and keep the fuel item (no uses keep it
         // too).
-        let (uses, consume) = match level.hooks_for(event::BREWING_FUEL) {
+        let (uses, consume) = match level.hooks_for(EventKind::BrewingFuel) {
             None => (uses, true),
             Some(hooks) => {
                 match inventory_events::brewing_fuel(
@@ -392,7 +392,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
             time = inventory_events::cook_start(
                 &**hooks,
                 HookWorld::NONE,
-                event::BREWING_START,
+                EventKind::BrewingStart,
                 pos,
                 state,
                 &reagent,

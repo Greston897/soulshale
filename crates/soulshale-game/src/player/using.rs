@@ -5,7 +5,7 @@
 //! ([`crate::consumable`], [`crate::blocking`]), and from the item for those with an own use
 //! ([`class_use_duration`]).
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::Vec3;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_config::GameMode;
@@ -735,13 +735,13 @@ fn consume(
                 player: None,
                 attributes: None,
             },
-            event::PLAYER_ITEM_CONSUME,
+            EventKind::PlayerItemConsume,
             uuid,
             |e| {
                 e.item = crate::hooks::item_snbt(stack);
                 e.cause = match hand {
-                    Hand::MainHand => soulshale_abi::hand::MAIN,
-                    Hand::OffHand => soulshale_abi::hand::OFF,
+                    Hand::MainHand => crate::hooks::codes::hand::MAIN,
+                    Hand::OffHand => crate::hooks::codes::hand::OFF,
                 };
             },
         )

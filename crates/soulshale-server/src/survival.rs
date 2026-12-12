@@ -1016,7 +1016,7 @@ fn weather_change_event(global: &Global, dimension: &str, random: &mut LegacyRan
         cause: new_code,
         extra: i64::from(old_code),
         flags: thunder_bits(old.1, new.1),
-        ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::WEATHER_CHANGE)
+        ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WeatherChange)
     };
     crate::plugins::Hooks::of(global, dimension).event(&mut ev);
     if ev.cancelled {

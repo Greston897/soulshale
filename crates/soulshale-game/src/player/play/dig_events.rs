@@ -7,13 +7,13 @@ use soulshale_data::block::BlockState;
 use soulshale_protocol::packets::play::serverbound::Hand;
 
 use super::{PlayContext, held};
+use crate::hooks::EventKind;
 use crate::player::sink::PacketSink;
-use soulshale_abi::events::event;
 
 /// Fires a block event of a digging player when a plugin listens: the event after the handlers.
 fn dig_event(
     ctx: &PlayContext<'_>,
-    kind: u32,
+    kind: crate::hooks::EventKind,
     pos: BlockPos,
     fill: impl FnOnce(&mut crate::hooks::Event),
 ) -> Option<crate::hooks::Event> {
@@ -34,7 +34,7 @@ fn dig_event(
 
 /// `BLOCK_BREAK_PROGRESS` (Paper's `BlockBreakProgressUpdateEvent`).
 pub(super) fn progress(ctx: &PlayContext<'_>, pos: BlockPos, progress: f32) {
-    dig_event(ctx, event::BLOCK_BREAK_PROGRESS, pos, |ev| {
+    dig_event(ctx, EventKind::BlockBreakProgress, pos, |ev| {
         ev.amount = f64::from(progress.min(1.0));
     });
 }
@@ -47,11 +47,11 @@ pub(super) fn damage(
     direction: u8,
     progress: f32,
 ) -> Option<f32> {
-    if !ctx.hooks.wants(event::BLOCK_DAMAGE) {
+    if !ctx.hooks.wants(EventKind::BlockDamage) {
         return Some(progress);
     }
     let item = crate::hooks::item_snbt(held(ctx, Hand::MainHand));
-    let ev = dig_event(ctx, event::BLOCK_DAMAGE, pos, |ev| {
+    let ev = dig_event(ctx, EventKind::BlockDamage, pos, |ev| {
         ev.cause = u32::from(direction % 6);
         ev.item = item;
         ev.flags = u32::from(progress >= 1.0);
@@ -65,11 +65,11 @@ pub(super) fn damage(
 
 /// `BLOCK_DAMAGE_ABORT` (Paper's `BlockDamageAbortEvent`).
 pub(super) fn abort(ctx: &PlayContext<'_>, pos: BlockPos) {
-    if !ctx.hooks.wants(event::BLOCK_DAMAGE_ABORT) {
+    if !ctx.hooks.wants(EventKind::BlockDamageAbort) {
         return;
     }
     let item = crate::hooks::item_snbt(held(ctx, Hand::MainHand));
-    dig_event(ctx, event::BLOCK_DAMAGE_ABORT, pos, |ev| {
+    dig_event(ctx, EventKind::BlockDamageAbort, pos, |ev| {
         ev.item = item;
     });
 }
@@ -83,7 +83,7 @@ pub(super) fn can_build(
     hand: u32,
     buildable: bool,
 ) -> bool {
-    dig_event(ctx, event::BLOCK_CAN_BUILD, target, |ev| {
+    dig_event(ctx, EventKind::BlockCanBuild, target, |ev| {
         ev.state = Some(state);
         ev.cause = hand;
         ev.flags = u32::from(buildable);

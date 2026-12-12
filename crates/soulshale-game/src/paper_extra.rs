@@ -20,7 +20,7 @@ pub const ORIGIN_KEY: &str = "Paper.Origin";
 /// Why and where an entity was added to its world.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpawnInfo {
-    /// One of `soulshale_abi::events::entity::spawn_reason`.
+    /// One of `crate::hooks::codes::entity::spawn_reason`.
     pub reason: u8,
     /// Where it was added; `None` when only the reason is known.
     pub origin: Option<Vec3>,

@@ -167,7 +167,7 @@ fn fire_on_place(level: &mut Level, state: BlockState, pos: BlockPos, old: Block
 /// Whether plugins let fire light the portal `shape` (`PORTAL_CREATE` without an entity,
 /// Bukkit's `PortalCreateEvent` of `FIRE`); a cancelled portal leaves the fire.
 fn portal_may_form(level: &Level, shape: &PortalShape) -> bool {
-    let Some(hooks) = level.hooks_for(soulshale_abi::events::event::PORTAL_CREATE) else {
+    let Some(hooks) = level.hooks_for(crate::hooks::EventKind::PortalCreate) else {
         return true;
     };
     // The inside spans `width` blocks from `bottom_left` towards `right`.
@@ -182,7 +182,7 @@ fn portal_may_form(level: &Level, shape: &PortalShape) -> bool {
     );
     let mut ev = crate::hooks::Event {
         pos: corner,
-        ..crate::hooks::Event::new(soulshale_abi::events::event::PORTAL_CREATE)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::PortalCreate)
     };
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     !ev.cancelled

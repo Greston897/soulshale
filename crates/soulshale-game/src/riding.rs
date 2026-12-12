@@ -313,7 +313,7 @@ pub fn start_riding(
     if !riding_event(
         ents,
         env.hook_world.level,
-        soulshale_abi::events::event::VEHICLE_ENTER,
+        crate::hooks::EventKind::VehicleEnter,
         passenger,
         vehicle,
     ) {
@@ -425,13 +425,13 @@ pub fn start_riding(
     true
 }
 
-/// The plugins' `VEHICLE_ENTER` or `VEHICLE_EXIT` event (`soulshale_abi::events::event`) of
+/// The plugins' `VEHICLE_ENTER` or `VEHICLE_EXIT` event ([`crate::hooks::EventKind`]) of
 /// `passenger` and `vehicle`: whether it may. Without listeners one branch.
 /// `level`: the level whose blocks plugins read meanwhile (its entities are `ents`).
 fn riding_event(
     ents: &Entities,
     level: Option<&crate::level::Level>,
-    kind: u32,
+    kind: crate::hooks::EventKind,
     passenger: EntityId,
     vehicle: EntityId,
 ) -> bool {
@@ -466,7 +466,7 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
         riding_event(
             &level.entities,
             Some(level),
-            soulshale_abi::events::event::VEHICLE_EXIT,
+            crate::hooks::EventKind::VehicleExit,
             passenger,
             vehicle,
         );
@@ -540,7 +540,7 @@ pub fn stop_riding(
     if !riding_event(
         ents,
         env.hook_world.level,
-        soulshale_abi::events::event::VEHICLE_EXIT,
+        crate::hooks::EventKind::VehicleExit,
         passenger,
         vehicle,
     ) {
@@ -617,7 +617,7 @@ fn eject(ents: &mut Entities, env: &mut Env<'_>, vehicle: EntityId, removed: boo
         riding_event(
             ents,
             env.hook_world.level,
-            soulshale_abi::events::event::VEHICLE_EXIT,
+            crate::hooks::EventKind::VehicleExit,
             p,
             vehicle,
         );

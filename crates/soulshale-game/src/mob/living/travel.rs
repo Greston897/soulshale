@@ -353,7 +353,7 @@ fn vehicle_block_collision(t: &mut Tick<'_, '_>, delta: Vec3, movement: Vec3) {
     }
     let Some(hooks) = t
         .ents
-        .hooks_for(soulshale_abi::events::event::VEHICLE_BLOCK_COLLISION)
+        .hooks_for(crate::hooks::EventKind::VehicleBlockCollision)
     else {
         return;
     };

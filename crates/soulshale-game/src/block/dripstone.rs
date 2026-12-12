@@ -481,7 +481,7 @@ pub(super) fn cauldron_tick(level: &mut Level, state: BlockState, pos: BlockPos)
         pos,
         new,
         0,
-        soulshale_abi::events::cauldron_reason::NATURAL_FILL,
+        crate::hooks::codes::cauldron_reason::NATURAL_FILL,
     ) {
         return;
     }

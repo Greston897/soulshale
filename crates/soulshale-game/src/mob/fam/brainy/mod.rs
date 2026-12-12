@@ -201,7 +201,7 @@ pub fn zombifies(t: &Tick<'_, '_>) -> bool {
 
 /// `Mob.convertTo(type, ConversionParams.single(this, keepEquipment, preserveLoot))`: the new
 /// mob takes the place of this one, which is discarded. `reason` is the plugins'
-/// `soulshale_abi::events::transform_reason`; `None` when a plugin cancelled the conversion.
+/// `crate::hooks::codes::transform_reason`; `None` when a plugin cancelled the conversion.
 pub fn convert_to(
     t: &mut Tick<'_, '_>,
     kind: Kind,
@@ -223,11 +223,7 @@ pub fn convert_to(
     }
     let id = crate::mob::spawn(t.ents, t.level.network_ids(), uuid, pos, rot, new);
     let old_uuid = t.core().uuid();
-    if !t.spawned(
-        id,
-        soulshale_abi::events::spawn_reason::CONVERSION,
-        old_uuid,
-    ) {
+    if !t.spawned(id, crate::hooks::codes::spawn_reason::CONVERSION, old_uuid) {
         return None;
     }
     if let Some(mut e) = t.ents.store.get_mut(id) {

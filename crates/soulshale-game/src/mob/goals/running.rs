@@ -8,8 +8,8 @@ use super::{
     other_pos, random_float, random_int, reduced, set_aggressive, set_target, set_target_why,
     within_melee_range,
 };
+use crate::hooks::codes::target_reason;
 use alert::alert_others;
-use soulshale_abi::events::target_reason;
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 

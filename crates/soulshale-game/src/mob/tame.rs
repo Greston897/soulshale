@@ -37,11 +37,11 @@ pub fn tame(m: &mut MobData, owner: u128) {
     m.persistent = true;
 }
 
-/// The plugins' tame event (`soulshale_abi::events::event::ENTITY_TAME`) of `animal` by the player
+/// The plugins' tame event (`crate::hooks::EventKind::EntityTame`) of `animal` by the player
 /// `owner` (its UUID): whether it may (`false`: the attempt fails). Without listeners one
 /// branch.
 pub fn tame_event(ents: &Entities, animal: EntityId, owner: u128) -> bool {
-    let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_TAME) else {
+    let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityTame) else {
         return true;
     };
     let Some(e) = ents.store.get(animal) else {
@@ -52,7 +52,7 @@ pub fn tame_event(ents: &Entities, animal: EntityId, owner: u128) -> bool {
         entity_type: e.kind().name().to_owned(),
         other: owner,
         player: owner,
-        ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_TAME)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::EntityTame)
     };
     hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
     !ev.cancelled

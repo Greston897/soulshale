@@ -662,5 +662,5 @@ fn hit_by_bullet(h: &mut Hurt<'_, '_>) {
         baby,
     );
     let parent = h.ents.store.get(h.target).map_or(0, |e| e.uuid());
-    h.spawned(id, soulshale_abi::events::spawn_reason::BREEDING, parent);
+    h.spawned(id, crate::hooks::codes::spawn_reason::BREEDING, parent);
 }

@@ -349,7 +349,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState, fluid: FluidSta
         if (new.is_empty() || new != fluid)
             && !super::hook_events::allows(
                 level,
-                soulshale_abi::events::event::FLUID_LEVEL_CHANGE,
+                crate::hooks::EventKind::FluidLevelChange,
                 pos,
                 if new.is_empty() {
                     BlockState::AIR
@@ -467,7 +467,7 @@ fn spread_to_sides(
 /// Bukkit's `BlockFromToEvent`). `true` when no plugin listens.
 #[inline]
 fn may_flow(level: &Level, from: BlockPos, to: BlockPos, new: FluidState) -> bool {
-    let Some(hooks) = level.hooks_for(soulshale_abi::events::event::BLOCK_FLUID_FLOW) else {
+    let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockFluidFlow) else {
         return true;
     };
     let mut ev = crate::hooks::Event {
@@ -475,7 +475,7 @@ fn may_flow(level: &Level, from: BlockPos, to: BlockPos, new: FluidState) -> boo
         pos: to,
         key_state: Some(level.block(to)),
         state: Some(new.block_state()),
-        ..crate::hooks::Event::new(soulshale_abi::events::event::BLOCK_FLUID_FLOW)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::BlockFluidFlow)
     };
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     !ev.cancelled
@@ -590,12 +590,7 @@ fn spread_to(
     if kind == Kind::Lava && direction == Direction::Down && Kind::Water.is_same(level.fluid(pos)) {
         if is_liquid(state) {
             let stone = ids::STONE.default_state();
-            if !super::hook_events::allows(
-                level,
-                soulshale_abi::events::event::BLOCK_FORM,
-                pos,
-                stone,
-            ) {
+            if !super::hook_events::allows(level, crate::hooks::EventKind::BlockForm, pos, stone) {
                 return;
             }
             level.set_block_and_update(pos, stone);
@@ -746,7 +741,7 @@ fn schedule_if_spreading(level: &mut Level, state: BlockState, pos: BlockPos) {
 /// `LiquidBlock.shouldSpreadLiquid`: lava touching water hardens, water beside blue ice turns
 /// into brittle ice (26.4; plugins may cancel both: `BLOCK_FORM`).
 fn should_spread_liquid(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
-    use soulshale_abi::events::event::BLOCK_FORM as FORM;
+    use crate::hooks::EventKind::BlockForm as FORM;
     if Kind::Water.is_same(state.fluid_state()) {
         for direction in HORIZONTAL {
             if level
@@ -845,7 +840,7 @@ pub fn sponge_neighbor_changed(
 /// turns wet.
 fn try_absorb_water(level: &mut Level, start: BlockPos) {
     if level
-        .hooks_for(soulshale_abi::events::event::SPONGE_ABSORB)
+        .hooks_for(crate::hooks::EventKind::SpongeAbsorb)
         .is_some()
     {
         try_absorb_water_with_event(level, start);
@@ -910,11 +905,11 @@ fn try_absorb_water_with_event(level: &mut Level, start: BlockPos) {
     if found.is_empty() {
         return;
     }
-    let ev = super::hook_events::fire(level, soulshale_abi::events::event::SPONGE_ABSORB, || {
+    let ev = super::hook_events::fire(level, crate::hooks::EventKind::SpongeAbsorb, |base| {
         crate::hooks::Event {
             pos: start,
             text: crate::hooks::positions_text(found.iter()),
-            ..crate::hooks::Event::default()
+            ..base
         }
     });
     if let Some(ev) = &ev {

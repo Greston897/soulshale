@@ -47,8 +47,8 @@ pub fn hurt(
 
 /// Whether the plugins' damage or death events need the UUIDs of a player's attackers.
 pub fn wants_attackers(hooks: &dyn crate::hooks::GameHooks) -> bool {
-    hooks.wants(soulshale_abi::events::event::ENTITY_DAMAGE)
-        || hooks.wants(soulshale_abi::events::event::PLAYER_DEATH)
+    hooks.wants(crate::hooks::EventKind::EntityDamage)
+        || hooks.wants(crate::hooks::EventKind::PlayerDeath)
 }
 
 /// [`hurt`] with the armour effectiveness of the source's weapon (Breach, see
@@ -168,7 +168,7 @@ impl PlayerHurt {
                         return Some(false);
                     };
                     self.stage = HurtStage::Damage(Some(damage));
-                    if env.hooks.wants(soulshale_abi::events::event::ENTITY_DAMAGE) {
+                    if env.hooks.wants(crate::hooks::EventKind::EntityDamage) {
                         self.protection = protection_preview(entity, player, env, &source);
                         return None;
                     }
@@ -198,10 +198,8 @@ impl PlayerHurt {
                         return Some(hurt_tail(entity, player, env, source, tail));
                     }
                     let (hand, protectable) = totem::protection(player, env, source.kind);
-                    let ask = protectable
-                        && env
-                            .hooks
-                            .wants(soulshale_abi::events::event::ENTITY_RESURRECT);
+                    let ask =
+                        protectable && env.hooks.wants(crate::hooks::EventKind::EntityResurrect);
                     self.stage = HurtStage::Totem {
                         tail,
                         took_full,
@@ -227,7 +225,7 @@ impl PlayerHurt {
                     }
                     let death = Box::new(die_start(entity, player, env));
                     self.stage = HurtStage::Death { tail, death };
-                    if env.hooks.wants(soulshale_abi::events::event::PLAYER_DEATH) {
+                    if env.hooks.wants(crate::hooks::EventKind::PlayerDeath) {
                         return None;
                     }
                 }

@@ -108,7 +108,7 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let uuid = crate::mob::new_uuid();
     let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, at, rot, ghastling);
-    if !level.spawned(id, soulshale_abi::events::spawn_reason::BREEDING, 0) {
+    if !level.spawned(id, crate::hooks::codes::spawn_reason::BREEDING, 0) {
         return;
     }
     level.play_entity_sound(
@@ -149,7 +149,7 @@ fn add_hatchling(level: &mut Level, mob: MobData, pos: Vec3, y_rot: f32) -> Enti
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let uuid = crate::mob::new_uuid();
     let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, pos, rot, mob);
-    level.spawned(id, soulshale_abi::events::spawn_reason::BREEDING, 0);
+    level.spawned(id, crate::hooks::codes::spawn_reason::BREEDING, 0);
     id
 }
 

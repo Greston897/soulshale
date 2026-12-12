@@ -58,6 +58,7 @@ mod entity_gaps;
 mod entity_objects;
 mod entity_ops;
 mod entity_props;
+pub(crate) mod game_codes;
 mod goals;
 mod holders;
 mod host;
@@ -695,7 +696,7 @@ impl WorldHooks {
 }
 
 impl GameHooks for WorldHooks {
-    fn wants(&self, kind: u32) -> bool {
+    fn wants(&self, kind: soulshale_game::hooks::EventKind) -> bool {
         self.hooks().wants(kind)
     }
 
@@ -835,7 +836,7 @@ pub(crate) fn fire_detached(
     world: crate::world::WorldId,
     event: &mut soulshale_game::hooks::Event,
 ) {
-    if global.plugins.wants(event.kind) {
+    if global.plugins.wants(game_codes::abi_kind(event.kind)) {
         WorldHooks::new(global, world).hooks().event(event);
     }
 }
@@ -872,11 +873,13 @@ impl Hooks<'_> {
         world: Option<&mut dyn soulshale_plugin_host::api::World>,
         event: &mut soulshale_game::hooks::Event,
     ) {
-        if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
+        if self.guard.is_some_and(|g| g.event(event))
+            || !self.host.wants(game_codes::abi_kind(event.kind))
+        {
             return;
         }
         let mut e = soulshale_plugin_host::GameEvent {
-            kind: event.kind,
+            kind: game_codes::abi_kind(event.kind),
             cancelled: event.cancelled,
             world: self.world,
             entity: event.entity,
@@ -927,12 +930,15 @@ impl Hooks<'_> {
 }
 
 impl GameHooks for Hooks<'_> {
-    fn wants(&self, kind: u32) -> bool {
-        self.host.wants(kind) || self.guard.is_some() && crate::replay_guard::Guard::wants(kind)
+    fn wants(&self, kind: soulshale_game::hooks::EventKind) -> bool {
+        self.host.wants(game_codes::abi_kind(kind))
+            || self.guard.is_some() && crate::replay_guard::Guard::wants(kind)
     }
 
     fn event(&self, world: HookWorld<'_>, event: &mut soulshale_game::hooks::Event) {
-        if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
+        if self.guard.is_some_and(|g| g.event(event))
+            || !self.host.wants(game_codes::abi_kind(event.kind))
+        {
             return;
         }
         let mut view = self.view(world);
@@ -992,7 +998,9 @@ impl GameHooks for Hooks<'_> {
         player: u128,
         lent: &mut dyn LentMenu,
     ) {
-        if self.guard.is_some_and(|g| g.event(event)) || !self.host.wants(event.kind) {
+        if self.guard.is_some_and(|g| g.event(event))
+            || !self.host.wants(game_codes::abi_kind(event.kind))
+        {
             return;
         }
         let mut view = self.view(world).with_lent(player, lent);
@@ -1213,13 +1221,12 @@ impl GameHooks for Hooks<'_> {
         world: HookWorld<'_>,
         locate: &mut soulshale_game::level::locate::StructuresLocate,
     ) {
-        use soulshale_abi::events::event;
         let mut ev = soulshale_game::hooks::Event {
             pos: locate.origin,
             text: locate.structures.join(" "),
             value: i64::from(locate.radius),
             flags: u32::from(locate.find_unexplored),
-            ..soulshale_game::hooks::Event::new(event::STRUCTURES_LOCATE)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::StructuresLocate)
         };
         GameHooks::event(self, world, &mut ev);
         locate.cancelled = ev.cancelled;

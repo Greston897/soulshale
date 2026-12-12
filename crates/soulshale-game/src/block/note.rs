@@ -82,12 +82,12 @@ fn play_note(level: &mut Level, source: Option<EntityId>, state: BlockState, pos
         let note = i32::from(state.value_index("note").unwrap_or(0));
         let mut param = 0;
         if let Some(ev) =
-            crate::block::hook_events::fire(level, soulshale_abi::events::event::NOTE_PLAY, || {
+            crate::block::hook_events::fire(level, crate::hooks::EventKind::NotePlay, |base| {
                 crate::hooks::Event {
                     pos,
                     key: instrument(state).to_owned(),
                     value: i64::from(note),
-                    ..crate::hooks::Event::default()
+                    ..base
                 }
             })
         {

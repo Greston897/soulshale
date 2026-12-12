@@ -116,7 +116,7 @@ pub fn do_tick_base(
     if let Some((kind, entry)) = player.survival.portal.handle(can_use_portal, portal_delay) {
         let (uuid, at) = (entity.as_ref().uuid(), entity.as_ref().pos());
         // The world lent with the event ([`event_world`]).
-        let slot = soulshale_abi::events::event::ENTITY_PORTAL_READY;
+        let slot = crate::hooks::EventKind::EntityPortalReady;
         if event_world_if(env, entity, player, slot, true, |hooks, world| {
             crate::portal::ready(hooks, world, uuid, kind, entry, at)
         }) {

@@ -8,7 +8,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::Vec3;
 use soulshale_config::GameMode;
 
@@ -26,13 +26,13 @@ const AT: Vec3 = Vec3::new(0.5, -60.0, 0.5);
 /// Listens to one event kind (`None`: every kind) and records, per event of the hurt player, whether a plugin
 /// could read its position, health and inventory.
 struct Witness {
-    kind: Option<u32>,
+    kind: Option<crate::hooks::EventKind>,
     player: u128,
-    seen: Mutex<Vec<(u32, bool)>>,
+    seen: Mutex<Vec<(crate::hooks::EventKind, bool)>>,
 }
 
 impl Witness {
-    fn read(&self, world: HookWorld<'_>, kind: u32, entity: u128) {
+    fn read(&self, world: HookWorld<'_>, kind: crate::hooks::EventKind, entity: u128) {
         if entity != self.player {
             return;
         }
@@ -53,7 +53,7 @@ impl Witness {
 }
 
 impl GameHooks for Witness {
-    fn wants(&self, kind: u32) -> bool {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
         self.kind.is_none_or(|k| k == kind)
     }
 
@@ -72,7 +72,7 @@ impl GameHooks for Witness {
         _attacker: Option<u128>,
         _direct: Option<u128>,
     ) -> Option<f32> {
-        self.read(world, event::ENTITY_DAMAGE, entity);
+        self.read(world, EventKind::EntityDamage, entity);
         Some(amount)
     }
 
@@ -84,7 +84,7 @@ impl GameHooks for Witness {
         _killer: Option<u128>,
         _death: &mut Death,
     ) {
-        self.read(world, event::PLAYER_DEATH, player);
+        self.read(world, EventKind::PlayerDeath, player);
     }
 }
 
@@ -112,7 +112,7 @@ fn types() -> &'static DamageTypes {
 
 /// The damage path of an armoured player with a plugin listening to `kind` (`None`: every
 /// kind): the events seen, with whether the player was readable.
-fn damage_path(kind: Option<u32>) -> Vec<(u32, bool)> {
+fn damage_path(kind: Option<crate::hooks::EventKind>) -> Vec<(crate::hooks::EventKind, bool)> {
     let mut level = crate::level::tests::flat_level();
     let id = crate::block::spawner_tests::add_player(&mut level, AT, GameMode::Survival);
     let zombie_at = AT + Vec3::new(1.0, 0.0, 0.0);
@@ -162,32 +162,33 @@ fn damage_path(kind: Option<u32>) -> Vec<(u32, bool)> {
 #[test]
 fn every_damage_path_event_reads_the_hurt_player() {
     use crate::gameplay_actions::{action, kind_of};
-    let mut fired: Vec<u32> = damage_path(None).iter().map(|(k, _)| *k).collect();
+    let mut fired: Vec<crate::hooks::EventKind> =
+        damage_path(None).iter().map(|(k, _)| *k).collect();
     fired.sort_unstable();
     fired.dedup();
     for kind in [
-        event::ENTITY_DAMAGE,
-        event::ENTITY_EXHAUSTION,
-        event::ITEM_DAMAGE,
-        event::ENTITY_POTION_EFFECT,
-        event::ENTITY_COMBUST,
-        event::PLAYER_DEATH,
-        event::ENTITY_DROPS,
+        EventKind::EntityDamage,
+        EventKind::EntityExhaustion,
+        EventKind::ItemDamage,
+        EventKind::EntityPotionEffect,
+        EventKind::EntityCombust,
+        EventKind::PlayerDeath,
+        EventKind::EntityDrops,
         kind_of(action::KNOCKBACK),
         kind_of(action::PLAYER_VELOCITY),
     ] {
         assert!(
             fired.contains(&kind),
-            "no event of kind {kind:#x}: {fired:#x?}"
+            "no event of kind {kind:?}: {fired:?}"
         );
     }
     for &kind in &fired {
         let seen = damage_path(Some(kind));
-        assert!(!seen.is_empty(), "kind {kind:#x} alone fired nothing");
+        assert!(!seen.is_empty(), "kind {kind:?} alone fired nothing");
         let blind: Vec<_> = seen.iter().filter(|(_, readable)| !readable).collect();
         assert!(
             blind.is_empty(),
-            "events of kind {kind:#x} without the hurt player: {blind:?}"
+            "events of kind {kind:?} without the hurt player: {blind:?}"
         );
     }
 }
@@ -196,7 +197,7 @@ fn every_damage_path_event_reads_the_hurt_player() {
 /// air change, a swim and a glide toggle, a jump with its statistic, a nether portal it stands
 /// in (the inside and enter events), then a beacon's effect from outside its tick. The events
 /// seen, with whether the player was readable.
-fn tick_path(kind: Option<u32>) -> Vec<(u32, bool)> {
+fn tick_path(kind: Option<crate::hooks::EventKind>) -> Vec<(crate::hooks::EventKind, bool)> {
     use soulshale_world::entity::EntityFlags;
     let mut level = crate::level::tests::flat_level();
     let id = crate::block::spawner_tests::add_player(&mut level, AT, GameMode::Survival);
@@ -260,30 +261,30 @@ fn tick_path(kind: Option<u32>) -> Vec<(u32, bool)> {
 #[test]
 fn every_tick_path_event_reads_the_ticking_player() {
     use crate::gameplay_actions::{action, kind_of};
-    let mut fired: Vec<u32> = tick_path(None).iter().map(|(k, _)| *k).collect();
+    let mut fired: Vec<crate::hooks::EventKind> = tick_path(None).iter().map(|(k, _)| *k).collect();
     fired.sort_unstable();
     fired.dedup();
     for kind in [
-        event::ENTITY_AIR_CHANGE,
-        event::ENTITY_TOGGLE,
-        event::PLAYER_STATISTIC,
-        event::ENTITY_PORTAL_ENTER,
-        event::ENTITY_POTION_EFFECT,
+        EventKind::EntityAirChange,
+        EventKind::EntityToggle,
+        EventKind::PlayerStatistic,
+        EventKind::EntityPortalEnter,
+        EventKind::EntityPotionEffect,
         kind_of(action::PLAYER_JUMP),
         kind_of(action::INSIDE_BLOCK),
     ] {
         assert!(
             fired.contains(&kind),
-            "no event of kind {kind:#x}: {fired:#x?}"
+            "no event of kind {kind:?}: {fired:?}"
         );
     }
     for &kind in &fired {
         let seen = tick_path(Some(kind));
-        assert!(!seen.is_empty(), "kind {kind:#x} alone fired nothing");
+        assert!(!seen.is_empty(), "kind {kind:?} alone fired nothing");
         let blind: Vec<_> = seen.iter().filter(|(_, readable)| !readable).collect();
         assert!(
             blind.is_empty(),
-            "events of kind {kind:#x} without the ticking player: {blind:?}"
+            "events of kind {kind:?} without the ticking player: {blind:?}"
         );
     }
 }

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_worldgen::generator::TerrainGenerator;
 use soulshale_worldgen::structure::placement::StructurePlacement;
@@ -178,7 +178,7 @@ pub fn nearest_named(
         find_unexplored: false,
     };
     search_with_event(
-        level.hooks_for(event::STRUCTURES_LOCATE),
+        level.hooks_for(EventKind::StructuresLocate),
         world,
         &terrain,
         search,

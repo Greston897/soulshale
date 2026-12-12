@@ -419,7 +419,7 @@ impl PlayContext<'_> {
     /// Paper's `PlayerInventorySlotChangeEvent` of the inventory's changes at once (the
     /// container listener of a menu closed by the client).
     pub fn slot_changes(&mut self) {
-        let kind = soulshale_abi::events::event::INVENTORY_SLOT_CHANGE;
+        let kind = crate::hooks::EventKind::InventorySlotChange;
         if let Some(advancements) = self.advancements.as_deref_mut()
             && self.hooks.wants(kind)
         {

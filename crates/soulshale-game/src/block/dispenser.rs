@@ -130,12 +130,12 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         return;
     }
     // Bukkit's `BlockDispenseEvent`: a cancelled dispense does nothing.
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::BLOCK_DISPENSE) {
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockDispense) {
         let mut ev = crate::hooks::Event {
             pos,
             state: Some(state),
             item: crate::hooks::item_snbt(&stack),
-            ..crate::hooks::Event::new(soulshale_abi::events::event::BLOCK_DISPENSE)
+            ..crate::hooks::Event::new(crate::hooks::EventKind::BlockDispense)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {
@@ -599,7 +599,7 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
     );
     crate::vehicle::apply_stack_entity_data(ents, id, &stack, false);
     if crate::minecart::hooks::created_in(level, id)
-        && level.spawned(id, soulshale_abi::events::spawn_reason::DISPENSER, 0)
+        && level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0)
     {
         stack.shrink(1);
     }

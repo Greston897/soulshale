@@ -6,7 +6,7 @@
 //! none of these changes, it would move nothing again. Every transfer still runs Vanilla's
 //! code in the tick Vanilla runs it.
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::{Aabb, BlockPos, Direction};
 use soulshale_data::block::BlockState;
 use soulshale_worldgen::behaviour::StateExt;
@@ -72,9 +72,9 @@ impl PartialEq for Sleep {
 /// hopper's search, move or pick-up events (plugins may expect them every tick).
 fn allowed(level: &Level) -> bool {
     level.settings.hopper_sleep
-        && !level.wants_hook(event::HOPPER_SEARCH)
-        && !level.wants_hook(event::INVENTORY_MOVE_ITEM)
-        && !level.wants_hook(event::INVENTORY_PICKUP_ITEM)
+        && !level.wants_hook(EventKind::HopperSearch)
+        && !level.wants_hook(EventKind::InventoryMoveItem)
+        && !level.wants_hook(EventKind::InventoryPickupItem)
 }
 
 /// What an attempt starts from: whether it may put the hopper to sleep, and the change marks

@@ -172,15 +172,15 @@ impl Level {
         }
     }
 
-    /// Fires `ENTITIES_LOAD` after the entities of a chunk loaded or `ENTITIES_UNLOAD` before
+    /// Fires `EventKind::EntitiesLoad` after the entities of a chunk loaded or `EventKind::EntitiesUnload` before
     /// they unload, with the chunk's entities (players left out). One mask test without a
     /// listener.
     fn chunk_entities_event(&self, chunk: ChunkPos, unload: bool) {
-        use soulshale_abi::events::event::{ENTITIES_LOAD, ENTITIES_UNLOAD};
+        use crate::hooks::EventKind;
         let kind = if unload {
-            ENTITIES_UNLOAD
+            EventKind::EntitiesUnload
         } else {
-            ENTITIES_LOAD
+            EventKind::EntitiesLoad
         };
         let Some(hooks) = self.hooks_for(kind) else {
             return;
@@ -271,10 +271,10 @@ impl Level {
     ) -> R {
         let ents = &self.entities;
         if ents
-            .hooks_for(soulshale_abi::events::event::ENTITY_SPAWN)
+            .hooks_for(crate::hooks::EventKind::EntitySpawn)
             .is_none()
             && ents
-                .hooks_for(soulshale_abi::events::event::PROJECTILE_LAUNCH)
+                .hooks_for(crate::hooks::EventKind::ProjectileLaunch)
                 .is_none()
         {
             return f(&mut self.entities, None, &self.network_ids);
@@ -287,13 +287,13 @@ impl Level {
 
     /// [`Self::load_entity`] of an entity new to the world (placed with a structure): the
     /// plugins' spawn event fires for it and its passengers with `reason`
-    /// (`soulshale_abi::events::spawn_reason`); the ones a plugin cancels are not added.
+    /// (`crate::hooks::codes::spawn_reason`); the ones a plugin cancels are not added.
     pub fn load_new_entity(&mut self, nbt: Compound, reason: u32) -> bool {
         let mut loaded = Vec::new();
         let ok = self.load_with_passengers(nbt, &mut loaded, false).is_some();
         if self
             .entities
-            .hooks_for(soulshale_abi::events::event::ENTITY_SPAWN)
+            .hooks_for(crate::hooks::EventKind::EntitySpawn)
             .is_some()
         {
             for id in loaded {

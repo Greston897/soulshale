@@ -19,7 +19,7 @@ pub(super) fn drops_event(
     if !keep
         || env.rules.bool(Rule::KEEP_INVENTORY)
         || player.game_mode == GameMode::Spectator
-        || !env.hooks.wants(soulshale_abi::events::event::ENTITY_DROPS)
+        || !env.hooks.wants(crate::hooks::EventKind::EntityDrops)
     {
         return None;
     }
@@ -32,7 +32,7 @@ pub(super) fn drops_event(
         key: env.types.get(source.kind).id.clone(),
         item: crate::hooks::items_snbt(&take_drops(&mut copy)),
         to: crate::hooks::Place::at(pos),
-        ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_DROPS)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::EntityDrops)
     };
     Some((event, from))
 }

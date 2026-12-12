@@ -425,12 +425,12 @@ pub(super) fn hopper_insert(
     let Some(provider) = compostable(stack) else {
         return;
     };
-    let kind = soulshale_abi::events::event::COMPOST_ITEM;
-    let ev = super::hook_events::fire(level, kind, || crate::hooks::Event {
+    let kind = crate::hooks::EventKind::CompostItem;
+    let ev = super::hook_events::fire(level, kind, |base| crate::hooks::Event {
         pos,
         item: crate::hooks::item_snbt(stack),
         flags: 1,
-        ..crate::hooks::Event::default()
+        ..base
     });
     let new_state = match ev {
         Some(ev) if ev.cancelled => return,
