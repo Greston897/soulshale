@@ -2043,6 +2043,7 @@ version = "0.1.0-beta.29"
 dependencies = [
  "arc-swap",
  "log",
+ "rustc-hash",
  "sha2",
  "soulshale-abi",
  "soulshale-nbt",

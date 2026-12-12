@@ -4,6 +4,8 @@
 //! are kept for the whole run (their number is bounded by [`MAX_KEYS`]).
 
 use crate::lockcheck::CheckedRwLock;
+use rustc_hash::FxHashMap;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::PoisonError;
 
@@ -25,9 +27,36 @@ struct Keys {
 
 static KEYS: CheckedRwLock<Option<Keys>> = CheckedRwLock::new("keys.keys", None);
 
+/// The most names a thread keeps in its [`CACHE`]; it starts over when full.
+const THREAD_CACHE: usize = 256;
+
+thread_local! {
+    /// The keys of the names this thread interned last, by the name as it was given: event
+    /// records name the same few types again and again, and a hit takes neither the lock nor
+    /// the check of the name. Keys never change during a run, so the cache cannot go stale.
+    static CACHE: RefCell<FxHashMap<Box<str>, Key>> = RefCell::new(FxHashMap::default());
+}
+
 /// The key of a name; `stone` is `minecraft:stone`. Refuses names that are no resource
 /// location.
 pub fn intern(name: &str) -> Result<Key> {
+    if let Ok(Some(key)) = CACHE.try_with(|c| c.borrow().get(name).copied()) {
+        return Ok(key);
+    }
+    let key = intern_shared(name)?;
+    // Without the cache (thread teardown) the next call asks the shared table again.
+    let _ = CACHE.try_with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() >= THREAD_CACHE {
+            c.clear();
+        }
+        c.insert(name.into(), key);
+    });
+    Ok(key)
+}
+
+/// [`intern`] through the table shared by all threads.
+fn intern_shared(name: &str) -> Result<Key> {
     let full = qualified(name)?;
     if let Some(keys) = KEYS.read().unwrap_or_else(PoisonError::into_inner).as_ref()
         && let Some(&key) = keys.by_name.get(full.as_ref())
