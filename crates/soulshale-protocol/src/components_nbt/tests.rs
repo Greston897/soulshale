@@ -452,7 +452,11 @@ fn text_components_are_reencoded_like_vanilla() {
         let tag = soulshale_nbt::snbt::parse(stored).unwrap();
         let wire = from_nbt(t, &tag, &names).unwrap();
         let expected = soulshale_nbt::snbt::parse(expected).unwrap();
-        assert_eq!(to_nbt(t, &wire, &names).unwrap(), expected, "{name}={stored}");
+        assert_eq!(
+            to_nbt(t, &wire, &names).unwrap(),
+            expected,
+            "{name}={stored}"
+        );
     }
 }
 
