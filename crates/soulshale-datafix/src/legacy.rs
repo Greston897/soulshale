@@ -416,7 +416,8 @@ pub(super) fn block_name(key: i32, name: &str) -> Option<&'static str> {
 pub(super) fn block_state(c: &mut Compound, key: i32) {
     // `CauldronRenameFix`.
     if key == 2679_0 {
-        if get_str(c, "Name").is_some_and(|n| ns(n) == "minecraft:cauldron") {
+        // Vanilla compares the name as it is, without a namespace added.
+        if get_str(c, "Name") == Some("minecraft:cauldron") {
             let level = compound_mut(c, "Properties")
                 .and_then(|p| get_str(p, "level").map(str::to_owned))
                 .unwrap_or_else(|| "0".to_owned());
