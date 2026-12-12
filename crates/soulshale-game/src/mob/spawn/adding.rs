@@ -112,7 +112,7 @@ pub fn add_mob_with(
     extra: Vec<ExtraMob>,
     reason: SpawnReason,
 ) -> EntityId {
-    add_mob_with_code(level, mob, pos, y_rot, extra, reason.abi(), |_, _| {})
+    add_mob_with_code(level, mob, pos, y_rot, extra, reason.code(), |_, _| {})
 }
 
 /// The head and body yaw of a mob the natural spawner places (`snapTo` turns only the body's
@@ -136,12 +136,12 @@ pub(crate) fn add_mob_looking(
         pos,
         (y_rot, look),
         extra,
-        reason.abi(),
+        reason.code(),
         |_, _| {},
     )
 }
 
-/// [`add_mob_with`] with the plugins' `soulshale_abi::events::spawn_reason` (riders: `JOCKEY`).
+/// [`add_mob_with`] with the plugins' `crate::hooks::codes::spawn_reason` (riders: `JOCKEY`).
 pub(super) fn add_mob_with_code(
     level: &mut Level,
     mob: MobData,
@@ -207,7 +207,7 @@ fn add_mob_with_look(
             Relation::Beside | Relation::Existing(_) => {}
         }
         let reason = if rides {
-            soulshale_abi::events::spawn_reason::JOCKEY
+            crate::hooks::codes::spawn_reason::JOCKEY
         } else {
             reason
         };
@@ -226,7 +226,7 @@ pub fn add_mob(
     reason: SpawnReason,
 ) -> EntityId {
     let id = add_mob_raw(level, mob, pos, y_rot);
-    level.spawned(id, reason.abi(), 0);
+    level.spawned(id, reason.code(), 0);
     id
 }
 

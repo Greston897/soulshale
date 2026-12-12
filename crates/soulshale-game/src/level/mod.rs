@@ -456,11 +456,14 @@ impl Level {
         self.hooks = Some(hooks);
     }
 
-    /// The plugin hooks when a plugin listens to `kind` (`soulshale_abi::events::event`): without
+    /// The plugin hooks when a plugin listens to `kind` ([`crate::hooks::EventKind`]): without
     /// plugins one branch, with plugins one bit of the subscription mask. Build the
     /// [`crate::hooks::Event`] only when this returns hooks.
     #[inline]
-    pub fn hooks_for(&self, kind: u32) -> Option<Arc<dyn crate::hooks::GameHooks + Send>> {
+    pub fn hooks_for(
+        &self,
+        kind: crate::hooks::EventKind,
+    ) -> Option<Arc<dyn crate::hooks::GameHooks + Send>> {
         match &self.hooks {
             Some(h) if h.wants(kind) => Some(Arc::clone(h)),
             _ => None,
@@ -469,7 +472,7 @@ impl Level {
 
     /// Whether a plugin listens to `kind` ([`Self::hooks_for`] without taking the hooks).
     #[inline]
-    pub fn wants_hook(&self, kind: u32) -> bool {
+    pub fn wants_hook(&self, kind: crate::hooks::EventKind) -> bool {
         self.hooks.as_ref().is_some_and(|h| h.wants(kind))
     }
 

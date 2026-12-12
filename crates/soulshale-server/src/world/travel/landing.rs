@@ -27,7 +27,7 @@ impl ServerWorld {
     /// `ENTITY_PORTAL_EXIT` (Bukkit's `EntityPortalExitEvent`) of the entity saved as `nbt`
     /// coming out of a portal: plugins may move the landing within this world.
     pub(super) fn portal_exit(&self, nbt: &Compound, landing: &mut Landing) {
-        let slot = soulshale_abi::events::event::ENTITY_PORTAL_EXIT;
+        let slot = soulshale_game::hooks::EventKind::EntityPortalExit;
         let Some(hooks) = self.level.hooks_for(slot) else {
             return;
         };

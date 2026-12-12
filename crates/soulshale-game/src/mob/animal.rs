@@ -9,7 +9,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use soulshale_abi::events::spawn_reason;
+use crate::hooks::codes::spawn_reason;
 use soulshale_base::{Vec3, random::RandomSource};
 use soulshale_config::GameMode;
 use soulshale_protocol::SharedPacket;
@@ -240,10 +240,10 @@ pub fn breed(
     child.age = -24000;
     child.baby = true;
     let uuid = crate::mob::new_uuid();
-    // The breed event (`soulshale_abi::events::event::ENTITY_BREED`): the experience is drawn from
+    // The breed event (`crate::hooks::EventKind::EntityBreed`): the experience is drawn from
     // the parent's random first, which nothing else draws from in between.
     let mut experience = None;
-    if let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_BREED) {
+    if let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityBreed) {
         let xp = if env.rules.bool(Rule::MOB_DROPS) {
             ents.mob_mut(parent)
                 .map_or(1, |m| m.random.next_int_bounded(7) + 1)
@@ -304,7 +304,7 @@ pub fn breed(
     };
     if xp > 0 {
         let cause = crate::paper_more::orb_cause(
-            soulshale_abi::entities::xp_orb_reason::BREED,
+            crate::hooks::codes::xp_orb_reason::BREED,
             child_uuid,
             breeder,
         );
@@ -321,7 +321,7 @@ pub fn breed(
     }
 }
 
-/// The plugins' breed event (`soulshale_abi::events::event::ENTITY_BREED`) of `parent` and `partner`
+/// The plugins' breed event (`crate::hooks::EventKind::EntityBreed`) of `parent` and `partner`
 /// about to make the child `child` (its UUID and kind, not added yet) for the player
 /// `breeder` (its UUID or 0): `None` when a plugin cancelled it, else the experience
 /// (`experience` or a handler's).
@@ -342,7 +342,7 @@ pub fn breed_event(
         source: uuid_of(partner),
         player: breeder,
         value: i64::from(experience),
-        ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_BREED)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::EntityBreed)
     };
     hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
     (!ev.cancelled).then(|| crate::hooks::experience_value(ev.value))

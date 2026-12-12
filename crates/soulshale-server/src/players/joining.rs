@@ -581,7 +581,7 @@ impl WorldPlayers {
         // `ServerPlayer.tick` before the player's packets and `doTick`: the inventory
         // listener notices what a plugin changed since the last tick (Paper's
         // `PlayerInventorySlotChangeEvent`) before `detectEquipmentUpdates`.
-        let slot_change = soulshale_abi::events::event::INVENTORY_SLOT_CHANGE;
+        let slot_change = soulshale_game::hooks::EventKind::InventorySlotChange;
         if soulshale_game::hooks::GameHooks::wants(&hooks, slot_change) {
             player
                 .advancements
@@ -782,7 +782,7 @@ fn handle_drops(
             && !drop.stack.is_empty()
             && soulshale_game::hooks::GameHooks::wants(
                 hooks,
-                soulshale_abi::events::event::PLAYER_DROP_ITEM,
+                soulshale_game::hooks::EventKind::PlayerDropItem,
             )
         {
             let (item, count) = (drop.stack.item, drop.stack.count);

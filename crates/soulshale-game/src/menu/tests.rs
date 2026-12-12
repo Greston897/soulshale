@@ -1124,8 +1124,8 @@ fn only_the_editor_writes_signs_and_wax_locks_them() {
 struct SetCurrentItem;
 
 impl crate::hooks::GameHooks for SetCurrentItem {
-    fn wants(&self, kind: u32) -> bool {
-        kind == soulshale_abi::events::event::INVENTORY_CLICK
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        kind == crate::hooks::EventKind::InventoryClick
     }
 
     fn event_lent(
@@ -1173,8 +1173,8 @@ struct ReadsBlock(
 );
 
 impl crate::hooks::GameHooks for ReadsBlock {
-    fn wants(&self, kind: u32) -> bool {
-        kind == soulshale_abi::events::event::INVENTORY_CLICK
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        kind == crate::hooks::EventKind::InventoryClick
     }
 
     fn event_lent(

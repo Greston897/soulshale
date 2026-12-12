@@ -1039,7 +1039,7 @@ pub fn spawn_for_chunk_generation(
 
 /// Spawns a mob by command (`/summon`): loaded facing south (`Rotation` defaults to zero),
 /// then `finalizeSpawn` with `COMMAND` when `finalize` (`/summon` without NBT). `reason` is the
-/// plugins' `soulshale_abi::events::spawn_reason` (`COMMAND`, or `PLUGIN` for `entity_spawn`); a
+/// plugins' `crate::hooks::codes::spawn_reason` (`COMMAND`, or `PLUGIN` for `entity_spawn`); a
 /// plugin may cancel the spawn (the returned mob is then gone).
 pub fn summon(
     level: &mut Level,

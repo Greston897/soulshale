@@ -959,17 +959,15 @@ fn replace_at(
     }
     let state = change.state.get_state(level, random, pos);
     // `ENTITY_BLOCK_FORM` (Bukkit's `EntityBlockFormEvent`, e.g. Frost Walker's ice).
-    if !crate::block::hook_events::passes(
-        level,
-        soulshale_abi::events::event::ENTITY_BLOCK_FORM,
-        || crate::hooks::Event {
+    if !crate::block::hook_events::passes(level, crate::hooks::EventKind::EntityBlockForm, |base| {
+        crate::hooks::Event {
             pos,
             key: crate::block::hook_events::state_text(level.block(pos)),
             state: Some(state),
             entity: crate::block::hook_events::uuid(level, Some(entity)),
-            ..crate::hooks::Event::default()
-        },
-    ) {
+            ..base
+        }
+    }) {
         return;
     }
     if level.set_block_and_update(pos, state) {
@@ -1110,7 +1108,7 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
             level,
             a.pos,
             false,
-            soulshale_abi::events::lightning_cause::TRIDENT,
+            crate::hooks::codes::lightning_cause::TRIDENT,
         ) {
             return None;
         }

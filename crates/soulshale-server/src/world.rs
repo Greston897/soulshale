@@ -1042,12 +1042,12 @@ impl ServerWorld {
         if !skip_chunks {
             if let Some(hooks) = self
                 .level
-                .hooks_for(soulshale_abi::events::event::WORLD_SAVE)
+                .hooks_for(soulshale_game::hooks::EventKind::WorldSave)
             {
                 hooks.event(
                     soulshale_game::hooks::HookWorld::NONE,
                     &mut soulshale_game::hooks::Event::new(
-                        soulshale_abi::events::event::WORLD_SAVE,
+                        soulshale_game::hooks::EventKind::WorldSave,
                     ),
                 );
             }

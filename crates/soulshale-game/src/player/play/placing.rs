@@ -285,7 +285,7 @@ impl Digging {
         if !ctx.hooks.player_interact(
             ctx.hook_world(),
             ctx.actor.uuid,
-            soulshale_abi::events::interact::USE_ITEM,
+            crate::hooks::codes::interact::USE_ITEM,
             hand_index(hand),
             held(ctx, hand),
             None,

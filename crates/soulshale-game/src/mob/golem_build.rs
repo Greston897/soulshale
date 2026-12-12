@@ -272,7 +272,7 @@ fn spawn_golem(level: &mut Level, m: &Match, golem: MobData, spawn: BlockPos) ->
         rot,
         golem,
     );
-    let spawned = level.spawned(id, soulshale_abi::events::spawn_reason::TRIGGERED, 0);
+    let spawned = level.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
     // `SUMMONED_ENTITY` for the players within 5 blocks of the golem's box.
     if spawned && let Some(b) = level.entities.store.get(id).map(|e| e.aabb()) {
         let near = super::animal::players_in(&level.entities, &b.inflate(5.0, 5.0, 5.0));

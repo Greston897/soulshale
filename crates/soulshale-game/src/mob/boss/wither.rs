@@ -14,7 +14,7 @@
 
 use std::sync::OnceLock;
 
-use soulshale_abi::events::spawn_reason;
+use crate::hooks::codes::spawn_reason;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockState, ids as block_ids};
@@ -317,7 +317,7 @@ pub fn check_spawn(
         },
         m,
     );
-    level.spawned(id, soulshale_abi::events::spawn_reason::TRIGGERED, 0);
+    level.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
     // `SUMMONED_ENTITY` for the players within 50 blocks of the wither's box.
     if let Some(b) = level.entities.store.get(id).map(|e| e.aabb()) {
         let near = crate::mob::animal::players_in(&level.entities, &b.inflate(50.0, 50.0, 50.0));

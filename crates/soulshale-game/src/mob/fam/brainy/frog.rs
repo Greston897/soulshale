@@ -479,7 +479,7 @@ fn set_tadpole_age(t: &mut Tick<'_, '_>, age: i32) {
             Kind::Frog,
             false,
             false,
-            soulshale_abi::events::transform_reason::METAMORPHOSIS,
+            crate::hooks::codes::transform_reason::METAMORPHOSIS,
         ) else {
             return;
         };

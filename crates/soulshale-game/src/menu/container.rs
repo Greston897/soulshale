@@ -7,7 +7,7 @@
 //! click code ([`super::click`]) its slots: the container's first, then the main inventory
 //! (27) and the hotbar (9), like `addStandardInventorySlots`.
 
-use soulshale_abi::entities::xp_orb_reason;
+use crate::hooks::codes::xp_orb_reason;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockId;
 
@@ -128,7 +128,7 @@ pub struct ContainerMenu {
     /// (`FurnaceResultSlot.removeCount` is spent).
     pub(super) quick_crafted: bool,
     /// Opened by a plugin (`menu_open`): its container slots are the menu's own (`local`)
-    /// and its events carry `soulshale_abi::events::menu_flag::PLUGIN`.
+    /// and its events carry `crate::hooks::codes::menu_flag::PLUGIN`.
     pub plugin: bool,
     /// The UUID of the player it is open for, when plugins are loaded (0 otherwise): what its
     /// plugin events name.
@@ -261,7 +261,7 @@ impl ContainerView<'_> {
             player,
             key: self.menu.kind.name(),
             flags: if self.menu.plugin {
-                soulshale_abi::events::menu_flag::PLUGIN
+                crate::hooks::codes::menu_flag::PLUGIN
             } else {
                 0
             },
@@ -484,7 +484,7 @@ impl ContainerView<'_> {
         // Bukkit's `FurnaceExtractEvent`: plugins may change the (summed) experience.
         if let Some(hooks) = self
             .level
-            .hooks_for(soulshale_abi::events::event::FURNACE_EXTRACT)
+            .hooks_for(crate::hooks::EventKind::FurnaceExtract)
         {
             let mut rewards = crate::block::furnace::pop_experience(self.level, pos);
             let taken = if item == 0 || count <= 0 {
@@ -498,7 +498,7 @@ impl ContainerView<'_> {
                 state: Some(self.level.block(pos)),
                 item: crate::hooks::item_snbt(&taken),
                 value: rewards.iter().map(|&x| i64::from(x)).sum(),
-                ..crate::hooks::Event::new(soulshale_abi::events::event::FURNACE_EXTRACT)
+                ..crate::hooks::Event::new(crate::hooks::EventKind::FurnaceExtract)
             };
             hooks.event(crate::hooks::HookWorld::of(self.level), &mut ev);
             rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
@@ -700,17 +700,17 @@ fn open_with(
         _ => 0,
     };
     // Bukkit's `InventoryOpenEvent`: a cancelled menu stays closed.
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::INVENTORY_OPEN) {
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::InventoryOpen) {
         let mut ev = crate::hooks::Event {
             entity: player,
             key: kind.name().to_owned(),
             value: i64::from(id),
             text: request.title.to_json_string(),
             pos: request.pos,
-            flags: u32::from(plugin_items.is_some()) * soulshale_abi::events::menu_flag::PLUGIN,
+            flags: u32::from(plugin_items.is_some()) * crate::hooks::codes::menu_flag::PLUGIN,
             // Whether a block opened it.
             extra: i64::from(request.block != soulshale_data::block::ids::AIR),
-            ..crate::hooks::Event::new(soulshale_abi::events::event::INVENTORY_OPEN)
+            ..crate::hooks::Event::new(crate::hooks::EventKind::InventoryOpen)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {
@@ -970,11 +970,11 @@ pub fn close(
     let Some(mut menu) = inv.container.take() else {
         return;
     };
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::INVENTORY_CLOSE) {
-        let mut ev = menu_event(&menu, soulshale_abi::events::event::INVENTORY_CLOSE);
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::InventoryClose) {
+        let mut ev = menu_event(&menu, crate::hooks::EventKind::InventoryClose);
         ev.pos = menu.pos;
         if sink.is_none() && !who.disconnected {
-            ev.flags |= soulshale_abi::events::menu_flag::CLIENT;
+            ev.flags |= crate::hooks::codes::menu_flag::CLIENT;
         }
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     }
@@ -1039,14 +1039,14 @@ pub fn close(
 }
 
 /// An event of `kind` about an open menu: `entity` the player, `key` the menu type, `value`
-/// the container id, `flags` [`soulshale_abi::events::menu_flag::PLUGIN`] for plugin menus.
-pub fn menu_event(menu: &ContainerMenu, kind: u32) -> crate::hooks::Event {
+/// the container id, `flags` [`crate::hooks::codes::menu_flag::PLUGIN`] for plugin menus.
+pub fn menu_event(menu: &ContainerMenu, kind: crate::hooks::EventKind) -> crate::hooks::Event {
     crate::hooks::Event {
         entity: menu.player,
         key: menu.kind.name().to_owned(),
         value: i64::from(menu.state.container_id),
         pos: menu.pos,
-        flags: u32::from(menu.plugin) * soulshale_abi::events::menu_flag::PLUGIN,
+        flags: u32::from(menu.plugin) * crate::hooks::codes::menu_flag::PLUGIN,
         extra: i64::from(menu.block != soulshale_data::block::ids::AIR),
         ..crate::hooks::Event::new(kind)
     }

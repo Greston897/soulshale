@@ -202,7 +202,7 @@ fn add_offers_from_set(
     let (min_y, height) = (level.min_y(), level.max_y() - level.min_y() + 1);
     let sea_level = generation.as_ref().map_or(63, |g| g.terrain().sea_level());
     let searches = level.settings.structure_searches;
-    let hooks = level.hooks_for(soulshale_abi::events::event::STRUCTURES_LOCATE);
+    let hooks = level.hooks_for(crate::hooks::EventKind::StructuresLocate);
     let explore = |request: &crate::loot::ExplorationMap, origin: Vec3| {
         if !searches.treasure_maps {
             return None;
@@ -277,7 +277,7 @@ fn acquire_trades(
     start: usize,
 ) {
     use crate::inventory_events::villager_trade;
-    let kind = soulshale_abi::events::event::VILLAGER_ACQUIRE_TRADE;
+    let kind = crate::hooks::EventKind::VillagerAcquireTrade;
     let Some(hooks) = level.hooks_for(kind) else {
         return;
     };
@@ -314,7 +314,7 @@ fn acquire_trades(
 /// stays used; plugins may replace it.
 fn replenish_offers(level: &Level, ents: &mut Entities, id: EntityId) {
     use crate::inventory_events::villager_trade;
-    let kind = soulshale_abi::events::event::VILLAGER_REPLENISH_TRADE;
+    let kind = crate::hooks::EventKind::VillagerReplenishTrade;
     let Some(hooks) = level.hooks_for(kind) else {
         if let Some(offers) = ents
             .mob_mut(id)
@@ -821,7 +821,7 @@ fn trade_orb_cause(ents: &Entities, id: EntityId) -> crate::paper_more::OrbCause
         .and_then(|m| state(m).merchant.trading_player)
         .map_or(0, uuid);
     crate::paper_more::orb_cause(
-        soulshale_abi::entities::xp_orb_reason::VILLAGER_TRADE,
+        crate::hooks::codes::xp_orb_reason::VILLAGER_TRADE,
         uuid(id),
         player,
     )

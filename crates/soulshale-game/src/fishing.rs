@@ -75,7 +75,7 @@ fn catch_event(
     stack: &ItemStack,
     amount: i32,
 ) -> Option<i32> {
-    if !env.hooks.wants(soulshale_abi::events::event::PLAYER_FISH) {
+    if !env.hooks.wants(crate::hooks::EventKind::PlayerFish) {
         return Some(amount);
     }
     catch.caught = item;
@@ -968,7 +968,7 @@ fn catch_orb(
     amount: i32,
 ) {
     let owner_uuid = ents.store.get(owner).map_or(0, |e| e.uuid());
-    let reason = soulshale_abi::entities::xp_orb_reason::FISHING;
+    let reason = crate::hooks::codes::xp_orb_reason::FISHING;
     let cause = crate::paper_more::orb_cause(reason, 0, owner_uuid);
     ents.with_orb_cause(cause, |ents| {
         crate::experience_orb::spawn(ents, Some(level), network_ids, pos, Vec3::ZERO, amount);

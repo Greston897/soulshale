@@ -43,7 +43,7 @@ pub(super) fn armor_stand(
         pos,
         yaw,
         &stack,
-        soulshale_abi::events::spawn_reason::DISPENSER,
+        crate::hooks::codes::spawn_reason::DISPENSER,
     );
     // 26.4 `ArmorStandItem.playSound` at the stand.
     if let Some(at) = level.entities.store.get(id).map(|e| e.pos()) {

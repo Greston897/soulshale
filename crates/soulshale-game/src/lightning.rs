@@ -86,9 +86,9 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
         f64::from(pos.z) + 0.5,
     );
     let cause = if trap {
-        soulshale_abi::events::lightning_cause::TRAP
+        crate::hooks::codes::lightning_cause::TRAP
     } else {
-        soulshale_abi::events::lightning_cause::WEATHER
+        crate::hooks::codes::lightning_cause::WEATHER
     };
     if !may_strike(level, center, trap, cause) {
         return None;
@@ -114,23 +114,21 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
     );
     let id = spawn(level, at, trap);
     level
-        .spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0)
+        .spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0)
         .then_some(id)
 }
 
 /// Whether plugins let lightning strike at `pos` (`LIGHTNING_STRIKE`, Bukkit's
 /// `LightningStrikeEvent`; `cause` from `lightning_cause`). `true` when no plugin listens.
 pub fn may_strike(level: &Level, pos: Vec3, visual_only: bool, cause: u32) -> bool {
-    crate::block::hook_events::passes(
-        level,
-        soulshale_abi::events::event::LIGHTNING_STRIKE,
-        || crate::hooks::Event {
+    crate::block::hook_events::passes(level, crate::hooks::EventKind::LightningStrike, |base| {
+        crate::hooks::Event {
             to: crate::hooks::Place::at(pos),
             flags: u32::from(visual_only),
             cause,
-            ..crate::hooks::Event::default()
-        },
-    )
+            ..base
+        }
+    })
 }
 
 /// Adds a lightning bolt at `pos` (`EntityTypes.LIGHTNING_BOLT.create`): it draws its seed and
@@ -463,7 +461,7 @@ fn spawn_fire(level: &mut Level, id: EntityId, pos: Vec3, additional: i32) {
             && crate::block::hook_events::may_ignite(
                 level,
                 target,
-                soulshale_abi::events::ignite_cause::LIGHTNING,
+                crate::hooks::codes::ignite_cause::LIGHTNING,
                 bolt,
                 0,
             )
@@ -759,7 +757,7 @@ fn pig_struck(
         Kind::ZombifiedPiglin,
         false,
         true,
-        soulshale_abi::events::transform_reason::LIGHTNING,
+        crate::hooks::codes::transform_reason::LIGHTNING,
         |z| {
             // `populateDefaultEquipmentSlots(pig.getRandom(), ...)`.
             let item = if random.next_int_bounded(20) == 0 {

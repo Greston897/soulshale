@@ -86,7 +86,7 @@ fn time_skip_event(source: &CommandSource, global: &Global, ticks: i64) -> Optio
     let mut ev = soulshale_game::hooks::Event {
         value: ticks,
         cause: soulshale_abi::events::time_skip_reason::COMMAND,
-        ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::TIME_SKIP)
+        ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::TimeSkip)
     };
     crate::plugins::fire_detached(global, source.world, &mut ev);
     (!ev.cancelled).then_some(ev.value)
@@ -420,7 +420,7 @@ fn weather_command_event(
         )),
         value: i64::from(soulshale_abi::events::weather_cause::COMMAND),
         flags: crate::survival::thunder_bits(before.thundering, thundering),
-        ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::WEATHER_CHANGE)
+        ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WeatherChange)
     };
     crate::plugins::fire_detached(global, source.world, &mut ev);
     if ev.cancelled {
@@ -490,7 +490,7 @@ pub(crate) fn game_rule_set(
             player,
             key,
             text: rule.serialize(value),
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::GAME_RULE_CHANGE)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::GameRuleChange)
         };
         crate::plugins::fire_detached(global, source.world, &mut ev);
         if ev.cancelled {

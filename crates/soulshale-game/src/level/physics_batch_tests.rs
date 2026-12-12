@@ -32,8 +32,8 @@ struct Recorder {
 }
 
 impl GameHooks for Recorder {
-    fn wants(&self, kind: u32) -> bool {
-        kind == soulshale_abi::events::event::BLOCK_PHYSICS
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        kind == crate::hooks::EventKind::BlockPhysics
     }
 
     fn event(&self, _world: HookWorld<'_>, event: &mut Event) {

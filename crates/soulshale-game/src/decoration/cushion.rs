@@ -330,7 +330,7 @@ pub fn use_on(
         decor,
     );
     super::stand::apply_entity_data_component(&mut level.entities, id, stack);
-    if !level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0) {
+    if !level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0) {
         return Placed::Fail;
     }
     if in_fire(level, &aabb) {

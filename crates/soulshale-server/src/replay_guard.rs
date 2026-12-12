@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 
-use soulshale_abi::events::event;
+use soulshale_game::hooks::EventKind;
 
 /// What a viewer did that the viewer acts on.
 #[derive(Clone, Debug)]
@@ -60,27 +60,27 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// The kinds the guard looks at.
-const KINDS: [u32; 15] = [
-    event::BLOCK_BREAK,
-    event::BLOCK_PLACE,
-    event::PLAYER_INTERACT,
-    event::PLAYER_INTERACT_ENTITY,
-    event::PLAYER_ATTACK_ENTITY,
-    event::PLAYER_DROP_ITEM,
-    event::ENTITY_PICKUP_ITEM,
-    event::PLAYER_TOGGLE_SNEAK,
-    event::PLAYER_SWAP_HANDS,
-    event::VEHICLE_ENTER,
-    event::INVENTORY_OPEN,
-    event::INVENTORY_CLICK,
-    event::INVENTORY_DRAG,
-    event::INVENTORY_CLOSE,
-    event::PLAYER_LAUNCH_PROJECTILE,
+const KINDS: [EventKind; 15] = [
+    EventKind::BlockBreak,
+    EventKind::BlockPlace,
+    EventKind::PlayerInteract,
+    EventKind::PlayerInteractEntity,
+    EventKind::PlayerAttackEntity,
+    EventKind::PlayerDropItem,
+    EventKind::EntityPickupItem,
+    EventKind::PlayerToggleSneak,
+    EventKind::PlayerSwapHands,
+    EventKind::VehicleEnter,
+    EventKind::InventoryOpen,
+    EventKind::InventoryClick,
+    EventKind::InventoryDrag,
+    EventKind::InventoryClose,
+    EventKind::PlayerLaunchProjectile,
 ];
 
 impl Guard {
     /// Whether the guard looks at events of `kind`.
-    pub(crate) fn wants(kind: u32) -> bool {
+    pub(crate) fn wants(kind: EventKind) -> bool {
         KINDS.contains(&kind)
     }
 
@@ -120,7 +120,8 @@ impl Guard {
 
     /// A right click of a viewer with `item` in the main hand.
     fn used(&self, player: u128, hand: u32, item: &str) {
-        if hand != soulshale_abi::hand::MAIN || !crate::server::is_control_item(item) {
+        if hand != soulshale_game::hooks::codes::hand::MAIN || !crate::server::is_control_item(item)
+        {
             return;
         }
         let sneaking = lock(&self.sneaking).contains(&player);
@@ -135,7 +136,7 @@ impl Guard {
     /// cancelled where it can be and the plugins do not see it).
     pub(crate) fn event(&self, e: &mut soulshale_game::hooks::Event) -> bool {
         let player = match e.kind {
-            event::ENTITY_PICKUP_ITEM | event::VEHICLE_ENTER
+            EventKind::EntityPickupItem | EventKind::VehicleEnter
                 if e.entity_type != "minecraft:player" =>
             {
                 return false;
@@ -146,7 +147,7 @@ impl Guard {
             return false;
         }
         match e.kind {
-            event::PLAYER_TOGGLE_SNEAK => {
+            EventKind::PlayerToggleSneak => {
                 let mut sneaking = lock(&self.sneaking);
                 sneaking.retain(|p| *p != player);
                 if e.flags == 1 {
@@ -155,23 +156,23 @@ impl Guard {
                 // Not cancellable: the plugins see it like any other.
                 return false;
             }
-            event::INVENTORY_CLOSE => {
+            EventKind::InventoryClose => {
                 lock(&self.menus).remove(&player);
                 return false;
             }
-            event::INVENTORY_OPEN => {
+            EventKind::InventoryOpen => {
                 // Only the viewer's own menus open.
-                e.cancelled = e.flags & soulshale_abi::events::menu_flag::PLUGIN == 0;
+                e.cancelled = e.flags & soulshale_game::hooks::codes::menu_flag::PLUGIN == 0;
                 return true;
             }
-            event::INVENTORY_CLICK => {
-                if e.flags & soulshale_abi::events::menu_flag::PLUGIN != 0
+            EventKind::InventoryClick => {
+                if e.flags & soulshale_game::hooks::codes::menu_flag::PLUGIN != 0
                     && let Ok(slot) = usize::try_from(e.value)
                     && let Some(screen) = lock(&self.menus).get(&player).cloned()
                     && matches!(
                         e.cause,
-                        soulshale_abi::events::click::PICKUP
-                            | soulshale_abi::events::click::QUICK_MOVE
+                        soulshale_game::hooks::codes::click::PICKUP
+                            | soulshale_game::hooks::codes::click::QUICK_MOVE
                     )
                 {
                     lock(&self.actions).push(Action::Menu {
@@ -196,8 +197,8 @@ impl Guard {
         }
         if matches!(
             action,
-            soulshale_abi::events::interact::USE_ITEM
-                | soulshale_abi::events::interact::USE_ON_BLOCK
+            soulshale_game::hooks::codes::interact::USE_ITEM
+                | soulshale_game::hooks::codes::interact::USE_ON_BLOCK
         ) {
             self.used(player, hand, item);
         }
