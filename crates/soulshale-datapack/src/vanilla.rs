@@ -377,15 +377,16 @@ fn sha1_hex(path: &Path) -> Result<String, Error> {
 #[cfg(feature = "fetch")]
 fn download(url: &str, to: &Path) -> Result<(), Error> {
     let part = to.with_extension("part");
-    let response = ureq::get(url)
-        .call()
-        .map_err(|e| Error::Download(format!("{url}: {e}")))?;
+    let response =
+        soulshale_platform::http::Client::new(&soulshale_platform::http::Config::default())
+            .get(url)
+            .call()
+            .map_err(|e| Error::Download(format!("{url}: {e}")))?;
     let total = response
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok()?.parse().ok());
+        .header("content-length")
+        .and_then(|v| v.parse().ok());
     let mut reader = crate::download::Progress::new(
-        response.into_body().into_reader(),
+        response.into_reader(u64::MAX),
         format!("the Minecraft {VERSION_ID} server jar"),
         total,
     );

@@ -1,0 +1,84 @@
+use std::io;
+use std::net::SocketAddr;
+use std::os::fd::{FromRawFd as _, RawFd};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub use tokio::net::{TcpListener, TcpStream, tcp};
+
+use super::Wasi;
+use crate::net::{Network, blocking};
+
+/// The descriptor of the listening socket the host opened before the start (wasmtime's
+/// `--tcplisten`: the first after standard input, output and error); `SOULSHALE_LISTEN_FD`
+/// names another.
+const LISTEN_FD: RawFd = 3;
+
+/// Whether the host's listening socket was taken: there is only one.
+static LISTENER_TAKEN: AtomicBool = AtomicBool::new(false);
+
+/// WASI preview 1 has no UDP: no value of this type exists, [`Network::bind_udp`] fails.
+#[derive(Debug)]
+pub enum UdpSocket {}
+
+impl UdpSocket {
+    /// The local address (never called: there is no socket).
+    pub fn local_addr(&self) -> io::Result<SocketAddr> {
+        match *self {}
+    }
+}
+
+impl Network for Wasi {
+    const UDP: bool = false;
+
+    async fn listen(_addr: SocketAddr) -> io::Result<TcpListener> {
+        if LISTENER_TAKEN.swap(true, Ordering::AcqRel) {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "the host opened one listening socket, which is taken",
+            ));
+        }
+        let fd = std::env::var("SOULSHALE_LISTEN_FD")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(LISTEN_FD);
+        // SAFETY: the descriptor is the host's listening socket, taken once (above); it is not
+        // used anywhere else. Checked to be a socket right after.
+        let listener = unsafe { blocking::TcpListener::from_raw_fd(fd) };
+        listener.local_addr().map_err(|e| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!("the host opened no listening socket (descriptor {fd}): {e}"),
+            )
+        })?;
+        listener.set_nonblocking(true)?;
+        TcpListener::from_std(listener)
+    }
+
+    async fn connect(_addr: SocketAddr) -> io::Result<TcpStream> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    async fn bind_udp(_addr: SocketAddr) -> io::Result<UdpSocket> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    async fn lookup(_host: &str) -> io::Result<Vec<SocketAddr>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    fn bind_udp_blocking(_addr: SocketAddr) -> io::Result<blocking::UdpSocket> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    fn limit_unsent(_stream: &TcpStream, _bytes: u32) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn duplicate_listener(_listener: &TcpListener) -> io::Result<blocking::TcpListener> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    fn duplicate_udp(socket: &UdpSocket) -> io::Result<blocking::UdpSocket> {
+        match *socket {}
+    }
+}

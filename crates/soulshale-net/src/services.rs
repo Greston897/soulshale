@@ -1,6 +1,7 @@
 //! Mojang's services public keys (`YggdrasilServicesKeyInfo`): the keys that sign players'
 //! chat profile keys, fetched once at startup like Vanilla.
 
+use soulshale_platform::http;
 use std::time::Duration;
 
 /// Where Vanilla's authlib fetches the services key set.
@@ -8,16 +9,14 @@ pub const PUBLIC_KEYS_URL: &str = "https://api.minecraftservices.com/publickeys"
 
 /// Fetches the profile key signers (`playerCertificateKeys`) as X.509 DER.
 pub fn fetch_profile_keys(timeout: Duration) -> Result<Vec<Vec<u8>>, String> {
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .build()
-        .new_agent();
-    let body = agent
+    let client = http::Client::new(&http::Config {
+        timeout: Some(timeout),
+        ..http::Config::default()
+    });
+    let body = client
         .get(PUBLIC_KEYS_URL)
         .call()
-        .map_err(|e| e.to_string())?
-        .body_mut()
-        .read_to_string()
+        .and_then(|r| r.read_to_string(10 << 20))
         .map_err(|e| e.to_string())?;
     parse_profile_keys(&body)
 }
@@ -35,24 +34,19 @@ pub fn lookup_profile(name: &str, timeout: Duration) -> Option<(u128, String)> {
     if !account_name(name) {
         return None;
     }
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .http_status_as_error(false)
-        .build()
-        .new_agent();
-    let mut response = agent
+    let client = http::Client::new(&http::Config {
+        timeout: Some(timeout),
+        any_status: true,
+        ..http::Config::default()
+    });
+    let response = client
         .get(format!("{PROFILE_LOOKUP_URL}{name}"))
         .call()
         .ok()?;
-    if response.status().as_u16() != 200 {
+    if response.status() != 200 {
         return None;
     }
-    let body = response
-        .body_mut()
-        .with_config()
-        .limit(16 * 1024)
-        .read_to_string()
-        .ok()?;
+    let body = response.read_to_string(16 * 1024).ok()?;
     let json: serde_json::Value = serde_json::from_str(&body).ok()?;
     let id = soulshale_protocol::types::Uuid::parse(json.get("id")?.as_str()?)?;
     let found = json.get("name")?.as_str()?;

@@ -11,11 +11,11 @@
 //! [`crate::ip_key`] (IPv6 by /64).
 
 use crate::limits::{AddressMap, ConnectionLimiter};
+use soulshale_platform::net::{TcpListener, TcpStream};
 use soulshale_platform::time::{Duration, Instant};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
 
 /// `SERVERDATA_AUTH`.
 pub const AUTH: i32 = 3;
@@ -138,7 +138,7 @@ impl Failures {
 
 /// Binds the listener and starts accepting on the current tokio runtime.
 pub(crate) async fn bind(config: RconConfig, runner: RconRunner) -> std::io::Result<SocketAddr> {
-    let listener = TcpListener::bind(config.bind).await?;
+    let listener = soulshale_platform::net::listen(config.bind).await?;
     let local = listener.local_addr()?;
     log::info!("RCON running on {local}");
     let shared = Arc::new(Listener {

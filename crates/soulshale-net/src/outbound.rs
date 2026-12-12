@@ -76,7 +76,7 @@ enum Queued {
 /// A TCP writer's socket and cipher state after [`Out::Detach`].
 #[derive(Debug)]
 pub(crate) struct Detached {
-    pub(crate) socket: tokio::net::tcp::OwnedWriteHalf,
+    pub(crate) socket: soulshale_platform::net::tcp::OwnedWriteHalf,
     pub(crate) cipher: Option<[u8; 32]>,
 }
 
@@ -914,7 +914,7 @@ const DRAIN_BYTES: usize = 1 << 20;
 /// client closes it (after the disconnect packet and the end of the stream) or the drain gives
 /// up. Closing a socket with unread data sends a reset, and a client that gets it may lose the
 /// packets it has not handled yet, the disconnect reason among them ("connection reset", #601).
-pub(crate) async fn drain(mut read: tokio::net::tcp::OwnedReadHalf) {
+pub(crate) async fn drain(mut read: soulshale_platform::net::tcp::OwnedReadHalf) {
     let mut buf = [0u8; 4096];
     let mut left = DRAIN_BYTES;
     let _ = tokio::time::timeout(DRAIN_TIME, async {
@@ -995,7 +995,7 @@ async fn write_bounded<W: tokio::io::AsyncWrite + Unpin>(
     reason = "the parts of one connection's writer"
 )]
 pub(crate) async fn tcp_writer(
-    mut socket: tokio::net::tcp::OwnedWriteHalf,
+    mut socket: soulshale_platform::net::tcp::OwnedWriteHalf,
     mut rx: OutReceiver,
     queued: Arc<AtomicUsize>,
     levels: compression::Levels,

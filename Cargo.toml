@@ -105,7 +105,7 @@ syn = { version = "2", features = ["full"] }
 env_logger = { version = "0.11", default-features = false }
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
-tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "io-util", "time", "sync", "macros"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging"] }
 ring = "0.17"
 webpki-roots = "1"

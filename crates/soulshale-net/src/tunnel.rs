@@ -21,7 +21,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio_rustls::rustls;
 use tokio_rustls::rustls::client::danger::{
@@ -309,7 +308,7 @@ impl Task {
             return End::Stop(0, format!("{} is not a host name", relay.tls_name));
         };
         let connected = tokio::time::timeout(STEP_TIMEOUT, async {
-            let socket = TcpStream::connect(addr).await?;
+            let socket = soulshale_platform::net::connect(addr).await?;
             let _ = socket.set_nodelay(true);
             tokio_rustls::TlsConnector::from(Arc::clone(config))
                 .connect(server_name, socket)
@@ -515,7 +514,7 @@ async fn open_stream(
     token: [u8; 16],
 ) -> std::io::Result<()> {
     let (socket, player) = tokio::time::timeout(STEP_TIMEOUT, async {
-        let mut s = TcpStream::connect(relay).await?;
+        let mut s = soulshale_platform::net::connect(relay).await?;
         let _ = s.set_nodelay(true);
         let mut greeting = [0u8; 24];
         let (magic, rest) = greeting.split_at_mut(8);

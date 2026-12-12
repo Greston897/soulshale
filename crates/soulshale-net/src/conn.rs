@@ -56,7 +56,7 @@ type Result<T> = std::result::Result<T, End>;
 
 enum Source {
     Tcp {
-        read: tokio::net::tcp::OwnedReadHalf,
+        read: soulshale_platform::net::tcp::OwnedReadHalf,
         decoder: Box<FrameDecoder>,
         buf: Box<[u8]>,
     },
@@ -264,7 +264,7 @@ impl Conn {
     pub(crate) fn tcp(
         shared: Arc<Shared>,
         addr: SocketAddr,
-        read: tokio::net::tcp::OwnedReadHalf,
+        read: soulshale_platform::net::tcp::OwnedReadHalf,
         out: Outbound,
         guard: ConnectionGuard,
     ) -> Self {

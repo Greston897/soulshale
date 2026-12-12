@@ -415,7 +415,10 @@ fn get_range(url: &str, range: &str) -> Result<Range, Error> {
 #[cfg(feature = "fetch")]
 fn open_range(url: &str, range: &str) -> Result<(u64, u64, impl Read + use<>), Error> {
     let fail = |e: String| Error::Download(format!("{url} ({range}): {e}"));
-    let response = ureq::get(url)
+    let client =
+        soulshale_platform::http::Client::new(&soulshale_platform::http::Config::default());
+    let response = client
+        .get(url)
         .header("Range", range)
         .call()
         .map_err(|e| fail(e.to_string()))?;
@@ -427,9 +430,7 @@ fn open_range(url: &str, range: &str) -> Result<(u64, u64, impl Read + use<>), E
     }
     // `bytes <first>-<last>/<total>`
     let content_range = response
-        .headers()
-        .get("content-range")
-        .and_then(|v| v.to_str().ok())
+        .header("content-range")
         .ok_or_else(|| fail("no Content-Range".into()))?;
     let (start, total) = content_range
         .strip_prefix("bytes ")
@@ -439,7 +440,8 @@ fn open_range(url: &str, range: &str) -> Result<(u64, u64, impl Read + use<>), E
             Some((first.parse::<u64>().ok()?, total.parse::<u64>().ok()?))
         })
         .ok_or_else(|| fail(format!("bad Content-Range {content_range:?}")))?;
-    Ok((start, total, response.into_body().into_reader()))
+    let body = response.into_reader(u64::MAX);
+    Ok((start, total, body))
 }
 
 #[cfg(not(feature = "fetch"))]

@@ -5,13 +5,12 @@
 # crate not named here has none: for it the ban is hard. The rule is in CONTRIBUTING.md.
 
 "crates/soulshale-base" = { paths = 34, crates = ["nix"] }
-"crates/soulshale-bedrock" = { paths = 122, crates = ["tokio-net", "ureq"] }
+"crates/soulshale-bedrock" = { paths = 1, crates = [] }
 "crates/soulshale-config" = { paths = 4, crates = [] }
-"crates/soulshale-datapack" = { paths = 8, crates = ["ureq"] }
+"crates/soulshale-datapack" = { paths = 6, crates = [] }
 "crates/soulshale-game" = { paths = 0, crates = [] }
-"crates/soulshale-net" = { paths = 212, crates = ["libc", "nix", "socket2", "tokio-net", "ureq"] }
-"crates/soulshale-plugin-host" = { paths = 133, crates = ["libc", "libloading", "windows-sys"] }
-"crates/soulshale-protocol" = { paths = 1, crates = [] }
-"crates/soulshale-server" = { paths = 42, crates = ["nix", "tokio-net", "ureq"] }
-"crates/soulshale-storage" = { paths = 7, crates = ["ureq"] }
+"crates/soulshale-net" = { paths = 23, crates = ["libc", "nix"] }
+"crates/soulshale-plugin-host" = { paths = 130, crates = ["libc", "libloading", "windows-sys"] }
+"crates/soulshale-server" = { paths = 11, crates = ["nix"] }
+"crates/soulshale-storage" = { paths = 4, crates = [] }
 "crates/soulshale-worldgen" = { paths = 4, crates = [] }

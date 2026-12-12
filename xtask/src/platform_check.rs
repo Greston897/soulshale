@@ -39,7 +39,7 @@ const EXEMPT: [&str; 6] = [
 
 /// Paths of operating-system APIs, matched as a prefix of whole segments. A path that starts
 /// with one of [`ALLOWED`] is fine.
-const FORBIDDEN: [&str; 26] = [
+const FORBIDDEN: [&str; 32] = [
     "std::fs",
     "std::net",
     "std::process",
@@ -68,11 +68,30 @@ const FORBIDDEN: [&str; 26] = [
     // or a test can replace.
     "soulshale_platform::time::Instant::now",
     "soulshale_platform::time::SystemTime::now",
+    // Sockets are opened through `soulshale_platform::net::{listen, connect, bind_udp, lookup}`,
+    // which a target without them serves its own way.
+    "soulshale_platform::net::TcpListener::bind",
+    "soulshale_platform::net::TcpStream::connect",
+    "soulshale_platform::net::UdpSocket::bind",
+    "soulshale_platform::net::blocking::TcpListener::bind",
+    "soulshale_platform::net::blocking::TcpStream::connect",
+    "soulshale_platform::net::blocking::UdpSocket::bind",
 ];
 
 /// Prefixes of [`FORBIDDEN`] paths that are no operating-system access: the constants of the
-/// build target.
-const ALLOWED: [&str; 1] = ["std::env::consts"];
+/// build target and the network address types.
+const ALLOWED: [&str; 9] = [
+    "std::env::consts",
+    // The address types of `core::net`, which std re-exports: plain data on every target.
+    "std::net::IpAddr",
+    "std::net::Ipv4Addr",
+    "std::net::Ipv6Addr",
+    "std::net::SocketAddr",
+    "std::net::SocketAddrV4",
+    "std::net::SocketAddrV6",
+    "std::net::AddrParseError",
+    "std::net::Shutdown",
+];
 
 /// Crates the core may not depend on.
 const FORBIDDEN_CRATES: [&str; 9] = [

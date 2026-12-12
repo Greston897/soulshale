@@ -2,6 +2,9 @@
 //! `wasi-threads`. The host (wasmtime, or the browser's JS host) provides the clocks and the
 //! files; it sets no limits the process could read, and threads have no scheduling classes.
 
+mod http;
+pub(crate) mod net;
+
 use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::num::NonZeroUsize;

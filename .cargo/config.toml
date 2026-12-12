@@ -1,2 +1,6 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# tokio's sockets on WASI (accepting on the listener the host opened) are behind its unstable cfg.
+[target.wasm32-wasip1-threads]
+rustflags = ["--cfg", "tokio_unstable"]

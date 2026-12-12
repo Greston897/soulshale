@@ -26,11 +26,11 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use soulshale_platform::net::UdpSocket;
 use soulshale_protocol::Packet;
 use soulshale_protocol::frame::encode_body;
 use soulshale_protocol::packets::play::clientbound::{self as pcb, GameMode, relative};
 use soulshale_protocol::packets::play::serverbound as psb;
-use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
 use crate::batch::{self, Codec};
