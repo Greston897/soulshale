@@ -414,6 +414,7 @@ impl ServerWorld {
             }
         }
         if let Some(keep_all) = keep_all {
+            data.connection.movement.floating.respawned();
             // `restoreFrom`: everything stays after the credits, else what death keeps.
             if keep_all {
                 data.survival.portal.won_game = false;
