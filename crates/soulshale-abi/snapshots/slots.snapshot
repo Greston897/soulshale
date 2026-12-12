@@ -1,4 +1,4 @@
-abi 1.1
+abi 1.2
 type GeneratorCreateFn = unsafeextern"C"fn(user:*mutc_void,world:*constGenWorld,instance:*mut*mutc_void,)->Status
 type GeneratorDestroyFn = unsafeextern"C"fn(instance:*mutc_void)
 type GeneratorStepsFn = unsafeextern"C"fn(instance:*mutc_void,out:*mutGenStepMask)->Status
@@ -6,6 +6,11 @@ type GeneratorStepFn = unsafeextern"C"fn(instance:*mutc_void,step:u32,chunks:Ite
 type GeneratorBiomesFn = unsafeextern"C"fn(instance:*mutc_void,positions:Items<BlockPos>,out:ItemsMut<u32>,)->Status
 type PopulateFn = unsafeextern"C"fn(user:*mutc_void,world:*constGenWorld,chunks:Items<GenChunk>,)->Status
 type PermissionFn = unsafeextern"C"fn(user:*mutc_void,player:Uuid,node:Str,out:*mutu32)->Status
+type PlayerDataOpenFn = unsafeextern"C"fn(user:*mutc_void,world:*constPlayerDataWorld)->Status
+type PlayerDataReadFn = unsafeextern"C"fn(user:*mutc_void,player:Uuid,record:u32,out:*constByteSink,)->Status
+type PlayerDataWriteFn = unsafeextern"C"fn(user:*mutc_void,player:Uuid,record:u32,data:Bytes,)->Status
+type PlayerDataKnownFn = unsafeextern"C"fn(user:*mutc_void,out:*constListSink<Uuid>)->Status
+type PlayerDataCloseFn = unsafeextern"C"fn(user:*mutc_void)
 const gen_stage::AFTER_SURFACE: u32 = 1
 const gen_stage::AFTER_FEATURES: u32 = 2
 const gen_step::NOISE: u32 = 1
@@ -17,6 +22,9 @@ const gen_step::MOBS: u32 = 32
 const gen_step::BIOMES: u32 = 64
 const gen_step::POPULATE: u32 = 128
 const gen_step::BEDROCK: u32 = 256
+const player_record::DATA: u32 = 1
+const player_record::STATS: u32 = 2
+const player_record::ADVANCEMENTS: u32 = 3
 const generator_flag::REPLACE: u32 = 1
 struct GenWorld size=88 align=8
   size: u32 @0
@@ -55,7 +63,20 @@ struct PopulatorSpec size=24 align=8
   stage: u32 @4
   user: *mutc_void @8
   populate: PopulateFn @16
-struct Slots size=32 align=8
+struct PlayerDataWorld size=40 align=8
+  size: u32 @0
+  name: Str @8
+  dir: Str @24
+struct PlayerDataSpec size=56 align=8
+  size: u32 @0
+  user: *mutc_void @8
+  open: PlayerDataOpenFn @16
+  read: PlayerDataReadFn @24
+  write: PlayerDataWriteFn @32
+  known: PlayerDataKnownFn @40
+  close: Option<PlayerDataCloseFn> @48
+struct Slots size=40 align=8
   generator(plugin:PluginId,spec:In<GeneratorSpec>) [host] @8
   populator(plugin:PluginId,spec:In<PopulatorSpec>) [host] @16
   permissions(plugin:PluginId,provider:PermissionFn,user:Ptr) [host] @24
+  player_data(plugin:PluginId,spec:In<PlayerDataSpec>) [host] @32

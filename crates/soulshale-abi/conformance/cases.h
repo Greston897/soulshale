@@ -94,6 +94,33 @@ static SoulStatus conf_cb_PermissionFn(void *user, SoulUuid player, SoulStr node
     conf_callback(user, "PermissionFn");
     return SOUL_STATUS_OK;
 }
+static void conf_cb_PlayerDataCloseFn(void *user) {
+    conf_callback(user, "PlayerDataCloseFn");
+}
+static SoulStatus conf_cb_PlayerDataKnownFn(void *user, const SoulListSink_Uuid *out) {
+    (void)out;
+    conf_callback(user, "PlayerDataKnownFn");
+    return SOUL_STATUS_OK;
+}
+static SoulStatus conf_cb_PlayerDataOpenFn(void *user, const SoulPlayerDataWorld *world) {
+    (void)world;
+    conf_callback(user, "PlayerDataOpenFn");
+    return SOUL_STATUS_OK;
+}
+static SoulStatus conf_cb_PlayerDataReadFn(void *user, SoulUuid player, uint32_t record, const SoulByteSink *out) {
+    (void)player;
+    (void)record;
+    (void)out;
+    conf_callback(user, "PlayerDataReadFn");
+    return SOUL_STATUS_OK;
+}
+static SoulStatus conf_cb_PlayerDataWriteFn(void *user, SoulUuid player, uint32_t record, SoulBytes data) {
+    (void)player;
+    (void)record;
+    (void)data;
+    conf_callback(user, "PlayerDataWriteFn");
+    return SOUL_STATUS_OK;
+}
 static SoulStatus conf_cb_PopulateFn(void *user, const SoulGenWorld *world, SoulItems_GenChunk chunks) {
     (void)world;
     (void)chunks;
@@ -231,6 +258,7 @@ static void conf_fill_PacketSpec(ConfCall *c, SoulPacketSpec *r);
 static void conf_fill_ParticleSpec(ConfCall *c, SoulParticleSpec *r);
 static void conf_fill_PatternKey(ConfCall *c, SoulPatternKey *r);
 static void conf_fill_PlaceSpec(ConfCall *c, SoulPlaceSpec *r);
+static void conf_fill_PlayerDataSpec(ConfCall *c, SoulPlayerDataSpec *r);
 static void conf_fill_PopulatorSpec(ConfCall *c, SoulPopulatorSpec *r);
 static void conf_fill_RaySpec(ConfCall *c, SoulRaySpec *r);
 static void conf_fill_Recipe(ConfCall *c, SoulRecipe *r);
@@ -745,6 +773,16 @@ static void conf_fill_PlaceSpec(ConfCall *c, SoulPlaceSpec *r) {
     r->seed = (int64_t)conf_int(c, sizeof(int64_t));
     r->flags = (uint32_t)conf_uint(c, sizeof(uint32_t));
     r->palette = (int32_t)conf_int(c, sizeof(int32_t));
+}
+static void conf_fill_PlayerDataSpec(ConfCall *c, SoulPlayerDataSpec *r) {
+    memset(r, 0, sizeof *r);
+    r->size = (uint32_t)sizeof *r;
+    r->user = conf_user(c);
+    r->open = conf_cb_PlayerDataOpenFn;
+    r->read = conf_cb_PlayerDataReadFn;
+    r->write = conf_cb_PlayerDataWriteFn;
+    r->known = conf_cb_PlayerDataKnownFn;
+    r->close = conf_cb_PlayerDataCloseFn;
 }
 static void conf_fill_PopulatorSpec(ConfCall *c, SoulPopulatorSpec *r) {
     memset(r, 0, sizeof *r);
@@ -5411,6 +5449,15 @@ static SoulStatus conf_call_Slots_permissions(ConfCall *c, const void *table) {
     return conf_done(c, t->permissions(c->plugin, a1, a2));
 }
 
+static SoulStatus conf_call_Slots_player_data(ConfCall *c, const void *table) {
+    const SoulSlots *t = (const SoulSlots *)table;
+    const SoulPlayerDataSpec *a1;
+    { SoulPlayerDataSpec *p1 = (SoulPlayerDataSpec *)conf_alloc(c, sizeof *p1);
+    conf_fill_PlayerDataSpec(c, &(*p1));
+    a1 = p1; }
+    return conf_done(c, t->player_data(c->plugin, a1));
+}
+
 static SoulStatus conf_call_Hosting_set_hosted(ConfCall *c, const void *table) {
     const SoulHosting *t = (const SoulHosting *)table;
     SoulItems_HostedPlugin a1;
@@ -6241,7 +6288,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.structures", SOUL_STRUCTURES_MAJOR, SOUL_STRUCTURES_MINOR, sizeof(SoulStructures), CONF_TIER_COMMON},
 };
 
-#define CONF_FUNCTIONS 496
+#define CONF_FUNCTIONS 497
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -6666,6 +6713,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {19, "generator", offsetof(SoulSlots, generator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_generator},
     {19, "populator", offsetof(SoulSlots, populator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_populator},
     {19, "permissions", offsetof(SoulSlots, permissions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_permissions},
+    {19, "player_data", offsetof(SoulSlots, player_data), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_player_data},
     {20, "set_hosted", offsetof(SoulHosting, set_hosted), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_hosted},
     {20, "vanilla_server_jar", offsetof(SoulHosting, vanilla_server_jar), CONF_TIER_EXTENSION, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Hosting_vanilla_server_jar},
     {20, "reserve_entity_ids", offsetof(SoulHosting, reserve_entity_ids), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, 0, conf_call_Hosting_reserve_entity_ids},

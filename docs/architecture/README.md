@@ -27,8 +27,8 @@ Soulshale is one Cargo workspace. Crates live in `crates/`, developer tools in `
 - **One owner per piece of state.** Every piece of game state has exactly one owner at a time
   (see [Who owns what](#who-owns-what)). Code takes the owner it works on as an argument; there
   is no global game state.
-- **Replaceable systems (slots).** The scheduler, chunk storage, chunk generator, light engine
-  and entity tracker are slots: traits with one built-in implementation that a plugin or an
+- **Replaceable systems (slots).** The scheduler, chunk storage, chunk generator, light engine,
+  entity tracker and player data store are slots: traits with one built-in implementation that a plugin or an
   embedding program can replace at startup. The server calls the filled implementation
   directly; there is no extra indirection on hot paths.
 - **Batches and fan-out.** Work is done once and shared: a chunk or entity update is encoded
@@ -197,10 +197,11 @@ fork that uses them merges new versions easily.
 | Seam | Where | For |
 |---|---|---|
 | Plugin ABI v1 | `soulshale-abi` (contract), `soulshale-plugin` (Rust SDK), `soulshale-plugin-host` | Events, commands, world and entity access, packets, menus, providers and services from native plugins in any language with a C ABI. Grows only by appending ([API versions](../plugins.md#api-versions)). |
-| Slots | `ServerBuilder` (`soulshale-server/src/server/builder.rs`), contracts in the crate that owns them | Replacing a whole system: `Scheduler` (`soulshale_server::compute`), `ChunkStoreProvider` (`soulshale_chunk::store`), `ChunkGeneratorProvider` and `LightEngineProvider` (`soulshale_chunk::slots`), `EntityTrackerProvider` (`soulshale_world::tracking`). Each slot is filled at most once, by an embedding program or a plugin; the rest get the built-in implementation. |
+| Slots | `ServerBuilder` (`soulshale-server/src/server/builder.rs`), contracts in the crate that owns them | Replacing a whole system: `Scheduler` (`soulshale_server::compute`), `ChunkStoreProvider` (`soulshale_chunk::store`), `ChunkGeneratorProvider` and `LightEngineProvider` (`soulshale_chunk::slots`), `EntityTrackerProvider` (`soulshale_world::tracking`), `PlayerDataStoreProvider` (`soulshale_storage::player_data`). Each slot is filled at most once, by an embedding program or a plugin; the rest get the built-in implementation. |
 | Generators per world | `soulshale-server/src/generator_choice.rs`, [providers](../plugins-providers.md) | The built-in noise generator, flat worlds, or a named plugin generator per world, recorded in `level.dat`. |
 | Profiles and rules | `soulshale-config` (`catalogue.rs`, `rule.rs`) | Every deviation from Vanilla and every setting: one rule with a value per profile, overridable per world and by environment. A new profile is one more column. |
 | Storage | `soulshale-storage` (`format.rs`, `layout.rs`), the `chunk-storage` slot | World formats (Anvil, the own format) and folder layouts; another backend fills the slot. |
+| Player data | `soulshale-storage` (`player_data.rs`), the `player-data` slot | Where the players' data, statistics and advancements live: the slot reads and writes whole records per UUID (built in: Vanilla's files in `players/`); the service `PlayerDataStore` keeps the rules on top (upgrades, read-modify-write, the write queue, join guards) the same for every store. |
 | Game hooks | `soulshale_game::hooks::GameHooks` | How game events leave the game. The server implements it for the plugin host; an embedder or fork can implement its own. |
 | Platform | `soulshale-platform` | A new target: one backend that implements every area trait. |
 | Embedding | `soulshale_server::ServerBuilder`, `soulshale_server::Host` | Running the server inside another program; the `soulshale` binary is one such program. The `Host` says what the server may do with the process: only a host that names its program gets updates replacing it and restarts that keep the players. |
