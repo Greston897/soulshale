@@ -23,6 +23,7 @@ mod item;
 mod level;
 mod poi;
 mod saved_data;
+mod tables;
 mod text;
 
 use std::fmt;
