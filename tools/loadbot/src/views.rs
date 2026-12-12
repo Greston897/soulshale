@@ -11,6 +11,7 @@ use soulshale_protocol::codec::Reader;
 use soulshale_protocol::ids::play::clientbound as id;
 use soulshale_protocol::packets::play::clientbound::{
     Animate, BlockDestruction, BlockEntityData, BossEvent, BossEventOperation, ClearTitles,
+    CommandSuggestions,
     CustomChatCompletions, EntityEvent, GameEvent, HurtAnimation, InitializeBorder, LevelEvent,
     MapItemData, PlayerInfoUpdate, PlayerLookAt, RemoveMobEffect, ResetScore, ServerLinks,
     SetBorderCenter, SetBorderLerpSize, SetBorderSize, SetBorderWarningDelay,
@@ -433,6 +434,18 @@ impl ClientView {
                     m.locked,
                     m.decorations.map_or(0, |d| d.len())
                 )
+            }
+            id::COMMAND_SUGGESTIONS => {
+                let s = CommandSuggestions::decode(r)?;
+                let texts: Vec<String> = s
+                    .suggestions
+                    .iter()
+                    .map(|x| match &x.tooltip {
+                        Some(t) => format!("{} ({})", x.text, text(t)),
+                        None => x.text.clone(),
+                    })
+                    .collect();
+                format!("suggestions {} {} {texts:?}", s.start, s.length)
             }
             id::STORE_COOKIE => {
                 let c = StoreCookie::decode(r)?;
