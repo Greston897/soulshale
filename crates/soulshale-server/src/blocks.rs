@@ -620,6 +620,16 @@ impl PlayLevel for WorldLevel<'_> {
         soulshale_game::mob::boss::dragon::fight::use_end_crystal(self.level, uuid, on, placing)
     }
 
+    fn actor_moved(&mut self, pos: Vec3) {
+        // `makeBoundingBox` at the new position with the player's dimensions (the pose changes
+        // in the tick, not with a packet).
+        if let Some((id, own)) = &mut self.actor
+            && let Some(entity) = self.level.entities.store.get(*id)
+        {
+            *own = entity.dims().bounding_box(pos);
+        }
+    }
+
     fn is_unobstructed(&self, state: BlockState, pos: BlockPos) -> bool {
         // `ScaffoldingBlock.getCollisionShape` of a placement context is empty.
         if state.block() == soulshale_data::block::ids::SCAFFOLDING {

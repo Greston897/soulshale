@@ -3,7 +3,8 @@
 //! A recording (format in `soulshale-server/src/session_recording.rs`) becomes a scenario on
 //! its world snapshot (`world.snapshot`): every recorded player is a client player that joins
 //! at its tick with its recorded state and sends its recorded packets; a player that left
-//! stays where it was and sends nothing more; a recorded command runs as the server
+//! stays where it was and sends nothing more (`left`: Vanilla does not count it floating,
+//! which could kick the idle body); a recorded command runs as the server
 //! (`execute as <player> at <player> run <command>`) before its tick. The observed region is the box around the
 //! players' ways (their positions and moves) with the reach of a player around it. Ticks
 //! count from 1 at the snapshot (recording tick + 1); the scenario ends
@@ -509,6 +510,12 @@ pub fn scenario_from(
                 spec["join"] = json!(tick);
             }
             entities.push(spec);
+        } else if let Some(name) = entry["leave"].as_str() {
+            // Both servers keep it as an idle body; Vanilla does not count it floating from
+            // here on, which would kick it after the recorded server let it go.
+            if let Some(spec) = entities.iter_mut().rev().find(|e| e["name"] == name) {
+                spec["left"] = json!(tick);
+            }
         } else if entry["player"].as_str().is_some_and(left_out) {
             // A left-out player's actions are dropped.
         } else if let (Some(player), Some(dimension)) =
