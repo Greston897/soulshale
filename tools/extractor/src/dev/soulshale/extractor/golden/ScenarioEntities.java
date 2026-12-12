@@ -257,12 +257,25 @@ final class ScenarioEntities {
                 net.minecraft.server.level.ParticleStatus.ALL),
             false,
             new net.minecraft.server.network.ClientDebugInfo());
+    // A player in another dimension joins there, like one that left there
+    // (`PrepareSpawnTask` creates it in the level of its saved data).
+    ServerLevel in =
+        spec.has("dimension")
+            ? server.getLevel(
+                net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.DIMENSION,
+                    net.minecraft.resources.Identifier.parse(spec.get("dimension").getAsString())))
+            : level;
+    if (in == null) {
+      throw new IllegalArgumentException("unknown dimension " + spec.get("dimension"));
+    }
     ParityHooks.seedNext(seed);
     ServerPlayer player =
-        new ServerPlayer(server, level, cookie.gameProfile(), cookie.clientInformation());
+        new ServerPlayer(server, in, cookie.gameProfile(), cookie.clientInformation());
     Connection connection = new Connection(PacketFlow.SERVERBOUND);
     channels.put(name, new EmbeddedChannel(connection));
     server.getPlayerList().placeNewPlayer(connection, player, cookie);
+    ServerLevel at = (ServerLevel) player.level();
     if (spec.has("op") && spec.get("op").getAsBoolean()) {
       server.getPlayerList().op(player.nameAndId());
     }
@@ -281,11 +294,11 @@ final class ScenarioEntities {
     player.setYBodyRot(rot(spec, 0));
     // The player loads, ticks and offers for spawning no chunks: the scenario's forced chunks
     // are the whole world, as in Soulshale's scenario world.
-    level.getChunkSource().move(player);
+    at.getChunkSource().move(player);
     name(spec, player);
     tickedPlayers.add(player);
     if (!loadingPlayers) {
-      level.getChunkSource().chunkMap.getDistanceManager().removePlayer(SectionPos.of(player), player);
+      at.getChunkSource().chunkMap.getDistanceManager().removePlayer(SectionPos.of(player), player);
       players.add(player);
     }
     if (spec.has("inventory")) {
@@ -325,6 +338,7 @@ final class ScenarioEntities {
     for (ServerPlayer p : clients) {
       JsonObject state = new JsonObject();
       state.addProperty("name", names.get(p));
+      state.addProperty("dimension", p.level().dimension().identifier().toString());
       JsonArray pos = new JsonArray();
       pos.add(p.getX());
       pos.add(p.getY());

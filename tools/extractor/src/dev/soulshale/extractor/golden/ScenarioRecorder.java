@@ -450,12 +450,28 @@ public final class ScenarioRecorder {
     Path dir = Files.createTempDirectory("soulshale-parity");
     // Across dimensions: the Nether and the End are flat too, and players load chunks.
     boolean dimensions = scenario.has("dimensions") && scenario.get("dimensions").getAsBoolean();
+    // `world.dimensions` (#1124): the snapshots of other dimensions, by dimension key.
+    Map<String, Path> snapshots = new java.util.LinkedHashMap<>();
     if (snapshot != null) {
-      Path overworld = dir.resolve("world").resolve("dimensions/minecraft/overworld");
+      snapshots.put(OVERWORLD, snapshot);
+    }
+    if (world.has("dimensions")) {
+      if (snapshot == null || !scenario.has("dimensions")) {
+        throw new IllegalArgumentException("world.dimensions needs \"dimensions\" and world.snapshot");
+      }
+      for (Map.Entry<String, JsonElement> e : world.getAsJsonObject("dimensions").entrySet()) {
+        Path p = Path.of(e.getValue().getAsString());
+        snapshots.put(e.getKey(), !p.isAbsolute() && scenarioDir != null ? scenarioDir.resolve(p) : p);
+      }
+    }
+    for (Map.Entry<String, Path> e : snapshots.entrySet()) {
+      net.minecraft.resources.Identifier key = net.minecraft.resources.Identifier.parse(e.getKey());
+      Path target =
+          dir.resolve("world").resolve("dimensions").resolve(key.getNamespace()).resolve(key.getPath());
       for (String folder : new String[] {"region", "poi", "entities"}) {
         // `world.entities` (#244): the snapshot's entities load with its chunks.
         if (!folder.equals("entities") || snapshotEntities) {
-          copyTree(snapshot.resolve(folder), overworld.resolve(folder));
+          copyTree(e.getValue().resolve(folder), target.resolve(folder));
         }
       }
     }
@@ -545,7 +561,11 @@ public final class ScenarioRecorder {
         // `setChunkForced` loads the chunk at once (`getChunk`), which already promotes chunks
         // and asks for their entities: those loads wait for the settle's flush too.
         ParityHooks.deferEntityLoads(true);
-        predecorate(level, loading);
+        // Missing chunks of the overworld come from the normal generator (Soulshale's scenario
+        // world decorates them in this order too); the Nether and the End are flat.
+        if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
+          predecorate(level, loading);
+        }
         for (int cx = loading.minX; cx <= loading.maxX; cx++) {
           for (int cz = loading.minZ; cz <= loading.maxZ; cz++) {
             level.setChunkForced(cx, cz, true);
@@ -573,7 +593,20 @@ public final class ScenarioRecorder {
           JsonObject view = v.getAsJsonObject();
           JsonArray r = view.getAsJsonArray("region");
           View w = new View(view.get("dimension").getAsString(), pos(r.get(0)), pos(r.get(1)));
-          loadRegion(server, server.level(w.dimension), w.min, w.max, warmUp);
+          ServerLevel viewLevel = server.level(w.dimension);
+          if (snapshot != null) {
+            // Like the region of a snapshot: without game ticks.
+            Area loading = new Area(w.min, w.max);
+            ParityHooks.deferEntityLoads(true);
+            for (int cx = loading.minX; cx <= loading.maxX; cx++) {
+              for (int cz = loading.minZ; cz <= loading.maxZ; cz++) {
+                viewLevel.setChunkForced(cx, cz, true);
+              }
+            }
+            settle(server, viewLevel, loading);
+          } else {
+            loadRegion(server, viewLevel, w.min, w.max, warmUp);
+          }
           views.add(w);
         }
       }
@@ -866,12 +899,23 @@ public final class ScenarioRecorder {
    * loaded; saved when the server stopped, which ran no further tick) and {@code state.json}.
    */
   private static void writeCheckpoint(Path dir, Path to, JsonObject state) throws IOException {
-    Path overworld = dir.resolve("world").resolve("dimensions/minecraft/overworld");
+    Path dimensions = dir.resolve("world").resolve("dimensions");
     if (Files.exists(to)) {
       deleteTree(to);
     }
-    for (String folder : new String[] {"region", "poi", "entities"}) {
-      copyTree(overworld.resolve(folder), to.resolve("world").resolve(folder));
+    // Like a session's checkpoint: the overworld in `world/`, the others in
+    // `dimensions/<namespace>/<path>/` (#1124).
+    try (Stream<Path> found = Files.walk(dimensions, 2)) {
+      for (Path d : found.filter(p -> dimensions.relativize(p).getNameCount() == 2).toList()) {
+        Path rel = dimensions.relativize(d);
+        Path target =
+            rel.toString().equals("minecraft/overworld")
+                ? to.resolve("world")
+                : to.resolve("dimensions").resolve(rel);
+        for (String folder : new String[] {"region", "poi", "entities"}) {
+          copyTree(d.resolve(folder), target.resolve(folder));
+        }
+      }
     }
     Files.writeString(to.resolve("state.json"), state + "\n");
   }

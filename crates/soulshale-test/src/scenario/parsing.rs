@@ -136,6 +136,57 @@ pub(super) fn snapshot(world: Option<&Value>) -> Option<std::path::PathBuf> {
         })
 }
 
+/// Dimension keys with their snapshot folders (`world.dimensions`).
+type DimensionSnapshots = Vec<(String, std::path::PathBuf)>;
+
+/// The scenario's `entities` and `world.dimensions`, which both need `dimensions` when they
+/// leave the overworld.
+pub(super) fn entities(
+    v: &Value,
+    dimensions: bool,
+) -> Result<(Vec<super::EntitySpec>, DimensionSnapshots), String> {
+    let world = v.get("world");
+    let snapshot_dimensions = snapshot_dimensions(world)?;
+    let entities: Vec<super::EntitySpec> = v
+        .get("entities")
+        .and_then(Value::as_array)
+        .map_or(Ok(Vec::new()), |a| a.iter().map(super::entity).collect())?;
+    if !dimensions && entities.iter().any(|e| e.dimension.is_some()) {
+        return Err("a player in another dimension needs \"dimensions\"".to_owned());
+    }
+    if !snapshot_dimensions.is_empty() && (!dimensions || snapshot(world).is_none()) {
+        return Err("world.dimensions needs \"dimensions\" and world.snapshot".to_owned());
+    }
+    Ok((entities, snapshot_dimensions))
+}
+
+/// `world.dimensions`: the snapshot folders of other dimensions by dimension key (a relative
+/// path like `world.snapshot`'s).
+fn snapshot_dimensions(world: Option<&Value>) -> Result<Vec<(String, std::path::PathBuf)>, String> {
+    let Some(map) = world.and_then(|w| w.get("dimensions")) else {
+        return Ok(Vec::new());
+    };
+    let map = map
+        .as_object()
+        .ok_or("world.dimensions maps dimension keys to folders")?;
+    map.iter()
+        .map(|(dimension, path)| {
+            let path = path
+                .as_str()
+                .ok_or_else(|| format!("world.dimensions.{dimension} is no folder"))?;
+            if dimension == super::OVERWORLD {
+                return Err("world.dimensions: the overworld is world.snapshot".to_owned());
+            }
+            Ok((
+                dimension.clone(),
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("scenarios")
+                    .join(path),
+            ))
+        })
+        .collect()
+}
+
 /// A `packet` action.
 pub(super) fn packet_op(v: &Value, kind: OpKind) -> Result<Op, String> {
     let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);

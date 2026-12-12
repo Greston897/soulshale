@@ -568,6 +568,9 @@ impl Server {
         }
 
         self.tick_count += 1;
+        self.global
+            .session
+            .begin_server_tick(self.tick_count, &self.loaded_worlds(), &self.global);
         self.global.tick_rate().tick();
         // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.profiler.is_active();
@@ -584,6 +587,7 @@ impl Server {
         self.accept_joins();
         let before_worlds = profiling.then(|| clock.now());
         self.tick_worlds();
+        self.global.session.end_server_tick(&self.global);
         let after_worlds = profiling.then(|| clock.now());
         self.global_post_phase();
 

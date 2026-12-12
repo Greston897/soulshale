@@ -35,14 +35,7 @@ impl ServerWorld {
             self.begin_profile_tick();
         }
         let started = Instant::now();
-        self.players
-            .recording
-            .packs_applied(ctx.global.packs.applied());
-        if self.players.recording.wants_start(&self.level.entities) {
-            self.start_session_recording(ctx.global);
-        } else if let Some(players) = self.players.recording.checkpoint_due() {
-            self.checkpoint_session_recording(ctx.global, &players);
-        }
+        self.session_duties(ctx.global);
         let protection = self.players.level_spawn_protection(ctx.global, &self.level);
         if self.level.settings.spawn_protection != protection {
             self.level.settings.spawn_protection = protection;
