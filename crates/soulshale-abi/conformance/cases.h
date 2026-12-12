@@ -1,4 +1,4 @@
-/* The host conformance cases of the Soulshale plugin ABI 1.2, generated from
+/* The host conformance cases of the Soulshale plugin ABI 1.3, generated from
  * soulshale-abi. Do not edit. Included by conformance.c, which defines the conf_* helpers. */
 /* SPDX-License-Identifier: Apache-2.0 */
 

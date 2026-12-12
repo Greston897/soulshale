@@ -1,4 +1,4 @@
-/* The Soulshale plugin ABI 1.2, generated from soulshale-abi. Do not edit. */
+/* The Soulshale plugin ABI 1.3, generated from soulshale-abi. Do not edit. */
 /* SPDX-License-Identifier: Apache-2.0 */
 #ifndef SOULSHALE_H
 #define SOULSHALE_H
@@ -1187,7 +1187,8 @@ struct SoulHostRoot {
      */
     const void * (*interface)(SoulPluginId plugin, SoulStr name, uint16_t major, uint16_t min_minor, uint16_t *minor_out);
     /**
-     * Logs a message under the plugin's name (`level` from `log_level`).
+     * Logs a message under the plugin's name (`level` from `log_level`); as it is
+     * with `plugin_flag::NAMED_LOG`.
      */
     void (*log)(SoulPluginId plugin, uint32_t level, SoulStr message);
     /**
@@ -12849,6 +12850,7 @@ struct SoulClient {
 #define SOUL_PLUGIN_FLAG_EXCLUSIVE_LIFECYCLE 1u
 #define SOUL_PLUGIN_FLAG_REGION_SAFE 2u
 #define SOUL_PLUGIN_FLAG_CONCURRENT 4u
+#define SOUL_PLUGIN_FLAG_NAMED_LOG 8u
 
 /**
  * Log levels.

@@ -260,7 +260,15 @@ fn write_styled(
     let color = style == Style::Terminal;
     let (h, m, s) = ((secs / 3600) % 24, (secs / 60) % 60, secs % 60);
     let thread = std::thread::current();
-    let name = thread.name().unwrap_or("unnamed");
+    // The server names every thread it starts: one without a name is a plugin's (a JVM's), by
+    // the system's name of it where there is one.
+    let system;
+    let name = if let Some(name) = thread.name() {
+        name
+    } else {
+        system = soulshale_base::thread::os_name();
+        system.as_deref().unwrap_or("Plugin thread")
+    };
     let (level, base) = match record.level() {
         Level::Error => ("ERROR", "\x1b[31m"),
         Level::Warn => ("WARN", "\x1b[33m"),

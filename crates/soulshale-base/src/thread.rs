@@ -85,3 +85,20 @@ pub const STACK: usize = if cfg!(target_pointer_width = "64") {
 pub fn named(name: String) -> std::thread::Builder {
     std::thread::Builder::new().name(name).stack_size(STACK)
 }
+
+/// The name the system knows the calling thread by (Linux: a JVM names its threads there, at
+/// most 15 bytes), for threads the server did not start; `None` elsewhere and for threads
+/// without one.
+pub fn os_name() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        nix::sys::prctl::get_name()
+            .ok()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
