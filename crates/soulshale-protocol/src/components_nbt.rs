@@ -159,8 +159,12 @@ enum S {
     Str,
     /// Identifier; string.
     Id,
-    /// One NBT tag on the wire (text components); the same tag.
+    /// One NBT tag on the wire; the same tag.
     Tag,
+    /// A text component: one NBT tag on the wire; the same tag, decoded and re-encoded by
+    /// `ComponentSerialization.CODEC` when read from NBT (plain text collapses to a string,
+    /// one-element lists to their element).
+    Text,
     /// One NBT compound on the wire; the same compound.
     Compound,
     /// [`S::Compound`] whose persistent form may also be an SNBT string
@@ -456,7 +460,7 @@ const ATTRIBUTE_MODIFIER: S = S::Record(&[
             &[
                 ("default", &[]),
                 ("hidden", &[]),
-                ("override", &[req("value", S::Tag)]),
+                ("override", &[req("value", S::Text)]),
             ],
         ),
         D::Fn(display_default),
@@ -484,14 +488,14 @@ const TRIM_MATERIAL: S = S::Holder(
     "minecraft:trim_material",
     Some(&S::Record(&[
         req("palette_id", S::Id),
-        req("description", S::Tag),
+        req("description", S::Text),
     ])),
 );
 const RESOLVABLE_INT: S = S::Either(&S::Int, &S::Id);
 const RESOLVABLE_FLOAT: S = S::Either(&S::Float, &S::Id);
 const SIGN_TEXT: S = S::Record(&[
-    req("messages", S::Fixed(4, &S::Tag)),
-    opt("filtered_messages", S::Fixed(4, &S::Tag)),
+    req("messages", S::Fixed(4, &S::Text)),
+    opt("filtered_messages", S::Fixed(4, &S::Text)),
     always("color", DYE, D::Str("black")),
     always("has_glowing_text", S::Bool, D::Bool(false)),
 ]);
@@ -510,7 +514,7 @@ const TRIM_PATTERN: S = S::Holder(
     "minecraft:trim_pattern",
     Some(&S::Record(&[
         req("asset_id", S::Id),
-        req("description", S::Tag),
+        req("description", S::Text),
         always("decal", S::Bool, D::Bool(false)),
     ])),
 );
@@ -559,9 +563,9 @@ fn schema(name: &str) -> Option<S> {
         "enchantment_glint_override" => const { S::Bool },
         "minimum_attack_charge" | "potion_duration_scale" => const { S::Float },
         "dyed_color" => const { S::Rgb },
-        "custom_name" | "item_name" => const { S::Tag },
+        "custom_name" | "item_name" => const { S::Text },
         "item_model" | "tooltip_style" | "note_block_sound" => const { S::Id },
-        "lore" => const { S::List(&S::Tag) },
+        "lore" => const { S::List(&S::Text) },
         "rarity" => const { S::Enum(&RARITY) },
         "enchantments" | "stored_enchantments" => {
             const { S::Map(&S::Reg("minecraft:enchantment"), &S::VarInt) }
@@ -778,7 +782,7 @@ fn schema_more(name: &str) -> Option<S> {
                     req("title", S::Filterable(&S::Str)),
                     req("author", S::Str),
                     def("generation", S::VarInt, D::Int(0)),
-                    def("pages", S::List(&S::Filterable(&S::Tag)), D::EmptyList),
+                    def("pages", S::List(&S::Filterable(&S::Text)), D::EmptyList),
                     def("resolved", S::Bool, D::Bool(false)),
                 ])
             }
@@ -806,7 +810,7 @@ fn schema_rest(name: &str) -> Option<S> {
                         req("use_duration", S::Float),
                         req("range", S::Float),
                         def("durability_damage", S::VarInt, D::Int(0)),
-                        req("description", S::Tag),
+                        req("description", S::Text),
                     ])),
                 )
             }

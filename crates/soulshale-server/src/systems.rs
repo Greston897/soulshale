@@ -570,7 +570,7 @@ impl GameSystems {
 
     /// Replaces the advancements read from `roots` (`/reload`); players that join afterwards
     /// use them.
-    pub(crate) fn set_advancements(&self, advancements: Advancements, roots: Vec<PathBuf>) {
+    pub(crate) fn set_advancements(&self, advancements: Arc<Advancements>, roots: Vec<PathBuf>) {
         let mut load = lock(&self.advancements_loading);
         load.generation += 1;
         *self
@@ -580,7 +580,7 @@ impl GameSystems {
         *self
             .advancements
             .write()
-            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(advancements));
+            .unwrap_or_else(PoisonError::into_inner) = Some(advancements);
     }
 
     /// Drops the advancements if nobody holds them (no player is online); the next use reads

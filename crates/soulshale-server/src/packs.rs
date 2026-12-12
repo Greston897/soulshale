@@ -140,7 +140,7 @@ struct Reloaded {
     /// Loot tables, predicates, item modifiers, recipes and the item and block data read
     /// from tags.
     game: Option<Arc<soulshale_game::player::play::GameData>>,
-    advancements: soulshale_game::advancements::Advancements,
+    advancements: Arc<soulshale_game::advancements::Advancements>,
     advancement_roots: Vec<std::path::PathBuf>,
 }
 
@@ -242,16 +242,20 @@ impl DataPacks {
             }
             None => (None, None),
         };
-        // `ReloadableServerResources`: the functions parse against the new loot data.
+        // `ReloadableServerRegistries` first: the functions parse against the new advancements,
+        // then (`ReloadableServerResources`) against the new loot data.
+        let advancements = Arc::new(crate::commands::load_advancements(
+            &opened,
+            &global.systems.plugin_advancements(),
+        ));
+        log::info!("Loaded {} advancements", advancements.len());
         let functions = functions::load(
             global,
             &opened,
             game.clone(),
             tags.as_ref().map(|(tags, _)| Arc::clone(tags)),
+            Some(Arc::clone(&advancements)),
         );
-        let advancements =
-            crate::commands::load_advancements(&opened, &global.systems.plugin_advancements());
-        log::info!("Loaded {} advancements", advancements.len());
         let roots: Vec<std::path::PathBuf> = opened
             .iter()
             .flat_map(|p| p.layers.iter().cloned())
