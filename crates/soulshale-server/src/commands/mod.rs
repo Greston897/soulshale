@@ -1020,7 +1020,7 @@ pub(crate) fn run_console_command(
     global: &Global,
     line: &str,
 ) {
-    world.players.recording.server_command("console", line);
+    global.session.server_command("console", line);
     let pos = global.systems.spawn();
     run_server_command_at(world, others, global, line, SourceKind::Console, pos, None);
 }
@@ -1033,7 +1033,7 @@ pub(crate) fn run_quiet_command(
     global: &Global,
     line: &str,
 ) {
-    world.players.recording.server_command("server", line);
+    global.session.server_command("server", line);
     let pos = global.systems.spawn();
     run_server_command_at(world, others, global, line, SourceKind::Server, pos, None);
 }
@@ -1093,7 +1093,7 @@ pub(crate) fn run_rcon_command(
     out: source::RconOutput,
     reply: Box<dyn FnOnce(String) + Send>,
 ) {
-    world.players.recording.server_command("rcon", line);
+    global.session.server_command("rcon", line);
     let out = Arc::new(out);
     let pos = global.systems.spawn();
     let kind = SourceKind::Rcon(Arc::clone(&out));

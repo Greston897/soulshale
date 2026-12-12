@@ -67,6 +67,25 @@ pub(crate) fn level_packets(border: &WorldBorder, global: &Global) -> LevelPacke
     }
 }
 
+/// A world border packet to the players of one world, except those a plugin gave their own
+/// border (`soulshale.client`).
+pub(crate) fn broadcast_border(
+    global: &Global,
+    entities: &soulshale_game::entities::Entities,
+    packet: &impl Packet,
+) {
+    let views = &global.client_views;
+    broadcast_world(
+        entities.all_players().filter(|&(id, _)| {
+            entities
+                .store
+                .get(id)
+                .is_none_or(|e| !views.has_own_border(e.uuid()))
+        }),
+        packet,
+    );
+}
+
 /// `broadcastAll(packet, dimension)`: to the players of one world.
 pub(crate) fn broadcast_world<'a>(
     players: impl Iterator<Item = (EntityId, &'a soulshale_game::player::PlayerData)>,

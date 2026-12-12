@@ -25,7 +25,7 @@ fn with_board<R>(global: &Global, f: impl FnOnce(&mut Scoreboard) -> Result<R>) 
 }
 
 /// A name of an objective, holder or team.
-fn name(s: &str) -> Result<&str> {
+pub(super) fn name(s: &str) -> Result<&str> {
     if s.is_empty() || s.len() > 32767 {
         return Err(Error::invalid("a name is empty or too long"));
     }
@@ -225,7 +225,7 @@ fn option_name(option: u32) -> Result<&'static str> {
 }
 
 /// Changes a team option by its `/team modify` name.
-fn modify_team(team: &mut Team, option: &str, value: &str) -> Result<()> {
+pub(super) fn modify_team(team: &mut Team, option: &str, value: &str) -> Result<()> {
     let invalid = || Error::invalid("invalid value for the team option");
     let visibility = |v: &str| {
         Visibility::ALL
@@ -270,7 +270,7 @@ fn modify_team(team: &mut Team, option: &str, value: &str) -> Result<()> {
 }
 
 /// A number format from its kind and value (JSON text); `None` for [`number_format::NONE`].
-fn format_of(kind: u32, value: Text<'_>) -> Result<Option<NumberFormat>> {
+pub(super) fn format_of(kind: u32, value: Text<'_>) -> Result<Option<NumberFormat>> {
     Ok(match kind {
         number_format::NONE => None,
         number_format::BLANK => Some(NumberFormat::Blank),

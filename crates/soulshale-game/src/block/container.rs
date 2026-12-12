@@ -30,6 +30,8 @@ pub(crate) use shulker::shulker_tick;
 
 mod access;
 pub use access::*;
+#[cfg(test)]
+mod access_tests;
 
 /// `SoundSource.BLOCKS`.
 const BLOCKS: u8 = 4;

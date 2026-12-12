@@ -16,6 +16,7 @@ pub mod budget;
 mod chat;
 mod chunk_packets;
 mod chunk_tickets;
+mod client_views;
 mod clock;
 mod command_state;
 mod commands;
@@ -87,7 +88,9 @@ pub use scoreboard::{convert_team, entity_team, swap_scoreboard, team_push};
 pub use server::{
     Ended, GlobalTask, Server, ServerBuilder, ServerHandle, StartError, VANILLA_DIMENSIONS,
 };
-pub use session_recording::{Untracked, bedrock_players};
+pub use session_recording::{
+    FORMAT as SESSION_FORMAT, Untracked, bedrock_players, dimension_folder,
+};
 pub use slot::{Origin, Slot, SlotError};
 pub use soulshale_net::{Inherited, SleepHandover, VirtualConnection, VirtualOpener};
 pub use systems::{CommandStorage, swap_command_storage};

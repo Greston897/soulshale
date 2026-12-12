@@ -1,4 +1,4 @@
-abi 1.14
+abi 1.15
 const sound_source::MASTER: u32 = 0
 const sound_source::MUSIC: u32 = 1
 const sound_source::RECORD: u32 = 2
@@ -136,7 +136,11 @@ struct PlayerPosition size=96 align=8
   yaw: f32 @80
   pitch: f32 @84
   flags: u32 @88
-struct Players size=392 align=8
+struct KnownPlayer size=40 align=8
+  size: u32 @0
+  player: Uuid @8
+  name: Str @24
+struct Players size=400 align=8
   online(plugin:PluginId)->Each<Uuid> [global] @8
   find(plugin:PluginId,name:Str)->Uuid [global] @16
   name(plugin:PluginId,player:Uuid)->Str [global] @24
@@ -185,3 +189,4 @@ struct Players size=392 align=8
   load_data(ctx:Ctx,player:Uuid) [write(player)] @368
   refresh(ctx:Ctx,player:Uuid,respawn:Bool) [write(player)] @376
   save_live(ctx:Ctx,player:Uuid) [write(player)] @384
+  known(plugin:PluginId)->Each<KnownPlayer> [global] @392

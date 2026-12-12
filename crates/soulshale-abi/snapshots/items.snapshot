@@ -1,5 +1,5 @@
-abi 1.1
-struct Items size=168 align=8
+abi 1.2
+struct Items size=192 align=8
   create(plugin:PluginId,kind:Key,count:u32)->ItemStack [global] @8
   from_snbt(plugin:PluginId,snbt:Str)->ItemStack [global] @16
   to_snbt(plugin:PluginId,stack:ItemStack)->Str [global] @24
@@ -20,3 +20,6 @@ struct Items size=168 align=8
   enchant_with_levels(plugin:PluginId,stack:ItemStack,levels:i32,treasure:Bool,seed:i64)->ItemStack [global] @144
   damage_item(plugin:PluginId,stack:ItemStack,amount:i32,infinite:Bool)->ItemStack [global] @152
   fuel_ticks(plugin:PluginId,stack:ItemStack)->i32 [global] @160
+  components(plugin:PluginId,stack:ItemStack)->Bytes [global] @168
+  set_components(plugin:PluginId,stack:ItemStack,nbt:Bytes) [global] @176
+  reset_component(plugin:PluginId,stack:ItemStack,name:Str) [global] @184

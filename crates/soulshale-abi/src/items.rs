@@ -12,7 +12,7 @@ use super::prelude::*;
 
 interface! {
     /// Item stacks.
-    pub interface Items = "soulshale.items" (1, 1), export soulshale_items {
+    pub interface Items = "soulshale.items" (1, 2), export soulshale_items {
         /// A new stack of an item type; [`status::NOT_FOUND`] for an unknown item.
         fn create(plugin: PluginId, kind: Key, count: u32) -> ItemStack [global];
         /// A stack from SNBT as `/give` writes it (`{id:"minecraft:stone",count:3}`); checked
@@ -66,6 +66,18 @@ interface! {
         /// Since 1.1. The ticks a furnace burns the stack as fuel (`FuelValues.burnDuration`),
         /// 0 for no fuel.
         fn fuel_ticks(plugin: PluginId, stack: ItemStack) -> i32 [global];
+        /// Since 1.2. The components the stack sets or removes against its item type's
+        /// defaults, as binary NBT (an uncompressed compound with an empty name) as Vanilla
+        /// saves a stack's `components`: a removed default as an empty compound under
+        /// `!name`. An empty compound for a stack with only defaults.
+        fn components(plugin: PluginId, stack: ItemStack) -> Bytes [global];
+        /// Since 1.2. Replaces all components the stack sets or removes with those of `nbt`
+        /// (as `components` writes them); checked as Vanilla's codec reads them, nothing
+        /// changes on an error.
+        fn set_components(plugin: PluginId, stack: ItemStack, nbt: Bytes) [global];
+        /// Since 1.2. Puts a component back to its item type's default (set or removed
+        /// before); `set_component` with an empty text removes it instead.
+        fn reset_component(plugin: PluginId, stack: ItemStack, name: Str) [global];
     }
 }
 
