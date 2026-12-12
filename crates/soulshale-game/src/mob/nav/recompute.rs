@@ -44,13 +44,15 @@ pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
     let mut gone: Vec<soulshale_world::entity::EntityId> = Vec::new();
     {
         let ents = &level.entities;
-        // Only mobs given a path can react (a mob without one is dropped from the set).
+        // Only mobs following a path can react. A mob whose path is gone or done leaves the
+        // set: a done path stays done (it only advances or is cut), and a new one notes the
+        // mob again.
         for id in ents.held_pathing() {
             let Some(nav) = ents.mob(id).map(|m| &m.nav) else {
                 gone.push(id);
                 continue;
             };
-            let Some(path) = &nav.path else {
+            let Some(path) = nav.path.as_ref().filter(|p| !p.is_done()) else {
                 gone.push(id);
                 continue;
             };
@@ -60,9 +62,6 @@ pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
             let Some(end) = path.nodes.last() else {
                 continue;
             };
-            if path.is_done() {
-                continue;
-            }
             let Some(p) = ents.store.get(id).map(|e| e.pos()) else {
                 continue;
             };

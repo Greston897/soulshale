@@ -343,6 +343,16 @@ decl! {
             /// Bits of [`position_flag`].
             pub flags: u32,
         }
+        /// Since 1.15. A player the server has data of (`known`).
+        pub struct KnownPlayer {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The player.
+            pub player: Uuid,
+            /// Its name as the server's user cache, operator, whitelist or ban lists know it;
+            /// empty when none does.
+            pub name: Str,
+        }
     }
 }
 
@@ -350,7 +360,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 14), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 15), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -533,6 +543,12 @@ interface! {
         /// of it. The write runs in the background; reads of the file after this call, a
         /// `load_data` among them, see it. [`status::NOT_FOUND`] for a player not in this world.
         fn save_live(ctx: Ctx, player: Uuid) [write(player)];
+
+        /// Since 1.15. Every player with saved data in the default world
+        /// (`players/data/<uuid>.dat`, Bukkit's `getOfflinePlayers`), online ones included,
+        /// in one call; reads the folder, not the files, on the calling thread. `play_times`
+        /// and `saved_data` tell more of one.
+        fn known(plugin: PluginId) -> Each<KnownPlayer> [global];
     }
 }
 

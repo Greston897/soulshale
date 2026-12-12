@@ -78,15 +78,15 @@ impl Hardware {
         }
         hardware.plan = MemoryPlan::of(limits.memory);
         let changes = hardware.adapt(config);
-        hardware.log(config, &changes);
-        let on = config.server.hardware.fixed_savings;
-        let fixed = fixed_savings(config, on);
-        log_fixed_savings(on, &fixed);
         let budget = Budget::new(
             limits,
             config.server.threads.compute_nice,
             config.server.threads.compute_idle,
         );
+        hardware.log(config, &changes, &budget.describe());
+        let on = config.server.hardware.fixed_savings;
+        let fixed = fixed_savings(config, on);
+        log_fixed_savings(on, &fixed);
         if hardware.slow_core() {
             budget.keep_rebuildable();
         }
@@ -143,7 +143,8 @@ impl Hardware {
         changes
     }
 
-    fn log(&self, config: &Config, changes: &[String]) {
+    /// Logs the class, the measurement and the `budget` the server runs under in one line.
+    fn log(&self, config: &Config, changes: &[String], budget: &str) {
         let mut what = format!("{}", self.class);
         let _ = write!(what, " (");
         if let Some(score) = self.score {
@@ -156,7 +157,7 @@ impl Hardware {
         if let Some(memory) = self.memory {
             let _ = write!(what, ", {} MiB", memory >> 20);
         }
-        let _ = write!(what, "; {})", self.source);
+        let _ = write!(what, "; {}), budget {budget}", self.source);
         if self.class != HardwareClass::Weak {
             log::info!("Hardware: {what}");
         } else if !config.server.hardware.auto_adapt && !vanilla_like(config.profile) {
@@ -210,7 +211,7 @@ pub(crate) fn fixed_savings(config: &mut Config, on: bool) -> Vec<String> {
 
 fn log_fixed_savings(on: bool, changes: &[String]) {
     if !on {
-        log::info!("Fixed savings: off (performance.hardware.fixed-savings)");
+        log::debug!("Fixed savings: off (performance.hardware.fixed-savings)");
     } else if changes.is_empty() {
         log::info!(
             "Fixed savings: on (performance.hardware.fixed-savings), nothing changed: every key \

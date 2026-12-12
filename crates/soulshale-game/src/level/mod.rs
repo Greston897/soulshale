@@ -50,6 +50,8 @@ mod block_changes;
 pub type SharedRandomSequences = Arc<std::sync::Mutex<RandomSequences>>;
 
 #[cfg(test)]
+mod physics_batch_tests;
+#[cfg(test)]
 pub(crate) mod tests;
 
 use std::sync::Arc;
@@ -241,12 +243,13 @@ pub struct LevelOutput {
     /// What the dragon and the crystals reported outside the entity tick (commands), handed
     /// to the End fight before its next tick.
     pub dragon_events: Vec<crate::mob::boss::dragon::DragonEvent>,
-    /// Entity packets for the players near a position (position, range): equipment a
-    /// dispenser put on an armor stand.
+    /// Packets for the players near a position (position, range, packet, the player that
+    /// does not get it): equipment a dispenser put on an armor stand, crack progress.
     pub nearby_packets: Vec<(
         soulshale_base::Vec3,
         f64,
         Arc<soulshale_protocol::SharedPacket>,
+        Option<EntityId>,
     )>,
     /// The kinds of the events above in the order they happened: Vanilla sends each when it
     /// happens. Events added without an entry follow those of their kind that have one.
@@ -287,10 +290,14 @@ impl LevelOutput {
             Arc<soulshale_protocol::SharedPacket>,
         ),
     ) {
-        self.nearby_packets.push(entry);
+        let (pos, range, packet) = entry;
+        self.nearby_packets.push((pos, range, packet, None));
         self.order.push(EventKind::Nearby);
     }
 }
+
+/// Range of `destroyBlockProgress` in blocks (squared distance below 1024).
+const DESTROY_PROGRESS_RANGE: f64 = 32.0;
 
 /// The game state of one world.
 pub struct Level {
@@ -1262,6 +1269,43 @@ impl Level {
     pub fn global_level_event(&mut self, event: i32, pos: BlockPos, data: i32) {
         self.output.global_level_events.push((event, pos, data));
         self.output.order.push(EventKind::Global);
+    }
+
+    /// `destroyBlockProgress(id, pos, progress)`: the crack overlay of `breaker` (a network
+    /// id) for the players closer than 32 blocks to the block's corner, except `except` (the
+    /// breaker's entity). A value outside 0–9 removes it.
+    pub fn destroy_block_progress(
+        &mut self,
+        breaker: i32,
+        except: Option<EntityId>,
+        pos: BlockPos,
+        progress: i32,
+    ) {
+        use soulshale_protocol::packets::play::clientbound::BlockDestruction;
+        let packet = soulshale_protocol::SharedPacket::of(&BlockDestruction {
+            id: breaker,
+            pos: soulshale_protocol::types::BlockPos {
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+            },
+            progress: u8::try_from(progress).unwrap_or(u8::MAX),
+        });
+        let at = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+        if self.sends_live() {
+            let entities = &self.entities;
+            self.output
+                .live
+                .send_within(entities, at, DESTROY_PROGRESS_RANGE, except, &packet);
+            return;
+        }
+        self.output.nearby_packets.push((
+            soulshale_base::Vec3::new(at.0, at.1, at.2),
+            DESTROY_PROGRESS_RANGE,
+            packet,
+            except,
+        ));
+        self.output.order.push(EventKind::Nearby);
     }
 
     /// `levelEvent(source, event, pos, data)`.

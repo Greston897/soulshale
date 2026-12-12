@@ -57,7 +57,6 @@ impl GameWorld {
                 player,
                 (pos, rot, network_id.0, uuid, on_ground),
             );
-            let mut effects = soulshale_server::LevelEffects::default();
             let spectators = soulshale_base::hash::FxHashSet::default();
             let aabb = self
                 .level
@@ -66,16 +65,17 @@ impl GameWorld {
                 .get(id)
                 .map(|e| e.aabb())
                 .ok_or("the player is gone")?;
+            // `isUnderSpawnProtection` of the recorded server, as on the server.
+            let protection = self.level.settings.spawn_protection.clone();
             let mut world = soulshale_server::WorldLevel {
                 level: &mut self.level,
-                effects: &mut effects,
                 spectators: &spectators,
                 actor: Some((id, aabb)),
                 dimension: "minecraft:overworld",
             };
             let mut drops = Vec::new();
             let mut swings = Vec::new();
-            let protected = |_: BlockPos| false;
+            let protected = |pos: BlockPos| protection.protects(id, pos);
             let hooks = soulshale_game::hooks::NoHooks;
             let mut ctx = PlayContext {
                 level: &mut world,

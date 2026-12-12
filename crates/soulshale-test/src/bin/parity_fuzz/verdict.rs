@@ -124,6 +124,37 @@ pub(super) fn verdict(
     }
 }
 
+/// The head of the summary: what ran, what it gave and the verdict.
+pub(super) fn summary_head(
+    args: &super::Args,
+    ran: u64,
+    tally: &Tally,
+    distinct: usize,
+    elapsed: std::time::Duration,
+    verdict: &str,
+) -> String {
+    format!(
+        "# Parity fuzz{}\n\n{ran} scenarios (seeds from {}, profiles {}), {} equal, {} \
+         invalid (Vanilla rejected them), {} not recorded (recorder failed), {} not compared \
+         (the replay strays), {distinct} distinct divergences, {:.0} s.\n\n{} {}\n\n\
+         **{verdict}**\n\n",
+        if args.fluids.is_some() {
+            " (fluids, #372)"
+        } else {
+            ""
+        },
+        args.seed,
+        args.profiles.join(", "),
+        tally.same,
+        tally.invalid,
+        tally.recorder_errors,
+        tally.strays,
+        elapsed.as_secs_f64(),
+        UNREGISTERED_LINE,
+        tally.unregistered
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -14,7 +14,7 @@
 //!             [--replay <scenario.json>...] [--session <recording dir>... [--ticks N]]
 //!             [--coverage <coverage.json>] [--fluids <sites.json>|synthetic]
 //!             [--profiles vanilla,paper,performance] [--vanilla-cache <dir>]
-//!             [--generate <family>... [--shard k/n]] [--progress <file>]
+//!             [--generate <family>... [--shard k/n]] [--progress <file>] [--determinism N]
 //! ```
 //!
 //! `--generate` writes the scenarios of a generated family ([`soulshale_test::generate`]:
@@ -22,6 +22,9 @@
 //! `advancements`, `scoreboard`; `--shard k/n` a part of each) to `<out>/generated/` and compares them like
 //! `--replay` ones; `--replay` also takes a folder (its `*.json`). Vanilla rejecting a
 //! generated scenario fails the run like a side that does not run: its generator is broken.
+//!
+//! `--determinism N` only records the `--replay` and `--generate` scenarios, on one recorder
+//! and on N at once, and requires the same traces (see [`determinism`]).
 //!
 //! `--jobs` is the number of recorder JVMs and of the scenarios Soulshale runs at once; `--heap`
 //! is each recorder's `-Xmx` (default 1536m). The recorders stay up while Soulshale runs, so
@@ -110,13 +113,14 @@ use soulshale_test::vanilla_cache::VanillaCache;
 use soulshale_test::world::Execution;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod determinism;
 mod progress;
 mod recorder;
 mod stall;
 mod verdict;
 
 use recorder::{Recorders, record_vanilla, vanilla_trace};
-use verdict::{Tally, verdict};
+use verdict::{Tally, summary_head, verdict};
 
 /// Differences kept per result.
 const DIFF_LIMIT: usize = 12;
@@ -133,6 +137,8 @@ struct Args {
     jobs: usize,
     heap: String,
     shrink_rounds: usize,
+    /// `--determinism N` ([`determinism`]).
+    determinism: Option<usize>,
     replay: Vec<PathBuf>,
     sessions: Vec<PathBuf>,
     ticks: Option<u32>,
@@ -214,6 +220,7 @@ impl Default for Args {
             jobs: std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 8)),
             heap: "1536m".to_owned(),
             shrink_rounds: 40,
+            determinism: None,
             replay: Vec::new(),
             sessions: Vec::new(),
             ticks: None,
@@ -270,6 +277,9 @@ fn args() -> Result<Args, String> {
             }
             "--replay" => a.replay.push(PathBuf::from(v()?)),
             "--generate" => a.generate.push(v()?),
+            "--determinism" => {
+                a.determinism = Some(v()?.parse().map_err(|e| format!("--determinism: {e}"))?);
+            }
             "--shard" => a.shard = soulshale_test::generate::Shard::parse(&v()?)?,
             "--session" => a.sessions.push(PathBuf::from(v()?)),
             "--ticks" => a.ticks = Some(v()?.parse().map_err(|e| format!("--ticks: {e}"))?),
@@ -1255,6 +1265,9 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
+    if let Some(jobs) = args.determinism {
+        return determinism::run(&args, jobs);
+    }
     let started = Instant::now();
     let deadline = args.minutes.map(|m| started + Duration::from_secs(m * 60));
     let work = args.out.join("work");
@@ -1409,37 +1422,6 @@ fn main() -> std::process::ExitCode {
         eprintln!("parity-fuzz: {verdict}");
     }
     std::process::ExitCode::from(status)
-}
-
-/// The head of the summary: what ran, what it gave and the verdict.
-fn summary_head(
-    args: &Args,
-    ran: u64,
-    tally: &Tally,
-    distinct: usize,
-    elapsed: Duration,
-    verdict: &str,
-) -> String {
-    format!(
-        "# Parity fuzz{}\n\n{ran} scenarios (seeds from {}, profiles {}), {} equal, {} \
-         invalid (Vanilla rejected them), {} not recorded (recorder failed), {} not compared \
-         (the replay strays), {distinct} distinct divergences, {:.0} s.\n\n{} {}\n\n\
-         **{verdict}**\n\n",
-        if args.fluids.is_some() {
-            " (fluids, #372)"
-        } else {
-            ""
-        },
-        args.seed,
-        args.profiles.join(", "),
-        tally.same,
-        tally.invalid,
-        tally.recorder_errors,
-        tally.strays,
-        elapsed.as_secs_f64(),
-        verdict::UNREGISTERED_LINE,
-        tally.unregistered
-    )
 }
 
 /// The table of the replayed sessions (if any) in the summary.

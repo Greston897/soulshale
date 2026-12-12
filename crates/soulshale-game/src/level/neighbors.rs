@@ -12,6 +12,7 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use super::Level;
 use super::redstone_memo::Known;
 use super::update;
+use crate::hooks::PhysicsEntry;
 
 /// `NeighborUpdater.UPDATE_ORDER`.
 pub const UPDATE_ORDER: [Direction; 6] = [
@@ -226,6 +227,14 @@ impl Level {
                     } if source == ids::REDSTONE_WIRE => self.neighbour_mask(source_pos),
                     _ => None,
                 };
+                if mask.is_none()
+                    && let Some(more) = self.physics_batch_step(top)
+                {
+                    if !more {
+                        break;
+                    }
+                    continue;
+                }
                 let Some(top) = self.updater.stack.last_mut() else {
                     break;
                 };
@@ -245,6 +254,92 @@ impl Level {
         self.updater.stack.clear();
         self.updater.added_this_layer.clear();
         self.updater.count = 0;
+    }
+
+    /// The next steps of the multi-neighbour update `update` (on top of the stack) with one
+    /// batch of `BLOCK_PHYSICS` events when a plugin listens and takes batches: from its next
+    /// neighbour on, those without `neighborChanged` (whose steps do nothing but their event)
+    /// and the first one with it, which ends the batch. Between those steps no update is added
+    /// and handlers cannot write the world (they get it read-only), so each event sees the
+    /// state its own step would read; the last neighbour's `neighborChanged` runs after the
+    /// events, where its step runs it. `None` when nothing was batched (the step runs alone);
+    /// else whether more steps of the update follow.
+    fn physics_batch_step(&mut self, update: Update) -> Option<bool> {
+        let Update::Multi {
+            source_pos,
+            source,
+            skip,
+            index,
+        } = update
+        else {
+            return None;
+        };
+        if source == ids::REDSTONE_WIRE {
+            return None;
+        }
+        let hooks = self.hooks_for(soulshale_abi::events::event::BLOCK_PHYSICS)?;
+        let mut entries = [PhysicsEntry {
+            pos: source_pos,
+            state: BlockState::AIR,
+            cancelled: false,
+        }; UPDATE_ORDER.len()];
+        let (mut n, mut next, mut live) = (0, index, false);
+        while next < UPDATE_ORDER.len() {
+            let pos = source_pos.relative(UPDATE_ORDER[next]);
+            let state = if self.in_height(pos.y) {
+                // A chunk that is not loaded now is loaded by the neighbour's own step.
+                match self.chunks.loaded_now_block(pos) {
+                    Some(state) => BlockState(state),
+                    None => break,
+                }
+            } else {
+                self.block(pos)
+            };
+            entries[n] = PhysicsEntry {
+                pos,
+                state,
+                cancelled: false,
+            };
+            n += 1;
+            next += 1;
+            if next < UPDATE_ORDER.len() && Some(UPDATE_ORDER[next]) == skip {
+                next += 1;
+            }
+            if self
+                .behaviours
+                .get(state.block())
+                .neighbor_changed
+                .is_some()
+            {
+                live = true;
+                break;
+            }
+        }
+        let batch = entries.get_mut(..n).filter(|b| b.len() >= 2)?;
+        if !hooks.physics_batch(
+            crate::hooks::HookWorld::of(self),
+            source.default_state(),
+            batch,
+        ) {
+            return None;
+        }
+        #[cfg(test)]
+        STEPS.with(|s| s.set(s.get() + n as u64));
+        let last = batch[n - 1];
+        let more = next < UPDATE_ORDER.len();
+        match self.updater.stack.last_mut() {
+            Some(Update::Multi { index, .. }) if more => *index = next,
+            _ => {
+                self.updater.stack.pop();
+            }
+        }
+        if live
+            && !last.cancelled
+            && let Some(f) = self.behaviours.get(last.state.block()).neighbor_changed
+        {
+            f(self, last.state, last.pos, source, false);
+        }
+        Some(more)
     }
 
     #[allow(

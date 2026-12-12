@@ -322,6 +322,21 @@ fn in_box(
     Ok(())
 }
 
+/// `get` of several properties; one the entity does not have reads as [`value_tag::NONE`].
+fn get_many(w: &impl ReadWorld, entity: Uuid, props: &[u32], out: &mut [Value]) -> Result<()> {
+    if props.len() != out.len() {
+        return Err(Error::invalid("out must hold one value per property"));
+    }
+    entity_ops::entity_type(w, entity.to_u128()).map_err(err)?;
+    for (&p, slot) in props.iter().zip(out.iter_mut()) {
+        *slot = get(w, entity, p).unwrap_or(Value {
+            tag: value_tag::NONE,
+            ..tagged(p, 0.0)
+        });
+    }
+    Ok(())
+}
+
 fn get(w: &impl ReadWorld, entity: Uuid, p: u32) -> Result<Value> {
     if let Some(r) = entity_objects::get(w, entity.to_u128(), p) {
         return r.map_err(err);
@@ -497,6 +512,15 @@ macro_rules! entities_read {
             fn nbt(&self, entity: Uuid) -> Result<String> {
                 let c = entity_ops::entity_nbt(self, entity.to_u128()).map_err(err)?;
                 Ok(soulshale_nbt::snbt::to_string(&Tag::Compound(c)))
+            }
+
+            fn nbt_bytes(&self, entity: Uuid) -> Result<Vec<u8>> {
+                let c = entity_ops::entity_nbt(self, entity.to_u128()).map_err(err)?;
+                super::items::named_nbt(&c)
+            }
+
+            fn get_many(&self, entity: Uuid, props: &[u32], out: &mut [Value]) -> Result<()> {
+                get_many(self, entity, props, out)
             }
 
             fn data(&self, entity: Uuid, k: &str, out: &mut dyn FnMut(&DataValue)) -> Result<()> {
@@ -734,6 +758,11 @@ impl EntitiesWrite for PluginWorld<'_> {
 
     fn merge_nbt(&mut self, entity: Uuid, snbt: &str) -> Result<()> {
         let nbt = parse_snbt(snbt)?;
+        entity_ops::merge_entity_nbt(self, entity.to_u128(), &nbt).map_err(err)
+    }
+
+    fn merge_nbt_bytes(&mut self, entity: Uuid, nbt: &[u8]) -> Result<()> {
+        let nbt = super::items::read_nbt(nbt)?;
         entity_ops::merge_entity_nbt(self, entity.to_u128(), &nbt).map_err(err)
     }
 

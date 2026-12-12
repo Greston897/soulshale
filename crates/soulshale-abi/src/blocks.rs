@@ -136,6 +136,18 @@ decl! {
             /// The rim of the face (a bell's support).
             RIGID = 2,
         }
+        /// Since 1.10. The heightmaps of a chunk Vanilla keeps (`Heightmap.Types`) for
+        /// `heights`.
+        pub mod heightmap: u32 {
+            /// The highest block that is not air (`WORLD_SURFACE`).
+            WORLD_SURFACE = 0,
+            /// The highest block that blocks motion (`OCEAN_FLOOR`).
+            OCEAN_FLOOR = 1,
+            /// The highest block that blocks motion or holds a fluid (`MOTION_BLOCKING`).
+            MOTION_BLOCKING = 2,
+            /// As `MOTION_BLOCKING` without leaves (`MOTION_BLOCKING_NO_LEAVES`).
+            MOTION_BLOCKING_NO_LEAVES = 3,
+        }
     }
     structs {
         /// The light at a position.
@@ -190,7 +202,7 @@ interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (1, 9), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (1, 10), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
         /// The text of a state, e.g. `minecraft:oak_log[axis=y]`.
@@ -294,6 +306,31 @@ interface! {
         /// players, world generation, other threads), so reads made under one key can be kept
         /// until it changes. A key that differs says something may have changed, not what.
         fn read_key(ctx: Ctx, world: WorldHandle) -> ReadKey [read(world)];
+        /// Since 1.10. A heightmap of the loaded chunk `chunk_x`, `chunk_z` in one call: for
+        /// each of its 256 columns (index `x + z * 16` of the chunk's own coordinates) the
+        /// first Y above the highest matching block (the world's minimum Y for none), as
+        /// Vanilla's `getHeight` answers; Bukkit's `getHighestBlockYAt` is one less. `out`
+        /// holds 256 entries. [`status::NOT_LOADED`] for a chunk that is not loaded.
+        fn heights(ctx: Ctx, world: WorldHandle, chunk_x: i32, chunk_z: i32, heightmap: u32, out: ItemsMut<i32>) [read(world)];
+        /// Since 1.10. A persistent data value (one element) of the block entity at `pos`;
+        /// [`status::NOT_FOUND`] when there is none or no block entity. Keys as for entities;
+        /// saved with the block entity in `PublicBukkitValues` as Bukkit servers save it, so
+        /// values of their worlds stay.
+        fn data(ctx: Ctx, world: WorldHandle, pos: BlockPos, key: Str) -> Each<DataValue> [read(world, pos)];
+        /// Since 1.10. Sets a persistent data value of the block entity at `pos` (no event, no
+        /// block update); [`status::NOT_FOUND`] without a block entity.
+        fn set_data(ctx: Ctx, world: WorldHandle, pos: BlockPos, key: Str, value: In<DataValue>) [write(world, pos)];
+        /// Since 1.10. Removes a persistent data value of the block entity at `pos`; OK when
+        /// there is none.
+        fn remove_data(ctx: Ctx, world: WorldHandle, pos: BlockPos, key: Str) [write(world, pos)];
+        /// Since 1.10. The persistent data keys of the block entity at `pos`.
+        fn data_keys(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Each<Str> [read(world, pos)];
+        /// Since 1.10. `entity_nbt` as binary NBT (an uncompressed compound with an empty
+        /// name), without formatting text.
+        fn entity_nbt_bytes(ctx: Ctx, world: WorldHandle, pos: BlockPos) -> Bytes [read(world, pos)];
+        /// Since 1.10. `merge_entity_nbt` from binary NBT (an uncompressed compound with an
+        /// empty name).
+        fn merge_entity_nbt_bytes(ctx: Ctx, world: WorldHandle, pos: BlockPos, nbt: Bytes) [write(world, pos)];
     }
 }
 

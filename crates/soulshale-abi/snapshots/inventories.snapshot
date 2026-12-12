@@ -1,4 +1,28 @@
-abi 1.5
+abi 1.6
+const holder::ENTITY: u32 = 1
+const holder::BLOCK: u32 = 2
+const holder::BLOCK_ENTITY: u32 = 3
+const holder::CONTAINER: u32 = 4
+const holder::MENU: u32 = 5
+struct Holder size=56 align=8
+  size: u32 @0
+  kind: u32 @4
+  entity: Uuid @8
+  pos: BlockPos @24
+  world: WorldHandle @36
+  container: u64 @48
+struct MerchantOffer size=56 align=8
+  size: u32 @0
+  uses: i32 @4
+  buy: ItemStack @8
+  buy_b: ItemStack @16
+  sell: ItemStack @24
+  max_uses: i32 @32
+  xp: i32 @36
+  price_multiplier: f32 @40
+  demand: i32 @44
+  special_price: i32 @48
+  reward_exp: Bool @52
 struct SlotItem size=16 align=8
   slot: u32 @0
   stack: ItemStack @8
@@ -20,7 +44,7 @@ struct AnvilState size=16 align=4
   repair_item_count_cost: i32 @4
   maximum_repair_cost: i32 @8
   bypass_enchantment_level_restriction: Bool @12
-struct Inventories size=224 align=8
+struct Inventories size=264 align=8
   slot(ctx:Ctx,holder:Uuid,slot:Str)->ItemStack [read(holder)] @8
   set_slot(ctx:Ctx,holder:Uuid,slot:Str,stack:ItemStack) [write(holder)] @16
   give(ctx:Ctx,player:Uuid,stack:ItemStack) [write(player)] @24
@@ -48,3 +72,8 @@ struct Inventories size=224 align=8
   move_slot(ctx:Ctx,holder:Uuid,from:Str,to:Str,count:u32)->u32 [write(holder)] @200
   swap_slots(ctx:Ctx,holder:Uuid,a:Str,b:Str) [write(holder)] @208
   take_into(ctx:Ctx,holder:Uuid,slot:Str,container:u64,container_slot:u32,count:u32)->u32 [write(holder)] @216
+  holder_size(ctx:Ctx,holder:In<Holder>)->u32 [read(holder)] @224
+  slots(ctx:Ctx,holder:In<Holder>,first:u32,out:ItemsMut<ItemStack>) [read(holder)] @232
+  set_slots(ctx:Ctx,holder:In<Holder>,first:u32,stacks:Items<ItemStack>) [write(holder)] @240
+  offers(ctx:Ctx,holder:In<Holder>)->Each<MerchantOffer> [read(holder)] @248
+  set_offers(ctx:Ctx,holder:In<Holder>,offers:Items<MerchantOffer>) [write(holder)] @256

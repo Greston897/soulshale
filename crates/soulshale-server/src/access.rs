@@ -562,6 +562,26 @@ impl Access {
             .map(|(uuid, n)| (uuid, n.to_owned()))
     }
 
+    /// The names the user cache, operators, whitelist and bans know, by UUID (the cache's
+    /// entries first).
+    pub fn known_names(&self) -> std::collections::HashMap<u128, String> {
+        let lists = self.lock();
+        let now = unix_now();
+        let mut out = std::collections::HashMap::new();
+        let all = lists
+            .users
+            .iter()
+            .filter(|u| u.expires > now)
+            .map(|u| (u.uuid.0, &u.name))
+            .chain(lists.ops.iter().map(|o| (o.uuid.0, &o.name)))
+            .chain(lists.whitelist.iter().map(|w| (w.uuid.0, &w.name)))
+            .chain(lists.bans.iter().map(|b| (b.uuid.0, &b.name)));
+        for (uuid, name) in all {
+            out.entry(uuid).or_insert_with(|| name.clone());
+        }
+        out
+    }
+
     fn save_ops(&self, lists: &Lists) {
         let json: Vec<serde_json::Value> = lists
             .ops

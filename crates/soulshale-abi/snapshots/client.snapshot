@@ -1,0 +1,191 @@
+abi 1.0
+const animation::SWING_MAIN_HAND: u32 = 0
+const animation::SWING_OFF_HAND: u32 = 1
+const animation::WAKE_UP: u32 = 2
+const animation::CRITICAL_HIT: u32 = 3
+const animation::MAGIC_CRITICAL_HIT: u32 = 4
+const animation::HURT: u32 = 5
+const animation::PICKUP: u32 = 6
+const animation::ENTITY_EVENT: u32 = 7
+const screen::CREDITS: u32 = 0
+const screen::DEMO: u32 = 1
+const screen::ELDER_GUARDIAN: u32 = 2
+const screen::ELDER_GUARDIAN_SILENT: u32 = 3
+const look_anchor::FEET: u32 = 0
+const look_anchor::EYES: u32 = 1
+const look_flag::AT_ENTITY: u32 = 1
+const level_event_flag::GLOBAL: u32 = 1
+const bar_flag::DARKEN_SCREEN: u32 = 1
+const bar_flag::PLAY_MUSIC: u32 = 2
+const bar_flag::CREATE_FOG: u32 = 4
+const team_flag::FRIENDLY_FIRE: u32 = 1
+const team_flag::SEE_FRIENDLY_INVISIBLES: u32 = 2
+const tab_flag::LISTED: u32 = 1
+const tab_flag::SHOW_HAT: u32 = 2
+const map_update_flag::LOCKED: u32 = 1
+const map_update_flag::COLORS: u32 = 2
+const map_update_flag::CURSORS: u32 = 4
+const completion_action::ADD: u32 = 0
+const completion_action::REMOVE: u32 = 1
+const completion_action::SET: u32 = 2
+const server_link::REPORT_BUG: u32 = 0
+const server_link::COMMUNITY_GUIDELINES: u32 = 1
+const server_link::SUPPORT: u32 = 2
+const server_link::STATUS: u32 = 3
+const server_link::FEEDBACK: u32 = 4
+const server_link::COMMUNITY: u32 = 5
+const server_link::WEBSITE: u32 = 6
+const server_link::FORUMS: u32 = 7
+const server_link::NEWS: u32 = 8
+const server_link::ANNOUNCEMENTS: u32 = 9
+const server_link::CUSTOM: u32 = 4294967295
+const client_limits::MAX_HANDLES: u32 = 4096
+const client_limits::MAX_COOKIE: u32 = 5120
+const client_limits::MAX_LINKS: u32 = 64
+const client_limits::MAX_NAMES: u32 = 4096
+struct BarSpec size=48 align=8
+  size: u32 @0
+  name: Text @8
+  progress: f32 @32
+  color: u32 @36
+  style: u32 @40
+  flags: u32 @44
+struct ObjectiveSpec size=80 align=8
+  size: u32 @0
+  name: Str @8
+  display: Text @24
+  render_type: u32 @48
+  number_format: u32 @52
+  format_value: Text @56
+struct ScoreSpec size=64 align=8
+  size: u32 @0
+  value: i32 @4
+  display: Text @8
+  number_format: u32 @32
+  format_value: Text @40
+struct TeamSpec size=168 align=8
+  size: u32 @0
+  name: Str @8
+  display: Text @24
+  prefix: Text @48
+  suffix: Text @72
+  color: Str @96
+  flags: u32 @112
+  nametag_visibility: Str @120
+  death_message_visibility: Str @136
+  collision_rule: Str @152
+struct ClientBorder size=56 align=8
+  size: u32 @0
+  center_x: f64 @8
+  center_z: f64 @16
+  diameter: f64 @24
+  target: f64 @32
+  lerp_ticks: i64 @40
+  warning_blocks: i32 @48
+  warning_time: i32 @52
+struct AnimationSpec size=24 align=4
+  size: u32 @0
+  kind: u32 @4
+  target: i32 @8
+  amount: i32 @12
+  yaw: f32 @16
+  data: i32 @20
+struct LevelEventSpec size=28 align=4
+  size: u32 @0
+  pos: BlockPos @4
+  event: i32 @16
+  data: i32 @20
+  flags: u32 @24
+struct LookSpec size=48 align=8
+  size: u32 @0
+  flags: u32 @4
+  anchor: u32 @8
+  pos: Vec3 @16
+  entity: i32 @40
+  entity_anchor: u32 @44
+struct ShownEffect size=20 align=4
+  size: u32 @0
+  effect: Key @4
+  amplifier: i32 @8
+  duration: i32 @12
+  flags: u32 @16
+struct FakeEntitySpec size=88 align=8
+  size: u32 @0
+  kind: Key @4
+  uuid: Uuid @8
+  at: Location @24
+  nbt: Bytes @64
+  range: f64 @80
+struct TabEntry size=104 align=8
+  size: u32 @0
+  uuid: Uuid @8
+  name: Str @24
+  properties: Str @40
+  flags: u32 @56
+  latency: i32 @60
+  game_mode: u32 @64
+  display_name: Text @72
+  order: i32 @96
+struct MapCursor size=40 align=8
+  kind: Key @0
+  x: i32 @4
+  z: i32 @8
+  rotation: u32 @12
+  name: Text @16
+struct MapUpdate size=64 align=8
+  size: u32 @0
+  flags: u32 @4
+  scale: u32 @8
+  x: u32 @12
+  z: u32 @16
+  width: u32 @20
+  height: u32 @24
+  colors: Items<u8> @32
+  cursors: Items<MapCursor> @48
+struct ServerLink size=48 align=8
+  kind: u32 @0
+  label: Text @8
+  url: Str @32
+struct Client size=344 align=8
+  bar_create(plugin:PluginId,spec:In<BarSpec>)->u64 [global] @8
+  bar_set(plugin:PluginId,bar:u64,spec:In<BarSpec>) [global] @16
+  bar_show(plugin:PluginId,bar:u64,viewers:Items<Uuid>,shown:Bool) [global] @24
+  bar_release(plugin:PluginId,bar:u64) [global] @32
+  board_create(plugin:PluginId)->u64 [global] @40
+  board_objective(plugin:PluginId,board:u64,spec:In<ObjectiveSpec>) [global] @48
+  board_objective_remove(plugin:PluginId,board:u64,name:Str) [global] @56
+  board_display(plugin:PluginId,board:u64,slot:u32,objective:Str) [global] @64
+  board_score(plugin:PluginId,board:u64,objective:Str,holder:Str,spec:In<ScoreSpec>) [global] @72
+  board_score_reset(plugin:PluginId,board:u64,objective:Str,holder:Str) [global] @80
+  board_team(plugin:PluginId,board:u64,spec:In<TeamSpec>) [global] @88
+  board_team_remove(plugin:PluginId,board:u64,name:Str) [global] @96
+  board_team_members(plugin:PluginId,board:u64,team:Str,holders:Items<Str>,add:Bool) [global] @104
+  board_show(plugin:PluginId,player:Uuid,board:u64) [global] @112
+  board_release(plugin:PluginId,board:u64) [global] @120
+  set_border(plugin:PluginId,player:Uuid,border:Opt<ClientBorder>) [global] @128
+  animate(plugin:PluginId,entity:i32,spec:In<AnimationSpec>,viewers:Items<Uuid>) [global] @136
+  block_damage(plugin:PluginId,world:WorldHandle,pos:BlockPos,source:i32,stage:i32,viewers:Items<Uuid>) [global] @144
+  level_event(plugin:PluginId,world:WorldHandle,spec:In<LevelEventSpec>,viewers:Items<Uuid>) [global] @152
+  show_health(plugin:PluginId,player:Uuid,health:f32,food:i32,saturation:f32) [global] @160
+  show_experience(plugin:PluginId,player:Uuid,progress:f32,level:i32,total:i32) [global] @168
+  show_effect(plugin:PluginId,player:Uuid,entity:i32,spec:In<ShownEffect>) [global] @176
+  hide_effect(plugin:PluginId,player:Uuid,entity:i32,effect:Key) [global] @184
+  camera(plugin:PluginId,player:Uuid,entity:i32) [global] @192
+  clear_title(plugin:PluginId,player:Uuid,reset:Bool) [global] @200
+  show_screen(plugin:PluginId,player:Uuid,screen:u32) [global] @208
+  look_at(plugin:PluginId,player:Uuid,spec:In<LookSpec>) [global] @216
+  show_op_level(plugin:PluginId,player:Uuid,level:u32) [global] @224
+  show_block_entity(plugin:PluginId,player:Uuid,pos:BlockPos,kind:Key,nbt:Bytes) [global] @232
+  fake_spawn(plugin:PluginId,spec:In<FakeEntitySpec>)->i32 [global] @240
+  fake_move(plugin:PluginId,id:i32,to:In<Location>) [global] @248
+  fake_data(plugin:PluginId,id:i32,nbt:Bytes) [global] @256
+  fake_equipment(plugin:PluginId,id:i32,items:Items<EquipmentItem>) [global] @264
+  fake_show(plugin:PluginId,id:i32,viewers:Items<Uuid>,shown:Bool) [global] @272
+  fake_remove(plugin:PluginId,id:i32) [global] @280
+  tab_entry(plugin:PluginId,entry:In<TabEntry>,viewers:Items<Uuid>) [global] @288
+  tab_remove(plugin:PluginId,uuid:Uuid,viewers:Items<Uuid>) [global] @296
+  tab_listed(plugin:PluginId,viewer:Uuid,player:Uuid,listed:Bool) [global] @304
+  map_update(plugin:PluginId,map:i32,spec:In<MapUpdate>,viewers:Items<Uuid>) [global] @312
+  store_cookie(plugin:PluginId,player:Uuid,key:Str,value:Bytes) [global] @320
+  server_links(plugin:PluginId,player:Uuid,links:Items<ServerLink>) [global] @328
+  chat_completions(plugin:PluginId,player:Uuid,action:u32,entries:Items<Str>) [global] @336

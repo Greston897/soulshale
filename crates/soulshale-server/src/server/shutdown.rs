@@ -96,6 +96,8 @@ impl Server {
                 }
             }
         }
+        // The running session ends once no world records into it any more.
+        self.global.session.stop();
         self.global.systems.save(&self.global.level.data);
         self.global.level.save();
         self.global.level.writer().flush();

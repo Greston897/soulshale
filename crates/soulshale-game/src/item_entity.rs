@@ -168,7 +168,7 @@ pub struct Splash {
 
 /// What fire, lava and water did to an item entity in one tick ([`burn_effects`] tells the
 /// world).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Burn {
     /// The item has the `Invulnerable` tag (set before the tick): nothing here hurts it.
     pub invulnerable: bool,
@@ -196,8 +196,9 @@ pub struct Burn {
     pub bubble_tops: [Option<BlockPos>; 2],
     /// The item bounced on a block (`bounce` game event).
     pub bounced: bool,
-    /// The moving item is in powder snow at this block: the snowflake draws the level random.
-    pub snowflake: Option<BlockPos>,
+    /// The heights of the powder snow blocks the moving item touched, in the order it met
+    /// them: the snowflake of each draws the level random (`PowderSnowBlock.entityInside`).
+    pub snowflakes: Vec<i32>,
     /// The burning item melts this powder snow (with `mob_griefing`) or lowers this cauldron.
     pub melt_snow: Option<BlockPos>,
     pub cauldron_fire: Option<BlockPos>,
@@ -212,7 +213,7 @@ impl Burn {
             && self.step_on.is_none()
             && self.bubble_tops[0].is_none()
             && !self.bounced
-            && self.snowflake.is_none()
+            && self.snowflakes.is_empty()
             && self.melt_snow.is_none()
             && self.cauldron_fire.is_none()
             && self.splash_before.is_none()
@@ -327,6 +328,11 @@ fn inside_blocks_fire(
                 if cell.in_block && cell.precise {
                     bubble_column(data, cell, world, burn, v);
                 }
+            } else if cell.state.block() == soulshale_data::block::ids::POWDER_SNOW {
+                // `PowderSnowBlock.entityInside`: the snowflake of an item moving now.
+                if v.x != 0.0 || v.z != 0.0 {
+                    burn.snowflakes.push(cell.pos.y);
+                }
             } else if cell.state.block() == soulshale_data::block::ids::HONEY_BLOCK {
                 // `HoneyBlock.entityInside`: the slide down its side (no slide effects).
                 if cell.in_block
@@ -351,13 +357,10 @@ fn inside_blocks_fire(
         data.stuck = Vec3::new(0.25, f64::from(0.05_f32), 0.25);
         data.fall_distance = 0.0;
     }
-    if let Some(snow) = inside.powder_snow {
-        // `PowderSnowBlock.entityInside`, with the snowflake of a moving item.
+    if inside.powder_snow.is_some() {
+        // `PowderSnowBlock.entityInside` (the snowflakes are collected on the way).
         data.stuck = Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32));
         data.fall_distance = 0.0;
-        if v.x != 0.0 || v.z != 0.0 {
-            burn.snowflake = Some(snow);
-        }
     }
     let water = inside.water_visited;
     if !inside.burns() && data.fire_ticks == 0 {
@@ -471,19 +474,19 @@ fn splash_effects(level: &mut crate::level::Level, id: EntityId, splash: Splash)
 /// Tells the world what fire, lava and water did to the item entity `id` ([`Burn`]): the
 /// splashes, the `ENTITY_DAMAGE` game events, the burn and extinguish sounds, and for a
 /// destroyed item the contents it leaves (`Item.onDestroyed`) and its removal.
-pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: Burn) {
+pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) {
     let Some(e) = level.entities.store.get(id) else {
         return;
     };
     let pos = e.pos();
-    if let Some(snow) = burn.snowflake {
+    for &snow_y in &burn.snowflakes {
         use soulshale_base::random::RandomSource;
         let r = level.random();
         if r.next_boolean() {
             let vx = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
             let vz = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
             level.send_particles_packet(crate::level::particles::snowflake(
-                Vec3::new(pos.x, f64::from(snow.y + 1), pos.z),
+                Vec3::new(pos.x, f64::from(snow_y + 1), pos.z),
                 vx,
                 vz,
             ));
