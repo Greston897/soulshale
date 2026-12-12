@@ -152,7 +152,8 @@ impl JavaMath {
             return Err(std::io::Error::other("helper without pipes"));
         };
         let state = Arc::downgrade(&self.state);
-        crate::thread::named("java-math-idle".to_owned()).spawn(move || stop_when_idle(&state))?;
+        soulshale_platform::thread::named("java-math-idle".to_owned())
+            .spawn(move || stop_when_idle(&state))?;
         Ok(Helper {
             child,
             stdin,

@@ -31,6 +31,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use soulshale_platform as platform;
+use soulshale_platform::thread::ThreadClass;
+
 /// Below this many cores, background work runs only in the tick's spare time.
 const SCARCE_CORES: f64 = 2.0;
 /// The accounting period of the CPU quota (the kernel's default `cpu.max` period).
@@ -186,12 +189,12 @@ pub struct Limits {
 impl Limits {
     /// The configured limits (`performance.budget`), detected where they are 0.
     pub fn detect(cpu: f64, memory_mib: u32) -> Self {
-        let cores = std::thread::available_parallelism().map_or(1, usize::from) as f64;
-        let allowed = allowed_cpus().map_or(cores, |n| n as f64);
+        let cores = platform::thread::cores() as f64;
+        let allowed = platform::limits::allowed_cpus().map_or(cores, |n| n as f64);
         let (cpu, cpu_source) = if cpu > 0.0 {
             (cpu, "performance.budget.cpu")
         } else {
-            match cgroup::cpu_quota() {
+            match platform::limits::cpu_quota() {
                 // `available_parallelism` already rounds the quota up to whole cores.
                 Some(quota) if quota <= cores => (quota, "cgroup CPU quota"),
                 _ => (cores, AVAILABLE_CORES),
@@ -204,7 +207,7 @@ impl Limits {
                 "performance.budget.memory",
             )
         } else {
-            match system_memory_limit() {
+            match platform::limits::memory_limit() {
                 Some((limit, source)) => (Some(limit), source),
                 None => (None, "none"),
             }
@@ -319,7 +322,7 @@ impl Budget {
             epoch: Instant::now(),
             blocked: AtomicUsize::new(0),
             tick_nanos: AtomicU64::new(0),
-            period: Mutex::new((Instant::now(), process_cpu())),
+            period: Mutex::new((Instant::now(), platform::limits::process_cpu())),
             wake: OnceLock::new(),
             release: OnceLock::new(),
             thread_release: OnceLock::new(),
@@ -472,7 +475,7 @@ impl Budget {
     pub fn release_idle_memory(&self) {
         self.release_memory();
         if !self.keeps_rebuildable() {
-            page_out_program();
+            platform::limits::page_out_program();
         }
     }
 
@@ -539,7 +542,7 @@ impl Budget {
         }
         // Keep the process below its quota in this period, with the tick's reserve.
         let now = Instant::now();
-        let cpu = process_cpu();
+        let cpu = platform::limits::process_cpu();
         let mut period = self.period.lock().unwrap_or_else(PoisonError::into_inner);
         let elapsed = now.duration_since(period.0);
         if elapsed >= PERIOD {
@@ -564,7 +567,7 @@ impl Budget {
     ///
     /// [`ComputePool`]: crate::compute::ComputePool
     pub(crate) fn lowers_workers(&self) -> bool {
-        cfg!(target_os = "linux") && (self.worker_nice > 0 || self.worker_idle)
+        platform::thread::CLASSES && (self.worker_nice > 0 || self.worker_idle)
     }
 
     /// Called by every compute worker when it starts: lower OS priority, so the tick threads
@@ -574,7 +577,7 @@ impl Budget {
             lower_thread_priority(self.worker_nice);
         }
         if self.worker_idle
-            && let Err(e) = soulshale_base::thread::set_idle_class()
+            && let Err(e) = platform::thread::set_class(ThreadClass::Idle)
         {
             log::debug!("Compute worker scheduling class unchanged: {e}");
         }
@@ -604,260 +607,27 @@ impl Budget {
     }
 }
 
-/// Asks the kernel to drop the read-only file pages of the program and its libraries from
-/// memory (`MADV_PAGEOUT`). Their contents do not change: they are read from the files again
-/// on the next access. The kernel does it for files the process owns or may write; for others
-/// nothing happens.
-fn page_out_program() {
-    #[cfg(target_os = "linux")]
-    {
-        let Ok(maps) = std::fs::read_to_string("/proc/self/maps") else {
-            return;
-        };
-        for line in maps.lines() {
-            // `start-end perms offset dev inode path`
-            let mut fields = line.split_ascii_whitespace();
-            let (Some(range), Some(perms)) = (fields.next(), fields.next()) else {
-                continue;
-            };
-            let inode = fields.nth(2);
-            if !matches!(perms, "r-xp" | "r--p") || matches!(inode, None | Some("0")) {
-                continue;
-            }
-            let Some((Ok(start), Ok(end))) = range
-                .split_once('-')
-                .map(|(s, e)| (usize::from_str_radix(s, 16), usize::from_str_radix(e, 16)))
-            else {
-                continue;
-            };
-            // SAFETY: the range is a mapping of this process; `MADV_PAGEOUT` only reclaims
-            // its pages and keeps what they contain. A failure changes nothing.
-            unsafe {
-                libc::madvise(
-                    start as *mut libc::c_void,
-                    end.saturating_sub(start),
-                    libc::MADV_PAGEOUT,
-                );
-            }
-        }
-    }
-}
-
 /// The memory the server holds itself in bytes as its memory limit counts it: with a cgroup
 /// memory limit what the cgroup holds besides droppable file pages, else the process's own
 /// resident memory without file pages. Linux reports the process's counters per CPU and
 /// approximately (on hosts with many CPUs tens of MiB too high), the cgroup's exactly.
 pub(crate) fn held_memory() -> Option<u64> {
-    cgroup::held_memory().or_else(|| {
+    platform::limits::limited_memory().or_else(|| {
         let process = crate::diagnostics::process();
         process.owned.or(process.rss)
     })
 }
 
-/// The memory limit the system sets the process, and where it comes from.
-#[cfg(not(windows))]
-fn system_memory_limit() -> Option<(u64, &'static str)> {
-    cgroup::memory_limit().map(|limit| (limit, "cgroup memory limit"))
-}
-
-/// The memory limit of the job object the process runs in (the smaller of its process and
-/// job limit), if any.
-#[cfg(windows)]
-fn system_memory_limit() -> Option<(u64, &'static str)> {
-    use windows_sys::Win32::System::JobObjects::{
-        JOB_OBJECT_LIMIT_JOB_MEMORY, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-        QueryInformationJobObject,
-    };
-
-    let size = u32::try_from(std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()).ok()?;
-    // SAFETY: a plain C struct for which all zero bytes are valid.
-    let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-    // SAFETY: a null handle asks for the job of the calling process; `info` is writable and
-    // `size` bytes long. Outside a job the call fails and nothing is written.
-    let ok = unsafe {
-        QueryInformationJobObject(
-            std::ptr::null_mut(),
-            JobObjectExtendedLimitInformation,
-            (&raw mut info).cast(),
-            size,
-            std::ptr::null_mut(),
-        )
-    } != 0;
-    if !ok {
-        return None;
-    }
-    let flags = info.BasicLimitInformation.LimitFlags;
-    let process = (flags & JOB_OBJECT_LIMIT_PROCESS_MEMORY != 0).then_some(info.ProcessMemoryLimit);
-    let job = (flags & JOB_OBJECT_LIMIT_JOB_MEMORY != 0).then_some(info.JobMemoryLimit);
-    process
-        .into_iter()
-        .chain(job)
-        .map(|limit| limit as u64)
-        .filter(|&limit| limit > 0)
-        .min()
-        .map(|limit| (limit, "job object memory limit"))
-}
-
-/// The number of CPUs in the process's affinity mask (`Cpus_allowed_list`, which also reflects
-/// the cpuset of its cgroup); `None` where the kernel does not say.
-fn allowed_cpus() -> Option<usize> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    let list = status
-        .lines()
-        .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))?;
-    cpu_list_len(list.trim())
-}
-
-/// The number of CPUs in a kernel CPU list such as `0-3,13,26-27`.
-fn cpu_list_len(list: &str) -> Option<usize> {
-    let mut n = 0;
-    for part in list.split(',').filter(|p| !p.is_empty()) {
-        let (a, b) = part.split_once('-').unwrap_or((part, part));
-        let (a, b): (usize, usize) = (a.parse().ok()?, b.parse().ok()?);
-        n += b.checked_sub(a)? + 1;
-    }
-    (n > 0).then_some(n)
-}
-
-/// CPU time of the whole process.
-fn process_cpu() -> Duration {
-    #[cfg(unix)]
-    {
-        use nix::time::{ClockId, clock_gettime};
-        if let Ok(ts) = clock_gettime(ClockId::CLOCK_PROCESS_CPUTIME_ID) {
-            return Duration::new(
-                u64::try_from(ts.tv_sec()).unwrap_or(0),
-                u32::try_from(ts.tv_nsec()).unwrap_or(0),
-            );
-        }
-    }
-    Duration::ZERO
-}
-
 /// Lowers the calling thread's scheduling priority (raising the nice value needs no rights).
 fn lower_thread_priority(nice: i32) {
-    if let Err(e) = soulshale_base::thread::set_nice(nice) {
+    if let Err(e) = platform::thread::set_class(ThreadClass::Nice(nice)) {
         // Not allowed here (a sandbox or seccomp filter): the worker keeps the default priority.
         log::debug!("Compute worker priority unchanged: {e}");
     }
 }
 
-/// Reading the limits of the process's cgroup (v2, and v1 as found in older containers).
 mod huge_pages;
 pub use huge_pages::{HUGE_PAGES_MIN_MEMORY, huge_pages_off_at_start};
-
-mod cgroup {
-    use std::path::{Path, PathBuf};
-
-    const ROOT: &str = "/sys/fs/cgroup";
-
-    /// The process's cgroup v2 directory and its ancestors up to the mount root.
-    fn v2_dirs() -> Vec<PathBuf> {
-        let Ok(text) = std::fs::read_to_string("/proc/self/cgroup") else {
-            return Vec::new();
-        };
-        let Some(path) = text.lines().find_map(|l| l.strip_prefix("0::")) else {
-            return Vec::new();
-        };
-        let mut dir = Path::new(ROOT).join(path.trim_start_matches('/'));
-        let mut dirs = Vec::new();
-        loop {
-            dirs.push(dir.clone());
-            if dir == Path::new(ROOT) || !dir.pop() || !dir.starts_with(ROOT) {
-                break;
-            }
-        }
-        dirs
-    }
-
-    fn read(path: &Path) -> Option<String> {
-        std::fs::read_to_string(path)
-            .ok()
-            .map(|s| s.trim().to_owned())
-    }
-
-    /// The smallest CPU quota in cores along the cgroup path.
-    pub(super) fn cpu_quota() -> Option<f64> {
-        let v2 = v2_dirs()
-            .iter()
-            .filter_map(|dir| {
-                let text = read(&dir.join("cpu.max"))?;
-                let mut parts = text.split_whitespace();
-                let quota: f64 = parts.next()?.parse().ok()?;
-                let period: f64 = parts.next()?.parse().ok()?;
-                (period > 0.0).then(|| quota / period)
-            })
-            .reduce(f64::min);
-        v2.or_else(|| {
-            let dir = Path::new(ROOT).join("cpu");
-            let quota: f64 = read(&dir.join("cpu.cfs_quota_us"))?.parse().ok()?;
-            let period: f64 = read(&dir.join("cpu.cfs_period_us"))?.parse().ok()?;
-            (quota > 0.0 && period > 0.0).then(|| quota / period)
-        })
-    }
-
-    /// The cgroup v2 directory with the smallest memory limit along the path, found once
-    /// (the cgroup of a process does not change while it runs).
-    fn limiting_dir() -> Option<&'static Path> {
-        static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-        DIR.get_or_init(|| {
-            v2_dirs()
-                .into_iter()
-                .filter_map(|dir| {
-                    let limit = ["memory.max", "memory.high"]
-                        .iter()
-                        .filter_map(|f| read(&dir.join(f))?.parse::<u64>().ok())
-                        .min()?;
-                    Some((limit, dir))
-                })
-                .min_by_key(|(limit, _)| *limit)
-                .map(|(_, dir)| dir)
-        })
-        .as_deref()
-    }
-
-    /// The memory the limiting cgroup holds itself in bytes (`anon` + `shmem` of its
-    /// `memory.stat`, v1 `total_rss` + `total_shmem`): what counts against the limit besides
-    /// the file pages the system can drop.
-    pub(super) fn held_memory() -> Option<u64> {
-        let (stat, keys) = if let Some(dir) = limiting_dir() {
-            (read(&dir.join("memory.stat"))?, ["anon", "shmem"])
-        } else {
-            v1_limit()?;
-            (
-                read(Path::new("/sys/fs/cgroup/memory/memory.stat"))?,
-                ["total_rss", "total_shmem"],
-            )
-        };
-        let value = |key: &str| {
-            stat.lines()
-                .find_map(|l| l.strip_prefix(key)?.strip_prefix(' '))
-                .and_then(|v| v.trim().parse::<u64>().ok())
-        };
-        Some(value(keys[0])? + value(keys[1]).unwrap_or(0))
-    }
-
-    /// The smallest memory limit in bytes along the cgroup path (`memory.max`, or
-    /// `memory.high` when lower).
-    pub(super) fn memory_limit() -> Option<u64> {
-        let v2 = v2_dirs()
-            .iter()
-            .flat_map(|dir| ["memory.max", "memory.high"].map(|f| dir.join(f)))
-            .filter_map(|file| read(&file)?.parse::<u64>().ok())
-            .min();
-        v2.or_else(v1_limit)
-    }
-
-    /// The cgroup v1 memory limit in bytes, if any.
-    fn v1_limit() -> Option<u64> {
-        let limit: u64 = read(Path::new("/sys/fs/cgroup/memory/memory.limit_in_bytes"))?
-            .parse()
-            .ok()?;
-        // v1 reports "no limit" as a huge number.
-        (limit < 1 << 60).then_some(limit)
-    }
-}
 
 /// Frees what the calling thread keeps for compression (packet, cold chunk and storage
 /// contexts, a few hundred KiB to a few MiB each); the next use makes them again, which costs
@@ -989,9 +759,5 @@ mod tests {
             ..alone
         };
         assert!(!fractional.shares_cpus());
-        assert_eq!(cpu_list_len("0-3,13,17,26-27"), Some(8));
-        assert_eq!(cpu_list_len("5"), Some(1));
-        assert_eq!(cpu_list_len(""), None);
-        assert_eq!(cpu_list_len("3-1"), None);
     }
 }

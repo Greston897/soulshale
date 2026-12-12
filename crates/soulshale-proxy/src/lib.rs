@@ -436,7 +436,7 @@ impl Proxy {
             reason = "its threads get the server's stack below"
         )]
         let runtime = tokio::runtime::Builder::new_multi_thread()
-            .thread_stack_size(soulshale_base::thread::STACK)
+            .thread_stack_size(soulshale_platform::thread::STACK)
             .worker_threads(threads)
             .max_blocking_threads(
                 config
@@ -709,7 +709,7 @@ fn start_bedrock(
     // The previous process lets the port go once this one took over.
     let weak = Arc::downgrade(shared);
     let runtime = runtime.clone();
-    soulshale_base::thread::named("bedrock-start".to_owned()).spawn(move || {
+    soulshale_platform::thread::named("bedrock-start".to_owned()).spawn(move || {
         for _ in 0..120 {
             let Some(shared) = weak.upgrade() else { return };
             match bedrock_frontend(&shared, runtime.clone()) {

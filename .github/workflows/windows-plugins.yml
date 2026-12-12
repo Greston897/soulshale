@@ -14,7 +14,7 @@ on:
     branches: [dev]
     paths:
       - crates/soulshale-plugin-host/src/**
-      - crates/soulshale-base/src/thread.rs
+      - crates/soulshale-platform/src/**
       - crates/soulshale/build.rs
       - crates/soulshale-server/openbukkit.txt
       - scripts/windows-plugins/**

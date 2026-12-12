@@ -657,7 +657,7 @@ impl SessionRecording {
         let root = session.dir.join("checkpoints");
         let codec = soulshale_storage::AnvilCodec::new(info, Compression::Deflate);
         let thread =
-            soulshale_base::thread::named("session-checkpoint".to_owned()).spawn(move || {
+            soulshale_platform::thread::named("session-checkpoint".to_owned()).spawn(move || {
                 let started = std::time::Instant::now();
                 let tmp = root.join(format!("{tick}.tmp"));
                 match write_checkpoint(&codec, chunks, &tmp.join("world")) {
@@ -698,12 +698,13 @@ impl SessionRecording {
         let converting = self.converting.take();
         let checkpointing = self.checkpointing.take();
         let shown = dir.display().to_string();
-        let spawned = soulshale_base::thread::named("session-finish".to_owned()).spawn(move || {
-            for thread in [converting, checkpointing].into_iter().flatten() {
-                let _ = thread.join();
-            }
-            mark_complete(&dir);
-        });
+        let spawned =
+            soulshale_platform::thread::named("session-finish".to_owned()).spawn(move || {
+                for thread in [converting, checkpointing].into_iter().flatten() {
+                    let _ = thread.join();
+                }
+                mark_complete(&dir);
+            });
         if let Err(e) = spawned {
             log::warn!("Session {shown}: {e}");
         }
@@ -1047,7 +1048,7 @@ impl Session {
                 None => Upgrades::none(),
             };
             let (info, target) = (info.clone(), dir.join("world"));
-            let thread = soulshale_base::thread::named("session-snapshot".to_owned())
+            let thread = soulshale_platform::thread::named("session-snapshot".to_owned())
                 .spawn(move || to_anvil(&info, &world, &target, &upgrades))
                 .map_err(|e| e.to_string())?;
             Some(thread)

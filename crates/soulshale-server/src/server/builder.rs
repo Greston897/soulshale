@@ -494,7 +494,7 @@ fn prepare(
     // Mojang's profile key signers are fetched while the data packs load.
     let services_keys = (env.config.properties.online_mode && network)
         .then(|| {
-            soulshale_base::thread::named("Profile keys".to_owned())
+            soulshale_platform::thread::named("Profile keys".to_owned())
                 .spawn(|| soulshale_net::services::fetch_profile_keys(Duration::from_secs(10)))
                 .ok()
         })

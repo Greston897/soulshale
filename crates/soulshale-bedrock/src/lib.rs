@@ -277,7 +277,7 @@ impl Frontend {
             reason = "its threads get the server's stack below"
         )]
         let runtime = tokio::runtime::Builder::new_multi_thread()
-            .thread_stack_size(soulshale_base::thread::STACK)
+            .thread_stack_size(soulshale_platform::thread::STACK)
             .worker_threads(threads.max(1))
             .thread_name("soulshale-bedrock")
             .enable_io()

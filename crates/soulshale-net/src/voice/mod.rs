@@ -195,8 +195,8 @@ impl Voice {
         let (tx, rx) = channel();
         let shared = Arc::new(Shared::default());
         let server = server::Server::new(socket, settings, hooks, rx, Arc::clone(&shared));
-        let thread =
-            soulshale_base::thread::named("soulshale-voice".into()).spawn(move || server.run())?;
+        let thread = soulshale_platform::thread::named("soulshale-voice".into())
+            .spawn(move || server.run())?;
         Ok(Voice {
             tx,
             shared,

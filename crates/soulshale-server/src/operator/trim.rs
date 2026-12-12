@@ -216,8 +216,8 @@ fn spawn(
 ) -> bool {
     let trims = &global.operator.trim;
     let (g, j) = (Arc::clone(global), Arc::clone(job));
-    let spawned =
-        soulshale_base::thread::named(format!("Trim {}", short(&job.dimension))).spawn(move || {
+    let spawned = soulshale_platform::thread::named(format!("Trim {}", short(&job.dimension)))
+        .spawn(move || {
             work(&g, &j);
             g.operator.trim.remove(&j);
         });
@@ -789,7 +789,7 @@ pub(crate) fn purge(server: &Server, world: Option<WorldId>, source: CommandSour
         ));
         tell(&source.global, Some(&source), line);
     };
-    if soulshale_base::thread::named("Trim purge".into())
+    if soulshale_platform::thread::named("Trim purge".into())
         .spawn(task)
         .is_err()
     {
@@ -831,7 +831,7 @@ fn expire(root: PathBuf, dimensions: Vec<String>, keep_days: u32) {
             }
         }
     };
-    let _ = soulshale_base::thread::named("Trim expiry".into()).spawn(task);
+    let _ = soulshale_platform::thread::named("Trim expiry".into()).spawn(task);
 }
 
 /// At the start: goes on with the unfinished trims and deletes expired undo stores.

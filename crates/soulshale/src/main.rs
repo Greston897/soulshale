@@ -264,7 +264,7 @@ fn run(
     let server_control = control.clone();
     // The tick loop runs on a thread named like Vanilla's, so log lines show "Server thread".
     let server_thread =
-        soulshale_base::thread::named("Server thread".to_owned()).spawn(move || {
+        soulshale_platform::thread::named("Server thread".to_owned()).spawn(move || {
             let signals = server_signals;
             let server = loop {
                 let mut builder = ServerBuilder::new(dir.clone());

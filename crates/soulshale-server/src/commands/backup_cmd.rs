@@ -98,7 +98,7 @@ fn in_background(
     task: impl FnOnce(&CommandSource) + Send + 'static,
 ) {
     let to = source.clone();
-    let spawned = soulshale_base::thread::named(thread.to_owned()).spawn(move || task(&to));
+    let spawned = soulshale_platform::thread::named(thread.to_owned()).spawn(move || task(&to));
     if let Err(e) = spawned {
         log::error!("Cannot start the thread {thread}: {e}");
         reply(

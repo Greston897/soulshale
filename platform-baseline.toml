@@ -1,0 +1,18 @@
+# What each core crate still reaches of the operating system outside soulshale-platform,
+# checked by `cargo xtask lints` (platform check): `paths` counts the operating-system API paths
+# in its non-test code, `crates` names the operating-system crates it depends on. A crate may not
+# gain any; after removing some, lower its entry here in the same change, never raise it. A core
+# crate not named here has none: for it the ban is hard. The rule is in CONTRIBUTING.md.
+
+"crates/soulshale-base" = { paths = 48, crates = ["nix"] }
+"crates/soulshale-bedrock" = { paths = 242, crates = ["tokio-net", "ureq"] }
+"crates/soulshale-config" = { paths = 36, crates = [] }
+"crates/soulshale-datapack" = { paths = 70, crates = ["ureq"] }
+"crates/soulshale-game" = { paths = 48, crates = [] }
+"crates/soulshale-net" = { paths = 297, crates = ["getrandom", "libc", "nix", "socket2", "tokio-net", "ureq"] }
+"crates/soulshale-plugin-host" = { paths = 178, crates = ["libc", "libloading", "windows-sys"] }
+"crates/soulshale-protocol" = { paths = 1, crates = [] }
+"crates/soulshale-server" = { paths = 453, crates = ["libc", "nix", "tokio-net", "ureq", "windows-sys"] }
+"crates/soulshale-storage" = { paths = 236, crates = ["ureq"] }
+"crates/soulshale-world" = { paths = 1, crates = [] }
+"crates/soulshale-worldgen" = { paths = 17, crates = [] }

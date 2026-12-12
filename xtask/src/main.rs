@@ -44,7 +44,7 @@
 //! cargo xtask bench gate <results.json> [--baseline <latest.json>] [--history <history.json>] [--steps <done.txt>] [--present-only | --scenarios <a,b>]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask bench pins [<minecraft version>]
-//! cargo xtask lints [--since <rev>] | affected <rev> | unsafe-count
+//! cargo xtask lints [--since <rev>] | affected <rev> | unsafe-count | platform-check
 //! cargo xtask size [--update] | size --binary <file> --key <os-arch/file> [--update] [--warn]
 //! cargo xtask idle-cpu [--binary <file>] [--loadbot <file>] [--seconds N]
 //! cargo xtask join-stall [--binary <file>] [--loadbot <file>]
@@ -84,6 +84,7 @@ mod parity_farms;
 mod parity_fluids;
 mod parity_worlds;
 mod place_tags;
+mod platform_check;
 mod realclients;
 mod robustness;
 mod roundtrip;
@@ -528,6 +529,10 @@ pub const USAGE: &str = "usage:
       The unsafe-code ratchet alone (part of `lints`): the `unsafe` keywords of every crate
       against unsafe-baseline.toml. Seconds, no build; the quick check runs it first, so a
       check stopped later at its deadline still fails on it.
+  cargo xtask platform-check
+      The platform ratchet alone (part of `lints`): the operating-system paths and crates of
+      every core crate against platform-baseline.toml (CONTRIBUTING.md, Platform layer).
+      Seconds, no build; the quick check runs it first.
   cargo xtask affected <rev>
       The workspace packages a change since <rev> (committed, uncommitted, untracked) can
       affect: the changed packages and all that depend on them; the whole workspace when a
@@ -652,6 +657,7 @@ fn main() -> ExitCode {
         ["lints", rest @ ..] => lints::run(&repo_root(), rest),
         ["affected", rest @ ..] => affected::run(&repo_root(), rest),
         ["unsafe-count"] => unsafe_count::check(&repo_root()),
+        ["platform-check"] => platform_check::check(&repo_root()),
         ["size", rest @ ..] => size::run(&repo_root(), rest),
         ["idle-cpu", rest @ ..] => idlecpu::run(&repo_root(), rest),
         ["join-stall", rest @ ..] => joinstall::run(&repo_root(), rest),

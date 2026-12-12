@@ -15,6 +15,7 @@ soulshale-base.workspace = true
 soulshale-chunk.workspace = true
 soulshale-data.workspace = true
 soulshale-nbt.workspace = true
+soulshale-platform.workspace = true
 flate2.workspace = true
 libdeflater.workspace = true
 log.workspace = true

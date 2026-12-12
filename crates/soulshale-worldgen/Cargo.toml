@@ -25,6 +25,7 @@ soulshale-chunk.workspace = true
 soulshale-data.workspace = true
 soulshale-datapack.workspace = true
 soulshale-nbt.workspace = true
+soulshale-platform.workspace = true
 soulshale-storage.workspace = true
 # Key of the generator memo kept across starts.
 twox-hash.workspace = true

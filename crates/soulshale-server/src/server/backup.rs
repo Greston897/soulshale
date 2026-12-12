@@ -240,7 +240,7 @@ impl Server {
         );
         let writer = self.global.level.writer().clone();
         let global = Arc::clone(&self.global);
-        let thread = soulshale_base::thread::named("Backup".to_owned()).spawn(move || {
+        let thread = soulshale_platform::thread::named("Backup".to_owned()).spawn(move || {
             // A crashed world drops the sender; the backup is made anyway.
             let _ = wait.recv();
             writer.flush();

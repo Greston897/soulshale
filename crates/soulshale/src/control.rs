@@ -172,7 +172,7 @@ pub fn start(inherited: Inherited, socket: Option<&Path>) -> Option<Arc<Control>
 }
 
 fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
-    if let Err(e) = soulshale_base::thread::named(name.to_owned()).spawn(f) {
+    if let Err(e) = soulshale_platform::thread::named(name.to_owned()).spawn(f) {
         log::error!("Cannot start the thread {name}: {e}");
     }
 }

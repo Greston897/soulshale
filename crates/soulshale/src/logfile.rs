@@ -81,7 +81,7 @@ pub fn start(dir: &Path) -> io::Result<LogFile> {
     let (tx, rx) = mpsc::channel();
     let queued = Arc::new(AtomicUsize::new(0));
     let taken = Arc::clone(&queued);
-    soulshale_base::thread::named(WRITER_THREAD.to_owned()).spawn(move || {
+    soulshale_platform::thread::named(WRITER_THREAD.to_owned()).spawn(move || {
         if let Err(e) = write(&logs, &rx, &taken) {
             eprintln!("Cannot write {}: {e}", logs.join("latest.log").display());
         }

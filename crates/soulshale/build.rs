@@ -24,7 +24,7 @@ fn main() {
 
 /// On Windows the executable's header sets the stack of the main thread and of every thread
 /// started without a size of its own (a JVM's threads without `-Xss`, the system's pools): the
-/// same reservation as the server's own threads (`soulshale_base::thread::STACK`) instead of
+/// same reservation as the server's own threads (`soulshale_platform::thread::STACK`) instead of
 /// the linker's 1 MiB. Only touched pages take memory.
 fn windows_stack() {
     const STACK: u32 = 16 << 20;

@@ -21,7 +21,7 @@ impl FileWriter {
     /// Starts the writer thread.
     pub fn start() -> io::Result<FileWriter> {
         let (jobs, rx) = mpsc::channel::<Job>();
-        soulshale_base::thread::named("Storage writer".to_owned()).spawn(move || {
+        soulshale_platform::thread::named("Storage writer".to_owned()).spawn(move || {
             for job in rx {
                 match job {
                     Job::Run(job) => {

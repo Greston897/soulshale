@@ -246,26 +246,6 @@ pub struct PluginEntry {
     pub reason: String,
 }
 
-/// Stack of the threads the host starts for plugin code: the server's fixed stack
-/// (`soulshale_base::thread::STACK`, which this published crate cannot depend on; a test of the
-/// server keeps both equal).
-pub const THREAD_STACK: usize = if cfg!(target_pointer_width = "64") {
-    16 << 20
-} else {
-    4 << 20
-};
-
-/// A builder for a host thread named `name` with [`THREAD_STACK`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the host's own thread builder, see THREAD_STACK"
-)]
-pub(crate) fn thread(name: String) -> std::thread::Builder {
-    std::thread::Builder::new()
-        .name(name)
-        .stack_size(THREAD_STACK)
-}
-
 const LOADING: u8 = 0;
 const RUNNING: u8 = 1;
 

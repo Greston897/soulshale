@@ -16,19 +16,19 @@ peak-alloc = []
 
 [dependencies]
 bumpalo.workspace = true
-# Thread priority (`thread`).
-libc.workspace = true
 # Java's fdlibm functions (`jmath`): `StrictMath`'s bits on every platform.
 libm.workspace = true
 log.workspace = true
+# The thread of the Java oracle (`jmath`).
+soulshale-platform.workspace = true
 md5.workspace = true
 # Correctly rounded `Math` functions (`jmath`): deterministic on every platform and libc.
 pxfm.workspace = true
 rustc-hash.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-# Close-on-exec of inherited descriptors (`inherit`), the limit of open files (`open_files`).
-nix = { workspace = true, features = ["fs", "resource"] }
+# Close-on-exec of inherited descriptors (`inherit`).
+nix = { workspace = true, features = ["fs"] }
 
 [lints]
 workspace = true

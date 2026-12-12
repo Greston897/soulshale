@@ -5,7 +5,8 @@
 //! is switched off there with `#[allow(..., reason = "...")]`. It also holds the unsafe code of
 //! each crate against its recorded count ([`crate::unsafe_count`]) and the thread-locals of the
 //! game and world code against their list ([`crate::thread_locals`]) and the plugin host's locks
-//! ([`crate::host_locks`]). A test harness binary
+//! ([`crate::host_locks`]), and the core's operating-system access through the platform layer
+//! ([`crate::platform_check`]). A test harness binary
 //! (`crates/soulshale-test/src/bin/`) whose `main` ends in an unconditional
 //! `ExitCode::SUCCESS` fails it too: its exit status must come from what ran (#1036).
 
@@ -33,7 +34,7 @@ const CRASH_LINTS: [&str; 5] = [
     "clippy::unimplemented",
 ];
 const EXEMPT_TARGETS: [&str; 4] = ["test", "bench", "example", "custom-build"];
-/// The thread rules of clippy.toml (every server thread through `soulshale_base::thread::named`,
+/// The thread rules of clippy.toml (every server thread through `soulshale_platform::thread::named`,
 /// with its fixed stack) hold for the code of the server; tests (also test plugins under
 /// `tests/`), the tasks and tools of the developers (`xtask`, `tools/`) and the test harness
 /// start plain threads.
@@ -62,6 +63,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let failures: Vec<String> = [
         check(&found, &lines, &harness),
         crate::unsafe_count::check(root),
+        crate::platform_check::check(root),
         crate::thread_locals::check(root),
         crate::host_locks::check(root),
     ]

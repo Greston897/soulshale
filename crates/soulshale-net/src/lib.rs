@@ -373,7 +373,7 @@ impl Network {
         )]
         let mut builder = tokio::runtime::Builder::new_multi_thread();
         builder
-            .thread_stack_size(soulshale_base::thread::STACK)
+            .thread_stack_size(soulshale_platform::thread::STACK)
             .worker_threads(config.io_threads.max(1))
             .max_blocking_threads(
                 config

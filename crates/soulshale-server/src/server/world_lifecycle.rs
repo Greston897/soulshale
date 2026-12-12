@@ -166,7 +166,7 @@ impl Server {
         let preparing = key.clone();
         let handle = self.handle();
         let spawned =
-            soulshale_base::thread::named(format!("Prepare world {name}")).spawn(move || {
+            soulshale_platform::thread::named(format!("Prepare world {name}")).spawn(move || {
                 let prepared = prep.run(&mut world).map(|()| {
                     world.set_off_tick(false);
                     world

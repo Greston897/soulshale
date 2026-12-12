@@ -1102,7 +1102,7 @@ pub(crate) fn run_rcon_command(
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
     };
-    let spawned = soulshale_base::thread::named("RCON answer".to_owned()).spawn(move || {
+    let spawned = soulshale_platform::thread::named("RCON answer".to_owned()).spawn(move || {
         let Some((out, reply)) = take(&in_thread) else {
             return;
         };

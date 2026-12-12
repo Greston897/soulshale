@@ -238,7 +238,7 @@ impl System {
         let children = Arc::clone(&self.children);
         let server = name.to_owned();
         // One waiting thread per started process: it reaps the process and reports its end.
-        soulshale_base::thread::named(format!("on-demand {name}"))
+        soulshale_platform::thread::named(format!("on-demand {name}"))
             .spawn(move || {
                 let status = child.wait();
                 {

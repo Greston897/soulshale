@@ -252,7 +252,7 @@ pub(crate) fn create(server: &Server, then: impl FnOnce(Result<PathBuf, String>)
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
     };
-    let spawned = soulshale_base::thread::named("Dump".to_owned()).spawn(move || {
+    let spawned = soulshale_platform::thread::named("Dump".to_owned()).spawn(move || {
         if let Some(then) = take(&in_thread) {
             then(write(&facts));
         }

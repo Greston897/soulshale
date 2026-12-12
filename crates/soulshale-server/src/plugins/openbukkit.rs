@@ -252,7 +252,7 @@ pub(crate) fn prepare(plugins: &Path, rules: &OpenBukkitRules) {
         }
         let staging = plugins.join(".cache").join("java-runtime");
         let (done, fetched) = std::sync::mpsc::channel();
-        let job = soulshale_base::thread::named("Java runtime".into()).spawn(move || {
+        let job = soulshale_platform::thread::named("Java runtime".into()).spawn(move || {
             let downloaded = move || {
                 let _ = done.send(());
             };

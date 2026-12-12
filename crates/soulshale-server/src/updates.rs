@@ -87,10 +87,11 @@ impl Updates {
         running.next = now + INTERVAL;
         running.shared.busy.store(true, Ordering::Release);
         let shared = Arc::clone(&running.shared);
-        let spawned = soulshale_base::thread::named("Update check".to_owned()).spawn(move || {
-            run(&shared);
-            shared.busy.store(false, Ordering::Release);
-        });
+        let spawned =
+            soulshale_platform::thread::named("Update check".to_owned()).spawn(move || {
+                run(&shared);
+                shared.busy.store(false, Ordering::Release);
+            });
         if let Err(e) = spawned {
             running.shared.busy.store(false, Ordering::Release);
             log::debug!("Update check not started: {e}");

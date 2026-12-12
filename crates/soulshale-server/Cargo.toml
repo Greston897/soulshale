@@ -32,6 +32,7 @@ soulshale-light.workspace = true
 soulshale-storage.workspace = true
 soulshale-plugin-host.workspace = true
 soulshale-abi.workspace = true
+soulshale-platform.workspace = true
 flate2.workspace = true
 jiff.workspace = true
 sha2.workspace = true
@@ -45,7 +46,7 @@ ureq.workspace = true
 test-support = []
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
-nix = { workspace = true, features = ["feature", "fs", "process", "time"] }
+nix = { workspace = true, features = ["feature", "fs", "process"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 lzma-rs.workspace = true
@@ -53,7 +54,6 @@ lzma-rs.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
-    "Win32_System_JobObjects",
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
 ] }

@@ -97,8 +97,10 @@ impl Hardware {
     }
 
     fn detect(dir: &Path, limits: &Limits, class: HardwareClass, measure: bool) -> Hardware {
-        let steal = steal_share();
-        let memory = limits.memory.or_else(total_memory);
+        let steal = soulshale_platform::limits::steal_share();
+        let memory = limits
+            .memory
+            .or_else(soulshale_platform::limits::total_memory);
         let mut hardware = Hardware {
             class,
             score: None,
@@ -363,20 +365,8 @@ fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
 
 /// What identifies the hardware: CPU model, architecture, cores and CPU limit.
 fn fingerprint(limits: &Limits) -> String {
-    let model = std::fs::read_to_string("/proc/cpuinfo")
-        .ok()
-        .and_then(|info| {
-            ["model name", "Model", "Hardware", "CPU part"]
-                .iter()
-                .find_map(|field| {
-                    info.lines()
-                        .find(|l| l.starts_with(field))
-                        .and_then(|l| l.split_once(':'))
-                        .map(|(_, v)| v.trim().to_owned())
-                })
-        })
-        .unwrap_or_default();
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let model = soulshale_platform::limits::cpu_model().unwrap_or_default();
+    let cores = soulshale_platform::thread::cores();
     format!(
         "{WORKLOAD} {} {model} {cores} {:.2}",
         std::env::consts::ARCH,
@@ -384,71 +374,13 @@ fn fingerprint(limits: &Limits) -> String {
     )
 }
 
-/// Share of the CPU time the hypervisor took since boot (`steal` of `/proc/stat`).
-fn steal_share() -> f64 {
-    let Ok(stat) = std::fs::read_to_string("/proc/stat") else {
-        return 0.0;
-    };
-    let Some(line) = stat.lines().find(|l| l.starts_with("cpu ")) else {
-        return 0.0;
-    };
-    // user nice system idle iowait irq softirq steal
-    let fields: Vec<f64> = line
-        .split_whitespace()
-        .skip(1)
-        .take(8)
-        .filter_map(|f| f.parse().ok())
-        .collect();
-    let total: f64 = fields.iter().sum();
-    match fields.get(7) {
-        Some(steal) if total > 0.0 => (steal / total).clamp(0.0, 0.9),
-        _ => 0.0,
-    }
-}
-
-/// The machine's memory (`MemTotal` of `/proc/meminfo`).
-fn total_memory() -> Option<u64> {
-    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let kib: u64 = info
-        .lines()
-        .find_map(|l| l.strip_prefix("MemTotal:"))?
-        .trim()
-        .trim_end_matches("kB")
-        .trim()
-        .parse()
-        .ok()?;
-    Some(kib << 10)
-}
-
 /// The memory the server may fill without a limit: what is free on the machine now (with what
 /// the server already holds), less an eighth of the machine for the system's file cache (the
-/// program and the world files). `None` where `/proc/meminfo` is missing.
+/// program and the world files). `None` where the system does not report its memory.
 fn physical_budget() -> Option<u64> {
-    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let kib = |field: &str| -> Option<u64> {
-        info.lines()
-            .find_map(|l| l.strip_prefix(field))?
-            .trim()
-            .trim_end_matches("kB")
-            .trim()
-            .parse()
-            .ok()
-    };
-    let total = kib("MemTotal:")? << 10;
-    let available = kib("MemAvailable:")? << 10;
-    let own = std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|l| l.strip_prefix("VmRSS:"))?
-                .trim()
-                .trim_end_matches("kB")
-                .trim()
-                .parse::<u64>()
-                .ok()
-        })
-        .map_or(0, |kib| kib << 10);
+    let total = soulshale_platform::limits::total_memory()?;
+    let available = soulshale_platform::limits::available_memory()?;
+    let own = soulshale_platform::limits::resident_memory().unwrap_or(0);
     let budget = (available + own).min(total).saturating_sub(total / 8);
     (budget > 0).then_some(budget)
 }

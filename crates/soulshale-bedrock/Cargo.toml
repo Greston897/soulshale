@@ -16,6 +16,7 @@ soulshale-protocol.workspace = true
 soulshale-net.workspace = true
 soulshale-data.workspace = true
 soulshale-nbt.workspace = true
+soulshale-platform.workspace = true
 aes.workspace = true
 base64 = "0.22"
 ctr = "0.9"

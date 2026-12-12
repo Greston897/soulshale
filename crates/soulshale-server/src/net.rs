@@ -142,7 +142,7 @@ impl VanillaRoot {
     /// Starts preparing the Vanilla data pack of the server folder `dir`.
     pub(crate) fn start(pack: &VanillaPack, dir: &Path) -> VanillaRoot {
         let (owned, cache) = (pack.clone(), dir.join("cache"));
-        let job = soulshale_base::thread::named("Vanilla data".into())
+        let job = soulshale_platform::thread::named("Vanilla data".into())
             .spawn(move || vanilla_root(&owned, &cache));
         match job {
             Ok(job) => VanillaRoot::Running(job),
