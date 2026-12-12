@@ -68,6 +68,7 @@ mod callgrind;
 mod clean;
 mod configdoc;
 mod coverage;
+mod crate_map;
 mod data;
 mod devenv;
 mod docker;

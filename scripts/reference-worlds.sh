@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generates the Vanilla worlds the ignored comparison tests need, from Mojang's server jars
 # (nothing of them is in the repository), and prints the environment for those tests:
-# - SOULSHALE_DATAFIX_REFERENCE (soulshale-storage datafix::tests::matches_vanilla_force_upgrade):
+# - SOULSHALE_DATAFIX_REFERENCE (soulshale-storage datafix_tests::matches_vanilla_force_upgrade):
 #   for every old release in OLD_RELEASES, a world that release generated (`original/`) and the
 #   pinned server's `--forceUpgrade` of a copy without its chunk tickets (`run/world/`);
 # - SOULSHALE_COMPARE_* (soulshale-worldgen vanilla_world_compare) and SOULSHALE_LIGHT_*

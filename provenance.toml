@@ -359,7 +359,7 @@ source = "steelmc"
 anchor = "pub fn set_large_feature_with_salt(&mut self, seed: i64, x: i32, z: i32, salt: i32) {"
 reason = "vanilla-port"
 [[clone]]
-path = "crates/soulshale-storage/src/datafix/item.rs"
+path = "crates/soulshale-datafix/src/item.rs"
 source = "paper"
 anchor = "\"slot_0_occupied\","
 reason = "vanilla-data"

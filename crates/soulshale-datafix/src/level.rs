@@ -1,5 +1,5 @@
 //! The fixes of `level.dat`'s `Data` compound (Vanilla's `LEVEL` type) from 1.20 up to the file
-//! fixer of 26.1 ([`crate::world_fix`]), which moves most of it into saved data.
+//! fixer of 26.1 (`soulshale_storage::world_fix`), which moves most of it into saved data.
 
 #![allow(
     clippy::cast_possible_truncation,
@@ -12,7 +12,7 @@ use super::{bool_or, double_or, float_or, int_or, number, rename, text};
 
 /// Runs every `LEVEL` fix newer than `data_version` on `data`, in Vanilla's order, up to
 /// `LevelDatToSavedDataPreparationFix` (4771). The last steps leave the parts that 26.1 keeps in
-/// saved data under the keys [`crate::world_fix`] extracts.
+/// saved data under the keys `soulshale_storage::world_fix` extracts.
 pub fn upgrade_level(data: &mut Compound, data_version: i64) {
     let runs = |key: i64| data_version * 10 < key;
     for (key, flag) in [

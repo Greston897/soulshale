@@ -14,6 +14,7 @@ publish = false
 soulshale-base.workspace = true
 soulshale-chunk.workspace = true
 soulshale-data.workspace = true
+soulshale-datafix.workspace = true
 soulshale-nbt.workspace = true
 soulshale-platform.workspace = true
 flate2.workspace = true

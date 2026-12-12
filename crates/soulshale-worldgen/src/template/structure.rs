@@ -713,8 +713,8 @@ impl StructureTemplate {
             .map_err(|e| Error::new(format!("invalid structure NBT: {e}")))?;
         // `readStructure`: templates of older versions (data packs) are upgraded first.
         let version = tag.get("DataVersion").and_then(Tag::as_i64).unwrap_or(500);
-        if soulshale_storage::datafix::is_old(version) {
-            soulshale_storage::datafix::upgrade_structure_template(&mut tag);
+        if soulshale_datafix::is_old(version) {
+            soulshale_datafix::upgrade_structure_template(&mut tag);
         }
         Ok(Self::load_filtered(&tag, outline))
     }

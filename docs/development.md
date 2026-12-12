@@ -125,7 +125,7 @@ them) and named in the report; porting them is part of the switch.
    - the multi-version step for clients of the outgoing version
      (`crates/soulshale-multiversion/src/v<old>.rs`) when the protocol changed;
    - Vanilla's data fixes between the two data versions
-     (`crates/soulshale-storage/src/datafix/`);
+     (`crates/soulshale-datafix/`);
    - the behaviour of new blocks, items and entity types;
    - the Bedrock tables (`tools/bedrock-data/generate.py`) once the Java and Bedrock
      mappings of the new version are published;

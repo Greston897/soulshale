@@ -19,10 +19,11 @@
 //! the fixes before 1.20 that only templates need are in `legacy`).
 //!
 //! `level.dat` ([`upgrade_level`]) and saved data ([`upgrade_saved_data`]) have their own fixes;
-//! the file layout fixes of 26.1 that move them are in [`crate::world_fix`]. Not covered:
-//! options, advancements and stats. Fixes that only change types and no data (new entities like
-//! 26.4's frostbite) have no step here.
+//! the file layout fixes of 26.1 that move them are in `soulshale_storage::world_fix`. Not
+//! covered: options, advancements and stats. Fixes that only change types and no data (new
+//! entities like 26.4's frostbite) have no step here.
 
+#![forbid(unsafe_code)]
 #![allow(
     clippy::inconsistent_digit_grouping,
     reason = "version keys are written `<data version>_<sub version>`, like Vanilla's schema numbers"
@@ -179,7 +180,7 @@ pub fn upgrade_structure_template(root: &mut Compound) {
 /// A block state of `data_version` (`name` and its `properties`) as this version stores it,
 /// after the fixes Vanilla runs on a `BLOCK_STATE`. Own-format worlds map the names of their
 /// older id tables with this and [`upgrade_block_name`], [`upgrade_fluid_name`]
-/// ([`crate::upgrade`]), so they upgrade like Anvil chunks.
+/// (`soulshale_storage::upgrade`), so they upgrade like Anvil chunks.
 pub fn upgrade_block_state<'a>(
     data_version: i64,
     name: &str,

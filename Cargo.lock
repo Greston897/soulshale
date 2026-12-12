@@ -1759,7 +1759,6 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
- "soulshale-base",
  "soulshale-data",
  "soulshale-nbt",
  "soulshale-net",
@@ -1812,8 +1811,16 @@ dependencies = [
 name = "soulshale-data"
 version = "0.1.0-beta.29"
 dependencies = [
- "soulshale-base",
  "soulshale-datagen",
+]
+
+[[package]]
+name = "soulshale-datafix"
+version = "0.1.0-beta.29"
+dependencies = [
+ "serde_json",
+ "soulshale-data",
+ "soulshale-nbt",
 ]
 
 [[package]]
@@ -1838,7 +1845,6 @@ dependencies = [
  "sha1",
  "sha2",
  "soulshale-data",
- "soulshale-nbt",
  "soulshale-platform",
  "ureq",
  "zip",
@@ -1997,7 +2003,6 @@ dependencies = [
  "sha2",
  "socket2",
  "soulshale-base",
- "soulshale-config",
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-multiversion",
@@ -2143,6 +2148,7 @@ dependencies = [
  "soulshale-base",
  "soulshale-chunk",
  "soulshale-data",
+ "soulshale-datafix",
  "soulshale-nbt",
  "soulshale-platform",
  "twox-hash",
@@ -2190,7 +2196,6 @@ dependencies = [
  "soulshale-chunk",
  "soulshale-config",
  "soulshale-data",
- "soulshale-datapack",
  "soulshale-platform",
 ]
 
@@ -2206,6 +2211,7 @@ dependencies = [
  "soulshale-base",
  "soulshale-chunk",
  "soulshale-data",
+ "soulshale-datafix",
  "soulshale-datapack",
  "soulshale-nbt",
  "soulshale-platform",

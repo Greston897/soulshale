@@ -6,7 +6,8 @@
 //! each crate against its recorded count ([`crate::unsafe_count`]) and the thread-locals of the
 //! game and world code against their list ([`crate::thread_locals`]) and the plugin host's locks
 //! ([`crate::host_locks`]), and the core's operating-system access through the platform layer
-//! ([`crate::platform_check`]). A test harness binary
+//! ([`crate::platform_check`]), and the crate table of the architecture guide against the
+//! workspace ([`crate::crate_map`]). A test harness binary
 //! (`crates/soulshale-test/src/bin/`) whose `main` ends in an unconditional
 //! `ExitCode::SUCCESS` fails it too: its exit status must come from what ran (#1036).
 
@@ -66,6 +67,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         crate::platform_check::check(root),
         crate::thread_locals::check(root),
         crate::host_locks::check(root),
+        crate::crate_map::check(root),
     ]
     .into_iter()
     .filter_map(Result::err)

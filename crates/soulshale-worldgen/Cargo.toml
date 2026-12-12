@@ -23,10 +23,10 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 soulshale-base.workspace = true
 soulshale-chunk.workspace = true
 soulshale-data.workspace = true
+soulshale-datafix.workspace = true
 soulshale-datapack.workspace = true
 soulshale-nbt.workspace = true
 soulshale-platform.workspace = true
-soulshale-storage.workspace = true
 # Key of the generator memo kept across starts.
 twox-hash.workspace = true
 # SIMD without `unsafe` (`noise::lanes`, density volumes): vectors and array conversions.

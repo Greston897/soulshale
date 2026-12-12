@@ -16,7 +16,6 @@ soulshale-data.workspace = true
 rustc-hash.workspace = true
 log.workspace = true
 soulshale-chunk.workspace = true
-soulshale-datapack.workspace = true
 soulshale-config.workspace = true
 soulshale-platform.workspace = true
 

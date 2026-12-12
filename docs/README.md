@@ -18,6 +18,6 @@ kept with the code:
 | [Control socket](control-socket.md) | A Unix socket for panels and automation (`admin.control-socket`): commands with their feedback, state, saves, backups, world export, moving players, the console lines. |
 | [Worlds](worlds.md) | World formats, folder layouts, conversion and export, saving and backups. |
 | [Plugin development](plugins.md) | Writing native plugins with the Rust SDK, `plugin.toml`, threads, the API and ABI versioning. |
-| [Architecture](architecture/README.md) | Crates, principles, threads and the way of a chunk; details on the server, configuration and world access. |
+| [Architecture guide](architecture/README.md) | For contributors and forks: what each crate does, who owns which state, how a tick runs, the extension points, adding a mechanic or a crate; details on the server, configuration and world access. |
 | [Development](development.md) | Setup, everyday commands, merging, Minecraft version updates, parity tests, benchmarks, Docker, releases and CI. |
 | [Benchmarks](../benchmarks/README.md) | Nightly measurements: Soulshale's `vanilla` profile against Vanilla, its `paper` profile against PaperMC (generated). |

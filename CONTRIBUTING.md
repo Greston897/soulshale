@@ -29,7 +29,8 @@ and only moves when a release is made.
 - `cargo run -p soulshale` starts a server; `cargo xtask` lists the repository tasks.
 
 The [development guide](docs/development.md) covers setup, build profiles, the data pipeline
-and everything else in detail.
+and everything else in detail. The [architecture guide](docs/architecture/README.md) explains
+the crates, who owns which state, how a tick runs and where to extend the server.
 
 ## Testing
 
