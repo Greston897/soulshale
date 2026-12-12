@@ -170,7 +170,7 @@ impl IoPool {
         });
         for index in 0..threads.max(1) {
             let worker = Arc::clone(&inner);
-            let handle = soulshale_base::thread::named(format!("Storage IO #{index}"))
+            let handle = soulshale_platform::thread::named(format!("Storage IO #{index}"))
                 .spawn(move || worker_loop(&worker))?;
             lock(&inner.threads).push(handle);
         }
@@ -297,11 +297,11 @@ impl OpenFile {
                 // A damaged own-format file (#167): it is kept aside for recovery and a new
                 // one takes the writes, so the region's chunks are saved again.
                 Err(e) if create && e.kind() == io::ErrorKind::InvalidData => {
-                    let millis = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
+                    let millis = soulshale_platform::time::wall()
+                        .duration_since(soulshale_platform::time::UNIX_EPOCH)
                         .map_or(0, |d| d.as_millis());
                     let aside = crate::files::with_suffix(path, &format!(".damaged-{millis}"));
-                    std::fs::rename(path, &aside)?;
+                    soulshale_platform::fs::rename(path, &aside)?;
                     log::error!(
                         "{e}; the file is kept as {} and a new one is started",
                         aside.display()
@@ -905,7 +905,7 @@ impl StoreInner {
         } else {
             let create = writes.iter().any(|w| w.2.is_some());
             if create && let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
+                let _ = soulshale_platform::fs::create_dir_all(dir);
             }
             OpenFile::open(self.format, path, create).map(|mut file| {
                 if self.settings.sync

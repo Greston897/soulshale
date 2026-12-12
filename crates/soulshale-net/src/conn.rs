@@ -10,6 +10,7 @@ use crate::player::{Injected, Latency, LoginAnswer, LoginCheck};
 use crate::velocity;
 
 mod forwarded;
+use soulshale_platform::time::{Duration, UNIX_EPOCH};
 use soulshale_protocol::frame::{FrameDecoder, Limits};
 use soulshale_protocol::packets::common::{ClientInfo, ResourcePackAction};
 use soulshale_protocol::packets::handshake::Intent;
@@ -24,7 +25,6 @@ use soulshale_protocol::{Bucket, Direction, Error, State};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -757,7 +757,7 @@ impl Conn {
             }
             None if now >= self.keepalive.next => {
                 let id = i64::try_from(
-                    SystemTime::now()
+                    soulshale_platform::time::wall()
                         .duration_since(UNIX_EPOCH)
                         .unwrap_or_default()
                         .as_millis(),
@@ -1399,7 +1399,7 @@ fn unexpected_login(packet: &ServerboundLogin, what: &'static str) -> End {
 pub fn rand_bytes<const N: usize>() -> [u8; N] {
     use rsa::rand_core::Rng;
     let mut b = [0u8; N];
-    rsa::rand_core::UnwrapErr(getrandom::SysRng).fill_bytes(&mut b);
+    rsa::rand_core::UnwrapErr(soulshale_platform::random::SystemRng::default()).fill_bytes(&mut b);
     b
 }
 

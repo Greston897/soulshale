@@ -146,8 +146,8 @@ pub fn sound_seed() -> i64 {
     use soulshale_base::random::{LegacyRandom, RandomSource};
     thread_local! {
         static SEEDS: std::cell::RefCell<LegacyRandom> = std::cell::RefCell::new(LegacyRandom::new(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            soulshale_platform::time::wall()
+                .duration_since(soulshale_platform::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos() as i64),
         ));
     }

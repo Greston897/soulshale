@@ -17,7 +17,7 @@ fetch = ["dep:ureq"]
 
 [dependencies]
 soulshale-data.workspace = true
-soulshale-nbt.workspace = true
+soulshale-platform.workspace = true
 flate2.workspace = true
 log.workspace = true
 serde_json = { workspace = true, features = ["raw_value", "preserve_order"] }

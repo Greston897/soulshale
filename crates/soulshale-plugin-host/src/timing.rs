@@ -3,10 +3,10 @@
 //! relaxed load. A plugin's time is its own: calls nested in it (another plugin's event handler
 //! it caused) count for the nested plugin only.
 
+use soulshale_platform::time::Duration;
 use std::cell::Cell;
 use std::sync::PoisonError;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
 
 use crate::PluginHost;
 
@@ -49,7 +49,7 @@ impl Timing {
     /// Runs `f` and adds its time without the calls nested in it.
     pub(crate) fn time<R>(&self, f: impl FnOnce() -> R) -> R {
         let outer = NESTED.replace(Duration::ZERO);
-        let start = Instant::now();
+        let start = soulshale_platform::time::now();
         let result = f();
         let spent = start.elapsed();
         let nested = NESTED.replace(outer.saturating_add(spent));
@@ -115,7 +115,7 @@ mod tests {
         outer.start();
         inner.start();
         outer.time(|| {
-            inner.time(|| std::thread::sleep(Duration::from_millis(20)));
+            inner.time(|| soulshale_platform::thread::sleep(Duration::from_millis(20)));
         });
         let (outer_time, outer_calls) = outer.stop();
         let (inner_time, inner_calls) = inner.stop();

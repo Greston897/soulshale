@@ -1,8 +1,8 @@
 //! Progress lines for the downloads of the first start (Mojang's server jar, the Open Bukkit Layer,
 //! the Java runtime), so a slow download never looks like a hung server.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::io::Read;
-use std::time::{Duration, Instant};
 
 /// Time between two progress lines of one download.
 const EVERY: Duration = Duration::from_secs(5);
@@ -31,7 +31,7 @@ impl<R: Read> Progress<R> {
             Some(total) => log::debug!("Downloading {what} ({})", megabytes(total)),
             None => log::debug!("Downloading {what}"),
         }
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         Progress {
             inner,
             what,
@@ -52,7 +52,7 @@ impl<R: Read> Progress<R> {
     }
 
     fn report(&mut self) {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         if now.duration_since(self.last) < EVERY {
             return;
         }

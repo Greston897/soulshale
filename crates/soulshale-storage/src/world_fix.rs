@@ -20,8 +20,8 @@
 //! Worlds older than 1.20 ([`OLDEST_DATA_VERSION`]) are refused before anything changes: their
 //! chunks are not upgraded by this server.
 
+use soulshale_platform::fs;
 use std::collections::BTreeSet;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 

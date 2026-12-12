@@ -1,6 +1,7 @@
 //! The fixes of saved data files (`data/**.dat`, Vanilla's `SAVED_DATA_*` types) since 1.20.
 //! Vanilla runs them whenever it reads such a file (`SavedDataStorage`) and writes the file
-//! again only when its data changes; [`crate::saved_data::read_saved_data`] does the same.
+//! again only when its data changes; `soulshale_storage::saved_data::read_saved_data` does the
+//! same.
 
 use soulshale_nbt::{Compound, List, Tag};
 

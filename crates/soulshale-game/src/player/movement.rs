@@ -7,7 +7,7 @@
 //! A client that keeps its player in the air too long is kicked ([`super::floating`]). Not yet
 //! ported: collisions with entities (boats, shulkers) in these checks.
 
-use std::time::{Duration, Instant};
+use soulshale_platform::time::{Duration, Instant};
 
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::MovementRules;
@@ -714,8 +714,8 @@ impl Movement {
             let mut delta_packets = self
                 .received_move_packets
                 .wrapping_sub(self.known_move_packets);
-            let real_time =
-                ctx.rules.too_fast_lag_compensation && self.spend_lag_allowance(Instant::now());
+            let real_time = ctx.rules.too_fast_lag_compensation
+                && self.spend_lag_allowance(soulshale_platform::time::now());
             if delta_packets > 5 && !(real_time && delta_packets <= LAG_BURST_PACKETS.cast_signed())
             {
                 log::debug!(

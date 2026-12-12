@@ -8,11 +8,11 @@
 //! A session stops recording after [`MAX_BYTES`] or [`MAX_TIME`].
 //! `go run ./tools/bedrock-strict -dump <file>` decodes and checks a dump.
 
-use std::fs::File;
+use soulshale_platform::fs::File;
+use soulshale_platform::time::{Duration, Instant, UNIX_EPOCH};
 use std::io::{BufWriter, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Environment variable naming the dump directory.
 pub const ENV: &str = "SOULSHALE_BEDROCK_DUMP";
@@ -42,12 +42,12 @@ pub struct Dump {
 impl Dump {
     /// Opens the dump of a new session in `dir` (`None`, logged, if the file cannot be made).
     pub fn open(dir: &Path, peer: SocketAddr, now: Instant) -> Option<Self> {
-        let ms = SystemTime::now()
+        let ms = soulshale_platform::time::wall()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
         let name = format!("{ms}-{peer}.bin").replace([':', '[', ']'], "_");
         let path = dir.join(name);
-        let file = std::fs::create_dir_all(dir).and_then(|()| File::create(&path));
+        let file = soulshale_platform::fs::create_dir_all(dir).and_then(|()| File::create(&path));
         match file {
             Ok(f) => {
                 log::info!("Bedrock packet dump of {peer}: {}", path.display());

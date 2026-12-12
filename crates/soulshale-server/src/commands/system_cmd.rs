@@ -390,8 +390,8 @@ fn java_date(secs: u64) -> String {
 fn version(source: &CommandSource, env: &Env<'_>) -> i32 {
     use soulshale_data::version as v;
     let global = env.global;
-    let started = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let started = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
         .saturating_sub(global.clock.now() / 1_000_000_000);
     let lines = [

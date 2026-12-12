@@ -283,8 +283,8 @@ fn drops(
     let data = soulshale_game::player::play::game_data()
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
     // `RandomSource.create()`: a random of its own (a read changes no level random).
-    let seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let seed = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| {
             i64::from(d.subsec_nanos()) ^ d.as_secs().cast_signed()
         });

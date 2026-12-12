@@ -22,7 +22,8 @@ impl std::fmt::Debug for KeyPair {
 impl KeyPair {
     /// Generates a fresh key pair.
     pub fn generate() -> Result<Self, String> {
-        let private = PrivateKey::new(&mut getrandom::SysRng, 1024).map_err(|e| e.to_string())?;
+        let private = PrivateKey::new(&mut soulshale_platform::random::SystemRng::default(), 1024)
+            .map_err(|e| e.to_string())?;
         let public_der = private
             .to_public_key()
             .to_public_key_der()
@@ -160,7 +161,7 @@ pub struct SessionServer {
     base: String,
     agent: ureq::Agent,
     /// When the last request to the session server ended.
-    last_used: std::sync::Mutex<Option<std::time::Instant>>,
+    last_used: std::sync::Mutex<Option<soulshale_platform::time::Instant>>,
 }
 
 impl SessionServer {
@@ -184,7 +185,7 @@ impl SessionServer {
             .last_used
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = std::time::Instant::now();
+        let now = soulshale_platform::time::now();
         let warm = last.is_some_and(|t| now.duration_since(t) < WARM_FOR);
         *last = Some(now);
         warm

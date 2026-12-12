@@ -230,7 +230,7 @@ impl Package {
         let Some(memfd) = value.parse().ok().and_then(|fd| inheritance.take_fd(fd)) else {
             return Some(Err(format!("invalid {ENV}")));
         };
-        let mut file = std::fs::File::from(memfd);
+        let mut file = soulshale_platform::fs::File::from(memfd);
         let mut data = Vec::new();
         if let Err(e) = file.read_to_end(&mut data) {
             return Some(Err(format!("cannot read the handover: {e}")));
@@ -391,7 +391,7 @@ fn memory_file(data: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
     use std::io::{Seek, Write};
     let fd =
         nix::sys::memfd::memfd_create(c"soulshale-handover", nix::sys::memfd::MFdFlags::empty())?;
-    let mut file = std::fs::File::from(fd);
+    let mut file = soulshale_platform::fs::File::from(fd);
     file.write_all(data)?;
     file.rewind()?;
     Ok(file.into())
@@ -401,7 +401,7 @@ fn memory_file(data: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
 /// the mark.
 #[cfg(target_os = "linux")]
 fn close_on_exec_except(keep: &[i32]) -> std::io::Result<()> {
-    let open: Vec<i32> = std::fs::read_dir("/proc/self/fd")?
+    let open: Vec<i32> = soulshale_platform::fs::read_dir("/proc/self/fd")?
         .filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
         .collect();
     for fd in open.into_iter().filter(|fd| *fd > 2) {
@@ -444,10 +444,10 @@ pub fn old_program(program: &Path) -> PathBuf {
 /// Gives `file` the permissions (and on Unix, where allowed, the owner) of `like`, so an
 /// update keeps the program's executable bit and owner.
 pub fn keep_access(like: &Path, file: &Path) {
-    let Ok(meta) = std::fs::metadata(like) else {
+    let Ok(meta) = soulshale_platform::fs::metadata(like) else {
         return;
     };
-    let _ = std::fs::set_permissions(file, meta.permissions());
+    let _ = soulshale_platform::fs::set_permissions(file, meta.permissions());
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt as _;

@@ -15,10 +15,10 @@
 
 pub(crate) mod lag;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::fmt::Write as _;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
@@ -138,14 +138,14 @@ pub(crate) struct EntityProfile {
 impl EntityProfile {
     /// The next entity's tick starts; the one before ends.
     pub(crate) fn next(&mut self, kind: EntityTypeId, chunk: ChunkPos) {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         self.close(now);
         self.current = Some((kind, chunk, now));
     }
 
     /// The last entity's tick ended.
     pub(crate) fn finish(&mut self) {
-        self.close(Instant::now());
+        self.close(soulshale_platform::time::now());
     }
 
     fn close(&mut self, now: Instant) {
@@ -182,7 +182,7 @@ impl WorldProfile {
         WorldProfile {
             phases: [Duration::ZERO; Phase::ALL.len()],
             ticks: 0,
-            last: Instant::now(),
+            last: soulshale_platform::time::now(),
             sync_loads_at_start: sync_loads,
             sync_loads: (0, Duration::ZERO),
             relights_at_start: relights,
@@ -195,12 +195,12 @@ impl WorldProfile {
     /// A world tick starts.
     pub(crate) fn begin_tick(&mut self) {
         self.ticks += 1;
-        self.last = Instant::now();
+        self.last = soulshale_platform::time::now();
     }
 
     /// The time since the last lap belongs to `phase`.
     pub(crate) fn lap(&mut self, phase: Phase) {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         if let Some(slot) = self.phases.get_mut(phase.index()) {
             *slot += now.saturating_duration_since(self.last);
         }
@@ -308,7 +308,7 @@ impl<S> Profiler<S> {
         if session.is_some() || self.collecting.load(Ordering::Acquire) {
             return false;
         }
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         *session = Some(Session {
             source,
             kind,
@@ -330,7 +330,7 @@ impl<S> Profiler<S> {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match session.as_mut() {
             Some(running) if running.kind == kind => {
-                running.until = Instant::now();
+                running.until = soulshale_platform::time::now();
                 true
             }
             _ => false,
@@ -354,7 +354,7 @@ impl<S> Profiler<S> {
         {
             *slot += lap;
         }
-        if Instant::now() < session.until {
+        if soulshale_platform::time::now() < session.until {
             return None;
         }
         let session = guard.take()?;

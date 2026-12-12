@@ -15,6 +15,7 @@ soulshale-base.workspace = true
 soulshale-data.workspace = true
 soulshale-nbt.workspace = true
 soulshale-macros.workspace = true
+soulshale-platform.workspace = true
 aes.workspace = true
 libdeflater.workspace = true
 ring.workspace = true

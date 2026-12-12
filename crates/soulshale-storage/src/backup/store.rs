@@ -11,11 +11,11 @@
 //! file <sha-256 hex> <size> <modified, unix nanoseconds>\t<path, escaped>
 //! ```
 
+use soulshale_platform::fs::{self, File};
+use soulshale_platform::time::{SystemTime, UNIX_EPOCH};
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
@@ -287,7 +287,7 @@ pub(super) fn create(
         .iter()
         .flat_map(|m| m.files.iter().map(|f| (f.path.as_str(), f)))
         .collect();
-    let created = SystemTime::now()
+    let created = soulshale_platform::time::wall()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let mut manifest = Manifest {

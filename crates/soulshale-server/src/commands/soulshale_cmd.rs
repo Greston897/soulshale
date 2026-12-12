@@ -12,7 +12,6 @@
 use soulshale_base::jcast;
 use std::fmt::Write as _;
 use std::path::Path;
-use std::time::SystemTime;
 
 use soulshale_base::ChunkPos;
 use soulshale_command::error::CommandError;
@@ -466,7 +465,7 @@ fn status(
     _: Option<&str>,
 ) -> Vec<Component> {
     let (windows, rate) = windows(global);
-    let process = diagnostics::process();
+    let process = soulshale_platform::limits::process();
     let version = global.version.as_str();
     let mut lines = vec![
         style::header(t("status", "Soulshale status", vec![])),
@@ -808,10 +807,11 @@ pub(crate) fn profile_finished(
     let text = crate::profiler::report_text(&report, &global.version);
     let name = format!(
         "profile-{}.txt",
-        crate::session_recording::utc_name(SystemTime::now())
+        crate::session_recording::utc_name(soulshale_platform::time::wall())
     );
     let path = dir.join(&name);
-    let written = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&path, text));
+    let written = soulshale_platform::fs::create_dir_all(dir)
+        .and_then(|()| soulshale_platform::fs::write(&path, text));
     if let Err(e) = &written {
         log::warn!("Cannot write the profile {}: {e}", path.display());
     }
@@ -1261,7 +1261,7 @@ mod tests {
         assert_eq!(entity_lines[0], "--- Entities in all worlds: 10 ---");
         assert_eq!(entity_lines[1], " • zombie: 10");
         assert_eq!(entity_lines[2], "Chunks with the most zombie:");
-        let process = diagnostics::ProcessStats {
+        let process = soulshale_platform::limits::ProcessStats {
             rss: Some(64 << 20),
             owned: None,
             peak: Some(80 << 20),
@@ -1291,7 +1291,7 @@ mod tests {
         let unknown = texts(memory_impl(
             &facts(),
             &worlds,
-            diagnostics::ProcessStats::default(),
+            soulshale_platform::limits::ProcessStats::default(),
             None,
         ));
         assert_eq!(unknown[1], "Process: unknown of 1.0 GiB");
@@ -1310,7 +1310,7 @@ mod tests {
             }),
             ..facts()
         };
-        let owned = diagnostics::ProcessStats {
+        let owned = soulshale_platform::limits::ProcessStats {
             owned: Some(56 << 20),
             ..process
         };

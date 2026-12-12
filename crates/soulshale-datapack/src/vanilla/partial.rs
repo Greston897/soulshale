@@ -316,14 +316,14 @@ fn write_file(file: &Packed, bytes: &mut Vec<u8>) -> std::io::Result<()> {
     if crc.sum() != file.crc || bytes.len() != file.size {
         return Err(std::io::Error::other("CRC-32 or size does not match"));
     }
-    std::fs::write(&file.to, bytes).or_else(|e| {
+    soulshale_platform::fs::write(&file.to, bytes).or_else(|e| {
         if e.kind() != std::io::ErrorKind::NotFound {
             return Err(e);
         }
         if let Some(parent) = file.to.parent() {
-            std::fs::create_dir_all(parent)?;
+            soulshale_platform::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&file.to, bytes)
+        soulshale_platform::fs::write(&file.to, bytes)
     })
 }
 
@@ -553,11 +553,11 @@ mod tests {
         let body = &outer[at(offset)..];
 
         let dir = std::env::temp_dir().join(format!("soulshale-partial-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
         let wanted = |name: &str| name.starts_with("data/") || name.ends_with("en_us.json");
         let files = extract_stream(body, "inner.jar", &sha256, &dir, wanted, 3);
         assert_eq!(files, Ok(3));
-        let read = |path: &str| std::fs::read(dir.join(path)).ok();
+        let read = |path: &str| soulshale_platform::fs::read(dir.join(path)).ok();
         assert_eq!(
             read("data/minecraft/a.json").as_deref(),
             Some(b"{}".as_slice())
@@ -568,6 +568,6 @@ mod tests {
 
         let wrong = extract_stream(body, "inner.jar", &"0".repeat(64), &dir, wanted, 1);
         assert!(wrong.is_err_and(|e| e.contains("SHA-256")));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
     }
 }

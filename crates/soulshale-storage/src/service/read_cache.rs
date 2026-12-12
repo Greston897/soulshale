@@ -17,7 +17,7 @@ const READ_AHEAD_AGE: std::time::Duration = std::time::Duration::from_secs(60);
 #[derive(Default)]
 pub(super) struct ReadCache {
     map: FxHashMap<(Stream, ChunkPos), Record>,
-    order: VecDeque<((Stream, ChunkPos), std::time::Instant)>,
+    order: VecDeque<((Stream, ChunkPos), soulshale_platform::time::Instant)>,
     bytes: usize,
     budget: usize,
 }
@@ -45,7 +45,7 @@ impl ReadCache {
         if let Some(old) = self.map.insert(key, record) {
             self.bytes -= old.1.len();
         }
-        let now = std::time::Instant::now();
+        let now = soulshale_platform::time::now();
         self.order.push_back((key, now));
         while let Some(&(oldest, at)) = self.order.front()
             && (self.bytes > self.budget || now.duration_since(at) > READ_AHEAD_AGE)

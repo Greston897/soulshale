@@ -736,7 +736,7 @@ mod tests {
         assert!(!packets.reused.borrow().is_empty(), "kept for later");
 
         release_tx.send(()).expect("release");
-        let start = std::time::Instant::now();
+        let start = soulshale_platform::time::now();
         while compute.background_queued() > 0 {
             assert!(start.elapsed().as_secs() < 10, "queued job never ran");
             std::thread::yield_now();

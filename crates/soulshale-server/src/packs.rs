@@ -369,7 +369,7 @@ pub(crate) fn reload(global: &Global, ids: &[String], source: &CommandSource, ca
         work();
         return;
     }
-    let spawned = soulshale_base::thread::named("Reload".to_owned()).spawn(work);
+    let spawned = soulshale_platform::thread::named("Reload".to_owned()).spawn(work);
     if let Err(e) = spawned {
         failed(&global, source, &e);
     }

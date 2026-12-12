@@ -423,6 +423,73 @@ jobs:
           rustup target add wasm32-wasip2
           cargo check --locked --target wasm32-wasip2 -p soulshale-plugin -p soulshale-conformance
 
+  # The core builds for other targets than the Linux it is tested on (CONTRIBUTING.md, Platform
+  # layer): WebAssembly with WASI threads for the crates that do so far (the list grows with the
+  # platform layer until it is the whole core) and Windows (MSVC) for the workspace, checked on
+  # Linux with the Windows SDK cargo-xwin fetches. Compiled only, nothing linked or run, beside
+  # the tests.
+  portability:
+    name: Portability (wasm32-wasip1-threads, Windows)
+    needs: vanilla-data
+    runs-on: ubuntu-latest
+    env:
+      WASI_SDK: wasi-sdk-34.0-x86_64-linux
+      XWIN_ACCEPT_LICENSE: "1"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-portability-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: |
+          rustup toolchain install --profile minimal
+          rustup target add wasm32-wasip1-threads x86_64-pc-windows-msvc
+      # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
+      # vanilla-data before this one starts.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The C compilers of the two targets: the WASI SDK (clang with the WASI sysroot, for
+      # libdeflate, zstd and ring) and the Windows CRT and SDK headers of cargo-xwin.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cache/wasi-sdk
+            ~/.cache/cargo-xwin
+          key: portability-sdks-${{ env.WASI_SDK }}-xwin-v1
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-xwin
+      - name: wasm32-wasip1-threads
+        run: |
+          sdk=~/.cache/wasi-sdk/$WASI_SDK
+          if [ ! -d "$sdk" ]; then
+            mkdir -p ~/.cache/wasi-sdk
+            curl -fsSL --retry 5 "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/$WASI_SDK.tar.gz" | tar -xz -C ~/.cache/wasi-sdk
+          fi
+          export CC_wasm32_wasip1_threads=$sdk/bin/clang AR_wasm32_wasip1_threads=$sdk/bin/llvm-ar
+          export CFLAGS_wasm32_wasip1_threads="--sysroot=$sdk/share/wasi-sysroot -pthread"
+          cargo check --locked --target wasm32-wasip1-threads \
+            -p soulshale-platform -p soulshale-base -p soulshale-nbt -p soulshale-data \
+            -p soulshale-chunk -p soulshale-protocol -p soulshale-config -p soulshale-datapack \
+            -p soulshale-command -p soulshale-light -p soulshale-world -p soulshale-multiversion \
+            -p soulshale-storage -p soulshale-worldgen -p soulshale-game
+      # clang-cl takes an MSVC version older than the one libdeflate requires unless told; the
+      # proxy's library does not build for Windows yet (its player handover is Unix-only).
+      - name: Windows (x86_64-pc-windows-msvc)
+        run: |
+          eval "$(cargo xwin env --target x86_64-pc-windows-msvc)"
+          export CFLAGS_x86_64_pc_windows_msvc="$CFLAGS_x86_64_pc_windows_msvc -fms-compatibility-version=19.40"
+          cargo check --locked --target x86_64-pc-windows-msvc --workspace --exclude xtask --exclude soulshale-proxy
+
   test-worldgen:
     name: Tests (world generation ${{ matrix.part }})
     needs: vanilla-data

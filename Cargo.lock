@@ -1715,6 +1715,7 @@ dependencies = [
  "soulshale-config",
  "soulshale-data",
  "soulshale-net",
+ "soulshale-platform",
  "soulshale-plugin-host",
  "soulshale-protocol",
  "soulshale-server",
@@ -1732,13 +1733,13 @@ name = "soulshale-base"
 version = "0.1.0-beta.29"
 dependencies = [
  "bumpalo",
- "libc",
  "libm",
  "log",
  "md-5",
  "nix 0.32.0",
  "pxfm",
  "rustc-hash",
+ "soulshale-platform",
 ]
 
 [[package]]
@@ -1758,10 +1759,10 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
- "soulshale-base",
  "soulshale-data",
  "soulshale-nbt",
  "soulshale-net",
+ "soulshale-platform",
  "soulshale-protocol",
  "soulshale-server",
  "str0m",
@@ -1794,6 +1795,7 @@ name = "soulshale-config"
 version = "0.1.0-beta.29"
 dependencies = [
  "log",
+ "soulshale-platform",
  "toml",
  "toml_edit",
 ]
@@ -1809,8 +1811,16 @@ dependencies = [
 name = "soulshale-data"
 version = "0.1.0-beta.29"
 dependencies = [
- "soulshale-base",
  "soulshale-datagen",
+]
+
+[[package]]
+name = "soulshale-datafix"
+version = "0.1.0-beta.29"
+dependencies = [
+ "serde_json",
+ "soulshale-data",
+ "soulshale-nbt",
 ]
 
 [[package]]
@@ -1835,7 +1845,7 @@ dependencies = [
  "sha1",
  "sha2",
  "soulshale-data",
- "soulshale-nbt",
+ "soulshale-platform",
  "ureq",
  "zip",
 ]
@@ -1914,7 +1924,6 @@ dependencies = [
 name = "soulshale-game"
 version = "0.1.0-beta.29"
 dependencies = [
- "getrandom 0.4.3",
  "log",
  "rsa",
  "serde_json",
@@ -1928,6 +1937,7 @@ dependencies = [
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-nbt",
+ "soulshale-platform",
  "soulshale-protocol",
  "soulshale-world",
  "soulshale-worldgen",
@@ -1983,7 +1993,6 @@ name = "soulshale-net"
 version = "0.1.0-beta.29"
 dependencies = [
  "env_logger",
- "getrandom 0.4.3",
  "libc",
  "log",
  "nix 0.32.0",
@@ -1994,11 +2003,11 @@ dependencies = [
  "sha2",
  "socket2",
  "soulshale-base",
- "soulshale-config",
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-multiversion",
  "soulshale-nbt",
+ "soulshale-platform",
  "soulshale-protocol",
  "tokio",
  "tokio-rustls",
@@ -2011,6 +2020,18 @@ name = "soulshale-packet-bench"
 version = "0.1.0-beta.29"
 dependencies = [
  "soulshale-plugin",
+]
+
+[[package]]
+name = "soulshale-platform"
+version = "0.1.0-beta.29"
+dependencies = [
+ "getrandom 0.4.3",
+ "libc",
+ "log",
+ "microbench",
+ "nix 0.32.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2031,6 +2052,7 @@ dependencies = [
  "sha2",
  "soulshale-abi",
  "soulshale-nbt",
+ "soulshale-platform",
  "toml",
  "windows-sys 0.61.2",
  "zip",
@@ -2048,6 +2070,7 @@ dependencies = [
  "soulshale-data",
  "soulshale-macros",
  "soulshale-nbt",
+ "soulshale-platform",
 ]
 
 [[package]]
@@ -2067,6 +2090,7 @@ dependencies = [
  "soulshale-config",
  "soulshale-multiversion",
  "soulshale-net",
+ "soulshale-platform",
  "soulshale-protocol",
  "soulshale-server",
  "tikv-jemallocator",
@@ -2081,7 +2105,6 @@ version = "0.1.0-beta.29"
 dependencies = [
  "flate2",
  "jiff",
- "libc",
  "log",
  "lzma-rs",
  "nix 0.32.0",
@@ -2100,6 +2123,7 @@ dependencies = [
  "soulshale-multiversion",
  "soulshale-nbt",
  "soulshale-net",
+ "soulshale-platform",
  "soulshale-plugin-host",
  "soulshale-protocol",
  "soulshale-storage",
@@ -2108,7 +2132,6 @@ dependencies = [
  "tar",
  "tokio",
  "ureq",
- "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -2125,7 +2148,9 @@ dependencies = [
  "soulshale-base",
  "soulshale-chunk",
  "soulshale-data",
+ "soulshale-datafix",
  "soulshale-nbt",
+ "soulshale-platform",
  "twox-hash",
  "ureq",
  "zip",
@@ -2170,7 +2195,7 @@ dependencies = [
  "soulshale-chunk",
  "soulshale-config",
  "soulshale-data",
- "soulshale-datapack",
+ "soulshale-platform",
 ]
 
 [[package]]
@@ -2185,8 +2210,10 @@ dependencies = [
  "soulshale-base",
  "soulshale-chunk",
  "soulshale-data",
+ "soulshale-datafix",
  "soulshale-datapack",
  "soulshale-nbt",
+ "soulshale-platform",
  "soulshale-storage",
  "soulshale-world",
  "twox-hash",
@@ -2809,12 +2836,14 @@ name = "xtask"
 version = "0.1.0-beta.29"
 dependencies = [
  "flate2",
+ "proc-macro2",
  "serde_json",
  "sha1",
  "sha2",
  "soulshale-config",
  "soulshale-datagen",
  "soulshale-nbt",
+ "syn 2.0.119",
  "toml",
  "ureq",
  "zip",

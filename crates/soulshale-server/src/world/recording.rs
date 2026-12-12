@@ -28,7 +28,7 @@ impl ServerWorld {
         let Some(part) = duties.checkpoint else {
             return;
         };
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         let radius = self.players.view_distance();
         let mut chunks = Vec::new();
         for &id in &part.players {

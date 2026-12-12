@@ -464,7 +464,7 @@ impl Scheduler for InlineScheduler {
         false
     }
     fn spawn_thread(&self, name: String, body: Job) -> io::Result<JoinHandle<()>> {
-        soulshale_base::thread::named(name).spawn(body)
+        soulshale_platform::thread::named(name).spawn(body)
     }
     fn shutdown(&self) {}
 }
@@ -719,7 +719,7 @@ fn spawn_thread(
         Role::Helper => format!("Tick helper #{index}"),
         Role::Plugin => format!("Plugin compute #{index}"),
     };
-    soulshale_base::thread::named(name).spawn(move || match role {
+    soulshale_platform::thread::named(name).spawn(move || match role {
         Role::Worker => {
             if let Some(budget) = &shared.budget {
                 budget.worker_started();
@@ -968,7 +968,7 @@ impl Scheduler for ComputePool {
     }
 
     fn spawn_thread(&self, name: String, body: Job) -> io::Result<JoinHandle<()>> {
-        soulshale_base::thread::named(name).spawn(body)
+        soulshale_platform::thread::named(name).spawn(body)
     }
 
     fn release_memory(&self) {

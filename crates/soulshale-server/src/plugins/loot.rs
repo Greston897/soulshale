@@ -88,8 +88,8 @@ impl LootRead for PluginWorld<'_> {
             params.seed
         } else {
             // `RandomSource.create()`: a seed of its own for every roll.
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            soulshale_platform::time::wall()
+                .duration_since(soulshale_platform::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos() as i64)
         };
         let mut rng = LegacyRandom::new(seed);

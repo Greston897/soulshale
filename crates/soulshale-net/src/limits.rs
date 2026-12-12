@@ -1,12 +1,12 @@
 //! Connection limits (SEC-18) and per-connection rate limiting (SEC-16).
 
 use crate::config::RateLimit;
+use soulshale_platform::time::{Duration, Instant};
 use soulshale_protocol::Bucket;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::{Duration, Instant};
 
 /// Limits of a [`ConnectionLimiter`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -251,7 +251,7 @@ impl ConnectionLimiter {
         let key = ip_key(ip);
         let mut g = self.state.lock().ok()?;
         let s = &mut *g;
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         if s.total >= limits.max_total {
             return None;
         }
@@ -533,13 +533,13 @@ impl ByteBudget {
             rate,
             burst,
             tokens: burst,
-            last: Instant::now(),
+            last: soulshale_platform::time::now(),
         })
     }
 
     /// Takes `bytes`; false means the client sent more than allowed.
     pub fn take(&mut self, bytes: usize) -> bool {
-        self.take_at(bytes, Instant::now())
+        self.take_at(bytes, soulshale_platform::time::now())
     }
 
     fn take_at(&mut self, bytes: usize, now: Instant) -> bool {
@@ -598,13 +598,13 @@ impl RateLimiter {
         Self {
             limits,
             tokens: limits.map(|l| l.burst),
-            last: Instant::now(),
+            last: soulshale_platform::time::now(),
         }
     }
 
     /// Takes `cost` tokens from `bucket`; false means the client exceeded the limit.
     pub fn take(&mut self, bucket: Bucket, cost: u16) -> bool {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let dt = now.saturating_duration_since(self.last).as_secs_f32();
         self.last = now;
         for (t, l) in self.tokens.iter_mut().zip(self.limits.iter()) {
@@ -736,7 +736,7 @@ mod tests {
     /// Entries expire after two windows, and a full generation drops the oldest entries.
     #[test]
     fn address_map_is_bounded() {
-        let start = Instant::now();
+        let start = soulshale_platform::time::now();
         let mut map: AddressMap<u32> = AddressMap::new(Duration::from_secs(10), 2);
         *map.entry(ip("192.0.2.1"), start, u32::default) = 1;
         *map.entry(ip("192.0.2.2"), start, u32::default) = 2;

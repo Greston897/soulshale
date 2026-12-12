@@ -142,7 +142,7 @@ impl VanillaRoot {
     /// Starts preparing the Vanilla data pack of the server folder `dir`.
     pub(crate) fn start(pack: &VanillaPack, dir: &Path) -> VanillaRoot {
         let (owned, cache) = (pack.clone(), dir.join("cache"));
-        let job = soulshale_base::thread::named("Vanilla data".into())
+        let job = soulshale_platform::thread::named("Vanilla data".into())
             .spawn(move || vanilla_root(&owned, &cache));
         match job {
             Ok(job) => VanillaRoot::Running(job),
@@ -362,7 +362,7 @@ fn load_language(root: &Path, pack: &VanillaPack) -> soulshale_protocol::text::L
     };
     let text = soulshale_datapack::vanilla::ensure_language(root, jar)
         .map_err(|e| e.to_string())
-        .and_then(|path| std::fs::read_to_string(&path).map_err(|e| e.to_string()))
+        .and_then(|path| soulshale_platform::fs::read_to_string(&path).map_err(|e| e.to_string()))
         .and_then(|text| {
             soulshale_protocol::text::Language::from_json(&text).map_err(|e| e.to_string())
         });

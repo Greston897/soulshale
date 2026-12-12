@@ -1,4 +1,4 @@
-//! The limit of open files at the start ([`soulshale_base::open_files`]): raised to the hard
+//! The limit of open files at the start ([`soulshale_platform::limits::raise_open_files`]): raised to the hard
 //! limit, with a warning when it is short of what the configured players need.
 
 /// Files the server keeps open besides its player connections: region files of several worlds,
@@ -8,7 +8,7 @@ const RESERVE: u64 = 512;
 /// Raises the limit of open files and warns when it is short of what `max_players` players
 /// need.
 pub(crate) fn raise(max_players: i32) {
-    let Some(limit) = soulshale_base::open_files::raise() else {
+    let Some(limit) = soulshale_platform::limits::raise_open_files() else {
         return;
     };
     let needed = u64::try_from(max_players)

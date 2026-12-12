@@ -193,7 +193,7 @@ impl ServerBuilder {
     /// Loads the configuration, starts the threads and creates the worlds.
     pub fn start(self) -> Result<Server, StartError> {
         crash::install_hook();
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         let mut phases = crate::startup::StartupPhases::new();
         crate::startup::log_starting(&self.version);
         let dir = self.dir;
@@ -500,7 +500,7 @@ fn prepare(
     // Mojang's profile key signers are fetched while the data packs load.
     let services_keys = (env.config.properties.online_mode && network)
         .then(|| {
-            soulshale_base::thread::named("Profile keys".to_owned())
+            soulshale_platform::thread::named("Profile keys".to_owned())
                 .spawn(|| soulshale_net::services::fetch_profile_keys(Duration::from_secs(10)))
                 .ok()
         })
@@ -1288,7 +1288,7 @@ struct ServerParts {
     factory: crate::worlds::WorldFactory,
     world_gen: crate::world_setup::WorldGen,
     io: IoPool,
-    session_lock: std::fs::File,
+    session_lock: soulshale_platform::fs::File,
 }
 
 impl Server {
@@ -1364,7 +1364,7 @@ impl Server {
             extra_locks: soulshale_base::hash::FxHashMap::default(),
             preparing: soulshale_base::hash::FxHashMap::default(),
             world_gen: parts.world_gen,
-            next_backup: Instant::now(),
+            next_backup: soulshale_platform::time::now(),
             backup: None,
             io: parts.io,
             _session_lock: parts.session_lock,

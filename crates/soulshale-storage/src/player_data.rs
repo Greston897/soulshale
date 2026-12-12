@@ -204,7 +204,7 @@ impl PlayerDataStore {
     /// The players with a data file (`<uuid>.dat`, or only `<uuid>.dat_old`), from the folder
     /// listing alone; none when the folder does not exist yet.
     pub fn known(&self) -> io::Result<Vec<u128>> {
-        let entries = match std::fs::read_dir(&self.dir) {
+        let entries = match soulshale_platform::fs::read_dir(&self.dir) {
             Ok(entries) => entries,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e),
@@ -487,8 +487,8 @@ fn long_in(root: &Compound, compound: &str, key: &str) -> i64 {
 
 /// The time now in milliseconds since the Unix epoch (`System.currentTimeMillis`).
 pub fn now_millis() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
@@ -604,6 +604,6 @@ mod tests {
             .join("players/advancements")
             .join(format!("{}.json", uuid_string(7)));
         assert!(file.is_file());
-        std::fs::remove_dir_all(&dir).ok();
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 }

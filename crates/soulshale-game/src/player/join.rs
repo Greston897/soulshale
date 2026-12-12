@@ -406,7 +406,7 @@ mod tests {
                 super::left_message(super::display_name("Bob", bob)),
             ),
         ] {
-            let vanilla = std::fs::read(format!("{dir}{file}")).unwrap();
+            let vanilla = soulshale_platform::fs::read(format!("{dir}{file}")).unwrap();
             let body = soulshale_protocol::frame::encode_body(&SystemChat {
                 content: message,
                 overlay: false,

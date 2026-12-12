@@ -4,11 +4,11 @@ use super::super::{EYE, Session, f3, rid};
 use crate::entity;
 use crate::num::f32_of;
 use crate::packets::{self as bp, id, move_mode};
+use soulshale_platform::time::Duration;
 use soulshale_protocol::codec::{Decode, Reader as JReader};
 use soulshale_protocol::packets::play::clientbound::{self as pcb};
 use soulshale_protocol::packets::play::serverbound::{self as psb};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 /// Java skins kept; failed loads are retried after [`SKIN_RETRY`].
 const MAX_SKINS_KEPT: usize = 4096;
@@ -380,7 +380,7 @@ impl Session {
     pub(crate) fn fetch_skin(&mut self, uuid: u128, url: String, slim: bool) {
         use crate::skin::JavaSkin;
         use std::sync::atomic::Ordering;
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let tx = self.events_tx.clone();
         let shared = Arc::clone(&self.shared);
         {
@@ -416,7 +416,7 @@ impl Session {
             // A few loads at a time, each holding its slot for a while: a player who places
             // heads with ever new textures cannot make the server hammer the texture host.
             let permit = shared.skin_fetches.acquire().await;
-            let started = Instant::now();
+            let started = soulshale_platform::time::now();
             let skin = tokio::task::spawn_blocking(move || {
                 crate::skin::fetch_java(&url, slim)
                     .map(Arc::new)
@@ -428,7 +428,10 @@ impl Session {
             {
                 match skin {
                     Ok((url, s)) => cache.insert(url.clone(), JavaSkin::Loaded(Arc::clone(s))),
-                    Err(url) => cache.insert(url.clone(), JavaSkin::Failed(Instant::now())),
+                    Err(url) => cache.insert(
+                        url.clone(),
+                        JavaSkin::Failed(soulshale_platform::time::now()),
+                    ),
                 };
             }
             if let Ok(Ok((_, skin))) = skin {

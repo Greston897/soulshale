@@ -30,8 +30,8 @@ const MESSAGE_EXPIRES_AFTER_SERVER_MS: i64 = 5 * 60 * 1000;
 
 /// The current time in epoch milliseconds.
 pub fn now_millis() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
@@ -860,8 +860,10 @@ mod tests {
     fn signed_chain_verifies_and_breaks() {
         use rsa::PrivateKey;
         use rsa::pkcs8::EncodePublicKey;
-        let mojang = PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap();
-        let player = PrivateKey::new(&mut getrandom::SysRng, 2048).unwrap();
+        let mojang =
+            PrivateKey::new(&mut soulshale_platform::random::SystemRng::default(), 1024).unwrap();
+        let player =
+            PrivateKey::new(&mut soulshale_platform::random::SystemRng::default(), 2048).unwrap();
         let mojang_der = mojang.to_public_key().to_public_key_der().unwrap();
         let keys = ServicesKeys::from_der([mojang_der.as_bytes()]);
         let profile: u128 = 0x1234;

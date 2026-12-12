@@ -15,10 +15,10 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-use std::fs::{self, File};
+use soulshale_platform::fs::{self, File};
+use soulshale_platform::time::{SystemTime, UNIX_EPOCH};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
@@ -270,7 +270,7 @@ fn write_backup(
         ));
     }
     fs::create_dir_all(&settings.directory)?;
-    let now = SystemTime::now()
+    let now = soulshale_platform::time::wall()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let (y, mo, d, h, mi, s) = utc(now);

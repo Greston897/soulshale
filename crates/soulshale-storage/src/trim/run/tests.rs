@@ -57,7 +57,7 @@ impl World {
     fn new(name: &str) -> World {
         let dir =
             std::env::temp_dir().join(format!("soulshale-trim-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
         let (pool, target) = World::open(&dir, WorldFormat::Anvil);
         let golden = crate::chunk_nbt::tests::golden();
         let codec = AnvilCodec {
@@ -191,7 +191,7 @@ impl World {
 impl Drop for World {
     fn drop(&mut self) {
         self.pool.shutdown();
-        let _ = std::fs::remove_dir_all(&self.dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -372,7 +372,7 @@ fn chunks_saved_meanwhile_stay() {
 #[test]
 fn compaction_keeps_the_records() {
     let dir = std::env::temp_dir().join(format!("soulshale-trim-compact-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
     for format in [WorldFormat::Anvil, WorldFormat::Soulshale] {
         let (pool, target) = World::open(&dir.join(format.name()), format);
         let records: Vec<(RecordKey, Arc<[u8]>)> = (0..64_u8)
@@ -435,5 +435,5 @@ fn compaction_keeps_the_records() {
         );
         pool.shutdown();
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
 }

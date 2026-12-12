@@ -485,7 +485,7 @@ impl Recipes {
                 filter.retain(&mut int_files, "context_int_provider", ".json");
                 filter.retain(&mut float_files, "context_float_provider", ".json");
             }
-            let Ok(dir) = std::fs::read_dir(root.join("data")) else {
+            let Ok(dir) = soulshale_platform::fs::read_dir(root.join("data")) else {
                 continue;
             };
             let mut namespaces: Vec<(String, PathBuf)> = dir

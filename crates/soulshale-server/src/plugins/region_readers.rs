@@ -51,7 +51,7 @@ pub(crate) fn warn_own_format(plugins: &Path, level: &str) {
 
 /// The `name` of the jar's `plugin.yml` (or `paper-plugin.yml`).
 fn plugin_name(jar: &Path) -> Option<String> {
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(jar).ok()?).ok()?;
+    let mut zip = zip::ZipArchive::new(soulshale_platform::fs::File::open(jar).ok()?).ok()?;
     let mut text = String::new();
     for file in ["paper-plugin.yml", "plugin.yml"] {
         if let Ok(entry) = zip.by_name(file) {

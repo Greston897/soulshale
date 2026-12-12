@@ -15,8 +15,8 @@ use soulshale_chunk::store::Completion;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("soulshale-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
+    soulshale_platform::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
@@ -85,7 +85,7 @@ fn read_your_writes_in(format: WorldFormat) {
         Some(record(pos, 199))
     );
     pool.shutdown();
-    std::fs::remove_dir_all(dir).unwrap();
+    soulshale_platform::fs::remove_dir_all(dir).unwrap();
 }
 
 /// A write that fails (disk full, read-only, here a file where the folder must be) is
@@ -95,7 +95,7 @@ fn read_your_writes_in(format: WorldFormat) {
 fn failed_writes_are_kept_and_retried() {
     for format in [WorldFormat::Anvil, WorldFormat::Soulshale] {
         let dir = temp_dir(&format!("store-failed-{}", format.name()));
-        std::fs::write(dir.join("region"), b"in the way").unwrap();
+        soulshale_platform::fs::write(dir.join("region"), b"in the way").unwrap();
         let pool = IoPool::new(2).unwrap();
         let store = RegionStore::new(dir.clone(), format, StoreSettings::default(), pool.clone());
         let pos = ChunkPos::new(-40, 17);
@@ -124,7 +124,7 @@ fn failed_writes_are_kept_and_retried() {
         );
         assert!(blocking::commit(&store).is_err());
         // The disk takes writes again: the next commit writes the kept record.
-        std::fs::remove_file(dir.join("region")).unwrap();
+        soulshale_platform::fs::remove_file(dir.join("region")).unwrap();
         blocking::commit(&store).unwrap();
         let reopened =
             RegionStore::new(dir.clone(), format, StoreSettings::default(), pool.clone());
@@ -136,7 +136,7 @@ fn failed_writes_are_kept_and_retried() {
             Some(record(pos, 1))
         );
         pool.shutdown();
-        std::fs::remove_dir_all(dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(dir).unwrap();
     }
 }
 
@@ -196,7 +196,7 @@ fn writes_failing_on_the_disk_damage_nothing() {
             );
         }
         pool.shutdown();
-        std::fs::remove_dir_all(&dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(&dir).unwrap();
     }
 }
 
@@ -256,9 +256,9 @@ fn killed_while_saving() {
 #[test]
 fn damaged_own_files_are_kept_aside() {
     let dir = temp_dir("store-damaged-vwr");
-    std::fs::create_dir_all(dir.join("region")).unwrap();
+    soulshale_platform::fs::create_dir_all(dir.join("region")).unwrap();
     let path = dir.join("region").join("r.0.0.vwr");
-    std::fs::write(&path, vec![7u8; 100_000]).unwrap();
+    soulshale_platform::fs::write(&path, vec![7u8; 100_000]).unwrap();
     let pool = IoPool::new(1).unwrap();
     let store = RegionStore::new(
         dir.clone(),
@@ -273,14 +273,14 @@ fn damaged_own_files_are_kept_aside() {
         .unwrap()
         .unwrap();
     blocking::commit(&store).unwrap();
-    let kept: Vec<_> = std::fs::read_dir(dir.join("region"))
+    let kept: Vec<_> = soulshale_platform::fs::read_dir(dir.join("region"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .filter(|n| n.starts_with("r.0.0.vwr.damaged-"))
         .collect();
     assert_eq!(kept.len(), 1, "{kept:?}");
     assert_eq!(
-        std::fs::read(dir.join("region").join(&kept[0])).unwrap(),
+        soulshale_platform::fs::read(dir.join("region").join(&kept[0])).unwrap(),
         vec![7u8; 100_000]
     );
     assert_eq!(
@@ -288,7 +288,7 @@ fn damaged_own_files_are_kept_aside() {
         Some(record(pos, 1))
     );
     pool.shutdown();
-    std::fs::remove_dir_all(dir).unwrap();
+    soulshale_platform::fs::remove_dir_all(dir).unwrap();
 }
 
 /// A write that never reached the header (a crash between the record and its header
@@ -301,21 +301,21 @@ fn crash_keeps_the_old_record() {
     let mut region = RegionFile::open(&path, true).unwrap().unwrap();
     region.write_record(pos, &record(pos, 1)).unwrap();
     region.sync().unwrap();
-    let header = std::fs::read(&path).unwrap()[..8192].to_vec();
+    let header = soulshale_platform::fs::read(&path).unwrap()[..8192].to_vec();
     // Two more versions before the next sync: neither may land on the synced sectors.
     region.write_record(pos, &record(pos, 2)).unwrap();
     region.write_record(pos, &record(pos, 3)).unwrap();
     drop(region);
     // The crash: the new header entry is lost, the records were written.
-    let mut file = std::fs::read(&path).unwrap();
+    let mut file = soulshale_platform::fs::read(&path).unwrap();
     file[..8192].copy_from_slice(&header);
-    std::fs::write(&path, &file).unwrap();
+    soulshale_platform::fs::write(&path, &file).unwrap();
     let region = RegionFile::open(&path, false).unwrap().unwrap();
     assert_eq!(
         region.read_record(pos).unwrap().as_deref(),
         Some(&record(pos, 1)[..])
     );
-    std::fs::remove_dir_all(dir).unwrap();
+    soulshale_platform::fs::remove_dir_all(dir).unwrap();
 }
 
 /// Many threads writing into far more region files than stay open, then reading them back
@@ -386,7 +386,7 @@ fn own_format_chunks_reload_from_many_threads() {
         );
     }
     pool.shutdown();
-    std::fs::remove_dir_all(dir).unwrap();
+    soulshale_platform::fs::remove_dir_all(dir).unwrap();
 }
 
 fn many_threads_many_regions_in(format: WorldFormat) {
@@ -450,5 +450,5 @@ fn many_threads_many_regions_in(format: WorldFormat) {
         pool.clone(),
     ));
     pool.shutdown();
-    std::fs::remove_dir_all(dir).unwrap();
+    soulshale_platform::fs::remove_dir_all(dir).unwrap();
 }

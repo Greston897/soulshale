@@ -314,9 +314,9 @@ pub fn record_crash() -> Vec<String> {
     }
     if let (false, Some(path)) = (text.is_empty(), CRASH_PATH.get()) {
         let path = Path::new(path.to_str().unwrap_or_default());
-        let mut old = std::fs::read_to_string(path).unwrap_or_default();
+        let mut old = soulshale_platform::fs::read_to_string(path).unwrap_or_default();
         old.push_str(&text);
-        let _ = std::fs::write(path, old);
+        let _ = soulshale_platform::fs::write(path, old);
     }
     ids
 }
@@ -345,12 +345,12 @@ pub(crate) fn review(
     skip_crashed: bool,
 ) -> Vec<Crashed> {
     let path = plugins_dir.join(CRASH_FILE);
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let text = soulshale_platform::fs::read_to_string(&path).unwrap_or_default();
     let (verdicts, kept) = decide(&text, installed, now, skip_crashed);
     if kept.is_empty() {
-        let _ = std::fs::remove_file(&path);
+        let _ = soulshale_platform::fs::remove_file(&path);
     } else {
-        let _ = std::fs::write(&path, kept);
+        let _ = soulshale_platform::fs::write(&path, kept);
     }
     verdicts
 }

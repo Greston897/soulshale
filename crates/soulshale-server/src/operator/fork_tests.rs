@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, reason = "test code")]
 
-use std::fs;
+use soulshale_platform::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 

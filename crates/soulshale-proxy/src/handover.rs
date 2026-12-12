@@ -352,7 +352,7 @@ pub(crate) fn ready(shared: &Arc<crate::Shared>, inherited: &mut Inherited) {
         }
         notify(&format!("MAINPID={}\nREADY=1", std::process::id()));
         let weak = Arc::downgrade(shared);
-        let spawned = soulshale_base::thread::named("handover".to_owned()).spawn(move || {
+        let spawned = soulshale_platform::thread::named("handover".to_owned()).spawn(move || {
             let reader = std::io::BufReader::new(channel);
             for line in reader.lines() {
                 let Ok(line) = line else { break };
@@ -472,7 +472,7 @@ fn start_successor(
     drop((listener, theirs, inputs));
     log::info!("Upgrade: started process {}", child.id());
     let weak = Arc::downgrade(shared);
-    soulshale_base::thread::named("handover".to_owned())
+    soulshale_platform::thread::named("handover".to_owned())
         .spawn(move || {
             let ready = wait_ready(&ours);
             let Some(shared) = weak.upgrade() else { return };

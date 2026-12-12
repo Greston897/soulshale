@@ -434,7 +434,7 @@ impl Chunks {
         self.slots.executor.spawn(
             0,
             Box::new(move || {
-                let start = Instant::now();
+                let start = soulshale_platform::time::now();
                 let mut read = read;
                 let blocks: Vec<BlockPos> = changes
                     .iter()

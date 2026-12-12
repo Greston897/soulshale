@@ -45,10 +45,10 @@ mod skin;
 mod text;
 pub mod version;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, Instant};
 
 use rustc_hash::FxHashMap;
 use soulshale_net::{VirtualConnection, logged_addr};
@@ -277,7 +277,7 @@ impl Frontend {
             reason = "its threads get the server's stack below"
         )]
         let runtime = tokio::runtime::Builder::new_multi_thread()
-            .thread_stack_size(soulshale_base::thread::STACK)
+            .thread_stack_size(soulshale_platform::thread::STACK)
             .worker_threads(threads.max(1))
             .thread_name("soulshale-bedrock")
             .enable_io()
@@ -548,12 +548,12 @@ async fn listen(
     let mut unconnected = raknet::PerNetwork::new(
         Duration::from_secs(1),
         UNCONNECTED_PER_NETWORK,
-        Instant::now(),
+        soulshale_platform::time::now(),
     );
-    let mut cookies = raknet::Cookies::new(Instant::now());
+    let mut cookies = raknet::Cookies::new(soulshale_platform::time::now());
     let guid = shared.guid;
     let port = socket.local_addr().map_or(0, |a| a.port());
-    let mut pongs = (Instant::now(), 0u32);
+    let mut pongs = (soulshale_platform::time::now(), 0u32);
     // Refused handshakes are logged at most every few seconds (spoofed floods cannot spam).
     let mut refusal_logged: Option<Instant> = None;
     let mut log_refusal = |now: Instant, message: std::fmt::Arguments<'_>| {
@@ -618,7 +618,10 @@ async fn listen(
             peers.insert(from, Peer::Net(tx));
             continue;
         }
-        let (now, shown) = (Instant::now(), logged_addr(from, shared.config.log_ips));
+        let (now, shown) = (
+            soulshale_platform::time::now(),
+            logged_addr(from, shared.config.log_ips),
+        );
         cookies.rotate(now);
         let unanswered = matches!(
             kind,
@@ -738,7 +741,7 @@ fn spawn_rak(
         from,
         mtu,
         shared.config.raknet,
-        Instant::now(),
+        soulshale_platform::time::now(),
     )));
     tokio::spawn(async move {
         let _closed = Defer(Some(move || {

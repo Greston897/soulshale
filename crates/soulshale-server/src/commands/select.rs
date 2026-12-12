@@ -677,8 +677,8 @@ pub(crate) fn single(
 
 /// A Fisher-Yates shuffle with a time-seeded xorshift (`@r` needs no cryptographic quality).
 fn shuffle<T>(items: &mut [T]) {
-    let mut state = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let mut state = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0x9E37_79B9, |d| d.subsec_nanos() as u64 | 1);
     for i in (1..items.len()).rev() {
         state ^= state << 13;

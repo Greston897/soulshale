@@ -11,9 +11,9 @@
 //! [`crate::ip_key`] (IPv6 by /64).
 
 use crate::limits::{AddressMap, ConnectionLimiter};
+use soulshale_platform::time::{Duration, Instant};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -81,7 +81,7 @@ impl Default for Failures {
     fn default() -> Self {
         Self {
             per_address: Mutex::new(AddressMap::new(FAILURE_WINDOW, MAX_TRACKED)),
-            total: Mutex::new((Instant::now(), 0)),
+            total: Mutex::new((soulshale_platform::time::now(), 0)),
         }
     }
 }
@@ -102,13 +102,13 @@ impl Failures {
             .per_address
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        map.get(ip, Instant::now())
+        map.get(ip, soulshale_platform::time::now())
             .is_some_and(|(since, n)| since.elapsed() < FAILURE_WINDOW && *n >= max)
     }
 
     /// Counts a failed login; `true` when the address (or every address) is now blocked.
     fn fail(&self, ip: IpAddr, max: u32) -> bool {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let all = {
             let mut total = self.total.lock().unwrap_or_else(PoisonError::into_inner);
             if now.saturating_duration_since(total.0) >= FAILURE_WINDOW {
@@ -265,7 +265,7 @@ fn same_secret(a: &[u8], b: &[u8]) -> bool {
 async fn client(mut socket: TcpStream, addr: SocketAddr, shared: &Listener) -> std::io::Result<()> {
     let mut authed = false;
     let mut buf = [0u8; MAX_PACKET];
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     loop {
         let read = async {
             let mut len = [0u8; 4];

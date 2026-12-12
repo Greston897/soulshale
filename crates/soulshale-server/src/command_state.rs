@@ -193,7 +193,7 @@ impl Stopwatch {
 /// `minecraft:stopwatches`.
 #[derive(Debug)]
 pub(crate) struct Stopwatches {
-    start: std::time::Instant,
+    start: soulshale_platform::time::Instant,
     by_id: BTreeMap<String, Stopwatch>,
     /// Changed since the last save (`setDirty`).
     dirty: bool,
@@ -202,7 +202,7 @@ pub(crate) struct Stopwatches {
 impl Default for Stopwatches {
     fn default() -> Self {
         Stopwatches {
-            start: std::time::Instant::now(),
+            start: soulshale_platform::time::now(),
             by_id: BTreeMap::new(),
             dirty: false,
         }

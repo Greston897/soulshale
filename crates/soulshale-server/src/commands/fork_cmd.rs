@@ -3,8 +3,8 @@
 //! its progress; `tp` brings the sender there, `list` shows the forks with buttons, `reset` and
 //! `delete` ask for `confirm` and only ever act on forks.
 
+use soulshale_platform::time::{Duration, SystemTime};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
 
 use soulshale_command::Parsed;
 use soulshale_command::error::CommandError;

@@ -325,13 +325,15 @@ pub(crate) fn load_advancements_from(
 ) -> soulshale_game::advancements::Advancements {
     let mut files = functions::list(roots, "advancement", ".json")
         .into_iter()
-        .filter_map(|(id, file)| match std::fs::read_to_string(&file) {
-            Ok(text) => Some((id, text)),
-            Err(e) => {
-                log::error!("Couldn't read advancement {id}: {e}");
-                None
-            }
-        })
+        .filter_map(
+            |(id, file)| match soulshale_platform::fs::read_to_string(&file) {
+                Ok(text) => Some((id, text)),
+                Err(e) => {
+                    log::error!("Couldn't read advancement {id}: {e}");
+                    None
+                }
+            },
+        )
         .collect::<std::collections::BTreeMap<_, _>>();
     for (id, json) in plugin {
         files.entry(id.clone()).or_insert_with(|| json.clone());
@@ -1114,13 +1116,13 @@ pub(crate) fn run_rcon_command(
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
     };
-    let spawned = soulshale_base::thread::named("RCON answer".to_owned()).spawn(move || {
+    let spawned = soulshale_platform::thread::named("RCON answer".to_owned()).spawn(move || {
         let Some((out, reply)) = take(&in_thread) else {
             return;
         };
-        let deadline = std::time::Instant::now() + RCON_WAIT;
-        while Arc::strong_count(&out) > 1 && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(10));
+        let deadline = soulshale_platform::time::now() + RCON_WAIT;
+        while Arc::strong_count(&out) > 1 && soulshale_platform::time::now() < deadline {
+            soulshale_platform::thread::sleep(std::time::Duration::from_millis(10));
         }
         let mut text = out.answer();
         if Arc::strong_count(&out) > 1 {

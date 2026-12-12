@@ -279,7 +279,7 @@ fn state_path(dir: &Path) -> PathBuf {
 
 fn load(dir: &Path) -> BTreeMap<String, i64> {
     let path = state_path(dir);
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Ok(text) = soulshale_platform::fs::read_to_string(&path) else {
         return BTreeMap::new();
     };
     match serde_json::from_str::<serde_json::Value>(&text) {
@@ -304,8 +304,8 @@ fn save(dir: &Path, done: &BTreeMap<String, i64>) {
     let text = serde_json::json!({ "done": done }).to_string();
     let written = path
         .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, text));
+        .map_or(Ok(()), soulshale_platform::fs::create_dir_all)
+        .and_then(|()| soulshale_platform::fs::write(&path, text));
     if let Err(e) = written {
         log::warn!("Cannot write {}: {e}", path.display());
     }

@@ -59,7 +59,7 @@ pub(crate) fn configured(
 /// generator it was created with there (Bukkit names the default world's dimensions
 /// `<level-name>`, `<level-name>_nether` and `<level-name>_the_end`).
 pub(crate) fn bukkit_yml(server_dir: &Path, world: &str) -> Option<String> {
-    let text = std::fs::read_to_string(server_dir.join("bukkit.yml")).ok()?;
+    let text = soulshale_platform::fs::read_to_string(server_dir.join("bukkit.yml")).ok()?;
     if let Some(error) = soulshale_config::migrate::yaml_error(&text) {
         // As Paper: a broken bukkit.yml is read as empty; it is never written over.
         log::error!(

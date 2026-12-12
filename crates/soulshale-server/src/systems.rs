@@ -102,7 +102,7 @@ impl CommandStorage {
     /// Every `<namespace>:command_storage` below `data/` of the world.
     fn load(data: &SavedDataStore) -> CommandStorage {
         let mut storage = CommandStorage::default();
-        let Ok(dirs) = std::fs::read_dir(data.dir().join("data")) else {
+        let Ok(dirs) = soulshale_platform::fs::read_dir(data.dir().join("data")) else {
             return storage;
         };
         for dir in dirs.flatten() {
@@ -355,8 +355,8 @@ impl GameSystems {
         });
         if let Some(c) = bars {
             let mut random = soulshale_base::random::LegacyRandom::new(
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                soulshale_platform::time::wall()
+                    .duration_since(soulshale_platform::time::UNIX_EPOCH)
                     .map_or(0, |d| i64::try_from(d.as_nanos() % (1 << 62)).unwrap_or(0)),
             );
             *self.bossbars() = crate::bossbars::CustomBossEvents::load(&c, &mut || {

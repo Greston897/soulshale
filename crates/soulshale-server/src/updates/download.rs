@@ -4,7 +4,7 @@
 //! single program gets the release's bare binary; a Linux archive install (`soulshale-gnu`,
 //! `soulshale-x86-64-v3` next to it) gets every build of the release archive.
 
-use std::fs;
+use soulshale_platform::fs;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::time::Duration;
@@ -200,7 +200,7 @@ fn unpack(archive: &Path, dir: &Path, program: &Path, siblings: &[&str]) -> Resu
     }
     let file = fs::File::open(archive).map_err(|e| format!("{}: {e}", archive.display()))?;
     let (reader, mut writer) = std::io::pipe().map_err(|e| e.to_string())?;
-    let unxz = soulshale_base::thread::named("Update unpack".to_owned())
+    let unxz = soulshale_platform::thread::named("Update unpack".to_owned())
         .spawn(move || {
             let mut input = std::io::BufReader::new(file);
             lzma_rs::xz_decompress(&mut input, &mut writer).map_err(|e| e.to_string())

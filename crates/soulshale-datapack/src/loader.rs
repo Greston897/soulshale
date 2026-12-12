@@ -254,7 +254,7 @@ fn load_registry(packs: &[OpenedPack], name: &'static str) -> Result<DynamicRegi
     let mut entries = Vec::with_capacity(files.len());
     let mut index = HashMap::with_capacity(files.len());
     for (id, (path, known)) in files {
-        let text = std::fs::read_to_string(&path).map_err(io_err(&path))?;
+        let text = soulshale_platform::fs::read_to_string(&path).map_err(io_err(&path))?;
         // Kept without the files' indentation (about 40 % of their size, #403); a broken file
         // reports the position in its original text.
         let json = match RawValue::from_string(compact_json(&text)) {
@@ -320,7 +320,7 @@ fn compact_json(text: &str) -> String {
 fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
-    let threads = std::thread::available_parallelism()
+    let threads = soulshale_platform::thread::cores()
         .map_or(1, std::num::NonZeroUsize::get)
         .min(items.len())
         .min(16);
@@ -474,7 +474,7 @@ fn normalize_id(id: &str) -> String {
 /// Collects `data/<ns>/<dir>/**/*.json` of a pack as `ns:relative/path` → file.
 fn list_entries(pack: &Path, dir: &str, out: &mut BTreeMap<String, PathBuf>) -> Result<(), Error> {
     let data = pack.join("data");
-    let Ok(namespaces) = std::fs::read_dir(&data) else {
+    let Ok(namespaces) = soulshale_platform::fs::read_dir(&data) else {
         return Ok(());
     };
     for ns in namespaces {
@@ -496,7 +496,7 @@ fn walk(
     ns: &str,
     out: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), Error> {
-    for entry in std::fs::read_dir(dir).map_err(io_err(dir))? {
+    for entry in soulshale_platform::fs::read_dir(dir).map_err(io_err(dir))? {
         let path = entry.map_err(io_err(dir))?.path();
         if path.is_dir() {
             walk(base, &path, ns, out)?;
@@ -537,7 +537,7 @@ fn read_tags(
             list_entries(layer, &dir, &mut files)?;
         }
         for (tag, path) in files {
-            let json = std::fs::read_to_string(&path)
+            let json = soulshale_platform::fs::read_to_string(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
             let json = match json {
@@ -656,11 +656,13 @@ mod tests {
     fn pack(name: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("soulshale-modify-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
         let enchantments = dir.join("data/minecraft/enchantment");
-        std::fs::create_dir_all(&enchantments).unwrap();
-        std::fs::write(enchantments.join("sharpness.json"), r#"{ "max_level": 5 }"#).unwrap();
-        std::fs::write(enchantments.join("smite.json"), r#"{"max_level":5}"#).unwrap();
+        soulshale_platform::fs::create_dir_all(&enchantments).unwrap();
+        soulshale_platform::fs::write(enchantments.join("sharpness.json"), r#"{ "max_level": 5 }"#)
+            .unwrap();
+        soulshale_platform::fs::write(enchantments.join("smite.json"), r#"{"max_level":5}"#)
+            .unwrap();
         dir
     }
 
@@ -700,7 +702,7 @@ mod tests {
         assert_eq!(sharpness.json.get(), r#"{"max_level":5}"#);
         assert!(sharpness.known);
         assert_eq!(packs.warnings, Vec::<String>::new());
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = soulshale_platform::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -719,6 +721,6 @@ mod tests {
         assert_eq!(smite.json.get(), r#"{"max_level":5}"#);
         assert!(smite.known);
         assert_eq!(packs.warnings.len(), 1);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = soulshale_platform::fs::remove_dir_all(dir);
     }
 }

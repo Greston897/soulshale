@@ -98,7 +98,7 @@ fn in_background(
     task: impl FnOnce(&CommandSource) + Send + 'static,
 ) {
     let to = source.clone();
-    let spawned = soulshale_base::thread::named(thread.to_owned()).spawn(move || task(&to));
+    let spawned = soulshale_platform::thread::named(thread.to_owned()).spawn(move || task(&to));
     if let Err(e) = spawned {
         log::error!("Cannot start the thread {thread}: {e}");
         reply(
@@ -117,7 +117,7 @@ pub(super) fn names(global: &Global) -> Vec<String> {
     let Some((dir, level)) = global.operator.backups.location() else {
         return Vec::new();
     };
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut names = vec!["latest".to_owned()];
@@ -599,7 +599,7 @@ fn export(source: &CommandSource, dir: &Path, level: &str, wanted: &str, compres
             vec![name(entry.display())],
         )),
     );
-    let started = std::time::Instant::now();
+    let started = soulshale_platform::time::now();
     let line = match storage::export(&entry.path, &out, compression) {
         Ok(len) => style::success(t(
             "backup.export.done",

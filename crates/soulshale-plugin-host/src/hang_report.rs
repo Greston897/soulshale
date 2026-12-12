@@ -130,14 +130,15 @@ pub fn collect(timeout: Duration) -> Vec<String> {
     };
     let (done, finished) = mpsc::channel::<()>();
     let round = Arc::clone(&output);
-    let spawned = crate::thread("Plugin hang report".to_owned()).spawn(move || {
-        REPORTING.set(true);
-        run(&reports, &round);
-        // The reports drop here, after their last `write`, holding no lock.
-        drop(reports);
-        *RUNNING.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        let _ = done.send(());
-    });
+    let spawned =
+        soulshale_platform::thread::named("Plugin hang report".to_owned()).spawn(move || {
+            REPORTING.set(true);
+            run(&reports, &round);
+            // The reports drop here, after their last `write`, holding no lock.
+            drop(reports);
+            *RUNNING.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            let _ = done.send(());
+        });
     match spawned {
         Ok(_) => {
             let _ = finished.recv_timeout(timeout);

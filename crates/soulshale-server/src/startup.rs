@@ -2,8 +2,8 @@
 //! took, logged at debug level once the server is up (`SOULSHALE_LOG=debug`), and the lines of
 //! a start the console marks in the colours of the commands.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::fmt::Write as _;
-use std::time::{Duration, Instant};
 
 use soulshale_protocol::text::style;
 
@@ -16,14 +16,14 @@ pub(crate) struct StartupPhases {
 impl StartupPhases {
     pub(crate) fn new() -> StartupPhases {
         StartupPhases {
-            last: Instant::now(),
+            last: soulshale_platform::time::now(),
             laps: Vec::with_capacity(32),
         }
     }
 
     /// Ends the step `name`.
     pub(crate) fn lap(&mut self, name: &'static str) {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         self.laps.push((name, now - self.last));
         self.last = now;
     }

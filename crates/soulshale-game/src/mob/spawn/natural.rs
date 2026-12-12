@@ -18,8 +18,8 @@ use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::{HeightmapKind, ProtoChunk};
 use soulshale_data::block::{BlockState, flags, ids};
+use soulshale_platform::time::{Duration, Instant};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 /// `ServerChunkCache.tickChunks`' spawning chunks: counts, caps, and per shuffled chunk near
 /// players the thunder (`tickThunder`) and one attempt per category.
@@ -182,7 +182,7 @@ impl CategoryTimes {
 
     #[inline]
     fn start(&self) -> Option<Instant> {
-        self.0.is_some().then(Instant::now)
+        self.0.is_some().then(soulshale_platform::time::now)
     }
 
     #[inline]

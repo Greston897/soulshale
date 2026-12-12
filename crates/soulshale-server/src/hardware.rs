@@ -6,10 +6,10 @@
 //! The core score is cached in `cache/hardware.toml` (the best of the first [`RUNS`]
 //! measurements) and measured again when the CPU, the cores or the CPU limit change.
 
+use soulshale_platform::time::Duration;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use soulshale_config::{Config, HardwareClass, Profile, toml};
 
@@ -97,8 +97,10 @@ impl Hardware {
     }
 
     fn detect(dir: &Path, limits: &Limits, class: HardwareClass, measure: bool) -> Hardware {
-        let steal = steal_share();
-        let memory = limits.memory.or_else(total_memory);
+        let steal = soulshale_platform::limits::steal_share();
+        let memory = limits
+            .memory
+            .or_else(soulshale_platform::limits::total_memory);
         let mut hardware = Hardware {
             class,
             score: None,
@@ -332,7 +334,7 @@ fn or_set(value: i64) -> Change {
 fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
     let path = dir.join("cache").join("hardware.toml");
     let fingerprint = fingerprint(limits);
-    let cached: Option<toml::Table> = std::fs::read_to_string(&path)
+    let cached: Option<toml::Table> = soulshale_platform::fs::read_to_string(&path)
         .ok()
         .and_then(|text| text.parse().ok())
         .filter(|t: &toml::Table| {
@@ -346,7 +348,7 @@ fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
     {
         return (score, "cached".to_owned());
     }
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let measured = calibrate();
     let took = started.elapsed();
     let score = old.map_or(measured, |old| old.max(measured));
@@ -354,8 +356,8 @@ fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
     table.insert("fingerprint".to_owned(), fingerprint.into());
     table.insert("score".to_owned(), i64::from(score).into());
     table.insert("runs".to_owned(), (runs + 1).into());
-    let written = std::fs::create_dir_all(path.parent().unwrap_or(dir))
-        .and_then(|()| std::fs::write(&path, table.to_string()));
+    let written = soulshale_platform::fs::create_dir_all(path.parent().unwrap_or(dir))
+        .and_then(|()| soulshale_platform::fs::write(&path, table.to_string()));
     if let Err(e) = written {
         log::debug!("Cannot cache the hardware score in {}: {e}", path.display());
     }
@@ -364,20 +366,8 @@ fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
 
 /// What identifies the hardware: CPU model, architecture, cores and CPU limit.
 fn fingerprint(limits: &Limits) -> String {
-    let model = std::fs::read_to_string("/proc/cpuinfo")
-        .ok()
-        .and_then(|info| {
-            ["model name", "Model", "Hardware", "CPU part"]
-                .iter()
-                .find_map(|field| {
-                    info.lines()
-                        .find(|l| l.starts_with(field))
-                        .and_then(|l| l.split_once(':'))
-                        .map(|(_, v)| v.trim().to_owned())
-                })
-        })
-        .unwrap_or_default();
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let model = soulshale_platform::limits::cpu_model().unwrap_or_default();
+    let cores = soulshale_platform::thread::cores().map_or(1, usize::from);
     format!(
         "{WORKLOAD} {} {model} {cores} {:.2}",
         std::env::consts::ARCH,
@@ -385,71 +375,13 @@ fn fingerprint(limits: &Limits) -> String {
     )
 }
 
-/// Share of the CPU time the hypervisor took since boot (`steal` of `/proc/stat`).
-fn steal_share() -> f64 {
-    let Ok(stat) = std::fs::read_to_string("/proc/stat") else {
-        return 0.0;
-    };
-    let Some(line) = stat.lines().find(|l| l.starts_with("cpu ")) else {
-        return 0.0;
-    };
-    // user nice system idle iowait irq softirq steal
-    let fields: Vec<f64> = line
-        .split_whitespace()
-        .skip(1)
-        .take(8)
-        .filter_map(|f| f.parse().ok())
-        .collect();
-    let total: f64 = fields.iter().sum();
-    match fields.get(7) {
-        Some(steal) if total > 0.0 => (steal / total).clamp(0.0, 0.9),
-        _ => 0.0,
-    }
-}
-
-/// The machine's memory (`MemTotal` of `/proc/meminfo`).
-fn total_memory() -> Option<u64> {
-    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let kib: u64 = info
-        .lines()
-        .find_map(|l| l.strip_prefix("MemTotal:"))?
-        .trim()
-        .trim_end_matches("kB")
-        .trim()
-        .parse()
-        .ok()?;
-    Some(kib << 10)
-}
-
 /// The memory the server may fill without a limit: what is free on the machine now (with what
 /// the server already holds), less an eighth of the machine for the system's file cache (the
-/// program and the world files). `None` where `/proc/meminfo` is missing.
+/// program and the world files). `None` where the system does not report its memory.
 fn physical_budget() -> Option<u64> {
-    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let kib = |field: &str| -> Option<u64> {
-        info.lines()
-            .find_map(|l| l.strip_prefix(field))?
-            .trim()
-            .trim_end_matches("kB")
-            .trim()
-            .parse()
-            .ok()
-    };
-    let total = kib("MemTotal:")? << 10;
-    let available = kib("MemAvailable:")? << 10;
-    let own = std::fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|l| l.strip_prefix("VmRSS:"))?
-                .trim()
-                .trim_end_matches("kB")
-                .trim()
-                .parse::<u64>()
-                .ok()
-        })
-        .map_or(0, |kib| kib << 10);
+    let total = soulshale_platform::limits::total_memory()?;
+    let available = soulshale_platform::limits::available_memory()?;
+    let own = soulshale_platform::limits::process().rss.unwrap_or(0);
     let budget = (available + own).min(total).saturating_sub(total / 8);
     (budget > 0).then_some(budget)
 }
@@ -465,11 +397,11 @@ fn calibrate() -> u32 {
     for (i, p) in (0..=u8::MAX).cycle().zip(perm.iter_mut()) {
         *p = i.wrapping_mul(151) ^ (i >> 3);
     }
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let mut best = u128::MAX;
     let mut seed = 1u64;
     for batch in 0..=MAX_BATCHES {
-        let start = Instant::now();
+        let start = soulshale_platform::time::now();
         for _ in 0..BATCH_UNITS {
             seed = std::hint::black_box(unit(&perm, &buffer, seed));
         }

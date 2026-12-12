@@ -146,7 +146,7 @@ fn schedule(text: &str) -> Arc<Schedule> {
 fn temp_dir(name: &str) -> PathBuf {
     let dir =
         std::env::temp_dir().join(format!("soulshale-schedule-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
     dir
 }
 
@@ -212,7 +212,7 @@ fn due_tasks_skips_and_the_restart_countdown() {
         night.map(|t| t.to_string()).as_deref(),
         Some("2026-12-07T04:00:00Z")
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn missed_runs_catch_up_backups_but_never_restarts() {
         names(&after.due(&s, ts("2026-12-06T13:30:00Z"), &dir)),
         ["backup"]
     );
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -249,7 +249,7 @@ fn wakes_only_for_tasks_that_ask() {
     let at = scheduler.wake_at(&s, &dir);
     assert!(at.is_some_and(|at| at > Timestamp::now().as_second()));
     assert_eq!(Scheduler::default().wake_at(&schedule(TASKS), &dir), None);
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
 }
 
 #[test]

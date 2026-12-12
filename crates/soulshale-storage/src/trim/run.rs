@@ -66,7 +66,7 @@ pub trait Guard {
             if !control.paused.load(Ordering::Relaxed) {
                 return true;
             }
-            std::thread::sleep(Duration::from_millis(200));
+            soulshale_platform::thread::sleep(Duration::from_millis(200));
         }
     }
 
@@ -87,7 +87,7 @@ impl Guard for Offline {
 
 /// The regions of a dimension that have a file in `folder` (`region`, `entities`, `poi`).
 fn region_files(dir: &Path, folder: &str) -> Vec<(i32, i32)> {
-    let Ok(entries) = std::fs::read_dir(dir.join(folder)) else {
+    let Ok(entries) = soulshale_platform::fs::read_dir(dir.join(folder)) else {
         return Vec::new();
     };
     let mut out: Vec<(i32, i32)> = entries

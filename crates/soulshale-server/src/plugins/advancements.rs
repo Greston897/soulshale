@@ -156,8 +156,8 @@ impl AdvancementsGlobal for Services {
         // A hidden advancement only this client knows: done at once it shows its toast,
         // then it is gone again (nothing is saved, the screen never lists it).
         let id = Identifier::new("soulshale:toast").map_err(|_| Error::invalid("toast id"))?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
         sink.send(&UpdateAdvancements {
             reset: false,

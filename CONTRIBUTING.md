@@ -29,7 +29,8 @@ and only moves when a release is made.
 - `cargo run -p soulshale` starts a server; `cargo xtask` lists the repository tasks.
 
 The [development guide](docs/development.md) covers setup, build profiles, the data pipeline
-and everything else in detail.
+and everything else in detail. The [architecture guide](docs/architecture/README.md) explains
+the crates, who owns which state, how a tick runs and where to extend the server.
 
 ## Testing
 
@@ -89,6 +90,41 @@ file longer than 1500 lines; the output shows the warnings of each file and lint
 also counts the `unsafe` keywords in the code of each crate against `unsafe-baseline.toml`: a
 crate may not gain any, and one that lost some records its lower count there in the same change
 (never raise it).
+
+## Platform layer
+
+The core (every library crate) never talks to the operating system itself. Files, sockets,
+threads, the clocks, random bytes from the system, memory and CPU limits, the process and
+dynamic libraries go through `soulshale-platform` (`crates/soulshale-platform`), so the server
+builds for any target the layer has a backend for: `native` (Linux, macOS, Windows) and `wasi`
+(`wasm32-wasip1-threads`).
+
+- **The seam:** every area is a trait in `soulshale-platform` (`time::Clock`,
+  `thread::Threads`, `limits::Limits`, ...), implemented by every backend in `src/native/` and
+  `src/wasi/`. The core calls the area's functions (`soulshale_platform::time::now()`,
+  `thread::named(..)`, `limits::memory_limit()`), which the compiler binds to the backend of the
+  target: no `dyn` and no runtime choice, on native the same machine code as before. A facade
+  keeps the inlining of what it stands for: `#[inline(always)]` for a std call on a hot path
+  (the clock), a plain function for what was a function of the core.
+- **Files:** `soulshale_platform::fs` is `std::fs` (the same types on every target) plus what
+  std offers only per system: positional reads and writes (`fs::read_exact_at`,
+  `fs::write_all_at`), files and folders only the owner may read (`fs::owner_only`,
+  `fs::restrict_dir`) and symbolic links (`fs::symlink`).
+- **The rule:** outside the platform crate, the program shells (`soulshale`, `soulshale-proxy`),
+  the test harness, tools and tests, no code uses `std::fs`, `std::net`, `std::process`,
+  `std::env`, `std::os`, `std::thread::{spawn, Builder, sleep, available_parallelism}`,
+  `std::time::{Instant::now, SystemTime::now}` or the crates `libc`, `nix`, `windows-sys`,
+  `libloading`, `getrandom`, `socket2`, `ureq`, `ctrlc` and tokio's `net`, `fs`, `signal`,
+  `process`. `std::sync`, `std::io` traits, `std::path` and the std types of time stay allowed.
+- **Something the layer lacks:** add it to the trait of its area and to every backend. What a
+  target cannot do is a capability of its backend (a `const` such as `thread::CLASSES`, or an
+  `io::ErrorKind::Unsupported` error on cold paths); the feature depending on it switches itself
+  off with a clear message. No `cfg(target_os)` in the core.
+- **The check:** `cargo xtask lints` counts the operating-system paths and crates of each core
+  crate against `platform-baseline.toml`, a ratchet like the unsafe one: a crate may not gain
+  any, one that lost some records its lower count in the same change, and a crate the file does
+  not name has none. CI builds the core for `wasm32-wasip1-threads` and Windows as well (job
+  Portability).
 
 ## Provenance
 

@@ -3,8 +3,8 @@
 //! reports); the server connects to the best relay that takes new tunnels and fails over to the
 //! next. `tunnel.relay-pin` keeps it on one relay. One address is used as it is, without a probe.
 
+use soulshale_platform::time::Duration;
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -84,7 +84,7 @@ pub(super) fn tls_name(host: &str, reported: &str) -> String {
 
 /// Probes one relay: time to the answer and what it reports.
 async fn probe(addr: SocketAddr, host: &str) -> Option<Candidate> {
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let answer = tokio::time::timeout(PROBE_TIMEOUT, async {
         let mut s = TcpStream::connect(addr).await.ok()?;
         let _ = s.set_nodelay(true);

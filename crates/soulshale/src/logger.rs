@@ -266,7 +266,7 @@ fn write_styled(
     let name = if let Some(name) = thread.name() {
         name
     } else {
-        system = soulshale_base::thread::os_name();
+        system = soulshale_platform::thread::os_name();
         system.as_deref().unwrap_or("Plugin thread")
     };
     let (level, base) = match record.level() {

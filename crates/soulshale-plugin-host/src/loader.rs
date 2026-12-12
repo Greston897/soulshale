@@ -5,9 +5,9 @@
 //! `native/<target-triple>/<file>` (a directory may also hold the library next to
 //! `plugin.toml`, which suits development builds).
 
+use soulshale_platform::fs;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -345,12 +345,7 @@ fn open_vlp(dir: &Path, path: &Path) -> Result<Package, String> {
 pub(crate) fn private_dir(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let cache = dir.join(name);
     fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&cache, fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("{}: {e}", cache.display()))?;
-    }
+    fs::restrict_dir(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
     Ok(cache)
 }
 

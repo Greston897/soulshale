@@ -1,7 +1,7 @@
 //! Every thread that runs plugin code has the server's fixed stack, on every system: a plugin
 //! generator that recurses deeply runs in parallel on all compute and plugin compute threads
 //! (where a JVM's entry also touches a fixed zone below the stack pointer on Windows) and on
-//! a thread of `soulshale_base::thread::named`, without overflowing.
+//! a thread of `soulshale_platform::thread::named`, without overflowing.
 
 #![allow(
     clippy::unwrap_used,
@@ -51,18 +51,10 @@ fn deep_plugin_generators_run_in_parallel_on_every_pool_thread() {
 }
 
 #[test]
-fn the_plugin_host_starts_threads_with_the_same_stack() {
-    assert_eq!(
-        soulshale_plugin_host::THREAD_STACK,
-        soulshale_base::thread::STACK
-    );
-}
-
-#[test]
 fn named_threads_have_the_fixed_stack() {
     let threads: Vec<_> = (0..8)
         .map(|i| {
-            soulshale_base::thread::named(format!("deep {i}"))
+            soulshale_platform::thread::named(format!("deep {i}"))
                 .spawn(|| generate(DEPTH))
                 .unwrap()
         })

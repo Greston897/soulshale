@@ -1,10 +1,10 @@
 //! The step from the start to the first tick: the chunks of the saved tickets
 //! (`prepareLevels`) and what came in meanwhile.
 
-use std::fs::{self, File};
+use soulshale_platform::fs::{self, File};
+use soulshale_platform::time::Duration;
 use std::io::Write;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use super::{Server, StartError};
 use crate::world::ServerWorld;
@@ -67,18 +67,18 @@ pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {
     if waiting.is_empty() {
         return;
     }
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let mut next_report = started + Duration::from_secs(5);
     loop {
         let pending: usize = waiting.iter_mut().map(|w| w.prepare_step()).sum();
         if pending == 0 {
             break;
         }
-        if Instant::now() >= next_report {
+        if soulshale_platform::time::now() >= next_report {
             log::info!("Loading the chunks of the saved chunk tickets: {pending} left");
             next_report += Duration::from_secs(5);
         }
-        std::thread::sleep(Duration::from_millis(5));
+        soulshale_platform::thread::sleep(Duration::from_millis(5));
     }
     log::info!(
         "Loaded the chunks of the saved chunk tickets in {} ms",
@@ -87,9 +87,9 @@ pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {
 }
 
 /// Opens the tick log named by `SOULSHALE_TICK_LOG` (relative to the working directory), if set.
-pub(super) fn open_tick_log() -> Option<std::io::BufWriter<std::fs::File>> {
+pub(super) fn open_tick_log() -> Option<std::io::BufWriter<soulshale_platform::fs::File>> {
     let path = std::env::var_os("SOULSHALE_TICK_LOG")?;
-    match std::fs::File::create(&path) {
+    match soulshale_platform::fs::File::create(&path) {
         Ok(file) => Some(std::io::BufWriter::new(file)),
         Err(e) => {
             log::warn!(

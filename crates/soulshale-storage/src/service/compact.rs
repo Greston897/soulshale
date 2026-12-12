@@ -5,7 +5,7 @@
 //! one. A crash leaves the old or the new file, both complete; ops that arrive meanwhile wait
 //! and run on the new file.
 
-use std::fs;
+use soulshale_platform::fs;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::Ordering;

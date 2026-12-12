@@ -167,21 +167,21 @@ impl Scratch {
             std::process::id(),
             std::thread::current().id()
         ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
+        soulshale_platform::fs::create_dir_all(&dir).expect("scratch dir");
         Scratch(dir)
     }
 
     fn write(&self, rel: &str, content: &str) {
         let path = self.0.join(rel);
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
-        std::fs::write(path, content).expect("write");
+        soulshale_platform::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
+        soulshale_platform::fs::write(path, content).expect("write");
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = soulshale_platform::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -198,7 +198,7 @@ fn extract_vanilla(dir: &Path) -> bool {
     else {
         return false;
     };
-    let file = std::fs::File::open(&jar).expect("open jar");
+    let file = soulshale_platform::fs::File::open(&jar).expect("open jar");
     let mut zip = zip::ZipArchive::new(file).expect("read jar");
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).expect("jar entry");
@@ -220,8 +220,8 @@ fn extract_vanilla(dir: &Path) -> bool {
             continue;
         };
         let to = dir.join(rel);
-        std::fs::create_dir_all(to.parent().expect("parent")).expect("dirs");
-        let mut out = std::fs::File::create(&to).expect("create");
+        soulshale_platform::fs::create_dir_all(to.parent().expect("parent")).expect("dirs");
+        let mut out = soulshale_platform::fs::File::create(&to).expect("create");
         std::io::copy(&mut entry, &mut out).expect("extract");
     }
     true

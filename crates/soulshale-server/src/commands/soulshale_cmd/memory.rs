@@ -21,8 +21,8 @@ pub(super) fn memory(
     memory_impl(
         facts,
         worlds,
-        diagnostics::process(),
-        diagnostics::huge_pages(),
+        soulshale_platform::limits::process(),
+        soulshale_platform::limits::huge_page_memory(),
     )
 }
 
@@ -33,7 +33,7 @@ pub(super) fn memory(
 pub(super) fn memory_impl(
     facts: &ServerFacts,
     worlds: &[WorldSnapshot],
-    process: diagnostics::ProcessStats,
+    process: soulshale_platform::limits::ProcessStats,
     huge_pages: Option<u64>,
 ) -> Vec<Component> {
     let mut hover = vec![format!("Peak: {}", bytes_or_unknown(process.peak))];

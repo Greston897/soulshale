@@ -370,7 +370,7 @@ fn real_world_poi_round_trip() {
             .join("dimensions/minecraft")
             .join(dimension)
             .join("poi");
-        let Ok(files) = std::fs::read_dir(&dir) else {
+        let Ok(files) = soulshale_platform::fs::read_dir(&dir) else {
             continue;
         };
         for file in files {

@@ -92,7 +92,7 @@ struct Recorded {
 
 pub(super) struct Session {
     dir: PathBuf,
-    out: BufWriter<std::fs::File>,
+    out: BufWriter<soulshale_platform::fs::File>,
     /// The server tick of session tick 0.
     start: u64,
     /// The session tick of the server tick running or just ended.
@@ -312,7 +312,7 @@ impl Recorder {
     /// Copies the saved chunk files of the world `info` (of `dimension`) into `target`; the
     /// overworld also gives the session's metadata (`start`). A failure turns recording off.
     pub(crate) fn snapshot(&self, info: &WorldInfo, target: &Path, start: Option<&SessionStart>) {
-        let started = std::time::Instant::now();
+        let started = soulshale_platform::time::now();
         // Copied without the lock: the worlds copy their dimensions at the same time.
         let copied = snapshot_dimension(info, target);
         let mut state = self.state();
@@ -458,12 +458,13 @@ impl State {
         let threads = std::mem::take(&mut session.threads);
         let dir = session.dir;
         let shown = dir.display().to_string();
-        let spawned = soulshale_base::thread::named("session-finish".to_owned()).spawn(move || {
-            for thread in threads {
-                let _ = thread.join();
-            }
-            mark_complete(&dir);
-        });
+        let spawned =
+            soulshale_platform::thread::named("session-finish".to_owned()).spawn(move || {
+                for thread in threads {
+                    let _ = thread.join();
+                }
+                mark_complete(&dir);
+            });
         match spawned {
             Ok(t) => self.finishing.push(t),
             Err(e) => log::warn!("Session {shown}: {e}"),
@@ -511,7 +512,7 @@ fn snapshot_dimension(info: &WorldInfo, target: &Path) -> Result<Option<JoinHand
         None => Upgrades::none(),
     };
     let (info, target) = (info.clone(), target.to_path_buf());
-    soulshale_base::thread::named("session-snapshot".to_owned())
+    soulshale_platform::thread::named("session-snapshot".to_owned())
         .spawn(move || to_anvil(&info, &copy, &target, &upgrades))
         .map(Some)
         .map_err(|e| e.to_string())
@@ -526,9 +527,11 @@ impl Session {
         worlds: &[WorldId],
         packs_applied: u64,
     ) -> Result<Session, String> {
-        let dir = root.join(utc_name(std::time::SystemTime::now()));
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let file = std::fs::File::create(dir.join("packets.jsonl")).map_err(|e| e.to_string())?;
+        let dir = root.join(utc_name(soulshale_platform::time::wall()));
+        soulshale_platform::fs::create_dir_all(&dir)
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+        let file = soulshale_platform::fs::File::create(dir.join("packets.jsonl"))
+            .map_err(|e| e.to_string())?;
         log::info!("Session recording started in {}", dir.display());
         Ok(Session {
             dir,
@@ -719,8 +722,8 @@ impl Session {
             serde_json::Value::from(self.bedrock.clone())
         );
         let tmp = self.dir.join("meta.json.tmp");
-        if let Err(e) = std::fs::write(&tmp, meta)
-            .and_then(|()| std::fs::rename(&tmp, self.dir.join("meta.json")))
+        if let Err(e) = soulshale_platform::fs::write(&tmp, meta)
+            .and_then(|()| soulshale_platform::fs::rename(&tmp, self.dir.join("meta.json")))
         {
             log::warn!("Cannot write {}/meta.json: {e}", self.dir.display());
         }

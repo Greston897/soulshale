@@ -41,7 +41,6 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
 
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{LegacyRandom, RandomSource};
@@ -305,7 +304,7 @@ impl<'a> TileRun<'a> {
                     .unwrap_or_else(PoisonError::into_inner)
                     .take();
                 if let Some(item) = item {
-                    let start = Instant::now();
+                    let start = soulshale_platform::time::now();
                     let changes = job(positions[i], item);
                     let nanos = u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
                     *output[i].lock().unwrap_or_else(PoisonError::into_inner) =

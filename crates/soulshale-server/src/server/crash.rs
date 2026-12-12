@@ -1,6 +1,7 @@
 //! Crash handling: crash reports like Vanilla's `CrashReport` (`crash-reports/`) and the
 //! watchdog's bounded emergency save of the worlds that still respond.
 
+use soulshale_platform::time::Duration;
 use std::any::Any;
 use std::backtrace::Backtrace;
 use std::cell::RefCell;
@@ -9,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Once, PoisonError};
-use std::time::{Duration, Instant};
 
 use super::{Route, Routes, WorldMsg};
 use crate::global::Global;
@@ -68,7 +68,7 @@ pub(super) fn report(dir: &Path, version: &str, description: &str, payload: &(dy
 
 /// Writes `crash-reports/crash-<time>-server.txt` and logs where.
 pub(crate) fn write_report(dir: &Path, version: &str, description: &str, details: &str) {
-    let time = std::time::SystemTime::now();
+    let time = soulshale_platform::time::wall();
     let name = crate::session_recording::utc_name(time);
     let folder = dir.join("crash-reports");
     let path: PathBuf = folder.join(format!("crash-{name}-server.txt"));
@@ -91,7 +91,9 @@ pub(crate) fn write_report(dir: &Path, version: &str, description: &str, details
         std::env::consts::OS,
         std::env::consts::ARCH
     );
-    match std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&path, text)) {
+    match soulshale_platform::fs::create_dir_all(&folder)
+        .and_then(|()| soulshale_platform::fs::write(&path, text))
+    {
         Ok(()) => log::error!("This crash report has been saved to: {}", path.display()),
         Err(e) => log::error!("We were unable to save this crash report to disk: {e}"),
     }
@@ -110,7 +112,7 @@ pub(super) fn emergency_save(routes: Routes, global: Arc<Global>) -> Box<dyn FnO
             "Watching Server",
             details,
         );
-        let deadline = Instant::now() + EMERGENCY_SAVE_TIME;
+        let deadline = soulshale_platform::time::now() + EMERGENCY_SAVE_TIME;
         let skip_chunks = !global.level.auto_save.load(Ordering::Relaxed);
         let (done, saved) = mpsc::channel::<WorldId>();
         let mut pending = Vec::new();
@@ -140,7 +142,7 @@ pub(super) fn emergency_save(routes: Routes, global: Arc<Global>) -> Box<dyn FnO
         drop(done);
         let asked = pending.len();
         while !pending.is_empty() {
-            let left = deadline.saturating_duration_since(Instant::now());
+            let left = deadline.saturating_duration_since(soulshale_platform::time::now());
             match saved.recv_timeout(left) {
                 Ok(id) => pending.retain(|&p| p != id),
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,

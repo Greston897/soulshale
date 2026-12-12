@@ -15,7 +15,7 @@ pub struct ScratchPool<T> {
 impl<T> Default for ScratchPool<T> {
     /// A pool that keeps one buffer per hardware thread.
     fn default() -> Self {
-        Self::new(std::thread::available_parallelism().map_or(4, std::num::NonZero::get))
+        Self::new(soulshale_platform::thread::cores().map_or(4, std::num::NonZero::get))
     }
 }
 

@@ -6,11 +6,11 @@
 //! addresses cannot allocate connections. [`RakConn`] is the per-peer reliability layer without
 //! I/O: acknowledgements, resends, ordering, sequencing and split packets, all bounded.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::collections::VecDeque;
 use std::hash::BuildHasher;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -1248,7 +1248,7 @@ mod tests {
     use super::*;
 
     fn pair() -> (RakConn, RakConn, Instant) {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let a = SocketAddr::from(([127, 0, 0, 1], 1));
         let b = SocketAddr::from(([127, 0, 0, 1], 2));
         (
@@ -1341,7 +1341,7 @@ mod tests {
 
     #[test]
     fn cookies_rotate() {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let mut c = Cookies::new(now);
         let addr = SocketAddr::from(([1, 2, 3, 4], 5));
         let v = c.issue(addr);

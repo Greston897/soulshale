@@ -73,7 +73,9 @@ pub(crate) fn parse_seed(text: &str) -> Option<i64> {
 pub(crate) fn random_seed() -> i64 {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    if let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+    if let Ok(now) =
+        soulshale_platform::time::wall().duration_since(soulshale_platform::time::UNIX_EPOCH)
+    {
         hasher.write_u128(now.as_nanos());
     }
     hasher.finish() as i64
@@ -534,7 +536,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
             let cache_shift = self.worldgen_cache_shift;
             let java_math = self.java_math.clone();
             soulshale_worldgen::SharedTerrain::deferred(move || {
-                let started = std::time::Instant::now();
+                let started = soulshale_platform::time::now();
                 let spec = DimensionSpec {
                     noise_settings: noise_settings.as_str().unwrap_or_default(),
                     biome_source: &biome_source,

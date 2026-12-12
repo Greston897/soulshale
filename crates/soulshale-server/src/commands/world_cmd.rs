@@ -631,8 +631,8 @@ pub(super) fn spread_players(
             vec![ErrArg::Int(max_height), ErrArg::Int(min_y)],
         ));
     }
-    let seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let seed = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| {
             i64::from(d.subsec_nanos()) ^ i64::try_from(d.as_secs()).unwrap_or(0)
         });

@@ -32,6 +32,7 @@ soulshale-chunk = { path = "crates/soulshale-chunk", version = "0.1.0-beta.29" }
 soulshale-command = { path = "crates/soulshale-command", version = "0.1.0-beta.29" }
 soulshale-config = { path = "crates/soulshale-config", version = "0.1.0-beta.29" }
 soulshale-data = { path = "crates/soulshale-data", version = "0.1.0-beta.29" }
+soulshale-datafix = { path = "crates/soulshale-datafix", version = "0.1.0-beta.29" }
 soulshale-datagen = { path = "crates/soulshale-datagen", version = "0.1.0-beta.29" }
 soulshale-datapack = { path = "crates/soulshale-datapack", version = "0.1.0-beta.29" }
 soulshale-game = { path = "crates/soulshale-game", version = "0.1.0-beta.29" }
@@ -39,6 +40,7 @@ soulshale-light = { path = "crates/soulshale-light", version = "0.1.0-beta.29" }
 soulshale-macros = { path = "crates/soulshale-macros", version = "0.1.0-beta.29" }
 soulshale-multiversion = { path = "crates/soulshale-multiversion", version = "0.1.0-beta.29" }
 soulshale-nbt = { path = "crates/soulshale-nbt", version = "0.1.0-beta.29" }
+soulshale-platform = { path = "crates/soulshale-platform", version = "0.1.0-beta.29" }
 soulshale-net = { path = "crates/soulshale-net", version = "0.1.0-beta.29" }
 soulshale-plugin = { path = "crates/soulshale-plugin", version = "1.0.1" }
 soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.0-beta.29" }

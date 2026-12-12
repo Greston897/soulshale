@@ -1244,7 +1244,7 @@ pub(crate) mod layout_tests {
     /// the client disconnects on any other.
     #[test]
     fn mob_data_matches_vanilla_layout() {
-        let json = std::fs::read_to_string(format!(
+        let json = soulshale_platform::fs::read_to_string(format!(
             "{}/entity_data.json",
             soulshale_data::VANILLA_DATA_DIR
         ))
@@ -1281,7 +1281,7 @@ pub(crate) mod layout_tests {
     /// client that tracks the entity.
     #[test]
     fn every_entity_type_data_matches_vanilla_layout() {
-        let json = std::fs::read_to_string(format!(
+        let json = soulshale_platform::fs::read_to_string(format!(
             "{}/entity_data.json",
             soulshale_data::VANILLA_DATA_DIR
         ))

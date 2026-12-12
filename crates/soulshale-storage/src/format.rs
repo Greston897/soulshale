@@ -24,12 +24,11 @@
 //! (those of a removed data pack) stop a conversion instead of being left behind.
 
 use soulshale_base::jcast;
-use std::fs;
+use soulshale_platform::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Instant;
 
 use soulshale_base::ChunkPos;
 use soulshale_chunk::slots::WorldInfo;
@@ -167,7 +166,7 @@ fn file_stamp(path: &Path) -> io::Result<(u64, u128)> {
     let meta = fs::metadata(path)?;
     let modified = meta
         .modified()?
-        .duration_since(std::time::UNIX_EPOCH)
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     Ok((meta.len(), modified))
 }
@@ -736,7 +735,7 @@ pub fn convert_world(
             }
         }
     }
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     log::info!(
         "Converting {} region files of {} from {} to {}{}",
         jobs.len(),
@@ -861,7 +860,7 @@ pub fn export_world(
         (WorldFormat::Soulshale, Some(level)) => Upgrades::load(level)?,
         _ => Upgrades::none(),
     };
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let stats = run_jobs(&jobs, dimensions, from, to, settings, &upgrades, None)?;
     if to == WorldFormat::Soulshale
         && let Some(level) = level_dirs.first()
@@ -941,7 +940,7 @@ pub fn upgrade_world(
             });
         }
     }
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     log::info!(
         "Upgrading {} region files of {} to data version {DATA_VERSION}",
         jobs.len(),

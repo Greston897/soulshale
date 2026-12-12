@@ -5,8 +5,8 @@
 //! restore in [`PENDING_RESTORE`]; the server applies it at its next start, after locking the
 //! world and before reading it, and keeps the replaced worlds as a named backup first.
 
+use soulshale_platform::fs::{self, File};
 use std::collections::BTreeMap;
-use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -228,8 +228,8 @@ pub fn export(backup: &Path, out: &Path, level: u8) -> io::Result<u64> {
     let result = (|| {
         let mut zip = ZipWriter::new(io::BufWriter::new(File::create(&tmp)?));
         for file in &manifest.files {
-            let modified =
-                std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_nanos(file.modified));
+            let modified = soulshale_platform::time::UNIX_EPOCH
+                .checked_add(std::time::Duration::from_nanos(file.modified));
             let options = super::zip_options(level, file.size, modified);
             zip.start_file(file.path.as_str(), options)
                 .map_err(io::Error::other)?;

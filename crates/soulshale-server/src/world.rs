@@ -1,8 +1,8 @@
 //! Worlds as the server sees them, their tick context and cross-world hand-offs.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::fmt;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
@@ -596,7 +596,8 @@ impl ServerWorld {
     /// to go live then go live and are sent at once instead of with the next tick, while the
     /// time before the next tick allows.
     pub(crate) fn pump_chunks(&mut self) {
-        let started = (self.profiling && self.profile.is_some()).then(Instant::now);
+        let started =
+            (self.profiling && self.profile.is_some()).then(soulshale_platform::time::now);
         self.pump_and_send();
         if let Some(started) = started
             && let Some(profile) = self.profile.as_deref_mut()
@@ -617,7 +618,7 @@ impl ServerWorld {
         }
         if self
             .between_until
-            .is_none_or(|until| Instant::now() >= until)
+            .is_none_or(|until| soulshale_platform::time::now() >= until)
         {
             // The next tick takes them.
             self.due_between.clear();
@@ -789,7 +790,7 @@ impl ServerWorld {
         let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
         self.between_until = Duration::from_nanos(left)
             .checked_sub(BETWEEN_TICKS_MARGIN)
-            .map(|rest| Instant::now() + rest);
+            .map(|rest| soulshale_platform::time::now() + rest);
     }
 
     /// `applyEffectsFromBlocks` after the players' moves: pressure plates, tripwire and other

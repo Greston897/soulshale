@@ -18,7 +18,6 @@ use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
 use soulshale_worldgen::template::transform::Rotation;
 use std::fmt::Write as _;
 use std::sync::Arc;
-use std::time::Instant;
 
 impl Runner {
     pub(super) fn from_infos(
@@ -586,7 +585,7 @@ fn tick_internal(info: &mut Info, level: &mut Level, registry: &Registry) {
 /// `GameTestInfo.startTest`.
 fn start_test(info: &mut Info, level: &mut Level) {
     info.started = true;
-    info.started_at = Some(Instant::now());
+    info.started_at = Some(soulshale_platform::time::now());
     if let Some(pos) = info.pos {
         test_instance::set_status(level, pos, Status::Running);
     }

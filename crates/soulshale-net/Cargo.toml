@@ -14,12 +14,11 @@ publish = false
 # The fixed thread stack; on Unix also the process inheritance a player handover arrives through.
 soulshale-base.workspace = true
 soulshale-protocol.workspace = true
-soulshale-config.workspace = true
 soulshale-data.workspace = true
 soulshale-datapack.workspace = true
 soulshale-multiversion.workspace = true
 soulshale-nbt.workspace = true
-getrandom.workspace = true
+soulshale-platform.workspace = true
 log.workspace = true
 rsa.workspace = true
 serde_json.workspace = true

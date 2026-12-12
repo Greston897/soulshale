@@ -2,12 +2,12 @@
 //! as palette and indices (world editors), with biomes and block entities.
 
 use soulshale_base::jcast;
+use soulshale_platform::time::Duration;
 use soulshale_plugin_host::lockcheck::CheckedMutex;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, Weak};
-use std::time::{Duration, Instant};
 
 use soulshale_abi::{block_state, status};
 use soulshale_base::{BlockPos, ChunkPos};
@@ -110,7 +110,7 @@ fn run_slice(w: &mut ServerWorld, global: &Weak<Global>, world: u32, mut drain: 
     let (Some(g), Some(queue)) = (global.upgrade(), drain.0.take()) else {
         return;
     };
-    let start = Instant::now();
+    let start = soulshale_platform::time::now();
     while start.elapsed() < SLICE {
         if let Some(task) = queue.pop() {
             task(&mut PluginWorld(w, &g));
