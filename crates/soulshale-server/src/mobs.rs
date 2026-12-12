@@ -151,6 +151,13 @@ impl WorldMobs {
         }
     }
 
+    /// [`crate::world::ServerWorld::fresh_dragon_fight`].
+    pub(crate) fn fresh_dragon_fight(&mut self) {
+        if let Some(fight) = &mut self.fight {
+            fight.fresh_player_scan();
+        }
+    }
+
     pub(crate) fn new(table: Option<Arc<SpawnTable>>, seed: i64, rules: &WorldRules) -> WorldMobs {
         WorldMobs {
             fight: None,

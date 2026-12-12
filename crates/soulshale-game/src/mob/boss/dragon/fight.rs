@@ -371,6 +371,12 @@ impl DragonFight {
         &mut self.bar
     }
 
+    /// The player scan counter as after the first tick of a new fight, which scans at once
+    /// (parity scenarios after their warm-up ticks, `ScenarioRecorder.freshDragonFights`).
+    pub fn fresh_player_scan(&mut self) {
+        self.ticks_since_last_player_scan = 0;
+    }
+
     /// `EnderDragonFight.tick`.
     pub fn tick(&mut self, level: &mut Level, env: &mut Env<'_>, cx: &mut MobContext) {
         self.bar.set_visible(!self.dragon_killed, env.out);
