@@ -158,8 +158,9 @@ $(forceload -4 -4 3 3)"
     cp -a "$dir/old/world" "$dir/original"
     mkdir -p "$dir/run"
     cp -a "$dir/old/world" "$dir/run/world"
-    # Without the chunk tickets the pinned server saves no chunk again at runtime.
-    rm -f "$dir/run/world/data/chunks.dat"
+    # Without the chunk tickets (of every dimension) the pinned server saves no chunk again at
+    # runtime.
+    rm -f "$dir"/run/world/data/chunks.dat "$dir"/run/world/DIM*/data/chunks.dat
     properties >"$dir/run/server.properties"
     echo "reference worlds: $pinned_id upgrades the $release world (--forceUpgrade)" >&2
     run_server "$out/jars/$pinned_id" "$dir/run" "" --forceUpgrade

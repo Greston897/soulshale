@@ -15,7 +15,6 @@ mod proto;
 mod structures;
 mod ticks;
 
-use std::borrow::Cow;
 
 use soulshale_nbt::{Compound, Tag};
 
@@ -292,17 +291,7 @@ fn remap_status(root: &mut Compound) {
     }
 }
 
-/// `NamespacedSchema.ensureNamespaced` exactly (unlike the crate's `ns`, any string).
-pub(super) fn ensure_namespaced(id: &str) -> Cow<'_, str> {
-    if id == "DUMMY" {
-        return Cow::Borrowed(id);
-    }
-    match id.find(':') {
-        Some(0) => Cow::Owned(format!("minecraft{id}")),
-        Some(_) => Cow::Borrowed(id),
-        None => Cow::Owned(format!("minecraft:{id}")),
-    }
-}
+pub(super) use crate::ensure_namespaced;
 
 /// A refusal of the chunk.
 fn refuse(what: impl Into<String>) -> Refusal {

@@ -24,15 +24,7 @@ pub(super) fn item(tag: &mut Tag, cx: Ctx) {
     }
 }
 
-/// `NamespacedSchema.ensureNamespaced`.
-pub(super) fn ensure_namespaced(id: &str) -> Cow<'_, str> {
-    match id.find(':') {
-        _ if id == "DUMMY" => Cow::Borrowed(id),
-        Some(0) => Cow::Owned(format!("minecraft{id}")),
-        Some(_) => Cow::Borrowed(id),
-        None => Cow::Owned(format!("minecraft:{id}")),
-    }
-}
+pub(super) use crate::ensure_namespaced;
 
 /// Namespaces an id in place.
 fn namespace(id: &mut String) {

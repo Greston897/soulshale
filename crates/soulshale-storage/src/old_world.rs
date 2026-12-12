@@ -435,9 +435,6 @@ impl Job {
             }
         };
         let mut root = root;
-        if root.get("DataVersion").is_none() {
-            root.insert("DataVersion", Tag::Int(jint(self.version)));
-        }
         match pre120::upgrade_saved_data(&id, &mut root) {
             Ok(()) => files::write_gzip_nbt(to, &root, false),
             Err(refusal) => {
@@ -640,7 +637,8 @@ fn check_chunk(root: &Compound) -> Result<(), Refusal> {
         .filter_map(Tag::as_compound)
     {
         let id = name_of(block_entity, "id");
-        if BLOCK_ENTITY_TYPE.id(id).is_none() {
+        // `DUMMY` marks a block entity a proto chunk creates from its block later.
+        if id != "DUMMY" && BLOCK_ENTITY_TYPE.id(id).is_none() {
             return Err(Refusal(format!("unknown block entity {id:?}")));
         }
     }

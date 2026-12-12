@@ -397,7 +397,11 @@ fn children(c: &mut Compound, cx: Ctx) {
             item_field(equipment, slot, cx);
         }
     }
-    // The fields `equipment` replaced stay as Vanilla's fix left them.
+    // The fields `equipment` replaced stay: those of the read data as they were read, those
+    // earlier fixes made (body armor, saddle) as the fixes before it made them.
+    for field in ["body_armor_item", "saddle"] {
+        item_field(c, field, cx.until(4301_0));
+    }
     for field in ["Items", "Inventory"] {
         items(c, field, cx);
     }
@@ -846,8 +850,7 @@ fn saddle(c: &mut Compound, id: &str) {
 }
 
 /// `EquipmentFormatFix`: armor, hand, body and saddle items in one `equipment` map. Vanilla's
-/// fix leaves the old fields in the data as they were (its schema reads them twice); the game
-/// ignores them.
+/// fix leaves the old fields in the data (its schema reads them twice); the game ignores them.
 fn equipment(c: &mut Compound) {
     let stacks = |field: &str| match c.get(field) {
         Some(Tag::List(list)) => list.0.clone(),
@@ -907,7 +910,7 @@ fn particle(tag: &mut Tag) {
         Some((name, args)) => (name, Some(args)),
         None => (description.as_str(), None),
     };
-    let id = ns(name).into_owned();
+    let id = crate::ensure_namespaced(name).into_owned();
     let mut result = Compound::new();
     result.insert("type", id.as_str());
     if let Some(args) = args {
@@ -933,9 +936,9 @@ fn particle(tag: &mut Tag) {
             | "minecraft:dust_pillar" => {
                 let mut state = Compound::new();
                 match args.find('[') {
-                    None => state.insert("Name", ns(args).as_ref()),
+                    None => state.insert("Name", crate::ensure_namespaced(args).as_ref()),
                     Some(start) => {
-                        state.insert("Name", ns(&args[..start]).as_ref());
+                        state.insert("Name", crate::ensure_namespaced(&args[..start]).as_ref());
                         let properties = block_properties(&args[start..]);
                         if !properties.is_empty() {
                             state.insert("Properties", properties);

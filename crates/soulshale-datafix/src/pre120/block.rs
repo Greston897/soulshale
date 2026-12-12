@@ -14,16 +14,7 @@ use soulshale_nbt::{Compound, Tag};
 use super::{steps, tables};
 use crate::{Ctx, get_str};
 
-/// `NamespacedSchema.ensureNamespaced`: `minecraft:` before an id without a namespace
-/// (`DUMMY` stays, `:x` becomes `minecraft:x`).
-pub(super) fn ensure_namespaced(id: &str) -> Cow<'_, str> {
-    match id.find(':') {
-        _ if id == "DUMMY" => Cow::Borrowed(id),
-        Some(0) => Cow::Owned(format!("minecraft{id}")),
-        Some(_) => Cow::Borrowed(id),
-        None => Cow::Owned(format!("minecraft:{id}")),
-    }
-}
+pub(super) use crate::ensure_namespaced;
 
 /// The `LegacyBlockRenameFix` table of a step before 2567 (the later ones are shared with
 /// `legacy`).

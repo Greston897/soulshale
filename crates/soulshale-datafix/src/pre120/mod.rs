@@ -183,7 +183,12 @@ pub fn upgrade_player(root: &mut Compound) -> Fix {
 /// Upgrades a saved data file (`data/<id>.dat`, its root with `data` and `DataVersion`) in
 /// place to 1.20. `id` is the file name without `.dat` (`map_0`, `raids`, `scoreboard`, ...).
 pub fn upgrade_saved_data(id: &str, root: &mut Compound) -> Fix {
-    let version = data_version(root);
+    // `DimensionDataStorage` reads a file without `DataVersion` as 1.12.2's.
+    let version = if root.get("DataVersion").is_none() {
+        1343
+    } else {
+        data_version(root)
+    };
     if version >= i64::from(TARGET) {
         return Ok(());
     }

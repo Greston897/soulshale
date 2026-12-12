@@ -206,16 +206,10 @@ pub(super) fn as_stream_opt(tag: &Tag) -> Option<Vec<Tag>> {
     }
 }
 
-/// `NamespacedSchema.ensureNamespaced` of 26.4, which reading a namespaced string type
-/// applies: `minecraft:` for ids without a namespace (no check of the characters).
+/// [`ensure_namespaced`](crate::ensure_namespaced) in place.
 pub(super) fn ensure_namespaced(id: &mut String) {
-    if id == "DUMMY" {
-        return;
-    }
-    match id.find(':') {
-        Some(0) => id.insert_str(0, "minecraft"),
-        Some(_) => {}
-        None => id.insert_str(0, "minecraft:"),
+    if let std::borrow::Cow::Owned(namespaced) = crate::ensure_namespaced(id) {
+        *id = namespaced;
     }
 }
 

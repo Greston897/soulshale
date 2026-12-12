@@ -231,6 +231,10 @@ fn biome_containers(
     let count = if overworld { 24 } else { 16 };
     let old = match level.get("Biomes") {
         None => return Ok((vec![plains_container(); count], false)),
+        // A proto chunk before its biomes were made writes an empty array.
+        Some(Tag::IntArray(old)) if old.is_empty() => {
+            return Ok((vec![plains_container(); count], false));
+        }
         Some(Tag::IntArray(old)) => old,
         Some(_) => return Err(refuse("the chunk's Biomes are not an int array")),
     };

@@ -183,30 +183,18 @@ const MINECARTS: &[&str] = &[
     "minecraft:spawner_minecart",
 ];
 
-/// The projectiles whose `inTile` `EntityBlockStateFix` drops.
-const DROP_IN_TILE: &[&str] = &[
-    "minecraft:egg",
-    "minecraft:ender_pearl",
-    "minecraft:fireball",
-    "minecraft:potion",
-    "minecraft:small_fireball",
-    "minecraft:snowball",
-    "minecraft:wither_skull",
-    "minecraft:xp_bottle",
-];
-
-/// `EntityBlockStateFix` (`1451_3`): numeric and named blocks of 1.12 become block states.
+/// `EntityBlockStateFix` (`1451_3`): numeric and named blocks of 1.12 get block states. The
+/// typed old block field stays as Vanilla writes it back (also the `inTile` of thrown
+/// projectiles); the data fields go.
 pub(super) fn block_states(c: &mut Compound, id: &str) {
+    for field in ["Block", "carried", "inTile", "DisplayTile"] {
+        rewrite_block_name(c, field);
+    }
     match id {
         "minecraft:falling_block" => falling_block(c),
         "minecraft:enderman" => to_block_state(c, "carried", "carriedData", "carriedBlockState"),
         "minecraft:arrow" | "minecraft:spectral_arrow" => {
             to_block_state(c, "inTile", "inData", "inBlockState");
-        }
-        _ if DROP_IN_TILE.contains(&id) => {
-            if c.get("inTile").and_then(block_number).is_some() {
-                c.remove("inTile");
-            }
         }
         _ if MINECARTS.contains(&id) => {
             to_block_state(c, "DisplayTile", "DisplayData", "DisplayState");
@@ -222,6 +210,17 @@ fn block_number(tag: &Tag) -> Option<i32> {
         Tag::String(name) => Some(tables::legacy_block_id(&namespaced(name)).map_or(0, i32::from)),
         _ => number(tag).map(|_| int_or(Some(tag), 0)),
     }
+}
+
+/// A typed `BLOCK_NAME` of 1.12 (an int or a namespaced string) as Vanilla writes it back: a
+/// number as an int, a name namespaced.
+fn rewrite_block_name(c: &mut Compound, field: &str) {
+    let new = match c.get(field) {
+        Some(Tag::String(name)) => Tag::String(namespaced(name)),
+        Some(tag) if number(tag).is_some() => Tag::Int(int_or(Some(tag), 0)),
+        _ => return,
+    };
+    c.insert(field, new);
 }
 
 /// `BlockStateData.getTag`: the state of `block << 4 | data`, air for unknown ids.
@@ -249,9 +248,9 @@ pub(in crate::pre120) fn legacy_state(id: i32) -> Compound {
 }
 
 /// `EntityBlockStateFix.updateFallingBlock`: always a `BlockState`, from `Block` or the older
-/// `TileID` and `Tile`.
+/// `TileID` and `Tile`; `Block` stays.
 fn falling_block(c: &mut Compound) {
-    let block = match c.remove("Block").as_ref().and_then(block_number) {
+    let block = match c.get("Block").and_then(block_number) {
         Some(block) => block,
         None => match c.get("TileID").filter(|t| number(t).is_some()) {
             Some(tile) => int_or(Some(tile), 0),
@@ -265,11 +264,10 @@ fn falling_block(c: &mut Compound) {
     c.insert("BlockState", legacy_state(block.wrapping_shl(4) | data));
 }
 
-/// `EntityBlockStateFix.updateBlockToBlockState`.
+/// `EntityBlockStateFix.updateBlockToBlockState`; the old block field stays.
 fn to_block_state(c: &mut Compound, block: &str, data: &str, state: &str) {
     let data_value = int_or(c.get(data), 0) & 15;
     if let Some(id) = c.get(block).and_then(block_number) {
-        c.remove(block);
         c.insert(state, legacy_state(id.wrapping_shl(4) | data_value));
     }
     c.remove(data);

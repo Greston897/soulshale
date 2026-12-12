@@ -34,17 +34,9 @@ fn entity(c: &mut Compound, cx: Ctx) {
     children(c, cx.child());
 }
 
-/// `NamespacedSchema.ensureNamespaced`, exactly: every string typed as a namespaced id gets the
-/// `minecraft` namespace when Vanilla's fixers read it.
+/// [`ensure_namespaced`](crate::ensure_namespaced) as an owned string.
 pub(super) fn namespaced(id: &str) -> String {
-    if id == "DUMMY" {
-        return id.to_owned();
-    }
-    match id.find(':') {
-        Some(0) => format!("minecraft{id}"),
-        Some(_) => id.to_owned(),
-        None => format!("minecraft:{id}"),
-    }
+    crate::ensure_namespaced(id).into_owned()
 }
 
 /// The `id` of a typed entity or block entity as Vanilla's fixers write it back.
@@ -92,6 +84,13 @@ pub(super) fn step(c: &mut Compound, key: i32) {
         }
         1918_0 | 1955_0 | 1963_0 | 2505_0 | 2516_0 | 2533_0 => villager::step(c, key, &id),
         2511_0 => uuid::projectile_owner(c, &id),
+        // `SplashPotionItemFieldRenameFix` casts the typed `Potion` to `Item`; `Potion` stays
+        // as the fixes before made it.
+        2511_1 if id == "minecraft:potion" => {
+            if let Some(potion) = c.get("Potion").cloned() {
+                c.insert("Item", potion);
+            }
+        }
         2514_0 => uuid::entity(c, &id),
         2523_0 => legacy_attribute_names(c),
         // `StriderGravityFix`.
@@ -150,14 +149,11 @@ fn children(c: &mut Compound, cx: Ctx) {
         "minecraft:arrow" | "minecraft:spectral_arrow" => {
             block_state_field(c, "inBlockState", states);
         }
-        // The thrown potion's item was `Potion` until `2511_1` typed `Item` instead; Vanilla moved
-        // no data, so an old `Potion` is fixed with the walk of the record's version and an
-        // `Item` only from `2511_1` on.
+        // The thrown potion's item was the typed `Potion` until `2511_1` copied it to `Item`;
+        // the old `Potion` keeps only the fixes before.
         "minecraft:potion" => {
-            if cx.runs(2511_1) {
-                item_field(c, "Potion", cx);
-            }
-            item_field(c, "Item", cx.at_least(2511_1));
+            item_field(c, "Potion", cx.until(2511_1));
+            item_field(c, "Item", cx);
         }
         "minecraft:enderman" => block_state_field(c, "carriedBlockState", states),
         "minecraft:falling_block" => {
