@@ -924,6 +924,11 @@ impl TickWalk {
                         return Some(Walk::StopRiding(id));
                     }
                     let before = ents.store.get(id).map_or(Vec3::ZERO, |e| e.pos());
+                    // `Entity.rideTick`: no motion of its own before the tick, for every
+                    // kind of passenger (a player's hurt packet sends this motion).
+                    if let Some(mut e) = ents.store.get_mut(id) {
+                        e.set_velocity(Vec3::ZERO);
+                    }
                     self.stack.push(Step::Passengers(id));
                     self.stack.push(Step::Position { id, before });
                     return Some(Walk::Tick {

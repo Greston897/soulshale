@@ -671,11 +671,17 @@ fn tick_ridden(t: &mut Tick<'_, '_>, rider: EntityId) {
         }
         _ => (r.y_rot, r.x_rot * 0.5),
     };
-    rot.y_rot = y_rot;
-    rot.x_rot = x_rot;
-    rot.y_head_rot = y_rot;
+    // `Entity.setRot` keeps both angles within (-360, 360); `AbstractNautilus` and
+    // `HappyGhast` turn the body and head to the angle before that, the others to `getYRot`.
+    rot.y_rot = y_rot % 360.0;
+    rot.x_rot = x_rot % 360.0;
+    let body = match kind {
+        Kind::Nautilus | Kind::ZombieNautilus | Kind::HappyGhast => y_rot,
+        _ => rot.y_rot,
+    };
+    rot.y_head_rot = body;
     t.core_mut().set_rot(rot);
-    t.mob().y_body_rot = y_rot;
+    t.mob().y_body_rot = body;
 }
 
 /// `Mob.jumpInLiquid`.
