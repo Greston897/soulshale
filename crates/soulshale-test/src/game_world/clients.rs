@@ -165,7 +165,6 @@ impl GameWorld {
                 &self.level.chunks,
             );
             let (aabb, uuid, dims) = (entity.aabb(), entity.uuid(), entity.dims());
-            let mut effects = soulshale_server::LevelEffects::default();
             let mut drops = Vec::new();
             let mut swings = Vec::new();
             // `isUnderSpawnProtection` of the recorded server, as on the server.
@@ -175,7 +174,6 @@ impl GameWorld {
             let handled = {
                 let mut world = soulshale_server::WorldLevel {
                     level: &mut self.level,
-                    effects: &mut effects,
                     spectators: &spectators,
                     actor: Some((id, aabb)),
                     dimension: "minecraft:overworld",
@@ -377,10 +375,8 @@ impl GameWorld {
             {
                 // `isUnderSpawnProtection` of the recorded server, as on the server.
                 let protection = self.level.settings.spawn_protection.clone();
-                let mut effects = soulshale_server::LevelEffects::default();
                 let mut world = soulshale_server::WorldLevel {
                     level: &mut self.level,
-                    effects: &mut effects,
                     spectators: &spectators,
                     actor: Some((id, aabb)),
                     dimension: "minecraft:overworld",

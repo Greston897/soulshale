@@ -33,7 +33,6 @@ use soulshale_world::chunks::Chunks;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose};
 use soulshale_world::tracking::{EntityTracker, EntityUpdate, TrackerOutput};
 
-use crate::blocks::LevelEffects;
 use crate::chunk_packets::ChunkPackets;
 use crate::compute::Compute;
 use crate::global::Global;
@@ -815,7 +814,6 @@ pub(crate) fn trackers_of<'a>(
 
 /// What the block and item handling of a tick needs from the world.
 pub(crate) struct WorldBlocks<'a> {
-    pub(crate) effects: &'a mut LevelEffects,
     pub(crate) tracker: &'a dyn EntityTracker,
 }
 

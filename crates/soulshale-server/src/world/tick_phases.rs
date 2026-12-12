@@ -78,12 +78,10 @@ impl ServerWorld {
             ctx.global,
             self.id,
             &mut WorldBlocks {
-                effects: &mut self.effects,
                 tracker: &*self.survival.tracker,
             },
             ctx.compute,
         );
-        self.effects.flush(&self.level.entities);
         self.pair_added(ctx.global);
         self.move_tickets_after_packets(ctx.global);
         // `handleTestInstanceBlockAction` of the players' packets.
