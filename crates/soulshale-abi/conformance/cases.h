@@ -234,6 +234,7 @@ static void conf_fill_ResourcePackSpec(ConfCall *c, SoulResourcePackSpec *r);
 static void conf_fill_ScoreSpec(ConfCall *c, SoulScoreSpec *r);
 static void conf_fill_Sender(ConfCall *c, SoulSender *r);
 static void conf_fill_ServerLink(ConfCall *c, SoulServerLink *r);
+static void conf_fill_ShownEffect(ConfCall *c, SoulShownEffect *r);
 static void conf_fill_SignSpec(ConfCall *c, SoulSignSpec *r);
 static void conf_fill_SlotItem(ConfCall *c, SoulSlotItem *r);
 static void conf_fill_SoundSpec(ConfCall *c, SoulSoundSpec *r);
@@ -775,6 +776,14 @@ static void conf_fill_ServerLink(ConfCall *c, SoulServerLink *r) {
     r->kind = (uint32_t)conf_uint(c, sizeof(uint32_t));
     r->label = conf_text(c);
     r->url = conf_str(c);
+}
+static void conf_fill_ShownEffect(ConfCall *c, SoulShownEffect *r) {
+    memset(r, 0, sizeof *r);
+    r->size = (uint32_t)sizeof *r;
+    r->effect = conf_key(c);
+    r->amplifier = (int32_t)conf_int(c, sizeof(int32_t));
+    r->duration = (int32_t)conf_int(c, sizeof(int32_t));
+    r->flags = (uint32_t)conf_uint(c, sizeof(uint32_t));
 }
 static void conf_fill_SignSpec(ConfCall *c, SoulSignSpec *r) {
     memset(r, 0, sizeof *r);
@@ -5496,15 +5505,11 @@ static SoulStatus conf_call_Client_show_effect(ConfCall *c, const void *table) {
     a1 = conf_uuid(c);
     int32_t a2;
     a2 = (int32_t)conf_int(c, sizeof(int32_t));
-    SoulKey a3;
-    a3 = conf_key(c);
-    int32_t a4;
-    a4 = (int32_t)conf_int(c, sizeof(int32_t));
-    int32_t a5;
-    a5 = (int32_t)conf_int(c, sizeof(int32_t));
-    uint32_t a6;
-    a6 = (uint32_t)conf_uint(c, sizeof(uint32_t));
-    return conf_done(c, t->show_effect(c->plugin, a1, a2, a3, a4, a5, a6));
+    const SoulShownEffect *a3;
+    { SoulShownEffect *p5 = (SoulShownEffect *)conf_alloc(c, sizeof *p5);
+    conf_fill_ShownEffect(c, &(*p5));
+    a3 = p5; }
+    return conf_done(c, t->show_effect(c->plugin, a1, a2, a3));
 }
 
 static SoulStatus conf_call_Client_hide_effect(ConfCall *c, const void *table) {

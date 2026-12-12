@@ -239,6 +239,42 @@ pub(crate) fn parse_state(text: &str) -> Option<BlockState> {
     Some(state)
 }
 
+// --- Fields of records a plugin passes ---------------------------------------------------------
+//
+// A record a plugin passes to a call (an `In<T>` parameter, the elements of an `Items<T>`) holds
+// its strings, texts and arrays as pointers the ABI keeps valid for that call. These read such a
+// field, borrowed no longer than the record: pass only fields of a record of the current call.
+
+/// A string field of a record of the current call; refused unless UTF-8.
+pub(super) fn field_str<R: ?Sized>(
+    _record: &R,
+    s: soulshale_abi::Str,
+) -> soulshale_plugin_host::api::Result<&str> {
+    // SAFETY: a field of a record the plugin passed to this call, valid for the call (above).
+    unsafe { soulshale_plugin_host::api::record_str(s) }
+}
+
+/// A text field of a record of the current call.
+pub(super) fn field_text<R: ?Sized>(
+    _record: &R,
+    t: soulshale_abi::Text,
+) -> soulshale_plugin_host::api::Result<Text<'_>> {
+    // SAFETY: as `field_str`.
+    unsafe { soulshale_plugin_host::api::record_text(t) }
+}
+
+/// An array field of a record of the current call.
+pub(super) fn field_items<R: ?Sized, T>(_record: &R, items: soulshale_abi::Items<T>) -> &[T] {
+    // SAFETY: as `field_str`.
+    unsafe { items.as_slice() }
+}
+
+/// A bytes field of a record of the current call.
+pub(super) fn field_bytes<R: ?Sized>(_record: &R, bytes: soulshale_abi::Bytes) -> &[u8] {
+    // SAFETY: as `field_str`.
+    unsafe { bytes.as_slice() }
+}
+
 pub(super) fn component(text: Text<'_>) -> Component {
     match text {
         Text::Plain(s) => Component::text(s),

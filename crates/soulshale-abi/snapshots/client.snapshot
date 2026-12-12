@@ -103,6 +103,12 @@ struct LookSpec size=48 align=8
   pos: Vec3 @16
   entity: i32 @40
   entity_anchor: u32 @44
+struct ShownEffect size=20 align=4
+  size: u32 @0
+  effect: Key @4
+  amplifier: i32 @8
+  duration: i32 @12
+  flags: u32 @16
 struct FakeEntitySpec size=88 align=8
   size: u32 @0
   kind: Key @4
@@ -162,7 +168,7 @@ struct Client size=344 align=8
   level_event(plugin:PluginId,world:WorldHandle,spec:In<LevelEventSpec>,viewers:Items<Uuid>) [global] @152
   show_health(plugin:PluginId,player:Uuid,health:f32,food:i32,saturation:f32) [global] @160
   show_experience(plugin:PluginId,player:Uuid,progress:f32,level:i32,total:i32) [global] @168
-  show_effect(plugin:PluginId,player:Uuid,entity:i32,effect:Key,amplifier:i32,duration:i32,flags:u32) [global] @176
+  show_effect(plugin:PluginId,player:Uuid,entity:i32,spec:In<ShownEffect>) [global] @176
   hide_effect(plugin:PluginId,player:Uuid,entity:i32,effect:Key) [global] @184
   camera(plugin:PluginId,player:Uuid,entity:i32) [global] @192
   clear_title(plugin:PluginId,player:Uuid,reset:Bool) [global] @200

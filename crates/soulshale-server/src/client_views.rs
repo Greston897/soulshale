@@ -325,7 +325,7 @@ impl ClientViews {
         global: &Global,
         owner: &str,
         handle: u64,
-        bar: BarState,
+        bar: &BarState,
     ) -> Result<()> {
         bars::set(&mut self.lock(), global, owner, handle, bar)
     }
@@ -412,7 +412,7 @@ impl ClientViews {
         global: &Global,
         owner: &str,
         id: i32,
-        nbt: soulshale_nbt::Compound,
+        nbt: &soulshale_nbt::Compound,
     ) -> Result<()> {
         fakes::merge_data(&mut self.lock(), global, owner, id, nbt)
     }

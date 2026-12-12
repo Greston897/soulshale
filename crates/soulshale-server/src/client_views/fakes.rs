@@ -413,7 +413,7 @@ pub(super) fn merge_data(
     global: &Global,
     owner: &str,
     id: i32,
-    nbt: Compound,
+    nbt: &Compound,
 ) -> Result<()> {
     let fakes = &mut state.fakes;
     let fake = owned(&mut fakes.by_id, owner, id)?;
@@ -424,7 +424,7 @@ pub(super) fn merge_data(
         ));
     }
     let mut merged = fake.nbt.clone();
-    merge(&mut merged, &nbt);
+    merge(&mut merged, nbt);
     let merged = saved_data(fake.kind, fake.uuid, &fake.place, merged);
     unmake(&mut fakes.stage, fake.entity);
     let entity = match make(&mut fakes.stage, fake.kind, fake.network_id, merged.clone()) {

@@ -77,7 +77,7 @@ pub(super) fn set(
     global: &Global,
     owner: &str,
     handle: u64,
-    new: BarState,
+    new: &BarState,
 ) -> Result<()> {
     let bar = owned(&mut state.bars, owner, handle)?;
     let old = std::mem::replace(&mut bar.state, new.clone());

@@ -320,6 +320,7 @@ typedef struct SoulClientBorder SoulClientBorder;
 typedef struct SoulAnimationSpec SoulAnimationSpec;
 typedef struct SoulLevelEventSpec SoulLevelEventSpec;
 typedef struct SoulLookSpec SoulLookSpec;
+typedef struct SoulShownEffect SoulShownEffect;
 typedef struct SoulFakeEntitySpec SoulFakeEntitySpec;
 typedef struct SoulTabEntry SoulTabEntry;
 typedef struct SoulMapCursor SoulMapCursor;
@@ -9850,6 +9851,32 @@ struct SoulLookSpec {
 };
 
 /**
+ * An effect a client shows on an entity (`Client::show_effect`).
+ */
+struct SoulShownEffect {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Its mob effect (`data.key` of e.g. `minecraft:speed`).
+     */
+    SoulKey effect;
+    /**
+     * Its amplifier, 0 to 255.
+     */
+    int32_t amplifier;
+    /**
+     * Its duration in ticks; -1 for an infinite one.
+     */
+    int32_t duration;
+    /**
+     * Bits of `effect_flag` (`soulshale.entities`).
+     */
+    uint32_t flags;
+};
+
+/**
  * A fake entity (`Client::fake_spawn`): an entity only its viewers see, with no
  * server entity behind it (no ticks, no collisions, no saving).
  */
@@ -12691,10 +12718,9 @@ struct SoulClient {
     SoulStatus (*show_experience)(SoulPluginId plugin, SoulUuid player, float progress, int32_t level, int32_t total);
     /**
      * One-shot: an effect the player's client shows on the entity `entity` (a network id;
-     * the player's own shows in its HUD): `effect` a key of a mob effect, `flags`
-     * bits of `effect_flag` (`soulshale.entities`).
+     * the player's own shows in its HUD).
      */
-    SoulStatus (*show_effect)(SoulPluginId plugin, SoulUuid player, int32_t entity, SoulKey effect, int32_t amplifier, int32_t duration, uint32_t flags);
+    SoulStatus (*show_effect)(SoulPluginId plugin, SoulUuid player, int32_t entity, const SoulShownEffect *spec);
     /**
      * One-shot: the player's client no longer shows the effect on the entity.
      */

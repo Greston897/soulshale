@@ -278,6 +278,19 @@ decl! {
             /// The point of that entity ([`look_anchor`]).
             pub entity_anchor: u32,
         }
+        /// An effect a client shows on an entity ([`Client::show_effect`]).
+        pub struct ShownEffect {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Its mob effect (`data.key` of e.g. `minecraft:speed`).
+            pub effect: Key,
+            /// Its amplifier, 0 to 255.
+            pub amplifier: i32,
+            /// Its duration in ticks; -1 for an infinite one.
+            pub duration: i32,
+            /// Bits of `effect_flag` (`soulshale.entities`).
+            pub flags: u32,
+        }
         /// A fake entity ([`Client::fake_spawn`]): an entity only its viewers see, with no
         /// server entity behind it (no ticks, no collisions, no saving).
         pub struct FakeEntitySpec {
@@ -437,9 +450,8 @@ interface! {
         /// shows, until the game sends its own.
         fn show_experience(plugin: PluginId, player: Uuid, progress: f32, level: i32, total: i32) [global];
         /// One-shot: an effect the player's client shows on the entity `entity` (a network id;
-        /// the player's own shows in its HUD): `effect` a key of a mob effect, `flags`
-        /// bits of `effect_flag` (`soulshale.entities`).
-        fn show_effect(plugin: PluginId, player: Uuid, entity: i32, effect: Key, amplifier: i32, duration: i32, flags: u32) [global];
+        /// the player's own shows in its HUD).
+        fn show_effect(plugin: PluginId, player: Uuid, entity: i32, spec: In<ShownEffect>) [global];
         /// One-shot: the player's client no longer shows the effect on the entity.
         fn hide_effect(plugin: PluginId, player: Uuid, entity: i32, effect: Key) [global];
         /// One-shot: the player sees through the eyes of the entity `entity` (a network id; its

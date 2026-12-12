@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use soulshale_abi::client::{
     AnimationSpec, BarSpec, ClientBorder, FakeEntitySpec, LevelEventSpec, LookSpec, MapUpdate,
-    ObjectiveSpec, ScoreSpec, ServerLink, TabEntry, TeamSpec, animation, bar_flag, client_limits,
-    completion_action, level_event_flag, look_anchor, look_flag, map_update_flag, screen,
-    server_link, tab_flag, team_flag,
+    ObjectiveSpec, ScoreSpec, ServerLink, ShownEffect, TabEntry, TeamSpec, animation, bar_flag,
+    client_limits, completion_action, level_event_flag, look_anchor, look_flag, map_update_flag,
+    screen, server_link, tab_flag, team_flag,
 };
 use soulshale_abi::entities::effect_flag;
 use soulshale_abi::players::EquipmentItem;
@@ -21,9 +21,7 @@ use soulshale_data::entity::EntityTypeId;
 use soulshale_game::scoreboard::{CriteriaKind, Objective, RenderType, Scoreboard, Team};
 use soulshale_nbt::Compound;
 use soulshale_nbt::read::Budget;
-use soulshale_plugin_host::api::{
-    Caller, ClientGlobal, Error, Result, keys, record_str, record_text,
-};
+use soulshale_plugin_host::api::{Caller, ClientGlobal, Error, Result, keys};
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::common::{ServerLink as WireLink, ServerLinkLabel};
 use soulshale_protocol::packets::play::clientbound::{
@@ -35,7 +33,7 @@ use soulshale_protocol::packets::play::clientbound::{
 use soulshale_protocol::types::{BlockPos as WirePos, Identifier, Property, RawBytes};
 
 use super::scoreboard::{format_of, modify_team, name};
-use super::{Services, component};
+use super::{Services, component, field_bytes, field_items, field_str, field_text};
 use crate::client_views::{BarState, FakeSpec, OwnBorder, Place, TabItem};
 use crate::global::Global;
 use crate::world::WorldId;
@@ -121,8 +119,7 @@ fn bar_state(spec: &BarSpec) -> Result<BarState> {
         .ok()
         .filter(|&s| u32::from(s) <= bossbars::bossbar_style::NOTCHED_20)
         .ok_or_else(|| Error::invalid("unknown style"))?;
-    // SAFETY: the plugin's record is valid for the call.
-    let name = component(unsafe { record_text(spec.name) }?);
+    let name = component(field_text(spec, spec.name)?);
     Ok(BarState {
         name,
         progress: crate::client_views::check_progress(spec.progress)?,
@@ -139,14 +136,11 @@ fn bar_state(spec: &BarSpec) -> Result<BarState> {
 /// Adds or changes an objective of a board.
 fn set_objective(board: &mut Scoreboard, spec: &ObjectiveSpec) -> Result<()> {
     sized::<ObjectiveSpec>(spec.size)?;
-    // SAFETY: the plugin's record is valid for the call.
-    let (objective, display, value) = unsafe {
-        (
-            record_str(spec.name)?,
-            record_text(spec.display)?,
-            record_text(spec.format_value)?,
-        )
-    };
+    let (objective, display, value) = (
+        field_str(spec, spec.name)?,
+        field_text(spec, spec.display)?,
+        field_text(spec, spec.format_value)?,
+    );
     let objective = name(objective)?;
     if objective.contains(' ') {
         return Err(Error::invalid("the objective's name has a space"));
@@ -188,8 +182,10 @@ fn set_score(
 ) -> Result<()> {
     sized::<ScoreSpec>(spec.size)?;
     let (objective, holder) = (name(objective)?, name(holder)?);
-    // SAFETY: the plugin's record is valid for the call.
-    let (display, value) = unsafe { (record_text(spec.display)?, record_text(spec.format_value)?) };
+    let (display, value) = (
+        field_text(spec, spec.display)?,
+        field_text(spec, spec.format_value)?,
+    );
     let display = (!display.as_str().is_empty()).then(|| component(display));
     let format = format_of(spec.number_format, value)?;
     if !board.set_score(holder, objective, spec.value, None) {
@@ -203,19 +199,16 @@ fn set_score(
 /// Adds or changes a team of a board.
 fn set_team(board: &mut Scoreboard, spec: &TeamSpec) -> Result<()> {
     sized::<TeamSpec>(spec.size)?;
-    // SAFETY: the plugin's record is valid for the call.
-    let (team, display, prefix, suffix, color, nametag, death, collision) = unsafe {
-        (
-            record_str(spec.name)?,
-            record_text(spec.display)?,
-            record_text(spec.prefix)?,
-            record_text(spec.suffix)?,
-            record_str(spec.color)?,
-            record_str(spec.nametag_visibility)?,
-            record_str(spec.death_message_visibility)?,
-            record_str(spec.collision_rule)?,
-        )
-    };
+    let (team, display, prefix, suffix, color, nametag, death, collision) = (
+        field_str(spec, spec.name)?,
+        field_text(spec, spec.display)?,
+        field_text(spec, spec.prefix)?,
+        field_text(spec, spec.suffix)?,
+        field_str(spec, spec.color)?,
+        field_str(spec, spec.nametag_visibility)?,
+        field_str(spec, spec.death_message_visibility)?,
+        field_str(spec, spec.collision_rule)?,
+    );
     let team = name(team)?;
     if team.contains(' ') {
         return Err(Error::invalid("the team's name has a space"));
@@ -381,8 +374,7 @@ fn fake_spec(global: &Global, spec: &FakeEntitySpec) -> Result<FakeSpec> {
     if !spec.range.is_finite() || spec.range < 0.0 {
         return Err(Error::invalid("a negative range"));
     }
-    // SAFETY: the plugin's record is valid for the call.
-    let nbt = compound(unsafe { spec.nbt.as_slice() })?;
+    let nbt = compound(field_bytes(spec, spec.nbt))?;
     Ok(FakeSpec {
         kind,
         uuid: (!spec.uuid.is_nil()).then(|| spec.uuid.to_u128()),
@@ -394,14 +386,11 @@ fn fake_spec(global: &Global, spec: &FakeEntitySpec) -> Result<FakeSpec> {
 
 fn tab_item(entry: &TabEntry) -> Result<TabItem> {
     sized::<TabEntry>(entry.size)?;
-    // SAFETY: the plugin's record is valid for the call.
-    let (profile_name, properties, display) = unsafe {
-        (
-            record_str(entry.name)?,
-            record_str(entry.properties)?,
-            record_text(entry.display_name)?,
-        )
-    };
+    let (profile_name, properties, display) = (
+        field_str(entry, entry.name)?,
+        field_str(entry, entry.properties)?,
+        field_text(entry, entry.display_name)?,
+    );
     if profile_name.is_empty() || profile_name.chars().count() > 16 || entry.uuid.is_nil() {
         return Err(Error::invalid(
             "a profile name outside 1 to 16 characters or no UUID",
@@ -443,8 +432,7 @@ fn map_packet(map: i32, spec: &MapUpdate) -> Result<MapItemData> {
         .filter(|s| (0..=4).contains(s))
         .ok_or_else(|| Error::invalid("a scale outside 0 to 4"))?;
     let patch = if spec.flags & map_update_flag::COLORS != 0 {
-        // SAFETY: the plugin's record is valid for the call.
-        let colors = unsafe { spec.colors.as_slice() };
+        let colors = field_items(spec, spec.colors);
         let fits = |start: u32, len: u32| (1..=128).contains(&len) && start + len <= 128;
         if !fits(spec.x, spec.width)
             || !fits(spec.z, spec.height)
@@ -465,8 +453,7 @@ fn map_packet(map: i32, spec: &MapUpdate) -> Result<MapItemData> {
         None
     };
     let decorations = if spec.flags & map_update_flag::CURSORS != 0 {
-        // SAFETY: the plugin's record is valid for the call.
-        let cursors = unsafe { spec.cursors.as_slice() };
+        let cursors = field_items(spec, spec.cursors);
         if cursors.len() > client_limits::MAX_NAMES as usize {
             return Err(Error::invalid("too many cursors"));
         }
@@ -475,8 +462,7 @@ fn map_packet(map: i32, spec: &MapUpdate) -> Result<MapItemData> {
         let decorations = cursors
             .iter()
             .map(|c| {
-                // SAFETY: the plugin's record is valid for the call.
-                let label = unsafe { record_text(c.name) }?;
+                let label = field_text(c, c.name)?;
                 let rot = i8::try_from(c.rotation)
                     .ok()
                     .filter(|r| (0..16).contains(r))
@@ -510,8 +496,7 @@ fn wire_links(links: &[ServerLink]) -> Result<Vec<WireLink>> {
     links
         .iter()
         .map(|l| {
-            // SAFETY: the plugin's record is valid for the call.
-            let (label, url) = unsafe { (record_text(l.label)?, record_str(l.url)?) };
+            let (label, url) = (field_text(l, l.label)?, field_str(l, l.url)?);
             let label = match l.kind {
                 server_link::CUSTOM => ServerLinkLabel::Custom(Box::new(component(label))),
                 k if k <= server_link::ANNOUNCEMENTS => ServerLinkLabel::Known(
@@ -539,7 +524,7 @@ impl ClientGlobal for Services {
         let global = self.live()?;
         global
             .client_views
-            .bar_set(&global, caller.id(), bar, bar_state(spec)?)
+            .bar_set(&global, caller.id(), bar, &bar_state(spec)?)
     }
 
     fn bar_show(
@@ -687,8 +672,7 @@ impl ClientGlobal for Services {
         }
         let holders = holders
             .iter()
-            // SAFETY: the plugin's array is valid for the call.
-            .map(|h| unsafe { record_str(*h) }.and_then(name))
+            .map(|h| field_str(holders, *h).and_then(name))
             .collect::<Result<Vec<_>>>()?;
         global
             .client_views
@@ -837,34 +821,32 @@ impl ClientGlobal for Services {
         _caller: &Caller<'_>,
         player: AbiUuid,
         entity: i32,
-        effect: Key,
-        amplifier: i32,
-        duration: i32,
-        flags: u32,
+        spec: &ShownEffect,
     ) -> Result<()> {
-        let effect = registry_id(&soulshale_data::registry::MOB_EFFECT, effect)?;
-        if !(0..=255).contains(&amplifier) || duration < -1 {
+        sized::<ShownEffect>(spec.size)?;
+        let effect = registry_id(&soulshale_data::registry::MOB_EFFECT, spec.effect)?;
+        if !(0..=255).contains(&spec.amplifier) || spec.duration < -1 {
             return Err(Error::invalid(
                 "an amplifier outside 0 to 255 or a duration below -1",
             ));
         }
         // The wire's bits: ambient 1, visible 2, show icon 4.
-        let mut wire_flags = 0;
-        if flags & effect_flag::AMBIENT != 0 {
-            wire_flags |= 1;
+        let mut flags = 0;
+        if spec.flags & effect_flag::AMBIENT != 0 {
+            flags |= 1;
         }
-        if flags & effect_flag::HIDE_PARTICLES == 0 {
-            wire_flags |= 2;
+        if spec.flags & effect_flag::HIDE_PARTICLES == 0 {
+            flags |= 2;
         }
-        if flags & effect_flag::HIDE_ICON == 0 {
-            wire_flags |= 4;
+        if spec.flags & effect_flag::HIDE_ICON == 0 {
+            flags |= 4;
         }
         self.sink_of(player.to_u128())?.send(&UpdateMobEffect {
             entity_id: entity,
             effect,
-            amplifier,
-            duration,
-            flags: wire_flags,
+            amplifier: spec.amplifier,
+            duration: spec.duration,
+            flags,
         });
         Ok(())
     }
@@ -977,7 +959,7 @@ impl ClientGlobal for Services {
         let global = self.live()?;
         global
             .client_views
-            .fake_data(&global, caller.id(), id, compound(nbt)?)
+            .fake_data(&global, caller.id(), id, &compound(nbt)?)
     }
 
     fn fake_equipment(&self, caller: &Caller<'_>, id: i32, items: &[EquipmentItem]) -> Result<()> {
@@ -1106,8 +1088,7 @@ impl ClientGlobal for Services {
         }
         let entries = entries
             .iter()
-            // SAFETY: the plugin's array is valid for the call.
-            .map(|e| unsafe { record_str(*e) }.map(str::to_owned))
+            .map(|e| field_str(entries, *e).map(str::to_owned))
             .collect::<Result<Vec<_>>>()?;
         self.sink_of(player.to_u128())?
             .send(&CustomChatCompletions { action, entries });

@@ -14,7 +14,7 @@ use crate::scoreboard::{Packets, ScoreboardSync};
 #[derive(Debug)]
 pub(super) struct Board {
     pub(super) owner: String,
-    board: Scoreboard,
+    scores: Scoreboard,
     pub(super) sync: ScoreboardSync,
 }
 
@@ -28,18 +28,18 @@ impl Board {
     pub(super) fn new(owner: &str) -> Board {
         Board {
             owner: owner.to_owned(),
-            board: Scoreboard::new(),
+            scores: Scoreboard::new(),
             sync: ScoreboardSync::default(),
         }
     }
 
     /// The packets of the changes since the last call.
     fn take_changes(&mut self) -> Packets {
-        let events = self.board.take_events();
+        let events = self.scores.take_events();
         if events.is_empty() {
             return Vec::new();
         }
-        self.sync.packets(&self.board, events)
+        self.sync.packets(&self.scores, events)
     }
 
     fn send_changes(&mut self, global: &Global) {
@@ -54,7 +54,7 @@ impl Board {
 
     /// Shows the board to a player: all of it.
     fn give(&mut self, sink: &dyn PacketSink, player: u128) {
-        for packet in self.sync.entire(&self.board) {
+        for packet in self.sync.entire(&self.scores) {
             sink.send_shared(&packet);
         }
         self.sync.receivers.insert(player);
@@ -63,7 +63,7 @@ impl Board {
     /// Takes the board from a player's client.
     fn take(&mut self, sink: &dyn PacketSink, player: u128) {
         if self.sync.receivers.remove(&player) {
-            for packet in self.sync.removal(&self.board) {
+            for packet in self.sync.removal(&self.scores) {
                 sink.send_shared(&packet);
             }
         }
@@ -80,7 +80,7 @@ pub(super) fn change<R>(
     f: impl FnOnce(&mut Scoreboard) -> Result<R>,
 ) -> Result<R> {
     let board = owned(&mut state.boards, owner, handle)?;
-    let result = f(&mut board.board);
+    let result = f(&mut board.scores);
     board.send_changes(global);
     result
 }

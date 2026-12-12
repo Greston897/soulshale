@@ -17,9 +17,7 @@ use soulshale_base::Vec3;
 use soulshale_game::advancements::Grant;
 use soulshale_game::player::PacketSink;
 use soulshale_plugin_host::Text;
-use soulshale_plugin_host::api::{
-    Caller, Error, PlayersGlobal, PlayersRead, PlayersWrite, Result, record_str, record_text,
-};
+use soulshale_plugin_host::api::{Caller, Error, PlayersGlobal, PlayersRead, PlayersWrite, Result};
 use soulshale_protocol::packets::play::clientbound::{
     LevelParticles, SetActionBarText, SetSubtitleText, SetTitleText, SetTitlesAnimation,
     SoundDirect, StopSound, SystemChat, TabList, Transfer,
@@ -258,8 +256,7 @@ impl PlayersGlobal for Services {
             if t.text.len == 0 {
                 return Ok(None);
             }
-            // SAFETY: the plugin's record is valid for the call.
-            unsafe { record_text(t) }.map(Some)
+            super::field_text(title, t).map(Some)
         };
         let (main, subtitle) = (part(title.title)?, part(title.subtitle)?);
         let sink = self.sink(player)?;
@@ -295,8 +292,7 @@ impl PlayersGlobal for Services {
     }
 
     fn play_sound(&self, _caller: &Caller<'_>, player: AbiUuid, sound: &SoundSpec) -> Result<()> {
-        // SAFETY: the plugin's record is valid for the call.
-        let name = unsafe { record_str(sound.sound) }?;
+        let name = super::field_str(sound, sound.sound)?;
         let id = Identifier::new(name)
             .map_err(|_| Error::invalid("the sound is no resource location"))?;
         let category = crate::commands::sound_source(source(sound.source)?);
@@ -353,8 +349,7 @@ impl PlayersGlobal for Services {
         player: AbiUuid,
         particles: &ParticleSpec,
     ) -> Result<()> {
-        // SAFETY: the plugin's record is valid for the call.
-        let text = unsafe { record_str(particles.particle) }?;
+        let text = super::field_str(particles, particles.particle)?;
         let (name, options) = match text.find('{') {
             Some(at) => (
                 text[..at].trim(),
