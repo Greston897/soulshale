@@ -416,7 +416,6 @@ impl WorldFactory {
             ),
         }
         let mut mobs = crate::mobs::WorldMobs::new(self.spawn_table.clone(), seed, &rules);
-        mobs.scarce = self.scarce;
         mobs.plugin.bonus_chest = place.world_gen.bonus_chest;
         let mut world = ServerWorld::new(
             id,

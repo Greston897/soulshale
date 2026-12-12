@@ -917,7 +917,6 @@ impl WorldMobs {
             ride_walk: _,
             deferred_actions: _,
             profiling,
-            scarce,
             entity_profile: _,
             lanes: _,
         } = self;
@@ -954,7 +953,6 @@ impl WorldMobs {
             ride_walk: soulshale_game::riding::TickWalk::default(),
             deferred_actions: 0,
             profiling: *profiling,
-            scarce: *scarce,
             entity_profile: None,
             lanes: Lanes::lend(),
         }
