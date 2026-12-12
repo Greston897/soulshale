@@ -4,7 +4,9 @@
 //! between, and the summary compares them run by run with the machine's CPU model, kernel,
 //! governor and steal time. Results of different CPU models are not comparable (the provider may
 //! move the VM to another EPYC model): the summary names the model and fails when it changed
-//! during the pair.
+//! during the pair. With `--until <pct>` the pair goes on round by round until the 95 %
+//! confidence interval of every compared value is narrow enough (a sequential stopping rule),
+//! instead of a fixed number of rounds; the summary shows that interval for every value.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -15,8 +17,16 @@ use serde_json::Value;
 use crate::Result;
 use crate::loadtest::{self, Lock, command_output, git};
 
-/// The default number of rounds: A B, then B A.
+/// The default number of rounds: A B, then B A. Also the least a pair runs with `--until`.
 const ROUNDS: usize = 2;
+/// The most rounds a pair runs with `--until` unless `--max-rounds` sets it.
+const MAX_ROUNDS: usize = 8;
+/// Two-sided 95 % quantiles of Student's t distribution for 1 to 30 degrees of freedom.
+const T95: [f64; 30] = [
+    12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160,
+    2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056,
+    2.052, 2.048, 2.045, 2.042,
+];
 /// The hardware profile of a pair unless its command sets one: the A/B machine has four cores,
 /// so the server gets three and the load bots the fourth (`soulshale-bench limit`).
 const LIMITS: &str = "3c6g";
@@ -26,6 +36,20 @@ struct Side {
     label: &'static str,
     name: String,
     binary: PathBuf,
+    /// Server rules of this side only (`--a-rule`/`--b-rule`, passed as loadtest `--rule`).
+    rules: Vec<String>,
+}
+
+/// What `ab` itself is told, before the `--`.
+struct Options<'a> {
+    sides: Vec<&'a str>,
+    rules: [Vec<String>; 2],
+    rounds: usize,
+    /// The stopping rule: go on until every 95 % confidence interval is at most this wide
+    /// (± percent of A's mean).
+    until: Option<f64>,
+    max_rounds: usize,
+    host: String,
 }
 
 /// One finished run: the side and its result.
@@ -37,55 +61,78 @@ struct Run {
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let split = args.iter().position(|a| *a == "--").ok_or(crate::USAGE)?;
     let (own, inner) = (&args[..split], &args[split + 1..]);
-    let mut sides = Vec::new();
-    let mut rounds = ROUNDS;
-    let mut host = crate::devenv::AB_HOST.to_owned();
-    let mut it = own.iter();
-    while let Some(arg) = it.next() {
-        match *arg {
-            "--rounds" => {
-                rounds = it
-                    .next()
-                    .and_then(|n| n.parse().ok())
-                    .filter(|n| *n >= 1)
-                    .ok_or("--rounds needs a number (1 or more)")?;
-            }
-            "--host" => (*it.next().ok_or("--host needs a value")?).clone_into(&mut host),
-            other => sides.push(other),
-        }
-    }
-    let [a, b] = sides[..] else {
+    let o = parse(own)?;
+    let [a, b] = o.sides[..] else {
         return Err(crate::USAGE.to_owned());
     };
     let kind = check_inner(inner)?;
+    if kind != "loadtest" && o.rules.iter().any(|r| !r.is_empty()) {
+        return Err("ab: --a-rule and --b-rule need `loadtest` (bench sets no rules)".into());
+    }
+    let host = o.host.as_str();
     let out_dir = root.join("target/ab").join(command_output(
         Command::new("date").args(["-u", "+%Y%m%dT%H%M%SZ"]),
     )?);
-    let sides = [side(root, "A", a)?, side(root, "B", b)?];
+    let [ra, rb] = o.rules.clone();
+    let sides = [side(root, "A", a, ra)?, side(root, "B", b, rb)?];
 
     let _lock = Lock::take(
-        &host,
+        host,
         &format!("xtask ab {a} vs {b} from {}", root.display()),
     )?;
-    let hw = loadtest::hardware(&host)?;
-    println!("{}", machine_line(&host, &hw));
+    let started = std::time::Instant::now();
+    let hw = loadtest::hardware(host)?;
+    println!("{}", machine_line(host, &hw));
     let mut runs = Vec::new();
-    for round in 0..rounds {
+    let mut round = 0;
+    let stop = loop {
         let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
         for i in order {
             let s = &sides[i];
-            println!(
-                "== round {}/{rounds}: {} ({}) on {host}",
-                round + 1,
-                s.label,
-                s.name
-            );
-            let result = measure(root, &host, kind, inner, &s.binary)?;
+            println!("== round {}: {} ({}) on {host}", round + 1, s.label, s.name);
+            let result = measure(root, host, kind, inner, s)?;
             runs.push(Run { side: i, result });
         }
-    }
-    let after = loadtest::hardware(&host)?;
-    let md = summary(&host, &hw, &sides, kind, &runs);
+        round += 1;
+        if round < o.rounds {
+            continue;
+        }
+        let Some(target) = o.until else {
+            break format!("{round} rounds as asked");
+        };
+        let widest = widest_interval(kind, &runs);
+        match widest {
+            Some((w, name)) if w <= target => {
+                break format!(
+                    "after {round} rounds every 95 % interval is within ±{target} % \
+                     (widest: {name} ±{w:.1} %)"
+                );
+            }
+            _ if round >= o.max_rounds => {
+                break format!(
+                    "--max-rounds {round} reached before every 95 % interval was within \
+                     ±{target} % (widest: {})",
+                    widest.map_or("not computable".to_owned(), |(w, n)| format!(
+                        "{n} ±{w:.1} %"
+                    ))
+                );
+            }
+            Some((w, name)) => {
+                println!("   widest 95 % interval: {name} ±{w:.1} %: one more round");
+            }
+            None => println!("   no 95 % interval yet: one more round"),
+        }
+    };
+    let after = loadtest::hardware(host)?;
+    let minutes = started.elapsed().as_secs_f64() / 60.0;
+    let md = summary(
+        host,
+        &hw,
+        &sides,
+        kind,
+        &runs,
+        &format!("{stop}; {minutes:.1} min"),
+    );
     crate::write(&out_dir.join("summary.md"), &md)?;
     println!("{md}\nwrote {}", out_dir.join("summary.md").display());
     if after["cpu_model"] == hw["cpu_model"] {
@@ -96,6 +143,54 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             hw["cpu_model"], after["cpu_model"]
         ))
     }
+}
+
+/// Reads the arguments before `--`.
+fn parse<'a>(own: &[&'a str]) -> Result<Options<'a>> {
+    let mut o = Options {
+        sides: Vec::new(),
+        rules: [Vec::new(), Vec::new()],
+        rounds: ROUNDS,
+        until: None,
+        max_rounds: MAX_ROUNDS,
+        host: crate::devenv::AB_HOST.to_owned(),
+    };
+    let mut it = own.iter();
+    while let Some(arg) = it.next() {
+        let mut value = || it.next().copied().ok_or(format!("{arg} needs a value"));
+        let count = |v: &str| {
+            v.parse()
+                .ok()
+                .filter(|n| *n >= 1)
+                .ok_or(format!("{arg} needs a number (1 or more)"))
+        };
+        match *arg {
+            "--rounds" => o.rounds = count(value()?)?,
+            "--max-rounds" => o.max_rounds = count(value()?)?,
+            "--until" => {
+                let v = value()?;
+                o.until = Some(
+                    v.parse()
+                        .ok()
+                        .filter(|p: &f64| *p > 0.0)
+                        .ok_or("--until needs a percentage above 0")?,
+                );
+            }
+            "--a-rule" | "--b-rule" => {
+                let rule = value()?;
+                if !rule.contains('=') {
+                    return Err(format!("{arg} needs <key>=<value>"));
+                }
+                o.rules[usize::from(*arg == "--b-rule")].push(rule.to_owned());
+            }
+            "--host" => value()?.clone_into(&mut o.host),
+            other => o.sides.push(other),
+        }
+    }
+    if o.until.is_some() && o.max_rounds < o.rounds {
+        return Err("--max-rounds must not be below --rounds".into());
+    }
+    Ok(o)
 }
 
 /// Checks the command both sides run; `ab` itself sets which binary runs.
@@ -127,13 +222,21 @@ fn check_inner(inner: &[&str]) -> Result<&'static str> {
 
 /// A side as a server binary: an existing file as it is, else a git revision built with the
 /// release-fast profile in the worktree target/ab/tree (cached per commit in target/ab/bin).
-fn side(root: &Path, label: &'static str, name: &str) -> Result<Side> {
+fn side(root: &Path, label: &'static str, name: &str, rules: Vec<String>) -> Result<Side> {
+    let shown = |name: String| {
+        if rules.is_empty() {
+            name
+        } else {
+            format!("{name} with {}", rules.join(", "))
+        }
+    };
     let file = PathBuf::from(name);
     if file.is_file() {
         return Ok(Side {
             label,
-            name: name.to_owned(),
+            name: shown(name.to_owned()),
             binary: file,
+            rules,
         });
     }
     let commit = git(
@@ -152,13 +255,16 @@ fn side(root: &Path, label: &'static str, name: &str) -> Result<Side> {
     }
     Ok(Side {
         label,
-        name: format!("{name} = {commit}"),
+        name: shown(format!("{name} = {commit}")),
         binary,
+        rules,
     })
 }
 
-/// Builds `commit` in the reused worktree target/ab/tree (its own target directory there, so
-/// unchanged files keep their build) and copies the binary to `dest`.
+/// Builds `commit` in the reused worktree target/ab/tree and copies the binary to `dest`: on the
+/// build box when `buildbox-run` reaches it (a measurement never waits for a build on the busy
+/// container), else here in the worktree's own target directory (unchanged files keep their
+/// build). Both use the pinned toolchain and the same profile, so the binaries are alike.
 fn build(root: &Path, commit: &str, dest: &Path) -> Result<()> {
     let tree = root.join("target/ab/tree");
     let tree_arg = tree.to_string_lossy();
@@ -170,31 +276,95 @@ fn build(root: &Path, commit: &str, dest: &Path) -> Result<()> {
             &["worktree", "add", "--quiet", "--detach", &tree_arg, commit],
         )?;
     }
+    let dir = dest.parent().ok_or("no binary directory")?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if build_on_box(&tree, commit, dest)? {
+        return Ok(());
+    }
     println!("== building {commit} (release-fast) in {tree_arg}");
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     crate::devenv::run(
         Command::new(cargo)
             .current_dir(&tree)
             .env_remove("CARGO_TARGET_DIR")
-            .args([
-                "build",
-                "--locked",
-                "--profile",
-                "release-fast",
-                "-p",
-                "soulshale",
-            ]),
+            .args(BUILD_ARGS),
     )?;
-    let dir = dest.parent().ok_or("no binary directory")?;
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let built = tree.join("target/release-fast/soulshale");
     std::fs::copy(&built, dest).map_err(|e| format!("{}: {e}", built.display()))?;
     Ok(())
 }
 
+/// The cargo arguments of a side's build.
+const BUILD_ARGS: [&str; 6] = [
+    "build",
+    "--locked",
+    "--profile",
+    "release-fast",
+    "-p",
+    "soulshale",
+];
+
+/// Builds the checked-out `tree` with `buildbox-run --remote` and fetches the binary into
+/// `dest`. False when there is no build box (no `buildbox-run`, box offline: exit 255), so the
+/// caller builds here; a failing build is an error.
+fn build_on_box(tree: &Path, commit: &str, dest: &Path) -> Result<bool> {
+    // The remote command prints where the binary is, as its last line.
+    let script = format!(
+        "cargo {} >&2 && echo \"$(realpath \"${{CARGO_TARGET_DIR:-target}}\")/release-fast/soulshale\"",
+        BUILD_ARGS.join(" ")
+    );
+    println!("== building {commit} (release-fast) on the build box");
+    let out = match Command::new("buildbox-run")
+        .current_dir(tree)
+        .args(["--remote", "bash", "-c", &script])
+        .stdin(Stdio::null())
+        .stderr(Stdio::inherit())
+        .output()
+    {
+        Ok(out) => out,
+        Err(e) => {
+            println!("   no build box ({e})");
+            return Ok(false);
+        }
+    };
+    if out.status.code() == Some(255) {
+        println!("   the build box is not available");
+        return Ok(false);
+    }
+    if !out.status.success() {
+        return Err(format!("build of {commit} on the build box failed"));
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let path = stdout
+        .lines()
+        .last()
+        .ok_or("the build box named no binary")?;
+    let host = std::env::var("BUILDBOX_HOST").unwrap_or_else(|_| "soulshale-buildbox".to_owned());
+    let file = std::fs::File::create(dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    let fetched = Command::new("ssh")
+        .args([host.as_str(), "cat", path])
+        .stdout(file)
+        .status()
+        .map_err(|e| format!("ssh: {e}"))?;
+    let size = std::fs::metadata(dest).map_or(0, |m| m.len());
+    if !fetched.success() || size == 0 {
+        let _ = std::fs::remove_file(dest);
+        return Err(format!("could not fetch {path} from {host}"));
+    }
+    set_executable(dest)
+}
+
+fn set_executable(file: &Path) -> Result<bool> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755))
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(true)
+}
+
 /// Runs the inner command once with `binary` as the Soulshale server, under the lock `ab`
 /// holds, and returns its result (`soulshale.json` of a load test, `results.json` of a suite).
-fn measure(root: &Path, host: &str, kind: &str, inner: &[&str], binary: &Path) -> Result<Value> {
+fn measure(root: &Path, host: &str, kind: &str, inner: &[&str], side: &Side) -> Result<Value> {
+    let binary = &side.binary;
     let results = crate::target_dir(root).join(kind);
     let before = newest(&results);
     let exe = std::env::current_exe().map_err(|e| format!("xtask: {e}"))?;
@@ -218,6 +388,9 @@ fn measure(root: &Path, host: &str, kind: &str, inner: &[&str], binary: &Path) -
     if kind == "loadtest" {
         // The regression gate compares with the machine's history, the pair compares A with B.
         cmd.arg("--binary").arg(binary).arg("--no-gate");
+        for rule in &side.rules {
+            cmd.args(["--rule", rule]);
+        }
     } else {
         let file = std::fs::File::open(binary).map_err(|e| format!("{}: {e}", binary.display()))?;
         crate::devenv::run(
@@ -313,9 +486,45 @@ fn spread(v: &[f64]) -> Option<f64> {
     Some((hi - lo) / m * 100.0)
 }
 
-fn summary(host: &str, hw: &Value, sides: &[Side; 2], kind: &str, runs: &[Run]) -> String {
-    let show = |v: Option<f64>| v.map_or("n/a".to_owned(), |v| format!("{v:.2}"));
-    let pct = |v: Option<f64>| v.map_or("n/a".to_owned(), |v| format!("{v:+.1} %"));
+/// Mean of `v` (empty: none).
+fn mean(v: &[f64]) -> Option<f64> {
+    #[allow(clippy::cast_precision_loss, reason = "a handful of runs")]
+    let n = v.len() as f64;
+    (!v.is_empty()).then(|| v.iter().sum::<f64>() / n)
+}
+
+/// B against A in percent of A's mean, with the half width of its 95 % confidence interval
+/// (Student's t over the pooled variance of both sides): `None` until each side has a value and
+/// there are 3 values in all.
+#[allow(clippy::cast_precision_loss, reason = "a handful of runs")]
+fn interval(a: &[f64], b: &[f64]) -> Option<(f64, f64)> {
+    let (ma, mb) = (mean(a)?, mean(b)?);
+    let df = (a.len() + b.len()).checked_sub(2).filter(|d| *d >= 1)?;
+    if ma == 0.0 {
+        return None;
+    }
+    let squares = |v: &[f64], m: f64| v.iter().map(|x| (x - m).powi(2)).sum::<f64>();
+    let pooled = (squares(a, ma) + squares(b, mb)) / df as f64;
+    let se = (pooled * (1.0 / a.len() as f64 + 1.0 / b.len() as f64)).sqrt();
+    let t = T95.get(df - 1).copied().unwrap_or(1.96);
+    Some(((mb - ma) / ma * 100.0, t * se / ma.abs() * 100.0))
+}
+
+/// The values of metric `name` of one side, run by run.
+fn values(kind: &str, runs: &[Run], side: usize, name: &str) -> Vec<f64> {
+    runs.iter()
+        .filter(|r| r.side == side)
+        .filter_map(|r| {
+            metrics(kind, &r.result)
+                .into_iter()
+                .find(|(n, _)| n == name)?
+                .1
+        })
+        .collect()
+}
+
+/// The names of the compared metrics in the order they first appear.
+fn metric_names(kind: &str, runs: &[Run]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for r in runs {
         for (name, _) in metrics(kind, &r.result) {
@@ -324,10 +533,41 @@ fn summary(host: &str, hw: &Value, sides: &[Side; 2], kind: &str, runs: &[Run]) 
             }
         }
     }
+    names
+}
+
+/// The widest 95 % interval (± percent) over the compared metrics (not steal, which is the
+/// machine's) and its metric; `None` while one of them has no interval yet.
+fn widest_interval(kind: &str, runs: &[Run]) -> Option<(f64, String)> {
+    let mut widest: Option<(f64, String)> = None;
+    for name in metric_names(kind, runs) {
+        if name.contains("steal") {
+            continue;
+        }
+        let (_, w) = interval(&values(kind, runs, 0, &name), &values(kind, runs, 1, &name))?;
+        if widest.as_ref().is_none_or(|(x, _)| w > *x) {
+            widest = Some((w, name));
+        }
+    }
+    widest
+}
+
+fn summary(
+    host: &str,
+    hw: &Value,
+    sides: &[Side; 2],
+    kind: &str,
+    runs: &[Run],
+    stop: &str,
+) -> String {
+    let show = |v: Option<f64>| v.map_or("n/a".to_owned(), |v| format!("{v:.2}"));
+    let pct = |v: Option<f64>| v.map_or("n/a".to_owned(), |v| format!("{v:+.1} %"));
     let mut md = format!(
-        "# A/B: {kind}\n\n- {}\n- A: {}\n- B: {}\n- order: {}\n- results only compare with runs \
-         on the same CPU model\n\n| metric | A runs | B runs | A median | B median | B vs A | \
-         spread A | spread B |\n|---|---|---|---|---|---|---|---|\n",
+        "# A/B: {kind}\n\n- {}\n- A: {}\n- B: {}\n- order: {}\n- {stop}\n- results only compare \
+         with runs on the same CPU model\n- B vs A (95 % CI): difference of the means with the half \
+         width of its 95 % confidence interval; a difference inside ± that width is not shown to \
+         be real\n\n| metric | A runs | B runs | A median | B median | B vs A | B vs A (95 % CI) | \
+         spread A | spread B |\n|---|---|---|---|---|---|---|---|---|\n",
         machine_line(host, hw),
         sides[0].name,
         sides[1].name,
@@ -336,19 +576,8 @@ fn summary(host: &str, hw: &Value, sides: &[Side; 2], kind: &str, runs: &[Run]) 
             .collect::<Vec<_>>()
             .join(" "),
     );
-    for name in &names {
-        let values = |side: usize| -> Vec<f64> {
-            runs.iter()
-                .filter(|r| r.side == side)
-                .filter_map(|r| {
-                    metrics(kind, &r.result)
-                        .into_iter()
-                        .find(|(n, _)| n == name)?
-                        .1
-                })
-                .collect()
-        };
-        let (va, vb) = (values(0), values(1));
+    for name in &metric_names(kind, runs) {
+        let (va, vb) = (values(kind, runs, 0, name), values(kind, runs, 1, name));
         let list = |v: &[f64]| {
             v.iter()
                 .map(|x| format!("{x:.2}"))
@@ -360,9 +589,11 @@ fn summary(host: &str, hw: &Value, sides: &[Side; 2], kind: &str, runs: &[Run]) 
             .zip(mb)
             .filter(|(a, _)| *a != 0.0)
             .map(|(a, b)| (b - a) / a * 100.0);
+        let ci =
+            interval(&va, &vb).map_or("n/a".to_owned(), |(d, w)| format!("{d:+.1} % ± {w:.1} %"));
         let _ = writeln!(
             md,
-            "| {name} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {name} | {} | {} | {} | {} | {} | {ci} | {} | {} |",
             list(&va),
             list(&vb),
             show(ma),
@@ -373,4 +604,19 @@ fn summary(host: &str, hw: &Value, sides: &[Side; 2], kind: &str, runs: &[Run]) 
         );
     }
     md
+}
+
+#[cfg(test)]
+mod tests {
+    use super::interval;
+
+    #[test]
+    fn the_interval_narrows_with_more_runs() {
+        let (d, two) = interval(&[100.0, 102.0], &[104.0, 106.0]).unwrap_or_default();
+        assert!((d - 3.96).abs() < 0.01, "{d}");
+        let (_, four) = interval(&[100.0, 102.0, 100.0, 102.0], &[104.0, 106.0, 104.0, 106.0])
+            .unwrap_or_default();
+        assert!(four < two / 2.0, "{four} vs {two}");
+        assert!(interval(&[100.0], &[104.0]).is_none());
+    }
 }
