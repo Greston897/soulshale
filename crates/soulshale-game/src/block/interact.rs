@@ -315,7 +315,17 @@ fn harvest_event(
     pos: BlockPos,
     drops: Vec<ItemStack>,
 ) -> Option<Vec<ItemStack>> {
-    if source.is_none_or(|id| level.entities.player(id).is_none()) {
+    // Only players: the clicking player's data is lent out of the level while its packets are
+    // handled, so the entity's type tells, not the player rows.
+    let is_player = |id| {
+        level
+            .entities
+            .store
+            .loc(id)
+            .is_some_and(|l| l.kind == soulshale_data::entity::ids::PLAYER)
+    };
+    let player = super::hook_events::uuid(level, source);
+    if player == 0 || !source.is_some_and(is_player) {
         return Some(drops);
     }
     let Some(ev) = super::hook_events::fire(
@@ -323,7 +333,7 @@ fn harvest_event(
         soulshale_abi::events::event::PLAYER_HARVEST_BLOCK,
         || crate::hooks::Event {
             pos,
-            player: super::hook_events::uuid(level, source),
+            player,
             item: crate::hooks::items_snbt(&drops),
             cause: hand,
             ..crate::hooks::Event::default()

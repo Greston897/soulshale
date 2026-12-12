@@ -53,5 +53,5 @@ command the plugin registered.
 `event::TabComplete` sees every command line a player asks suggestions for, with the
 suggestions the server found, and may replace them (with tooltips). A command registered with
 `command_flag::ASYNC_SUGGEST` gets its suggestion callback called off the tick; while such a
-command or a `TabComplete` handler exists, all suggestions are answered on a background
-thread.
+command exists, all suggestions are answered on a background thread. Otherwise the suggestions
+are found on the tick and only the `TabComplete` handlers run off it.
