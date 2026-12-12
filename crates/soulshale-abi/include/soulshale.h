@@ -233,6 +233,7 @@ typedef struct SoulEquipmentItem SoulEquipmentItem;
 typedef struct SoulResourcePackSpec SoulResourcePackSpec;
 typedef struct SoulPlayTimes SoulPlayTimes;
 typedef struct SoulPlayerPosition SoulPlayerPosition;
+typedef struct SoulKnownPlayer SoulKnownPlayer;
 typedef struct SoulTeamInfo SoulTeamInfo;
 typedef struct SoulObjectiveInfo SoulObjectiveInfo;
 typedef struct SoulScoreInfo SoulScoreInfo;
@@ -273,6 +274,7 @@ typedef struct SoulBiomeSearch SoulBiomeSearch;
 typedef struct SoulBiomeHit SoulBiomeHit;
 typedef struct SoulPoiHit SoulPoiHit;
 typedef struct SoulClockInfo SoulClockInfo;
+typedef struct SoulBroadcast SoulBroadcast;
 typedef struct SoulLight SoulLight;
 typedef struct SoulBlockActionSpec SoulBlockActionSpec;
 typedef struct SoulReadKey SoulReadKey;
@@ -281,6 +283,8 @@ typedef struct SoulChunkSection SoulChunkSection;
 typedef struct SoulChunkData SoulChunkData;
 typedef struct SoulChunkRequestSpec SoulChunkRequestSpec;
 typedef struct SoulStructureRef SoulStructureRef;
+typedef struct SoulHolder SoulHolder;
+typedef struct SoulMerchantOffer SoulMerchantOffer;
 typedef struct SoulSlotItem SoulSlotItem;
 typedef struct SoulMenuSpec SoulMenuSpec;
 typedef struct SoulMerchantMenuInfo SoulMerchantMenuInfo;
@@ -428,6 +432,9 @@ typedef struct SoulItems_Key { const SoulKey *ptr; size_t len; } SoulItems_Key;
 typedef struct SoulItems_MapCursor { const SoulMapCursor *ptr; size_t len; } SoulItems_MapCursor;
 
 /** An array the caller passes. */
+typedef struct SoulItems_MerchantOffer { const SoulMerchantOffer *ptr; size_t len; } SoulItems_MerchantOffer;
+
+/** An array the caller passes. */
 typedef struct SoulItems_PatternKey { const SoulPatternKey *ptr; size_t len; } SoulItems_PatternKey;
 
 /** An array the caller passes. */
@@ -479,10 +486,19 @@ typedef struct SoulItemsMut_ChunkSection { SoulChunkSection *ptr; size_t len; } 
 typedef struct SoulItemsMut_EnchantOffer { SoulEnchantOffer *ptr; size_t len; } SoulItemsMut_EnchantOffer;
 
 /** A caller-owned array the callee fills. */
+typedef struct SoulItemsMut_ItemStack { SoulItemStack *ptr; size_t len; } SoulItemsMut_ItemStack;
+
+/** A caller-owned array the callee fills. */
 typedef struct SoulItemsMut_PhysicsEntry { SoulPhysicsEntry *ptr; size_t len; } SoulItemsMut_PhysicsEntry;
 
 /** A caller-owned array the callee fills. */
+typedef struct SoulItemsMut_Value { SoulValue *ptr; size_t len; } SoulItemsMut_Value;
+
+/** A caller-owned array the callee fills. */
 typedef struct SoulItemsMut_f64 { double *ptr; size_t len; } SoulItemsMut_f64;
+
+/** A caller-owned array the callee fills. */
+typedef struct SoulItemsMut_i32 { int32_t *ptr; size_t len; } SoulItemsMut_i32;
 
 /** A caller-owned array the callee fills. */
 typedef struct SoulItemsMut_u16 { uint16_t *ptr; size_t len; } SoulItemsMut_u16;
@@ -537,6 +553,12 @@ typedef struct SoulListSink_GoalInfo { uint32_t size; void *state; void (*push)(
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_ItemStack { uint32_t size; void *state; void (*push)(void *state, const SoulItemStack *item); } SoulListSink_ItemStack;
+
+/** Receives a list one element after another. */
+typedef struct SoulListSink_KnownPlayer { uint32_t size; void *state; void (*push)(void *state, const SoulKnownPlayer *item); } SoulListSink_KnownPlayer;
+
+/** Receives a list one element after another. */
+typedef struct SoulListSink_MerchantOffer { uint32_t size; void *state; void (*push)(void *state, const SoulMerchantOffer *item); } SoulListSink_MerchantOffer;
 
 /** Receives a list one element after another. */
 typedef struct SoulListSink_ObjectiveInfo { uint32_t size; void *state; void (*push)(void *state, const SoulObjectiveInfo *item); } SoulListSink_ObjectiveInfo;
@@ -7101,6 +7123,25 @@ struct SoulPlayerPosition {
 };
 
 /**
+ * Since 1.15. A player the server has data of (`known`).
+ */
+struct SoulKnownPlayer {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The player.
+     */
+    SoulUuid player;
+    /**
+     * Its name as the server's user cache, operator, whitelist or ban lists know it;
+     * empty when none does.
+     */
+    SoulStr name;
+};
+
+/**
  * A team of the main scoreboard (`team`): its options as `/team modify` takes them.
  */
 struct SoulTeamInfo {
@@ -8367,6 +8408,28 @@ struct SoulClockInfo {
 };
 
 /**
+ * Since 1.17. Which players of a world see particles or hear a sound (`particles`,
+ * `play_sound`).
+ */
+struct SoulBroadcast {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * The players within this many blocks of the position; 0 or less for Vanilla's
+     * range: 32 blocks for particles (512 with `force`), for a sound 16 blocks times
+     * its volume when above 1.
+     */
+    double range;
+    /**
+     * A player who gets nothing (Vanilla's `except` of a sound its player made
+     * itself), `Uuid::NIL` for none.
+     */
+    SoulUuid except;
+};
+
+/**
  * The light at a position.
  */
 struct SoulLight {
@@ -8569,6 +8632,90 @@ struct SoulStructureRef {
      * The highest corner of the box around its pieces (inclusive).
      */
     SoulBlockPos max;
+};
+
+/**
+ * Since 1.6. What holds slots (`holder_size`, `slots`, `set_slots`, `offers`,
+ * `set_offers`): only the fields its `kind` names count.
+ */
+struct SoulHolder {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * One of `holder`.
+     */
+    uint32_t kind;
+    /**
+     * The entity (`ENTITY`) or the player (`MENU`).
+     */
+    SoulUuid entity;
+    /**
+     * The block (`BLOCK`, `BLOCK_ENTITY`).
+     */
+    SoulBlockPos pos;
+    /**
+     * The block's world (`BLOCK`, `BLOCK_ENTITY`).
+     */
+    SoulWorldHandle world;
+    /**
+     * The container (`CONTAINER`).
+     */
+    uint64_t container;
+};
+
+/**
+ * Since 1.6. A trade of a merchant (Vanilla's `MerchantOffer`, Bukkit's
+ * `MerchantRecipe`). Its stacks are new handles of the plugin in `offers` and copied
+ * by `set_offers`; a price matches stacks of its item with the components the price
+ * stack sets (`ItemCost`).
+ */
+struct SoulMerchantOffer {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * How often it was traded since the merchant restocked.
+     */
+    int32_t uses;
+    /**
+     * The first price.
+     */
+    SoulItemStack buy;
+    /**
+     * The second price, `item_stack::EMPTY` for none.
+     */
+    SoulItemStack buy_b;
+    /**
+     * What it sells.
+     */
+    SoulItemStack sell;
+    /**
+     * How often it can be traded before the merchant restocks.
+     */
+    int32_t max_uses;
+    /**
+     * The experience a villager gains with a trade.
+     */
+    int32_t xp;
+    /**
+     * How much demand and reputation change the first price.
+     */
+    float price_multiplier;
+    /**
+     * The demand, which raises the first price with the next restock.
+     */
+    int32_t demand;
+    /**
+     * The price change of the player's reputation and effects (`specialPriceDiff`).
+     */
+    int32_t special_price;
+    /**
+     * Non-zero when a trade drops experience orbs for the player.
+     */
+    SoulBool reward_exp;
 };
 
 /**
@@ -10339,7 +10486,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 14
+#define SOUL_PLAYERS_MINOR 15
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -10621,6 +10768,13 @@ struct SoulPlayers {
      * `load_data` among them, see it. `status::NOT_FOUND` for a player not in this world.
      */
     SoulStatus (*save_live)(SoulContext *ctx, SoulUuid player);
+    /**
+     * Since 1.15. Every player with saved data in the default world
+     * (`players/data/<uuid>.dat`, Bukkit's `getOfflinePlayers`), online ones included,
+     * in one call; reads the folder, not the files, on the calling thread. `play_times`
+     * and `saved_data` tell more of one.
+     */
+    SoulStatus (*known)(SoulPluginId plugin, const SoulListSink_KnownPlayer *out);
 };
 
 /**
@@ -10958,7 +11112,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 16
+#define SOUL_ENTITIES_MINOR 17
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -11126,6 +11280,23 @@ struct SoulEntities {
      * `Motion`), without reading its whole data.
      */
     SoulStatus (*velocity)(SoulContext *ctx, SoulUuid entity, SoulVec3 *out);
+    /**
+     * Since 1.17. Several properties of the entity in one call: `out[i]` is what `get`
+     * answers for `props[i]`, a value tagged `value_tag::NONE` where the entity has no
+     * such property. `out` holds as many entries as `props`.
+     * `status::NOT_FOUND` when the entity is gone.
+     */
+    SoulStatus (*get_many)(SoulContext *ctx, SoulUuid entity, SoulItems_u32 props, SoulItemsMut_Value out);
+    /**
+     * Since 1.17. `nbt` as binary NBT (an uncompressed compound with an empty name),
+     * without formatting text.
+     */
+    SoulStatus (*nbt_bytes)(SoulContext *ctx, SoulUuid entity, const SoulByteSink *out);
+    /**
+     * Since 1.17. `merge_nbt` from binary NBT (an uncompressed compound with an empty
+     * name).
+     */
+    SoulStatus (*merge_nbt_bytes)(SoulContext *ctx, SoulUuid entity, SoulBytes nbt);
 };
 
 /**
@@ -11241,7 +11412,7 @@ struct SoulAi {
 /* Tier: core. */
 #define SOUL_WORLDS_NAME "soulshale.worlds"
 #define SOUL_WORLDS_MAJOR 1
-#define SOUL_WORLDS_MINOR 16
+#define SOUL_WORLDS_MINOR 17
 struct SoulWorlds {
     uint32_t size;
     uint16_t major;
@@ -11523,6 +11694,18 @@ struct SoulWorlds {
      * `status::NOT_FOUND` for an unknown structure.
      */
     SoulStatus (*structure_at)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulStr structure, SoulBool *out);
+    /**
+     * Since 1.17. Shows particles to the players of the world `to` selects, in one call
+     * from any thread (Bukkit's `World.spawnParticle`); where players are comes from what
+     * the world published at the end of its last tick (`players.positions`).
+     */
+    SoulStatus (*particles)(SoulPluginId plugin, SoulWorldHandle world, const SoulParticleSpec *particles, const SoulBroadcast *to);
+    /**
+     * Since 1.17. Plays a sound to the players of the world `to` selects, in one call from
+     * any thread (Bukkit's `World.playSound`), placed as `players.positions` publishes
+     * them.
+     */
+    SoulStatus (*play_sound)(SoulPluginId plugin, SoulWorldHandle world, const SoulSoundSpec *sound, const SoulBroadcast *to);
 };
 
 /**
@@ -11533,7 +11716,7 @@ struct SoulWorlds {
 /* Tier: common. */
 #define SOUL_BLOCKS_NAME "soulshale.blocks"
 #define SOUL_BLOCKS_MAJOR 1
-#define SOUL_BLOCKS_MINOR 9
+#define SOUL_BLOCKS_MINOR 10
 struct SoulBlocks {
     uint32_t size;
     uint16_t major;
@@ -11705,6 +11888,45 @@ struct SoulBlocks {
      * until it changes. A key that differs says something may have changed, not what.
      */
     SoulStatus (*read_key)(SoulContext *ctx, SoulWorldHandle world, SoulReadKey *out);
+    /**
+     * Since 1.10. A heightmap of the loaded chunk `chunk_x`, `chunk_z` in one call: for
+     * each of its 256 columns (index `x + z * 16` of the chunk's own coordinates) the
+     * first Y above the highest matching block (the world's minimum Y for none), as
+     * Vanilla's `getHeight` answers; Bukkit's `getHighestBlockYAt` is one less. `out`
+     * holds 256 entries. `status::NOT_LOADED` for a chunk that is not loaded.
+     */
+    SoulStatus (*heights)(SoulContext *ctx, SoulWorldHandle world, int32_t chunk_x, int32_t chunk_z, uint32_t heightmap, SoulItemsMut_i32 out);
+    /**
+     * Since 1.10. A persistent data value (one element) of the block entity at `pos`;
+     * `status::NOT_FOUND` when there is none or no block entity. Keys as for entities;
+     * saved with the block entity in `PublicBukkitValues` as Bukkit servers save it, so
+     * values of their worlds stay.
+     */
+    SoulStatus (*data)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulStr key, const SoulListSink_DataValue *out);
+    /**
+     * Since 1.10. Sets a persistent data value of the block entity at `pos` (no event, no
+     * block update); `status::NOT_FOUND` without a block entity.
+     */
+    SoulStatus (*set_data)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulStr key, const SoulDataValue *value);
+    /**
+     * Since 1.10. Removes a persistent data value of the block entity at `pos`; OK when
+     * there is none.
+     */
+    SoulStatus (*remove_data)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulStr key);
+    /**
+     * Since 1.10. The persistent data keys of the block entity at `pos`.
+     */
+    SoulStatus (*data_keys)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, const SoulListSink_Str *out);
+    /**
+     * Since 1.10. `entity_nbt` as binary NBT (an uncompressed compound with an empty
+     * name), without formatting text.
+     */
+    SoulStatus (*entity_nbt_bytes)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, const SoulByteSink *out);
+    /**
+     * Since 1.10. `merge_entity_nbt` from binary NBT (an uncompressed compound with an
+     * empty name).
+     */
+    SoulStatus (*merge_entity_nbt_bytes)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulBytes nbt);
 };
 
 /**
@@ -11861,7 +12083,7 @@ struct SoulChunks {
 /* Tier: common. */
 #define SOUL_ITEMS_NAME "soulshale.items"
 #define SOUL_ITEMS_MAJOR 1
-#define SOUL_ITEMS_MINOR 1
+#define SOUL_ITEMS_MINOR 2
 struct SoulItems {
     uint32_t size;
     uint16_t major;
@@ -11959,6 +12181,24 @@ struct SoulItems {
      * 0 for no fuel.
      */
     SoulStatus (*fuel_ticks)(SoulPluginId plugin, SoulItemStack stack, int32_t *out);
+    /**
+     * Since 1.2. The components the stack sets or removes against its item type's
+     * defaults, as binary NBT (an uncompressed compound with an empty name) as Vanilla
+     * saves a stack's `components`: a removed default as an empty compound under
+     * `!name`. An empty compound for a stack with only defaults.
+     */
+    SoulStatus (*components)(SoulPluginId plugin, SoulItemStack stack, const SoulByteSink *out);
+    /**
+     * Since 1.2. Replaces all components the stack sets or removes with those of `nbt`
+     * (as `components` writes them); checked as Vanilla's codec reads them, nothing
+     * changes on an error.
+     */
+    SoulStatus (*set_components)(SoulPluginId plugin, SoulItemStack stack, SoulBytes nbt);
+    /**
+     * Since 1.2. Puts a component back to its item type's default (set or removed
+     * before); `set_component` with an empty text removes it instead.
+     */
+    SoulStatus (*reset_component)(SoulPluginId plugin, SoulItemStack stack, SoulStr name);
 };
 
 /**
@@ -11969,7 +12209,7 @@ struct SoulItems {
 /* Tier: common. */
 #define SOUL_INVENTORIES_NAME "soulshale.inventories"
 #define SOUL_INVENTORIES_MAJOR 1
-#define SOUL_INVENTORIES_MINOR 5
+#define SOUL_INVENTORIES_MINOR 6
 struct SoulInventories {
     uint32_t size;
     uint16_t major;
@@ -12110,6 +12350,42 @@ struct SoulInventories {
      * between the two.
      */
     SoulStatus (*take_into)(SoulContext *ctx, SoulUuid holder, SoulStr slot, uint64_t container, uint32_t container_slot, uint32_t count, uint32_t *out);
+    /**
+     * Since 1.6. The number of slots of a holder; `status::NOT_FOUND` when it is gone
+     * (or, for `BLOCK` and `BLOCK_ENTITY`, its block is no container or not loaded).
+     */
+    SoulStatus (*holder_size)(SoulContext *ctx, const SoulHolder *holder, uint32_t *out);
+    /**
+     * Since 1.6. Copies of the stacks of the slots `first` to `first + out.len - 1` of a
+     * holder, as new handles of the plugin (`item_stack::EMPTY` for an empty slot) in
+     * one call. Block containers read as they are: a chest whose loot table was not
+     * rolled yet reads empty. `status::INVALID_ARGUMENT` for slots beyond the holder.
+     */
+    SoulStatus (*slots)(SoulContext *ctx, const SoulHolder *holder, uint32_t first, SoulItemsMut_ItemStack out);
+    /**
+     * Since 1.6. Puts copies of `stacks` into the slots from `first` on in one call, as
+     * Vanilla's `Container.setItem` does: a block container first rolls its loot table,
+     * a stack is cut to its maximum size, a furnace's input restarts its cooking, a
+     * jukebox plays its record, a bookshelf changes its state; then the container
+     * `setChanged`s once (comparators read it again, the chunk saves it), as a hopper's
+     * transfer. A player's slots and menus are sent. No events.
+     * `status::INVALID_ARGUMENT` for slots beyond the holder.
+     */
+    SoulStatus (*set_slots)(SoulContext *ctx, const SoulHolder *holder, uint32_t first, SoulItems_ItemStack stacks);
+    /**
+     * Since 1.6. The offers of a merchant: a villager's or wandering trader's (`ENTITY`,
+     * as it holds them: none before a player first traded with it) or those of the
+     * player's open merchant menu (`MENU`, uses counted as they are now).
+     * `status::NOT_FOUND` for no merchant.
+     */
+    SoulStatus (*offers)(SoulContext *ctx, const SoulHolder *holder, const SoulListSink_MerchantOffer *out);
+    /**
+     * Since 1.6. Replaces the offers of a villager or wandering trader (`ENTITY`) or of the
+     * player's open plugin merchant (`MENU`, `MenuSpec::offers`); players trading with it
+     * see the new offers at once, and the result slot of their menu is made again from
+     * them. At most 1024 offers.
+     */
+    SoulStatus (*set_offers)(SoulContext *ctx, const SoulHolder *holder, SoulItems_MerchantOffer offers);
 };
 
 /**
@@ -14605,6 +14881,15 @@ struct SoulClient {
 #define SOUL_SUPPORT_TYPE_RIGID 2u
 
 /**
+ * Since 1.10. The heightmaps of a chunk Vanilla keeps (`Heightmap.Types`) for
+ * `heights`.
+ */
+#define SOUL_HEIGHTMAP_WORLD_SURFACE 0u
+#define SOUL_HEIGHTMAP_OCEAN_FLOOR 1u
+#define SOUL_HEIGHTMAP_MOTION_BLOCKING 2u
+#define SOUL_HEIGHTMAP_MOTION_BLOCKING_NO_LEAVES 3u
+
+/**
  * How far a chunk is loaded, Vanilla's `FullChunkStatus`.
  */
 #define SOUL_CHUNK_STATE_UNLOADED 0u
@@ -14627,6 +14912,15 @@ struct SoulClient {
  * Options of `request`.
  */
 #define SOUL_CHUNK_REQUEST_FLAG_GENERATE 1u
+
+/**
+ * Since 1.6. Kinds of `Holder`: what holds the slots.
+ */
+#define SOUL_HOLDER_ENTITY 1u
+#define SOUL_HOLDER_BLOCK 2u
+#define SOUL_HOLDER_BLOCK_ENTITY 3u
+#define SOUL_HOLDER_CONTAINER 4u
+#define SOUL_HOLDER_MENU 5u
 
 /**
  * Recipe types, as the recipe files name them.

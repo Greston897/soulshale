@@ -2,6 +2,7 @@
 //! weather, game rules, spawn, border, explosions, ray traces and the physics queries of the
 //! server's own movement checks.
 
+pub use super::players::{ParticleSpec, SoundSpec};
 use super::prelude::*;
 
 decl! {
@@ -512,6 +513,19 @@ decl! {
             /// Non-zero while the clock is paused.
             pub paused: Bool,
         }
+        /// Since 1.17. Which players of a world see particles or hear a sound (`particles`,
+        /// `play_sound`).
+        pub struct Broadcast {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The players within this many blocks of the position; 0 or less for Vanilla's
+            /// range: 32 blocks for particles (512 with `force`), for a sound 16 blocks times
+            /// its volume when above 1.
+            pub range: f64,
+            /// A player who gets nothing (Vanilla's `except` of a sound its player made
+            /// itself), [`Uuid::NIL`] for none.
+            pub except: Uuid,
+        }
     }
 }
 
@@ -528,7 +542,7 @@ output_by_pointer!(
 
 interface! {
     /// The worlds.
-    pub interface Worlds = "soulshale.worlds" (1, 16), export soulshale_worlds {
+    pub interface Worlds = "soulshale.worlds" (1, 17), export soulshale_worlds {
         /// The worlds, loaded or not, in index order.
         fn list(plugin: PluginId) -> Each<WorldHandle> [global];
         /// What a world is (one element).
@@ -704,6 +718,14 @@ interface! {
         /// generated); [`status::NOT_LOADED`] when the chunk at `pos` is not loaded,
         /// [`status::NOT_FOUND`] for an unknown structure.
         fn structure_at(ctx: Ctx, world: WorldHandle, pos: BlockPos, structure: Str) -> Bool [write(world)];
+        /// Since 1.17. Shows particles to the players of the world `to` selects, in one call
+        /// from any thread (Bukkit's `World.spawnParticle`); where players are comes from what
+        /// the world published at the end of its last tick (`players.positions`).
+        fn particles(plugin: PluginId, world: WorldHandle, particles: In<ParticleSpec>, to: In<Broadcast>) [global];
+        /// Since 1.17. Plays a sound to the players of the world `to` selects, in one call from
+        /// any thread (Bukkit's `World.playSound`), placed as `players.positions` publishes
+        /// them.
+        fn play_sound(plugin: PluginId, world: WorldHandle, sound: In<SoundSpec>, to: In<Broadcast>) [global];
     }
 }
 
