@@ -38,9 +38,10 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
             }
             let dimension = global.dimensions.name_or_overworld(id).to_owned();
             let has_ceiling = global.dimensions.facts(id).is_some_and(|f| f.has_ceiling);
+            let keys = global.extra_data;
             searches.push(scope.spawn(move || {
                 let pos = world.search_dimension_spawn(has_ceiling);
-                crate::plugins::block_spawn::init_own_spawn(world, dimension.clone(), pos);
+                crate::plugins::block_spawn::init_own_spawn(world, keys, dimension.clone(), pos);
                 (dimension, pos)
             }));
         }

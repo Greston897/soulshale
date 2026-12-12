@@ -237,7 +237,7 @@ impl ServerBuilder {
         crate::worlds::log_world_fix(&level_name, fixed)?;
         let layout = crate::world_format::layout(&config);
         let writer = FileWriter::start().map_err(|e| StartError::io(&level_dir, &e))?;
-        let player_store = PlayerDataStore::new(&level_dir).with_writer(writer.clone());
+        let player_store = crate::world_format::player_store(&config, &level_dir, writer.clone());
         phases.lap("lock");
         let env = StartEnv {
             config: &config,
@@ -992,6 +992,7 @@ fn new_global(
         tick_times: std::sync::Mutex::new(crate::tick_rate::TickTimes::default()),
         diagnostics: crate::diagnostics::Diagnostics::new(),
         force_game_mode: config.properties.force_gamemode,
+        extra_data: config.server.storage.extra_data,
         language: {
             let language = Arc::new(parts.language);
             soulshale_game::player::language::install_language(Arc::clone(&language));

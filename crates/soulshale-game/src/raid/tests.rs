@@ -62,4 +62,6 @@ fn tick_counter_moves_without_raids() {
     raids.tick_counter();
     assert_eq!((raids.tick, raids.dirty), (200, true));
     assert_eq!(raids.save().get("tick"), Some(&Tag::Int(200)));
+    // Vanilla leaves the empty list out.
+    assert_eq!(raids.save().get("raids"), None);
 }
