@@ -791,7 +791,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
         if due {
             let kind = brain_ref(t).sensors[i].kind;
             // `updateTargetingConditionRanges`.
-            t.cx.sensor_range.set(Some(t.mob_ref().attrs.follow_range));
+            t.cx.sensor_range = Some(t.mob_ref().attrs.follow_range);
             sensor::tick(t, kind);
             if !t.exists() {
                 return;

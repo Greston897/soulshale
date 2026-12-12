@@ -207,7 +207,7 @@ fn read_container<S: crate::container::Strategy>(
 }
 
 /// Bytes of a section's summary.
-const SUMMARY_LEN: usize = 14;
+const SUMMARY_LEN: usize = 12;
 
 fn write_section(section: &Section, out: &mut Vec<u8>) {
     let s = section.summary();
@@ -218,7 +218,6 @@ fn write_section(section: &Section, out: &mut Vec<u8>) {
         s.ticking_fluids,
         s.special_collision,
         s.conductors,
-        s.interactive,
     ] {
         out.extend_from_slice(&count.to_le_bytes());
     }
@@ -240,7 +239,6 @@ fn read_section(
         ticking_fluids: take_u16(input),
         special_collision: take_u16(input),
         conductors: take_u16(input),
-        interactive: take_u16(input),
     };
     let blocks = read_container(input);
     Section::from_trusted(blocks, biomes, summary)

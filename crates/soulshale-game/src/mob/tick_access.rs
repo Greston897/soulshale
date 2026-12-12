@@ -17,12 +17,7 @@ impl Tick<'_, '_> {
         let ents = &mut *self.ents;
         ents.store
             .loc(self.id)
-            .and_then(|loc| {
-                ents.parts
-                    .get_mut(loc.part as usize)?
-                    .mobs
-                    .get_mut(loc.kind_row)
-            })
+            .and_then(|loc| ents.kinds.mobs.get_mut(loc.kind_row))
             .expect("the ticking mob is in the mob store")
     }
 
@@ -36,7 +31,7 @@ impl Tick<'_, '_> {
         let ents = &*self.ents;
         ents.store
             .loc(self.id)
-            .and_then(|loc| ents.parts.get(loc.part as usize)?.mobs.get(loc.kind_row))
+            .and_then(|loc| ents.kinds.mobs.get(loc.kind_row))
             .expect("the ticking mob is in the mob store")
     }
 

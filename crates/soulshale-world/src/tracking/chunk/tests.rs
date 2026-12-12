@@ -87,9 +87,8 @@ fn parallel_checks_match_serial_order() {
             } else {
                 &reverse_fork
             };
-            let mut scratch = crate::entity::FlatScratch::default();
             let input = TrackerInput {
-                entities: store.flat_rows(&mut scratch),
+                entities: &store,
                 viewers: &viewers,
                 chunk_pending: &pending,
                 moved_viewers: &moved,
@@ -128,9 +127,8 @@ fn position_sync_flag_sends_absolute_position() {
     let pending = |_: EntityId, _: ChunkPos| false;
     let mut run = |store: &EntityStore| {
         let mut out = TrackerOutput::default();
-        let mut scratch = crate::entity::FlatScratch::default();
         let input = TrackerInput {
-            entities: store.flat_rows(&mut scratch),
+            entities: store,
             viewers: &viewers,
             chunk_pending: &pending,
             moved_viewers: &[],

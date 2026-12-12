@@ -36,7 +36,7 @@ pub(crate) fn log_text(bot: &str, kind: &str, json: &str, name: Option<&str>) {
 }
 
 /// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`), a click into the menu
-/// `screen` opened last (`!click <slot> [button]`, `!close`), a player action (see
+/// `screen` opened last (`!click <slot> [button]`, `!shift <slot>`, `!close`), a player action (see
 /// [`player_action`]), a command or chat.
 pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) -> BotResult<()> {
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -91,6 +91,20 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
                     slot,
                     button: num(2).and_then(|n| i8::try_from(n).ok()).unwrap_or(0),
                     input: ContainerInput::Pickup,
+                    changed: Vec::new(),
+                    carried: HashedStack { item: None },
+                })?;
+            }
+        }
+        Some("!shift") => {
+            if let Some(slot) = num(1).and_then(|n| i16::try_from(n).ok()) {
+                // A shift-click: the stack moves to the other part of the menu.
+                conn.queue(&ContainerClick {
+                    container_id: screen,
+                    state_id: 0,
+                    slot,
+                    button: 0,
+                    input: ContainerInput::QuickMove,
                     changed: Vec::new(),
                     carried: HashedStack { item: None },
                 })?;

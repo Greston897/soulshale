@@ -8,7 +8,7 @@ use std::ops::Deref;
 use std::ptr;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::{BlockStateId, ChunkStatus, Section};
 
@@ -30,18 +30,6 @@ pub(super) struct ReadStamp(AtomicU32);
 impl Default for ReadStamp {
     fn default() -> Self {
         Self(AtomicU32::new(0))
-    }
-}
-
-impl ReadStamp {
-    /// The purge of the last tracked read.
-    pub(super) fn get(&self) -> u32 {
-        self.0.load(Ordering::Relaxed)
-    }
-
-    /// A stamp with the same purge (a lane's copy of a holder).
-    pub(super) fn copy_of(other: &Self) -> Self {
-        Self(AtomicU32::new(other.get()))
     }
 }
 
@@ -118,29 +106,6 @@ pub(super) struct Holders {
     epoch: u64,
     /// The epoch [`Holders::epoch`] reports while it stands still ([`Holders::freeze_epoch`]).
     frozen: Option<u64>,
-    /// While a lane round runs: what tells a read that escaped its lane from a plain miss.
-    pub(super) round: Option<Box<RoundView>>,
-}
-
-/// What a holder table knows during a lane round to count reads and writes that left their
-/// lane ([`Holders::missed`]).
-#[derive(Debug)]
-pub(super) struct RoundView {
-    /// A lane's table: every chunk lent to it (a miss elsewhere is an escape); the world's
-    /// table: the chunks lanes write (a miss there is an escape).
-    pub(super) chunks: FxHashSet<ChunkPos>,
-    pub(super) lane: bool,
-    pub(super) escapes: AtomicU32,
-}
-
-impl RoundView {
-    pub(super) fn new(lane: bool) -> RoundView {
-        RoundView {
-            chunks: FxHashSet::default(),
-            lane,
-            escapes: AtomicU32::new(0),
-        }
-    }
 }
 
 impl Holders {
@@ -154,7 +119,6 @@ impl Holders {
             purge: 2,
             epoch: 0,
             frozen: None,
-            round: None,
         }
     }
 
@@ -333,10 +297,7 @@ impl Holders {
         chunk: ChunkPos,
         section_y: i32,
     ) -> Option<(&Section, bool)> {
-        let Some(holder) = self.map.get(&chunk) else {
-            self.missed(chunk);
-            return None;
-        };
+        let holder = self.map.get(&chunk)?;
         let proto = holder
             .chunk
             .as_ref()
@@ -356,34 +317,6 @@ impl Holders {
             section,
         });
         Some((section, loaded_now))
-    }
-}
-
-impl Holders {
-    /// A lookup of `chunk` found no holder: during a lane round, an escape if the chunk is
-    /// another lane's.
-    #[cold]
-    pub(super) fn missed(&self, chunk: ChunkPos) {
-        if let Some(view) = &self.round
-            && view.chunks.contains(&chunk) != view.lane
-        {
-            soulshale_base::order::escape("a chunk another runner holds");
-            view.escapes.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-
-    /// An empty table for a lane of a round, whose read stamps count in this table's purge.
-    pub(super) fn for_lane(&self) -> Holders {
-        let mut lane = Holders::new();
-        lane.purge = self.purge;
-        lane.tracked = lane.id | TRACKED | (u64::from(lane.purge) << 33);
-        lane.round = Some(Box::new(RoundView::new(true)));
-        lane
-    }
-
-    /// The purge read stamps count in.
-    pub(super) fn purge(&self) -> u32 {
-        self.purge
     }
 }
 

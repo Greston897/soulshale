@@ -5,7 +5,15 @@ use crate::prelude::*;
 
 decl! {
     types {}
-    consts {}
+    consts {
+        /// What reloaded the server's data packs ([`ReloadEvent::cause`]).
+        pub mod reload_cause: u32 {
+            /// `/reload` or `/datapack enable|disable`.
+            COMMAND = 0,
+            /// A plugin.
+            PLUGIN = 1,
+        }
+    }
     structs {
         /// Since 1.9. `SERVER_MAINTENANCE`.
         pub struct MaintenanceEvent {
@@ -50,6 +58,69 @@ decl! {
             pub chunks: u64,
             /// Whether every chunk is done (`WORLD_PREGEN_FINISH`; false when cancelled).
             pub finished: Bool,
+        }
+        /// `SERVER_LIST_PING`. Since 1.30.
+        pub struct ServerListPingEvent {
+            /// Header; cancellable: the client gets no answer (the server looks offline).
+            pub header: EventHeader,
+            /// The client's address.
+            pub address: Str,
+            /// The host name and port the client connected to.
+            pub hostname: Str,
+            /// The client's protocol version.
+            pub client_protocol: i32,
+            /// The message of the day as a JSON text component.
+            pub motd: Str,
+            /// Replaces the message of the day.
+            pub motd_out: *const TextOut,
+            /// The number of players shown online; changeable.
+            pub online: i32,
+            /// The player limit shown; changeable.
+            pub max: i32,
+            /// Whether the client sees no player numbers and names; changeable.
+            pub hide_players: Bool,
+            /// The players shown when hovering, as a JSON array of `{"name": ..., "id": ...}`.
+            pub sample: Str,
+            /// Replaces the players shown (the same form).
+            pub sample_out: *const TextOut,
+            /// The icon as a `data:image/png;base64,` URL; empty for none.
+            pub favicon: Str,
+            /// Replaces the icon (an empty text: none).
+            pub favicon_out: *const TextOut,
+            /// The version name shown.
+            pub version: Str,
+            /// Replaces the version name.
+            pub version_out: *const TextOut,
+            /// The protocol version the client compares with its own; changeable.
+            pub protocol: i32,
+        }
+        /// `TICK_START` and `TICK_END`. Since 1.30.
+        pub struct TickEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The number of the tick (counting from the server's start).
+            pub tick: u64,
+            /// `TICK_END`: how long the tick took, in nanoseconds (0 at the start).
+            pub duration: u64,
+            /// `TICK_END`: the nanoseconds left until the next tick is due (negative when
+            /// behind; 0 at the start).
+            pub remaining: i64,
+        }
+        /// `PLUGIN_ENABLE` and `PLUGIN_DISABLE`. Since 1.30.
+        pub struct PluginStateEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The plugin's id.
+            pub plugin: Str,
+            /// Its version.
+            pub version: Str,
+        }
+        /// `RESOURCES_RELOADED`. Since 1.30.
+        pub struct ReloadEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// One of [`reload_cause`].
+            pub cause: u32,
         }
     }
 }

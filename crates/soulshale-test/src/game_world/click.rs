@@ -33,10 +33,7 @@ impl GameWorld {
             (
                 e.pos(),
                 e.rot(),
-                self.level
-                    .entities
-                    .player_slot(id)
-                    .ok_or("no player data")?,
+                self.level.entities.player_row(id).ok_or("no player data")?,
                 e.network_id(),
                 e.uuid(),
                 e.flags()

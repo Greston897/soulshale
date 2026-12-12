@@ -762,6 +762,8 @@ impl Movement {
             target.z - self.last_good.z,
         );
         let moved_upwards = delta.y > 0.0;
+        // `oyDist`: the reported height change, before a stuck block slows the move.
+        let reported_dy = delta.y;
         let stands_on_something = self.floating.player_below;
         let delta = self.stuck_move(body, delta, ctx.no_physics);
         let (mut allowed, moved_to, collision) = self.collision_allows(body, target, delta, ctx);
@@ -813,9 +815,9 @@ impl Movement {
             clamp_horizontal(target.z),
         );
         snap_rotation(body, y_rot, x_rot);
-        // `clientIsFloating`: its `yDist` is the reported move, kept before the move zeroes
-        // it, so a falling player never floats (#621).
-        self.floating.player = delta.y >= -0.03125
+        // `clientIsFloating`: its `oyDist` is the reported move, kept before the move (and
+        // the stuck speed) changes it, so a falling player never floats.
+        self.floating.player = reported_dy >= -0.03125
             && !stands_on_something
             && !ctx.allow_flight
             && !ctx.may_fly

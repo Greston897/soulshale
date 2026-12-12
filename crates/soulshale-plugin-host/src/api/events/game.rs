@@ -797,6 +797,20 @@ fn world(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers<'_>) 
         k::WORLD_SAVE => {
             record!(h, c, event::WORLD_SAVE, ev::WorldEvent { world });
         }
+        k::ENTITIES_LOAD | k::ENTITIES_UNLOAD => {
+            let ids: Vec<Uuid> = e.entities.iter().map(|&u| Uuid::from_u128(u)).collect();
+            record!(
+                h,
+                c,
+                e.kind,
+                ev::ChunkEntitiesEvent {
+                    world,
+                    x: e.pos[0],
+                    z: e.pos[2],
+                    entities: Items::new(&ids)
+                }
+            );
+        }
         k::WEATHER_CHANGE => {
             record!(
                 h,

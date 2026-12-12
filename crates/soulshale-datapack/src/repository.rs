@@ -75,6 +75,8 @@ pub enum PackSource {
     Feature,
     /// A pack of the world's `datapacks` folder (`WORLD`).
     World,
+    /// A plugin package that is a data pack too (`plugin/<id>`).
+    Plugin,
 }
 
 impl PackSource {
@@ -89,6 +91,7 @@ impl PackSource {
             PackSource::BuiltIn => "pack.source.builtin",
             PackSource::Feature => "pack.source.feature",
             PackSource::World => "pack.source.world",
+            PackSource::Plugin => "pack.source.server",
         }
     }
 }
@@ -242,6 +245,7 @@ impl DataPackConfig {
 pub struct PackRepository {
     vanilla: Option<PathBuf>,
     folder: PathBuf,
+    plugins: Vec<(String, PathBuf)>,
     available: BTreeMap<String, Pack>,
     selected: Vec<String>,
 }
@@ -253,9 +257,16 @@ impl PackRepository {
         PackRepository {
             vanilla,
             folder,
+            plugins: Vec::new(),
             available: BTreeMap::new(),
             selected: Vec::new(),
         }
+    }
+
+    /// The plugin packages that are data packs too (plugin id, directory or zip file), found
+    /// from the next [`PackRepository::reload`] on as `plugin/<id>`.
+    pub fn set_plugin_packs(&mut self, packs: Vec<(String, PathBuf)>) {
+        self.plugins = packs;
     }
 
     /// `reload`: discovers the packs again; selected packs that are gone are dropped.
@@ -297,6 +308,18 @@ impl PackRepository {
                 found.insert(pack.id.clone(), pack);
             }
         });
+        for (plugin, path) in &self.plugins {
+            let id = format!("plugin/{plugin}");
+            let location = if path.is_dir() {
+                Location::Dir(path.clone())
+            } else {
+                Location::Zip(path.clone())
+            };
+            let title = Value::String(id.clone());
+            if let Some(pack) = Pack::read(id, title, PackSource::Plugin, None, location) {
+                found.insert(pack.id.clone(), pack);
+            }
+        }
         found
     }
 

@@ -387,7 +387,7 @@ interface! {
     /// (one named alone: [`status::NOT_FOUND`]). Handles (bars, boards, fake entities, tab
     /// entries) belong to the plugin that made them; the host takes them from every viewer
     /// when the plugin releases them or is disabled, and forgets a viewer when it leaves.
-    pub interface Client = "soulshale.client" (1, 0), export soulshale_client {
+    pub interface Client = "soulshale.client" (1, 1), export soulshale_client {
         /// A boss bar of the plugin, shown to nobody yet; writes its handle.
         fn bar_create(plugin: PluginId, spec: In<BarSpec>) -> u64 [global];
         /// Changes a boss bar; its viewers see the change.
@@ -509,6 +509,9 @@ interface! {
         fn server_links(plugin: PluginId, player: Uuid, links: Items<ServerLink>) [global];
         /// Changes the extra chat completions of the player's client ([`completion_action`]).
         fn chat_completions(plugin: PluginId, player: Uuid, action: u32, entries: Items<Str>) [global];
+        /// Since 1.1. Asks the player's client for a cookie it stores; its answer comes as
+        /// `COOKIE_RESPONSE` (also when it has none).
+        fn request_cookie(plugin: PluginId, player: Uuid, key: Str) [global];
     }
 }
 

@@ -308,5 +308,18 @@ decl! {
             /// The client's answer as JSON text, as the Bedrock form protocol defines it.
             pub data: Str,
         }
+        /// `ENTITIES_LOAD` and `ENTITIES_UNLOAD`. Since 1.30.
+        pub struct ChunkEntitiesEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// Chunk X.
+            pub x: i32,
+            /// Chunk Z.
+            pub z: i32,
+            /// The chunk's entities (players excepted).
+            pub entities: Items<Uuid>,
+        }
     }
 }

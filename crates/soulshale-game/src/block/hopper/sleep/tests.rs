@@ -18,21 +18,21 @@ const BELOW: BlockPos = BlockPos::new(4, -60, 4);
 const ABOVE: BlockPos = BlockPos::new(4, -58, 4);
 const EAST: BlockPos = BlockPos::new(5, -59, 4);
 
-/// A world with sleeping hoppers and one without.
-struct Twin([Level; 2]);
+/// A world with sleeping hoppers and one without (boxed: a level is large).
+struct Twin([Box<Level>; 2]);
 
 impl Twin {
     fn new() -> Twin {
         let mut awake = flat_level();
         awake.settings.hopper_sleep = false;
-        let mut twin = Twin([flat_level(), awake]);
+        let mut twin = Twin([Box::new(flat_level()), Box::new(awake)]);
         twin.apply(|l| place(l, HOPPER, ids::HOPPER));
         twin
     }
 
     fn apply(&mut self, f: impl Fn(&mut Level)) {
         for level in &mut self.0 {
-            f(level);
+            f(level.as_mut());
         }
     }
 

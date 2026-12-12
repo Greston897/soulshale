@@ -1,4 +1,4 @@
-abi 1.0
+abi 1.1
 const animation::SWING_MAIN_HAND: u32 = 0
 const animation::SWING_OFF_HAND: u32 = 1
 const animation::WAKE_UP: u32 = 2
@@ -146,7 +146,7 @@ struct ServerLink size=48 align=8
   kind: u32 @0
   label: Text @8
   url: Str @32
-struct Client size=344 align=8
+struct Client size=352 align=8
   bar_create(plugin:PluginId,spec:In<BarSpec>)->u64 [global] @8
   bar_set(plugin:PluginId,bar:u64,spec:In<BarSpec>) [global] @16
   bar_show(plugin:PluginId,bar:u64,viewers:Items<Uuid>,shown:Bool) [global] @24
@@ -189,3 +189,4 @@ struct Client size=344 align=8
   store_cookie(plugin:PluginId,player:Uuid,key:Str,value:Bytes) [global] @320
   server_links(plugin:PluginId,player:Uuid,links:Items<ServerLink>) [global] @328
   chat_completions(plugin:PluginId,player:Uuid,action:u32,entries:Items<Str>) [global] @336
+  request_cookie(plugin:PluginId,player:Uuid,key:Str) [global] @344

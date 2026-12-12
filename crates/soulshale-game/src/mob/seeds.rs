@@ -7,8 +7,8 @@ use soulshale_base::random::{LegacyRandom, RandomSource};
 /// (`RandomSource.create()`), so creating one draws nothing from the level's or another
 /// entity's random. The parity scenarios replace the unique seeds with a stream (see
 /// [`set_entity_seed_stream`]).
-#[derive(Clone, Debug)]
-pub struct EntitySeeds {
+#[derive(Debug)]
+struct EntitySeeds {
     /// The parity stream, if set.
     stream: Option<LegacyRandom>,
     /// The unique seeds.
@@ -18,24 +18,18 @@ pub struct EntitySeeds {
 }
 
 thread_local! {
-    /// This thread's [`EntitySeeds`]; `None` while a runner of a lane round does not hold the
-    /// round's (the first use takes it in walk order, see [`crate::lanes::streams`]).
-    pub(crate) static ENTITY_SEEDS: std::cell::RefCell<Option<EntitySeeds>> =
-        std::cell::RefCell::new(Some(EntitySeeds {
+    /// This thread's [`EntitySeeds`].
+    static ENTITY_SEEDS: std::cell::RefCell<EntitySeeds> =
+        std::cell::RefCell::new(EntitySeeds {
             stream: None,
             unique: LegacyRandom::new(crate::survival::sound_seed()),
             pending: None,
-        }));
+        });
 }
 
-/// Runs `f` with this thread's entity seeds, taking the round's in a lane round.
+/// Runs `f` with this thread's entity seeds.
 fn with_seeds<R>(f: impl FnOnce(&mut EntitySeeds) -> R) -> R {
-    ENTITY_SEEDS.with_borrow_mut(|seeds| {
-        let seeds = seeds.get_or_insert_with(|| {
-            soulshale_base::order::claim_state(soulshale_base::order::Stream::EntitySeeds)
-        });
-        f(seeds)
-    })
+    ENTITY_SEEDS.with_borrow_mut(f)
 }
 
 /// The seed of a newly created entity's own random (the `Entity` constructor's
@@ -99,8 +93,8 @@ pub fn set_entity_seed_stream(seed: Option<i64>) {
 
 thread_local! {
     /// The seed of every shuffled behaviour list's own random in parity scenarios (see
-    /// [`set_parity_shuffle_seed`]). A lane round's runners copy the world thread's.
-    pub(crate) static SHUFFLE_SEED: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+    /// [`set_parity_shuffle_seed`]).
+    static SHUFFLE_SEED: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
 }
 
 /// The seed of a new shuffled behaviour list's own random (`ShufflingList.random`, a

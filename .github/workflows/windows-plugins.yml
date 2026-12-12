@@ -48,12 +48,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The night's run checks dev (a schedule runs on the default branch).
           ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - id: cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: PlotSquared.jar
           key: plotsquared-${{ env.PLOTSQUARED }}-${{ hashFiles('scripts/windows-plugins/strip-publish.py') }}
@@ -78,7 +78,7 @@ jobs:
           compile_java build/classes/reentrancy "$CLASSPATH_LIBS" examples/reentrancy/src
           cp -r examples/reentrancy/resources/. build/classes/reentrancy/
           "$JAR" --create --file ../Reentrancy.jar -C build/classes/reentrancy .
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plotsquared
           path: |
@@ -99,11 +99,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The night's run checks dev (a schedule runs on the default branch).
           ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
-      - uses: samypr100/setup-dev-drive@cf663fdf88945e3faaa980ec525b5bc2350fbf9d # v3.4.3
+      - uses: samypr100/setup-dev-drive@562171fe8df7401fdf582d766cd3b6ab80d5b1a0 # v4.1.0
         if: env.RELEASE == ''
         with:
           drive-size: 40GB
@@ -133,7 +133,7 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             Copy-Item target\release-fast\soulshale.exe, target\release-fast\soulshale.pdb D:\srv\
           }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plotsquared
           path: D:\srv\plugins
@@ -183,7 +183,7 @@ jobs:
           New-Item -ItemType Directory -Force D:\out | Out-Null
           Copy-Item -Recurse -ErrorAction SilentlyContinue D:\srv\*.txt, D:\srv\logs, D:\srv\plugins\.crashed, D:\dumps\analysis.txt D:\out\
           Get-ChildItem -Recurse D:\srv -Filter "hs_err*" | Copy-Item -Destination D:\out\
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: windows-plugins

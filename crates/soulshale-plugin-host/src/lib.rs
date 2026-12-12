@@ -36,7 +36,6 @@ mod permissions;
 mod pins;
 mod registry;
 mod restart;
-mod round;
 mod scheduler;
 mod serial_lock;
 mod server;
@@ -58,7 +57,8 @@ use soulshale_abi::{self as abi, Status, status};
 
 pub use commands::{Arg, ArgValue, CommandNode, CommandTree, SUGGEST_PREFIX, Sender};
 pub use events::{
-    GameEvent, InteractTarget, LoginOutcome, NewText, PlaceFacts, PlayerDeath, TextDecision,
+    GameEvent, InteractTarget, LoginOutcome, NewText, PingStatus, PlaceFacts, PlayerDeath,
+    TextDecision,
 };
 pub use generator::{
     GeneratorFailure, GeneratorInstance, GeneratorProvider, GeneratorWorld, MissingGeneratorGuard,
@@ -69,8 +69,8 @@ pub use loader::{Manifest, Threading};
 pub use packets::{
     Around, PacketInterest, PacketProtocol, PacketStage, Peer, Protocol, Verdict, packet_id,
 };
+pub use permissions::EndedGrant;
 pub use restart::{MANAGER_SERVICE, ManagerRequest, ManagerTable, RestartDone, manager_op};
-pub use round::{OnEscape, RoundThread};
 pub use scheduler::{ChunkRequest, ChunkRequestDone};
 use serial_lock::SerialLock;
 pub use server::ServerHost;
@@ -501,6 +501,12 @@ pub(crate) struct Inner {
     pub(crate) permission: CheckedRwLock<Option<PermissionProvider>>,
     /// Registered permission nodes with their [`abi::commands::permission_default`].
     pub(crate) permission_defaults: CheckedRwLock<HashMap<String, u32>>,
+    /// The plugins' grants (`commands.grant`), answered before the provider.
+    pub(crate) grants: permissions::Grants,
+    /// The loaded packages with a data pack ([`PluginHost::data_packs`]).
+    pub(crate) data_packs: CheckedMutex<Vec<(String, PathBuf)>>,
+    /// Cookie requests (`client.request_cookie`) the clients have not answered yet.
+    pub(crate) cookie_requests: CheckedMutex<Vec<(u128, String)>>,
     /// Services by registration order.
     pub(crate) services: CheckedRwLock<Vec<Service>>,
     /// Plugins that plugins host (`set_hosted_plugins`), by the hosting plugin.
@@ -556,11 +562,6 @@ impl Inner {
             return None;
         }
         Some((inner, plugin))
-    }
-
-    /// Whether plugin `local` is region-safe ([`abi::plugin_flag::REGION_SAFE`]).
-    pub(crate) fn region_safe(&self, local: u32) -> bool {
-        self.plugin(local).is_some_and(|p| p.info.region_safe())
     }
 
     pub(crate) fn plugin(&self, local: u32) -> Option<Arc<Plugin>> {
@@ -660,6 +661,9 @@ impl PluginHost {
             commands: commands::Commands::default(),
             permission: CheckedRwLock::new("host.permission", None),
             permission_defaults: CheckedRwLock::new("host.permission_defaults", HashMap::new()),
+            grants: permissions::Grants::default(),
+            cookie_requests: CheckedMutex::new("host.cookie_requests", Vec::new()),
+            data_packs: CheckedMutex::new("host.data_packs", Vec::new()),
             services: CheckedRwLock::new("host.services", Vec::new()),
             hosted: CheckedRwLock::new("host.hosted", Vec::new()),
             failed: CheckedRwLock::new("host.failed", Vec::new()),
@@ -758,9 +762,23 @@ impl PluginHost {
             if let Err(e) = host.load_package(&package) {
                 log::error!("Skipping plugin {id}: {e}");
                 host.failed(&package, &e);
+            } else if loader::has_data_pack(&package.path)
+                && let Ok(mut packs) = host.inner.data_packs.lock()
+            {
+                packs.push((id, package.path.clone()));
             }
         }
         host
+    }
+
+    /// The loaded packages that are data packs too (`pack.mcmeta` at their root): plugin id
+    /// and package (directory or `.vlp` file). The server enables them as `plugin/<id>`.
+    pub fn data_packs(&self) -> Vec<(String, PathBuf)> {
+        self.inner
+            .data_packs
+            .lock()
+            .map(|p| p.clone())
+            .unwrap_or_default()
     }
 
     /// Lists a package that did not load as disabled, unless it is listed already (its `load`
@@ -974,7 +992,9 @@ impl PluginHost {
         }
         // Child plugins: their hosting plugin runs their lifecycle.
         for plugin in plugins.into_iter().filter(|p| p.parent.is_none()) {
-            let mut ctx = context::CallCtx::lifecycle(worlds, &plugin);
+            // On the heap: a plugin that keeps the pointer past `enable` never finds a later
+            // callback's context (on the stack) at its address.
+            let mut ctx = Box::new(context::CallCtx::lifecycle(worlds, &plugin));
             let result = plugin.call("enable", || {
                 // SAFETY: validated entry; the context lives for the call.
                 unsafe { (plugin.info.enable)(ctx.as_raw()) }
@@ -986,6 +1006,8 @@ impl PluginHost {
                     crate::console::name(plugin.id()),
                     plugin.manifest.version
                 );
+                drop(ctx);
+                self.inner.plugin_state(&plugin, true);
             } else if result != status::DISABLED {
                 log::error!(
                     "Enabling plugin {} failed (status {result}); it is disabled",
@@ -1009,6 +1031,7 @@ impl PluginHost {
             if !plugin.enabled.load(Ordering::Acquire) || plugin.parent.is_some() {
                 continue;
             }
+            self.inner.plugin_state(plugin, false);
             let mut ctx = context::CallCtx::new(None, plugin);
             log::info!("Disabling plugin {}", plugin.id());
             plugin.call("disable", || {
@@ -1169,16 +1192,6 @@ impl PluginHost {
         Ok(())
     }
 
-    /// Whether a world's entity walk and players' ticks may run in lanes
-    /// (`performance.region-threading.entity-lanes`): every plugin subscribed to an event kind
-    /// that can fire in them ([`abi::meta::fires_in_walk`]) is region-safe
-    /// ([`abi::plugin_flag::REGION_SAFE`]); otherwise they run serially. Read once per phase.
-    pub fn region_safe(&self) -> bool {
-        self.inner
-            .events
-            .walk_subscribers(|plugin| self.inner.region_safe(plugin))
-    }
-
     /// Whether any plugin listens to an event kind ([`abi::events::event`]); hook points check
     /// this before they build an event.
     #[inline]
@@ -1226,6 +1239,51 @@ impl PluginHost {
     /// registered for it; `None` when nobody decides it (the caller's own default applies).
     pub fn permission_answer(&self, player: u128, node: &str, operator: bool) -> Option<bool> {
         permissions::permission_answer(&self.inner, player, node, operator)
+    }
+
+    /// A plugin grants (`value`) or denies a node to a player until the server tick `until`
+    /// (`None`: until revoked), answered before the permission provider; the grant's handle.
+    pub fn grant_permission(
+        &self,
+        plugin: &str,
+        player: u128,
+        node: &str,
+        value: bool,
+        until: Option<u64>,
+    ) -> u64 {
+        self.inner.grants.add(plugin, player, node, value, until)
+    }
+
+    /// Ends a plugin's grant; what it granted, `None` when it ended already.
+    pub fn revoke_permission(&self, plugin: &str, grant: u64) -> Option<EndedGrant> {
+        self.inner.grants.revoke(plugin, grant)
+    }
+
+    /// Ends the grants that run out at or before the server tick `tick`; one atomic load
+    /// while there are none.
+    pub fn expire_permissions(&self, tick: u64) -> Vec<EndedGrant> {
+        self.inner.grants.expire(tick)
+    }
+
+    /// Ends a disabled plugin's grants; what they granted.
+    pub fn drop_plugin_grants(&self, plugin: &str) -> Vec<EndedGrant> {
+        self.inner.grants.drop_plugin(plugin)
+    }
+
+    /// Runs `job` on a plugin thread (it runs plugin code that may wait); dropped when the
+    /// server is not connected or stops.
+    pub fn run_in_background(&self, job: Box<dyn FnOnce() + Send>) {
+        if let Some(server) = self.inner.server() {
+            server.spawn_background(job);
+        }
+    }
+
+    /// Ends the grants and the open cookie requests of a player who left.
+    pub fn drop_player_grants(&self, player: u128) {
+        self.inner.grants.drop_player(player);
+        if let Ok(mut open) = self.inner.cookie_requests.lock() {
+            open.retain(|(p, _)| *p != player);
+        }
     }
 }
 

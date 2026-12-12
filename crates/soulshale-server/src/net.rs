@@ -174,7 +174,7 @@ pub(crate) fn load_world_packs(
     let Some(root) = vanilla_root(pack, &cache)? else {
         return Ok(None);
     };
-    let selected = crate::packs::select(Some(root), level_dir, &cache, initial);
+    let selected = crate::packs::select(Some(root), level_dir, &cache, initial, Vec::new());
     let packs = soulshale_datapack::load_opened(&selected.opened)
         .map_err(|e| StartError::Io(format!("data packs: {e}")))?;
     Ok(Some(packs))
@@ -229,6 +229,7 @@ pub(crate) fn prepare(
             &properties.initial_enabled_packs,
             &properties.initial_disabled_packs,
         ),
+        plugins.data_packs(),
     );
     phases.lap("select packs");
     let packs = if loads_registries {
@@ -409,7 +410,10 @@ impl NetState {
         language: Arc<soulshale_protocol::text::Language>,
         tap: Arc<soulshale_protocol::tap::PacketTap>,
         io_threads: usize,
-        on_idle: Option<soulshale_net::IdleHook>,
+        (on_idle, status_hook): (
+            Option<soulshale_net::IdleHook>,
+            Option<Arc<dyn soulshale_net::StatusHook>>,
+        ),
         tick_gate: Option<Arc<soulshale_net::TickGate>>,
         handed: Option<soulshale_net::handover::Package>,
     ) -> Result<NetState, StartError> {
@@ -504,6 +508,7 @@ impl NetState {
             },
             tap,
             on_idle,
+            status_hook,
             tick_gate,
             ..NetConfig::default()
         };

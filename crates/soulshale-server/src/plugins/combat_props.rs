@@ -219,7 +219,7 @@ fn combat_reset(ents: &mut Entities, entity: u128) -> Result<Value> {
     }
     let m = ents.mob(id).ok_or(status::INVALID_ARGUMENT)?;
     let tick_count = m.tick_count;
-    if let Some(t) = ents.part_of_mut(id).and_then(|p| p.combat.get_mut(&id)) {
+    if let Some(t) = ents.kinds_of_mut(id).and_then(|p| p.combat.get_mut(&id)) {
         t.reset(tick_count);
     }
     Ok(flag(true))
@@ -376,8 +376,8 @@ fn set_entries(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Resu
     }
     if let Some(p) = ents.player_mut(id) {
         p.survival.combat = t;
-    } else if let Some(part) = ents.part_of_mut(id) {
-        part.combat.insert(id, t);
+    } else if let Some(kinds) = ents.kinds_of_mut(id) {
+        kinds.combat.insert(id, t);
     }
     Ok(flag(true))
 }

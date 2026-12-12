@@ -38,8 +38,8 @@ pub(super) fn record(
         names,
     };
     let tick_count = m.tick_count;
-    if let Some(part) = ents.part_of_mut(target) {
-        part.combat.entry(target).or_default().record_damage(
+    if let Some(kinds) = ents.kinds_of_mut(target) {
+        kinds.combat.entry(target).or_default().record_damage(
             entry,
             tick_count,
             alive,
@@ -51,7 +51,7 @@ pub(super) fn record(
 /// A mob's tracker as `recheckStatus` leaves it now, `None` without entries or state.
 pub fn current(ents: &Entities, id: EntityId) -> Option<CombatTracker> {
     let m = ents.mob(id)?;
-    let mut tracker = ents.part_of(id).and_then(|p| p.combat.get(&id))?.clone();
+    let mut tracker = ents.kinds_of(id).and_then(|p| p.combat.get(&id))?.clone();
     tracker.recheck_status(m.tick_count, m.health > 0.0 && !m.dead);
     Some(tracker)
 }

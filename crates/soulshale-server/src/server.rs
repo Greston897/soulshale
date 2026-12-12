@@ -572,6 +572,9 @@ impl Server {
             .session
             .begin_server_tick(self.tick_count, &self.loaded_worlds(), &self.global);
         self.global.tick_rate().tick();
+        if self.global.plugins.wants_ticks() {
+            self.global.plugins.tick_event(false, self.tick_count, 0, 0);
+        }
         // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.profiler.is_active();
         self.global_pre_phase();
@@ -592,6 +595,14 @@ impl Server {
         self.global_post_phase();
 
         let elapsed_nanos = clock.now().saturating_sub(started);
+        if self.global.plugins.wants_ticks() {
+            let interval = self.global.tick_rate().nanos_per_tick();
+            let remaining = i64::try_from(interval).unwrap_or(i64::MAX)
+                - i64::try_from(elapsed_nanos).unwrap_or(i64::MAX);
+            self.global
+                .plugins
+                .tick_event(true, self.tick_count, elapsed_nanos, remaining);
+        }
         if let (Some(before), Some(after)) = (before_worlds, after_worlds) {
             let nanos = Duration::from_nanos;
             self.profile_tick(crate::profiler::ServerLaps {
@@ -655,6 +666,7 @@ impl Server {
         global
             .plugins
             .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
+        crate::plugins::permission_grants::expire(&global, tick);
         self.plugin_reload_tick();
     }
 

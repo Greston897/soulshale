@@ -44,6 +44,8 @@ mod schedule_cmd;
 mod scores;
 mod select;
 mod slot_source;
+mod suggest;
+pub(crate) use suggest::answer_suggestions;
 mod soulshale_cmd;
 mod soulshale_debug;
 mod soulshale_help;
@@ -292,16 +294,18 @@ impl LentLevels {
 /// Loads the functions and advancements of the selected data packs once the server exists
 /// (`ServerFunctionLibrary.reload`, `ServerAdvancementManager`).
 pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::OpenedPack]) {
-    global
-        .systems
-        .set_functions(functions::load(global, packs, None, None));
-    global
-        .systems
-        .load(&global.level.data, &|key| global.level.legacy(key));
-    // Read when the first player logs in.
+    // Read when the first player logs in, or when a function names one: `advancement`
+    // arguments parse against the packs' advancements (a reloadable registry, loaded before
+    // the functions).
     global
         .systems
         .set_advancement_roots(packs.iter().flat_map(|p| p.layers.clone()).collect());
+    global
+        .systems
+        .set_functions(functions::load(global, packs, None, None, None));
+    global
+        .systems
+        .load(&global.level.data, &|key| global.level.legacy(key));
 }
 
 /// The advancements of the packs (`ServerAdvancementManager.apply`).
@@ -1428,34 +1432,6 @@ fn run_server_command_at(
                     context.after
                 );
             }
-        }
-    }
-}
-
-/// Answers the latest tab completion request of each player of this world, once per tick
-/// (`ServerCommandSuggestionsProvider`).
-pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world: WorldId) {
-    let pending: Vec<(EntityId, i32, String)> = entities
-        .all_players_mut()
-        .filter_map(|(id, p)| {
-            p.connection
-                .chat
-                .suggestion
-                .take()
-                .map(|(rid, cmd)| (id, rid, cmd))
-        })
-        .collect();
-    for (id, request, line) in pending {
-        let Some(source) = player_source(entities, global, id, world) else {
-            continue;
-        };
-        let max = global.commands().limits().max_suggestions;
-        let packet = global
-            .commands()
-            .suggest(&line, &source)
-            .to_packet(request, &line, max);
-        if let SourceKind::Player { sink, .. } = &source.kind {
-            sink.send(&packet);
         }
     }
 }

@@ -78,6 +78,7 @@ mod openbukkit;
 mod owners;
 mod packet_bridge;
 mod paper_props;
+pub(crate) mod permission_grants;
 mod physics;
 mod player_events;
 mod player_profile;
@@ -92,8 +93,10 @@ pub(crate) mod region_readers;
 mod scheduler;
 mod scoreboard;
 mod server;
+pub(crate) mod server_ping;
 mod slot_moves;
 pub(crate) mod structure_hook;
+mod structures;
 mod world_broadcast;
 mod world_effects;
 mod world_extras;
@@ -899,6 +902,7 @@ impl Hooks<'_> {
             flags: event.flags,
             item_out: None,
             text_out: None,
+            entities: &event.entities,
         };
         self.host.game_event(world, &mut e);
         event.cancelled = e.cancelled;

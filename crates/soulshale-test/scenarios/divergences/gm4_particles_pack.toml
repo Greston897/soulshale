@@ -1,3 +1,0 @@
-tick = 40
-cause = "the pack's load function schedules gm4-1.10:intro_song/init in 2s; Vanilla runs it in tick 40 (scores $first_join and the player's intro song), Soulshale does not (#1127)"
-owner = "game-systems-developer #1127"

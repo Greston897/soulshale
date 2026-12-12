@@ -234,7 +234,8 @@
 //!   frame 0: their randoms and network ids cannot match between the two servers. With
 //!   `world.entities: true` (the parity world corpus, #244) the snapshot's `entities/` load
 //!   with its chunks (their randoms from their UUIDs, see `entity_seed`) and nothing is
-//!   removed.
+//!   removed. The saved data of each recorded dimension (`data/`: the dragon fight, the
+//!   border, ...) loads on both servers.
 //! - `world.generated: true`: the region's chunks are not in the snapshot; both servers
 //!   generate them during the run. Vanilla post-processes such chunks in the order its worker
 //!   threads finish them, which varies from run to run (#388, #396: the same leaf ticks in up

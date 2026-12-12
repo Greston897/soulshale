@@ -211,7 +211,7 @@ const SAMPLES: &[(&str, &str)] = &[
     (
         "written_book_content",
         "{title:{raw:\"T\"},author:\"me\",generation:2,pages:[{raw:\"p\"},\
-         {raw:{text:\"q\"},filtered:\"r\"}],resolved:1b}",
+         {raw:{text:\"q\",bold:1b},filtered:\"r\"}],resolved:1b}",
     ),
     (
         "trim",
@@ -427,6 +427,36 @@ fn command_shorthands_decode() {
         let t = type_by_name(&format!("minecraft:{name}")).unwrap();
         let tag = soulshale_nbt::snbt::parse(snbt).unwrap();
         assert!(from_nbt(t, &tag, &names).is_err(), "{name}: {snbt}");
+    }
+}
+
+/// Text components read from NBT are held as `ComponentSerialization.CODEC` writes them back:
+/// plain text as a string, a one-element list as its element (items of upgraded worlds).
+#[test]
+fn text_components_are_reencoded_like_vanilla() {
+    let names = TestNames::default();
+    for (name, stored, expected) in [
+        ("custom_name", r#"{text:"Shiv"}"#, r#""Shiv""#),
+        (
+            "lore",
+            r#"[[{italic:0b,text:"Pyjama Shirt"}]]"#,
+            r#"[{text:"Pyjama Shirt",italic:0b}]"#,
+        ),
+        (
+            "written_book_content",
+            r#"{title:{raw:"T"},author:"A",pages:[{raw:{text:"page"}}]}"#,
+            r#"{title:{raw:"T"},author:"A",pages:[{raw:"page"}]}"#,
+        ),
+    ] {
+        let t = type_by_name(&format!("minecraft:{name}")).unwrap();
+        let tag = soulshale_nbt::snbt::parse(stored).unwrap();
+        let wire = from_nbt(t, &tag, &names).unwrap();
+        let expected = soulshale_nbt::snbt::parse(expected).unwrap();
+        assert_eq!(
+            to_nbt(t, &wire, &names).unwrap(),
+            expected,
+            "{name}={stored}"
+        );
     }
 }
 

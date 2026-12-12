@@ -174,6 +174,8 @@ pub(crate) use handover::{adopt, unix_millis};
 mod playing;
 
 mod handshake_tap;
+mod ping;
+use ping::status_hook;
 mod legacy_login;
 #[cfg(test)]
 use handshake_tap::handshake_protocol;
@@ -825,7 +827,7 @@ impl Conn {
         match hs.intent {
             // `repliesToStatus`: without it the connection is closed at once.
             Intent::Status if !self.shared.config.enable_status => Err(End::Done),
-            Intent::Status => self.status(hs.protocol_version).await,
+            Intent::Status => self.status(hs.protocol_version, &hs.host, hs.port).await,
             Intent::Login | Intent::Transfer => {
                 self.enter(State::Login, Some(self.shared.config.login_timeout));
                 self.details.set_protocol(hs.protocol_version);
@@ -888,7 +890,7 @@ impl Conn {
         }
     }
 
-    async fn status(&mut self, protocol: i32) -> Result<()> {
+    async fn status(&mut self, protocol: i32, host: &str, port: u16) -> Result<()> {
         self.enter(State::Status, Some(self.shared.config.status_timeout));
         let mut answered = false;
         loop {
@@ -901,6 +903,11 @@ impl Conn {
                         self.shared.hint_join();
                     }
                     let json = self.shared.status.get();
+                    let hook = self.shared.config.status_hook.clone();
+                    let request = (self.addr, protocol, host.to_owned(), port);
+                    let Some(json) = status_hook(hook, request, json).await else {
+                        return Err(End::Done);
+                    };
                     // Clients of an accepted older version see the server as compatible.
                     let json = if protocol != soulshale_protocol::PROTOCOL_VERSION
                         && self.shared.config.multiversion.version(protocol).is_some()

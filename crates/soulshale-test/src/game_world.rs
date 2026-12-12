@@ -448,7 +448,6 @@ impl GameWorld {
             )?;
         }
         let (mut level, network_ids) = open_level(spec, Arc::clone(&store))?;
-        level.entities.set_partitioned(crate::entity_island());
         let mut rules = GameRules::default();
         apply_rules(&mut LevelSettings::default(), &mut rules, &spec.rules)?;
         let difficulty = match spec.difficulty.as_str() {
@@ -621,11 +620,9 @@ impl GameWorld {
 
     /// The loaded entity with UUID `uuid`.
     fn by_uuid(&self, uuid: u128) -> Option<EntityId> {
-        self.level.entities.store.parts().iter().find_map(|p| {
-            let core = p.columns();
-            let row = core.uuid.iter().position(|&u| u == uuid)?;
-            core.id.get(row).copied()
-        })
+        let core = self.level.entities.store.columns();
+        let row = core.uuid.iter().position(|&u| u == uuid)?;
+        core.id.get(row).copied()
     }
 
     /// Adds a player of the scenario's entities (`index` is its position there).

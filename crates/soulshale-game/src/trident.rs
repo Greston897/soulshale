@@ -231,6 +231,10 @@ pub fn release(
     if on_ground && simulated {
         // `move(SELF, (0, 1.2, 0))`.
         crate::survival::player::lift_player(ents, env, player, f64::from(1.199_999_9_f32));
+    } else if on_ground && let Some(p) = ents.player_mut(player) {
+        // The client lifts itself; the server's move up leaves nothing below the player
+        // (`verticalCollisionBelow`) for the floating check of its next moves.
+        p.connection.movement.floating.player_below = false;
     }
     crate::survival::play_entity_sound(
         env.out,

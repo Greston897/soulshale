@@ -143,14 +143,7 @@ impl Level {
     /// the server tasks of `updatePOIOnBlockStateChange` run); kept while the entities are out
     /// of the level.
     pub fn flush_poi_changes(&mut self) {
-        if self.poi_changes.is_empty() {
-            return;
-        }
-        let live = self.entities.poi.live;
-        if let Some(round) = &mut self.round {
-            round.note_poi(live);
-        }
-        if !live {
+        if self.poi_changes.is_empty() || !self.entities.poi.live {
             return;
         }
         for (pos, old, new) in std::mem::take(&mut self.poi_changes) {

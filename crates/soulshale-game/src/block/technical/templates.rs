@@ -32,6 +32,8 @@ pub struct PlaceSettings {
     pub seed: i64,
     /// `setKnownShape` (strict placement: no shape updates at the edge).
     pub strict: bool,
+    /// A palette by its index instead of one drawn from the position (plugins).
+    pub palette: Option<usize>,
 }
 
 impl Default for PlaceSettings {
@@ -43,6 +45,7 @@ impl Default for PlaceSettings {
             integrity: 1.0,
             seed: 0,
             strict: false,
+            palette: None,
         }
     }
 }
@@ -195,6 +198,7 @@ impl Level {
             .with_rotation(settings.rotation);
         place.ignore_entities = settings.ignore_entities;
         place.known_shape = settings.strict;
+        place.palette = settings.palette;
         let rot = [StructureProcessor::BlockRot {
             rottable_blocks: None,
             integrity: settings.integrity.clamp(0.0, 1.0),

@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use soulshale_base::order::Ordered;
 use soulshale_base::random::LegacyRandom;
 use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
 use soulshale_config::{GameMode, VanillaOr, WorldRules};
@@ -31,7 +30,7 @@ use soulshale_game::mob::{
 };
 use soulshale_game::player::{EntityAction, VehicleInput};
 use soulshale_game::player::{item_use, using};
-use soulshale_game::riding;
+use soulshale_game::riding::{self, Walk};
 use soulshale_game::survival::blocks::BlockAccess;
 use soulshale_game::survival::damage::DamageSource;
 use soulshale_game::survival::rules::{Difficulty, Rule};
@@ -58,10 +57,6 @@ mod entity_phase;
 mod entity_tick;
 mod environment;
 mod gravity;
-mod lanes;
-pub use lanes::LaneStats;
-#[cfg(feature = "test-support")]
-pub use lanes::force_lanes;
 mod player_events;
 mod plugin_spawns;
 mod saved;
@@ -76,6 +71,7 @@ use environment::{EnvMemo, environment, environment_with};
 use player_events::{player_entity_event, unknown_entity_event};
 use saved::{FightData, RaidsData, TraderSavedData};
 pub use vehicle_input::player_vehicle_input;
+use vehicle_input::stop_riding_in_walk;
 
 /// The mob state of one world.
 #[derive(Debug)]
@@ -135,8 +131,6 @@ pub(crate) struct WorldMobs {
     pub(crate) scarce: bool,
     /// The entity times of the running or last profile.
     entity_profile: Option<crate::profiler::EntityProfile>,
-    /// The lane rounds of the entity walk.
-    lanes: lanes::Lanes,
 }
 
 /// What the item entities' tick needs from the world.
@@ -154,6 +148,13 @@ impl WorldMobs {
         self.cats = spawn::CatSpawner::default();
         if let Some(t) = &mut self.traders {
             t.tick_delay = 1200;
+        }
+    }
+
+    /// [`crate::world::ServerWorld::fresh_dragon_fight`].
+    pub(crate) fn fresh_dragon_fight(&mut self) {
+        if let Some(fight) = &mut self.fight {
+            fight.fresh_player_scan();
         }
     }
 
@@ -193,19 +194,7 @@ impl WorldMobs {
             profiling: false,
             scarce: false,
             entity_profile: None,
-            lanes: lanes::Lanes::new(rules.region_threading.entity_lanes),
         }
-    }
-
-    /// The lane rounds of the entity walk and the players' ticks since the world started.
-    pub(crate) fn lane_stats(&self) -> LaneStats {
-        self.lanes.stats()
-    }
-
-    /// Tests: lane rounds on, whenever at least `units` units (in the players' ticks: players)
-    /// can tick apart (1 runs a round whenever anything can tick apart), paid off or not.
-    pub(crate) fn set_lane_min_units(&mut self, units: usize) {
-        self.lanes.set_min_units(units);
     }
 
     /// Takes the entity times of the last profile.
@@ -422,7 +411,6 @@ impl WorldMobs {
 
     /// Takes over changed rules (config reload).
     pub(crate) fn set_rules(&mut self, rules: &WorldRules) {
-        self.lanes.enabled = rules.region_threading.entity_lanes;
         self.rule_settings = settings(rules);
         self.limits = spawn_limits(rules);
         self.rule_spawn_intervals = spawn_intervals(rules);
@@ -826,7 +814,7 @@ impl WorldMobs {
             self.ticks,
             &self.activation_players,
         );
-        let mut cursor = level.entities.tick_cursor();
+        let mut cursor = level.entities.store.tick_cursor();
         survival.settle(level, global);
         let mut run = entity_phase::PhaseRun {
             survival,
@@ -838,29 +826,51 @@ impl WorldMobs {
             items,
             in_end: dimension == END_DIMENSION,
             activation: self.activation.enabled(),
-            tnt_left: self.settings.max_tnt_per_tick.map(Ordered::new),
+            tnt_left: self.settings.max_tnt_per_tick,
             profile: if self.profiling {
                 Some(self.entity_profile.take().unwrap_or_default())
             } else {
                 None
             },
         };
-        let compute = run.survival.compute.clone();
-        if !compute.is_some_and(|c| self.walk_in_lanes(level, &mut run, &c)) {
-            let started = soulshale_platform::time::now();
-            let mut units = 0;
-            let mut ents = std::mem::take(&mut level.entities);
-            let roots = |ents: &Entities| {
-                let root = ents.store.next_to_tick(&mut cursor);
-                units += usize::from(root.is_some());
-                root
-            };
-            self.walk(level, &mut run, &mut ents, roots, |_, _, _, _| {});
-            level.entities = ents;
-            self.lanes.walk_ran_serially(units, started.elapsed());
-        }
-        let mut profile = run.profile;
         let mut ents = std::mem::take(&mut level.entities);
+        let mut walk = std::mem::take(&mut self.ride_walk);
+        while let Some(step) = walk.next(&mut ents, &mut cursor) {
+            match step {
+                Walk::Tick { id, .. } => {
+                    let queued = self.cx.travel.len();
+                    self.tick_one(level, &mut run, &mut ents, id);
+                    let left = self.cx.travel.get(queued..).is_some_and(|new| {
+                        new.iter().any(|r| {
+                            matches!(r, soulshale_game::portal::TravelRequest::Portal { entity, .. } if *entity == id)
+                        })
+                    });
+                    if left {
+                        walk.left_world(id);
+                    }
+                }
+                Walk::StopRiding(id) => stop_riding_in_walk(
+                    level,
+                    run.survival,
+                    global,
+                    dimension,
+                    &rules,
+                    &hooks,
+                    &mut ents,
+                    id,
+                ),
+                // The unit's drops enter the world before the next unit ticks.
+                Walk::UnitEnd => {
+                    if run.survival.unsettled(level) {
+                        std::mem::swap(&mut level.entities, &mut ents);
+                        run.survival.settle(level, global);
+                        std::mem::swap(&mut level.entities, &mut ents);
+                    }
+                }
+            }
+        }
+        self.ride_walk = walk;
+        let mut profile = run.profile;
         self.cx.ai_throttled = false;
         self.run_paths(level, survival, path_threads);
         if let Some(profile) = &mut profile {

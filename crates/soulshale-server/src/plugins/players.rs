@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use soulshale_abi::players::{
-    BlockChange, ClientInfo, EquipmentItem, KnownPlayer, ParticleSpec, PlayTimes, PlayerInfo,
-    PlayerPosition, PlayerState, ResourcePackSpec, SignSpec, SoundSpec, TitleSpec, client_edition,
-    client_flag, input_key, player_flag, position_flag, sound_source,
+    BlockChange, ChatSpec, ClientInfo, EquipmentItem, KnownPlayer, ParticleSpec, PlayTimes,
+    PlayerInfo, PlayerPosition, PlayerState, ResourcePackSpec, SignSpec, SoundSpec, TitleSpec,
+    client_edition, client_flag, input_key, player_flag, position_flag, sound_source,
 };
 use soulshale_abi::{
     Aabb, BlockPos as AbiPos, ItemStack as Handle, Location, Str, Uuid as AbiUuid, Vec3 as AbiVec3,
@@ -19,8 +19,8 @@ use soulshale_game::player::PacketSink;
 use soulshale_plugin_host::Text;
 use soulshale_plugin_host::api::{Caller, Error, PlayersGlobal, PlayersRead, PlayersWrite, Result};
 use soulshale_protocol::packets::play::clientbound::{
-    LevelParticles, SetActionBarText, SetSubtitleText, SetTitleText, SetTitlesAnimation,
-    SoundDirect, StopSound, SystemChat, TabList, Transfer,
+    DeleteChat, DisguisedChat, LevelParticles, SetActionBarText, SetSubtitleText, SetTitleText,
+    SetTitlesAnimation, SoundDirect, StopSound, SystemChat, TabList, Transfer,
 };
 use soulshale_protocol::text::Component;
 use soulshale_protocol::types::Identifier;
@@ -300,6 +300,52 @@ impl PlayersGlobal for Services {
             content: component(message),
             overlay: false,
         });
+        Ok(())
+    }
+
+    fn send_chat(&self, _caller: &Caller<'_>, player: AbiUuid, chat: &ChatSpec) -> Result<()> {
+        if (chat.size as usize) < size_of::<ChatSpec>() {
+            return Err(Error::invalid("the chat record is too small"));
+        }
+        let name = super::field_str(chat, chat.chat_type)?;
+        let global = self.live()?;
+        let chat_type = if name == soulshale_protocol::chat::RAW_CHAT_TYPE {
+            global.chat_types.raw
+        } else {
+            global
+                .packs
+                .loaded()
+                .and_then(|p| {
+                    p.registry("minecraft:chat_type")
+                        .and_then(|r| r.id_of(name))
+                })
+                .and_then(|i| i32::try_from(i).ok())
+        }
+        .ok_or_else(|| Error::not_found(format!("no chat type {name}")))?;
+        let message = component(super::field_text(chat, chat.message)?);
+        let sender = component(super::field_text(chat, chat.sender)?);
+        let target = (chat.target.text.len != 0)
+            .then(|| super::field_text(chat, chat.target).map(component))
+            .transpose()?;
+        self.sink(player)?.send(&DisguisedChat {
+            message,
+            chat_type: soulshale_protocol::chat::ChatTypeBound {
+                chat_type,
+                name: sender,
+                target_name: target,
+            },
+        });
+        Ok(())
+    }
+
+    fn delete_chat(&self, _caller: &Caller<'_>, player: AbiUuid, signature: &[u8]) -> Result<()> {
+        let bytes: [u8; soulshale_protocol::chat::SIGNATURE_BYTES] = signature
+            .try_into()
+            .map_err(|_| Error::invalid("a message signature has 256 bytes"))?;
+        let signature = soulshale_protocol::chat::PackedSignature::Full(
+            soulshale_protocol::chat::MessageSignature(Box::new(bytes)),
+        );
+        self.sink(player)?.send(&DeleteChat { signature });
         Ok(())
     }
 

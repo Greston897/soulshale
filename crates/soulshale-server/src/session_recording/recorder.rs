@@ -19,7 +19,7 @@ use soulshale_storage::upgrade::Upgrades;
 use soulshale_world::entity::EntityId;
 
 use super::checkpoint::{CheckpointPart, Parts};
-use super::copy::{copy_dir, copy_packs, is_own_format, to_anvil};
+use super::copy::{copy_dir, copy_packs, copy_tree_all, is_own_format, to_anvil};
 use super::{
     Activity, MAX_MARK_NOTE, MAX_MARKS, Mark, RESUME_GAP, RecordingState, SessionStart, Untracked,
     dimension_folder, mark_complete, player_fields, utc_name,
@@ -480,7 +480,8 @@ impl State {
     }
 }
 
-/// Copies the chunk, entity and POI files of the saved world `info` into `target`; a world in
+/// Copies the chunk, entity and POI files and the saved data (`data/`: the dragon fight, the
+/// border, the chunk tickets...) of the saved world `info` into `target`; a world in
 /// the own format goes into `<target>-own` first and is converted to Anvil into `target` by
 /// the returned thread.
 fn snapshot_dimension(info: &WorldInfo, target: &Path) -> Result<Option<JoinHandle<()>>, String> {
@@ -498,6 +499,8 @@ fn snapshot_dimension(info: &WorldInfo, target: &Path) -> Result<Option<JoinHand
         copy_dir(&world_dir.join(folder), &copy.join(folder))
             .map_err(|e| format!("copying the world into {}: {e}", copy.display()))?;
     }
+    copy_tree_all(&world_dir.join("data"), &copy.join("data"))
+        .map_err(|e| format!("copying the saved data into {}: {e}", copy.display()))?;
     if !own_format {
         return Ok(None);
     }

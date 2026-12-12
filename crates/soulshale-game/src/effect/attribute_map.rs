@@ -55,9 +55,9 @@ fn living_with(ents: &Entities, id: EntityId, attribute: Attribute) -> Result<En
 /// Whether a plugin gave the entity the attribute beyond its type's
 /// (`Attributable.registerAttribute`).
 pub fn registered(ents: &Entities, id: EntityId, attribute: Attribute) -> bool {
-    ents.any_part(|p| !p.registered_attributes.is_empty())
+    !ents.kinds.registered_attributes.is_empty()
         && ents
-            .part_of(id)
+            .kinds_of(id)
             .and_then(|p| p.registered_attributes.get(&id))
             .is_some_and(|list| list.contains(&attribute))
 }
@@ -72,8 +72,9 @@ pub fn register(ents: &mut Entities, id: EntityId, attribute: Attribute) -> Resu
     if has_attribute(kind, attribute) || registered(ents, id, attribute) {
         return Ok(());
     }
-    if let Some(part) = ents.part_of_mut(id) {
-        part.registered_attributes
+    if let Some(kinds) = ents.kinds_of_mut(id) {
+        kinds
+            .registered_attributes
             .entry(id)
             .or_default()
             .push(attribute);

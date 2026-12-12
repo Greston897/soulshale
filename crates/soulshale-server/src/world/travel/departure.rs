@@ -258,7 +258,7 @@ impl ServerWorld {
         let cooldown = self
             .level
             .entities
-            .part_of(id)
+            .kinds_of(id)
             .and_then(|p| p.portals.get(&id))
             .map_or(0, |p| p.cooldown);
         // The passengers come along (players by their own teleport), then ride the new
@@ -397,9 +397,9 @@ impl ServerWorld {
             global.players.contains(Uuid(uuid))
         });
         if cooldown > 0
-            && let Some(part) = self.level.entities.part_of_mut(id)
+            && let Some(kinds) = self.level.entities.kinds_of_mut(id)
         {
-            part.portals.entry(id).or_default().cooldown = cooldown;
+            kinds.portals.entry(id).or_default().cooldown = cooldown;
         }
         crate::blocks::merge_after_teleport(
             &mut self.level.entities,

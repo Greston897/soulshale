@@ -21,8 +21,7 @@ impl GameWorld {
     /// The network id and UUID of a packet target: a scenario entity, `uuid:<hex>` or `none`
     /// (-1 and the nil UUID when there is no such entity).
     pub(super) fn target(&self, name: &str) -> Result<(i32, u128), String> {
-        let mut scratch = soulshale_world::entity::FlatScratch::default();
-        let core = self.level.entities.store.flat_rows(&mut scratch).core;
+        let core = self.level.entities.store.columns();
         let by_uuid = |uuid: u128| {
             core.uuid
                 .iter()
@@ -149,7 +148,7 @@ impl GameWorld {
             let Some(player) = self
                 .level
                 .entities
-                .player_slot(id)
+                .player_row(id)
                 .and_then(|slot| players.get_mut(slot))
             else {
                 continue;
@@ -358,7 +357,7 @@ impl GameWorld {
             let Some(player) = self
                 .level
                 .entities
-                .player_slot(id)
+                .player_row(id)
                 .and_then(|slot| players.get_mut(slot))
             else {
                 continue;
@@ -426,7 +425,7 @@ impl GameWorld {
             let Some(player) = self
                 .level
                 .entities
-                .player_slot(id)
+                .player_row(id)
                 .and_then(|slot| players.get_mut(slot))
             else {
                 continue;

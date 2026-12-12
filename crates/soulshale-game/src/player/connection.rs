@@ -232,9 +232,6 @@ pub struct Connection {
     /// Where the player stood and looked when the packets of this tick dropped stacks: the
     /// first index into the tick's drops with that pose (Vanilla throws them right away).
     drop_poses: Vec<(usize, Vec3, f32, f32)>,
-    /// While a lane of an entity round holds the player: the sink that keeps its packets
-    /// until the end of the round ([`crate::entities::walk_log`]).
-    pub(crate) recording: Option<Arc<crate::entities::walk_log::RecordingSink>>,
 }
 
 impl std::fmt::Debug for Connection {
@@ -306,7 +303,6 @@ impl Connection {
             presence: Arc::default(),
             paper: crate::paper_extra::PaperPlayer::default(),
             drop_poses: Vec::new(),
-            recording: None,
         }
     }
 
@@ -942,17 +938,19 @@ impl Connection {
                     .ok()
                     .filter(|&s| s < crate::inventory::HOTBAR || s == crate::inventory::OFFHAND);
                 if let Some(slot) = slot
+                    && let Some(book) = crate::book::edit(
+                        play.hooks,
+                        play.hook_world(),
+                        play.actor.uuid,
+                        slot,
+                        play.inventory.get(slot),
+                        p.title.as_deref(),
+                        chat.name,
+                        &p.pages,
+                    )
                     && let Some(stack) = play.inventory.get_mut(slot)
                 {
-                    match &p.title {
-                        Some(title) => {
-                            if let Some(book) = crate::book::sign(stack, title, chat.name, &p.pages)
-                            {
-                                *stack = book;
-                            }
-                        }
-                        None => crate::book::update_pages(stack, &p.pages),
-                    }
+                    *stack = book;
                 }
             }
             ServerboundPlay::SelectBundleItem(p) => {
@@ -1117,12 +1115,12 @@ impl Connection {
                     data: p.data.0,
                 });
             }
-            // `handleCookieResponse`: the server never asks for cookies.
-            ServerboundPlay::CookieResponse(_) => {
-                return Err(Kick(Box::new(Component::translatable(
-                    "multiplayer.disconnect.unexpected_query_response",
-                    vec![],
-                ))));
+            // `handleCookieResponse`: answers plugins asked for; the server kicks for any other.
+            ServerboundPlay::CookieResponse(p) => {
+                self.admin(AdminRequest::CookieResponse {
+                    key: p.key.to_string(),
+                    value: p.payload.map(|v| v.0),
+                });
             }
             // `handleCustomClickAction` only logs in Vanilla; plugins get it (Paper's
             // `PlayerCustomClickEvent`).

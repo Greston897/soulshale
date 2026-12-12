@@ -44,7 +44,7 @@ fn stuck(ents: &Entities, id: EntityId) -> Result<StuckArrows> {
     }
     if ents.mob(id).is_some() {
         return Ok(ents
-            .part_of(id)
+            .kinds_of(id)
             .and_then(|p| p.stuck_arrows.get(&id))
             .copied()
             .unwrap_or_default());
@@ -216,10 +216,10 @@ fn set_stuck(ents: &mut Entities, id: EntityId, p: u32, v: &Value) -> Result<()>
     if let Some(player) = ents.player_mut(id) {
         player.survival.arrows = stuck_now;
     } else if stuck_now.is_empty() {
-        ents.part_of_mut(id)
+        ents.kinds_of_mut(id)
             .and_then(|p| p.stuck_arrows.remove(&id));
-    } else if let Some(part) = ents.part_of_mut(id) {
-        part.stuck_arrows.insert(id, stuck_now);
+    } else if let Some(kinds) = ents.kinds_of_mut(id) {
+        kinds.stuck_arrows.insert(id, stuck_now);
     }
     let mut entity = ents.store.get_mut(id).ok_or(status::NOT_FOUND)?;
     entity.mark_data_dirty();

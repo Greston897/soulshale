@@ -100,7 +100,7 @@ Bedrock frontend maps the same calls to its own protocol.
 | Tab list entries and listing | `tab_entry`, `tab_remove`, `tab_listed` | yes |
 | Animations and effects | `animate`, `block_damage`, `level_event`, `show_effect`, `hide_effect`, `show_block_entity` | one-shot |
 | The player's own display | `show_health`, `show_experience`, `camera`, `clear_title`, `show_screen`, `look_at`, `show_op_level` | one-shot |
-| Maps, cookies, links, completions | `map_update`, `store_cookie`, `server_links`, `chat_completions` | one-shot |
+| Maps, cookies, links, completions | `map_update`, `store_cookie`, `request_cookie` (answer: `event::CookieResponse`), `server_links`, `chat_completions` | one-shot |
 
 Handles (bars, boards, fake entities, tab entries) belong to the plugin that made them: another
 plugin's handle is `NOT_FOUND`, and the host takes them from every viewer when the plugin releases

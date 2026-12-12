@@ -90,7 +90,6 @@ mod realclients;
 mod robustness;
 mod roundtrip;
 mod size;
-mod thread_locals;
 mod unsafe_count;
 mod vectors;
 mod version;
@@ -470,13 +469,23 @@ pub const USAGE: &str = "usage:
       their median, up to 2 more runs follow, and a result whose runs still differ that much is
       marked unreliable like an overloaded one. Comparisons use the median of the last 3
       reliable runs as their base.
-  cargo xtask ab <A> <B> [--rounds <n>] [--host <host>] -- loadtest <args> | bench <scenario>... <args>
-      Before/after comparison of two server builds on the A/B machine soulshale-bench2
-      (--host overrides it; the nightly series stays on the mini-PC). <A> and <B> are git
-      revisions (built with release-fast in the worktree target/ab/tree, cached per commit in
-      target/ab/bin) or server binaries. Takes the machine's benchmark lock once for the whole
-      pair (others queue), then runs the given `loadtest` or `bench` command --rounds times
-      (default 2) per side in turns, A B then B A, with the side's binary (loadtest --binary,
+  cargo xtask ab <A> <B> [--rounds <n>] [--until <pct> [--max-rounds <n>]] [--a-rule <k=v>]...
+                 [--b-rule <k=v>]... [--host <host>] -- loadtest <args> | bench <scenario>... <args>
+      Before/after comparison of two server builds on the first free A/B machine:
+      soulshale-bench2, or the benchmark mini-PC outside its nightly series (a pair starts
+      there only with an hour left before 22:00 Europe/Berlin and gives it up when its runs say
+      it would not end in time; --host takes only the one machine). A and B always run on the
+      same machine; the summary names it and its noise (A/A spread). <A> and <B> are git
+      revisions (built with release-fast in the worktree target/ab/tree on the build box through
+      buildbox-run, here when the box is not available; cached per commit in target/ab/bin) or
+      server binaries. --a-rule/--b-rule add a server rule to one side only (loadtest --rule),
+      so A and B may be the same build with different rules. --until <pct> is the stopping
+      rule: after --rounds rounds (default 2), one more round at a time until the 95 %
+      confidence interval of every compared value (B vs A) is within ±<pct> % of A, at most
+      --max-rounds (default 8). Waits for every machine's benchmark lock at once and holds the
+      first one granted for the whole pair (others queue), then runs the given `loadtest` or
+      `bench` command --rounds times (default 2) per side in turns, A B then B A, with the
+      side's binary (loadtest --binary,
       without its history gate; bench --no-deploy after deploying it; not pregen, proxy, all,
       --publish, --repeat) under the hardware profile 3c6g unless the command sets --limits
       (the A/B machine has four cores: three for the server, the fourth for the bots), and
@@ -484,9 +493,15 @@ pub const USAGE: &str = "usage:
       --servers soulshale,soulshale-paper). Prints and writes target/ab/<time>/summary.md: the machine's CPU
       model, kernel, governor and virtualisation, then per metric (loadtest: MSPT p50/p95 and
       chunks/s per step; bench: each headline; steal per run) the values of every run, the
-      medians, B against A and the spread of each side. Fails when the CPU model changed
+      medians, B against A with its 95 % confidence interval, the spread of each side, why it
+      stopped and how long it took. Fails when the CPU model changed
       during the pair; numbers of different days only compare on the same CPU model.
       E.g. cargo xtask ab origin/dev HEAD -- loadtest --steps 100,500 --fresh-world
+  cargo xtask bench locks
+      The benchmark lock of every benchmark machine (soulshale-bench2, soulshale-bench,
+      soulshale-minipc): who holds it, whether the nightly series is under way, who waits. A run
+      that finds the nightly series holding a lock gives up at once instead of waiting for hours
+      (SOULSHALE_BENCH_WAIT_SERIES=1 waits).
   cargo xtask bench publish <time|latest|results.json>
       Publishes a finished run like --publish: a local results.json or the suite directory
       /opt/soulshale/bench/suite/<time>/ on the test server (latest: the newest).

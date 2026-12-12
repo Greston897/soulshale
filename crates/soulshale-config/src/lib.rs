@@ -195,6 +195,50 @@ pub fn plugin_generator(value: &str) -> Option<Result<(&str, &str), String>> {
     })
 }
 
+/// Keys of removed features, with the reason: a `soulshale.toml` that still sets one (at the
+/// top or in a world's section) loses it on the next start, with a note in the log.
+const RETIRED_KEYS: &[(&str, &str)] = &[(
+    "performance.region-threading.entity-lanes",
+    "entity lanes were removed: a world's entities tick on the world's thread",
+)];
+
+/// Removes the [`RETIRED_KEYS`] that `text` sets from the file at `path`; returns the text
+/// without them (unchanged if it does not parse: loading reports that).
+fn drop_retired_keys(path: &Path, mut text: String) -> String {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return text;
+    };
+    let worlds = table.get("worlds").and_then(toml::Value::as_table);
+    let sections = std::iter::once(Vec::new()).chain(
+        worlds
+            .into_iter()
+            .flat_map(|w| w.keys().map(|d| vec!["worlds".to_owned(), d.clone()])),
+    );
+    let mut changed = false;
+    for section in sections {
+        for (key, why) in RETIRED_KEYS {
+            let mut parts = section.clone();
+            parts.extend(key.split('.').map(str::to_owned));
+            match edit::drop_in_text(&text, &parts) {
+                Ok(Some(edited)) => {
+                    text = edited;
+                    changed = true;
+                    log::info!("{SOULSHALE_FILE}: removed {} ({why})", parts.join("."));
+                }
+                Ok(None) => {}
+                Err(e) => log::warn!(
+                    "{SOULSHALE_FILE}: cannot remove the retired key {} ({e})",
+                    parts.join(".")
+                ),
+            }
+        }
+    }
+    if changed && let Err(e) = write_private(path, &text) {
+        log::warn!("{SOULSHALE_FILE} cannot be written ({e}): it keeps its retired keys");
+    }
+    text
+}
+
 impl Config {
     /// Loads both files from `dir`, writing `server.properties` back with all keys and creating
     /// a commented `soulshale.toml` if it is missing.
@@ -246,6 +290,11 @@ impl Config {
                     log::info!("{line}");
                 }
             }
+            text
+        };
+        let text = if write {
+            drop_retired_keys(&toml_path, text)
+        } else {
             text
         };
         let mut table: toml::Table = text.parse().map_err(|e: toml::de::Error| ConfigError {

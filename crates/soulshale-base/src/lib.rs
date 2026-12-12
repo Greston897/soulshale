@@ -1,7 +1,7 @@
 //! Shared foundations: Java-exact maths, RNGs, positions, AABB, slot map, bitsets, per-tick arena and the hashing policy.
 //!
-//! Everything here is plain data and pure functions, except the walk order of parallel tick
-//! lanes ([`order`]). Nothing knows about worlds, the network or the server.
+//! Everything here is plain data and pure functions. Nothing knows about worlds, the network or
+//! the server.
 
 pub mod aabb;
 pub mod arena;
@@ -17,7 +17,6 @@ pub mod jcast;
 pub mod jmath;
 pub mod math;
 mod mth_tables;
-pub mod order;
 #[cfg(feature = "peak-alloc")]
 pub mod peak_alloc;
 pub mod pos;

@@ -128,13 +128,13 @@ pub fn finish_in(
         crate::mob::tame::set_leashed_to(ents, env, new, holder);
     }
     let cooldown = ents
-        .part_of(old)
+        .kinds_of(old)
         .and_then(|p| p.portals.get(&old))
         .map_or(0, |p| p.cooldown);
     if cooldown > 0
-        && let Some(part) = ents.part_of_mut(new)
+        && let Some(kinds) = ents.kinds_of_mut(new)
     {
-        part.portals.entry(new).or_default().cooldown = cooldown;
+        kinds.portals.entry(new).or_default().cooldown = cooldown;
     }
     let tags = ents.tags_of(old).to_vec();
     if !tags.is_empty() {

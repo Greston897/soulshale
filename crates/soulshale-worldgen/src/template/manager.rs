@@ -324,6 +324,25 @@ impl StructureTemplateManager {
         Ok(true)
     }
 
+    /// Deletes the file of `id` in the world's `generated` directory (Bukkit's
+    /// `deleteStructure`); whether there was one. The cached template stays.
+    pub fn delete(&self, id: &str) -> Result<bool, Error> {
+        let id = qualify(id);
+        let Some(file) = self
+            .generated
+            .as_deref()
+            .and_then(|dir| Self::generated_file(dir, &id))
+        else {
+            return Ok(false);
+        };
+        self.forget_outline(&id);
+        match soulshale_platform::fs::remove_file(&file) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(Error::new(format!("{}: {e}", file.display()))),
+        }
+    }
+
     fn file(root: &Path, id: &str) -> Option<PathBuf> {
         let (namespace, path) = id.split_once(':')?;
         if path

@@ -728,7 +728,7 @@ impl WorldPlayers {
     /// [`Connection::take_ahead`]: soulshale_game::player::connection::Connection::take_ahead
     fn collide_ahead(
         &mut self,
-        players: &mut soulshale_game::entities::LentPlayers,
+        players: &mut soulshale_world::entity::Dense<soulshale_game::player::PlayerData>,
         level: &Level,
         ctx: MoveContext<'_>,
         compute: &Compute,
@@ -745,9 +745,9 @@ impl WorldPlayers {
             soulshale_game::player::movement::MovesAhead::default(),
         );
         let store = &level.entities.store;
-        let (ids, rows) = players.rows_mut().rows_mut();
+        let (ids, rows) = players.rows_mut();
         if let Some(moves) = self.moves_ahead.get_mut(..rows.len()) {
-            collide_part(compute, store, level, ctx, ids, rows, moves);
+            collide_players(compute, store, level, ctx, ids, rows, moves);
         }
         true
     }
@@ -929,21 +929,18 @@ struct PacketPlayer {
     actor: Actor,
 }
 
-/// The collisions ahead (`collide_ahead`) of the players of one partition.
-fn collide_part(
+/// The collisions ahead (`collide_ahead`) of the players, in parts on the tick phase threads.
+fn collide_players(
     compute: &Compute,
     store: &soulshale_world::entity::EntityStore,
     level: &Level,
     ctx: MoveContext<'_>,
     ids: &[EntityId],
-    rows: &mut [soulshale_game::entities::PlayerRow],
+    rows: &mut [soulshale_game::player::PlayerData],
     moves: &mut [soulshale_game::player::movement::MovesAhead],
 ) {
     compute.parts_zip(rows, moves, AHEAD_PART, |offset, rows, out| {
         for (i, (player, out)) in rows.iter_mut().zip(out).enumerate() {
-            let Some(player) = player.as_deref_mut() else {
-                continue;
-            };
             let Some(entity) = ids.get(offset + i).and_then(|&id| store.get(id)) else {
                 continue;
             };
