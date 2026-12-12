@@ -10,8 +10,8 @@ use soulshale_protocol::ids;
 use soulshale_protocol::packets::play::clientbound::{PlayerPosition, relative};
 use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, Attack, ChunkBatchReceived, ClientCommand, ClientCommandAction,
-    ClientTickEnd, DigAction, Hand, MoveFlags, MovePlayerPosRot, PlayerActionPacket, PlayerLoaded,
-    UseItemOn,
+    ClientTickEnd, DigAction, Hand, MoveFlags, MovePlayerPos, MovePlayerPosRot, PlayerActionPacket,
+    PlayerLoaded, UseItemOn,
 };
 use soulshale_protocol::types::BlockPos;
 use tokio::sync::{OwnedSemaphorePermit, watch};
@@ -297,6 +297,9 @@ pub(super) fn after_read(
     Ok(())
 }
 
+/// Ticks between two position updates of an idle client.
+const POSITION_REMINDER_TICKS: u64 = 20;
+
 /// One tick: the view's wanted chunks, a new movement mode, the move and the chat.
 pub(super) async fn tick_moves(
     st: &mut PlayState,
@@ -335,6 +338,20 @@ pub(super) async fn tick_moves(
         return Ok(());
     }
     if st.movement == Movement::Still {
+        // An idle Vanilla client still sends its position every 20 ticks (the position reminder
+        // of `LocalPlayer.sendPosition`); the server checks on that move which entities the
+        // player sees, so idle bots near each other get paired as real players do.
+        if st.ticks % POSITION_REMINDER_TICKS == 0 {
+            conn.queue(&MovePlayerPos {
+                x: *x,
+                y: *y,
+                z: *z,
+                flags: MoveFlags {
+                    on_ground: true,
+                    horizontal_collision: false,
+                },
+            })?;
+        }
         conn.queue(&ClientTickEnd)?;
         conn.flush().await?;
         return Ok(());
