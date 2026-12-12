@@ -101,7 +101,11 @@ unsafe extern "C" fn log(plugin: PluginId, level: u32, message: abi::Str) {
             };
             // SAFETY: the plugin's string is valid for the call.
             let message = unsafe { generate::str_arg(message) }?;
-            log::log!(target: "soulshale::plugin", level, "[{}] {message}", call.plugin.id());
+            if call.plugin.info.named_log() {
+                log::log!(target: "soulshale::plugin", level, "{message}");
+            } else {
+                log::log!(target: "soulshale::plugin", level, "[{}] {message}", call.plugin.id());
+            }
             Ok(())
         })
     });

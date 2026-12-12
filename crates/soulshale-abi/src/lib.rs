@@ -121,7 +121,7 @@ pub use target::TARGET;
 /// Major version of the ABI (the root table and the info record).
 pub const ABI_MAJOR: u16 = 1;
 /// Minor version of the root table and the info record.
-pub const ABI_MINOR: u16 = 2;
+pub const ABI_MINOR: u16 = 3;
 
 /// The symbol every plugin library exports (type [`EntryFn`]).
 pub const ENTRY_SYMBOL: &str = "soulshale_plugin_abi";
@@ -351,6 +351,11 @@ decl! {
             /// (`threading = "concurrent"` in `plugin.toml`, which hosts that read no manifest
             /// cannot see): without it the host calls the plugin on one thread at a time.
             CONCURRENT = 4,
+            /// Since ABI 1.3. The plugin's log messages name their source themselves (a host of
+            /// another plugin API logs its plugins' lines as `[Plugin] …` and its own as
+            /// `[id] …`): the host logs them as they are. Without it, and on hosts before ABI
+            /// 1.3, the host puts `[id] ` in front of every message.
+            NAMED_LOG = 8,
         }
         /// Log levels.
         pub mod log_level: u32 {
@@ -730,7 +735,8 @@ decl! {
                 min_minor: u16,
                 minor_out: *mut u16,
             ) -> *const c_void,
-            /// Logs a message under the plugin's name (`level` from [`log_level`]).
+            /// Logs a message under the plugin's name (`level` from [`log_level`]); as it is
+            /// with [`plugin_flag::NAMED_LOG`].
             pub log: unsafe extern "C" fn(plugin: PluginId, level: u32, message: Str),
             /// The message of this thread's last failed host call, e.g. `unknown block state
             /// minecraft:stne`; [`status::NOT_FOUND`] when the last call succeeded.

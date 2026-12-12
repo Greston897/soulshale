@@ -378,9 +378,14 @@ struct StartEnv<'a> {
     compute: &'a Compute,
 }
 
-/// Logs what fills the slot `name`.
+/// Logs what fills the slot `name`: the built-in implementation only at debug level.
 fn log_slot(name: &str, origin: &Origin) {
-    log::info!("Slot {name}: {origin}");
+    let level = if *origin == Origin::BuiltIn {
+        log::Level::Debug
+    } else {
+        log::Level::Info
+    };
+    log::log!(level, "Slot {name}: {origin}");
 }
 
 /// Fills the `entity-tracker` slot: embedded or the built-in one.
@@ -388,7 +393,7 @@ fn entity_tracker(slot: Slot<dyn EntityTrackerProvider>) -> Box<dyn EntityTracke
     let (tracker_provider, origin) = slot
         .take()
         .unwrap_or_else(|| (Box::new(ChunkTrackerProvider), Origin::BuiltIn));
-    log::info!("Slot entity-tracker: {origin}");
+    log_slot("entity-tracker", &origin);
     tracker_provider
 }
 
@@ -403,16 +408,17 @@ fn load_config(
     if let Some(on) = plugins {
         config.server.plugins.enabled = on;
     }
-    log::info!("Using profile {}", config.profile);
-    let (budget, hardware) = crate::hardware::Hardware::setup(dir, &mut config, network);
-    if config.profile != Profile::Vanilla {
+    if config.profile == Profile::Vanilla {
+        log::info!("Using profile {}", config.profile);
+    } else {
         log::info!(
-            "Profile \"{}\": {}. Set profile = \"vanilla\" for the most exact Vanilla \
+            "Using profile {}: {}. Set profile = \"vanilla\" for the most exact Vanilla \
              behaviour.",
             config.profile,
             config.profile.summary()
         );
     }
+    let (budget, hardware) = crate::hardware::Hardware::setup(dir, &mut config, network);
     if let VanillaOr::Value(distance) = config
         .world_rules("minecraft:overworld")
         .distances
@@ -448,7 +454,7 @@ fn start_compute(
     if let Some(allocator) = memory.allocator {
         budget.set_allocator_memory(allocator);
     }
-    log::info!("Hardware budget: {}", budget.describe());
+    log::debug!("Hardware budget: {}", budget.describe());
     let workers = match config.server.threads.compute {
         0 => budget.default_workers(),
         n => usize::from(n),
@@ -467,9 +473,9 @@ fn start_compute(
                 .map_err(|e| StartError::io(dir, &e))?;
         (Box::new(pool) as Box<dyn Scheduler>, Origin::BuiltIn)
     };
-    log::info!(
-        "Slot scheduler: {origin} ({} compute workers)",
-        scheduler.workers()
+    log_slot(
+        &format!("scheduler ({} compute workers)", scheduler.workers()),
+        &origin,
     );
     let compute = Compute::new(Arc::from(scheduler))
         .with_phase_threads(usize::from(config.server.threads.tick_phases));
