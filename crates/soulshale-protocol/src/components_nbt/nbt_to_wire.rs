@@ -38,6 +38,12 @@ impl Conv<'_> {
             S::Str => write_str(out, string(tag)?),
             S::Id => write_str(out, &normalize(string(tag)?)),
             S::Tag => write_tag(tag, out)?,
+            // Vanilla holds the decoded component and writes it back in its own form; a tag
+            // the codec rejects is kept as it is.
+            S::Text => match crate::text::Component::try_from_nbt(tag) {
+                Ok(text) => write_tag(&text.to_nbt(), out)?,
+                Err(_) => write_tag(tag, out)?,
+            },
             S::Compound => {
                 compound(tag)?;
                 write_tag(tag, out)?;

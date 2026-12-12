@@ -236,6 +236,9 @@ pub(crate) struct CommandSource {
     pub(crate) game: Option<Arc<soulshale_game::player::play::GameData>>,
     /// The registry tags of the packs a reload compiles functions for; `None`: the server's.
     pub(crate) tags: Option<Arc<crate::systems::RegistryTags>>,
+    /// The advancements of the packs a reload compiles functions for (a reloadable registry
+    /// that `advancement` arguments parse against); `None`: the server's.
+    pub(crate) advancements: Option<Arc<soulshale_game::advancements::Advancements>>,
 }
 
 impl soulshale_command::Source for CommandSource {
@@ -420,7 +423,7 @@ impl soulshale_command::Source for CommandSource {
             "minecraft:context_float_provider" => return game.loot.has_float_provider(id),
             "minecraft:slot_source" => return game.loot.slot_source(id).is_some(),
             "minecraft:advancement" => {
-                return self.global.systems.advancements().index(id).is_some();
+                return self.advancements().index(id).is_some();
             }
             _ => {}
         }
@@ -475,7 +478,7 @@ impl soulshale_command::Source for CommandSource {
 
     fn registry_entries(&self, registry: &str) -> Vec<String> {
         if registry == "minecraft:advancement" {
-            let set = self.global.systems.advancements();
+            let set = self.advancements();
             return set.iter().map(|(_, a)| a.id.clone()).collect();
         }
         match self.global.registries.get(registry) {
@@ -630,7 +633,15 @@ impl CommandSource {
             feedback: None,
             game: None,
             tags: None,
+            advancements: None,
         }
+    }
+
+    /// The advancements commands parse against: a reload's new ones, else the server's.
+    fn advancements(&self) -> Arc<soulshale_game::advancements::Advancements> {
+        self.advancements
+            .clone()
+            .unwrap_or_else(|| self.global.systems.advancements())
     }
 
     /// The registry tags commands parse against: a reload's new ones, else the server's.

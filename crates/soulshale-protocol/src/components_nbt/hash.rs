@@ -315,7 +315,7 @@ fn record(fields: &'static [F], c: &Compound) -> u32 {
 fn typed(s: S, tag: &Tag) -> u32 {
     match (s, tag) {
         (S::Bool, _) => bool_or_generic(tag),
-        (S::Tag, _) => text(tag),
+        (S::Tag | S::Text, _) => text(tag),
         (S::List(e) | S::Fixed(_, e) | S::Compact(e), _) => match items(tag) {
             Some(items) => list(items.iter().map(|t| typed(*e, t))),
             None if matches!(s, S::Compact(_)) => typed(*e, tag),

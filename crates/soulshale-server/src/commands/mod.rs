@@ -292,16 +292,18 @@ impl LentLevels {
 /// Loads the functions and advancements of the selected data packs once the server exists
 /// (`ServerFunctionLibrary.reload`, `ServerAdvancementManager`).
 pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::OpenedPack]) {
-    global
-        .systems
-        .set_functions(functions::load(global, packs, None, None));
-    global
-        .systems
-        .load(&global.level.data, &|key| global.level.legacy(key));
-    // Read when the first player logs in.
+    // Read when the first player logs in, or when a function names one: `advancement`
+    // arguments parse against the packs' advancements (a reloadable registry, loaded before
+    // the functions).
     global
         .systems
         .set_advancement_roots(packs.iter().flat_map(|p| p.layers.clone()).collect());
+    global
+        .systems
+        .set_functions(functions::load(global, packs, None, None, None));
+    global
+        .systems
+        .load(&global.level.data, &|key| global.level.legacy(key));
 }
 
 /// The advancements of the packs (`ServerAdvancementManager.apply`).

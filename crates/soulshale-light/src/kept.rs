@@ -7,7 +7,9 @@
 //!
 //! The levels are the same either way: block light never reaches a section without a block
 //! within one section of it, and an absent sky layer reads as the bottom row of the data above
-//! (see the crate documentation).
+//! (see the crate documentation). Layers that become kept by block changes are added before the
+//! light of the changes propagates, from the data above as it was (see `crate::update`): the
+//! data above may change, the copy does not follow it.
 
 use soulshale_chunk::Chunk;
 use soulshale_chunk::light::{ChunkLight, LightNibbles};
