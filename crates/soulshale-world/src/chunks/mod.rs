@@ -25,7 +25,8 @@
 //! the world tick from the tick's remaining time ([`Chunks::autosave_step`]), at least
 //! `min_chunks_per_tick` per tick, encoded on the pool in jobs of about 1 ms, and committed once
 //! all are submitted. Chunks that unload are saved at once and committed within the commit
-//! interval.
+//! interval. A chunk's owner captures it; from then on its snapshot belongs to the save pipeline
+//! ([`save_pipeline`]: encoding, submitting, commits) until the store took its records.
 //!
 //! Scheduling follows Vanilla's generation pyramid: a chunk's level decides the status it must
 //! reach; a step runs once every chunk in its requirement radius has the required status.
@@ -58,6 +59,7 @@ mod promote;
 mod random_ticking;
 mod ready;
 mod save;
+mod save_pipeline;
 mod scheduled;
 mod settings;
 pub mod simulation;
@@ -286,15 +288,6 @@ impl Holder {
     }
 }
 
-/// The newest encode job (its token) whose record of each kind a chunk's pending snapshots
-/// submitted: a job that runs after a newer one skips the records that one already wrote.
-#[derive(Default)]
-struct Submitted {
-    blocks: AtomicU64,
-    entities: AtomicU64,
-    poi: AtomicU64,
-}
-
 /// A full chunk taken by [`Chunks::checkpoint`]: the shared chunk and what a save writes into it.
 #[derive(Debug)]
 pub struct CheckpointChunk {
@@ -430,42 +423,14 @@ pub struct Chunks {
     /// The chunks below full: loading, generation and light ([`system`]). Taken out while it
     /// runs with the world as its [`system::LivePort`].
     system: Option<Box<system::ChunkSystem>>,
-    /// The source of store tokens, shared with the chunk system.
-    tokens: Arc<AtomicU64>,
     done_tx: DoneSender,
     done_rx: Mutex<Receiver<Done>>,
-    /// This world's inbox for store results.
-    inbox_tx: CompletionTarget,
+    /// This world's inbox for store results (of the chunk system's loads and of saves).
     inbox: Mutex<Receiver<Completion>>,
-    /// Snapshots being encoded; a load of such a chunk takes this version. Once submitted,
-    /// the store answers loads from the pending write.
-    encoding: FxHashMap<ChunkPos, (Arc<ProtoChunk>, Arc<Submitted>)>,
-    /// Held by encode jobs while they check [`Submitted`] and submit.
-    submit_order: Arc<Mutex<()>>,
-    /// Encode jobs whose records are not submitted yet.
-    encode_jobs: usize,
-    /// Heap bytes of the unloaded chunks in `encoding` (their only copy).
-    unloaded_encoding_bytes: usize,
-    /// Unloaded chunks whose records could not be encoded: saved again with the next round.
-    unsaved_unloaded: Vec<Snapshot>,
-    /// Encode jobs of the save round whose records are not submitted yet.
-    round_jobs: usize,
+    /// Encoding, submitting and committing saves.
+    save: save_pipeline::SavePipeline,
     /// Chunks changed since they were last captured, in change order.
     changed: Vec<ChunkPos>,
-    /// Chunks handed to storage with changed blocks since [`Chunks::track_saved`] ran.
-    saved: Option<Vec<ChunkPos>>,
-    /// The running save round.
-    round: Option<SaveRound>,
-    /// Number of the last commit started.
-    commits: u64,
-    /// Callbacks waiting for a commit, by commit number.
-    commit_waiters: Vec<(u64, SavedCallback)>,
-    /// A commit is running.
-    committing: bool,
-    /// Records were submitted since the last commit started.
-    uncommitted: bool,
-    /// Tick of the last commit.
-    last_commit: u64,
     /// Chunk versions the world thread replaced or let go, freed by a job
     /// ([`Chunks::free_dead`]): freeing them is no work for the world thread.
     dead: Dead,
@@ -599,13 +564,6 @@ pub struct VisibilityChange {
     pub new: Visibility,
 }
 
-/// A save round: chunks changed before it started, captured from the ticks' remaining time.
-#[derive(Default)]
-struct SaveRound {
-    pending: std::collections::VecDeque<ChunkPos>,
-    waiters: Vec<SavedCallback>,
-}
-
 impl fmt::Debug for Chunks {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Chunks")
@@ -633,6 +591,7 @@ impl Chunks {
             ..settings
         };
         let done_tx = DoneSender { tx: done_tx, wake };
+        // Store tokens of loads and saves come from one source.
         let tokens = Arc::<AtomicU64>::default();
         let system = system::ChunkSystem::new(
             info.clone(),
@@ -641,6 +600,14 @@ impl Chunks {
             done_tx.clone(),
             inbox_tx.clone(),
             Arc::clone(&tokens),
+        );
+        let save = save_pipeline::SavePipeline::new(
+            info.dimension.clone(),
+            settings.save,
+            slots.clone(),
+            done_tx.clone(),
+            inbox_tx,
+            tokens,
         );
         Chunks {
             info,
@@ -655,25 +622,11 @@ impl Chunks {
             level_changes: Vec::new(),
             idle: idle::Idle::default(),
             system: Some(Box::new(system)),
-            tokens,
             done_tx,
             done_rx: Mutex::new(done_rx),
-            inbox_tx,
             inbox: Mutex::new(inbox),
-            encoding: FxHashMap::default(),
-            unsaved_unloaded: Vec::new(),
-            submit_order: Arc::default(),
-            encode_jobs: 0,
-            unloaded_encoding_bytes: 0,
-            round_jobs: 0,
+            save,
             changed: Vec::new(),
-            saved: None,
-            round: None,
-            commits: 0,
-            commit_waiters: Vec::new(),
-            committing: false,
-            uncommitted: false,
-            last_commit: 0,
             dead: Dead::default(),
             unload_candidates: FxHashSet::default(),
             relight: FxHashMap::default(),
@@ -852,7 +805,7 @@ impl Chunks {
             .map(|h| size_of::<Holder>() + h.chunk.heap_bytes())
             .sum::<usize>()
             + self.system.as_ref().map_or(0, |s| s.memory_bytes())
-            + self.unloaded_encoding_bytes
+            + self.save.unloaded_bytes()
     }
 
     /// Heap bytes of what the loaded chunks carry besides blocks, light and heightmaps: for
@@ -987,7 +940,7 @@ impl Chunks {
     /// Whether no job, load, save or unload is pending: the chunks are as their tickets say.
     pub fn is_idle(&self) -> bool {
         self.system.as_ref().is_none_or(|s| s.is_idle())
-            && self.encode_jobs == 0
+            && self.save.is_idle()
             && (!self.ticking_changed || self.unpack_ticks.is_empty())
             && self.unload_candidates.is_empty()
             && self.visibility_changes.is_empty()

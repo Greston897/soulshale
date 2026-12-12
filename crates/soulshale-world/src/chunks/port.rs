@@ -164,7 +164,7 @@ impl LivePort for Chunks {
     }
 
     fn encoding(&self, pos: ChunkPos) -> Option<Arc<ProtoChunk>> {
-        self.encoding.get(&pos).map(|(chunk, _)| Arc::clone(chunk))
+        self.save.encoding(pos)
     }
 
     fn relight_queue(&mut self) -> &mut FxHashMap<ChunkPos, Vec<BlockPos>> {

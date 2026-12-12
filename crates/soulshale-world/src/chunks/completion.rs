@@ -48,24 +48,7 @@ impl Chunks {
                     log::error!("Couldn't save a chunk in {}: {e}", self.info.dimension);
                 }
             }
-            Completion::Commit { round, result } => {
-                self.committing = false;
-                if let Err(e) = result {
-                    log::error!(
-                        "Couldn't commit saved chunks of {}: {e}",
-                        self.info.dimension
-                    );
-                }
-                let mut index = 0;
-                while index < self.commit_waiters.len() {
-                    if self.commit_waiters[index].0 <= round {
-                        let (_, then) = self.commit_waiters.swap_remove(index);
-                        then();
-                    } else {
-                        index += 1;
-                    }
-                }
-            }
+            Completion::Commit { round, result } => self.save.committed(round, result),
         }
     }
 
@@ -79,32 +62,7 @@ impl Chunks {
                 errors,
                 failed,
             } => {
-                self.encode_jobs -= 1;
-                self.round_jobs -= usize::from(round);
-                self.uncommitted = true;
-                for (pos, e) in errors {
-                    log::error!(
-                        "Couldn't save chunk {}, {} in {}, it is kept in memory and saved again later: {e}",
-                        pos.x,
-                        pos.z,
-                        self.info.dimension
-                    );
-                }
-                for Snapshot { chunk, .. } in chunks {
-                    if !round {
-                        self.unloaded_encoding_bytes = self
-                            .unloaded_encoding_bytes
-                            .saturating_sub(chunk.chunk.heap_bytes());
-                    }
-                    if self
-                        .encoding
-                        .get(&chunk.pos)
-                        .is_some_and(|(encoding, _)| Arc::ptr_eq(encoding, &chunk))
-                    {
-                        self.encoding.remove(&chunk.pos);
-                    }
-                    self.dead.chunk(chunk);
-                }
+                self.save.encoded(round, chunks, errors, &mut self.dead);
                 self.keep_failed(failed, system);
             }
             Done::Packed { chunk, packing } => self.apply_packed(chunk, packing),

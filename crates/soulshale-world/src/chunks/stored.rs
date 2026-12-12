@@ -229,6 +229,6 @@ impl Chunks {
             }
         }
         self.idle.unloaded += system.unload(save_allowed, &mut save, self);
-        self.save_chunks(&save, false);
+        self.save.submit(&save, false);
     }
 }

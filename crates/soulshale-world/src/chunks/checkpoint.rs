@@ -39,11 +39,8 @@ impl Chunks {
     /// [`Chunks::autosave_step`] from the remaining time of the next ticks. A round that is
     /// still running takes the new changes over. `then` runs once the round is committed.
     pub fn start_save_round(&mut self, then: Option<SavedCallback>) {
-        let round = self.round.get_or_insert_with(SaveRound::default);
-        round.pending.extend(self.changed.drain(..));
-        round.waiters.extend(then);
+        let mut retry = self.save.start_round(self.changed.drain(..), then);
         // A chunk loaded again took the kept snapshot and is saved from its holder.
-        let mut retry = std::mem::take(&mut self.unsaved_unloaded);
         retry.retain(|s| {
             let pos = s.chunk.pos;
             !self.holders.contains_key(&pos)
@@ -52,12 +49,12 @@ impl Chunks {
                     .as_ref()
                     .is_none_or(|system| system.status(pos).is_none())
         });
-        self.save_chunks(&retry, false);
+        self.save.submit(&retry, false);
     }
 
     /// Whether a save round is running.
     pub fn save_round_running(&self) -> bool {
-        self.round.is_some()
+        self.save.round_pending().is_some()
     }
 
     /// Runs after the world tick, before the post-tick phase: captures chunks of the running
@@ -69,53 +66,32 @@ impl Chunks {
     }
 
     fn autosave_step_with(&mut self, budget: Duration, system: &mut system::ChunkSystem) {
-        if self.round.is_some() && self.slots.store.backlog() <= self.settings.save.max_backlog {
+        if self.save.round_pending().is_some()
+            && self.slots.store.backlog() <= self.settings.save.max_backlog
+        {
             let started = soulshale_platform::time::now();
             let budget = budget.min(self.settings.save.tick_budget);
             let min = self.settings.save.min_chunks_per_tick;
             let per_job = self.slots.codec.chunks_per_job().max(1);
             let mut batch = Vec::with_capacity(per_job);
             let (mut captured, mut visited) = (0usize, 0usize);
-            while let Some(pos) = self.round.as_mut().and_then(|r| r.pending.pop_front()) {
+            while let Some(pos) = self.save.next_in_round() {
                 visited += 1;
                 if let Some(chunk) = self.capture(pos, system) {
                     batch.push(chunk);
                     captured += 1;
                     // Jobs are queued as they fill, so the budget covers queueing them too.
                     if batch.len() >= per_job {
-                        self.save_chunks(&std::mem::take(&mut batch), true);
+                        self.save.submit(&std::mem::take(&mut batch), true);
                     }
                 }
                 if captured >= min && visited.is_multiple_of(8) && started.elapsed() >= budget {
                     break;
                 }
             }
-            self.save_chunks(&batch, true);
+            self.save.submit(&batch, true);
         }
-        let sealed =
-            self.round.as_ref().is_some_and(|r| r.pending.is_empty()) && self.round_jobs == 0;
-        if sealed {
-            let waiters = self.round.take().map(|r| r.waiters).unwrap_or_default();
-            self.commit(waiters);
-        } else if self.round.is_none()
-            && self.uncommitted
-            && !self.committing
-            && self.tick.saturating_sub(self.last_commit) >= self.settings.save.commit_interval
-        {
-            self.commit(Vec::new());
-        }
-    }
-
-    /// Commits everything submitted so far; `waiters` run when it is done.
-    pub(super) fn commit(&mut self, waiters: Vec<SavedCallback>) {
-        self.commits += 1;
-        let round = self.commits;
-        self.committing = true;
-        self.uncommitted = false;
-        self.last_commit = self.tick;
-        self.commit_waiters
-            .extend(waiters.into_iter().map(|then| (round, then)));
-        self.slots.store.commit(round, self.inbox_tx.clone());
+        self.save.seal(self.tick);
     }
 
     /// Frees what can be built again: the generator's tables ([`ChunkGenerator::release_memory`],
@@ -155,10 +131,7 @@ impl Chunks {
 
     /// Runs `then` once the running save round is committed, at once if none runs.
     pub fn when_saved(&mut self, then: SavedCallback) {
-        match &mut self.round {
-            Some(round) => round.waiters.push(then),
-            None => then(),
-        }
+        self.save.when_saved(then);
     }
 
     /// Saves every changed chunk. With `flush` everything is captured now, written and
@@ -173,30 +146,24 @@ impl Chunks {
         self.wait_until(|_, system| system.in_flight == 0 && system.relighting.is_empty());
         // Relights applied while waiting changed chunks too.
         self.start_save_round(None);
-        let pending: Vec<ChunkPos> = self
-            .round
-            .as_mut()
-            .map(|r| r.pending.drain(..).collect())
-            .unwrap_or_default();
+        let pending = self.save.take_round();
         let mut captured = Vec::with_capacity(pending.len());
         self.with_system(|system, world| {
             for pos in pending {
                 captured.extend(world.capture(pos, system));
             }
         });
-        self.save_chunks(&captured, true);
+        self.save.submit(&captured, true);
         // Every encode job submits its records first, so the commit covers them.
-        self.wait_until(|chunks, _| chunks.encode_jobs == 0);
-        let waiters = self.round.take().map(|r| r.waiters).unwrap_or_default();
-        self.commit(waiters);
-        let round = self.commits;
+        self.wait_until(|chunks, _| chunks.save.is_idle());
+        let round = self.save.finish_round(self.tick);
         let (tx, rx) = mpsc::channel();
-        self.commit_waiters.push((
+        self.save.when_committed(
             round,
             Box::new(move || {
                 let _ = tx.send(());
             }),
-        ));
+        );
         self.wait_until(|_, _| rx.try_recv().is_ok());
     }
 
