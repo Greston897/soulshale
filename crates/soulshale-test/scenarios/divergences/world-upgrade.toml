@@ -5,3 +5,9 @@
 # - `path`: the difference line of `diff.txt` it covers, e.g.
 #   `minecraft:overworld region ChunkPos { x: 3, z: 1 }.sections[2].biomes: …`; `*` matches any text;
 # - `cause`: why it differs; `owner`: who fixes it (agent, ticket).
+
+[[gap]]
+release = "*"
+path = "minecraft:* entities *.HandItems[*].tag.BlockEntityTag.id: only ours *"
+cause = "EquipmentFormatFix (4301) leaves the old HandItems beside the new equipment map. In an entity file of 1.18/1.19 no fix rewrites the entity before it, so Vanilla keeps them as read, while we keep them as our walk to 1.20 left them, with the block entity id the item typing adds. The game ignores HandItems once equipment exists, so nothing a player sees differs."
+owner = "rust-developer (world upgrade)"

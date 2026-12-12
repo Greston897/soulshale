@@ -410,7 +410,7 @@ fn fix_string_field(tag: &mut Tag, field: &str, fix: fn(&str) -> Option<String>)
 
 /// `AttributeIdPrefixFix.replaceId`.
 pub(super) fn attribute_prefix(id: &str) -> Option<String> {
-    let namespaced = ns(id);
+    let namespaced = crate::ensure_namespaced(id);
     ["generic.", "horse.", "player.", "zombie."]
         .iter()
         .find_map(|prefix| {

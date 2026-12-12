@@ -102,6 +102,12 @@ pub(super) fn step(c: &mut Compound, key: i32) {
                 stack.insert("Count", 1);
                 c.insert("item", stack);
             }
+            // The trident's typed `Trident` is cast to `item`; `Trident` stays.
+            if id == "minecraft:trident"
+                && let Some(trident) = c.get("Trident").cloned()
+            {
+                c.insert("item", trident);
+            }
         }
         3808_0 if id == "minecraft:horse" => body_armor(c, "ArmorItem", true),
         3808_1 if id == "minecraft:llama" => body_armor(c, "DecorItem", false),
@@ -427,7 +433,11 @@ fn children(c: &mut Compound, cx: Ctx) {
             item_field(c, "item", cx);
             item_field(c, "weapon", cx);
         }
-        "minecraft:trident" | "minecraft:item_display" | "minecraft:ominous_item_spawner" => {
+        "minecraft:trident" => {
+            item_field(c, "Trident", cx.until(3685_0));
+            item_field(c, "item", cx);
+        }
+        "minecraft:item_display" | "minecraft:ominous_item_spawner" => {
             item_field(c, "item", cx);
         }
         "minecraft:firework_rocket" => item_field(c, "FireworksItem", cx),
