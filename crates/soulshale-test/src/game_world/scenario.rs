@@ -265,6 +265,15 @@ impl ScenarioWorld for GameWorld {
             if !inside(block, min, max) {
                 continue;
             }
+            // `tickDeath` removed a dead player from the level (its connection still ticks it).
+            if self
+                .level
+                .entities
+                .player(id)
+                .is_some_and(|p| p.survival.removed)
+            {
+                continue;
+            }
             // A player moves by its client: its server-side motion is not part of the trace.
             let v = if e.kind() == ids::PLAYER {
                 Vec3::ZERO
