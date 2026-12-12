@@ -1,20 +1,28 @@
-//! `cargo xtask ab`: a before/after (A/B) comparison of two server builds on the A/B machine
-//! soulshale-bench2 (#1105). Both builds run the same `loadtest` or `bench` command in turns
-//! (A B, B A, ...) under one hold of the machine's benchmark lock, so nobody else measures in
-//! between, and the summary compares them run by run with the machine's CPU model, kernel,
-//! governor and steal time. Results of different CPU models are not comparable (the provider may
-//! move the VM to another EPYC model): the summary names the model and fails when it changed
-//! during the pair. With `--until <pct>` the pair goes on round by round until the 95 %
-//! confidence interval of every compared value is narrow enough (a sequential stopping rule),
-//! instead of a fixed number of rounds; the summary shows that interval for every value.
+//! `cargo xtask ab`: a before/after (A/B) comparison of two server builds on an A/B machine
+//! (`devenv::AB_HOSTS`: soulshale-bench2, #1105, and the benchmark mini-PC outside its nightly
+//! series). The pair waits for every machine's benchmark lock at once and runs on the first one
+//! free; both builds then run the same `loadtest` or `bench` command in turns (A B, B A, ...)
+//! under that one hold of the lock, so nobody else measures in between and A and B are never
+//! compared across machines. The summary names the machine, its noise (A/A spread), CPU model,
+//! kernel, governor and steal time. Results of different CPU models are not comparable (the
+//! provider may move bench2 to another EPYC model): the summary fails when it changed during the
+//! pair. With `--until <pct>` the pair goes on round by round until the 95 % confidence
+//! interval of every compared value is narrow enough (a sequential stopping rule), instead of a
+//! fixed number of rounds; the summary shows that interval for every value. A pair on the
+//! nightly series' machine never delays the series: it starts only with [`MIN_WINDOW`] left
+//! before the night (`soulshale-bench free-until`), and when its runs so far say it would not
+//! end in time it gives the machine up and starts again on the next free one.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
 use crate::Result;
+use crate::devenv::AB_HOSTS;
 use crate::loadtest::{self, Lock, command_output, git};
 
 /// The default number of rounds: A B, then B A. Also the least a pair runs with `--until`.
@@ -27,9 +35,16 @@ const T95: [f64; 30] = [
     2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056,
     2.052, 2.048, 2.045, 2.042,
 ];
-/// The hardware profile of a pair unless its command sets one: the A/B machine has four cores,
-/// so the server gets three and the load bots the fourth (`soulshale-bench limit`).
+/// The hardware profile of a pair unless its command sets one: bench2 has four cores, so the
+/// server gets three and the load bots the fourth (`soulshale-bench limit`); the mini-PC the
+/// same, for the same conditions on both.
 const LIMITS: &str = "3c6g";
+/// A pair starts on the nightly series' machine only with this much time left before the series.
+const MIN_WINDOW: Duration = Duration::from_hours(1);
+/// The time a pair leaves free before the nightly series starts.
+const MARGIN: Duration = Duration::from_mins(5);
+/// How often a waiting pair asks the nightly series' machine again whether it may wait there.
+const RECHECK: Duration = Duration::from_mins(5);
 
 /// One side of the pair: what the user named and the server binary measured for it.
 struct Side {
@@ -49,7 +64,8 @@ struct Options<'a> {
     /// (± percent of A's mean).
     until: Option<f64>,
     max_rounds: usize,
-    host: String,
+    /// The machines the pair may run on (`--host`: only that one).
+    hosts: Vec<String>,
 }
 
 /// One finished run: the side and its result.
@@ -69,70 +85,38 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     if kind != "loadtest" && o.rules.iter().any(|r| !r.is_empty()) {
         return Err("ab: --a-rule and --b-rule need `loadtest` (bench sets no rules)".into());
     }
-    let host = o.host.as_str();
     let out_dir = root.join("target/ab").join(command_output(
         Command::new("date").args(["-u", "+%Y%m%dT%H%M%SZ"]),
     )?);
     let [ra, rb] = o.rules.clone();
-    let sides = [side(root, "A", a, ra)?, side(root, "B", b, rb)?];
-
-    let _lock = Lock::take(
-        host,
-        &format!("xtask ab {a} vs {b} from {}", root.display()),
-    )?;
-    let started = std::time::Instant::now();
-    let hw = loadtest::hardware(host)?;
-    println!("{}", machine_line(host, &hw));
-    let mut runs = Vec::new();
-    let mut round = 0;
-    let stop = loop {
-        let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
-        for i in order {
-            let s = &sides[i];
-            println!("== round {}: {} ({}) on {host}", round + 1, s.label, s.name);
-            let result = measure(root, host, kind, inner, s)?;
-            runs.push(Run { side: i, result });
-        }
-        round += 1;
-        if round < o.rounds {
-            continue;
-        }
-        let Some(target) = o.until else {
-            break format!("{round} rounds as asked");
-        };
-        let widest = widest_interval(kind, &runs);
-        match widest {
-            Some((w, name)) if w <= target => {
-                break format!(
-                    "after {round} rounds every 95 % interval is within ±{target} % \
-                     (widest: {name} ±{w:.1} %)"
+    let pair = Pair {
+        kind,
+        inner,
+        sides: [side(root, "A", a, ra)?, side(root, "B", b, rb)?],
+    };
+    let owner = format!("xtask ab {a} vs {b} from {}", root.display());
+    let mut need = MIN_WINDOW;
+    let (host, done) = loop {
+        let (host, lock) = take_host(&o.hosts, &owner, need)?;
+        match measure_pair(root, &host, &pair, &o)? {
+            Outcome::Done(done) => break (host, done),
+            Outcome::Yield(whole) => {
+                drop(lock);
+                need = need.max(whole);
+                println!(
+                    "== {host}: the pair would run into its nightly benchmark series: given up \
+                     there, starting it again on the next free machine"
                 );
             }
-            _ if round >= o.max_rounds => {
-                break format!(
-                    "--max-rounds {round} reached before every 95 % interval was within \
-                     ±{target} % (widest: {})",
-                    widest.map_or("not computable".to_owned(), |(w, n)| format!(
-                        "{n} ±{w:.1} %"
-                    ))
-                );
-            }
-            Some((w, name)) => {
-                println!("   widest 95 % interval: {name} ±{w:.1} %: one more round");
-            }
-            None => println!("   no 95 % interval yet: one more round"),
         }
     };
-    let after = loadtest::hardware(host)?;
-    let minutes = started.elapsed().as_secs_f64() / 60.0;
-    let md = summary(
-        host,
-        &hw,
-        &sides,
-        kind,
-        &runs,
-        &format!("{stop}; {minutes:.1} min"),
-    );
+    let Done {
+        runs,
+        hw,
+        after,
+        stop,
+    } = done;
+    let md = summary(&host, &hw, &pair.sides, kind, &runs, &stop);
     crate::write(&out_dir.join("summary.md"), &md)?;
     println!("{md}\nwrote {}", out_dir.join("summary.md").display());
     if after["cpu_model"] == hw["cpu_model"] {
@@ -145,6 +129,218 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
+/// The command both sides run, as given after `--`, and the two sides.
+struct Pair<'a> {
+    kind: &'static str,
+    inner: &'a [&'a str],
+    sides: [Side; 2],
+}
+
+/// A pair measured to its end on one machine.
+struct Done {
+    runs: Vec<Run>,
+    /// The machine's hardware before and after the runs.
+    hw: Value,
+    after: Value,
+    /// Why the pair stopped, and how long it took.
+    stop: String,
+}
+
+/// How a pair on one machine ended.
+enum Outcome {
+    Done(Done),
+    /// Given up before the nightly series: the time the whole pair needs.
+    Yield(Duration),
+}
+
+/// Runs the whole pair on `host`, whose lock the caller holds; on the nightly series' machine
+/// gives up before a run when the runs so far say the rest (up to the most rounds it may take)
+/// would not end before the series.
+fn measure_pair(root: &Path, host: &str, pair: &Pair, o: &Options) -> Result<Outcome> {
+    let until = free_until(host)?;
+    let started = Instant::now();
+    let hw = loadtest::hardware(host)?;
+    println!("{}", machine_line(host, &hw));
+    println!("noise on {host} (A/A): {}", noise(host));
+    let most = 2 * if o.until.is_some() {
+        o.max_rounds
+    } else {
+        o.rounds
+    };
+    let mut runs = Vec::new();
+    let mut longest = Duration::ZERO;
+    let mut round = 0;
+    let stop = loop {
+        let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
+        for i in order {
+            let left = u32::try_from(most.saturating_sub(runs.len())).unwrap_or(u32::MAX);
+            if until.is_some_and(|t| SystemTime::now() + longest * left + MARGIN > t) {
+                let whole = longest * u32::try_from(most).unwrap_or(u32::MAX) + MARGIN;
+                return Ok(Outcome::Yield(whole));
+            }
+            let s = &pair.sides[i];
+            println!("== round {}: {} ({}) on {host}", round + 1, s.label, s.name);
+            let start = Instant::now();
+            let result = measure(root, host, pair.kind, pair.inner, s)?;
+            longest = longest.max(start.elapsed());
+            runs.push(Run { side: i, result });
+        }
+        round += 1;
+        if round < o.rounds {
+            continue;
+        }
+        if let Some(stop) = stopped(pair.kind, &runs, round, o) {
+            break stop;
+        }
+    };
+    let after = loadtest::hardware(host)?;
+    let minutes = started.elapsed().as_secs_f64() / 60.0;
+    Ok(Outcome::Done(Done {
+        runs,
+        hw,
+        after,
+        stop: format!("{stop}; {minutes:.1} min"),
+    }))
+}
+
+/// Whether the pair stops after `round` rounds, and why (`--rounds`, or the stopping rule of
+/// `--until`).
+fn stopped(kind: &str, runs: &[Run], round: usize, o: &Options) -> Option<String> {
+    let Some(target) = o.until else {
+        return Some(format!("{round} rounds as asked"));
+    };
+    let widest = widest_interval(kind, runs);
+    match widest {
+        Some((w, name)) if w <= target => Some(format!(
+            "after {round} rounds every 95 % interval is within ±{target} % (widest: {name} \
+             ±{w:.1} %)"
+        )),
+        _ if round >= o.max_rounds => Some(format!(
+            "--max-rounds {round} reached before every 95 % interval was within ±{target} % \
+             (widest: {})",
+            widest.map_or("not computable".to_owned(), |(w, n)| format!(
+                "{n} ±{w:.1} %"
+            ))
+        )),
+        Some((w, name)) => {
+            println!("   widest 95 % interval: {name} ±{w:.1} %: one more round");
+            None
+        }
+        None => {
+            println!("   no 95 % interval yet: one more round");
+            None
+        }
+    }
+}
+
+/// Waits for the benchmark lock of all `hosts` at once and keeps the first one granted (the
+/// others stop waiting). The nightly series' machine is waited for only while at least `need`
+/// is left before its series, asked again every [`RECHECK`].
+fn take_host(hosts: &[String], owner: &str, need: Duration) -> Result<(String, Lock)> {
+    let (tx, rx) = mpsc::channel();
+    // Lock requests under way: id, host, request.
+    let mut waiting: Vec<(usize, &str, Lock)> = Vec::new();
+    let mut failed: Vec<&str> = Vec::new();
+    let mut reserved: Vec<&str> = Vec::new();
+    let mut next_id = 0;
+    loop {
+        for host in hosts.iter().map(String::as_str) {
+            if failed.contains(&host) {
+                continue;
+            }
+            let free = has_window(host, need);
+            let at = waiting.iter().position(|w| w.1 == host);
+            if free && at.is_none() {
+                waiting.push((
+                    next_id,
+                    host,
+                    Lock::request(host, owner, next_id, tx.clone())?,
+                ));
+                next_id += 1;
+            } else if let (false, Some(i)) = (free, at) {
+                waiting.remove(i);
+            }
+            if free {
+                reserved.retain(|h| *h != host);
+            } else if !reserved.contains(&host) {
+                reserved.push(host);
+                println!(
+                    "not waiting on {host} for now: its nightly benchmark series runs or starts \
+                     within {} min",
+                    need.as_secs() / 60
+                );
+            }
+        }
+        if failed.len() == hosts.len() {
+            return Err(format!("cannot take the lock on {}", hosts.join(" or ")));
+        }
+        let Ok((id, line)) = rx.recv_timeout(RECHECK) else {
+            continue;
+        };
+        // Lines of a request given up meanwhile are left out.
+        let Some(i) = waiting.iter().position(|w| w.0 == id) else {
+            continue;
+        };
+        let host = waiting[i].1;
+        match line.as_deref() {
+            Some("locked") => {
+                let (_, host, lock) = waiting.swap_remove(i);
+                if has_window(host, need) {
+                    return Ok((host.to_owned(), lock));
+                }
+            }
+            Some(line) => {
+                if let Some(holder) = line.strip_prefix("busy") {
+                    println!("waiting for the lock on {host} (held by{holder})");
+                }
+            }
+            None => {
+                println!("cannot take the lock on {host}");
+                waiting.remove(i);
+                failed.push(host);
+            }
+        }
+    }
+}
+
+/// Whether a pair may wait for `host` now: at least `need` is left before its nightly series.
+fn has_window(host: &str, need: Duration) -> bool {
+    match free_until(host) {
+        Ok(None) => true,
+        Ok(Some(until)) => SystemTime::now() + need <= until,
+        Err(e) => {
+            println!("{e}");
+            false
+        }
+    }
+}
+
+/// Until when a pair on `host` may run without delaying its nightly benchmark series (`None`:
+/// the machine runs none).
+fn free_until(host: &str) -> Result<Option<SystemTime>> {
+    if !crate::devenv::runs_nightly(host) {
+        return Ok(None);
+    }
+    let out = command_output(Command::new("ssh").args([host, "soulshale-bench free-until"]))?;
+    match out.as_str() {
+        "none" => Ok(None),
+        n => n
+            .parse::<u64>()
+            .map(|s| Some(UNIX_EPOCH + Duration::from_secs(s)))
+            .map_err(|_| {
+                format!("{host}: soulshale-bench free-until printed {n:?} (provision it again)")
+            }),
+    }
+}
+
+/// The A/A spread of an A/B machine (`devenv::AB_HOSTS`).
+fn noise(host: &str) -> &'static str {
+    AB_HOSTS
+        .iter()
+        .find(|(h, _)| *h == host)
+        .map_or("unknown (not one of the A/B machines)", |(_, n)| *n)
+}
+
 /// Reads the arguments before `--`.
 fn parse<'a>(own: &[&'a str]) -> Result<Options<'a>> {
     let mut o = Options {
@@ -153,7 +349,7 @@ fn parse<'a>(own: &[&'a str]) -> Result<Options<'a>> {
         rounds: ROUNDS,
         until: None,
         max_rounds: MAX_ROUNDS,
-        host: crate::devenv::AB_HOST.to_owned(),
+        hosts: AB_HOSTS.iter().map(|(h, _)| (*h).to_owned()).collect(),
     };
     let mut it = own.iter();
     while let Some(arg) = it.next() {
@@ -183,7 +379,7 @@ fn parse<'a>(own: &[&'a str]) -> Result<Options<'a>> {
                 }
                 o.rules[usize::from(*arg == "--b-rule")].push(rule.to_owned());
             }
-            "--host" => value()?.clone_into(&mut o.host),
+            "--host" => o.hosts = vec![value()?.to_owned()],
             other => o.sides.push(other),
         }
     }
@@ -563,12 +759,13 @@ fn summary(
     let show = |v: Option<f64>| v.map_or("n/a".to_owned(), |v| format!("{v:.2}"));
     let pct = |v: Option<f64>| v.map_or("n/a".to_owned(), |v| format!("{v:+.1} %"));
     let mut md = format!(
-        "# A/B: {kind}\n\n- {}\n- A: {}\n- B: {}\n- order: {}\n- {stop}\n- results only compare \
+        "# A/B: {kind}\n\n- {}\n- noise on this machine (A/A): {}\n- A: {}\n- B: {}\n- order: {}\n- {stop}\n- results only compare \
          with runs on the same CPU model\n- B vs A (95 % CI): difference of the means with the half \
          width of its 95 % confidence interval; a difference inside ± that width is not shown to \
          be real\n\n| metric | A runs | B runs | A median | B median | B vs A | B vs A (95 % CI) | \
          spread A | spread B |\n|---|---|---|---|---|---|---|---|---|\n",
         machine_line(host, hw),
+        noise(host),
         sides[0].name,
         sides[1].name,
         runs.iter()

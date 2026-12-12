@@ -3,6 +3,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::Sender;
 
 use crate::Result;
 
@@ -22,6 +23,37 @@ impl Lock {
     /// Waits for the lock; `owner` is shown to runs that wait for it.
     pub(crate) fn take(host: &str, owner: &str) -> Result<Self> {
         Self::take_with(host, "soulshale-bench lock", owner)
+    }
+
+    /// Starts waiting for the lock of `host` without blocking: every line the remote command
+    /// prints (`busy <owner>`, `locked`) goes to `lines` with `id`, then `None` when it ends.
+    /// The lock is held once `locked` came; dropping the request earlier stops the waiting.
+    pub(crate) fn request(
+        host: &str,
+        owner: &str,
+        id: usize,
+        lines: Sender<(usize, Option<String>)>,
+    ) -> Result<Self> {
+        let mut child = Command::new("ssh")
+            .args([
+                host,
+                &format!("soulshale-bench lock '{}'", owner.replace('\'', "")),
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("ssh: {e}"))?;
+        let out = child.stdout.take().ok_or("no ssh output")?;
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(std::io::Result::ok) {
+                let locked = line == "locked";
+                if lines.send((id, Some(line))).is_err() || locked {
+                    return;
+                }
+            }
+            let _ = lines.send((id, None));
+        });
+        Ok(Self(Some(child)))
     }
 
     /// Waits for a lock of the same protocol taken by the remote command `lock` (for example
