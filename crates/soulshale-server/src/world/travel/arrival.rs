@@ -164,6 +164,12 @@ impl ServerWorld {
         };
         let from_world = traveller.from;
         let traveller_uuid = traveller.uuid;
+        let cause = match traveller.route {
+            Route::Respawn { .. } => crate::session_recording::Cause::Respawn,
+            Route::Pearl(_) => crate::session_recording::Cause::EnderPearl,
+            Route::Command { .. } => crate::session_recording::Cause::Teleport,
+            _ => crate::session_recording::Cause::Portal,
+        };
         // Vanilla teleports inside the player's tick (`handlePortal`): the rest of that tick
         // runs here.
         let finish_tick = matches!(
@@ -220,6 +226,20 @@ impl ServerWorld {
                 y_head_rot: body.y_rot,
             },
             data,
+        );
+        global.session.arrived(
+            self.id,
+            self.dimension(),
+            uuid,
+            id,
+            network_id.0,
+            cause,
+            body.pos,
+            Rotation {
+                y_rot: body.y_rot,
+                x_rot: body.x_rot,
+                y_head_rot: body.y_rot,
+            },
         );
         self.level.entities.set_tags(id, tags);
         self.level.entities.set_persistent_data(id, persistent);

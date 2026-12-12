@@ -110,6 +110,15 @@ step roundtrip 30 cargo xtask roundtrip --jobs 2
 step robustness 30 cargo xtask robustness --jobs 2
 [ -f target/robustness/summary.md ] && cp target/robustness/summary.md "$out/robustness.md"
 
+# Session recordings across dimensions: a synthetic session Overworld -> Nether -> Overworld
+# (then the console sends the player into the End) and one that starts in the End, recorded by
+# the test and replayed against Vanilla; any divergence or stray replay fails the step.
+step session-dimensions 15 bash -c 'rm -rf target/session-dimensions &&
+    SOULSHALE_SESSION_RECORDINGS=$PWD/target/session-dimensions cargo test --locked -q \
+        -p soulshale-test --test session_dimensions &&
+    cargo xtask parity replay target/session-dimensions/session_nether \
+        target/session-dimensions/session_end --out target/session-dimensions/replay'
+
 # Session replays (#152, #257) are no nightly step: the replay worker (#392,
 # replay-worker.sh) replays the recordings outside the nightly window. As a step one long
 # recording overran its 50 minutes, was killed and left no time for the steps below (#415).

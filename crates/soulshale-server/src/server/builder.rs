@@ -995,6 +995,16 @@ fn new_global(
         own_interventions: std::sync::atomic::AtomicU64::new(0),
         replay_guard: (!config.server.debug.replay_library.is_empty())
             .then(|| Arc::new(crate::replay_guard::Guard::default())),
+        session: crate::session_recording::Recorder::new(
+            config
+                .server
+                .debug
+                .session_recording
+                .then(|| dir.join(&config.server.debug.session_recording_dir)),
+            config.server.debug.session_checkpoint_minutes,
+            config.server.debug.session_max_minutes,
+            config,
+        ),
         version: parts.version.to_owned(),
         motd: std::sync::Mutex::new(motd),
         server_data: std::sync::RwLock::new(crate::admin::server_data(

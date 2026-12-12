@@ -449,8 +449,6 @@ pub(crate) struct WorldPlayers {
     chatting: Vec<EntityId>,
     /// Dead players that asked to respawn this tick.
     respawns: Vec<EntityId>,
-    /// `debug.session-recording` (overworld only).
-    pub(crate) recording: crate::session_recording::SessionRecording,
     /// The locator bar.
     waypoints: crate::waypoints::Waypoints,
     /// The attribute updates of equipment changes, sent with the next tick's entity tracking
@@ -488,7 +486,6 @@ impl WorldPlayers {
             dirty_attributes: Vec::new(),
             moves_ahead: Vec::new(),
             structures: crate::progress::StructureCaches::default(),
-            recording: crate::session_recording::SessionRecording::default(),
             waypoints: crate::waypoints::Waypoints::default(),
         }
     }
