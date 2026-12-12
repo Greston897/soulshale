@@ -99,7 +99,7 @@ pub enum EntityAction {
     UseItem {
         hand: Hand,
         known_movement: Vec3,
-        slot: usize,
+        held: HeldAt,
         /// The player's position and rotation (yaw, pitch) when the packet arrived: Vanilla
         /// uses the item right then, before later moves of the tick.
         pos: Vec3,
@@ -114,16 +114,22 @@ pub enum EntityAction {
         location: Vec3,
         /// The player is an operator (`entity_data` of op-only entity types).
         op: bool,
-        /// The hotbar slot selected when the packet arrived.
-        slot: usize,
+        held: HeldAt,
     },
     /// `FenceBlock.useWithoutItem`: the player's leashed mobs get tied to the fence.
     BindToFence(soulshale_base::BlockPos),
     /// `BlockItem.useOn` falling back to `Item.use`: the consumable in this hand is used
-    /// (`startUsingItem`), with the hotbar slot selected then.
-    StartUsing(Hand, usize),
-    /// `player_action` `RELEASE_USE_ITEM`.
-    ReleaseUseItem,
+    /// (`startUsingItem`), with the hands as they were then.
+    StartUsing(Hand, HeldAt),
+    /// `player_action` `RELEASE_USE_ITEM`: `releaseUsingItem` of the item in use, with the
+    /// hands, the known movement, the position and the rotation (yaw, pitch) of when the
+    /// packet came (a bow shoots from there).
+    ReleaseUseItem {
+        held: HeldAt,
+        known_movement: Vec3,
+        pos: Vec3,
+        rot: (f32, f32),
+    },
     /// `player_command` `OPEN_INVENTORY` while riding: the vehicle's inventory opens
     /// (`HasCustomInventoryScreen`: chest boats).
     OpenVehicleInventory,
@@ -145,14 +151,53 @@ pub enum EntityAction {
     StopUsing { main_hand_only: bool },
 }
 
+/// The hands as a queued item use saw them when its packet came: Vanilla handles each
+/// packet in order, while the hotbar slot and a hand swap of a later packet of the tick
+/// change the inventory at once, before the world runs the queued use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldAt {
+    /// The hotbar slot selected when the packet came.
+    pub slot: usize,
+    /// A later packet of the tick swapped this hotbar slot with the offhand
+    /// (`SWAP_ITEM_WITH_OFFHAND`); a second swap of the same slot undoes it. With swaps of
+    /// two different slots only the last one is undone.
+    pub swapped: Option<usize>,
+}
+
+impl HeldAt {
+    /// The hands with `slot` selected and nothing swapped since.
+    pub fn new(slot: usize) -> Self {
+        Self {
+            slot,
+            swapped: None,
+        }
+    }
+}
+
 impl EntityAction {
-    /// The hand and the hotbar slot selected when a queued item use was sent.
-    pub fn held_slot(&self) -> Option<(Hand, usize)> {
+    /// The hands when a queued item use was sent.
+    pub fn held(&self) -> Option<HeldAt> {
         match *self {
-            EntityAction::UseItem { hand, slot, .. }
-            | EntityAction::UseItemOn { hand, slot, .. }
-            | EntityAction::StartUsing(hand, slot) => Some((hand, slot)),
+            EntityAction::UseItem { held, .. }
+            | EntityAction::UseItemOn { held, .. }
+            | EntityAction::StartUsing(_, held)
+            | EntityAction::ReleaseUseItem { held, .. } => Some(held),
             _ => None,
+        }
+    }
+
+    /// The hotbar slot `slot` was swapped with the offhand after this action was queued.
+    pub fn hands_swapped(&mut self, slot: usize) {
+        if let EntityAction::UseItem { held, .. }
+        | EntityAction::UseItemOn { held, .. }
+        | EntityAction::StartUsing(_, held)
+        | EntityAction::ReleaseUseItem { held, .. } = self
+        {
+            held.swapped = if held.swapped == Some(slot) {
+                None
+            } else {
+                Some(slot)
+            };
         }
     }
 }
@@ -854,7 +899,7 @@ impl Connection {
                         self.entity_actions.push(EntityAction::UseItem {
                             hand: p.hand,
                             known_movement: self.movement.known_movement,
-                            slot: play.inventory.selected,
+                            held: HeldAt::new(play.inventory.selected),
                             pos: state.body.pos,
                             rot: (state.body.y_rot, state.body.x_rot),
                         });
@@ -1232,8 +1277,10 @@ impl Connection {
             if let Some(hand) = self.play.start_using.take()
                 && self.entity_actions.len() < 16
             {
-                self.entity_actions
-                    .push(EntityAction::StartUsing(hand, play.inventory.selected));
+                self.entity_actions.push(EntityAction::StartUsing(
+                    hand,
+                    HeldAt::new(play.inventory.selected),
+                ));
             }
             if entity_item && self.play.entity_item_use && self.entity_actions.len() < 16 {
                 let pos = soulshale_base::BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
@@ -1247,7 +1294,7 @@ impl Connection {
                         f64::from(pos.z) + f64::from(p.cursor_z),
                     ),
                     op: play.actor.permission_level > 0,
-                    slot: play.inventory.selected,
+                    held: HeldAt::new(play.inventory.selected),
                 });
             }
         }

@@ -1360,6 +1360,12 @@ fn shoot_bow(
         f64::from(-sin(rot.x_rot * rad)),
         f64::from(cos(rot.y_rot * rad) * cos(rot.x_rot * rad)),
     );
+    // `shootFromRotation`: the shooter's known movement, without its fall on the ground.
+    let on_ground = e
+        .flags()
+        .contains(soulshale_world::entity::EntityFlags::ON_GROUND);
+    let known = crate::spear::known_movement(ents, player);
+    let movement = Vec3::new(known.x, if on_ground { 0.0 } else { known.y }, known.z);
     // Arrows that cost nothing can only be picked up in creative mode.
     let free = ammo_count == 0;
     let pickup = if free { 2 } else { 1 };
@@ -1369,8 +1375,7 @@ fn shoot_bow(
         network_ids,
         eye,
         dir,
-        power * 3.0,
-        1.0,
+        (power * 3.0, 1.0, movement),
         Some(player),
         Some(&stack),
         &ammo,
@@ -1421,30 +1426,6 @@ fn shoot_bow(
     {
         s.shrink(ammo_count);
     }
-}
-
-/// Runs `f` with the hotbar slot of `held` selected when its hand is the main hand: a use
-/// queued for the world acts on the stack the client used, even after a later hotbar change
-/// of the tick.
-pub fn with_selected<R>(
-    ents: &mut Entities,
-    player: EntityId,
-    held: Option<(Hand, usize)>,
-    f: impl FnOnce(&mut Entities) -> R,
-) -> R {
-    let selected = |ents: &mut Entities, to: usize| {
-        ents.player_mut(player)
-            .map(|p| std::mem::replace(&mut p.inventory.selected, to))
-    };
-    let before = match held {
-        Some((Hand::MainHand, slot)) => selected(ents, slot).filter(|&b| b != slot),
-        _ => None,
-    };
-    let r = f(ents);
-    if let Some(b) = before {
-        selected(ents, b);
-    }
-    r
 }
 
 #[cfg(test)]
