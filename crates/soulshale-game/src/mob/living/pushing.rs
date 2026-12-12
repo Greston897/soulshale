@@ -212,7 +212,8 @@ pub fn player_ai_step_end(
     player: EntityId,
     touch_more: impl FnOnce(&mut super::super::Entities, &soulshale_base::Aabb),
 ) {
-    let Some(p) = ents.player(player) else {
+    // `LivingEntity.tick` skips the whole `aiStep` of a player `tickDeath` removed.
+    let Some(p) = ents.player(player).filter(|p| !p.survival.removed) else {
         return;
     };
     let spectator = p.unseen();
@@ -285,6 +286,11 @@ pub fn player_push_entities(
                 .is_some_and(|p| !p.survival.is_dead_or_dying() && !p.unseen())
     });
     pushable::retain(ents, teams, player, &mut ids);
+    // `isPushable()` of the player itself: a dead or dying one still pushes the others but
+    // stays where it is (`Entity.push` moves only a pushable side).
+    let pushable_self = ents
+        .player(player)
+        .is_some_and(|p| !p.survival.is_dead_or_dying() && !p.unseen());
     for other in ids {
         if ents.minecart(other).is_some() {
             crate::minecart::push_by(ents, other, player);
@@ -319,7 +325,8 @@ pub fn player_push_entities(
             .is_none_or(|p| p.survival.simulate_movement);
         // Each side moves only if it carries nobody (`!isVehicle()`).
         for (id, x, z, sync) in [(other, -xa, -za, synced), (player, xa, za, true)] {
-            if ents.passengers_of(id).is_empty()
+            if (id != player || pushable_self)
+                && ents.passengers_of(id).is_empty()
                 && let Some(mut e) = ents.store.get_mut(id)
             {
                 let v = e.as_ref().velocity();

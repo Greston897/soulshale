@@ -1,3 +1,3 @@
 tick = 100
-cause = "bulk mob in water (gen_mobs_water_*): the path's next node is one later than Vanilla's after the WATER_BORDER start node, likely the same reference gap as fuzz_bee_water_path (FlowingFluid.getShape caches one shape per fluid state for the whole JVM); not analysed yet"
-owner = "gameplay-developer #1167"
+cause = "bulk mob in water (gen_mobs_water_*): a reference gap, not fixable in Soulshale. FlowingFluid.getShape caches one shape per fluid state for the whole JVM (computeIfAbsent; a water source has amount 8, so the 'amount == 9' full-block shortcut never applies): the first source the JVM asks about decides whether every source without water above clips as 8/9 or as a full block. In the two-deep pool the lower sources have water above, so the recording depends on what the recorder JVM computed first; with the full block the mob's canMoveDirectly fails one tick longer and its path keeps the node after the WATER_BORDER start node (same gap as fuzz_bee_water_path). Equal in a fresh recorder JVM, registered because a nightly shard's JVM can have the other shape cached."
+owner = "gameplay-developer (reference gap)"
