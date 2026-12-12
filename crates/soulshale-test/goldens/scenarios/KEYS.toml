@@ -749,6 +749,7 @@ player_sprint_sneak_particle_random_server = "1d9ad832c6ce98ecfc42f44603e4884728
 player_stand_sculk_catalyst = "e22e6b4ea5d7dcbfa5c34d56bbdd315e117b5214"
 player_support_blocks_resend = "126a2d8cca605befae76e83496f8f456bfcf13c5"
 player_swap_hands_shield_equip = "c6134cfbd47bc5ec75b43c377c286fd45968310f"
+player_trample_push_known_movement = "f532b64e3c8a334f1b146222b8dbc9e4b0cee10d"
 player_vehicle_moves = "dc1e617f191c8cc47c97761f4668418b6828383b"
 player_vehicle_wall = "2c212fa3ec4b14bec6508006fd24a21858d512a1"
 player_water_current = "8339e7827f8aad3106e25085f1134573aa536cf2"

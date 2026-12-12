@@ -943,7 +943,7 @@ pub(super) fn check_fall_damage(
                         if crate::block::contact::can_trample(dims.width, dims.height) {
                             let id = t.id;
                             t.cx.actions
-                                .push(super::WorldAction::TrampleFarmland(on_pos, id));
+                                .push(super::WorldAction::TrampleFarmland(on_pos, id, None));
                         }
                     }
                     cause_fall_damage(t, distance, 1.0);
