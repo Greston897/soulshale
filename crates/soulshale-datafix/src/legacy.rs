@@ -557,9 +557,10 @@ pub(super) fn entity(c: &mut Compound, key: i32) {
     }
 }
 
-/// `EntityVariantFix`: the number in `from` becomes the named `variant`.
+/// `EntityVariantFix`: the number in `from` becomes the named `variant`. Vanilla's fix sets
+/// `variant` next to the old field and keeps that one.
 fn variant(c: &mut Compound, from: &str, name: fn(i64) -> &'static str) {
-    let Some(old) = c.remove(from) else {
+    let Some(old) = c.get(from).cloned() else {
         return;
     };
     let value = match old.as_i64().map(name) {
