@@ -416,7 +416,6 @@ impl WorldPlayers {
             lead_holders,
             spectators,
             ahead,
-            effects: &mut *blocks.effects,
             swings: Vec::new(),
         };
         // Vanilla sends the sounds, level events and particles of a packet while it handles
@@ -571,7 +570,6 @@ impl WorldPlayers {
         let player_uuid = chat.uuid;
         let mut level = WorldLevel {
             level: &mut *level,
-            effects: &mut *t.effects,
             spectators: &t.spectators,
             actor: Some((id, aabb)),
             dimension: t.dimension_name,
@@ -914,7 +912,6 @@ struct PacketTick<'a> {
     spectators: FxHashSet<EntityId>,
     /// Whether the collisions of the moves were worked out ahead.
     ahead: bool,
-    effects: &'a mut crate::blocks::LevelEffects,
     swings: Vec<(EntityId, (Hand, Swing))>,
 }
 

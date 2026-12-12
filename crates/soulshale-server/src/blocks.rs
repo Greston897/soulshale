@@ -16,9 +16,6 @@ use soulshale_game::level::Level;
 use soulshale_game::loot::LootTables;
 use soulshale_game::player::play::GameData;
 use soulshale_game::player::world::{PlayLevel, SoundSource};
-use soulshale_protocol::SharedPacket;
-use soulshale_protocol::packets::play::clientbound::{BlockDestruction, Sound, SoundEvent};
-use soulshale_protocol::types::BlockPos as WirePos;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityStore};
 
 /// Builds the gameplay data from the loaded data packs and installs the registry sizes and
@@ -464,26 +461,6 @@ fn trades(packs: &LoadedPacks, loot: &LootTables) -> soulshale_game::trading::da
     )
 }
 
-/// A sound to send.
-#[derive(Clone, Debug)]
-struct SoundEffect {
-    except: Option<i32>,
-    pos: Vec3,
-    sound: u16,
-    source: SoundSource,
-    volume: f32,
-    pitch: f32,
-    seed: i64,
-}
-
-/// Sounds and crack progress of the player handlers, sent once the players are back in the
-/// level. Block changes and level events go through the level's output.
-#[derive(Debug, Default)]
-pub struct LevelEffects {
-    progress: Vec<(i32, BlockPos, i32)>,
-    sounds: Vec<SoundEffect>,
-}
-
 /// [`PlayLevel`] over a world's [`Level`] while its players are handled.
 #[allow(
     missing_debug_implementations,
@@ -491,7 +468,6 @@ pub struct LevelEffects {
 )]
 pub struct WorldLevel<'a> {
     pub level: &'a mut Level,
-    pub effects: &'a mut LevelEffects,
     /// Players in spectator mode (they never block building).
     pub spectators: &'a FxHashSet<EntityId>,
     /// The acting player with its current box (its stored position may lag behind).
@@ -566,7 +542,10 @@ impl PlayLevel for WorldLevel<'_> {
     }
 
     fn destroy_progress(&mut self, breaker: i32, pos: BlockPos, progress: i32) {
-        self.effects.progress.push((breaker, pos, progress));
+        // The breaker is the acting player: it does not get its own crack.
+        let except = self.actor.map(|(id, _)| id);
+        self.level
+            .destroy_block_progress(breaker, except, pos, progress);
     }
 
     fn play_sound(
@@ -583,15 +562,13 @@ impl PlayLevel for WorldLevel<'_> {
         }
         // `Level.playSound` seeds from `threadSafeRandom`, never from the level random.
         let seed = soulshale_game::survival::sound_seed();
-        self.effects.sounds.push(SoundEffect {
-            except,
-            pos,
-            sound,
-            source,
-            volume,
-            pitch,
-            seed,
-        });
+        // The handlers only ever exclude the acting player.
+        let except = except.and(self.actor.map(|(id, _)| id));
+        #[allow(clippy::as_conversions, reason = "the enum's wire ordinal")]
+        let source = source as u8;
+        self.level.play_seeded_sound(
+            except, pos.x, pos.y, pos.z, sound, source, volume, pitch, seed,
+        );
     }
 
     fn spawn_item(
@@ -707,94 +684,6 @@ impl PlayLevel for WorldLevel<'_> {
     ) -> Option<std::sync::Arc<std::sync::Mutex<soulshale_game::random_sequences::RandomSequences>>>
     {
         Some(std::sync::Arc::clone(self.level.random_sequences()))
-    }
-}
-
-/// Players near `pos` within `range` blocks (by their feet position), except `except`.
-fn players_near(
-    store: &EntityStore,
-    pos: Vec3,
-    range: f64,
-    except: Option<i32>,
-    mut f: impl FnMut(EntityId),
-) {
-    let area = Aabb::new(
-        pos.x - range,
-        pos.y - range - 2.0,
-        pos.z - range,
-        pos.x + range,
-        pos.y + range,
-        pos.z + range,
-    );
-    store.for_each_in(&area, true, |id| {
-        let Some(e) = store.get(id) else {
-            return;
-        };
-        if except.is_some_and(|n| n == e.network_id().0) {
-            return;
-        }
-        let p = e.pos();
-        let (dx, dy, dz) = (p.x - pos.x, p.y - pos.y, p.z - pos.z);
-        if dx * dx + dy * dy + dz * dz < range * range {
-            f(id);
-        }
-    });
-}
-
-fn wire(pos: BlockPos) -> WirePos {
-    WirePos {
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-    }
-}
-
-fn center(pos: BlockPos) -> Vec3 {
-    Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    )
-}
-
-impl LevelEffects {
-    /// Sends the sounds and crack progress collected while the players were handled.
-    pub(crate) fn flush(&mut self, entities: &Entities) {
-        let store = &entities.store;
-        for (breaker, pos, progress) in self.progress.drain(..) {
-            let packet = SharedPacket::of(&BlockDestruction {
-                id: breaker,
-                pos: wire(pos),
-                progress: u8::try_from(progress).unwrap_or(255),
-            });
-            players_near(store, center(pos), 32.0, Some(breaker), |id| {
-                if let Some(p) = entities.player(id) {
-                    p.connection.sink.send_shared(&packet);
-                }
-            });
-        }
-        for s in self.sounds.drain(..) {
-            let packet = SharedPacket::of(&Sound::at(
-                SoundEvent(i32::from(s.sound)),
-                s.source,
-                s.pos.x,
-                s.pos.y,
-                s.pos.z,
-                s.volume,
-                s.pitch,
-                s.seed,
-            ));
-            let range = if s.volume > 1.0 {
-                16.0 * f64::from(s.volume)
-            } else {
-                16.0
-            };
-            players_near(store, s.pos, range, s.except, |id| {
-                if let Some(p) = entities.player(id) {
-                    p.connection.sink.send_shared(&packet);
-                }
-            });
-        }
     }
 }
 

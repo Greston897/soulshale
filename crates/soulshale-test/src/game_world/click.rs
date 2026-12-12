@@ -57,7 +57,6 @@ impl GameWorld {
                 player,
                 (pos, rot, network_id.0, uuid, on_ground),
             );
-            let mut effects = soulshale_server::LevelEffects::default();
             let spectators = soulshale_base::hash::FxHashSet::default();
             let aabb = self
                 .level
@@ -70,7 +69,6 @@ impl GameWorld {
             let protection = self.level.settings.spawn_protection.clone();
             let mut world = soulshale_server::WorldLevel {
                 level: &mut self.level,
-                effects: &mut effects,
                 spectators: &spectators,
                 actor: Some((id, aabb)),
                 dimension: "minecraft:overworld",
