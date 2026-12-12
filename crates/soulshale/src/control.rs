@@ -75,7 +75,7 @@ pub struct Inherited {
 }
 
 /// Takes the inherited descriptors (and their variables) out of the environment.
-pub fn inherited(inheritance: &soulshale_base::inherit::Inheritance) -> Inherited {
+pub fn inherited(inheritance: &soulshale_platform::process::inherit::Inheritance) -> Inherited {
     let fd = |name: &str| {
         inheritance
             .take_var(name)
@@ -539,7 +539,9 @@ pub enum AsleepWake {
 
 impl Asleep {
     /// The inherited control socket of a sleeping process.
-    pub fn adopt(inheritance: &soulshale_base::inherit::Inheritance) -> Option<Asleep> {
+    pub fn adopt(
+        inheritance: &soulshale_platform::process::inherit::Inheritance,
+    ) -> Option<Asleep> {
         let fd = inheritance.take_var(LISTENER_FD)?.parse().ok()?;
         let listener = UnixListener::from(inheritance.take_fd(fd)?);
         listener.set_nonblocking(true).ok()?;

@@ -1736,7 +1736,6 @@ dependencies = [
  "libm",
  "log",
  "md-5",
- "nix 0.32.0",
  "pxfm",
  "rustc-hash",
  "soulshale-platform",
@@ -1991,15 +1990,12 @@ name = "soulshale-net"
 version = "0.1.0-beta.29"
 dependencies = [
  "env_logger",
- "libc",
  "log",
- "nix 0.32.0",
  "ring",
  "rsa",
  "serde_json",
  "sha1",
  "sha2",
- "soulshale-base",
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-multiversion",

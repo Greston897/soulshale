@@ -47,7 +47,7 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     // Unique per process and call, so parallel callers never share a temporary file.
     let unique = format!(
         "{}-{}",
-        std::process::id(),
+        soulshale_platform::process::id(),
         CALLS.fetch_add(1, Ordering::Relaxed)
     );
     soulshale_platform::fs::create_dir_all(&root).map_err(io_err(&root))?;
@@ -212,7 +212,10 @@ pub fn ensure_server_jar(cache_dir: &Path, local_jar: Option<&Path>) -> Result<P
         return Ok(kept);
     }
     soulshale_platform::fs::create_dir_all(&root).map_err(io_err(&root))?;
-    let tmp = root.join(format!("server-{VERSION_ID}.{}.jar", std::process::id()));
+    let tmp = root.join(format!(
+        "server-{VERSION_ID}.{}.jar",
+        soulshale_platform::process::id()
+    ));
     with_retries(|| download(SERVER_JAR_URL, &tmp))?;
     check_jar(&tmp, true)?;
     soulshale_platform::fs::rename(&tmp, &kept).map_err(io_err(&kept))?;
@@ -249,19 +252,25 @@ pub fn ensure_language(pack: &Path, local_jar: Option<&Path>) -> Result<PathBuf,
         // A jar kept by `ensure_server_jar` saves the download.
         None if kept.is_file() => (kept, false),
         None => {
-            let p = root.join(format!("server-{VERSION_ID}.{}.jar", std::process::id()));
+            let p = root.join(format!(
+                "server-{VERSION_ID}.{}.jar",
+                soulshale_platform::process::id()
+            ));
             download(SERVER_JAR_URL, &p)?;
             (p, true)
         }
     };
     check_jar(&jar, downloaded)?;
-    let inner = root.join(format!("inner-{VERSION_ID}.{}.jar", std::process::id()));
+    let inner = root.join(format!(
+        "inner-{VERSION_ID}.{}.jar",
+        soulshale_platform::process::id()
+    ));
     let copied = copy_entry(&jar, &inner_jar_name(), &inner);
     if downloaded {
         let _ = soulshale_platform::fs::remove_file(&jar);
     }
     copied?;
-    let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
+    let tmp = file.with_extension(format!("{}.tmp", soulshale_platform::process::id()));
     if let Some(parent) = file.parent() {
         soulshale_platform::fs::create_dir_all(parent).map_err(io_err(parent))?;
     }

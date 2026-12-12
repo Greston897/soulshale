@@ -9,11 +9,14 @@ use std::fs::{File, Metadata, OpenOptions};
 use std::io;
 use std::num::NonZeroUsize;
 use std::os::fd::AsRawFd as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::env::Environment;
 use crate::fs::Files;
 use crate::limits::{Limits, ProcessStats};
+use crate::process::Process;
 use crate::random::Random;
 use crate::thread::{STACK, ThreadClass, Threads};
 use crate::time::Clock;
@@ -224,5 +227,39 @@ impl Files for Wasi {
     #[inline]
     fn symlink(_original: &Path, _link: &Path, _dir: bool) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
+    }
+
+    #[inline]
+    fn copy_owner(_like: &Metadata, _file: &Path) {}
+
+    #[inline]
+    fn free_space(_path: &Path) -> Option<u64> {
+        None
+    }
+}
+
+impl Process for Wasi {
+    const HANDOVER: bool = false;
+
+    fn id() -> u32 {
+        // WASI has no process ids: a random one, drawn once, keeps temporary names of two
+        // instances sharing a folder apart.
+        static ID: OnceLock<u32> = OnceLock::new();
+        *ID.get_or_init(|| {
+            let mut bytes = [0; 4];
+            let _ = getrandom::fill(&mut bytes);
+            u32::from_le_bytes(bytes)
+        })
+    }
+
+    #[inline]
+    fn program() -> Option<PathBuf> {
+        None
+    }
+}
+
+impl Environment for Wasi {
+    fn temp_dir() -> PathBuf {
+        std::env::var_os("TMPDIR").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
     }
 }
