@@ -787,6 +787,8 @@ public final class ScenarioRecorder {
       if (stream != null && warmUp) {
         freshCustomSpawners(server);
       }
+      // Chunks the ticks load get their entities in the tick that asks for them.
+      ParityHooks.pinEntityLoads(true);
       for (int tick = 1; tick <= ticks; tick++) {
         for (int i = 0; i < specs.size(); i++) {
           JsonObject spec = specs.get(i).getAsJsonObject();
@@ -820,6 +822,7 @@ public final class ScenarioRecorder {
               }
               // `stopServer` saves every level with its chunks and chunk tickets; the new
               // server loads them, and `prepareLevels` loads the chunks of the saved tickets.
+              ParityHooks.pinEntityLoads(false);
               server.shutdown();
               server =
                   ParityServer.start(dir, seed, layers, biome, true, null, false, features);
@@ -828,6 +831,7 @@ public final class ScenarioRecorder {
               timeAndDifficulty(server, level, scenario);
               level.getRandom().setSeed(seed);
               untilTicking(server, level, area);
+              ParityHooks.pinEntityLoads(true);
             } else if (op.equals("bonemeal")) {
               // Bone meal used on the block (`BoneMealItem.growCrop`).
               BoneMealItem.growCrop(new ItemStack(Items.BONE_MEAL), level, pos(action.get("pos")));
@@ -893,6 +897,7 @@ public final class ScenarioRecorder {
       }
       return trace.finish();
     } finally {
+      ParityHooks.pinEntityLoads(false);
       if (entities != null) {
         entities.release();
       }
