@@ -788,9 +788,14 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
         let ramp_end = session.now();
         std::thread::sleep(o.settle);
         let hold_start = session.now();
+        let work_start = chunk_work(&session.host, session.target);
         std::thread::sleep(o.hold);
         let hold_end = session.now();
+        let work_end = chunk_work(&session.host, session.target);
         let mut step = session.window(n, ramp_start, hold_start, hold_end)?;
+        if let (Some(a), Some(b)) = (work_start, work_end) {
+            step["server"]["chunk_work"] = chunk_work_step(&a, &b);
+        }
         step["command"] = command_latency(&session.host, session.target);
         step["movement"] = json!(spec);
         step["ramp_s"] = round(Some(ramp_end - ramp_start));
@@ -854,6 +859,87 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
         }
     }
     Ok(steps)
+}
+
+/// The phrases of the counters in Soulshale's `soulshale status` line `Chunk work since start:
+/// ...`, in [`ChunkWork`] order.
+const CHUNK_WORK: [&str; 6] = [
+    "made full",
+    "skipped or cancelled",
+    "finished unneeded",
+    "unloaded before full",
+    "full unloaded unsent",
+    "loaded again",
+];
+
+/// Soulshale's chunk work counters since its start (see [`CHUNK_WORK`]).
+type ChunkWork = [u64; 6];
+
+/// Soulshale's chunk work counters now: `soulshale status` on its console, its line read back
+/// from the server's journal. `None` for the other servers and when the line did not come.
+fn chunk_work(host: &str, target: Target) -> Option<ChunkWork> {
+    if target != Target::Soulshale {
+        return None;
+    }
+    let timeout = COMMAND_TIMEOUT_S.to_string();
+    bench_json(
+        host,
+        &[
+            "timed",
+            target.name(),
+            &timeout,
+            "Chunk work since start",
+            "soulshale",
+            "status",
+        ],
+    )
+    .ok()?;
+    let out = command_output(Command::new("ssh").args([
+        host,
+        &format!(
+            "journalctl -q -u {} -o cat -n 2000 | grep 'Chunk work since start' | tail -n 1",
+            target.unit()
+        ),
+    ]))
+    .ok()?;
+    parse_chunk_work(&out)
+}
+
+/// The counters of a `Chunk work since start: 1 234 made full, 5 skipped or cancelled, ...`
+/// line: the number (digits, any thousands separators) before each phrase of [`CHUNK_WORK`].
+fn parse_chunk_work(line: &str) -> Option<ChunkWork> {
+    let (_, rest) = line.split_once("Chunk work since start:")?;
+    let mut work = [0; 6];
+    let mut items = rest.split(", ");
+    for (slot, phrase) in work.iter_mut().zip(CHUNK_WORK) {
+        let (number, _) = items.next()?.split_once(phrase)?;
+        let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+        *slot = digits.parse().ok()?;
+    }
+    Some(work)
+}
+
+/// The chunk work of one step from the counters at its start and end: the counts, the share of
+/// chunks made full whose work was for nothing (jobs finished unneeded, full chunks unloaded
+/// unsent) and the share loaded again within seconds of their unload (churn).
+fn chunk_work_step(start: &ChunkWork, end: &ChunkWork) -> Value {
+    let d: Vec<u64> = end
+        .iter()
+        .zip(start)
+        .map(|(e, s)| e.saturating_sub(*s))
+        .collect();
+    let made_full = d[0];
+    let per_full = |n: u64| round((made_full > 0).then(|| n as f64 * 100.0 / made_full as f64));
+    json!({
+        "made_full": made_full,
+        "skipped_or_cancelled": d[1],
+        "finished_unneeded": d[2],
+        "unloaded_before_full": d[3],
+        "unloaded_unsent": d[4],
+        "reloaded": d[5],
+        "wasted_percent": per_full(d[2] + d[4]),
+        "reloaded_percent": per_full(d[5]),
+    })
 }
 
 /// How long the server took to answer a console command (`tick query`) under the step's load:
@@ -1026,6 +1112,7 @@ fn aggregate(
     let full_view = samples("full_view_ms", ramp_start);
     let chunk_wait = samples("chunk_ms", from);
     let near_wait = samples("near_chunk_ms", from);
+    let hop_wait = samples("hop_ms", from);
     let rtt = samples("rtt_ms", from);
     let last = reports.last().map(|r| r.1.clone()).unwrap_or_default();
     // Peak and mean of the bots online in the window (a crashing server drops them all).
@@ -1117,11 +1204,35 @@ fn aggregate(
                 let checked = delta("near_checked");
                 (checked > 0).then(|| delta("near_missing") as f64 * 100.0 / checked as f64)
             }),
+            // Wasted sends the client sees: chunks sent twice, chunks forgotten within a second
+            // of their arrival, and far chunks that came before a missing near one; shares of
+            // the chunks received.
+            "chunks_duplicate_percent": share(delta("chunks_duplicate"), delta("chunks")),
+            "chunks_short_lived_percent": share(delta("chunks_short_lived"), delta("chunks")),
+            "chunks_out_of_order_percent": share(delta("chunks_out_of_order"), delta("chunks")),
+            // Chunks that were of use: neither sent twice nor gone again within a second.
+            "useful_chunks_per_s": round(bot_rate("chunks", false).map(|rate| {
+                let received = delta("chunks");
+                let wasted = delta("chunks_duplicate") + delta("chunks_short_lived");
+                if received == 0 {
+                    rate
+                } else {
+                    rate * received.saturating_sub(wasted) as f64 / received as f64
+                }
+            })),
+            // From a hop (a teleport) until every chunk within 2 of the bot arrived.
+            "hop_ms_p50": round(pct(&hop_wait, 50.0)),
+            "hop_ms_p95": round(pct(&hop_wait, 95.0)),
             "failed": field("failed"),
             "disconnected": field("disconnected"),
         },
         "errors": errors,
     })
+}
+
+/// `part` in percent of `all`; `None` when `all` is 0.
+fn share(part: u64, all: u64) -> Value {
+    round((all > 0).then(|| part as f64 * 100.0 / all as f64))
 }
 
 pub(crate) fn mean(v: &[f64]) -> Option<f64> {
@@ -1428,6 +1539,15 @@ pub(crate) fn command_output(cmd: &mut Command) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunk_work_line_is_parsed() {
+        let line = "[12:00:01 INFO]: Chunk work since start: 12,345 made full, 6 skipped or \
+                    cancelled, 7 finished unneeded, 1,008 unloaded before full, 9 full unloaded \
+                    unsent, 10 loaded again within 10 s";
+        assert_eq!(parse_chunk_work(line), Some([12_345, 6, 7, 1008, 9, 10]));
+        assert_eq!(parse_chunk_work("Soulshale status"), None);
+    }
 
     fn step(target: u64, players: u64) -> Value {
         json!({"target": target, "players": players, "peak_players": players, "movement": "random"})

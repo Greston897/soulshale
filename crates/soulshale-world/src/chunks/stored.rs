@@ -215,8 +215,14 @@ impl Chunks {
                 continue;
             };
             self.idle.unloaded += 1;
+            self.recent_unloads.unloaded(now, pos);
             if let Some(chunk) = holder.chunk.as_ref() {
                 self.forget_unkept_light(chunk);
+                if chunk.status != ChunkStatus::Full {
+                    self.waste.unloaded_unfinished += 1;
+                } else if !holder.sent {
+                    self.waste.unloaded_unsent += 1;
+                }
             }
             if let Some(chunk) = holder
                 .chunk

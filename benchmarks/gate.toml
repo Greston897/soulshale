@@ -33,3 +33,14 @@ save = 60
 join-storm = 100
 save = 100
 tnt = 35
+
+# Chunk delivery of Soulshale's servers in the flight and paths scenarios, per step against the
+# published step with the same players and movement: a metric may rise by the band plus this
+# much (shares in percentage points, times in ms; near zero the band alone flags noise).
+[chunk_delivery_slack]
+near_missing_percent = 1.0
+full_view_ms_p95 = 500
+chunks_duplicate_percent = 0.5
+chunks_short_lived_percent = 1.0
+"chunk_work.wasted_percent" = 2.0
+"chunk_work.reloaded_percent" = 2.0

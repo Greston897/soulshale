@@ -472,9 +472,7 @@ fn players(
     hold: u64,
 ) -> Result<Value> {
     fresh_start(ctx, server, target, profile)?;
-    if steps
-        .iter()
-        .any(|s| s.1.starts_with("straight") || s.1.starts_with("spread"))
+    if steps.iter().any(|s| fast_movement(s.1))
         && !matches!(target, Target::Velocity | Target::SoulshaleProxy)
     {
         // Fast flight is not a cheat here: no server teleports the bots back. A server
@@ -525,6 +523,16 @@ fn players(
         }
     }
     Ok(result)
+}
+
+/// Whether bots with the movement `spec` move faster than Vanilla's movement check allows:
+/// fast flight and hops.
+fn fast_movement(spec: &str) -> bool {
+    let mode = spec.split(':').next().unwrap_or_default();
+    matches!(
+        mode,
+        "straight" | "spread" | "zigzag" | "circle" | "backforth" | "glide" | "hop" | "mix"
+    )
 }
 
 /// Why a step that was not reached measured the load generator instead of the server: its load
@@ -593,8 +601,20 @@ fn compact_step(step: &Value) -> Value {
         "flight_blocks_per_s_per_bot": pick(&["bots", "flight_blocks_per_s_per_bot"]),
         "stalled_percent": pick(&["bots", "stalled_percent"]),
         "teleports": pick(&["bots", "teleports"]),
+        "chunks_duplicate_percent": pick(&["bots", "chunks_duplicate_percent"]),
+        "chunks_short_lived_percent": pick(&["bots", "chunks_short_lived_percent"]),
+        "chunks_out_of_order_percent": pick(&["bots", "chunks_out_of_order_percent"]),
+        "hop_ms_p50": pick(&["bots", "hop_ms_p50"]),
+        "hop_ms_p95": pick(&["bots", "hop_ms_p95"]),
+        // Soulshale only: its chunk work for nothing in the step.
+        "chunk_work": pick(&["server", "chunk_work"]),
         // Server CPU per chunk the bots received: steadier than wall time on a busy machine.
         "cpu_ms_per_chunk": match (step["server"]["cpu_percent"].as_f64(), step["bots"]["chunks_per_s"].as_f64()) {
+            (Some(cpu), Some(chunks)) if chunks > 0.0 => round(Some(cpu * 10.0 / chunks)),
+            _ => Value::Null,
+        },
+        // The same per chunk that was of use (not sent twice, not gone again within a second).
+        "cpu_ms_per_useful_chunk": match (step["server"]["cpu_percent"].as_f64(), step["bots"]["useful_chunks_per_s"].as_f64()) {
             (Some(cpu), Some(chunks)) if chunks > 0.0 => round(Some(cpu * 10.0 / chunks)),
             _ => Value::Null,
         },

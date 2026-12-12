@@ -16,7 +16,17 @@
 //! the point where the mode started: it walks on the ground within the radius, every few
 //! seconds places the block in its first hotbar slot next to it and breaks it again (give it
 //! blocks, e.g. `/give @a dirt 64`), chases and attacks mobs near it and respawns after
-//! death. Flight cruises at y = 300, above all overworld
+//! death. Movement patterns of real players (flight at `<speed>`, a number or a preset):
+//! `zigzag:<speed>:<s>` flies 45° left and right of a random heading in turns, switching every
+//! `<s>` seconds; `circle:<speed>:<radius>` circles the point where the mode started;
+//! `backforth:<speed>:<blocks>` flies out along a random heading and back over the same chunks
+//! (they come from disk the second time); `glide` flies like an elytra: the heading drifts and
+//! dives speed it up (13 to 54 blocks per second, 20 s a dive); `hop:<blocks>:<s>` jumps
+//! `<blocks>` in a random direction every `<s>` seconds in one move (like a teleport, an ender
+//! pearl or a nether portal: the server's view of the player jumps) and hovers in between;
+//! `look` stands and turns its head all the time; `mix` gives each bot one of four: a random
+//! walk, creative flight (21.6 blocks per second), a glide or a zigzag at boat speed (by its
+//! index). Flight cruises at y = 300, above all overworld
 //! terrain, with `on_ground` false: the server needs `allow-flight=true`. `--check` only
 //! validates the arguments.
 //!
@@ -103,6 +113,22 @@ pub enum Movement {
     Spread { radius: f64 },
     /// No movement at all.
     Still,
+    /// Flight at `speed`, 45° left and right of a random heading in turns of `period` seconds.
+    Zigzag { speed: f64, period: f64 },
+    /// Flight at `speed` around the point where the mode started, `radius` blocks away.
+    Circle { speed: f64, radius: f64 },
+    /// Flight at `speed` out along a random heading for `length` blocks and back, in turns.
+    BackForth { speed: f64, length: f64 },
+    /// Elytra flight: a drifting heading, dives that speed it up.
+    Glide,
+    /// A jump of `distance` blocks in a random direction every `every` seconds; hovering
+    /// in between.
+    Hop { distance: f64, every: f64 },
+    /// Standing and looking around.
+    Look,
+    /// Per bot one of a random walk, creative flight, a glide and a zigzag at boat speed
+    /// ([`Movement::for_bot`]).
+    Mix,
     /// Walking on the ground within the radius, building, breaking and fighting mobs.
     Survival,
     /// A typical cheat, for testing anti-cheat plugins.
@@ -150,22 +176,98 @@ impl Movement {
     /// climb) a move exceeds Vanilla's "moved too quickly" limit of 10 blocks per movement
     /// packet: the server needs the game rule `player_movement_check` off (like a speed mod's player).
     const MAX_SPEED: f64 = 2000.0;
+    /// Longest hop: far below the protocol's coordinate limits.
+    const MAX_HOP: f64 = 100_000.0;
 
-    /// `random`, `still`, `survival`, `spread:<radius>`, `straight:<speed or preset>[:<turn s>]`
-    /// or `cheat:<fly|speed|reach|killaura|nofall|timer>`.
+    /// Creative flight speed (sprinting): `mix`'s flyers.
+    const CREATIVE_FLIGHT: f64 = 21.6;
+    /// `mix`'s zigzag: boat speed, turns every 10 s.
+    const MIX_ZIGZAG: Movement = Movement::Zigzag {
+        speed: 72.7,
+        period: 10.0,
+    };
+
+    /// The movement of bot `index`: [`Movement::Mix`] gives each bot one of its four, the
+    /// others are the same for every bot.
+    #[must_use]
+    pub fn for_bot(self, index: u64) -> Movement {
+        match (self, index % 4) {
+            (Movement::Mix, 0) => Movement::Random,
+            (Movement::Mix, 1) => Movement::Straight {
+                speed: Self::CREATIVE_FLIGHT,
+                turn: 0.0,
+            },
+            (Movement::Mix, 2) => Movement::Glide,
+            (Movement::Mix, _) => Self::MIX_ZIGZAG,
+            (other, _) => other,
+        }
+    }
+
+    /// Whether the bots fly at cruise altitude and wait where their chunks end.
+    pub fn flies(self) -> bool {
+        matches!(
+            self,
+            Movement::Straight { .. }
+                | Movement::Spread { .. }
+                | Movement::Zigzag { .. }
+                | Movement::Circle { .. }
+                | Movement::BackForth { .. }
+                | Movement::Glide
+        )
+    }
+
+    /// A speed: a preset name or blocks per second up to [`Self::MAX_SPEED`].
+    fn speed(text: &str) -> Option<f64> {
+        Self::PRESETS
+            .iter()
+            .find(|(name, _)| *name == text)
+            .map(|(_, v)| *v)
+            .or_else(|| text.parse().ok())
+            .filter(|v: &f64| *v > 0.0 && *v <= Self::MAX_SPEED)
+    }
+
+    /// `random`, `still`, `survival`, `spread:<radius>`, `straight:<speed or preset>[:<turn s>]`,
+    /// `zigzag:<speed>:<s>`, `circle:<speed>:<radius>`, `backforth:<speed>:<blocks>`, `glide`,
+    /// `hop:<blocks>:<s>`, `look`, `mix` or `cheat:<fly|speed|reach|killaura|nofall|timer>`.
     pub fn parse(spec: &str) -> Result<Self, String> {
         let bad = || {
             format!(
                 "movement {spec:?}: expected random, still, survival, spread:<radius>, \
-                 straight:<blocks per s|walk|sprint|elytra|boat>[:<turn s>] with a speed up to {} \
-                 or cheat:<fly|speed|reach|killaura|nofall|timer>",
+                 straight:<blocks per s|walk|sprint|elytra|boat>[:<turn s>] with a speed up to {}, \
+                 zigzag:<speed>:<s>, circle:<speed>:<radius>, backforth:<speed>:<blocks>, glide, \
+                 hop:<blocks>:<s>, look, mix or cheat:<fly|speed|reach|killaura|nofall|timer>",
                 Self::MAX_SPEED
             )
+        };
+        let positive = |text: &str| {
+            text.parse()
+                .ok()
+                .filter(|v: &f64| *v > 0.0 && v.is_finite())
+                .ok_or_else(bad)
         };
         let parts: Vec<&str> = spec.split(':').collect();
         match parts.as_slice() {
             ["random"] => Ok(Self::Random),
             ["still"] => Ok(Self::Still),
+            ["glide"] => Ok(Self::Glide),
+            ["look"] => Ok(Self::Look),
+            ["mix"] => Ok(Self::Mix),
+            ["zigzag", speed, period] => Ok(Self::Zigzag {
+                speed: Self::speed(speed).ok_or_else(bad)?,
+                period: positive(period)?,
+            }),
+            ["circle", speed, radius] => Ok(Self::Circle {
+                speed: Self::speed(speed).ok_or_else(bad)?,
+                radius: positive(radius)?,
+            }),
+            ["backforth", speed, length] => Ok(Self::BackForth {
+                speed: Self::speed(speed).ok_or_else(bad)?,
+                length: positive(length)?,
+            }),
+            ["hop", distance, every] => Ok(Self::Hop {
+                distance: positive(distance)?.min(Self::MAX_HOP),
+                every: positive(every)?,
+            }),
             ["survival"] => Ok(Self::Survival),
             ["cheat", kind] => Cheat::NAMES
                 .iter()
@@ -179,13 +281,7 @@ impl Movement {
                 .map(|radius| Self::Spread { radius })
                 .ok_or_else(bad),
             ["straight", speed, turn @ ..] if turn.len() <= 1 => {
-                let speed = Self::PRESETS
-                    .iter()
-                    .find(|(name, _)| name == speed)
-                    .map(|(_, v)| *v)
-                    .or_else(|| speed.parse().ok())
-                    .filter(|v: &f64| *v > 0.0 && *v <= Self::MAX_SPEED)
-                    .ok_or_else(bad)?;
+                let speed = Self::speed(speed).ok_or_else(bad)?;
                 let turn = match turn.first() {
                     Some(t) => t.parse().ok().filter(|t: &f64| *t >= 0.0).ok_or_else(bad)?,
                     None => 0.0,
@@ -196,6 +292,14 @@ impl Movement {
         }
     }
 }
+
+/// A chunk forgotten this soon after it arrived counts as short-lived.
+pub const SHORT_LIVED: Duration = Duration::from_secs(1);
+/// The chunks around a bot (a square, in each direction) a far chunk must not overtake.
+pub const ORDER_NEAR: i32 = 3;
+/// How many chunks farther than the nearest missing one an arriving chunk must be to count as
+/// out of order.
+pub const ORDER_SLACK: f64 = 2.0;
 
 /// Counters shared by all bots; the reporter turns them into one JSON line per second.
 #[derive(Debug, Default)]
@@ -253,6 +357,17 @@ pub struct Metrics {
     pub flown_cm: AtomicU64,
     pub flight_ticks: AtomicU64,
     pub stalled_ticks: AtomicU64,
+    /// Chunks that arrived while the bot had them already (no forget in between): sent twice.
+    pub chunks_duplicate: AtomicU64,
+    /// Chunks forgotten less than [`SHORT_LIVED`] after they arrived: sent too late to be of
+    /// use, the view had moved on.
+    pub chunks_short_lived: AtomicU64,
+    /// Chunks that arrived while a chunk within [`ORDER_NEAR`] of the bot was missing and at
+    /// least [`ORDER_SLACK`] chunks nearer than them: a far chunk before a near one it needed.
+    pub chunks_out_of_order: AtomicU64,
+    /// Times from a hop (`hop`) until every chunk within 2 of the bot arrived, in milliseconds
+    /// since the last report.
+    pub hop_ms: Mutex<Vec<f64>>,
     /// Round trips of `ping_request` in milliseconds since the last report.
     pub rtt_ms: Mutex<Vec<f64>>,
     /// Failure and disconnect reasons since the last report.
@@ -308,6 +423,9 @@ impl Metrics {
             "flown_cm": load(&self.flown_cm),
             "flight_ticks": load(&self.flight_ticks),
             "stalled_ticks": load(&self.stalled_ticks),
+            "chunks_duplicate": load(&self.chunks_duplicate),
+            "chunks_short_lived": load(&self.chunks_short_lived),
+            "chunks_out_of_order": load(&self.chunks_out_of_order),
             "bytes_in": load(&self.bytes_in),
             "bytes_out": load(&self.bytes_out),
             "packets_in": load(&self.packets_in),
@@ -318,6 +436,7 @@ impl Metrics {
             "full_view_ms": take(&self.full_view_ms),
             "chunk_ms": take(&self.chunk_ms),
             "near_chunk_ms": take(&self.near_chunk_ms),
+            "hop_ms": take(&self.hop_ms),
             "rtt_ms": take(&self.rtt_ms),
             "errors": errors,
         })

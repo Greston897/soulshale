@@ -659,6 +659,7 @@ impl ServerWorld {
                     connection.sink.flush();
                 }
             }
+            self.packets.mark_sent(&mut self.level.chunks);
         }
         self.due_between.clear();
         self.waiting_players.clear();
@@ -740,6 +741,7 @@ impl ServerWorld {
             (&self.level.chunks, &self.level.block_entities),
             ctx.compute,
         );
+        self.packets.mark_sent(&mut self.level.chunks);
         lap!(self, ChunkSending);
         self.tick_player_ticks(ctx);
         self.players
