@@ -91,6 +91,21 @@ final class ScenarioEntities {
   private Map<String, Integer> packetIds;
   /** Every scenario player, for their connection tick. */
   private final List<ServerPlayer> tickedPlayers = new ArrayList<>();
+  /**
+   * Client players that left the recorded session ({@code left} of their spec): they stay where
+   * they were like on the Soulshale side and do not float, so Vanilla does not kick an idle body
+   * the recorded server already let go.
+   */
+  private final java.util.Set<String> left = new java.util.HashSet<>();
+
+  /** The scenario tick being run, for the failures. */
+  int tick;
+
+  /** The client player {@code name} left the recorded session at this tick. */
+  void leave(String name) {
+    left.add(name);
+  }
+
   /** The channel of every scenario player's connection, by name ({@code "client_view"}). */
   private final Map<String, EmbeddedChannel> channels = new LinkedHashMap<>();
   /** Vanilla's clientbound play codec, for {@link #packets()}. */
@@ -422,14 +437,27 @@ final class ScenarioEntities {
                 player.connection,
                 "connection");
     if (!connection.isConnected()) {
-      net.minecraft.network.DisconnectionDetails details = connection.getDisconnectionDetails();
-      throw new IllegalStateException(
-          "a client player left: "
-              + player.getPlainTextName()
-              + " after "
-              + packet
-              + (details != null ? " (" + details.reason().getString() + ")" : ""));
+      throw left(player, String.valueOf(packet));
     }
+  }
+
+  /** The failure for a client player whose connection Vanilla closed, with its reason. */
+  private IllegalStateException left(ServerPlayer player, String after) {
+    Connection connection =
+        (Connection)
+            field(
+                net.minecraft.server.network.ServerCommonPacketListenerImpl.class,
+                player.connection,
+                "connection");
+    net.minecraft.network.DisconnectionDetails details = connection.getDisconnectionDetails();
+    return new IllegalStateException(
+        "a client player left: "
+            + player.getPlainTextName()
+            + " at tick "
+            + tick
+            + " after "
+            + after
+            + (details != null ? " (" + details.reason().getString() + ")" : ""));
   }
 
   /** Statistics {@code progress_state} leaves out: the times and the distances. */
@@ -479,6 +507,16 @@ final class ScenarioEntities {
       first = false;
     }
     sb.append('}');
+  }
+
+  private static void setField(Class<?> c, Object o, String name, Object value) {
+    try {
+      Field f = c.getDeclaredField(name);
+      f.setAccessible(true);
+      f.set(o, value);
+    } catch (ReflectiveOperationException ex) {
+      throw new IllegalStateException(ex);
+    }
   }
 
   private static Object field(Class<?> c, Object o, String name) {
@@ -684,6 +722,10 @@ final class ScenarioEntities {
     boolean firstPlayer = true;
     for (Map.Entry<String, EmbeddedChannel> entry : channels.entrySet()) {
       EmbeddedChannel channel = entry.getValue();
+      if (!channel.isOpen()) {
+        // Vanilla closed the client's connection during the tick (a kick), not after a packet.
+        throw left((ServerPlayer) byName.get(entry.getKey()), "a tick");
+      }
       channel.flushOutbound();
       List<net.minecraft.network.protocol.Packet<?>> sent = new ArrayList<>();
       // Every packet as the connection's encoder writes it: a bundle between two delimiters
@@ -984,6 +1026,12 @@ final class ScenarioEntities {
         p = now;
       }
       if (clients.contains(p)) {
+        if (left.contains(name(p))) {
+          // The idle body of a player that left: its floating does not count (no kick).
+          Class<?> game = net.minecraft.server.network.ServerGamePacketListenerImpl.class;
+          setField(game, p.connection, "clientIsFloating", false);
+          setField(game, p.connection, "clientVehicleIsFloating", false);
+        }
         // The whole connection tick of a client (`tickPlayer`: `resetPosition`, `doTick`,
         // back to the last accepted position); the client answers the keep-alive at once.
         p.connection.tick();

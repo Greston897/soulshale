@@ -290,6 +290,26 @@ public final class ScenarioRecorder {
    * scenario is answered with {@code @@time <total> <setup> <observe>} (milliseconds: all, up
    * to frame 0, recording the frames) and {@code @@done <trace.json>}.
    */
+  /**
+   * A rejection's text: the exception, and for one without a message (a bare {@code
+   * ClosedChannelException}) where it was thrown and its causes, so the reason is not lost.
+   */
+  static String describe(Throwable e) {
+    StringBuilder sb = new StringBuilder(String.valueOf(e));
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t != e) {
+        sb.append(" caused by ").append(t);
+      }
+      if (t.getMessage() == null) {
+        StackTraceElement[] frames = t.getStackTrace();
+        for (int i = 0; i < Math.min(frames.length, 12); i++) {
+          sb.append(i == 0 ? " at " : " < ").append(frames[i]);
+        }
+      }
+    }
+    return sb.toString();
+  }
+
   private static void serve() throws Exception {
     // The bootstrap sends System.out to the log; the replies go to the real output.
     java.io.PrintStream reply = System.out;
@@ -313,7 +333,7 @@ public final class ScenarioRecorder {
             record(JsonParser.parseString(Files.readString(Path.of(parts[0]))).getAsJsonObject());
         Files.writeString(out, trace, StandardCharsets.UTF_8);
       } catch (Exception | AssertionError e) {
-        Files.writeString(Path.of(out + ".error"), String.valueOf(e), StandardCharsets.UTF_8);
+        Files.writeString(Path.of(out + ".error"), describe(e), StandardCharsets.UTF_8);
       }
       String changed = StaticGuard.check();
       if (changed != null) {
@@ -771,7 +791,11 @@ public final class ScenarioRecorder {
           if (spec.has("join") && spec.get("join").getAsInt() == tick) {
             entities.player(spec, i);
           }
+          if (spec.has("left") && spec.get("left").getAsInt() == tick) {
+            entities.leave(spec.get("name").getAsString());
+          }
         }
+        entities.tick = tick;
         entities.clientBegin();
         if (actions != null) {
           boolean acted = false;
