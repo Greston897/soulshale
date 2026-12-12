@@ -248,9 +248,7 @@ impl Chunks {
             if dirty {
                 holder.touch(pos, &mut self.changed);
             }
-            if entities_upgraded {
-                holder.touch_entities(pos, &mut self.changed);
-            }
+            holder.entities_upgraded = entities_upgraded;
             if poi_upgraded {
                 holder.touch_poi(pos, &mut self.changed);
             }
