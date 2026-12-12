@@ -101,7 +101,7 @@ pub fn on_start() -> Start {
     {
         return Start::Run(None);
     }
-    let Some(program) = handover::program() else {
+    let Some(program) = soulshale_platform::process::program() else {
         return Start::Run(None);
     };
     let new = handover::new_program(&program);
@@ -156,7 +156,9 @@ pub fn on_start() -> Start {
 /// What the update before this process did (the previous program started this one with a
 /// note), to log once the logger runs.
 #[cfg(unix)]
-pub fn take_note(inheritance: &soulshale_base::inherit::Inheritance) -> Option<String> {
+pub fn take_note(
+    inheritance: &soulshale_platform::process::inherit::Inheritance,
+) -> Option<String> {
     inheritance.take_var(NOTE)
 }
 

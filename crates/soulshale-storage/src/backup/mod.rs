@@ -368,7 +368,10 @@ fn has_ext(name: &str, ext: &str) -> bool {
 /// Copies the region file `path` (named `name`) into `directory` while no chunk is written into
 /// it; the caller removes the copy.
 fn copy_region(path: &Path, name: &str, directory: &Path) -> io::Result<PathBuf> {
-    let copy = directory.join(format!("{name}.{}.copy.tmp", std::process::id()));
+    let copy = directory.join(format!(
+        "{name}.{}.copy.tmp",
+        soulshale_platform::process::id()
+    ));
     let _gate = crate::region::gate(name);
     fs::copy(path, &copy)?;
     Ok(copy)

@@ -84,7 +84,8 @@ fn main() -> ExitCode {
     #[cfg(unix)]
     // SAFETY: the first thing `main` does: no other thread runs, and nothing owns an inherited
     // descriptor yet. `run` drops it before the first thread starts.
-    let Some(inheritance) = (unsafe { soulshale_base::inherit::Inheritance::new() }) else {
+    let Some(inheritance) = (unsafe { soulshale_platform::process::inherit::Inheritance::new() })
+    else {
         return ExitCode::FAILURE;
     };
     // The sleeping listener of `performance.sleep` touches nothing else.
@@ -145,7 +146,7 @@ fn main() -> ExitCode {
 /// the inheritance: the first thread starts after this.
 #[cfg(unix)]
 fn take_over(
-    inheritance: soulshale_base::inherit::Inheritance,
+    inheritance: soulshale_platform::process::inherit::Inheritance,
     update_note: Option<String>,
 ) -> TakenOver {
     let taken = TakenOver {
@@ -194,7 +195,7 @@ fn run_dir(mut args: impl Iterator<Item = String>) -> Option<PathBuf> {
 
 fn run(
     args: impl Iterator<Item = String>,
-    #[cfg(unix)] inheritance: soulshale_base::inherit::Inheritance,
+    #[cfg(unix)] inheritance: soulshale_platform::process::inherit::Inheritance,
 ) -> ExitCode {
     let Some(dir) = run_dir(args) else {
         return ExitCode::FAILURE;
@@ -209,7 +210,8 @@ fn run(
     let baseline = cpu::dispatch(update_note.as_deref());
     let runtime = runtime::dispatch(&dir, &version(), update_note.as_deref());
     let plugins = runtime.plugins();
-    let program = handover::program();
+    let host = soulshale_server::Host::this_program();
+    let program = host.program.clone();
     #[cfg(unix)]
     let TakenOver {
         handed,
@@ -268,7 +270,7 @@ fn run(
             let signals = server_signals;
             let server = loop {
                 let mut builder = ServerBuilder::new(dir.clone());
-                builder.version(version());
+                builder.version(version()).host(host.clone());
                 if !plugins {
                     builder.plugins(false);
                 }

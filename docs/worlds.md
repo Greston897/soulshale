@@ -54,6 +54,19 @@ folders the server does not load (those of a removed data pack) is not converted
 An own-format world written by an older Minecraft version is read by newer servers (block and
 entity ids are mapped by name); a world of a newer version is refused.
 
+### Worlds from before 1.20
+
+Worlds and chunks from Minecraft 1.20 on are upgraded when they load. A world last saved by an
+older version (1.12 to 1.19) is refused at start, and nothing in it is changed, unless the
+server may upgrade it (see
+[Worlds of older Minecraft versions](#worlds-of-older-minecraft-versions)). A newer world can
+still hold single chunks that no version since 1.20 has loaded. Such a chunk is refused when
+it would load: the log names the chunk, the world folder and the dimension, and the chunk stays
+unloaded. It is never generated again and never saved, so its data on disk stays as it is.
+Players see a gap there, and new chunks right next to it are not generated. For both cases,
+stop the server, open the world once with the matching Vanilla server
+(`java -jar server.jar --forceUpgrade`), and start Soulshale again.
+
 ## Worlds of older Minecraft versions
 
 | Last saved by | What happens at startup |
@@ -79,8 +92,8 @@ and the player data. It runs once, at the start after the switch was set:
   in place.
 - It needs as much free disk space as the world takes, and some time for large worlds (several
   region files are upgraded at the same time).
-- Not upgraded: statistics and advancements (they are kept), and extra worlds of plugins
-  (Multiverse and the like); upgrade those once with Vanilla `--forceUpgrade`.
+- Not upgraded: statistics and advancements (they are kept), and [extra worlds](#extra-worlds);
+  upgrade those once with Vanilla `--forceUpgrade`.
 
 Every night, worlds of every version from 1.12 to 1.19 are upgraded once by Vanilla and once by
 Soulshale and compared block by block, with block entities, entities and their items. The switch
@@ -213,7 +226,8 @@ generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenera
   server keeps running and logs the error, and every save tries them again until the disk takes
   them. Records written before stay intact.
 - **Damaged files** are never saved over without a copy: an unreadable chunk, entity or POI
-  record goes to `<dimension>/unreadable/` before the chunk is generated again, a damaged
+  record goes to `<dimension>/unreadable/` before the chunk is generated again (a chunk from
+  before 1.20 is not generated again at all, see [above](#worlds-from-before-120)), a damaged
   own-format region file is kept as `<file>.damaged-<time>`, and a damaged `level.dat`, player,
   statistics, advancements or saved data file as `<file>.corrupted-<hash>`.
 - **Oversized records:** a chunk, entity or player record above 100 MiB uncompressed is not

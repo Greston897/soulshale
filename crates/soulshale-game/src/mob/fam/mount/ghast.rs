@@ -135,6 +135,9 @@ pub fn register_goals(m: &mut MobData) {
     }
     let g = |goal| goals::Goal::Fam(FamGoal::Mount(Goal::Ghast(goal)));
     m.goals.add(3, g(GhastGoal::Float));
+    // The `FloatGoal` constructor: `getNavigation().setCanFloat(true)` (the jump in water is
+    // `jumpInLiquid`'s small one).
+    m.nav.can_float = true;
     m.goals.add(
         4,
         g(GhastGoal::Tempt {
@@ -815,8 +818,9 @@ pub fn goal_stop(t: &mut Tick<'_, '_>, g: &mut GhastGoal) {
 pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut GhastGoal) {
     match g {
         GhastGoal::Float => {
+            // `getJumpControl().jump()`: `jumping` follows at the end of `serverAiStep`.
             if t.mob().random.next_float() < 0.8 {
-                t.mob().jumping = true;
+                t.mob().jump = true;
             }
         }
         GhastGoal::Tempt { player, .. } => {

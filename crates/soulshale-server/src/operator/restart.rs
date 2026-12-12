@@ -239,7 +239,7 @@ pub(crate) fn tick(server: &mut Server, tick: u64) {
         let code = config.exit_code;
         restarts.exit_code.store(i32::from(code), Ordering::Relaxed);
         restarts.pending.store(false, Ordering::Relaxed);
-        let keep = config.keep_players && soulshale_net::handover::SUPPORTED;
+        let keep = config.keep_players && global.host.hands_over();
         restarts.keep_players.store(keep, Ordering::Relaxed);
         if keep {
             log::info!("Restarting the server; players stay connected");

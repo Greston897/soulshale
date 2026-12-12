@@ -43,11 +43,12 @@ zip.workspace = true
 # What the parity harness of soulshale-test drives (`Server::step`, `Server::world`, players
 # without a network, blocking chunk tickets).
 test-support = []
-[target.'cfg(unix)'.dependencies]
-nix = { workspace = true, features = ["fs"] }
-
 [target.'cfg(target_os = "linux")'.dependencies]
 lzma-rs.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+# The thread CPU clock of the chunk benchmark (`examples/chunk_bench.rs`).
+nix = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
 

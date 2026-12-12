@@ -65,7 +65,6 @@ One number per scenario and server; the arrow says what is better. In brackets: 
 | [TNT: chain explosions](#tnt-chain-explosions) | mean MSPT (ms) ↓ | 5.97 (+0 %) | 21.18 (-2 %) | 5.5 (-1 %) | 10.75 (+3 %) | | |
 | [Flowing water and lava](#flowing-water-and-lava) | mean MSPT (ms) ↓ | 2.8 (+0 %) | 5.59 (+1 %) | 2.2 (+0 %) | 4.48 (-4 %) | | |
 | [Light updates](#light-updates) | mean MSPT (ms) ↓ | 3.13 (+0 %) | 4.8 (+0 %) | 2.34 (-0 %) | 4.03 (+0 %) | | |
-| [World save](#world-save) | save-all flush (s) ↓ | 0.93 (+15 %) | 2.24 (+0 %) | 0.68 (+0 %) | 11.53 (-7 %) | | |
 | [World pre-generation](#world-pre-generation) | chunks generated per second (chunks/s) ↑ | 424 (+4 %) | 73.47 (+0 %) | 424 (+0 %) | 110 (+0 %) | | |
 | [Weak hardware: 1 core, 1 GiB](#weak-hardware-1-core-1-gib) | MSPT max with one moving player (ms) ↓ | 9.71 (-4 %) | | 17.16 (+0 %) | | | |
 | [Proxy relay](#proxy-relay) | proxy CPU at 500 players (%) ↓ | | | | | 95.26 (+0 %) | 315 (-1 %) |
@@ -516,43 +515,6 @@ xychart-beta
     line [3.02, 2.95, 2.95, 3, 3.01, 3.02, 3.05, 3.12, 3.13]
     line [4.91, 4.57, 4.37, 4.49, 4.63, 4.43, 4.79, 4.63, 4.8]
     line [4.28, 4.02, 4.05, 3.97, 4.02, 4, 4.02, 3.86, 4.03]
-```
-
-## World save
-
-20 bots fly at boat speed (72.7 blocks/s) through new terrain for 60 s, then `save-all flush` until the server reports that everything is on disk. Run 2026-12-08 15:12 UTC on dev `4e9f5044b771`.
-
-| Server | save-all flush s | Chunks on disk after | Chunks on disk / save s | Chunks/s to the bots while flying | MSPT p95 while flying |
-|---|---:|---:|---:|---:|---:|
-| Soulshale (vanilla profile) | 0.93 | 43703 | 47145 | 366 | 22.69 |
-| Vanilla | 2.24 | 3310 | 1476 | 168 | 41.69 |
-| Soulshale (paper profile) | 0.68 | 50936 | 74906 | 449 | 15 |
-| PaperMC | 11.53 | 2193 | 190 | 30.53 | 17.42 |
-
-```mermaid
-%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
-xychart-beta
-    title "save-all flush (s, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
-    y-axis "s" 0 --> 20
-    bar [0.93, 0, 0, 0, 0]
-    bar [0, 2.24, 0, 0, 0]
-    bar [0, 0, 0, 0.68, 0]
-    bar [0, 0, 0, 0, 11.53]
-```
-
-- 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 0.93 s vs Vanilla 2.24 s; Soulshale vanilla 2.4× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 0.68 s vs PaperMC 11.53 s; Soulshale paper 17.0× better
-
-```mermaid
-%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
-xychart-beta
-    title "History: save-all flush (s; Soulshale vanilla, Vanilla, PaperMC)"
-    x-axis ["1130", "1201", "1204", "1204", "1204", "1208"]
-    y-axis "s"
-    line [0.66, 0.66, 0.67, 0.8, 0.66, 0.93]
-    line [2.6, 1.97, 2.22, 2.79, 1.73, 2.24]
-    line [11.66, 11.7, 12.25, 12.59, 12.4, 11.53]
 ```
 
 ## World pre-generation

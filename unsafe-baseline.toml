@@ -5,13 +5,17 @@
 # 51: + the function pointer type of hosting 1.2's hang report (`HangReportFn`), a C ABI
 # callback the host calls; like every callback type of the ABI it cannot be a safe `fn`.
 "crates/soulshale-abi" = 51
-"crates/soulshale-base" = 20
-"crates/soulshale-net" = 1
+"crates/soulshale-base" = 17
 # 15: + `pread`/`pwrite` of the WASI backend (positional file IO; std's WASI `FileExt` is
 # unstable).
-"crates/soulshale-platform" = 16
+# 20: + the process inheritance (`process::inherit`) and the close-on-exec marks of a player
+# handover, moved from soulshale-base and soulshale-net.
+# 52: + the fatal fault handlers and the library loading (`fault`, `dylib`), moved from
+# soulshale-plugin-host (which lost 28); the four more are the WASI backend's `Library` and
+# the symbol lookup every backend offers.
+"crates/soulshale-platform" = 52
 "crates/soulshale-plugin" = 111
-"crates/soulshale-plugin-host" = 177
+"crates/soulshale-plugin-host" = 149
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 21
 "crates/soulshale-proxy" = 3
 "crates/soulshale-server" = 33

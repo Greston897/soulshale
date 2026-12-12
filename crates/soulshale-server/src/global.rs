@@ -27,6 +27,8 @@ pub struct Global {
     pub chat_types: ChatTypes,
     /// Operators and whitelist.
     pub access: Access,
+    /// The program around the server ([`crate::ServerBuilder::host`]).
+    pub(crate) host: crate::Host,
     /// A handle to the server for work on other worlds and `/stop`; set once the server runs.
     pub handle: OnceLock<ServerHandle>,
     /// The Bedrock frontend's forms and players; set once it runs.
@@ -78,6 +80,8 @@ pub struct Global {
     pub(crate) broadcast_rcon_to_ops: bool,
     /// `force-gamemode`.
     pub(crate) force_game_mode: bool,
+    /// `storage.extra-data`: where the Nether's and End's own spawn is kept.
+    pub(crate) extra_data: soulshale_config::ExtraData,
     /// The plugins.
     pub(crate) plugins: soulshale_plugin_host::PluginHost,
     /// The packet tap the network layer asks about every packet (the plugins' packet

@@ -631,7 +631,7 @@ fn step_position(
     }
 }
 
-/// A latency probe and the count of missing chunks near the bot.
+/// A latency probe and the count of missing chunks near the bot and in its view.
 #[inline]
 pub(super) fn probe(
     st: &PlayState,
@@ -653,6 +653,21 @@ pub(super) fn probe(
         bot.metrics
             .near_checked
             .fetch_add(((2 * NEAR + 1) * (2 * NEAR + 1)) as u64, Ordering::Relaxed);
+        let (mut checked, mut missing) = (0, 0);
+        for dz in -st.view..=st.view {
+            for dx in -st.view..=st.view {
+                if dx * dx + dz * dz <= st.view * st.view {
+                    checked += 1;
+                    missing += u64::from(!st.loaded.contains(&(cx + dx, cz + dz)));
+                }
+            }
+        }
+        bot.metrics
+            .view_missing
+            .fetch_add(missing, Ordering::Relaxed);
+        bot.metrics
+            .view_checked
+            .fetch_add(checked, Ordering::Relaxed);
     }
     let mut b = body(ids::play::serverbound::PING_REQUEST);
     i64::try_from(micros_since(st.started))

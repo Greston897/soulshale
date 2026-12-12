@@ -1,0 +1,129 @@
+{
+  "description": "A client player releases a drawn bow and changes the hands in the same tick (handlePlayerAction RELEASE_USE_ITEM, then handleSetCarriedItem or SWAP_ITEM_WITH_OFFHAND): the bow shoots one arrow from where it was used, one arrow is used up and the bow takes its damage before the other slot is selected or the hands are swapped.",
+  "tier": "fast",
+  "time": 6000,
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      10,
+      -50,
+      24
+    ]
+  ],
+  "ticks": 90,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        22
+      ],
+      "to": [
+        10,
+        -52,
+        22
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        5.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:bow",
+          1
+        ],
+        [
+          1,
+          "minecraft:iron_sword",
+          1
+        ],
+        [
+          9,
+          "minecraft:arrow",
+          4
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "use_item",
+      "data": "00010000000000000000",
+      "what": "UseItem main hand, seq 1, looking south"
+    },
+    {
+      "tick": 23,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_action",
+      "data": "0600000000000000000000",
+      "what": "PlayerAction { action: ReleaseUseItem }"
+    },
+    {
+      "tick": 23,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "set_carried_item",
+      "data": "0001",
+      "what": "SetCarriedItem { 1 }"
+    },
+    {
+      "tick": 30,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "set_carried_item",
+      "data": "0000",
+      "what": "SetCarriedItem { 0 }"
+    },
+    {
+      "tick": 32,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "use_item",
+      "data": "00020000000000000000",
+      "what": "UseItem main hand, seq 2, looking south"
+    },
+    {
+      "tick": 52,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_action",
+      "data": "0600000000000000000000",
+      "what": "PlayerAction { action: ReleaseUseItem }"
+    },
+    {
+      "tick": 52,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "player_action",
+      "data": "0800000000000000000000",
+      "what": "PlayerAction { action: SwapItemWithOffhand }"
+    }
+  ]
+}

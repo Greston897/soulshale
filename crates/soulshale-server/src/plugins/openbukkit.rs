@@ -599,11 +599,13 @@ fn java_found(layer: &Path) -> bool {
     if configured_java_home(layer) || runtime_home(&layer.join("runtime")).is_some() {
         return true;
     }
-    if std::env::var_os("JAVA_HOME").is_some_and(|home| usable_java(Path::new(&home))) {
+    if soulshale_platform::env::var_os("JAVA_HOME")
+        .is_some_and(|home| usable_java(Path::new(&home)))
+    {
         return true;
     }
-    std::env::var_os("PATH").is_some_and(|path| {
-        std::env::split_paths(&path)
+    soulshale_platform::env::var_os("PATH").is_some_and(|path| {
+        soulshale_platform::env::split_paths(&path)
             .map(|dir| dir.join(format!("java{}", std::env::consts::EXE_SUFFIX)))
             .filter(|java| java.is_file())
             .filter_map(|java| fs::canonicalize(java).ok())
@@ -884,7 +886,10 @@ mod tests {
     }
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("soulshale-{name}-{}", std::process::id()));
+        let dir = soulshale_platform::env::temp_dir().join(format!(
+            "soulshale-{name}-{}",
+            soulshale_platform::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         assert!(fs::create_dir_all(&dir).is_ok());
         dir

@@ -149,7 +149,7 @@ impl Watchdog {
                     if let Some(details) = check(&state, &clock, hard_limit, &mut last_warning) {
                         run_emergency(emergency, details, emergency_time);
                         log::logger().flush();
-                        std::process::exit(1);
+                        soulshale_platform::process::exit(1);
                     }
                 }
             })?;
