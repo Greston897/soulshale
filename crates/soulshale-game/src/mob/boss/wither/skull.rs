@@ -80,10 +80,11 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
     let aabb = e.aabb();
     skull.tick_count += 1;
     let block = BlockPos::containing(pos.x, pos.y, pos.z);
-    // `applyInertia`.
-    let in_water = crate::mob::is_water(t.level.block(block));
+    // `applyInertia`; `isInWater()`: water reaches into the box (where the last tick's
+    // `baseTick` saw it).
+    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
     let inertia = if in_water {
-        0.8
+        f64::from(0.8_f32)
     } else if skull.dangerous {
         f64::from(0.73_f32)
     } else {
