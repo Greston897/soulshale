@@ -1,3 +1,0 @@
-tick = 132
-cause = "first diverges after the mob killed the scenario's survival player (gen_mobs_player_*: Vanilla rejected these scenarios until the recorder handled a dying non-client player); Soulshale's mob behaviour around a dead / tickDeath-removed player differs from Vanilla (not analysed yet)"
-owner = "gameplay-developer #1167"

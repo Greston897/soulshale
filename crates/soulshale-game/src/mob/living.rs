@@ -1215,11 +1215,12 @@ fn despawn(
     ents.store.players_around(pos, reach, |player| {
         if let Some(e) = ents.store.get(player) {
             let dist = e.pos().distance_to_sqr(pos);
-            // `getNearestPlayer` skips spectators (looked up only for a closer player).
+            // `getNearestPlayer` skips spectators (looked up only for a closer player) and
+            // the dead players `tickDeath` removed from the level (a dying one still counts).
             if dist < nearest
-                && !ents
-                    .player(player)
-                    .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Spectator)
+                && !ents.player(player).is_some_and(|p| {
+                    p.game_mode == soulshale_config::GameMode::Spectator || p.survival.removed
+                })
                 && ents.affects_spawning(player)
             {
                 nearest = dist;
@@ -1232,7 +1233,9 @@ fn despawn(
     // neither despawns nor resets the idle time. One beyond the ranges still counts.
     if !found
         && !ents.all_players().any(|(pid, player)| {
-            player.game_mode != soulshale_config::GameMode::Spectator && ents.affects_spawning(pid)
+            player.game_mode != soulshale_config::GameMode::Spectator
+                && !player.survival.removed
+                && ents.affects_spawning(pid)
         })
     {
         return;
