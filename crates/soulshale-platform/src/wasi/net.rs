@@ -20,9 +20,30 @@ static LISTENER_TAKEN: AtomicBool = AtomicBool::new(false);
 #[derive(Debug)]
 pub enum UdpSocket {}
 
+/// The methods of tokio's socket the core uses; never called: there is no socket.
 impl UdpSocket {
-    /// The local address (never called: there is no socket).
+    /// Fails: a socket of another process cannot arrive here.
+    pub fn from_std(_socket: blocking::UdpSocket) -> io::Result<Self> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    /// The local address.
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
+        match *self {}
+    }
+
+    /// Receives a datagram into `buf`: its length and sender.
+    pub async fn recv_from(&self, _buf: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
+        match *self {}
+    }
+
+    /// Sends `buf` to `target`.
+    pub async fn send_to(&self, _buf: &[u8], _target: SocketAddr) -> io::Result<usize> {
+        match *self {}
+    }
+
+    /// Sends `buf` to `target` if the socket can take it now.
+    pub fn try_send_to(&self, _buf: &[u8], _target: SocketAddr) -> io::Result<usize> {
         match *self {}
     }
 }

@@ -16,7 +16,7 @@
 //! clear message, never with a `cfg` in the core.
 //!
 //! The rule for the core (all library crates): no operating-system API outside this crate.
-//! `cargo xtask lints` checks it (`platform-baseline.toml`).
+//! `cargo xtask lints` checks it (platform check).
 
 pub mod dylib;
 pub mod env;

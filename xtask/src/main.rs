@@ -546,10 +546,9 @@ pub const USAGE: &str = "usage:
       against unsafe-baseline.toml. Seconds, no build; the quick check runs it first, so a
       check stopped later at its deadline still fails on it.
   cargo xtask platform-check [--where <crate dir>]
-      The platform ratchet alone (part of `lints`): the operating-system paths and crates of
-      every core crate against platform-baseline.toml (CONTRIBUTING.md, Platform layer).
-      Seconds, no build; the quick check runs it first. --where lists the files of one crate
-      that still have such paths.
+      The platform check alone (part of `lints`): no core crate uses operating-system paths
+      or crates (CONTRIBUTING.md, Platform layer). Seconds, no build; the quick check runs it
+      first. --where lists the files of one crate that have such paths.
   cargo xtask affected <rev>
       The workspace packages a change since <rev> (committed, uncommitted, untracked) can
       affect: the changed packages and all that depend on them; the whole workspace when a

@@ -424,8 +424,8 @@ jobs:
           cargo check --locked --target wasm32-wasip2 -p soulshale-plugin -p soulshale-conformance
 
   # The core builds for other targets than the Linux it is tested on (CONTRIBUTING.md, Platform
-  # layer): WebAssembly with WASI threads for the crates that do so far (the list grows with the
-  # platform layer until it is the whole core) and Windows (MSVC) for the workspace, checked on
+  # layer): WebAssembly with WASI threads for every library crate of the server and Windows (MSVC)
+  # for the workspace, checked on
   # Linux with the Windows SDK cargo-xwin fetches. Compiled only, nothing linked or run, beside
   # the tests.
   portability:
@@ -481,7 +481,9 @@ jobs:
             -p soulshale-platform -p soulshale-base -p soulshale-nbt -p soulshale-data \
             -p soulshale-chunk -p soulshale-protocol -p soulshale-config -p soulshale-datapack \
             -p soulshale-command -p soulshale-light -p soulshale-world -p soulshale-multiversion \
-            -p soulshale-storage -p soulshale-worldgen -p soulshale-game
+            -p soulshale-storage -p soulshale-worldgen -p soulshale-game -p soulshale-datafix \
+            -p soulshale-abi -p soulshale-plugin -p soulshale-plugin-host -p soulshale-net \
+            -p soulshale-bedrock -p soulshale-server
       # clang-cl takes an MSVC version older than the one libdeflate requires unless told; the
       # proxy's library does not build for Windows yet (its player handover is Unix-only).
       - name: Windows (x86_64-pc-windows-msvc)

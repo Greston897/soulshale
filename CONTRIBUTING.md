@@ -132,11 +132,10 @@ builds for any target the layer has a backend for: `native` (Linux, macOS, Windo
   target cannot do is a capability of its backend (a `const` such as `thread::CLASSES`, or an
   `io::ErrorKind::Unsupported` error on cold paths); the feature depending on it switches itself
   off with a clear message. No `cfg(target_os)` in the core.
-- **The check:** `cargo xtask lints` counts the operating-system paths and crates of each core
-  crate against `platform-baseline.toml`, a ratchet like the unsafe one: a crate may not gain
-  any, one that lost some records its lower count in the same change, and a crate the file does
-  not name has none. CI builds the core for `wasm32-wasip1-threads` and Windows as well (job
-  Portability).
+- **The check:** `cargo xtask lints` fails for any core crate that uses an operating-system path
+  or depends on an operating-system crate (`cargo xtask platform-check --where <crate dir>`
+  lists the files). CI builds the whole core for `wasm32-wasip1-threads` and Windows as well
+  (job Portability).
 
 ## Provenance
 
