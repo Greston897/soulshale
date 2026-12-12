@@ -223,6 +223,10 @@ pub struct Metrics {
     /// missing (holes near the players).
     pub near_checked: AtomicU64,
     pub near_missing: AtomicU64,
+    /// The same for every chunk within the view distance (a circle): a probe interval in
+    /// which `view_missing` did not grow means every bot had its whole view.
+    pub view_checked: AtomicU64,
+    pub view_missing: AtomicU64,
     pub bytes_in: AtomicU64,
     pub bytes_out: AtomicU64,
     pub packets_in: AtomicU64,
@@ -297,6 +301,8 @@ impl Metrics {
             "deaths": load(&self.deaths),
             "near_checked": load(&self.near_checked),
             "near_missing": load(&self.near_missing),
+            "view_checked": load(&self.view_checked),
+            "view_missing": load(&self.view_missing),
             "view_entered": load(&self.view_entered),
             "view_missed": load(&self.view_missed),
             "flown_cm": load(&self.flown_cm),
