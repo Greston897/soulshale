@@ -13,7 +13,6 @@ use soulshale_world::chunks::{Chunks, FULL_LEVEL, MAX_FOCUS, MAX_TICKET_LEVEL, T
 use soulshale_world::entity::EntityId;
 use soulshale_world::tracking::{TrackerOutput, Viewer};
 
-use crate::blocks::LevelEffects;
 use crate::chunk_packets::ChunkPackets;
 use crate::compute::Compute;
 use crate::global::Global;
@@ -161,7 +160,6 @@ pub struct ServerWorld {
     pub(crate) players: WorldPlayers,
     packets: ChunkPackets,
     /// Sounds and crack progress of the player handlers.
-    effects: LevelEffects,
     /// The counters of the world access rules at the last report ([`Self::report_rules`]).
     reported: RuleCounters,
     updates: WorldUpdates,
@@ -363,7 +361,6 @@ impl ServerWorld {
             focus: tickets::Focus::default(),
             load_rates,
             center_tickets: FxHashMap::default(),
-            effects: LevelEffects::default(),
             reported: RuleCounters::default(),
             scratch: Vec::new(),
             tile_costs: soulshale_game::level::tiles::TileCosts::default(),
@@ -704,14 +701,7 @@ impl ServerWorld {
         self.tick_entity_phase(ctx);
         // `ServerPlayer.tick` → `ServerPlayerGameMode.tick` in the entity ticks: the dig
         // particles and sounds go out before the tracking and the connection tick.
-        self.players.tick_digs(
-            &mut self.level,
-            ctx.global,
-            &mut WorldBlocks {
-                effects: &mut self.effects,
-                tracker: &*self.survival.tracker,
-            },
-        );
+        self.players.tick_digs(&mut self.level, ctx.global);
         self.level.chunks.end_tick();
         let (light, ready) = self.updates.light_and_ready();
         self.level.chunks.take_light_changes(light);
@@ -753,12 +743,10 @@ impl ServerWorld {
             ctx.global,
             self.id,
             &mut WorldBlocks {
-                effects: &mut self.effects,
                 tracker: &*self.survival.tracker,
             },
             ctx.compute,
         );
-        self.effects.flush(&self.level.entities);
         crate::scoreboard::flush(ctx.global);
         self.pair_entities(ctx.compute, ctx.global);
         self.check_tracked();

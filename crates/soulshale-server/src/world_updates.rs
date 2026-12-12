@@ -742,9 +742,9 @@ fn send_event(output: &LevelOutput, sent: &mut Sent, kind: EventKind, targets: &
             }
         }
         EventKind::Nearby => {
-            if let Some((pos, range, packet)) = output.nearby_packets.get(sent.nearby) {
+            if let Some((pos, range, packet, except)) = output.nearby_packets.get(sent.nearby) {
                 sent.nearby += 1;
-                send_within(entities, (pos.x, pos.y, pos.z), *range, None, packet);
+                send_within(entities, (pos.x, pos.y, pos.z), *range, *except, packet);
             }
         }
         EventKind::Block => {

@@ -1031,7 +1031,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 16), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 17), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -1123,6 +1123,17 @@ interface! {
         /// Since 1.16. The entity's motion in blocks per tick (`getDeltaMovement`, saved as
         /// `Motion`), without reading its whole data.
         fn velocity(ctx: Ctx, entity: Uuid) -> Vec3 [read(entity)];
+        /// Since 1.17. Several properties of the entity in one call: `out[i]` is what `get`
+        /// answers for `props[i]`, a value tagged [`value_tag::NONE`] where the entity has no
+        /// such property. `out` holds as many entries as `props`.
+        /// [`status::NOT_FOUND`] when the entity is gone.
+        fn get_many(ctx: Ctx, entity: Uuid, props: Items<u32>, out: ItemsMut<Value>) [read(entity)];
+        /// Since 1.17. `nbt` as binary NBT (an uncompressed compound with an empty name),
+        /// without formatting text.
+        fn nbt_bytes(ctx: Ctx, entity: Uuid) -> Bytes [read(entity)];
+        /// Since 1.17. `merge_nbt` from binary NBT (an uncompressed compound with an empty
+        /// name).
+        fn merge_nbt_bytes(ctx: Ctx, entity: Uuid, nbt: Bytes) [write(entity)];
     }
 }
 

@@ -72,7 +72,15 @@ impl Connection {
                     )
                     .is_some_and(|e| e.cancelled)
                 {
+                    let main = play.inventory.selected_item().clone();
+                    let off = play.inventory.offhand.clone();
                     play.inventory.swap_hands();
+                    // `setItemInHand` of the offhand, then of the main hand: each runs
+                    // `onEquipItem` (a shield put into the offhand plays its equip sound,
+                    // seeded by the player's random).
+                    let on_equip = super::super::play::on_equip_item;
+                    on_equip(play, crate::item::EquipmentSlot::OffHand, &off, &main);
+                    on_equip(play, crate::item::EquipmentSlot::MainHand, &main, &off);
                     if self.entity_actions.len() < 16 {
                         self.entity_actions.push(EntityAction::StopUsing {
                             main_hand_only: false,

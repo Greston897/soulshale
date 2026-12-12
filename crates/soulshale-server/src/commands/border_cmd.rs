@@ -82,7 +82,7 @@ fn int(v: f64) -> i32 {
 }
 
 fn broadcast(env: &Env<'_>, packet: &impl Packet) {
-    crate::border::broadcast_world(env.level.entities.all_players(), packet);
+    crate::border::broadcast_border(env.global, &env.level.entities, packet);
 }
 
 fn success(source: &CommandSource, env: &Env<'_>, key: &str, args: Vec<Arg>) {

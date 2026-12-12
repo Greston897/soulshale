@@ -29,7 +29,7 @@ mod dig_events;
 pub(crate) mod item_use;
 
 pub use item_use::adventure_allows;
-pub(crate) use item_use::flush_equips;
+pub(crate) use item_use::{flush_equips, on_equip_item};
 mod wear;
 use wear::hurt_and_break;
 

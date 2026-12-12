@@ -825,11 +825,11 @@ impl PluginHost {
             loaded.push(library.clone());
         }
         log::info!(
-            "Loading plugin {} {} (SHA-256 {})",
+            "Loading plugin {} {}",
             crate::console::name(&manifest.id),
-            manifest.version,
-            package.sha256
+            manifest.version
         );
+        log::debug!("Plugin {} has the SHA-256 {}", manifest.id, package.sha256);
         if !manifest.uses.is_empty() {
             log::info!(
                 "Plugin {} declares that it uses: {}",

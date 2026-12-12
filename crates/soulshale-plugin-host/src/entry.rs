@@ -52,6 +52,12 @@ impl Entry {
         manifest.threading == loader::Threading::Serialized
             && self.flags & plugin_flag::CONCURRENT == 0
     }
+
+    /// Whether the plugin's log messages name their source themselves
+    /// ([`plugin_flag::NAMED_LOG`]).
+    pub(crate) fn named_log(&self) -> bool {
+        self.flags & plugin_flag::NAMED_LOG != 0
+    }
 }
 
 extern "C" fn child_load(_root: *const abi::HostRoot, _plugin: abi::PluginId) -> Status {

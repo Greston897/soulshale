@@ -355,6 +355,41 @@ impl ContainerRef {
         (0..self.size(level)).collect()
     }
 
+    /// `getMaxStackSize()`: 1 for a jukebox and a chiseled bookshelf, else 99.
+    fn max_stack(self, level: &Level, slot: usize) -> i32 {
+        match self
+            .locate(level, slot)
+            .and_then(|(p, _)| level.block_entity(p))
+        {
+            Some(BlockEntity::Jukebox(_) | BlockEntity::ChiseledBookshelf(_)) => 1,
+            _ => 99,
+        }
+    }
+
+    /// A plugin's write of the slots from `first` on (Bukkit's `Inventory.setItem` and
+    /// `setContents`), as a hopper changes a container: `setItem` per slot (a randomizable
+    /// container first rolls its loot table, the stack is cut to `getMaxStackSize`), then one
+    /// `setChanged` for all of them (comparators read the container again; a double chest's
+    /// halves both). The stacks are the plugin's copies and replace the old ones: no item
+    /// moves from one slot or holder to another, so nothing can be copied or lost between
+    /// two steps. `false` (nothing written) for slots beyond the container or a composter.
+    pub fn set_slots(self, level: &mut Level, first: usize, stacks: Vec<ItemStack>) -> bool {
+        let end = first.saturating_add(stacks.len());
+        if matches!(self, ContainerRef::Composter(..)) || end > self.size(level) {
+            return false;
+        }
+        for (slot, mut stack) in (first..end).zip(stacks) {
+            self.unpack(level, slot);
+            let max = crate::item::max_stack_size(&stack).min(self.max_stack(level, slot));
+            if stack.count > max {
+                stack.count = max;
+            }
+            self.set(level, slot, stack);
+        }
+        self.set_changed(level);
+        true
+    }
+
     /// `canPlaceItem` and `canPlaceItemThroughFace`.
     pub fn can_place(self, level: &Level, slot: usize, stack: &ItemStack) -> bool {
         if let ContainerRef::Entity(_) = self {

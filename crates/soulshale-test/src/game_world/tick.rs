@@ -184,7 +184,7 @@ impl GameWorld {
         };
         level.entities = ents;
         if !burn.is_none() {
-            soulshale_game::item_entity::burn_effects(level, id, burn);
+            soulshale_game::item_entity::burn_effects(level, id, &burn);
         }
         self.enter_portals(id);
     }

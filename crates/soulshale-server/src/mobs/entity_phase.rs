@@ -123,7 +123,7 @@ impl WorldMobs {
             if !burn.is_none() {
                 // Rare: the item took fire or lava damage.
                 std::mem::swap(&mut level.entities, ents);
-                soulshale_game::item_entity::burn_effects(level, id, burn);
+                soulshale_game::item_entity::burn_effects(level, id, &burn);
                 std::mem::swap(&mut level.entities, ents);
             }
             portal::enter_portals(level, &mut *ents, id, &mut self.cx.gateways);

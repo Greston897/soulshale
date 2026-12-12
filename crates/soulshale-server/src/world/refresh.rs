@@ -71,6 +71,7 @@ impl ServerWorld {
             &crate::survival::time_for(global, player, world),
             &crate::survival::weather_for(global, player, self.survival.join_weather()),
         );
+        crate::client_views::arrived(global, sink.as_ref(), player);
         sink.send(&SetExperience {
             progress: data.survival.xp.progress,
             level: data.survival.xp.level,

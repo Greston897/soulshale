@@ -331,6 +331,7 @@ impl Connection {
                 recorded.push(inbound.packet.clone());
             }
             play.actor.pos = state.body.pos;
+            play.level.actor_moved(state.body.pos);
             play.actor.y_rot = state.body.y_rot;
             play.actor.x_rot = state.body.x_rot;
             play.actor.on_ground = state.body.on_ground;

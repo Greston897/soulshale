@@ -290,6 +290,7 @@ fn player(name: &str, pos: [f64; 3], yaw: f32, index: usize) -> EntitySpec {
         game_mode: None,
         join: None,
         op: false,
+        dimension: None,
     }
 }
 

@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError};
 
-use soulshale_abi::inventories::{AnvilState, MenuSpec, MerchantMenuInfo, SlotItem};
+use soulshale_abi::inventories::{
+    AnvilState, Holder, MenuSpec, MerchantMenuInfo, MerchantOffer, SlotItem,
+};
 use soulshale_abi::{ItemStack as Handle, Key, Uuid, status};
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
@@ -19,7 +21,7 @@ use soulshale_protocol::packets::play::clientbound::ContainerSetSlot;
 use soulshale_world::entity::EntityId;
 
 use super::items::Stacks;
-use super::{LevelView, PluginWorld, ReadWorld, menu_extras};
+use super::{LevelView, PluginWorld, ReadWorld, holders, menu_extras};
 use crate::commands::items;
 use crate::commands::items::EntitySlot;
 use soulshale_game::hooks::LentMenu;
@@ -373,6 +375,32 @@ impl InventoriesRead for PluginWorld<'_> {
     fn menu_offers(&self, player: Uuid) -> Result<String> {
         menu_extras::menu_offers(self, player)
     }
+
+    fn holder_size(&self, holder: &Holder) -> Result<u32> {
+        let n = holders::size(
+            self.0.level(),
+            &self.1.item_stacks,
+            holders::checked(holder)?,
+        )?;
+        u32::try_from(n).map_err(|_| Error::code(status::ERROR))
+    }
+
+    fn slots(&self, holder: &Holder, first: u32, out: &mut [Handle]) -> Result<()> {
+        let stacks = &self.1.item_stacks;
+        let items = holders::read(
+            self.0.level(),
+            stacks,
+            holders::checked(holder)?,
+            first,
+            out.len(),
+        )?;
+        holders::deliver(stacks, items, out)
+    }
+
+    fn offers(&self, holder: &Holder, out: &mut dyn FnMut(&MerchantOffer)) -> Result<()> {
+        let offers = holders::offers(self.0.level(), holders::checked(holder)?)?;
+        holders::deliver_offers(&self.1.item_stacks, &offers, out)
+    }
 }
 
 impl InventoriesWrite for PluginWorld<'_> {
@@ -513,6 +541,14 @@ impl InventoriesWrite for PluginWorld<'_> {
         )
     }
 
+    fn set_slots(&mut self, holder: &Holder, first: u32, stacks: &[Handle]) -> Result<()> {
+        holders::write(self, holders::checked(holder)?, first, stacks)
+    }
+
+    fn set_offers(&mut self, holder: &Holder, offers: &[MerchantOffer]) -> Result<()> {
+        holders::set_offers(self, holders::checked(holder)?, offers)
+    }
+
     fn set_anvil(&mut self, player: Uuid, state: &AnvilState) -> Result<()> {
         if (state.size as usize) < size_of::<AnvilState>() {
             return Err(Error::invalid("the anvil record is too small"));
@@ -642,6 +678,61 @@ impl InventoriesRead for LevelView<'_> {
     fn menu_offers(&self, player: Uuid) -> Result<String> {
         menu_extras::menu_offers(self, player)
     }
+
+    fn holder_size(&self, holder: &Holder) -> Result<u32> {
+        let holder = holders::checked(holder)?;
+        let n = match self.lent_holder(holder) {
+            Some(Lent::Inventory(_)) => PLAYER_INVENTORY_SLOTS,
+            Some(Lent::Menu(lent)) => lent.slots().slot_count(),
+            None => holders::size(self.level()?, self.stacks, holder)?,
+        };
+        u32::try_from(n).map_err(|_| Error::code(status::ERROR))
+    }
+
+    fn slots(&self, holder: &Holder, first: u32, out: &mut [Handle]) -> Result<()> {
+        let holder = holders::checked(holder)?;
+        let start = first as usize;
+        let slots = start..start.saturating_add(out.len());
+        let items = match self.lent_holder(holder) {
+            Some(Lent::Inventory(inventory)) if slots.end <= PLAYER_INVENTORY_SLOTS => slots
+                .map(|i| items::player_slot_get(inventory, EntitySlot::Inventory(i)))
+                .collect(),
+            Some(Lent::Menu(lent)) if slots.end <= lent.slots().slot_count() => {
+                slots.map(|i| lent.slots().item(i).clone()).collect()
+            }
+            Some(_) => return Err(Error::invalid("the slots go beyond the holder")),
+            None => holders::read(self.level()?, self.stacks, holder, first, out.len())?,
+        };
+        holders::deliver(self.stacks, items, out)
+    }
+
+    fn offers(&self, holder: &Holder, out: &mut dyn FnMut(&MerchantOffer)) -> Result<()> {
+        let offers = holders::offers(self.level()?, holders::checked(holder)?)?;
+        holders::deliver_offers(self.stacks, &offers, out)
+    }
+}
+
+/// The slots of a player's inventory as Vanilla's `Inventory` numbers them.
+const PLAYER_INVENTORY_SLOTS: usize = 41;
+
+/// A holder an event lends with its acting player.
+enum Lent<'a> {
+    Inventory(&'a PlayerInventory),
+    Menu(&'a dyn LentMenu),
+}
+
+impl LevelView<'_> {
+    /// The lent inventory (`ENTITY`) or menu (`MENU`) of the event's acting player.
+    fn lent_holder(&self, holder: &Holder) -> Option<Lent<'_>> {
+        let uuid = holder.entity.to_u128();
+        match holder.kind {
+            soulshale_abi::inventories::holder::ENTITY => {
+                self.player_inventory(uuid).map(Lent::Inventory)
+            }
+            soulshale_abi::inventories::holder::MENU => self.lent_ref(uuid).map(Lent::Menu),
+            _ => None,
+        }
+    }
 }
 
 /// Writes of plugins during an event: only the slots, cursor and open menu of the player whose
@@ -680,6 +771,47 @@ impl InventoriesWrite for LevelView<'_> {
             .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
         lent.slots_mut().state().carried = stack;
         Ok(())
+    }
+
+    fn set_slots(&mut self, holder: &Holder, first: u32, stacks: &[Handle]) -> Result<()> {
+        let holder = holders::checked(holder)?;
+        let new = stacks
+            .iter()
+            .map(|&s| self.stacks.get(s))
+            .collect::<Result<Vec<_>>>()?;
+        let start = first as usize;
+        let end = start.saturating_add(new.len());
+        let uuid = holder.entity.to_u128();
+        match holder.kind {
+            soulshale_abi::inventories::holder::ENTITY => {
+                let lent = self
+                    .lent_menu(uuid)
+                    .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
+                if end > PLAYER_INVENTORY_SLOTS {
+                    return Err(Error::invalid("the slots go beyond the holder"));
+                }
+                let inventory = lent.inventory_mut();
+                for (i, stack) in (start..end).zip(new) {
+                    items::player_slot_set(inventory, EntitySlot::Inventory(i), stack, false);
+                }
+                Ok(())
+            }
+            soulshale_abi::inventories::holder::MENU => {
+                let lent = self
+                    .lent_menu(uuid)
+                    .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
+                let slots = lent.slots_mut();
+                if end > slots.slot_count() {
+                    return Err(Error::invalid("the slots go beyond the holder"));
+                }
+                for (i, stack) in (start..end).zip(new) {
+                    slots.set_item(i, stack);
+                    slots.set_changed(i);
+                }
+                Ok(())
+            }
+            _ => Err(Error::code(status::WRONG_OWNER)),
+        }
     }
 
     fn move_slot(&mut self, _holder: Uuid, _from: &str, _to: &str, _count: u32) -> Result<u32> {

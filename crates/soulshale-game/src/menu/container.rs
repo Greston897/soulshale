@@ -40,7 +40,8 @@ pub use data::{
 pub use kind::MenuKind;
 pub use plugin::{
     SharedContainer, SharedItems, click, close_any_for, close_for, craft_prepare_now, cursor,
-    open_menu_item, open_plugin, open_shared, plugin_kind, set_cursor, set_title, with_open_menu,
+    open_menu_item, open_menu_size, open_plugin, open_shared, plugin_kind, set_cursor, set_title,
+    with_open_menu,
 };
 
 /// Where a menu's container slots live.

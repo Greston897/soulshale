@@ -264,6 +264,25 @@ pub fn open_merchant(
     .flatten()
 }
 
+/// Replaces the offers of the player's open plugin merchant menu: it makes its result again
+/// and sends them. `None` without one.
+pub fn set_own_offers(
+    level: &mut Level,
+    player: EntityId,
+    offers: crate::trading::MerchantOffers,
+) -> Option<()> {
+    with_player(level, player, |inv, _, _, _, _, _| {
+        let menu = inv
+            .container
+            .as_mut()
+            .filter(|m| m.kind == MenuKind::Merchant && m.merchant.own.is_some())?;
+        menu.merchant.own = Some(Box::new(offers));
+        crate::menu::merchant::offers_replaced(menu);
+        Some(())
+    })
+    .flatten()
+}
+
 /// The offers of the player's open plugin merchant menu with their uses; `None` without one.
 pub fn own_offers(level: &Level, player: EntityId) -> Option<crate::trading::MerchantOffers> {
     let menu = super::open_container(level, player)?;
@@ -324,6 +343,16 @@ pub fn open_menu_item(level: &Level, player: EntityId, slot: usize) -> Option<It
         Some(menu) => (slot < menu.slot_count()).then(|| slot_item(menu, inv, level, slot).clone()),
         None => (slot < inv.slot_count()).then(|| MenuSlots::item(inv, slot).clone()),
     }
+}
+
+/// The number of slots of a player's open menu (its inventory menu when no container is
+/// open); `None` when the player is not in the level.
+pub fn open_menu_size(level: &Level, player: EntityId) -> Option<usize> {
+    let inv = &level.entities.player(player)?.inventory;
+    Some(match inv.container.as_deref() {
+        Some(menu) => menu.slot_count(),
+        None => inv.slot_count(),
+    })
 }
 
 /// `ServerPlayer.closeContainer`: the server closes a player's open container menu and tells

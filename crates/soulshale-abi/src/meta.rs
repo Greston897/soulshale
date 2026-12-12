@@ -115,6 +115,7 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "take_into",
         "container",
     ),
+    site("container", "soulshale.inventories", "Holder", "container"),
     site("chunk-capture", "soulshale.chunks", "capture", RESULT),
     consumed(site(
         "chunk-capture",

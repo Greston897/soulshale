@@ -51,6 +51,12 @@ impl NetworkIds {
         NetworkIds(AtomicI32::new(0))
     }
 
+    /// A counter whose next id is `id`: an entity made again under the id it had (a plugin's
+    /// fake entity whose data changed).
+    pub const fn starting_at(id: i32) -> NetworkIds {
+        NetworkIds(AtomicI32::new(id.wrapping_sub(1)))
+    }
+
     /// The next id (`incrementAndGet`, wrapping like Java).
     pub fn next(&self) -> NetworkId {
         NetworkId(self.0.fetch_add(1, Ordering::Relaxed).wrapping_add(1))
