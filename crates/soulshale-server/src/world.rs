@@ -1075,6 +1075,10 @@ pub struct TickContext<'a> {
     pub world: WorldId,
     /// The server tick count.
     pub tick: u64,
+    /// The game time when the server tick began, before the overworld advances it: the
+    /// players' packets of every world run on it, as Vanilla handles them between ticks. The
+    /// other worlds' levels already run on the advanced time while the overworld ticks.
+    pub packet_time: i64,
     /// Whether game elements run this tick (`false` while frozen).
     pub runs_normally: bool,
     /// When the tick should end (clock nanoseconds); autosave uses the time left.
@@ -1105,9 +1109,14 @@ impl fmt::Debug for TickContext<'_> {
 }
 
 impl<'a> TickContext<'a> {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the tick's parameters as the server sends them"
+    )]
     pub(crate) fn new(
         world: WorldId,
         tick: u64,
+        packet_time: i64,
         runs_normally: bool,
         deadline: u64,
         compute: &'a Compute,
@@ -1117,6 +1126,7 @@ impl<'a> TickContext<'a> {
         TickContext {
             world,
             tick,
+            packet_time,
             runs_normally,
             deadline,
             compute,

@@ -108,6 +108,8 @@ enum ServerMsg {
 enum WorldMsg {
     Tick {
         tick: u64,
+        /// The game time when the tick began ([`TickContext::packet_time`]).
+        packet_time: i64,
         runs_normally: bool,
         /// When the tick should end (clock nanoseconds).
         deadline: u64,
@@ -901,6 +903,7 @@ impl Server {
     /// The world phase and the cross-world hand-offs of G2, applied in world order.
     fn tick_worlds(&mut self) {
         let tick = self.tick_count;
+        let packet_time = self.global.level.game_time();
         let runs_normally = self.global.tick_rate().runs_normally();
         let deadline = self.next_tick;
         let slots = match &self.worlds {
@@ -922,6 +925,7 @@ impl Server {
                     let mut ctx = TickContext::new(
                         world.id(),
                         tick,
+                        packet_time,
                         runs_normally,
                         deadline,
                         &self.compute,
@@ -936,6 +940,7 @@ impl Server {
                 for thread in threads.iter().flatten() {
                     let _ = thread.sender.send(WorldMsg::Tick {
                         tick,
+                        packet_time,
                         runs_normally,
                         deadline,
                     });

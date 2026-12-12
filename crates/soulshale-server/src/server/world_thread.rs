@@ -98,6 +98,7 @@ fn world_loop(
         match msg {
             WorldMsg::Tick {
                 tick,
+                packet_time,
                 runs_normally,
                 deadline,
             } => {
@@ -105,6 +106,7 @@ fn world_loop(
                 let mut ctx = TickContext::new(
                     world.id(),
                     tick,
+                    packet_time,
                     runs_normally,
                     deadline,
                     compute,
