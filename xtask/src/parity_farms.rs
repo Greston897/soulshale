@@ -12,30 +12,26 @@ use std::process::Command;
 use crate::Result;
 use crate::vanilla::{java_tool, run};
 
-/// The worlds of the check: farms, mob and villager farms, item sorters and storage, flying
-/// machines. Dupers are left out: `paper` turns their Vanilla dupes off on purpose.
+/// The worlds of the check: farms, mob and villager farms, item sorters and storage. Dupers are
+/// left out (`paper` turns their Vanilla dupes off on purpose), and so are worlds that produce no
+/// items on their own (flying machines, trading halls, farms whose kill chamber is not in the
+/// file or whose mobs get stuck; the reason is in their corpus entry).
 const WORLDS: &[&str] = &[
-    "iron_farm_single",
     "gold_farm_gnembon",
     "raid_farm_413k",
     "guardian_farm_15k",
     "creeper_farm_72k",
-    "slime_farm_swamp",
     "sugarcane_8x8x8",
     "sugarcane_ilmango",
     "kelp_8x8x8",
     "kelp_module_vexed",
     "bamboo_8x8x8",
-    "trading_hall_1w",
-    "trading_hall_zombie",
     "villager_breeder",
     "lithium_item_sorter",
     "item_sorter_mis_v5",
     "box_sorter_8gt",
     "scorpio_mis_base",
     "yams_storage",
-    "fm_carpet_bridge",
-    "fm_frosted_ice_highway",
 ];
 
 /// Ticks per world (3 minutes): long enough for the slow farms to produce.
