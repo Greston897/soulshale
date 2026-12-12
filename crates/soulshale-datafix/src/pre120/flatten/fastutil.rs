@@ -100,13 +100,6 @@ impl IntSet {
         self.max_fill = max_fill(n);
     }
 
-    pub(super) fn contains(&self, k: i32) -> bool {
-        if k == 0 {
-            return self.contains_null;
-        }
-        Self::slot(&self.key, self.n - 1, k).is_none()
-    }
-
     /// The keys in iteration order.
     pub(super) fn iter(&self) -> impl Iterator<Item = i32> + '_ {
         let null = self.contains_null.then_some(0);

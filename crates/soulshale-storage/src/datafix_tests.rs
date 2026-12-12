@@ -110,7 +110,13 @@ fn matches_vanilla_force_upgrade() {
     let known = known_gaps();
     let mut failures = Vec::new();
     for reference in std::env::split_paths(&references) {
-        let (compared, differences) = compare_force_upgrade(&reference, &known);
+        let (compared, differences) = match compare_force_upgrade(&reference, &known) {
+            Ok(result) => result,
+            Err(e) => {
+                failures.push(e);
+                continue;
+            }
+        };
         eprintln!("{}: {compared} records compared", reference.display());
         assert!(compared > 0, "{}: no record compared", reference.display());
         if differences > 0 {
@@ -177,7 +183,7 @@ fn matches(pattern: &str, text: &str) -> bool {
 
 /// The world our side compares: the original, or for a world of 1.12 to 1.19 our startup
 /// upgrade of a copy of it.
-fn our_world(reference: &Path) -> std::path::PathBuf {
+fn our_world(reference: &Path) -> Result<std::path::PathBuf, String> {
     let original = reference.join("original");
     let level = crate::files::read_gzip_nbt(&original.join("level.dat"))
         .unwrap()
@@ -187,15 +193,15 @@ fn our_world(reference: &Path) -> std::path::PathBuf {
         _ => 0,
     };
     if !soulshale_datafix::pre120::is_pre_1_20(version) {
-        return original;
+        return Ok(original);
     }
     let ours = reference.join("ours");
     let _ = soulshale_platform::fs::remove_dir_all(&ours);
     copy_dir(&original, &ours.join("world"));
     let log = crate::old_world::upgrade_world(&ours, "world", true, 4)
-        .unwrap_or_else(|e| panic!("{}: {e}", reference.display()));
+        .map_err(|e| format!("{}: {e}", reference.display()))?;
     eprintln!("{}", log.join("\n"));
-    ours.join("world")
+    Ok(ours.join("world"))
 }
 
 fn copy_dir(from: &Path, to: &Path) {
@@ -211,14 +217,14 @@ fn copy_dir(from: &Path, to: &Path) {
 }
 
 /// Compares one reference folder of [`matches_vanilla_force_upgrade`]; returns the records
-/// compared and the differences found that are not registered.
-fn compare_force_upgrade(reference: &Path, known: &[Gap]) -> (usize, usize) {
+/// compared and the differences found that are not registered, or why our upgrade failed.
+fn compare_force_upgrade(reference: &Path, known: &[Gap]) -> Result<(usize, usize), String> {
     let release = reference
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("")
         .to_owned();
-    let ours_dir = our_world(reference);
+    let ours_dir = our_world(reference)?;
     let mut lines = Vec::new();
     let mut compared = 0;
     for (old, new, dimension) in [
@@ -271,7 +277,7 @@ fn compare_force_upgrade(reference: &Path, known: &[Gap]) -> (usize, usize) {
         }
     }
     soulshale_platform::fs::write(reference.join("diff.txt"), lines.join("\n")).unwrap();
-    (compared, lines.len())
+    Ok((compared, lines.len()))
 }
 
 /// A chunk of 1.21.1 decodes through the data fixers.

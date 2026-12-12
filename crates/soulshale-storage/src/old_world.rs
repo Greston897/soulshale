@@ -419,8 +419,13 @@ impl Job {
             {
                 root
             }
-            // Files of other kinds and the legacy structure files stay as they are.
+            // Files of other kinds and the legacy structure files stay as they are, and so do
+            // files that are not gzip (`idcounts.dat` before 1.14, which Vanilla only moves).
             Ok(_) => {
+                fs::copy(from, to)?;
+                return Ok(());
+            }
+            Err(_) if !is_gzip(from)? => {
                 fs::copy(from, to)?;
                 return Ok(());
             }
@@ -657,4 +662,15 @@ fn check_entities(entities: &[Tag]) -> Result<(), Refusal> {
 /// A data version as an NBT int.
 fn jint(version: i64) -> i32 {
     i32::try_from(version).unwrap_or(0)
+}
+
+/// Whether `path` starts like a gzip stream.
+fn is_gzip(path: &Path) -> io::Result<bool> {
+    let mut magic = [0u8; 2];
+    let mut file = fs::File::open(path)?;
+    match std::io::Read::read_exact(&mut file, &mut magic) {
+        Ok(()) => Ok(magic == [0x1f, 0x8b]),
+        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(e) => Err(e),
+    }
 }

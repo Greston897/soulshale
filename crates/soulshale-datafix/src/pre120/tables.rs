@@ -36,15 +36,6 @@ pub(super) fn legacy_block_state(id: u16) -> Option<LegacyState> {
     legacy_state_index(id).and_then(state)
 }
 
-/// `BlockStateData.upgradeBlock(int)`: the 1.13 name of the numeric block `id << 4 |
-/// metadata`, `minecraft:air` for ids without a state.
-pub(super) fn upgrade_block_id(id: i32) -> &'static str {
-    u16::try_from(id)
-        .ok()
-        .and_then(legacy_block_state)
-        .map_or("minecraft:air", |(name, _)| name)
-}
-
 /// `BlockStateData.upgradeBlock(String)`: the 1.13 name of a block named before 1.13, `None`
 /// when Vanilla keeps the name (no state of 1.12 has it).
 pub(super) fn upgrade_block_name(name: &str) -> Option<&'static str> {

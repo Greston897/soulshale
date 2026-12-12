@@ -116,7 +116,9 @@ pub(super) fn step(c: &mut Compound, key: i32) {
         2209_0 | 2508_0 | 2528_0 | 2680_0 | 2690_0 | 2691_0 | 2696_0 | 2700_0 | 2717_0
             if id == "minecraft:jigsaw" =>
         {
-            jigsaw_final_state(c, key);
+            if let Some(Tag::String(state)) = c.get_mut("final_state") {
+                block::flat_block_state(state, key);
+            }
         }
         2501_0
             if matches!(
@@ -268,40 +270,6 @@ fn custom_name(c: &mut Compound) {
     } else {
         let json = text::plain_json(name);
         c.insert("CustomName", json);
-    }
-}
-
-/// `LegacyBlockRenameFix` of the jigsaw's `final_state` (`FLAT_BLOCK_STATE`, a block state
-/// string): the name before the properties or the block entity data is renamed.
-fn jigsaw_final_state(c: &mut Compound, key: i32) {
-    let renames: &[(&str, &str)] = match key {
-        2209_0 => &[("minecraft:bee_hive", "minecraft:beehive")],
-        2508_0 => &[
-            ("minecraft:warped_fungi", "minecraft:warped_fungus"),
-            ("minecraft:crimson_fungi", "minecraft:crimson_fungus"),
-        ],
-        2528_0 => &[
-            ("minecraft:soul_fire_torch", "minecraft:soul_torch"),
-            (
-                "minecraft:soul_fire_wall_torch",
-                "minecraft:soul_wall_torch",
-            ),
-            ("minecraft:soul_fire_lantern", "minecraft:soul_lantern"),
-        ],
-        _ => crate::legacy::block_renames(key),
-    };
-    let Some(Tag::String(state)) = c.get_mut("final_state") else {
-        return;
-    };
-    let mut end = state.len();
-    for delimiter in ['[', '{'] {
-        if let Some(i) = state.find(delimiter).filter(|&i| i > 0) {
-            end = end.min(i);
-        }
-    }
-    let name = namespaced(&state[..end]);
-    if let Some((_, new)) = renames.iter().find(|(old, _)| name == *old) {
-        *state = format!("{new}{}", &state[end..]);
     }
 }
 

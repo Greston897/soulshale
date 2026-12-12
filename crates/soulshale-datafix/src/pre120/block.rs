@@ -209,19 +209,20 @@ pub(super) fn block_name(name: &mut String, cx: Ctx) {
 }
 
 /// A flat block state (`FLAT_BLOCK_STATE`, a jigsaw's `final_state` like
-/// `minecraft:chest[facing=east]{…}`): `LegacyBlockRenameFix` renames the name before the first
-/// `[` or `{` (not at the start). The type is in the schemas from 1909 on.
-pub(super) fn flat_block_state(state: &mut String, cx: Ctx) {
-    for key in steps(cx).filter(|&key| key > 1909_0) {
-        let end = [state.find('['), state.find('{')]
-            .into_iter()
-            .flatten()
-            .filter(|&i| i > 0)
-            .min()
-            .unwrap_or(state.len());
-        if let Some(new) = state.get(..end).and_then(|name| renamed(key, name)) {
-            state.replace_range(..end, new);
-        }
+/// `minecraft:chest[facing=east]{…}`) at step `key`: `LegacyBlockRenameFix` renames the name
+/// before the first `[` or `{` (not at the start). The type is in the schemas from 1909 on.
+pub(super) fn flat_block_state(state: &mut String, key: i32) {
+    if key <= 1909_0 {
+        return;
+    }
+    let end = [state.find('['), state.find('{')]
+        .into_iter()
+        .flatten()
+        .filter(|&i| i > 0)
+        .min()
+        .unwrap_or(state.len());
+    if let Some(new) = state.get(..end).and_then(|name| renamed(key, name)) {
+        state.replace_range(..end, new);
     }
 }
 

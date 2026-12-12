@@ -28,28 +28,14 @@ pub(super) fn level(level: &mut Compound) -> Fix {
     chunk::level(level)
 }
 
-/// `LeavesFix` on the chunk's `Level` compound. Sections Vanilla fails on (two with one `Y`,
-/// `BlockStates` that do not fit the palette) leave the chunk unchanged; [`leaves_checked`]
-/// refuses them.
-pub(super) fn leaves(level: &mut Compound) {
-    let _ = leaves::leaves(level);
-}
-
 /// `LeavesFix` on the chunk's `Level` compound; refuses the sections Vanilla fails on.
-pub(super) fn leaves_checked(level: &mut Compound) -> Fix {
+pub(super) fn leaves(level: &mut Compound) -> Fix {
     leaves::leaves(level)
 }
 
-/// `TrappedChestBlockEntityFix` on the chunk's `Level` compound. Sections Vanilla fails on
-/// (`BlockStates` that do not fit the palette) leave the chunk unchanged;
-/// [`trapped_chests_checked`] refuses them.
-pub(super) fn trapped_chests(level: &mut Compound) {
-    let _ = leaves::trapped_chests(level);
-}
-
 /// `TrappedChestBlockEntityFix` on the chunk's `Level` compound; refuses the sections Vanilla
-/// fails on.
-pub(super) fn trapped_chests_checked(level: &mut Compound) -> Fix {
+/// fails on (`BlockStates` that do not fit the palette).
+pub(super) fn trapped_chests(level: &mut Compound) -> Fix {
     leaves::trapped_chests(level)
 }
 
