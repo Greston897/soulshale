@@ -11,9 +11,9 @@
 //! `<level>/dimensions/minecraft/<name>/`). Settings without an equivalent are listed once in
 //! the log. The original files are only read.
 
+use soulshale_platform::fs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::fs;
 use std::path::Path;
 
 mod values;

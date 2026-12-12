@@ -225,7 +225,19 @@ fn record_walk(dir: &Path, storage: &str) -> (std::path::PathBuf, soulshale_prot
     }
     // An own command that may change the simulation while the session runs.
     handle.console("soulshale reload config".to_owned());
-    std::thread::sleep(Duration::from_millis(200));
+    // The recorder marks it at the start of the next server tick: a slow snapshot tick on a
+    // busy machine may hold that tick back until after the stop otherwise.
+    let tick_count = || {
+        let (tx, rx) = std::sync::mpsc::channel();
+        handle.run_global(move |server| {
+            let _ = tx.send(server.tick_count());
+        });
+        rx.recv_timeout(TIMEOUT).expect("the server ticks")
+    };
+    let command_tick = tick_count();
+    while tick_count() <= command_tick {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     drop(client);
     std::thread::sleep(Duration::from_millis(300));
     handle.stop();

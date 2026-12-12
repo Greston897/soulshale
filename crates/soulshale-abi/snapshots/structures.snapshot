@@ -1,0 +1,39 @@
+abi 1.0
+const rotation::NONE: u32 = 0
+const rotation::CLOCKWISE_90: u32 = 1
+const rotation::CLOCKWISE_180: u32 = 2
+const rotation::COUNTERCLOCKWISE_90: u32 = 3
+const mirror::NONE: u32 = 0
+const mirror::LEFT_RIGHT: u32 = 1
+const mirror::FRONT_BACK: u32 = 2
+const capture_flag::ENTITIES: u32 = 1
+const place_flag::ENTITIES: u32 = 1
+const place_flag::STRICT: u32 = 2
+const store_flag::SAVE: u32 = 1
+const forget_flag::DELETE: u32 = 1
+const palette::RANDOM: i32 = -1
+struct PlaceSpec size=48 align=8
+  size: u32 @0
+  pos: BlockPos @4
+  rotation: u32 @16
+  mirror: u32 @20
+  integrity: f32 @24
+  seed: i64 @32
+  flags: u32 @40
+  palette: i32 @44
+struct TemplateInfo size=28 align=4
+  size: u32 @0
+  extent: BlockPos @4
+  palettes: u32 @16
+  blocks: u32 @20
+  entities: u32 @24
+struct Structures size=80 align=8
+  load(plugin:PluginId,nbt:Bytes)->u64 [global] @8
+  save(plugin:PluginId,template:u64)->Bytes [global] @16
+  find(plugin:PluginId,key:Str)->u64 [global] @24
+  capture(ctx:Ctx,world:WorldHandle,area:BlockBox,flags:u32)->u64 [read(world)] @32
+  place(ctx:Ctx,world:WorldHandle,template:u64,spec:In<PlaceSpec>)->Bool [write(world)] @40
+  info(plugin:PluginId,template:u64)->TemplateInfo [global] @48
+  release(plugin:PluginId,template:u64) [global] @56
+  store(plugin:PluginId,key:Str,template:u64,flags:u32) [global] @64
+  forget(plugin:PluginId,key:Str,flags:u32) [global] @72

@@ -58,11 +58,14 @@ pub(crate) struct Selected {
 /// Selects the packs at start (`Main.loadOrCreateConfig` and
 /// `MinecraftServer.configurePackRepository`): `level.dat`'s `DataPacks` and
 /// `enabled_features`, or `initial-enabled-packs`/`initial-disabled-packs` for a new world.
+/// `plugin_packs` are the plugin packages that are data packs too
+/// ([`soulshale_plugin_host::PluginHost::data_packs`]).
 pub(crate) fn select(
     vanilla: Option<PathBuf>,
     level_dir: &Path,
     cache: &Path,
     initial: (&str, &str),
+    plugin_packs: Vec<(String, PathBuf)>,
 ) -> Selected {
     let defaults = || -> Vec<String> {
         repository::DEFAULT_FEATURES
@@ -92,6 +95,7 @@ pub(crate) fn select(
         (config, defaults(), true)
     };
     let mut repo = PackRepository::new(vanilla, level_dir.join("datapacks"));
+    repo.set_plugin_packs(plugin_packs);
     let (config, features) = repository::configure(&mut repo, &config, &features, init);
     let cache = cache.join("datapacks");
     let opened = open(&repo.packs(repo.selected()), &cache);
@@ -140,7 +144,7 @@ struct Reloaded {
     /// Loot tables, predicates, item modifiers, recipes and the item and block data read
     /// from tags.
     game: Option<Arc<soulshale_game::player::play::GameData>>,
-    advancements: soulshale_game::advancements::Advancements,
+    advancements: Arc<soulshale_game::advancements::Advancements>,
     advancement_roots: Vec<std::path::PathBuf>,
 }
 
@@ -242,16 +246,20 @@ impl DataPacks {
             }
             None => (None, None),
         };
-        // `ReloadableServerResources`: the functions parse against the new loot data.
+        // `ReloadableServerRegistries` first: the functions parse against the new advancements,
+        // then (`ReloadableServerResources`) against the new loot data.
+        let advancements = Arc::new(crate::commands::load_advancements(
+            &opened,
+            &global.systems.plugin_advancements(),
+        ));
+        log::info!("Loaded {} advancements", advancements.len());
         let functions = functions::load(
             global,
             &opened,
             game.clone(),
             tags.as_ref().map(|(tags, _)| Arc::clone(tags)),
+            Some(Arc::clone(&advancements)),
         );
-        let advancements =
-            crate::commands::load_advancements(&opened, &global.systems.plugin_advancements());
-        log::info!("Loaded {} advancements", advancements.len());
         let roots: Vec<std::path::PathBuf> = opened
             .iter()
             .flat_map(|p| p.layers.iter().cloned())
@@ -313,8 +321,9 @@ impl DataPacks {
 /// the next commands see the selection, as after Vanilla's blocking reload), loads them on a
 /// worker thread and swaps the results in at the next global pre-phase. A failure restores
 /// the previous selection, unless another reload followed, and is reported to `source` with
-/// `commands.reload.failure`.
-pub(crate) fn reload(global: &Global, ids: &[String], source: &CommandSource) {
+/// `commands.reload.failure`. After the swap plugins get `RESOURCES_RELOADED` with `cause`
+/// (`soulshale_abi::events::reload_cause`).
+pub(crate) fn reload(global: &Global, ids: &[String], source: &CommandSource, cause: u32) {
     let Some(global) = global.arc() else {
         return;
     };
@@ -349,6 +358,7 @@ pub(crate) fn reload(global: &Global, ids: &[String], source: &CommandSource) {
                     handle.run_global(move |server| {
                         applied.packs.apply(&applied, reloaded, server.network());
                         server.release_memory_soon();
+                        applied.plugins.resources_reloaded(cause);
                     });
                 }
             }
@@ -359,7 +369,7 @@ pub(crate) fn reload(global: &Global, ids: &[String], source: &CommandSource) {
         work();
         return;
     }
-    let spawned = soulshale_base::thread::named("Reload".to_owned()).spawn(work);
+    let spawned = soulshale_platform::thread::named("Reload".to_owned()).spawn(work);
     if let Err(e) = spawned {
         failed(&global, source, &e);
     }

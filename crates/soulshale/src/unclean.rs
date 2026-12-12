@@ -64,7 +64,7 @@ fn report(marker: &str) {
     );
     #[cfg(windows)]
     if let Some(pid) = pid {
-        let _ = soulshale_base::thread::named("Previous run".to_owned())
+        let _ = soulshale_platform::thread::named("Previous run".to_owned())
             .spawn(move || windows::report(pid));
     }
 }

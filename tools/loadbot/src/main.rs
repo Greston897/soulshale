@@ -38,7 +38,9 @@
 //! breaking that block, `!use <x> <y> <z> [face]` right-clicks it with the held item,
 //! `!slot <0-8>` selects a hotbar slot), `quit` ends the process. With `--log-chat` every
 //! received chat message, action bar, title, tab list header/footer and kick goes to stdout as
-//! one JSON line `{"bot", "kind", "json"}` (the component as JSON; player chat also `name`). Every second one JSON line with the
+//! one JSON line `{"bot", "kind", "json"}` (the component as JSON; player chat also `name`), and
+//! `say !view` prints what each bot sees of the per-player views (kind `view`, see [`views`]).
+//! Every second one JSON line with the
 //! metrics of that second goes to stdout (see [`Metrics::report`]). Driven by
 //! `cargo xtask loadtest`.
 #![forbid(unsafe_code)]
@@ -53,6 +55,7 @@
 mod bot;
 mod control;
 mod near;
+mod views;
 
 use std::collections::HashMap;
 use std::io::BufRead;
@@ -220,6 +223,10 @@ pub struct Metrics {
     /// missing (holes near the players).
     pub near_checked: AtomicU64,
     pub near_missing: AtomicU64,
+    /// The same for every chunk within the view distance (a circle): a probe interval in
+    /// which `view_missing` did not grow means every bot had its whole view.
+    pub view_checked: AtomicU64,
+    pub view_missing: AtomicU64,
     pub bytes_in: AtomicU64,
     pub bytes_out: AtomicU64,
     pub packets_in: AtomicU64,
@@ -294,6 +301,8 @@ impl Metrics {
             "deaths": load(&self.deaths),
             "near_checked": load(&self.near_checked),
             "near_missing": load(&self.near_missing),
+            "view_checked": load(&self.view_checked),
+            "view_missing": load(&self.view_missing),
             "view_entered": load(&self.view_entered),
             "view_missed": load(&self.view_missed),
             "flown_cm": load(&self.flown_cm),

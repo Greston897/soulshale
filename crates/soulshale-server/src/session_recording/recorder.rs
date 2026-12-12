@@ -19,7 +19,7 @@ use soulshale_storage::upgrade::Upgrades;
 use soulshale_world::entity::EntityId;
 
 use super::checkpoint::{CheckpointPart, Parts};
-use super::copy::{copy_dir, copy_packs, is_own_format, to_anvil};
+use super::copy::{copy_dir, copy_packs, copy_tree_all, is_own_format, to_anvil};
 use super::{
     Activity, MAX_MARK_NOTE, MAX_MARKS, Mark, RESUME_GAP, RecordingState, SessionStart, Untracked,
     dimension_folder, mark_complete, player_fields, utc_name,
@@ -92,7 +92,7 @@ struct Recorded {
 
 pub(super) struct Session {
     dir: PathBuf,
-    out: BufWriter<std::fs::File>,
+    out: BufWriter<soulshale_platform::fs::File>,
     /// The server tick of session tick 0.
     start: u64,
     /// The session tick of the server tick running or just ended.
@@ -312,7 +312,7 @@ impl Recorder {
     /// Copies the saved chunk files of the world `info` (of `dimension`) into `target`; the
     /// overworld also gives the session's metadata (`start`). A failure turns recording off.
     pub(crate) fn snapshot(&self, info: &WorldInfo, target: &Path, start: Option<&SessionStart>) {
-        let started = std::time::Instant::now();
+        let started = soulshale_platform::time::now();
         // Copied without the lock: the worlds copy their dimensions at the same time.
         let copied = snapshot_dimension(info, target);
         let mut state = self.state();
@@ -458,12 +458,13 @@ impl State {
         let threads = std::mem::take(&mut session.threads);
         let dir = session.dir;
         let shown = dir.display().to_string();
-        let spawned = soulshale_base::thread::named("session-finish".to_owned()).spawn(move || {
-            for thread in threads {
-                let _ = thread.join();
-            }
-            mark_complete(&dir);
-        });
+        let spawned =
+            soulshale_platform::thread::named("session-finish".to_owned()).spawn(move || {
+                for thread in threads {
+                    let _ = thread.join();
+                }
+                mark_complete(&dir);
+            });
         match spawned {
             Ok(t) => self.finishing.push(t),
             Err(e) => log::warn!("Session {shown}: {e}"),
@@ -479,7 +480,8 @@ impl State {
     }
 }
 
-/// Copies the chunk, entity and POI files of the saved world `info` into `target`; a world in
+/// Copies the chunk, entity and POI files and the saved data (`data/`: the dragon fight, the
+/// border, the chunk tickets...) of the saved world `info` into `target`; a world in
 /// the own format goes into `<target>-own` first and is converted to Anvil into `target` by
 /// the returned thread.
 fn snapshot_dimension(info: &WorldInfo, target: &Path) -> Result<Option<JoinHandle<()>>, String> {
@@ -497,6 +499,8 @@ fn snapshot_dimension(info: &WorldInfo, target: &Path) -> Result<Option<JoinHand
         copy_dir(&world_dir.join(folder), &copy.join(folder))
             .map_err(|e| format!("copying the world into {}: {e}", copy.display()))?;
     }
+    copy_tree_all(&world_dir.join("data"), &copy.join("data"))
+        .map_err(|e| format!("copying the saved data into {}: {e}", copy.display()))?;
     if !own_format {
         return Ok(None);
     }
@@ -508,7 +512,7 @@ fn snapshot_dimension(info: &WorldInfo, target: &Path) -> Result<Option<JoinHand
         None => Upgrades::none(),
     };
     let (info, target) = (info.clone(), target.to_path_buf());
-    soulshale_base::thread::named("session-snapshot".to_owned())
+    soulshale_platform::thread::named("session-snapshot".to_owned())
         .spawn(move || to_anvil(&info, &copy, &target, &upgrades))
         .map(Some)
         .map_err(|e| e.to_string())
@@ -523,9 +527,11 @@ impl Session {
         worlds: &[WorldId],
         packs_applied: u64,
     ) -> Result<Session, String> {
-        let dir = root.join(utc_name(std::time::SystemTime::now()));
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let file = std::fs::File::create(dir.join("packets.jsonl")).map_err(|e| e.to_string())?;
+        let dir = root.join(utc_name(soulshale_platform::time::wall()));
+        soulshale_platform::fs::create_dir_all(&dir)
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+        let file = soulshale_platform::fs::File::create(dir.join("packets.jsonl"))
+            .map_err(|e| e.to_string())?;
         log::info!("Session recording started in {}", dir.display());
         Ok(Session {
             dir,
@@ -716,8 +722,8 @@ impl Session {
             serde_json::Value::from(self.bedrock.clone())
         );
         let tmp = self.dir.join("meta.json.tmp");
-        if let Err(e) = std::fs::write(&tmp, meta)
-            .and_then(|()| std::fs::rename(&tmp, self.dir.join("meta.json")))
+        if let Err(e) = soulshale_platform::fs::write(&tmp, meta)
+            .and_then(|()| soulshale_platform::fs::rename(&tmp, self.dir.join("meta.json")))
         {
             log::warn!("Cannot write {}/meta.json: {e}", self.dir.display());
         }

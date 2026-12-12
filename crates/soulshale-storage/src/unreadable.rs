@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use soulshale_base::ChunkPos;
 use soulshale_chunk::ProtoChunk;
-use soulshale_chunk::store::{ChunkCodec, Decoded, RecordMeta};
+use soulshale_chunk::store::{ChunkCodec, Decoded, RecordMeta, TooOldRecord};
 
 use crate::files;
 
@@ -82,7 +82,10 @@ impl<C: ChunkCodec> KeepUnreadable<C> {
                     format!("chunk {pos:?}: the {stream} record cannot be decoded"),
                 ))
             });
-        if result.is_err() {
+        // A record too old to upgrade stays where it is: its chunk is never saved over it.
+        if let Err(e) = &result
+            && TooOldRecord::of(e).is_none()
+        {
             write_kept(&self.dir, stream, pos, bytes, "bin");
         }
         result
@@ -150,14 +153,14 @@ mod tests {
         let chunks = golden();
         let anvil = codec(&chunks);
         let dir = std::env::temp_dir().join(format!("soulshale-unreadable-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
         let keeping = KeepUnreadable::new(OwnCodec::new(anvil.info(), DEFAULT_LEVEL), dir.clone());
         let pos = ChunkPos::new(-8, -15);
         let bytes = b"not a zstd frame";
         assert!(keeping.decode(pos, &RecordMeta::default(), bytes).is_err());
         // Read again (the chunk loads again): no second copy.
         assert!(keeping.decode(pos, &RecordMeta::default(), bytes).is_err());
-        let kept: Vec<_> = std::fs::read_dir(&dir)
+        let kept: Vec<_> = soulshale_platform::fs::read_dir(&dir)
             .unwrap()
             .map(|e| e.unwrap().path())
             .collect();
@@ -167,7 +170,7 @@ mod tests {
             name.starts_with("chunk.-8.-15.") && name.ends_with(".bin"),
             "{name}"
         );
-        assert_eq!(std::fs::read(&kept[0]).unwrap(), bytes);
-        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(soulshale_platform::fs::read(&kept[0]).unwrap(), bytes);
+        soulshale_platform::fs::remove_dir_all(dir).unwrap();
     }
 }

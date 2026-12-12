@@ -10,11 +10,11 @@
 //! scan of the waiting ones) and owners never wait for each other's queue.
 
 use crate::lockcheck::{CheckedMutex, CheckedRwLock};
+use soulshale_platform::time::{Duration, Instant};
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_abi::{self as abi, Status, status};
 
@@ -400,7 +400,7 @@ impl Tasks {
             }
             let ran = match inner.plugin(task.plugin) {
                 Some(plugin) => {
-                    let start = Instant::now();
+                    let start = soulshale_platform::time::now();
                     let mut ctx = CallCtx::global(worlds, &plugin);
                     let ran = call_task(&plugin, &task, task.run, &mut ctx);
                     self.log_exclusive(&plugin, start.elapsed());
@@ -441,7 +441,7 @@ impl Tasks {
         slow.insert(
             plugin.id().to_owned(),
             SlowTasks {
-                since: Instant::now(),
+                since: soulshale_platform::time::now(),
                 count: 0,
                 longest: Duration::ZERO,
                 total: Duration::ZERO,

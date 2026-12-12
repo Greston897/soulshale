@@ -4,7 +4,7 @@
 //! single program gets the release's bare binary; a Linux archive install (`soulshale-gnu`,
 //! `soulshale-x86-64-v3` next to it) gets every build of the release archive.
 
-use std::fs;
+use soulshale_platform::fs;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::time::Duration;
@@ -21,19 +21,23 @@ const MAX_SUMS: u64 = 1 << 20;
 /// The builds a Linux release archive holds next to `soulshale`.
 const SIBLINGS: [&str; 2] = ["soulshale-gnu", "soulshale-x86-64-v3"];
 
-/// Downloads `release` unless it already waits as `<program>.new`.
-pub(super) fn update(release: &Release) {
-    let Some(program) = handover::program() else {
-        log::warn!("Cannot update automatically: the server program's path is unknown");
+/// Downloads `release` unless it already waits as `<program>.new` (`program`: the host's, see
+/// [`crate::Host::program`]).
+pub(super) fn update(release: &Release, program: Option<&Path>, hands_over: bool) {
+    let Some(program) = program else {
+        log::warn!(
+            "Cannot update automatically: the server program's path is unknown (or the \
+             server is embedded)"
+        );
         return;
     };
-    let new = handover::new_program(&program);
+    let new = handover::new_program(program);
     if waiting(&new, release) {
         return;
     }
-    match fetch(release, &program) {
+    match fetch(release, program) {
         Ok(()) => {
-            let when = if handover::SUPPORTED {
+            let when = if hands_over {
                 "on the next restart, or now with /soulshale restart update"
             } else {
                 "on the next start"
@@ -128,11 +132,7 @@ fn checksum(url: &str, name: &str) -> Result<String, String> {
     let sums = super::agent(Duration::from_secs(15))
         .get(url)
         .call()
-        .map_err(|e| format!("SHA256SUMS: {e}"))?
-        .into_body()
-        .into_with_config()
-        .limit(MAX_SUMS)
-        .read_to_string()
+        .and_then(|r| r.read_to_string(MAX_SUMS))
         .map_err(|e| format!("SHA256SUMS: {e}"))?;
     sums.lines()
         .filter_map(|line| line.split_once(char::is_whitespace))
@@ -152,10 +152,7 @@ fn download(url: &str, to: &Path) -> Result<String, String> {
         .get(url)
         .call()
         .map_err(|e| e.to_string())?
-        .into_body()
-        .into_with_config()
-        .limit(MAX_FILE)
-        .reader();
+        .into_reader(MAX_FILE);
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
@@ -200,7 +197,7 @@ fn unpack(archive: &Path, dir: &Path, program: &Path, siblings: &[&str]) -> Resu
     }
     let file = fs::File::open(archive).map_err(|e| format!("{}: {e}", archive.display()))?;
     let (reader, mut writer) = std::io::pipe().map_err(|e| e.to_string())?;
-    let unxz = soulshale_base::thread::named("Update unpack".to_owned())
+    let unxz = soulshale_platform::thread::named("Update unpack".to_owned())
         .spawn(move || {
             let mut input = std::io::BufReader::new(file);
             lzma_rs::xz_decompress(&mut input, &mut writer).map_err(|e| e.to_string())

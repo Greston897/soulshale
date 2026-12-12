@@ -17,7 +17,7 @@ use soulshale_base::{ChunkPos, Vec3};
 use soulshale_config::{CrowdRules, TrackingRules, VanillaOr};
 use soulshale_data::entity::{ENTITY_TYPES, EntityTypeId, ids};
 
-use crate::entity::{EntityId, FlatRows, NetworkId};
+use crate::entity::{EntityId, EntityStore, NetworkId};
 
 pub use chunk::{ChunkTracker, ChunkTrackerProvider};
 
@@ -112,6 +112,8 @@ pub struct TrackerSettings {
     ranges: Box<[i32]>,
     max_range: i32,
     crowd: CrowdSettings,
+    /// `performance.entity-tracking.move-rechecks-viewers`.
+    move_rechecks_viewers: bool,
 }
 
 /// Crowd mode (`performance.crowd`) of one world's tracker.
@@ -187,7 +189,13 @@ impl TrackerSettings {
             ranges,
             max_range,
             crowd: CrowdSettings::default(),
+            move_rechecks_viewers: rules.move_rechecks_viewers,
         }
+    }
+
+    /// Whether a player's move checks again which players see it (`ChunkMap.move`).
+    pub fn move_rechecks_viewers(&self) -> bool {
+        self.move_rechecks_viewers
     }
 
     /// These settings with crowd mode.
@@ -278,8 +286,8 @@ pub fn inline_fork(n: usize, job: &(dyn Fn(usize) + Sync)) {
 
 /// What a tracker update reads.
 pub struct TrackerInput<'a> {
-    /// The world's entities as one run of rows ([`crate::entity::EntityStore::flat_rows`]).
-    pub entities: FlatRows<'a>,
+    /// The world's entities.
+    pub entities: &'a EntityStore,
     /// The players of this world that see entities. Each must be an entity of `entities`.
     pub viewers: &'a [Viewer],
     /// Whether a chunk inside a viewer's view has not been sent to that viewer yet
@@ -309,7 +317,7 @@ pub struct TrackerInput<'a> {
 impl fmt::Debug for TrackerInput<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TrackerInput")
-            .field("entities", &self.entities.core.len())
+            .field("entities", &self.entities.len())
             .field("viewers", &self.viewers.len())
             .finish_non_exhaustive()
     }

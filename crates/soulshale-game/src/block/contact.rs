@@ -277,7 +277,7 @@ pub fn physical_cancelled(level: &Level, pos: BlockPos, entity: EntityId) -> boo
             |a| a.pos(pos),
         );
     }
-    let Some(hooks) = level.hooks_for(soulshale_abi::events::event::PLAYER_INTERACT) else {
+    let Some(hooks) = level.hooks_for(crate::hooks::EventKind::PlayerInteract) else {
         return false;
     };
     let Some(uuid) = level.entities.store.get(entity).map(|e| e.uuid()) else {
@@ -291,8 +291,8 @@ pub fn physical_cancelled(level: &Level, pos: BlockPos, entity: EntityId) -> boo
     !hooks.player_interact(
         crate::hooks::HookWorld::of(level),
         uuid,
-        soulshale_abi::events::interact::PHYSICAL,
-        soulshale_abi::hand::MAIN,
+        crate::hooks::codes::interact::PHYSICAL,
+        crate::hooks::codes::hand::MAIN,
         &crate::item::ItemStack::EMPTY,
         Some((pos, up, level.block(pos), None)),
     )
@@ -300,8 +300,16 @@ pub fn physical_cancelled(level: &Level, pos: BlockPos, entity: EntityId) -> boo
 
 /// `FarmlandBlock.turnToBaseBlock(source, state, level, pos)`: dirt, entities on it pushed up
 /// by the 1/16 block the farmland lacked, and a `block_change` game event. A player's trample
-/// fires [`physical_cancelled`] first.
-pub fn trample_farmland(level: &mut Level, pos: BlockPos, source: Option<EntityId>) {
+/// fires [`physical_cancelled`] first. `known` is the trampling player's known movement when it
+/// landed: Vanilla tramples inside the handling of the landing move, before
+/// `handlePlayerKnownMovement`, so the push up (a teleport keeping the known movement) keeps
+/// the movement of the move before.
+pub fn trample_farmland(
+    level: &mut Level,
+    pos: BlockPos,
+    source: Option<EntityId>,
+    known: Option<Vec3>,
+) {
     if !level.block(pos).is(ids::FARMLAND) {
         return;
     }
@@ -313,7 +321,19 @@ pub fn trample_farmland(level: &mut Level, pos: BlockPos, source: Option<EntityI
     }) {
         return;
     }
+    let landed = source.zip(known).and_then(|(id, known)| {
+        let p = level.entities.player_mut(id)?;
+        Some((
+            id,
+            std::mem::replace(&mut p.connection.movement.known_movement, known),
+        ))
+    });
     push_entities_up(level, pos, 15.0 / 16.0);
+    if let Some((id, current)) = landed
+        && let Some(p) = level.entities.player_mut(id)
+    {
+        p.connection.movement.known_movement = current;
+    }
     level.set_block_and_update(pos, dirt);
     level.game_event_block(
         events().block_change,

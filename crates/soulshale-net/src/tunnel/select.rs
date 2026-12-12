@@ -3,11 +3,10 @@
 //! reports); the server connects to the best relay that takes new tunnels and fails over to the
 //! next. `tunnel.relay-pin` keeps it on one relay. One address is used as it is, without a probe.
 
+use soulshale_platform::time::Duration;
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 /// First bytes of a probe.
 const PROBE_MAGIC: &[u8; 8] = b"SSRPROB1";
@@ -84,9 +83,9 @@ pub(super) fn tls_name(host: &str, reported: &str) -> String {
 
 /// Probes one relay: time to the answer and what it reports.
 async fn probe(addr: SocketAddr, host: &str) -> Option<Candidate> {
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let answer = tokio::time::timeout(PROBE_TIMEOUT, async {
-        let mut s = TcpStream::connect(addr).await.ok()?;
+        let mut s = soulshale_platform::net::connect(addr).await.ok()?;
         let _ = s.set_nodelay(true);
         s.write_all(PROBE_MAGIC).await.ok()?;
         let mut len = [0u8; 2];
@@ -126,9 +125,10 @@ pub(super) async fn candidates(
     pin: &str,
     previous: &str,
 ) -> Result<Vec<Candidate>, String> {
-    let found = tokio::time::timeout(super::STEP_TIMEOUT, tokio::net::lookup_host(relay)).await;
+    let found =
+        tokio::time::timeout(super::STEP_TIMEOUT, soulshale_platform::net::lookup(relay)).await;
     let mut addrs: Vec<SocketAddr> = match found {
-        Ok(Ok(a)) => a.collect(),
+        Ok(Ok(a)) => a,
         Ok(Err(e)) => return Err(format!("cannot resolve {relay}: {e}")),
         Err(_) => return Err(format!("cannot resolve {relay}: timed out")),
     };

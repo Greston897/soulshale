@@ -62,8 +62,8 @@ impl Drop for Adopting {
 
 /// Unix milliseconds now.
 pub(crate) fn unix_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn adopt(shared: &Arc<Shared>, handed: Handed, started: u64) {
     } = handed;
     let socket = stream
         .set_nonblocking(true)
-        .and_then(|()| tokio::net::TcpStream::from_std(stream));
+        .and_then(|()| soulshale_platform::net::TcpStream::from_std(stream));
     let socket = match socket {
         Ok(socket) => socket,
         Err(e) => {

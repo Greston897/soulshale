@@ -1,8 +1,9 @@
 //! Startup, the tick loop (a port of Vanilla's `MinecraftServer.runServer`), world threads,
 //! global phases, autosave, config reload and shutdown.
 use soulshale_base::jcast;
+use soulshale_platform::fs::{self, File};
+use soulshale_platform::time::{Duration, Instant};
 use std::collections::VecDeque;
-use std::fs::{self, File};
 use std::io::Write as _;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -10,7 +11,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 use std::{fmt, io};
 
 use soulshale_chunk::slots::{
@@ -18,7 +18,9 @@ use soulshale_chunk::slots::{
 };
 use soulshale_config::{Config, Profile, SOULSHALE_FILE, VanillaOr};
 use soulshale_light::BfsLightEngineProvider;
-use soulshale_storage::player_data::{JsonFile, PlayerDataStore};
+use soulshale_storage::player_data::{
+    PlayerDataStore, PlayerDataStoreProvider, PlayerDataWorld, PlayerFilesProvider,
+};
 use soulshale_storage::writer::FileWriter;
 use soulshale_storage::{IoPool, RegionStoreProvider, StoreSettings, WorldFormat, WorldLayout};
 use soulshale_world::chunks::SaveSettings;
@@ -572,6 +574,9 @@ impl Server {
             .session
             .begin_server_tick(self.tick_count, &self.loaded_worlds(), &self.global);
         self.global.tick_rate().tick();
+        if self.global.plugins.wants_ticks() {
+            self.global.plugins.tick_event(false, self.tick_count, 0, 0);
+        }
         // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.profiler.is_active();
         self.global_pre_phase();
@@ -592,6 +597,14 @@ impl Server {
         self.global_post_phase();
 
         let elapsed_nanos = clock.now().saturating_sub(started);
+        if self.global.plugins.wants_ticks() {
+            let interval = self.global.tick_rate().nanos_per_tick();
+            let remaining = i64::try_from(interval).unwrap_or(i64::MAX)
+                - i64::try_from(elapsed_nanos).unwrap_or(i64::MAX);
+            self.global
+                .plugins
+                .tick_event(true, self.tick_count, elapsed_nanos, remaining);
+        }
         if let (Some(before), Some(after)) = (before_worlds, after_worlds) {
             let nanos = Duration::from_nanos;
             self.profile_tick(crate::profiler::ServerLaps {
@@ -655,6 +668,7 @@ impl Server {
         global
             .plugins
             .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
+        crate::plugins::permission_grants::expire(&global, tick);
         self.plugin_reload_tick();
     }
 
@@ -760,13 +774,21 @@ impl Server {
         let _joining = self.player_store.joining(uuid);
         // `ServerPlayer.getIpAddress`.
         let (address, ip) = (joined.address, joined.address.ip().to_string());
-        let saved = match self.player_store.load(uuid) {
-            Ok(saved) => saved,
+        // A store that cannot answer now refuses the join: playing without the saved data
+        // would replace it at the next save.
+        let records = match self.player_store.load_join(uuid) {
+            Ok(records) => records,
             Err(e) => {
                 log::error!("Failed to load player data of {}: {e}", joined.profile.name);
-                None
+                let properties = &self.config.properties;
+                let (_, sink) = crate::net::arrival(joined, None, properties.gamemode, properties);
+                sink.kick(soulshale_protocol::text::Component::text(
+                    "Your player data cannot be read right now. Please try again later.",
+                ));
+                return;
             }
         };
+        let saved = records.data;
         let properties = &self.config.properties;
         // `getDefaultGameType`: `level.dat`'s game type, which `/defaultgamemode` changes.
         let default_mode = crate::players::game_mode_by_id(self.global.level.default_game_type())
@@ -783,16 +805,8 @@ impl Server {
             return;
         }
         // `PlayerList.getPlayerStats` and `getPlayerAdvancements`.
-        let name = arrival.profile.name.clone();
-        let json = |kind| match self.player_store.load_json(kind, uuid) {
-            Ok(text) => text,
-            Err(e) => {
-                log::error!("Couldn't read {kind:?} of {name}: {e}");
-                None
-            }
-        };
-        arrival.stats = json(JsonFile::Stats);
-        arrival.advancements = json(JsonFile::Advancements);
+        arrival.stats = records.stats;
+        arrival.advancements = records.advancements;
         crate::plugins::spawn_location(&self.global, &mut arrival);
         self.place_new_player(arrival, address);
     }
@@ -1009,7 +1023,8 @@ impl Server {
         if self.ticks_until_autosave <= 0 {
             self.autosave();
         }
-        if self.config.server.backup.interval.get().is_some() && Instant::now() >= self.next_backup
+        if self.config.server.backup.interval.get().is_some()
+            && soulshale_platform::time::now() >= self.next_backup
         {
             self.next_backup = self.backup_due_after();
             self.start_backup(None);
@@ -1432,6 +1447,7 @@ pub(crate) mod fork;
 #[path = "server/idle.rs"]
 mod idle;
 mod shutdown;
+#[cfg(feature = "test-support")]
 use builder::GeneratorWrap;
 pub use builder::ServerBuilder;
 mod harness;

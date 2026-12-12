@@ -11,7 +11,6 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-soulshale-abi.workspace = true
 soulshale-base.workspace = true
 soulshale-chunk.workspace = true
 soulshale-config.workspace = true
@@ -27,9 +26,9 @@ sha1.workspace = true
 sha2.workspace = true
 serde_json.workspace = true
 soulshale-datapack.workspace = true
+soulshale-platform.workspace = true
 
 [dev-dependencies]
-getrandom.workspace = true
 zip.workspace = true
 
 [lints]

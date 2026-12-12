@@ -1,0 +1,77 @@
+{
+  "description": "Bad Omen becomes Raid Omen on its own and runs its full 600 ticks: a player gets Bad Omen in a village (bell, beds, a workstation); once the villager has claimed its POIs the omen adds Raid Omen while the effects tick, Bad Omen stays one more tick (the effect map's iterator throws), and the next tick removes it and sets Raid Omen back to 600 before Raid Omen, later in the registry order, ticks down to 599. The raid starts when Raid Omen runs out and draws the level random in that tick; a Raid Omen one tick too long starts it a tick late.",
+  "tier": "bulk",
+  "dimensions": true,
+  "region": [
+    [
+      -48,
+      -61,
+      -48
+    ],
+    [
+      48,
+      -57,
+      48
+    ]
+  ],
+  "ticks": 760,
+  "time": 6000,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "pos": [
+        1.5,
+        -60.0,
+        1.5
+      ]
+    },
+    {
+      "name": "villager",
+      "type": "minecraft:villager",
+      "pos": [
+        3.5,
+        -60.0,
+        2.5
+      ],
+      "seed": 5
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 2 -60 0 minecraft:bell[attachment=floor,facing=north]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 4 -60 4 minecraft:red_bed[facing=south,part=foot]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 4 -60 5 minecraft:red_bed[facing=south,part=head]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 6 -60 4 minecraft:red_bed[facing=south,part=foot]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock 6 -60 5 minecraft:red_bed[facing=south,part=head]"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setblock -3 -60 3 minecraft:fletching_table"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "effect give steve minecraft:bad_omen 100 1"
+    }
+  ]
+}

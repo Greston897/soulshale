@@ -15,7 +15,7 @@ pub mod siege;
 mod snapshot;
 mod tick;
 
-use soulshale_abi::events::raid_stop_reason;
+use crate::hooks::codes::raid_stop_reason;
 use soulshale_base::jcast;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, SectionPos, Vec3};
@@ -584,8 +584,6 @@ pub struct Raids {
     pub tick: i32,
     /// Changed since the last save (`setDirty`).
     pub dirty: bool,
-    /// A lane's view in a round ([`Raids::lend`]); `None` for the world's raids.
-    lent: Option<std::sync::Arc<LentRaids>>,
 }
 
 impl Default for Raids {
@@ -595,18 +593,8 @@ impl Default for Raids {
             next_id: 1,
             tick: 0,
             dirty: true,
-            lent: None,
         }
     }
-}
-
-/// What a lane of an entity round knows of the raids: none (they are the main lane's, and the
-/// planner keeps every cell near one there), only where they are, so that a lookup that should
-/// have found one is an escape.
-#[derive(Debug, Default)]
-struct LentRaids {
-    centers: Vec<BlockPos>,
-    escapes: std::sync::atomic::AtomicU32,
 }
 
 impl Raids {
@@ -621,16 +609,6 @@ impl Raids {
 
     /// `getNearbyRaid(pos, maxDistSqr)`: the closest active raid.
     pub fn nearby_raid(&self, pos: BlockPos, max_dist_sqr: i32) -> Option<(i32, &Raid)> {
-        if let Some(lent) = &self.lent
-            && lent
-                .centers
-                .iter()
-                .any(|c| c.dist_sqr(pos) < f64::from(max_dist_sqr))
-        {
-            soulshale_base::order::escape("a raid lookup in a lane");
-            lent.escapes
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
         let mut best: Option<(i32, &Raid)> = None;
         let mut closest = f64::from(max_dist_sqr);
         for (id, raid) in &self.raids {
@@ -770,50 +748,19 @@ impl Raids {
         Some((id, triggered))
     }
 
-    /// `Raids.CODEC` written.
+    /// `Raids.CODEC` written; `raids` is an optional field with an empty default, left out
+    /// without raids.
     pub fn save(&self) -> Compound {
-        let list: Vec<Tag> = self
-            .raids
-            .iter()
-            .map(|(id, r)| Tag::Compound(save_raid(*id, r)))
-            .collect();
-        Compound::new()
-            .with("raids", List(list))
-            .with("next_id", self.next_id)
-            .with("tick", self.tick)
-    }
-
-    /// A lane's raids in an entity round: none, with the centers of the world's.
-    pub(crate) fn lend(&self) -> Raids {
-        Raids {
-            raids: Vec::new(),
-            next_id: self.next_id,
-            tick: self.tick,
-            dirty: false,
-            lent: Some(std::sync::Arc::new(LentRaids {
-                centers: self.raids.iter().map(|(_, r)| r.center).collect(),
-                escapes: std::sync::atomic::AtomicU32::new(0),
-            })),
+        let mut out = Compound::new();
+        if !self.raids.is_empty() {
+            let list: Vec<Tag> = self
+                .raids
+                .iter()
+                .map(|(id, r)| Tag::Compound(save_raid(*id, r)))
+                .collect();
+            out.insert("raids", List(list));
         }
-    }
-
-    /// The escapes of a lane's raids at the end of the round: its lookups that should have
-    /// found a raid, and a raid it started or changed.
-    pub(crate) fn lent_escapes(&self) -> u32 {
-        let looked = self
-            .lent
-            .as_ref()
-            .map_or(0, |l| l.escapes.load(std::sync::atomic::Ordering::Relaxed));
-        looked
-            + soulshale_base::order::escapes(&[(
-                "raids changed in a lane",
-                !self.raids.is_empty() || self.dirty,
-            )])
-    }
-
-    /// The centers of the raids.
-    pub fn centers(&self) -> impl Iterator<Item = BlockPos> + '_ {
-        self.raids.iter().map(|(_, r)| r.center)
+        out.with("next_id", self.next_id).with("tick", self.tick)
     }
 
     /// `Raids.load(tag)`.
@@ -1430,12 +1377,12 @@ pub fn start_pending_raids(
 pub fn update_omen_views(ents: &mut Entities) {
     let Entities {
         store,
-        parts,
+        kinds,
         poi,
         raids,
         ..
     } = ents;
-    for (id, p) in parts.iter_mut().flat_map(|part| part.players.iter_mut()) {
+    for (id, p) in kinds.players.iter_mut() {
         if !p.survival.effects.has(MobEffect::BAD_OMEN) {
             continue;
         }

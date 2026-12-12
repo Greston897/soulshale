@@ -13,18 +13,17 @@ publish = false
 [features]
 default = ["fetch"]
 # Download Mojang's server jar on first start. Without it, a local jar must be given.
-fetch = ["dep:ureq"]
+fetch = []
 
 [dependencies]
 soulshale-data.workspace = true
-soulshale-nbt.workspace = true
+soulshale-platform.workspace = true
 flate2.workspace = true
 log.workspace = true
 serde_json = { workspace = true, features = ["raw_value", "preserve_order"] }
 sha1.workspace = true
 sha2.workspace = true
 regex.workspace = true
-ureq = { workspace = true, optional = true }
 zip.workspace = true
 
 [lints]

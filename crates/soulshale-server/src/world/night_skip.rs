@@ -79,7 +79,7 @@ impl ServerWorld {
         };
         let mut ev = soulshale_game::hooks::Event {
             value: skip,
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::TIME_SKIP)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::TimeSkip)
         };
         crate::plugins::Hooks::of(global, &self.dimension).event_in(
             Some(&mut crate::plugins::PluginWorld(self, global)),

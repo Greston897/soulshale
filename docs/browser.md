@@ -1,0 +1,48 @@
+# The server in a browser tab
+
+`soulshale-web` runs the server in a browser tab: the same core, built for
+`wasm32-wasip1-threads`, with a small JavaScript host (`crates/soulshale-web/web/`). Nothing is
+installed; the world stays in the tab's private storage (OPFS) and can be exported as a ZIP.
+Players join through the [tunnel](tunnel.md), since a page cannot listen on a port.
+
+## Building and trying it
+
+```sh
+export WASI_SDK_PATH=/path/to/wasi-sdk-34.0   # wasi-sdk 34 or newer
+cargo xtask web                                # module and page in target/web/
+cargo xtask web --serve 127.0.0.1:8080         # the same, then serves the page
+cargo xtask web --smoke /tmp/web-server        # starts and stops the server under Node
+```
+
+The page needs cross-origin isolation for its threads (`SharedArrayBuffer`): it must be served
+with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`,
+as `--serve` does. Any static host that sets these two headers works.
+
+On the page: accept the Minecraft EULA, start the server, type commands into the console, and
+export or import the server folder as a ZIP. At the first start the server downloads the
+Vanilla data from Mojang like everywhere else.
+
+## How it works
+
+| Part | Where |
+|---|---|
+| The server | `soulshale-web` (`src/main.rs`): the server with a console on standard input and output. |
+| Threads | One Web Worker per thread (`thread.js`), on one shared memory (`wasi-threads`). |
+| WASI preview 1 | The kernel worker (`kernel.js`): descriptors, files, clocks, randomness, `poll_oneoff`. The threads call it synchronously over shared memory. |
+| Files | OPFS with synchronous access handles in the browser (`storage-opfs.js`), the machine's folder under Node (`storage-node.js`). |
+| Network | `soulshale-platform`'s `browser` feature: streams to other hosts are WebSockets to the relay's gateway (`wss://<relay>:25581/`), HTTP goes through `fetch`. |
+| Mojang's APIs | They answer browsers without CORS headers, so the session and services APIs go through the relay's gateway (`/fetch?url=`); the Vanilla data comes from Mojang directly. |
+
+URL parameters of the page: `gateway` (WebSocket address template, `{host}` and `{port}` are
+replaced; default `wss://{host}:25581/`) and `api-relay` (prefix for Mojang API requests; empty
+turns it off).
+
+A relay serves browser servers when its `listen.gateway` is set and its `[tls]` certificate is
+publicly trusted (browsers refuse a self-signed one).
+
+## What a tab cannot do
+
+UDP (Bedrock players, voice chat, query), native plugins and the Paper plugin layer, restarts
+that keep the players, and updates of the program. Turned on, they report at the start that the
+target does not support them. A tab that is closed or put to sleep stops the server: export the world
+to keep a copy outside the browser.

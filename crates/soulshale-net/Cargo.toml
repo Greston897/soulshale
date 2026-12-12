@@ -11,15 +11,12 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-# The fixed thread stack; on Unix also the process inheritance a player handover arrives through.
-soulshale-base.workspace = true
 soulshale-protocol.workspace = true
-soulshale-config.workspace = true
 soulshale-data.workspace = true
 soulshale-datapack.workspace = true
 soulshale-multiversion.workspace = true
 soulshale-nbt.workspace = true
-getrandom.workspace = true
+soulshale-platform.workspace = true
 log.workspace = true
 rsa.workspace = true
 serde_json.workspace = true
@@ -28,15 +25,7 @@ sha2.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 ring.workspace = true
-ureq.workspace = true
 webpki-roots.workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
-libc.workspace = true
-# The memory file of a player handover.
-nix = { workspace = true, features = ["fs"] }
-# `TCP_NOTSENT_LOWAT` of connections.
-socket2.workspace = true
 
 [dev-dependencies]
 env_logger.workspace = true

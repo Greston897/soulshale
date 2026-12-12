@@ -15,12 +15,9 @@ impl ServerWorld {
         }
         let loads = self.level.chunks.sync_loads();
         let relights = self.level.chunks.relights();
-        let lanes = self.mobs.lane_stats();
         self.profile
             .get_or_insert_with(|| {
-                let mut profile = WorldProfile::new((loads.count, loads.waited), relights);
-                profile.lanes_at_start = lanes;
-                Box::new(profile)
+                Box::new(WorldProfile::new((loads.count, loads.waited), relights))
             })
             .begin_tick();
         if self.level.timings.is_none() {
@@ -55,7 +52,6 @@ impl ServerWorld {
             .chunks
             .relights()
             .since(profile.relights_at_start);
-        profile.lanes = self.mobs.lane_stats().since(profile.lanes_at_start);
         Some((self.dimension.clone(), profile))
     }
 }

@@ -23,9 +23,10 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 soulshale-base.workspace = true
 soulshale-chunk.workspace = true
 soulshale-data.workspace = true
+soulshale-datafix.workspace = true
 soulshale-datapack.workspace = true
 soulshale-nbt.workspace = true
-soulshale-storage.workspace = true
+soulshale-platform.workspace = true
 # Key of the generator memo kept across starts.
 twox-hash.workspace = true
 # SIMD without `unsafe` (`noise::lanes`, density volumes): vectors and array conversions.
@@ -37,14 +38,21 @@ wide.workspace = true
 rustc-hash.workspace = true
 serde_json.workspace = true
 soulshale-base.workspace = true
+# The environment switches of the included modules (`noise::lanes`).
+soulshale-platform.workspace = true
 bytemuck.workspace = true
 wide.workspace = true
 
 [dev-dependencies]
+microbench.workspace = true
 # Reads Vanilla worlds in the comparison test.
 soulshale-storage.workspace = true
 # Generates chunks through the chunk runtime in the runtime generation test.
 soulshale-world.workspace = true
+
+[[bench]]
+name = "worldgen"
+harness = false
 
 [lints]
 workspace = true

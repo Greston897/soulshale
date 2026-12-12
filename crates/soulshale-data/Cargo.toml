@@ -16,7 +16,6 @@ links = "soulshale_data"
 soulshale-datagen.workspace = true
 
 [dependencies]
-soulshale-base.workspace = true
 
 [lints]
 workspace = true

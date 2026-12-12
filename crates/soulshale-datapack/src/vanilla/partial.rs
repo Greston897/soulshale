@@ -316,14 +316,14 @@ fn write_file(file: &Packed, bytes: &mut Vec<u8>) -> std::io::Result<()> {
     if crc.sum() != file.crc || bytes.len() != file.size {
         return Err(std::io::Error::other("CRC-32 or size does not match"));
     }
-    std::fs::write(&file.to, bytes).or_else(|e| {
+    soulshale_platform::fs::write(&file.to, bytes).or_else(|e| {
         if e.kind() != std::io::ErrorKind::NotFound {
             return Err(e);
         }
         if let Some(parent) = file.to.parent() {
-            std::fs::create_dir_all(parent)?;
+            soulshale_platform::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&file.to, bytes)
+        soulshale_platform::fs::write(&file.to, bytes)
     })
 }
 
@@ -415,7 +415,10 @@ fn get_range(url: &str, range: &str) -> Result<Range, Error> {
 #[cfg(feature = "fetch")]
 fn open_range(url: &str, range: &str) -> Result<(u64, u64, impl Read + use<>), Error> {
     let fail = |e: String| Error::Download(format!("{url} ({range}): {e}"));
-    let response = ureq::get(url)
+    let client =
+        soulshale_platform::http::Client::new(&soulshale_platform::http::Config::default());
+    let response = client
+        .get(url)
         .header("Range", range)
         .call()
         .map_err(|e| fail(e.to_string()))?;
@@ -427,9 +430,7 @@ fn open_range(url: &str, range: &str) -> Result<(u64, u64, impl Read + use<>), E
     }
     // `bytes <first>-<last>/<total>`
     let content_range = response
-        .headers()
-        .get("content-range")
-        .and_then(|v| v.to_str().ok())
+        .header("content-range")
         .ok_or_else(|| fail("no Content-Range".into()))?;
     let (start, total) = content_range
         .strip_prefix("bytes ")
@@ -439,7 +440,8 @@ fn open_range(url: &str, range: &str) -> Result<(u64, u64, impl Read + use<>), E
             Some((first.parse::<u64>().ok()?, total.parse::<u64>().ok()?))
         })
         .ok_or_else(|| fail(format!("bad Content-Range {content_range:?}")))?;
-    Ok((start, total, response.into_body().into_reader()))
+    let body = response.into_reader(u64::MAX);
+    Ok((start, total, body))
 }
 
 #[cfg(not(feature = "fetch"))]
@@ -553,11 +555,11 @@ mod tests {
         let body = &outer[at(offset)..];
 
         let dir = std::env::temp_dir().join(format!("soulshale-partial-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
         let wanted = |name: &str| name.starts_with("data/") || name.ends_with("en_us.json");
         let files = extract_stream(body, "inner.jar", &sha256, &dir, wanted, 3);
         assert_eq!(files, Ok(3));
-        let read = |path: &str| std::fs::read(dir.join(path)).ok();
+        let read = |path: &str| soulshale_platform::fs::read(dir.join(path)).ok();
         assert_eq!(
             read("data/minecraft/a.json").as_deref(),
             Some(b"{}".as_slice())
@@ -568,6 +570,6 @@ mod tests {
 
         let wrong = extract_stream(body, "inner.jar", &"0".repeat(64), &dir, wanted, 1);
         assert!(wrong.is_err_and(|e| e.contains("SHA-256")));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
     }
 }

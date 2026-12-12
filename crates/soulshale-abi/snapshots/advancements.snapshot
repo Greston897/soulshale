@@ -1,7 +1,12 @@
-abi 1.1
+abi 1.2
 const advancement_frame::TASK: u32 = 0
 const advancement_frame::CHALLENGE: u32 = 1
 const advancement_frame::GOAL: u32 = 2
+struct ToastSpec size=48 align=8
+  size: u32 @0
+  icon: ItemStack @8
+  title: Text @16
+  frame: u32 @40
 struct AdvancementDisplay size=80 align=8
   title: Str @0
   description: Str @16
@@ -31,9 +36,10 @@ struct CriterionProgress size=32 align=8
   criterion: Str @0
   done: Bool @16
   obtained: i64 @24
-struct Advancements size=48 align=8
+struct Advancements size=56 align=8
   list(plugin:PluginId)->Each<Str> [global] @8
   info(plugin:PluginId,key:Str)->Each<AdvancementInfo> [global] @16
   progress(ctx:Ctx,player:Uuid,key:Str)->Each<CriterionProgress> [read(player)] @24
   load(plugin:PluginId,key:Str,json:Str)->Bool [global] @32
   remove(plugin:PluginId,key:Str)->Bool [global] @40
+  toast(plugin:PluginId,player:Uuid,spec:In<ToastSpec>) [global] @48

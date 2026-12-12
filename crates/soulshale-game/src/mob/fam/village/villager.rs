@@ -887,7 +887,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
             },
             mob,
         );
-        if !t.spawned(id, soulshale_abi::events::spawn_reason::MOB_SUMMONED, 0) {
+        if !t.spawned(id, crate::hooks::codes::spawn_reason::MOB_SUMMONED, 0) {
             return true;
         }
         crate::mob::fam::undead::spawn_extras(
@@ -1117,7 +1117,7 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
     rebuild_brain(&mut child, Some((t.game_time(), t.cx.env.day_time)));
     let pos = t.pos();
     let uuid = crate::mob::new_uuid();
-    if let Some(hooks) = t.ents.hooks_for(soulshale_abi::events::event::ENTITY_BREED)
+    if let Some(hooks) = t.ents.hooks_for(crate::hooks::EventKind::EntityBreed)
         && crate::mob::animal::breed_event(
             &*hooks,
             t.ents,
@@ -1140,7 +1140,7 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
         child,
     );
     let parent = t.ents.store.get(t.id).map_or(0, |e| e.uuid());
-    if !t.spawned(id, soulshale_abi::events::spawn_reason::BREEDING, parent) {
+    if !t.spawned(id, crate::hooks::codes::spawn_reason::BREEDING, parent) {
         return None;
     }
     entity_event(t, id, 12);

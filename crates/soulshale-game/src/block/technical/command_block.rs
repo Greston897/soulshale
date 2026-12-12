@@ -307,8 +307,8 @@ pub fn install_local_offset(offset: fn(i64) -> i64) {
 /// `[HH:mm:ss] ` of now in the local time zone before a message
 /// (`CloseableCommandBlockSource`).
 fn timestamped(message: Component) -> Component {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let secs = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
     let local = secs + LOCAL_OFFSET.get().map_or(0, |offset| offset(secs));
     let day = local.rem_euclid(86_400);

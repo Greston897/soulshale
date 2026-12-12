@@ -414,7 +414,7 @@ impl super::ServerWorld {
             extra: i64::try_from(change.from).unwrap_or(i64::MAX),
             amount: change.millis,
             text: what,
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::WORLD_OVERLOAD)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldOverload)
         };
         crate::plugins::Hooks::of_world(global, self.id).event(&mut ev);
     }

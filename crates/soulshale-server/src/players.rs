@@ -607,8 +607,8 @@ impl WorldPlayers {
     /// a player's first tick or after a change into or out of creative mode, sent with this
     /// tick's entity tracking.
     pub(crate) fn update_player_attributes(&mut self, entities: &mut Entities) {
-        let (store, parts) = entities.split_parts();
-        for (id, player) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+        let (store, kinds) = entities.split_kinds();
+        for (id, player) in kinds.players.iter_mut() {
             let Some(mut entity) = store.get_mut(id) else {
                 continue;
             };
@@ -633,8 +633,8 @@ impl WorldPlayers {
     /// `setSprinting` of the players since the last tracking: their movement speed with the
     /// sprinting modifier or without, for this tick's tracking.
     pub(crate) fn sprint_attributes(&mut self, entities: &mut Entities) {
-        let (store, parts) = entities.split_parts();
-        for (id, player) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+        let (store, kinds) = entities.split_kinds();
+        for (id, player) in kinds.players.iter_mut() {
             let Some(entity) = store.get(id) else {
                 continue;
             };

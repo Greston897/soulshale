@@ -1,10 +1,10 @@
 //! The step from the start to the first tick: the chunks of the saved tickets
 //! (`prepareLevels`) and what came in meanwhile.
 
-use std::fs::{self, File};
+use soulshale_platform::fs::{self, File};
+use soulshale_platform::time::Duration;
 use std::io::Write;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use super::{Server, StartError};
 use crate::world::ServerWorld;
@@ -38,9 +38,10 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
             }
             let dimension = global.dimensions.name_or_overworld(id).to_owned();
             let has_ceiling = global.dimensions.facts(id).is_some_and(|f| f.has_ceiling);
+            let keys = global.extra_data;
             searches.push(scope.spawn(move || {
                 let pos = world.search_dimension_spawn(has_ceiling);
-                crate::plugins::block_spawn::init_own_spawn(world, dimension.clone(), pos);
+                crate::plugins::block_spawn::init_own_spawn(world, keys, dimension.clone(), pos);
                 (dimension, pos)
             }));
         }
@@ -67,18 +68,18 @@ pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {
     if waiting.is_empty() {
         return;
     }
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let mut next_report = started + Duration::from_secs(5);
     loop {
         let pending: usize = waiting.iter_mut().map(|w| w.prepare_step()).sum();
         if pending == 0 {
             break;
         }
-        if Instant::now() >= next_report {
+        if soulshale_platform::time::now() >= next_report {
             log::info!("Loading the chunks of the saved chunk tickets: {pending} left");
             next_report += Duration::from_secs(5);
         }
-        std::thread::sleep(Duration::from_millis(5));
+        soulshale_platform::thread::sleep(Duration::from_millis(5));
     }
     log::info!(
         "Loaded the chunks of the saved chunk tickets in {} ms",
@@ -87,9 +88,9 @@ pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {
 }
 
 /// Opens the tick log named by `SOULSHALE_TICK_LOG` (relative to the working directory), if set.
-pub(super) fn open_tick_log() -> Option<std::io::BufWriter<std::fs::File>> {
-    let path = std::env::var_os("SOULSHALE_TICK_LOG")?;
-    match std::fs::File::create(&path) {
+pub(super) fn open_tick_log() -> Option<std::io::BufWriter<soulshale_platform::fs::File>> {
+    let path = soulshale_platform::env::var_os("SOULSHALE_TICK_LOG")?;
+    match soulshale_platform::fs::File::create(&path) {
         Ok(file) => Some(std::io::BufWriter::new(file)),
         Err(e) => {
             log::warn!(
@@ -149,7 +150,7 @@ pub(crate) fn lock_world(level_dir: &Path) -> Result<File, StartError> {
         .write(true)
         .open(&path)
         .map_err(|e| StartError::io(&path, &e))?;
-    match file.try_lock() {
+    match fs::try_lock(&file) {
         Ok(()) => {}
         Err(fs::TryLockError::WouldBlock) => return Err(StartError::WorldInUse(path)),
         Err(fs::TryLockError::Error(e)) => return Err(StartError::io(&path, &e)),

@@ -95,6 +95,19 @@ roll reproducible. The stacks are item stack handles of the plugin. `raw::raids`
 world's raids (center, state, waves, bad omen level, health of the raiders), their raiders
 and heroes, and sets a raid's bad omen level.
 
+## Structure templates
+
+`raw::structures` (`soulshale.structures` 1.0) works with structure templates, the format of
+structure blocks and Vanilla's `.nbt` files, each step in one call: `load` reads template NBT
+(gzip or not), `capture` copies an area of a world (up to 512×384×512 blocks, with its
+entities on request), `find` takes one of the data packs or the world's `generated` folder,
+`store` registers one under a key (and saves it with `store_flag::SAVE`), `forget` drops it
+again. `place` puts a template into a world like a structure block does: rotation, mirror,
+integrity with a seed, a palette and the entities. Block entities placed get the template's
+data, entities a new UUID each; what stood there before is replaced without dropping its
+contents. `info` tells the size, palettes, blocks and entities, `save` the template's NBT.
+A template handle belongs to the plugin until `release`.
+
 ## Maps
 
 `raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),

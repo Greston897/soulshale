@@ -70,7 +70,13 @@ pub fn entity_event(t: &mut Tick<'_, '_>, id: EntityId, event: i8) {
 
 /// `Mob.tick` (with the kind specific parts before and after `LivingEntity.tick`).
 pub fn tick(t: &mut Tick<'_, '_>) {
+    let air = t.mob_ref().air;
     mob_tick(t);
+    // `setAirSupply` sets `DATA_AIR_SUPPLY_ID`: a changed air supply makes the synched data
+    // dirty, so the tracker sends this tick (`sendChanges`), whatever the kind changed it.
+    if t.exists() && t.mob_ref().air != air {
+        t.core_mut().mark_data_dirty();
+    }
     // `Bee.tick` after `super.tick()`, also for a bee that went into its hive during it.
     if t.exists() && t.mob_ref().kind == super::Kind::Bee {
         super::fam::wildlife::bee::nectar_tick(t);
@@ -356,20 +362,20 @@ fn tick_air(t: &mut Tick<'_, '_>) {
 /// `LivingEntity.tick`: stuck arrows fall out one by one.
 #[inline]
 fn tick_stuck_arrows(t: &mut Tick<'_, '_>) {
-    if t.ents.any_part(|p| !p.stuck_arrows.is_empty()) {
+    if !t.ents.kinds.stuck_arrows.is_empty() {
         let id = t.id;
         let changed = t
             .ents
-            .part_of_mut(id)
+            .kinds_of_mut(id)
             .and_then(|p| p.stuck_arrows.get_mut(&id))
             .is_some_and(super::projectile::StuckArrows::tick);
         if t.ents
-            .part_of(id)
+            .kinds_of(id)
             .and_then(|p| p.stuck_arrows.get(&id))
             .is_some_and(super::projectile::StuckArrows::is_empty)
         {
             t.ents
-                .part_of_mut(id)
+                .kinds_of_mut(id)
                 .and_then(|p| p.stuck_arrows.remove(&id));
         }
         if changed {
@@ -413,11 +419,11 @@ pub fn hurt_self(t: &mut Tick<'_, '_>, source: DamageSource, amount: f32) -> boo
 fn tick_equipment_compasses(t: &mut Tick<'_, '_>) {
     let (level, dimension) = (t.level, t.env.dimension);
     let crate::entities::Entities {
-        poi, parts, store, ..
+        poi, kinds, store, ..
     } = &mut *t.ents;
     if let Some(m) = store
         .loc(t.id)
-        .and_then(|loc| parts.get_mut(loc.part as usize)?.mobs.get_mut(loc.kind_row))
+        .and_then(|loc| kinds.mobs.get_mut(loc.kind_row))
     {
         crate::carried::tick_mob_compasses(level, poi, dimension, m);
     }
@@ -665,11 +671,17 @@ fn tick_ridden(t: &mut Tick<'_, '_>, rider: EntityId) {
         }
         _ => (r.y_rot, r.x_rot * 0.5),
     };
-    rot.y_rot = y_rot;
-    rot.x_rot = x_rot;
-    rot.y_head_rot = y_rot;
+    // `Entity.setRot` keeps both angles within (-360, 360); `AbstractNautilus` and
+    // `HappyGhast` turn the body and head to the angle before that, the others to `getYRot`.
+    rot.y_rot = y_rot % 360.0;
+    rot.x_rot = x_rot % 360.0;
+    let body = match kind {
+        Kind::Nautilus | Kind::ZombieNautilus | Kind::HappyGhast => y_rot,
+        _ => rot.y_rot,
+    };
+    rot.y_head_rot = body;
     t.core_mut().set_rot(rot);
-    t.mob().y_body_rot = y_rot;
+    t.mob().y_body_rot = body;
 }
 
 /// `Mob.jumpInLiquid`.
@@ -943,7 +955,7 @@ pub(super) fn check_fall_damage(
                         if crate::block::contact::can_trample(dims.width, dims.height) {
                             let id = t.id;
                             t.cx.actions
-                                .push(super::WorldAction::TrampleFarmland(on_pos, id));
+                                .push(super::WorldAction::TrampleFarmland(on_pos, id, None));
                         }
                     }
                     cause_fall_damage(t, distance, 1.0);
@@ -1163,26 +1175,6 @@ pub fn check_despawn_idle(
     ents.mob(id).is_some_and(|m| m.removed)
 }
 
-/// How far patrols may be from the nearest player before they despawn
-/// (`PatrollingMonster.removeWhenFarAway`).
-pub const PATROL_DESPAWN_RANGE: f64 = 128.0;
-
-/// The distances to the nearest player that `Mob.checkDespawn` compares with for a mob of
-/// `kind`: the soft range, the hard range of its category and the patrols' range. Nothing
-/// else of a player's position decides a despawn (the lane planner relies on it).
-pub fn despawn_ranges(
-    settings: &super::MobSettings,
-    kind: soulshale_data::entity::EntityTypeId,
-) -> [f64; 3] {
-    let category = super::spawn::Category::of(kind);
-    let despawn = f64::from(category.map_or(128, super::spawn::Category::despawn_distance));
-    [
-        settings.soft_despawn_range,
-        settings.hard_despawn_range.unwrap_or(despawn),
-        PATROL_DESPAWN_RANGE,
-    ]
-}
-
 fn despawn(
     ents: &mut crate::entities::Entities,
     cx: &super::MobContext,
@@ -1211,21 +1203,26 @@ fn despawn(
         || super::fam::requires_custom_persistence(m)
         || ents.vehicle_of(id).is_some()
         || ents.is_leashed(id);
-    let [soft, hard, patrol] = despawn_ranges(&cx.settings, kind);
-    // `getNearestPlayer(this, -1.0)`: the distance is only compared with the ranges, so
-    // players farther than all of them on an axis need not be found.
-    let reach = hard.max(soft).max(patrol);
+    let category = super::spawn::Category::of(kind);
+    let despawn = f64::from(category.map_or(128, super::spawn::Category::despawn_distance));
+    let hard = cx.settings.hard_despawn_range.unwrap_or(despawn);
+    let soft = cx.settings.soft_despawn_range;
+    // `getNearestPlayer(this, -1.0)`: the distance is only compared with the two ranges, so
+    // players farther than both on an axis need not be found.
+    let reach = hard.max(soft).max(128.0);
     let mut nearest = f64::MAX;
     let mut found = false;
-    // `getNearestPlayer` skips spectators; Paper's `affectsSpawning`.
-    let counts = |fact: crate::entities::PlayerFact| {
-        fact.game_mode != soulshale_config::GameMode::Spectator && fact.affects_spawning
-    };
     ents.store.players_around(pos, reach, |player| {
         if let Some(e) = ents.store.get(player) {
             let dist = e.pos().distance_to_sqr(pos);
-            // The player's state is looked up only for a closer player.
-            if dist < nearest && ents.player_fact(player).is_some_and(counts) {
+            // `getNearestPlayer` skips spectators (looked up only for a closer player) and
+            // the dead players `tickDeath` removed from the level (a dying one still counts).
+            if dist < nearest
+                && !ents.player(player).is_some_and(|p| {
+                    p.game_mode == soulshale_config::GameMode::Spectator || p.survival.removed
+                })
+                && ents.affects_spawning(player)
+            {
                 nearest = dist;
                 found = true;
             }
@@ -1234,7 +1231,13 @@ fn despawn(
     });
     // `getNearestPlayer` found nobody (only spectators, or players in other worlds): Vanilla
     // neither despawns nor resets the idle time. One beyond the ranges still counts.
-    if !found && !ents.player_facts().any(|(_, fact)| counts(fact)) {
+    if !found
+        && !ents.all_players().any(|(pid, player)| {
+            player.game_mode != soulshale_config::GameMode::Spectator
+                && !player.survival.removed
+                && ents.affects_spawning(pid)
+        })
+    {
         return;
     }
     let far_away_ok = super::fam::remove_when_far_away_mob(m, nearest);

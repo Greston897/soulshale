@@ -86,7 +86,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     fn wants_effect_changes(&self) -> bool {
         self.env
             .hooks
-            .wants(soulshale_abi::events::event::ENTITY_POTION_EFFECT)
+            .wants(crate::hooks::EventKind::EntityPotionEffect)
     }
     fn effect_tick(&mut self, effect: MobEffect, amplifier: i32) -> bool {
         use crate::gameplay_actions::{action, effect_tick, wants};
@@ -291,12 +291,12 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn wants_effect_changes(&self) -> bool {
         self.t
             .ents
-            .hooks_for(soulshale_abi::events::event::ENTITY_POTION_EFFECT)
+            .hooks_for(crate::hooks::EventKind::EntityPotionEffect)
             .is_some()
     }
     fn effect_tick(&mut self, effect: MobEffect, amplifier: i32) -> bool {
         let ents = &*self.t.ents;
-        let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_EFFECT_TICK) else {
+        let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityEffectTick) else {
             return true;
         };
         let Some(e) = ents.store.get(self.t.id) else {
@@ -317,7 +317,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
         source: Option<EntityId>,
     ) -> active::EffectVerdict {
         let ents = &*self.t.ents;
-        let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_POTION_EFFECT) else {
+        let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityPotionEffect) else {
             return active::EffectVerdict::Go { replace: true };
         };
         let Some(e) = ents.store.get(self.t.id) else {
@@ -788,29 +788,27 @@ pub fn player_speed_instance(network_id: i32, player: &mut PlayerData) -> Option
 pub fn update_dirty_flags(ents: &mut Entities) {
     let Entities {
         store,
-        parts,
+        kinds,
         effect_flags,
         ..
     } = ents;
-    for part in parts.iter_mut() {
-        for (id, player) in part.players.iter_mut() {
-            if !player.survival.effects.take_dirty() {
-                continue;
-            }
-            if let Some(mut entity) = store.get_mut(id) {
-                let before = synched_flags(&entity);
-                let data = update_flags(&mut entity, &mut player.survival.effects);
-                spectator_invisible(&mut entity, player.game_mode);
-                if data || synched_flags(&entity) != before {
-                    entity.mark_data_dirty();
-                }
+    for (id, player) in kinds.players.iter_mut() {
+        if !player.survival.effects.take_dirty() {
+            continue;
+        }
+        if let Some(mut entity) = store.get_mut(id) {
+            let before = synched_flags(&entity);
+            let data = update_flags(&mut entity, &mut player.survival.effects);
+            spectator_invisible(&mut entity, player.game_mode);
+            if data || synched_flags(&entity) != before {
+                entity.mark_data_dirty();
             }
         }
     }
     for id in effect_flags.drain(..) {
         let Some(m) = store
             .loc(id)
-            .and_then(|loc| parts.get_mut(loc.part as usize)?.mobs.get_mut(loc.kind_row))
+            .and_then(|loc| kinds.mobs.get_mut(loc.kind_row))
         else {
             continue;
         };
@@ -921,19 +919,13 @@ pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
     }
     let Entities {
         store,
-        parts,
+        kinds,
         waypoint_mobs,
         waypoint_retrack,
         effect_flags,
         ..
     } = ents;
-    let Some(mobs) = store
-        .loc(id)
-        .and_then(|loc| parts.get_mut(loc.part as usize))
-        .map(|p| &mut p.mobs)
-    else {
-        return;
-    };
+    let mobs = &mut kinds.mobs;
     let Some(mut entity) = store.get_mut(id) else {
         return;
     };
@@ -1289,7 +1281,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                         },
                         slime,
                     );
-                    t.spawned(id, soulshale_abi::events::spawn_reason::TRIGGERED, 0);
+                    t.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
                 }
             }
             MobEffect::WEAVING if t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING) => {

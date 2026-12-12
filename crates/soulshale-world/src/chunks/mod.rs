@@ -44,13 +44,14 @@ mod finished;
 mod guard;
 mod holders;
 mod idle;
-mod lane;
 pub mod levels;
 mod light_change;
 mod order;
 mod promote;
 mod random_ticking;
 mod ready;
+#[cfg(test)]
+mod refused_tests;
 mod save;
 mod scheduled;
 mod settings;
@@ -79,12 +80,12 @@ use light_change::note_light;
 use order::{NOT_URGENT, job_priority, urgency};
 pub use ready::ReadyChanges;
 pub use settings::{ChunkSettings, SaveSettings};
+use soulshale_platform::time::Duration;
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
@@ -92,7 +93,7 @@ use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
     ChunkCodec, ChunkGenerator, ChunkStore, Completion, CompletionTarget, Decoded, DimensionId,
     LightEngine, Neighbours, Priority, RecordKey, RecordMeta, StoreOp, StoreResult, Token,
-    WorldInfo,
+    TooOldRecord, WorldInfo,
 };
 use soulshale_chunk::{BlockStateId, ChunkStatus, ColdPacking, ProtoChunk, SectionSummary};
 
@@ -220,6 +221,11 @@ struct Holder {
     entities_dirty: bool,
     /// The chunk has an entities record in the store (an empty list deletes it).
     entities_stored: bool,
+    /// The stored entities were upgraded by the data fixers when the chunk loaded. Like
+    /// Vanilla, which reads an entities record only once its chunk is visible, the upgraded
+    /// record is written once the game writes the chunk's entities back
+    /// ([`Chunks::set_stored_entities`]), not for a chunk whose entities never load.
+    entities_upgraded: bool,
     /// The POI changed since the last save; set through [`Holder::touch_poi`].
     poi_dirty: bool,
     /// The load request while the chunk is read.
@@ -278,6 +284,9 @@ struct Holder {
     /// then its block entities, ticks and post-processing go live (#499). [`Chunks::promote`]
     /// runs then.
     unpromoted: bool,
+    /// The stored chunk is too old to upgrade ([`TooOldRecord`]): the holder keeps an empty
+    /// placeholder that takes no step and is never saved, so the record stays as it is.
+    refused: bool,
 }
 
 impl Holder {
@@ -351,9 +360,10 @@ impl Holder {
         }
     }
 
-    /// Whether anything is unsaved.
+    /// Whether anything is unsaved. A refused chunk never is: both save paths (rounds and
+    /// unloads) ask this first, so nothing is ever written over its record.
     fn unsaved(&self) -> bool {
-        self.dirty || self.entities_dirty || self.poi_dirty
+        !self.refused && (self.dirty || self.entities_dirty || self.poi_dirty)
     }
 }
 
@@ -617,6 +627,8 @@ pub struct Chunks {
     /// before left. Light updates do not count against the job budget of loading and
     /// generation.
     relighting: FxHashSet<ChunkPos>,
+    /// The chunks refused as too old to upgrade that were reported (once each).
+    refused: FxHashSet<ChunkPos>,
     /// Sections whose sky and block light changed, per full chunk.
     light_changes: FxHashMap<ChunkPos, LightChange>,
     /// The last [`LightChange::stamp`] given out.
@@ -687,9 +699,6 @@ pub struct Chunks {
     cold_queue: VecDeque<(u64, ChunkPos)>,
     /// The cold chunks unpacked since the last tick.
     thaw_log: ThawLog,
-    /// While the entity phase ticks in lanes: this world's or this lane's part of the round
-    /// ([`Chunks::begin_round`], [`Chunks::lend`]).
-    lane_round: Option<Box<lane::LaneRound>>,
 }
 
 /// Synchronous chunk loads that blocked the world thread (`getChunk(x, z, FULL, true)` of a
@@ -824,6 +833,7 @@ impl Chunks {
             unload_candidates: FxHashSet::default(),
             relight: FxHashMap::default(),
             relighting: FxHashSet::default(),
+            refused: FxHashSet::default(),
             light_changes: FxHashMap::default(),
             light_stamp: 0,
             block_changes: Vec::new(),
@@ -859,7 +869,6 @@ impl Chunks {
             off_tick: false,
             cold_queue: VecDeque::new(),
             thaw_log: ThawLog::default(),
-            lane_round: None,
         }
     }
 
@@ -1204,6 +1213,9 @@ impl Chunks {
         let Some(status) = holder.status() else {
             return self.start_load(pos);
         };
+        if holder.refused {
+            return Check::Done;
+        }
         let next = status.next().filter(|_| status < required);
         // The first check of a step adds every missing neighbour it needs, so they load
         // together; later checks stop at the first one not ready.
@@ -1392,9 +1404,14 @@ impl Chunks {
 }
 
 /// [`Chunks::is_block_ticking`] over the fields, for use while the tick queues are borrowed.
-fn tick_check(holders: &Holders, simulation: &SimulationLevels, pos: ChunkPos) -> bool {
+fn tick_check(
+    holders: &FxHashMap<ChunkPos, Holder>,
+    simulation: &SimulationLevels,
+    pos: ChunkPos,
+) -> bool {
     simulation.level(pos) <= BLOCK_TICKING_LEVEL
-        && holder_of(holders, pos)
+        && holders
+            .get(&pos)
             .is_some_and(|h| h.entities_loaded && h.level <= BLOCK_TICKING_LEVEL && h.is_full())
         && neighbours_full(holders, pos)
 }
@@ -1402,22 +1419,13 @@ fn tick_check(holders: &Holders, simulation: &SimulationLevels, pos: ChunkPos) -
 /// Whether the eight chunks around `pos` are full (`ChunkMap.prepareTickingChunk` waits for
 /// the 3 × 3 area at `FULL` before a chunk ticks). A ticking chunk's neighbours are within the
 /// accessible level, so a block change next to it never has to load a chunk synchronously.
-fn neighbours_full(holders: &Holders, pos: ChunkPos) -> bool {
+fn neighbours_full(holders: &FxHashMap<ChunkPos, Holder>, pos: ChunkPos) -> bool {
     (-1..=1).all(|dz| {
         (-1..=1).all(|dx| {
             (dx == 0 && dz == 0)
-                || holder_of(holders, ChunkPos::new(pos.x + dx, pos.z + dz))
+                || holders
+                    .get(&ChunkPos::new(pos.x + dx, pos.z + dz))
                     .is_some_and(Holder::is_full)
         })
     })
-}
-
-/// The holder of `pos`; in a lane round a miss of a chunk another runner holds escapes
-/// ([`Holders::missed`]) instead of reading as "not loaded".
-fn holder_of(holders: &Holders, pos: ChunkPos) -> Option<&Holder> {
-    let holder = holders.get(&pos);
-    if holder.is_none() {
-        holders.missed(pos);
-    }
-    holder
 }

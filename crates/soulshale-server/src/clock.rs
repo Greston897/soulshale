@@ -1,6 +1,6 @@
 //! The monotonic server clock.
 
-use std::time::Instant;
+use soulshale_platform::time::{self, Instant};
 
 /// Monotonic nanoseconds since server start. Shared by the tick loop and the watchdog.
 #[derive(Clone, Copy, Debug)]
@@ -11,9 +11,7 @@ pub struct Clock {
 impl Clock {
     /// A clock starting now.
     pub fn new() -> Clock {
-        Clock {
-            start: Instant::now(),
-        }
+        Clock { start: time::now() }
     }
 
     /// Nanoseconds since the clock started (never 0, so 0 can mean "unset").

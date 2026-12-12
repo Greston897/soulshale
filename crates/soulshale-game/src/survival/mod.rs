@@ -138,26 +138,20 @@ pub fn game_event(out: &mut Vec<Effect>, event: u16, pos: Vec3, source: Option<E
 
 /// The seed of a sound (`Level.soundSeedGenerator`, a random of its own that Vanilla never
 /// seeds): sounds draw nothing from the level's or an entity's random.
-pub fn sound_seed() -> i64 {
-    SOUND_SOURCE.with_borrow_mut(soulshale_base::random::RandomSource::next_long)
-}
-
-thread_local! {
-    /// The random of [`sound_seed`] on this thread (a lane round's runners take the round's in
-    /// walk order, see [`crate::lanes::streams`]).
-    pub(crate) static SOUND_SOURCE: std::cell::RefCell<soulshale_base::random::LegacyRandom> =
-        std::cell::RefCell::new(soulshale_base::random::LegacyRandom::new(time_seed()));
-}
-
-/// The nanoseconds since the Unix epoch, as a seed.
 #[allow(
     clippy::cast_possible_truncation,
     reason = "elapsed nanoseconds fit i64 for centuries"
 )]
-fn time_seed() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos() as i64)
+pub fn sound_seed() -> i64 {
+    use soulshale_base::random::{LegacyRandom, RandomSource};
+    thread_local! {
+        static SEEDS: std::cell::RefCell<LegacyRandom> = std::cell::RefCell::new(LegacyRandom::new(
+            soulshale_platform::time::wall()
+                .duration_since(soulshale_platform::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos() as i64),
+        ));
+    }
+    SEEDS.with_borrow_mut(RandomSource::next_long)
 }
 
 /// The registry id of a sound event, `0` if unknown.

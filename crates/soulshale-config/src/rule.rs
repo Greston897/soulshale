@@ -537,6 +537,41 @@ impl RuleValue for WorldFormat {
     }
 }
 
+/// Whose keys hold the data Vanilla has no place for: when players played and the Nether's and
+/// End's own spawn (`storage.extra-data`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum ExtraData {
+    /// Soulshale's own keys: a Vanilla world keeps only what Vanilla writes.
+    Soulshale,
+    /// Spigot's: `bukkit` in the player files.
+    Spigot,
+    /// Paper's: `bukkit` and `Paper` in the player files, `data/paper/level_overrides.dat`.
+    #[default]
+    Paper,
+}
+
+impl RuleValue for ExtraData {
+    const SHAPE: ValueShape = ValueShape::one_of(&["soulshale", "spigot", "paper"]);
+    fn from_toml(value: &toml::Value) -> Result<Self, String> {
+        match value.as_str().map(str::trim) {
+            Some(s) if s.eq_ignore_ascii_case("soulshale") => Ok(ExtraData::Soulshale),
+            Some(s) if s.eq_ignore_ascii_case("spigot") => Ok(ExtraData::Spigot),
+            Some(s) if s.eq_ignore_ascii_case("paper") => Ok(ExtraData::Paper),
+            _ => Err(format!(
+                "expected \"soulshale\", \"spigot\" or \"paper\", found {value}"
+            )),
+        }
+    }
+    fn to_toml(&self) -> toml::Value {
+        let name = match self {
+            ExtraData::Soulshale => "soulshale",
+            ExtraData::Spigot => "spigot",
+            ExtraData::Paper => "paper",
+        };
+        toml::Value::String(name.to_owned())
+    }
+}
+
 /// How backups are stored (`backup.format`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum BackupFormat {

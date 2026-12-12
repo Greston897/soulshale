@@ -20,7 +20,7 @@ pub const ORIGIN_KEY: &str = "Paper.Origin";
 /// Why and where an entity was added to its world.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpawnInfo {
-    /// One of `soulshale_abi::events::entity::spawn_reason`.
+    /// One of `crate::hooks::codes::entity::spawn_reason`.
     pub reason: u8,
     /// Where it was added; `None` when only the reason is known.
     pub origin: Option<Vec3>,
@@ -256,8 +256,8 @@ impl Entities {
         }
         let origin = Some(e.pos());
         let reason = u8::try_from(reason).unwrap_or(0);
-        if let Some(part) = self.part_of_mut(id) {
-            part.spawn_info.insert(id, SpawnInfo { reason, origin });
+        if let Some(kinds) = self.kinds_of_mut(id) {
+            kinds.spawn_info.insert(id, SpawnInfo { reason, origin });
         }
     }
 
@@ -278,10 +278,10 @@ impl Entities {
 
     /// Why and where an entity was added, when known.
     pub fn spawn_info(&self, id: EntityId) -> Option<SpawnInfo> {
-        if !self.any_part(|p| !p.spawn_info.is_empty()) {
+        if self.kinds.spawn_info.is_empty() {
             return None;
         }
-        self.part_of(id)?.spawn_info.get(&id).copied()
+        self.kinds_of(id)?.spawn_info.get(&id).copied()
     }
 
     /// Writes Paper's keys of the spawn info of `id` to its saved data.
@@ -311,8 +311,8 @@ impl Entities {
         if origin.is_some() {
             foreign.remove(ORIGIN_KEY);
         }
-        if let Some(part) = self.part_of_mut(id) {
-            part.spawn_info.insert(id, SpawnInfo { reason, origin });
+        if let Some(kinds) = self.kinds_of_mut(id) {
+            kinds.spawn_info.insert(id, SpawnInfo { reason, origin });
         }
     }
 

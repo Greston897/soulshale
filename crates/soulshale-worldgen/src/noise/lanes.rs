@@ -15,7 +15,7 @@ pub(crate) struct Avx2(());
 pub(crate) fn avx2() -> Option<Avx2> {
     static AVX2: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let on = *AVX2.get_or_init(|| {
-        std::env::var_os("SOULSHALE_NOISE_LANES").is_none_or(|lanes| lanes != "sse")
+        soulshale_platform::env::var_os("SOULSHALE_NOISE_LANES").is_none_or(|lanes| lanes != "sse")
             && std::arch::is_x86_feature_detected!("avx2")
     });
     on.then_some(Avx2(()))

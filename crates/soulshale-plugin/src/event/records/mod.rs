@@ -13,6 +13,7 @@ mod block_reactions;
 mod inventory;
 mod containers;
 mod world;
+mod server;
 
 pub use player::*;
 pub use player_actions::*;
@@ -25,3 +26,4 @@ pub use block_reactions::*;
 pub use inventory::*;
 pub use containers::*;
 pub use world::*;
+pub use server::*;

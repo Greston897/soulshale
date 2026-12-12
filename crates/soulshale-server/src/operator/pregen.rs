@@ -9,11 +9,11 @@
 //! `pregen.idle` (off by default) pregenerates the overworld around its spawn while nobody is
 //! online and pauses it while someone is.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
 use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
@@ -247,13 +247,13 @@ impl Job {
 
 /// The bytes of the files in a folder (not below it).
 fn folder_size(dir: &Path) -> u64 {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
         return 0;
     };
     entries
         .filter_map(Result::ok)
         .filter_map(|e| e.metadata().ok())
-        .filter(std::fs::Metadata::is_file)
+        .filter(soulshale_platform::fs::Metadata::is_file)
         .map(|m| m.len())
         .sum()
 }
@@ -271,7 +271,7 @@ pub(crate) fn bytes_per_chunk(dimension: &str, anvil: bool) -> u64 {
 
 /// Whether a region folder holds Anvil files (`.mca`): the format of an existing world.
 pub(crate) fn is_anvil(region_dir: &Path) -> bool {
-    std::fs::read_dir(region_dir).is_ok_and(|entries| {
+    soulshale_platform::fs::read_dir(region_dir).is_ok_and(|entries| {
         entries
             .filter_map(Result::ok)
             .any(|e| e.path().extension().is_some_and(|x| x == "mca"))
@@ -316,7 +316,7 @@ impl Jobs {
         pending.push(Pending {
             who,
             spec,
-            at: Instant::now(),
+            at: soulshale_platform::time::now(),
         });
     }
 
@@ -387,7 +387,7 @@ impl Jobs {
             entries.push(entry);
         }
         if entries.is_empty() {
-            if let Err(e) = std::fs::remove_file(&path)
+            if let Err(e) = soulshale_platform::fs::remove_file(&path)
                 && e.kind() != std::io::ErrorKind::NotFound
             {
                 log::warn!("Cannot remove {}: {e}", path.display());
@@ -396,7 +396,9 @@ impl Jobs {
         }
         let text = serde_json::to_string_pretty(&entries).unwrap_or_default();
         let tmp = dir.join(format!("{STATE_FILE}.tmp"));
-        if let Err(e) = std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path)) {
+        if let Err(e) = soulshale_platform::fs::write(&tmp, text)
+            .and_then(|()| soulshale_platform::fs::rename(&tmp, &path))
+        {
             log::warn!("Cannot write {}: {e}", path.display());
         }
     }
@@ -463,7 +465,7 @@ impl Spec {
 fn max_in_flight(setting: soulshale_config::AutoOr<u32>) -> usize {
     match setting.get() {
         Some(n) => usize::try_from(n).unwrap_or(64),
-        None => std::thread::available_parallelism()
+        None => soulshale_platform::thread::cores()
             .map_or(64, |n| n.get().saturating_mul(16))
             .clamp(64, 1024),
     }
@@ -501,7 +503,7 @@ pub(crate) fn start(
         resume_at: AtomicU64::new(spec.resume_at),
         paused: AtomicBool::new(spec.paused),
         cancelled: AtomicBool::new(false),
-        started: (Instant::now(), done),
+        started: (soulshale_platform::time::now(), done),
         max_in_flight: max_in_flight(server.config().server.pregen.max_chunks_in_flight),
         idle: spec.idle,
         disk: OnceLock::new(),
@@ -539,7 +541,7 @@ pub(crate) fn start(
 /// Resumes the pregenerations of [`STATE_FILE`] at the start.
 pub(crate) fn resume(server: &mut Server) {
     let path = server.global().operator.dir().join(STATE_FILE);
-    let Ok(text) = std::fs::read_to_string(&path) else {
+    let Ok(text) = soulshale_platform::fs::read_to_string(&path) else {
         return;
     };
     let Ok(serde_json::Value::Array(entries)) = serde_json::from_str::<serde_json::Value>(&text)

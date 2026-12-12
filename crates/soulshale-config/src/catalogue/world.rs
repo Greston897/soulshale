@@ -109,6 +109,15 @@ rules! {
             /// Largest factor on the movement update interval under overload.
             overload_max_interval_scale: u32 = "overload-max-interval-scale", Performance,
                 range = [1, 20], vanilla = 4;
+            /// Every move of a player also checks again which players see it, like Vanilla's
+            /// `ChunkMap.move`: a player standing still sees another one that walks up to it or
+            /// joins next to it at once. Off, this is checked when the moving player enters
+            /// another chunk section, or at the standing player's own next move (a client sends
+            /// one at least every second). Deviation: a player may appear to or vanish for
+            /// one standing still up to a second later. Saves a check per pair of nearby
+            /// players and move, which grows with players squared in a crowd.
+            move_rechecks_viewers: bool = "move-rechecks-viewers", Performance, vanilla = true,
+                paper = false, spigot = false;
         }
         /// Crowd mode: thousands of players in one place. Players far from a viewer are
         /// updated less often, each player sees only the nearest players and the locator bar
@@ -333,17 +342,6 @@ rules! {
             /// Edge of a tile in chunks. Smaller tiles balance better over the cores, larger
             /// ones cost less bookkeeping.
             tile_size: u8 = "tile-size", Performance, range = [8, 32], vanilla = 16;
-            /// Ticks a world's entities in lanes on several cores: groups of entities and
-            /// players whose ticks cannot reach each other tick at the same time, while
-            /// redstone, raids and bosses tick on the world's thread. Exact: the result is
-            /// Vanilla's serial entity tick to the bit, in every profile. Needs at least two
-            /// tick threads, and the plugins listening to events that fire while entities tick
-            /// (damage, deaths, spawns; not chat, commands, clicks or menus) must be
-            /// region-safe; otherwise, or when the entities are too few or a round would take
-            /// longer than ticking serially, they tick serially. Off in every profile until
-            /// the rounds pay off under load: while on, the partitioned entity store costs the
-            /// entity phases even in ticks without a round.
-            entity_lanes: bool = "entity-lanes", Performance, vanilla = false;
         }
         /// World simulation: scheduled ticks, neighbour updates and light after block changes.
         /// Work over a budget waits for the next tick.

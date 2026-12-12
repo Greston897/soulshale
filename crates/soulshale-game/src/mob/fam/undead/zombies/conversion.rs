@@ -144,8 +144,8 @@ fn tracker_tick(t: &mut Tick<'_, '_>, which: Affliction) {
 fn convert(t: &mut Tick<'_, '_>, which: Affliction) {
     let (to, event) = which.target(t.mob_ref().kind);
     let reason = match which {
-        Affliction::Drowning => soulshale_abi::events::transform_reason::DROWNED,
-        Affliction::Freezing => soulshale_abi::events::transform_reason::FROZEN,
+        Affliction::Drowning => crate::hooks::codes::transform_reason::DROWNED,
+        Affliction::Freezing => crate::hooks::codes::transform_reason::FROZEN,
     };
     // `getCurrentDifficultyAt(converted.blockPosition())`: the converted mob is where this
     // one is.
@@ -259,7 +259,7 @@ fn finish_curing(t: &mut Tick<'_, '_>) {
         Kind::Villager,
         false,
         false,
-        soulshale_abi::events::transform_reason::CURED,
+        crate::hooks::codes::transform_reason::CURED,
         |v| {
             crate::mob::fam::village::villager::cured(
                 v,

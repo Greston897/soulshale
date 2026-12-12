@@ -174,6 +174,6 @@ pub(crate) fn fire(
                 }
             );
         }
-        _ => super::gameplay::fire(e, c, conv, h),
+        _ => super::player_items::fire(e, text, c, conv, h),
     }
 }

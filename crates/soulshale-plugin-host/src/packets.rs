@@ -20,12 +20,12 @@
 //! disconnects that client only.
 
 use crate::lockcheck::{CheckedMutex, CheckedRwLock};
+use soulshale_platform::time::Instant;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError};
-use std::time::Instant;
 
 use soulshale_abi::network as net;
 use soulshale_abi::{self as abi, Status, status};
@@ -325,7 +325,7 @@ impl Transactions {
                 id,
                 Pending {
                     plugin,
-                    sent: Instant::now(),
+                    sent: soulshale_platform::time::now(),
                 },
             );
         Some(id)
@@ -357,7 +357,7 @@ impl Transactions {
             .unwrap_or_else(PoisonError::into_inner)
             .get_mut(player, id)
         {
-            p.sent = Instant::now();
+            p.sent = soulshale_platform::time::now();
         }
     }
 }

@@ -1,4 +1,4 @@
-abi 1.29
+abi 1.30
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -237,11 +237,31 @@ const event::SERVER_RESTART_SCHEDULE: u32 = 2562
 const event::SERVER_RESTART_CANCEL: u32 = 2563
 const event::SERVER_BACKUP_START: u32 = 2564
 const event::SERVER_BACKUP_FINISH: u32 = 2565
+const event::TAB_COMPLETE: u32 = 312
+const event::PLAYER_EDIT_BOOK: u32 = 313
+const event::PLAYER_HARVEST_BLOCK: u32 = 314
+const event::PLAYER_ITEM_FRAME_CHANGE: u32 = 315
+const event::COOKIE_RESPONSE: u32 = 316
+const event::PERMISSIONS_CHANGED: u32 = 317
+const event::ENTITIES_LOAD: u32 = 1816
+const event::ENTITIES_UNLOAD: u32 = 1817
+const event::SERVER_LIST_PING: u32 = 2566
+const event::TICK_START: u32 = 2567
+const event::TICK_END: u32 = 2568
+const event::PLUGIN_ENABLE: u32 = 2569
+const event::PLUGIN_DISABLE: u32 = 2570
+const event::RESOURCES_RELOADED: u32 = 2571
 const event::FIRST_CUSTOM: u32 = 65536
 const subscribe_flag::IGNORE_CANCELLED: u32 = 1
 const subscribe_flag::NESTED: u32 = 2
 const subscribe_flag::CONCURRENT: u32 = 4
 const subscribe_flag::BATCH: u32 = 8
+const item_frame_action::PLACE: u32 = 0
+const item_frame_action::REMOVE: u32 = 1
+const item_frame_action::ROTATE: u32 = 2
+const permission_change::GRANTED: u32 = 0
+const permission_change::REVOKED: u32 = 1
+const permission_change::EXPIRED: u32 = 2
 const bucket_action::EMPTY: u32 = 0
 const bucket_action::FILL: u32 = 1
 const login_reason::ALLOWED: u32 = 0
@@ -552,6 +572,8 @@ const input_key::SNEAK: u32 = 32
 const input_key::SPRINT: u32 = 64
 const command_sender::CONSOLE: u32 = 0
 const command_sender::RCON: u32 = 1
+const reload_cause::COMMAND: u32 = 0
+const reload_cause::PLUGIN: u32 = 1
 struct SubscribeSpec size=40 align=8
   size: u32 @0
   kind: u32 @4
@@ -768,6 +790,47 @@ struct AdvancementCriterionEvent size=64 align=8
   player: Uuid @16
   advancement: Str @32
   criterion: Str @48
+struct TabCompleteEvent size=80 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  line: Str @32
+  start: u32 @48
+  suggestions: Items<Str> @56
+  suggestions_out: *constTextOut @72
+struct EditBookEvent size=72 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  slot: u32 @32
+  previous: ItemStack @40
+  book: ItemStack @48
+  signing: Bool @56
+  book_out: *constItemsOut @64
+struct HarvestBlockEvent size=80 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  player: Uuid @24
+  pos: BlockPos @40
+  hand: u32 @52
+  drops: Items<ItemStack> @56
+  drops_out: *constItemsOut @72
+struct ItemFrameChangeEvent size=72 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  frame: Uuid @32
+  action: u32 @48
+  item: ItemStack @56
+  item_out: *constItemsOut @64
+struct CookieEvent size=72 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  key: Str @32
+  present: Bool @48
+  value: Bytes @56
+struct PermissionsEvent size=56 align=8
+  header: EventHeader @0
+  player: Uuid @16
+  node: Str @32
+  change: u32 @48
 struct EntityDamageEvent size=96 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -1615,6 +1678,12 @@ struct FormResponseEvent size=56 align=8
   form: u32 @32
   closed: Bool @36
   data: Str @40
+struct ChunkEntitiesEvent size=48 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  x: i32 @20
+  z: i32 @24
+  entities: Items<Uuid> @32
 struct VoiceEvent size=40 align=8
   header: EventHeader @0
   player: Uuid @16
@@ -1699,6 +1768,35 @@ struct PregenEvent size=48 align=8
   radius: i32 @28
   chunks: u64 @32
   finished: Bool @40
+struct ServerListPingEvent size=176 align=8
+  header: EventHeader @0
+  address: Str @16
+  hostname: Str @32
+  client_protocol: i32 @48
+  motd: Str @56
+  motd_out: *constTextOut @72
+  online: i32 @80
+  max: i32 @84
+  hide_players: Bool @88
+  sample: Str @96
+  sample_out: *constTextOut @112
+  favicon: Str @120
+  favicon_out: *constTextOut @136
+  version: Str @144
+  version_out: *constTextOut @160
+  protocol: i32 @168
+struct TickEvent size=40 align=8
+  header: EventHeader @0
+  tick: u64 @16
+  duration: u64 @24
+  remaining: i64 @32
+struct PluginStateEvent size=48 align=8
+  header: EventHeader @0
+  plugin: Str @16
+  version: Str @32
+struct ReloadEvent size=16 align=4
+  header: EventHeader @0
+  cause: u32 @12
 struct Events size=56 align=8
   subscribe(plugin:PluginId,spec:In<SubscribeSpec>)->u64 [host] @8
   unsubscribe(plugin:PluginId,handler:u64) [host] @16

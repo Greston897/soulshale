@@ -37,11 +37,11 @@ pub fn tame(m: &mut MobData, owner: u128) {
     m.persistent = true;
 }
 
-/// The plugins' tame event (`soulshale_abi::events::event::ENTITY_TAME`) of `animal` by the player
+/// The plugins' tame event (`crate::hooks::EventKind::EntityTame`) of `animal` by the player
 /// `owner` (its UUID): whether it may (`false`: the attempt fails). Without listeners one
 /// branch.
 pub fn tame_event(ents: &Entities, animal: EntityId, owner: u128) -> bool {
-    let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_TAME) else {
+    let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityTame) else {
         return true;
     };
     let Some(e) = ents.store.get(animal) else {
@@ -52,7 +52,7 @@ pub fn tame_event(ents: &Entities, animal: EntityId, owner: u128) -> bool {
         entity_type: e.kind().name().to_owned(),
         other: owner,
         player: owner,
-        ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_TAME)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::EntityTame)
     };
     hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
     !ev.cancelled
@@ -414,8 +414,8 @@ pub fn set_leashed_to(ents: &mut Entities, env: &mut Env<'_>, mob: EntityId, hol
         k.held = true;
     }
     // A new `LeashData` starts without angular momentum; a changed holder keeps it.
-    if let Some(part) = ents.part_of_mut(mob) {
-        part.leash_momentum.entry(mob).or_insert(0.0);
+    if let Some(kinds) = ents.kinds_of_mut(mob) {
+        kinds.leash_momentum.entry(mob).or_insert(0.0);
     }
     // Leading is not persistence (`requiresCustomPersistence` while leashed).
     if let Some(m) = ents.mob_mut(mob) {
@@ -450,7 +450,7 @@ pub fn drop_leash(ents: &mut Entities, env: &mut Env<'_>, mob: EntityId, drop_it
     if ents.remove_leash(mob).is_none() {
         return;
     }
-    ents.part_of_mut(mob)
+    ents.kinds_of_mut(mob)
         .and_then(|p| p.leash_momentum.remove(&mob));
     // `Mob.onLeashRemoved`: `clearHome`.
     if let Some(m) = ents.mob_mut(mob) {
@@ -778,8 +778,8 @@ pub fn new_knot(
         center,
     );
     let network_id = new.network_id.0;
-    let id = ents.spawn_with(new, |part, id| {
-        part.knots.push(id, crate::entities::KnotData::new(pos))
+    let id = ents.spawn_with(new, |kinds, id| {
+        kinds.knots.push(id, crate::entities::KnotData::new(pos))
     });
     ents.by_network_id.insert(network_id, id);
     id
@@ -921,7 +921,7 @@ pub fn tick_leashes(
     env: &mut Env<'_>,
     discarded: &mut Vec<EntityId>,
 ) {
-    if ents.any_part(|p| !p.knots.is_empty()) {
+    if !ents.kinds.knots.is_empty() {
         // `BlockAttachedEntity.tick`: every 101st tick a knot whose fence is gone breaks
         // (`survives`, `dropItem`).
         let mut gone = Vec::new();
@@ -962,7 +962,7 @@ pub fn tick_leashes(
         }
     }
     // `LeashFenceKnotEntity.notifyLeasheeRemoved`: knots whose last lead was dropped go.
-    if ents.any_part(|p| !p.knots.is_empty()) {
+    if !ents.kinds.knots.is_empty() {
         let mut empty = Vec::new();
         let holders: std::collections::HashSet<EntityId> =
             ents.all_leashes().map(|(_, h)| h).collect();
@@ -1145,7 +1145,7 @@ fn check_elastic(ents: &mut Entities, id: EntityId, holder: EntityId, slack: f64
     let scale = if quad { 0.25 } else { 1.0 };
     let (force, torque) = (force * scale, torque * scale);
     if let Some(m) = ents
-        .part_of_mut(id)
+        .kinds_of_mut(id)
         .and_then(|p| p.leash_momentum.get_mut(&id))
     {
         *m += 10.0 * torque;
@@ -1197,7 +1197,7 @@ fn leash_step(
         f64::from(me.dims().width),
     );
     let momentum = ents
-        .part_of(id)
+        .kinds_of(id)
         .and_then(|p| p.leash_momentum.get(&id))
         .copied()
         .unwrap_or(0.0);
@@ -1245,7 +1245,7 @@ fn leash_step(
     // `setYRot(getYRot() - angularMomentum)`, then the friction of the momentum (of the
     // `LeashData` read at the start, so also after the lead snapped).
     let momentum = ents
-        .part_of(id)
+        .kinds_of(id)
         .and_then(|p| p.leash_momentum.get(&id))
         .copied()
         .unwrap_or(momentum);
@@ -1269,7 +1269,7 @@ fn leash_step(
         e.set_rot(r);
     }
     if let Some(m) = ents
-        .part_of_mut(id)
+        .kinds_of_mut(id)
         .and_then(|p| p.leash_momentum.get_mut(&id))
     {
         *m = momentum * f64::from(friction);

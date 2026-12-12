@@ -6,10 +6,7 @@
 //! [`Level::tick_block_entities`] in Vanilla's order: in the order their tickers were added,
 //! tickers added during a tick run from the next tick on.
 
-mod lane;
-
 use soulshale_base::hash::{FxHashMap, FxHashSet};
-use soulshale_base::order::{Ordered, Stream};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::BlockEntityData;
 use soulshale_data::block::BlockState;
@@ -215,18 +212,6 @@ fn foreign_of(nbt: &Compound) -> Compound {
     out
 }
 
-/// The counters of [`BlockEntities`]. In a lane round the runners take them in walk order
-/// (`Stream::BlockEntityCounters`).
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct Counters {
-    next_ticker: u32,
-    /// The next [`Entry::id`].
-    next_id: u32,
-    /// Bumped by every mutable access to a block entity and every replacement: sleeping
-    /// hoppers wake when a block entity they depend on has a newer [`Entry::changed`].
-    change_seq: u64,
-}
-
 /// The block entities of a level, per chunk.
 #[derive(Debug, Default)]
 pub struct BlockEntities {
@@ -239,7 +224,9 @@ pub struct BlockEntities {
     tickers: Vec<(BlockPos, u32)>,
     /// `pendingBlockEntityTickers`.
     pending: Vec<(BlockPos, u32)>,
-    counters: Ordered<Counters, { Stream::BlockEntityCounters as u8 }>,
+    next_ticker: u32,
+    /// The next [`Entry::id`].
+    next_id: u32,
     /// Game event listeners, of block entities and (later) entities.
     pub(super) listeners: GameEventListeners,
     /// The number of loaded End gateways: entities look for gateways around them only while
@@ -251,49 +238,15 @@ pub struct BlockEntities {
     /// Bumped whenever a shulker box lid moves, which changes the box's collision shape
     /// without a block change.
     lid_epoch: u64,
-    /// What a runner of a lane round keeps aside ([`BlockEntities::begin_round`]).
-    round: Option<Box<lane::BlockRound>>,
+    /// Bumped by every mutable access to a block entity and every replacement: sleeping
+    /// hoppers wake when a block entity they depend on has a newer [`Entry::changed`].
+    change_seq: u64,
 }
 
 impl BlockEntities {
-    /// The block entities of `chunk`; in a lane round, a lookup in a chunk of another lane
-    /// counts as an escape.
-    #[inline]
-    fn chunk_map(&self, chunk: ChunkPos) -> Option<&FxHashMap<BlockPos, Entry>> {
-        let map = self.chunks.get(&chunk);
-        if map.is_none()
-            && let Some(round) = &self.round
-        {
-            round.check(chunk);
-        }
-        map
-    }
-
-    /// [`Self::chunk_map`], mutably.
-    #[inline]
-    fn chunk_map_mut(&mut self, chunk: ChunkPos) -> Option<&mut FxHashMap<BlockPos, Entry>> {
-        Self::map_in(&mut self.chunks, self.round.as_deref(), chunk)
-    }
-
-    /// [`Self::chunk_map_mut`] on the fields.
-    #[inline]
-    fn map_in<'a>(
-        chunks: &'a mut FxHashMap<ChunkPos, FxHashMap<BlockPos, Entry>>,
-        round: Option<&lane::BlockRound>,
-        chunk: ChunkPos,
-    ) -> Option<&'a mut FxHashMap<BlockPos, Entry>> {
-        let map = chunks.get_mut(&chunk);
-        if map.is_none()
-            && let Some(round) = round
-        {
-            round.check(chunk);
-        }
-        map
-    }
-
     #[inline]
     fn entry(&self, pos: BlockPos) -> Option<&Entry> {
-        self.chunk_map(pos.chunk())?.get(&pos)
+        self.chunks.get(&pos.chunk())?.get(&pos)
     }
 
     /// The block entity at `pos`.
@@ -312,11 +265,9 @@ impl BlockEntities {
     /// The block entity at `pos`, mutably. Counts as a change ([`Self::changed`]).
     #[inline]
     pub fn get_mut(&mut self, pos: BlockPos) -> Option<&mut BlockEntity> {
-        let chunk = Self::map_in(&mut self.chunks, self.round.as_deref(), pos.chunk())?;
-        let entry = chunk.get_mut(&pos)?;
-        let counters = self.counters.get_mut();
-        counters.change_seq += 1;
-        entry.changed = counters.change_seq;
+        let entry = self.chunks.get_mut(&pos.chunk())?.get_mut(&pos)?;
+        self.change_seq += 1;
+        entry.changed = self.change_seq;
         Some(&mut entry.entity)
     }
 
@@ -324,7 +275,8 @@ impl BlockEntities {
     /// other block entity's behaviour reads (timers, a lid; hoppers read the slots only).
     #[inline]
     pub(crate) fn get_mut_unchanged(&mut self, pos: BlockPos) -> Option<&mut BlockEntity> {
-        self.chunk_map_mut(pos.chunk())?
+        self.chunks
+            .get_mut(&pos.chunk())?
             .get_mut(&pos)
             .map(|e| &mut e.entity)
     }
@@ -333,12 +285,13 @@ impl BlockEntities {
     /// change their timers unchanged and their slots now and then.
     #[inline]
     pub(crate) fn mark_changed(&mut self, pos: BlockPos) {
-        if let Some(entry) = Self::map_in(&mut self.chunks, self.round.as_deref(), pos.chunk())
+        if let Some(entry) = self
+            .chunks
+            .get_mut(&pos.chunk())
             .and_then(|chunk| chunk.get_mut(&pos))
         {
-            let counters = self.counters.get_mut();
-            counters.change_seq += 1;
-            entry.changed = counters.change_seq;
+            self.change_seq += 1;
+            entry.changed = self.change_seq;
         }
     }
 
@@ -346,7 +299,7 @@ impl BlockEntities {
     /// replacement.
     #[inline]
     pub fn change_seq(&self) -> u64 {
-        self.counters.get().change_seq
+        self.change_seq
     }
 
     /// The [`Self::change_seq`] of the last change of the block entity at `pos`.
@@ -393,33 +346,27 @@ impl BlockEntities {
         let ticks = ticker_of(&entity).is_some();
         let chunk = pos.chunk();
         self.touched.insert(chunk);
-        if let Some(round) = &self.round
-            && !self.chunks.contains_key(&chunk)
-        {
-            round.check(chunk);
-        }
         let entries = self.chunks.entry(chunk).or_default();
         let old_ticker = entries.get(&pos).and_then(|e| e.ticker);
-        let counters = self.counters.get_mut();
         let id = if let Some(old) = entries.get(&pos) {
             old.id
         } else {
-            counters.next_id = counters.next_id.wrapping_add(1);
-            counters.next_id
+            self.next_id = self.next_id.wrapping_add(1);
+            self.next_id
         };
         let ticker = match (ticks, old_ticker) {
             (true, Some(id)) => Some(id),
             (true, None) => {
-                let id = counters.next_ticker;
-                counters.next_ticker = counters.next_ticker.wrapping_add(1);
+                let id = self.next_ticker;
+                self.next_ticker = self.next_ticker.wrapping_add(1);
                 self.pending.push((pos, id));
                 Some(id)
             }
             (false, _) => None,
         };
         let new_listener = listener_of(pos, &entity);
-        counters.change_seq += 1;
-        let changed = counters.change_seq;
+        self.change_seq += 1;
+        let changed = self.change_seq;
         let gateway = matches!(entity, BlockEntity::EndGateway(_));
         let moving = matches!(entity, BlockEntity::MovingPiston(_));
         let old = entries.insert(
@@ -463,7 +410,7 @@ impl BlockEntities {
     /// `removeBlockEntity(pos)`: the block entity, its ticker and its game event listener go.
     pub fn remove(&mut self, pos: BlockPos) -> Option<BlockEntity> {
         let chunk = pos.chunk();
-        let entries = self.chunk_map_mut(chunk)?;
+        let entries = self.chunks.get_mut(&chunk)?;
         let removed = entries.remove(&pos)?;
         if entries.is_empty() {
             self.chunks.remove(&chunk);
@@ -482,14 +429,14 @@ impl BlockEntities {
 
     /// The components the block entity at `pos` keeps (`BlockEntity.components`).
     pub fn kept_components(&self, pos: BlockPos) -> Option<&Compound> {
-        let kept = self.entry(pos)?.kept.as_deref()?;
+        let kept = self.chunks.get(&pos.chunk())?.get(&pos)?.kept.as_deref()?;
         (!kept.components.is_empty()).then_some(&kept.components)
     }
 
     /// Sets the components the block entity at `pos` keeps.
     pub fn set_kept_components(&mut self, pos: BlockPos, components: Option<Compound>) {
         let chunk = pos.chunk();
-        if let Some(e) = self.chunk_map_mut(chunk).and_then(|c| c.get_mut(&pos)) {
+        if let Some(e) = self.chunks.get_mut(&chunk).and_then(|c| c.get_mut(&pos)) {
             let mut kept = e.kept.take().map(|k| *k).unwrap_or_default();
             kept.components = components.unwrap_or_default();
             e.kept = Kept::pruned(kept);
@@ -499,14 +446,14 @@ impl BlockEntities {
 
     /// The foreign keys ([`foreign_key`]) the block entity at `pos` keeps.
     pub fn kept_foreign(&self, pos: BlockPos) -> Option<&Compound> {
-        let kept = self.entry(pos)?.kept.as_deref()?;
+        let kept = self.chunks.get(&pos.chunk())?.get(&pos)?.kept.as_deref()?;
         (!kept.foreign.is_empty()).then_some(&kept.foreign)
     }
 
     /// Sets the foreign keys the block entity at `pos` keeps.
     pub fn set_kept_foreign(&mut self, pos: BlockPos, foreign: Compound) {
         let chunk = pos.chunk();
-        if let Some(e) = self.chunk_map_mut(chunk).and_then(|c| c.get_mut(&pos)) {
+        if let Some(e) = self.chunks.get_mut(&chunk).and_then(|c| c.get_mut(&pos)) {
             let mut kept = e.kept.take().map(|k| *k).unwrap_or_default();
             kept.foreign = foreign;
             e.kept = Kept::pruned(kept);
@@ -518,7 +465,8 @@ impl BlockEntities {
     /// registers its game event listener with the new radius; false for another block entity.
     pub fn set_listener_range(&mut self, pos: BlockPos, range: Option<i32>) -> bool {
         let Some(entry) = self
-            .chunk_map_mut(pos.chunk())
+            .chunks
+            .get_mut(&pos.chunk())
             .and_then(|c| c.get_mut(&pos))
         else {
             return false;
@@ -592,7 +540,8 @@ impl BlockEntities {
 
     /// The block entities of a chunk.
     pub fn in_chunk(&self, chunk: ChunkPos) -> impl Iterator<Item = (BlockPos, &BlockEntity)> {
-        self.chunk_map(chunk)
+        self.chunks
+            .get(&chunk)
             .into_iter()
             .flat_map(|entries| entries.iter().map(|(&pos, e)| (pos, &e.entity)))
     }
@@ -930,7 +879,7 @@ impl Level {
                     if let BlockEntity::Furnace(_) = entity {
                         let at = crate::block::furnace::center(pos);
                         let cause = crate::paper_more::orb_cause(
-                            soulshale_abi::entities::xp_orb_reason::FURNACE,
+                            crate::hooks::codes::xp_orb_reason::FURNACE,
                             0,
                             0,
                         );
@@ -1259,11 +1208,11 @@ impl Level {
         let mut chunks = std::mem::take(&mut self.chunk_scratch);
         chunks.clear();
         self.chunks.unloading_next_tick(&mut chunks);
-        if let Some(hooks) = self.hooks_for(soulshale_abi::events::event::CHUNK_UNLOAD) {
+        if let Some(hooks) = self.hooks_for(crate::hooks::EventKind::ChunkUnload) {
             for &chunk in &chunks {
                 let mut ev = crate::hooks::Event {
                     pos: BlockPos::new(chunk.x, 0, chunk.z),
-                    ..crate::hooks::Event::new(soulshale_abi::events::event::CHUNK_UNLOAD)
+                    ..crate::hooks::Event::new(crate::hooks::EventKind::ChunkUnload)
                 };
                 hooks.event(crate::hooks::HookWorld::of(self), &mut ev);
             }
@@ -1332,14 +1281,14 @@ impl Level {
 
     /// Fires `CHUNK_LOAD` for chunks that became live (`flags` 1: generated now).
     pub(super) fn chunks_loaded_event(&self, chunks: &[ChunkPos]) {
-        let Some(hooks) = self.hooks_for(soulshale_abi::events::event::CHUNK_LOAD) else {
+        let Some(hooks) = self.hooks_for(crate::hooks::EventKind::ChunkLoad) else {
             return;
         };
         for &chunk in chunks {
             let mut ev = crate::hooks::Event {
                 pos: BlockPos::new(chunk.x, 0, chunk.z),
                 flags: u32::from(self.chunks.generated_now(chunk)),
-                ..crate::hooks::Event::new(soulshale_abi::events::event::CHUNK_LOAD)
+                ..crate::hooks::Event::new(crate::hooks::EventKind::ChunkLoad)
             };
             hooks.event(crate::hooks::HookWorld::of(self), &mut ev);
         }

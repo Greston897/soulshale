@@ -7,8 +7,8 @@
 //! respawns after dying.
 
 use soulshale_base::jcast;
+use soulshale_platform::time::Duration;
 use std::io::{self, Read, Write};
-use std::time::{Duration, Instant};
 
 use soulshale_net::{VirtualConnection, VirtualOpener};
 use soulshale_protocol::Packet;
@@ -52,12 +52,12 @@ pub(crate) fn spawn(opener: &VirtualOpener, count: u8) {
     for n in 1..=count {
         let name = name(n);
         let opener = opener.clone();
-        let spawned = soulshale_base::thread::named(format!("Test bot {name}")).spawn(move || {
-            match run(&opener, &name, f64::from(n)) {
+        let spawned = soulshale_platform::thread::named(format!("Test bot {name}")).spawn(
+            move || match run(&opener, &name, f64::from(n)) {
                 Ok(()) => log::info!("Test bot {name} stopped"),
                 Err(e) => log::warn!("Test bot {name} stopped: {e}"),
-            }
-        });
+            },
+        );
         if let Err(e) = spawned {
             log::warn!("Cannot start a test bot: {e}");
         }
@@ -187,7 +187,7 @@ fn walk(play: &mut Play, n: f64) -> Result<(), String> {
     // The tick the bot died at, while it is dead.
     let mut dead_since: Option<u64> = None;
     let tick = Duration::from_millis(50);
-    let mut next = Instant::now();
+    let mut next = soulshale_platform::time::now();
     loop {
         loop {
             let body = match play.conn.from_server.try_recv() {
@@ -296,9 +296,9 @@ fn walk(play: &mut Play, n: f64) -> Result<(), String> {
         }
         ticks += 1;
         next += tick;
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         if next > now {
-            std::thread::sleep(next - now);
+            soulshale_platform::thread::sleep(next - now);
         } else {
             next = now;
         }

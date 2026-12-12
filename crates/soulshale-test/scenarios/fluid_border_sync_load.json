@@ -1,0 +1,13 @@
+{
+  "description": "Water and lava flow from a full chunk (level 33) over the border into a chunk that lost its tickets (level 34, not accessible). Removing their sources updates the liquids at the border, whose spread check (shouldSpreadLiquid: blue ice for water, water and blue ice for lava) reads the neighbours with getBlockState: that loads the chunks beyond the border synchronously for a tick.",
+  "tier": "fast",
+  "region": [[30, -61, 0], [56, -59, 24]],
+  "ticks": 100,
+  "actions": [
+    {"tick": 1, "op": "place", "pos": [46, -60, 2], "block": "minecraft:water[level=0]"},
+    {"tick": 1, "op": "place", "pos": [46, -60, 20], "block": "minecraft:lava[level=0]"},
+    {"tick": 75, "op": "unforce", "chunks": [[1, -1], [1, 0], [1, 1], [1, 2], [2, -1], [2, 0], [2, 1], [2, 2], [3, -1], [3, 0], [3, 1], [3, 2], [4, -1], [4, 0], [4, 1], [4, 2]]},
+    {"tick": 80, "op": "place", "pos": [46, -60, 2], "block": "minecraft:air"},
+    {"tick": 80, "op": "place", "pos": [46, -60, 20], "block": "minecraft:air"}
+  ]
+}

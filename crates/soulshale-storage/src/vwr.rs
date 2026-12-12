@@ -26,7 +26,7 @@
 )]
 
 use soulshale_base::jcast;
-use std::fs::{File, OpenOptions};
+use soulshale_platform::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -34,7 +34,7 @@ use soulshale_base::ChunkPos;
 use soulshale_chunk::store::RecordMeta;
 
 use crate::compression::MAX_DECOMPRESSED;
-use crate::region::{RecordRead, gate, read_at, slot, write_at};
+use crate::region::{RecordRead, gate, slot};
 
 /// Magic and format version at the start of every file.
 const MAGIC: [u8; 4] = *b"VWR\x01";
@@ -218,7 +218,7 @@ impl VwrFile {
             let mut header = vec![0u8; HEADER as usize];
             header[..4].copy_from_slice(&MAGIC);
             header[4..8].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
-            write_at(&region.file, &header, 0)?;
+            fs::write_all_at(&region.file, &header, 0)?;
             region.dirty = true;
             region.flush(true)?;
             return Ok(Some(region));
@@ -227,7 +227,7 @@ impl VwrFile {
             return Err(invalid(format!("{}: truncated header", region.name)));
         }
         let mut head = vec![0u8; DATA_START as usize];
-        read_at(&region.file, &mut head, 0)?;
+        fs::read_exact_at(&region.file, &mut head, 0)?;
         if head[..4] != MAGIC {
             return Err(invalid(format!(
                 "{}: not a Soulshale region file",
@@ -382,7 +382,7 @@ impl VwrFile {
         };
         let space = entry.space();
         let start = self.allocate(space);
-        if let Err(e) = write_at(&self.file, record, start) {
+        if let Err(e) = fs::write_all_at(&self.file, record, start) {
             self.release(start, space);
             return Err(e);
         }
@@ -441,7 +441,7 @@ impl VwrFile {
         }
         let sum = index_checksum(generation, &bytes[TRAILER..]);
         bytes[8..12].copy_from_slice(&sum.to_le_bytes());
-        write_at(&self.file, &bytes, index_offset(copy))?;
+        fs::write_all_at(&self.file, &bytes, index_offset(copy))?;
         if sync {
             self.file.sync_data()?;
         }
@@ -527,7 +527,7 @@ impl VwrFile {
             buffer.resize((run_end - run_start) as usize, 0);
             reads += 1;
             bytes += buffer.len();
-            let result = read_at(&self.file, &mut buffer, run_start);
+            let result = fs::read_exact_at(&self.file, &mut buffer, run_start);
             for &(start, len, slot, ahead) in run {
                 let entry = self.entries[slot & 1023];
                 let record = match &result {
@@ -586,7 +586,7 @@ impl VwrFile {
             ))
         };
         let mut bytes = vec![0u8; INDEX_BYTES];
-        read_at(&self.file, &mut bytes, index_offset(1 - self.active))?;
+        fs::read_exact_at(&self.file, &mut bytes, index_offset(1 - self.active))?;
         let Some((generation, entries)) = parse_index(&bytes) else {
             return Err(damaged());
         };
@@ -598,7 +598,7 @@ impl VwrFile {
             return Err(damaged());
         }
         let mut record = vec![0u8; entry.len as usize];
-        read_at(&self.file, &mut record, entry.offset)?;
+        fs::read_exact_at(&self.file, &mut record, entry.offset)?;
         if checksum(&record) != entry.meta.checksum {
             return Err(damaged());
         }
@@ -630,8 +630,8 @@ mod tests {
 
     fn temp(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("soulshale-vwr-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let _ = soulshale_platform::fs::remove_dir_all(&dir);
+        soulshale_platform::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
@@ -686,7 +686,7 @@ mod tests {
             }
         }
         assert_eq!(out.len(), 7);
-        std::fs::remove_dir_all(dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A crash before a flush leaves the file as of the last flush, whatever was written
@@ -701,7 +701,7 @@ mod tests {
                 .unwrap();
         }
         file.flush(true).unwrap();
-        let flushed = std::fs::read(&path).unwrap();
+        let flushed = soulshale_platform::fs::read(&path).unwrap();
         // Overwrite every chunk twice, then crash without a flush.
         for version in 2..4 {
             for slot in 0..64 {
@@ -721,7 +721,7 @@ mod tests {
         };
         check(1, 4000);
         // The new records never touched the flushed ones.
-        let now = std::fs::read(&path).unwrap();
+        let now = soulshale_platform::fs::read(&path).unwrap();
         assert_eq!(now[..flushed.len()], flushed[..]);
 
         // Flush a new version, but tear its index copy: the previous one is used.
@@ -734,11 +734,11 @@ mod tests {
         file.flush(true).unwrap();
         drop(file);
         check(5, 3000);
-        let mut bytes = std::fs::read(&path).unwrap();
+        let mut bytes = soulshale_platform::fs::read(&path).unwrap();
         bytes[index_offset(copy) as usize + TRAILER + 100] ^= 0xff;
-        std::fs::write(&path, &bytes).unwrap();
+        soulshale_platform::fs::write(&path, &bytes).unwrap();
         check(1, 4000);
-        std::fs::remove_dir_all(dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A damaged record is reported (or replaced by its previous version), never returned.
@@ -758,10 +758,10 @@ mod tests {
         let at = |slot: usize| file.entries[slot].offset as usize;
         let (first, second) = (at(0), at(1));
         drop(file);
-        let mut bytes = std::fs::read(&path).unwrap();
+        let mut bytes = soulshale_platform::fs::read(&path).unwrap();
         bytes[first + 10] ^= 1;
         bytes[second + 10] ^= 1;
-        std::fs::write(&path, &bytes).unwrap();
+        soulshale_platform::fs::write(&path, &bytes).unwrap();
         let file = VwrFile::open(&path, false).unwrap().unwrap();
         let error = file.read_record(pos(0)).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
@@ -769,7 +769,7 @@ mod tests {
         // Chunk 1 still has its version 1 in the older index copy.
         let (meta, bytes) = file.read_record(pos(1)).unwrap().unwrap();
         assert_eq!((meta.data_version, bytes), (4001, record(1, 1, 2000)));
-        std::fs::remove_dir_all(dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(dir).unwrap();
     }
 
     /// Replaced space is reused after a flush, so a file rewritten many times stays small.
@@ -785,8 +785,8 @@ mod tests {
             }
             file.flush(true).unwrap();
         }
-        let length = std::fs::metadata(&path).unwrap().len();
+        let length = soulshale_platform::fs::metadata(&path).unwrap().len();
         assert!(length <= DATA_START + 3 * 32 * 1024, "{length}");
-        std::fs::remove_dir_all(dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(dir).unwrap();
     }
 }

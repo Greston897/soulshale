@@ -16,15 +16,21 @@ soulshale-data.workspace = true
 rustc-hash.workspace = true
 log.workspace = true
 soulshale-chunk.workspace = true
-soulshale-datapack.workspace = true
 soulshale-config.workspace = true
+soulshale-platform.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+soulshale-nbt.workspace = true
+soulshale-storage.workspace = true
 microbench.workspace = true
 
 [[bench]]
 name = "tickets"
+harness = false
+
+[[bench]]
+name = "tracker"
 harness = false

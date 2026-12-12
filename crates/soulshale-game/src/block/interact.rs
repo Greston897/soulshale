@@ -25,8 +25,15 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
         }
         BlockKind::PumpkinBlock => b.use_item_on = Some(pumpkin_use_item_on),
         BlockKind::CaveVinesBlock | BlockKind::CaveVinesPlantBlock => {
-            b.use_without_item =
-                Some(|level, state, pos, ctx| cave_vines_use(level, Some(ctx.player), state, pos));
+            b.use_without_item = Some(|level, state, pos, ctx| {
+                cave_vines_use(
+                    level,
+                    Some(ctx.player),
+                    u32::from(!ctx.main_hand),
+                    state,
+                    pos,
+                )
+            });
         }
         BlockKind::SweetBerryBushBlock => {
             b.use_item_on = Some(sweet_berry_use_item_on);
@@ -99,7 +106,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
         rot,
         golem,
     );
-    level.spawned(id, soulshale_abi::events::spawn_reason::TRIGGERED, 0);
+    level.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
 }
 
 /// The plant of a flower pot (`FlowerPotBlock.potted`), `None` for the empty pot.
@@ -215,19 +222,19 @@ pub(super) fn shear_block_event(
     stack: &ItemStack,
     drops: Vec<ItemStack>,
 ) -> Option<Vec<ItemStack>> {
-    let Some(ev) = super::hook_events::fire(
-        level,
-        soulshale_abi::events::event::PLAYER_SHEAR_BLOCK,
-        || crate::hooks::Event {
-            pos,
-            state: Some(state),
-            player: super::hook_events::uuid(level, Some(ctx.player)),
-            other_item: crate::hooks::item_snbt(stack),
-            item: crate::hooks::items_snbt(&drops),
-            cause: u32::from(!ctx.main_hand),
-            ..crate::hooks::Event::default()
-        },
-    ) else {
+    let Some(ev) =
+        super::hook_events::fire(level, crate::hooks::EventKind::PlayerShearBlock, |base| {
+            crate::hooks::Event {
+                pos,
+                state: Some(state),
+                player: super::hook_events::uuid(level, Some(ctx.player)),
+                other_item: crate::hooks::item_snbt(stack),
+                item: crate::hooks::items_snbt(&drops),
+                cause: u32::from(!ctx.main_hand),
+                ..base
+            }
+        })
+    else {
         return Some(drops);
     };
     if ev.cancelled {
@@ -298,17 +305,64 @@ fn pumpkin_use_item_on(
     ItemInteraction::Done(Interaction::Success)
 }
 
-/// `CaveVines.use`: ripe glow berries are picked.
+/// `PLAYER_HARVEST_BLOCK` (Bukkit's `PlayerHarvestBlockEvent`) before `source` picks the
+/// harvest of the block at `pos` with `hand` (0 main, 1 off): `None` when a plugin cancelled
+/// it, else the harvest (`drops` or what a plugin put in its place). Fired for players only.
+fn harvest_event(
+    level: &Level,
+    source: Option<EntityId>,
+    hand: u32,
+    pos: BlockPos,
+    drops: Vec<ItemStack>,
+) -> Option<Vec<ItemStack>> {
+    // Only players: the clicking player's data is lent out of the level while its packets are
+    // handled, so the entity's type tells, not the player rows.
+    let is_player = |id| {
+        level
+            .entities
+            .store
+            .loc(id)
+            .is_some_and(|l| l.kind == soulshale_data::entity::ids::PLAYER)
+    };
+    let player = super::hook_events::uuid(level, source);
+    if player == 0 || !source.is_some_and(is_player) {
+        return Some(drops);
+    }
+    let Some(ev) =
+        super::hook_events::fire(level, crate::hooks::EventKind::PlayerHarvestBlock, |base| {
+            crate::hooks::Event {
+                pos,
+                player,
+                item: crate::hooks::items_snbt(&drops),
+                cause: hand,
+                ..base
+            }
+        })
+    else {
+        return Some(drops);
+    };
+    if ev.cancelled {
+        return None;
+    }
+    Some(crate::hooks::drops_out(&ev).unwrap_or(drops))
+}
+
+/// `CaveVines.use`: ripe glow berries are picked (`hand` the player's, 0 main, 1 off).
 pub fn cave_vines_use(
     level: &mut Level,
     source: Option<EntityId>,
+    hand: u32,
     state: BlockState,
     pos: BlockPos,
 ) -> Interaction {
     if !state.flag("berries") {
         return Interaction::Pass;
     }
-    for stack in interact_loot(level, "minecraft:harvest/cave_vine", state) {
+    let harvest = interact_loot(level, "minecraft:harvest/cave_vine", state);
+    let Some(harvest) = harvest_event(level, source, hand, pos, harvest) else {
+        return Interaction::Pass;
+    };
+    for stack in harvest {
         super::drops::pop_resource(level, pos, stack);
     }
     // `Mth.randomBetween(random, 0.8F, 1.2F)`: `(1.2F - 0.8F)` is 0.40000004F.
@@ -360,7 +414,12 @@ fn sweet_berry_use_without_item(
     if state.int("age").unwrap_or(0) <= 1 {
         return Interaction::Pass;
     }
-    for stack in interact_loot(level, "minecraft:harvest/sweet_berry_bush", state) {
+    let harvest = interact_loot(level, "minecraft:harvest/sweet_berry_bush", state);
+    let hand = u32::from(!ctx.main_hand);
+    let Some(harvest) = harvest_event(level, Some(ctx.player), hand, pos, harvest) else {
+        return Interaction::Pass;
+    };
+    for stack in harvest {
         super::drops::pop_resource(level, pos, stack);
     }
     let pitch = 0.8 + level.random().next_float() * 0.4;

@@ -1,7 +1,7 @@
 //! Blocks that spread or decay: grass and mycelium (`SpreadingSnowyBlock`), nylium, leaves,
 //! mushrooms and corals.
 
-use soulshale_abi::events::event::{BLOCK_FADE, BLOCK_SPREAD, LEAVES_DECAY};
+use crate::hooks::EventKind;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
@@ -63,7 +63,7 @@ pub(super) fn spreading_snowy_dirt_random_tick(
 ) {
     let base = ids::DIRT;
     if !can_stay_alive(level, state, pos) {
-        he::set_block_and_update(level, BLOCK_FADE, pos, base.default_state());
+        he::set_block_and_update(level, EventKind::BlockFade, pos, base.default_state());
         return;
     }
     if level.max_local_raw_brightness(pos.above()) < 9 {
@@ -79,7 +79,7 @@ pub(super) fn spreading_snowy_dirt_random_tick(
         if level.block(target).is(base) && can_propagate(level, spread, target) {
             let snowy = block_tags().snow.contains(level.block(target.above()));
             let grown = spread.set_flag("snowy", snowy);
-            he::set_block_and_update(level, BLOCK_SPREAD, target, grown);
+            he::set_block_and_update(level, EventKind::BlockSpread, target, grown);
         }
     }
 }
@@ -88,7 +88,12 @@ pub(super) fn spreading_snowy_dirt_random_tick(
 pub(super) fn nylium_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let above = level.block(pos.above());
     if light_dampening_into(state, above, Direction::Up) >= 15 {
-        he::set_block_and_update(level, BLOCK_FADE, pos, ids::NETHERRACK.default_state());
+        he::set_block_and_update(
+            level,
+            EventKind::BlockFade,
+            pos,
+            ids::NETHERRACK.default_state(),
+        );
     }
 }
 
@@ -125,12 +130,12 @@ pub(super) fn leaves_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
 /// `LeavesBlock.randomTick`: leaves too far from logs decay.
 pub(super) fn leaves_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if !state.flag("persistent") && state.int("distance") == Some(7) {
-        if let Some(hooks) = level.hooks_for(LEAVES_DECAY) {
+        if let Some(hooks) = level.hooks_for(EventKind::LeavesDecay) {
             let mut ev = crate::hooks::Event {
                 pos,
                 key: he::state_text(state),
                 state: Some(state),
-                ..crate::hooks::Event::new(LEAVES_DECAY)
+                ..crate::hooks::Event::new(EventKind::LeavesDecay)
             };
             hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
             if ev.cancelled {
@@ -170,7 +175,13 @@ pub(super) fn mushroom_random_tick(level: &mut Level, state: BlockState, pos: Bl
         offset = random_offset(level, pos);
     }
     if mushroom_can_spread_to(level, offset) {
-        he::set_block(level, BLOCK_SPREAD, offset, state, update::CLIENTS);
+        he::set_block(
+            level,
+            EventKind::BlockSpread,
+            offset,
+            state,
+            update::CLIENTS,
+        );
     }
 }
 
@@ -241,5 +252,11 @@ pub(super) fn coral_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if let Some(facing) = state.direction("facing") {
         dead_state = dead_state.set_direction("facing", facing);
     }
-    he::set_block(level, BLOCK_FADE, pos, dead_state, update::CLIENTS);
+    he::set_block(
+        level,
+        EventKind::BlockFade,
+        pos,
+        dead_state,
+        update::CLIENTS,
+    );
 }

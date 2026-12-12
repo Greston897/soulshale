@@ -518,7 +518,7 @@ fn escape(s: &str, is_key: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use soulshale_platform::fs;
 
     /// A fresh `server.properties` gets Soulshale's MOTD; a value already in the file, even
     /// Vanilla's default, is never replaced.

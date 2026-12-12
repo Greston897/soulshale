@@ -1,7 +1,7 @@
 //! The phases of [`ServerWorld::tick`], split off to keep it readable; they run in this order.
 
+use soulshale_platform::time::Instant;
 use std::sync::Arc;
-use std::time::Instant;
 
 use soulshale_game::level::tiles::{Phases, TileRun};
 use soulshale_game::survival::rules::{Difficulty, Rule};
@@ -34,7 +34,7 @@ impl ServerWorld {
         if self.profiling || self.level.timings.is_some() {
             self.begin_profile_tick();
         }
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         self.session_duties(ctx.global);
         let protection = self.players.level_spawn_protection(ctx.global, &self.level);
         if self.level.settings.spawn_protection != protection {
@@ -283,7 +283,7 @@ impl ServerWorld {
                 // Command block minecarts.
                 let global = ctx.global;
                 let lent = Arc::clone(&self.lent);
-                // The walk pairs what it adds at its end, the same with lanes or without.
+                // What the walk adds pairs after it (`Entities::pause_pairing`).
                 self.level.entities.pause_pairing(true);
                 lent.with(ctx.other_levels(), || self.tick_entities(global));
                 self.level.entities.pause_pairing(false);
@@ -352,9 +352,9 @@ impl ServerWorld {
         // `applyEffectsFromBlocks` in the players' `aiStep`: Vanilla ticks the players in the
         // connection tick after the level tick, on the new game time.
         self.players_inside_blocks(ctx.compute);
-        self.mobs.player_ticks(
+        self.survival.do_tick(
             &mut self.level,
-            &mut self.survival,
+            self.mobs.cx_mut(),
             ctx.global,
             &self.dimension,
             &mut portals,

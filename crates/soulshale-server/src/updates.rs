@@ -6,10 +6,10 @@
 mod download;
 mod version;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_config::UpdateRules;
 
@@ -34,6 +34,8 @@ const MAX_LIST: u64 = 8 << 20;
 #[derive(Debug, Default)]
 pub(crate) struct Updates {
     running: Option<Running>,
+    /// The program an update replaces ([`crate::Host`]).
+    host: Arc<crate::Host>,
 }
 
 #[derive(Debug)]
@@ -53,6 +55,14 @@ struct Shared {
 }
 
 impl Updates {
+    /// The check of a server whose host is `host`.
+    pub(crate) fn new(host: crate::Host) -> Self {
+        Self {
+            running: None,
+            host: Arc::new(host),
+        }
+    }
+
     /// Starts or stops the check for the current rules.
     pub(crate) fn apply(&mut self, rules: &UpdateRules) {
         match (&self.running, rules.check) {
@@ -67,7 +77,7 @@ impl Updates {
                     .auto_update
                     .store(rules.auto_update, Ordering::Relaxed);
                 self.running = Some(Running {
-                    next: Instant::now() + FIRST_CHECK,
+                    next: soulshale_platform::time::now() + FIRST_CHECK,
                     shared: Arc::new(shared),
                 });
             }
@@ -80,17 +90,19 @@ impl Updates {
         let Some(running) = &mut self.running else {
             return;
         };
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         if now < running.next || running.shared.busy.load(Ordering::Acquire) {
             return;
         }
         running.next = now + INTERVAL;
         running.shared.busy.store(true, Ordering::Release);
         let shared = Arc::clone(&running.shared);
-        let spawned = soulshale_base::thread::named("Update check".to_owned()).spawn(move || {
-            run(&shared);
-            shared.busy.store(false, Ordering::Release);
-        });
+        let host = Arc::clone(&self.host);
+        let spawned =
+            soulshale_platform::thread::named("Update check".to_owned()).spawn(move || {
+                run(&shared, &host);
+                shared.busy.store(false, Ordering::Release);
+            });
         if let Err(e) = spawned {
             running.shared.busy.store(false, Ordering::Release);
             log::debug!("Update check not started: {e}");
@@ -99,7 +111,7 @@ impl Updates {
 }
 
 /// One check.
-fn run(shared: &Shared) {
+fn run(shared: &Shared, host: &crate::Host) {
     let running = Version::parse(env!("CARGO_PKG_VERSION"));
     let minecraft = Minecraft::parse(soulshale_data::version::VERSION_ID);
     let (Some(running), Some(minecraft)) = (running, minecraft) else {
@@ -110,6 +122,7 @@ fn run(shared: &Shared) {
     match releases() {
         Ok(releases) => {
             let mut told = shared.told.lock().unwrap_or_else(PoisonError::into_inner);
+            let auto_update = auto_update.then_some(host);
             check(&releases, &running, &minecraft, &mut told, auto_update);
         }
         Err(e) => log::debug!("Update check failed: {e}"),
@@ -117,13 +130,13 @@ fn run(shared: &Shared) {
 }
 
 /// Tells about each newer release once; downloads one for the same Minecraft version when
-/// `auto_update`.
+/// `auto_update` names the host.
 fn check(
     releases: &[Release],
     running: &Version,
     minecraft: &Minecraft,
     told: &mut HashSet<String>,
-    auto_update: bool,
+    auto_update: Option<&crate::Host>,
 ) {
     let this = env!("CARGO_PKG_VERSION");
     let (same, other) = version::newer(releases, running, minecraft);
@@ -137,8 +150,8 @@ fn check(
                 release.url,
             );
         }
-        if auto_update {
-            download::update(release);
+        if let Some(host) = auto_update {
+            download::update(release, host.program.as_deref(), host.hands_over());
         }
     }
     if let Some(release) = other
@@ -157,20 +170,20 @@ fn check(
 }
 
 /// A client with short timeouts, HTTPS only.
-fn agent(read: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_send_request(Some(Duration::from_secs(10)))
-        .timeout_recv_response(Some(Duration::from_secs(15)))
-        .timeout_per_read(Some(read))
-        .https_only(test_releases().is_none())
-        .user_agent(concat!("Soulshale/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into()
+fn agent(read: Duration) -> soulshale_platform::http::Client {
+    soulshale_platform::http::Client::new(&soulshale_platform::http::Config {
+        connect: Some(Duration::from_secs(10)),
+        send: Some(Duration::from_secs(10)),
+        response: Some(Duration::from_secs(15)),
+        per_read: Some(read),
+        https_only: test_releases().is_none(),
+        user_agent: Some(concat!("Soulshale/", env!("CARGO_PKG_VERSION"))),
+        ..soulshale_platform::http::Config::default()
+    })
 }
 
 fn test_releases() -> Option<String> {
-    std::env::var(TEST_RELEASES)
+    soulshale_platform::env::var(TEST_RELEASES)
         .ok()
         .filter(|url| !url.is_empty())
 }
@@ -181,11 +194,7 @@ fn releases() -> Result<Vec<Release>, String> {
         .get(test_releases().as_deref().unwrap_or(RELEASES))
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| e.to_string())?
-        .into_body()
-        .into_with_config()
-        .limit(MAX_LIST)
-        .read_to_vec()
+        .and_then(|r| r.read_to_vec(MAX_LIST))
         .map_err(|e| e.to_string())?;
     let list: serde_json::Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
     let list = list.as_array().ok_or("the release list is no array")?;

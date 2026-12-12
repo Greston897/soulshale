@@ -99,7 +99,7 @@ pub enum EntityAction {
     UseItem {
         hand: Hand,
         known_movement: Vec3,
-        slot: usize,
+        held: HeldAt,
         /// The player's position and rotation (yaw, pitch) when the packet arrived: Vanilla
         /// uses the item right then, before later moves of the tick.
         pos: Vec3,
@@ -114,16 +114,22 @@ pub enum EntityAction {
         location: Vec3,
         /// The player is an operator (`entity_data` of op-only entity types).
         op: bool,
-        /// The hotbar slot selected when the packet arrived.
-        slot: usize,
+        held: HeldAt,
     },
     /// `FenceBlock.useWithoutItem`: the player's leashed mobs get tied to the fence.
     BindToFence(soulshale_base::BlockPos),
     /// `BlockItem.useOn` falling back to `Item.use`: the consumable in this hand is used
-    /// (`startUsingItem`), with the hotbar slot selected then.
-    StartUsing(Hand, usize),
-    /// `player_action` `RELEASE_USE_ITEM`.
-    ReleaseUseItem,
+    /// (`startUsingItem`), with the hands as they were then.
+    StartUsing(Hand, HeldAt),
+    /// `player_action` `RELEASE_USE_ITEM`: `releaseUsingItem` of the item in use, with the
+    /// hands, the known movement, the position and the rotation (yaw, pitch) of when the
+    /// packet came (a bow shoots from there).
+    ReleaseUseItem {
+        held: HeldAt,
+        known_movement: Vec3,
+        pos: Vec3,
+        rot: (f32, f32),
+    },
     /// `player_command` `OPEN_INVENTORY` while riding: the vehicle's inventory opens
     /// (`HasCustomInventoryScreen`: chest boats).
     OpenVehicleInventory,
@@ -145,14 +151,53 @@ pub enum EntityAction {
     StopUsing { main_hand_only: bool },
 }
 
+/// The hands as a queued item use saw them when its packet came: Vanilla handles each
+/// packet in order, while the hotbar slot and a hand swap of a later packet of the tick
+/// change the inventory at once, before the world runs the queued use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldAt {
+    /// The hotbar slot selected when the packet came.
+    pub slot: usize,
+    /// A later packet of the tick swapped this hotbar slot with the offhand
+    /// (`SWAP_ITEM_WITH_OFFHAND`); a second swap of the same slot undoes it. With swaps of
+    /// two different slots only the last one is undone.
+    pub swapped: Option<usize>,
+}
+
+impl HeldAt {
+    /// The hands with `slot` selected and nothing swapped since.
+    pub fn new(slot: usize) -> Self {
+        Self {
+            slot,
+            swapped: None,
+        }
+    }
+}
+
 impl EntityAction {
-    /// The hand and the hotbar slot selected when a queued item use was sent.
-    pub fn held_slot(&self) -> Option<(Hand, usize)> {
+    /// The hands when a queued item use was sent.
+    pub fn held(&self) -> Option<HeldAt> {
         match *self {
-            EntityAction::UseItem { hand, slot, .. }
-            | EntityAction::UseItemOn { hand, slot, .. }
-            | EntityAction::StartUsing(hand, slot) => Some((hand, slot)),
+            EntityAction::UseItem { held, .. }
+            | EntityAction::UseItemOn { held, .. }
+            | EntityAction::StartUsing(_, held)
+            | EntityAction::ReleaseUseItem { held, .. } => Some(held),
             _ => None,
+        }
+    }
+
+    /// The hotbar slot `slot` was swapped with the offhand after this action was queued.
+    pub fn hands_swapped(&mut self, slot: usize) {
+        if let EntityAction::UseItem { held, .. }
+        | EntityAction::UseItemOn { held, .. }
+        | EntityAction::StartUsing(_, held)
+        | EntityAction::ReleaseUseItem { held, .. } = self
+        {
+            held.swapped = if held.swapped == Some(slot) {
+                None
+            } else {
+                Some(slot)
+            };
         }
     }
 }
@@ -222,7 +267,7 @@ pub struct Connection {
     /// chat is accepted unsigned even when the server enforces secure chat.
     pub is_virtual: bool,
     /// The last action of the player (`lastActionTime`, for `player-idle-timeout`).
-    pub last_action: std::time::Instant,
+    pub last_action: soulshale_platform::time::Instant,
     /// The packets handled since the session recording (`debug.session-recording`) last took
     /// them; `None` while the player is not recorded.
     pub recorded: Option<Vec<ServerboundPlay>>,
@@ -232,9 +277,6 @@ pub struct Connection {
     /// Where the player stood and looked when the packets of this tick dropped stacks: the
     /// first index into the tick's drops with that pose (Vanilla throws them right away).
     drop_poses: Vec<(usize, Vec3, f32, f32)>,
-    /// While a lane of an entity round holds the player: the sink that keeps its packets
-    /// until the end of the round ([`crate::entities::walk_log`]).
-    pub(crate) recording: Option<Arc<crate::entities::walk_log::RecordingSink>>,
 }
 
 impl std::fmt::Debug for Connection {
@@ -300,13 +342,12 @@ impl Connection {
             vehicle: VehicleInput::default(),
             play: Digging::new(),
             guard: InteractionGuard::default(),
-            last_action: std::time::Instant::now(),
+            last_action: soulshale_platform::time::now(),
             is_virtual,
             recorded: None,
             presence: Arc::default(),
             paper: crate::paper_extra::PaperPlayer::default(),
             drop_poses: Vec::new(),
-            recording: None,
         }
     }
 
@@ -335,6 +376,7 @@ impl Connection {
                 recorded.push(inbound.packet.clone());
             }
             play.actor.pos = state.body.pos;
+            play.level.actor_moved(state.body.pos);
             play.actor.y_rot = state.body.y_rot;
             play.actor.x_rot = state.body.x_rot;
             play.actor.on_ground = state.body.on_ground;
@@ -461,7 +503,7 @@ impl Connection {
         self.handle_packet(packet, state, ctx, chat, play)?;
         // `handlePlayerKnownMovement`: a move of more than `sqrt(1e-5)` blocks.
         if acts || state.body.pos.distance_to_sqr(pos_before) > 1.0e-5 {
-            self.last_action = std::time::Instant::now();
+            self.last_action = soulshale_platform::time::now();
         }
         Ok(())
     }
@@ -701,7 +743,7 @@ impl Connection {
                         && super::player_event(
                             play.hooks,
                             play.hook_world(),
-                            soulshale_abi::events::event::PLAYER_TOGGLE_SNEAK,
+                            crate::hooks::EventKind::PlayerToggleSneak,
                             play.actor.uuid,
                             |e| e.flags = u32::from(p.0.shift),
                         )
@@ -791,7 +833,7 @@ impl Connection {
                                 super::player_event(
                                     play.hooks,
                                     play.hook_world(),
-                                    soulshale_abi::events::event::PLAYER_TOGGLE_SPRINT,
+                                    crate::hooks::EventKind::PlayerToggleSprint,
                                     play.actor.uuid,
                                     |e| e.flags = u32::from(sprinting),
                                 );
@@ -857,7 +899,7 @@ impl Connection {
                         self.entity_actions.push(EntityAction::UseItem {
                             hand: p.hand,
                             known_movement: self.movement.known_movement,
-                            slot: play.inventory.selected,
+                            held: HeldAt::new(play.inventory.selected),
                             pos: state.body.pos,
                             rot: (state.body.y_rot, state.body.x_rot),
                         });
@@ -867,14 +909,12 @@ impl Connection {
             ServerboundPlay::Punch(_) => {
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_AIR`: cancelled, nobody sees the
                 // swing.
-                let swing = !play
-                    .hooks
-                    .wants(soulshale_abi::events::event::PLAYER_INTERACT)
+                let swing = !play.hooks.wants(crate::hooks::EventKind::PlayerInteract)
                     || play.hooks.player_interact(
                         play.hook_world(),
                         play.actor.uuid,
-                        soulshale_abi::events::interact::LEFT_CLICK_AIR,
-                        soulshale_abi::hand::MAIN,
+                        crate::hooks::codes::interact::LEFT_CLICK_AIR,
+                        crate::hooks::codes::hand::MAIN,
                         play.inventory.selected_item(),
                         None,
                     );
@@ -941,17 +981,19 @@ impl Connection {
                     .ok()
                     .filter(|&s| s < crate::inventory::HOTBAR || s == crate::inventory::OFFHAND);
                 if let Some(slot) = slot
+                    && let Some(book) = crate::book::edit(
+                        play.hooks,
+                        play.hook_world(),
+                        play.actor.uuid,
+                        slot,
+                        play.inventory.get(slot),
+                        p.title.as_deref(),
+                        chat.name,
+                        &p.pages,
+                    )
                     && let Some(stack) = play.inventory.get_mut(slot)
                 {
-                    match &p.title {
-                        Some(title) => {
-                            if let Some(book) = crate::book::sign(stack, title, chat.name, &p.pages)
-                            {
-                                *stack = book;
-                            }
-                        }
-                        None => crate::book::update_pages(stack, &p.pages),
-                    }
+                    *stack = book;
                 }
             }
             ServerboundPlay::SelectBundleItem(p) => {
@@ -1021,7 +1063,7 @@ impl Connection {
                     && super::player_event(
                         play.hooks,
                         play.hook_world(),
-                        soulshale_abi::events::event::PLAYER_TOGGLE_FLIGHT,
+                        crate::hooks::EventKind::PlayerToggleFlight,
                         play.actor.uuid,
                         |e| e.flags = u32::from(flying),
                     )
@@ -1102,7 +1144,7 @@ impl Connection {
                 super::player_event(
                     play.hooks,
                     play.hook_world(),
-                    soulshale_abi::events::event::PLAYER_RESOURCE_PACK,
+                    crate::hooks::EventKind::PlayerResourcePack,
                     play.actor.uuid,
                     |e| {
                         e.key = p.id.to_string();
@@ -1116,12 +1158,12 @@ impl Connection {
                     data: p.data.0,
                 });
             }
-            // `handleCookieResponse`: the server never asks for cookies.
-            ServerboundPlay::CookieResponse(_) => {
-                return Err(Kick(Box::new(Component::translatable(
-                    "multiplayer.disconnect.unexpected_query_response",
-                    vec![],
-                ))));
+            // `handleCookieResponse`: answers plugins asked for; the server kicks for any other.
+            ServerboundPlay::CookieResponse(p) => {
+                self.admin(AdminRequest::CookieResponse {
+                    key: p.key.to_string(),
+                    value: p.payload.map(|v| v.0),
+                });
             }
             // `handleCustomClickAction` only logs in Vanilla; plugins get it (Paper's
             // `PlayerCustomClickEvent`).
@@ -1233,8 +1275,10 @@ impl Connection {
             if let Some(hand) = self.play.start_using.take()
                 && self.entity_actions.len() < 16
             {
-                self.entity_actions
-                    .push(EntityAction::StartUsing(hand, play.inventory.selected));
+                self.entity_actions.push(EntityAction::StartUsing(
+                    hand,
+                    HeldAt::new(play.inventory.selected),
+                ));
             }
             if entity_item && self.play.entity_item_use && self.entity_actions.len() < 16 {
                 let pos = soulshale_base::BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
@@ -1248,7 +1292,7 @@ impl Connection {
                         f64::from(pos.z) + f64::from(p.cursor_z),
                     ),
                     op: play.actor.permission_level > 0,
-                    slot: play.inventory.selected,
+                    held: HeldAt::new(play.inventory.selected),
                 });
             }
         }
@@ -1271,7 +1315,7 @@ impl Connection {
                     && super::player_event(
                         play.hooks,
                         play.hook_world(),
-                        soulshale_abi::events::event::PLAYER_ITEM_HELD,
+                        crate::hooks::EventKind::PlayerItemHeld,
                         play.actor.uuid,
                         |e| {
                             e.value = i64::try_from(slot).unwrap_or(0);
@@ -1321,14 +1365,14 @@ fn close_container(play: &mut PlayContext<'_>) {
     } else {
         // Bukkit's `InventoryCloseEvent` of the player's own inventory.
         if let Some(level) = play.level.level_mut()
-            && let Some(hooks) = level.hooks_for(soulshale_abi::events::event::INVENTORY_CLOSE)
+            && let Some(hooks) = level.hooks_for(crate::hooks::EventKind::InventoryClose)
         {
             let uuid = play.actor.uuid;
             let mut ev = crate::hooks::Event {
                 entity: uuid,
                 key: "minecraft:inventory".to_owned(),
-                flags: soulshale_abi::events::menu_flag::CLIENT,
-                ..crate::hooks::Event::new(soulshale_abi::events::event::INVENTORY_CLOSE)
+                flags: crate::hooks::codes::menu_flag::CLIENT,
+                ..crate::hooks::Event::new(crate::hooks::EventKind::InventoryClose)
             };
             let world = crate::hooks::HookWorld {
                 player: Some((uuid, &*play.inventory)),
@@ -1343,9 +1387,9 @@ fn close_container(play: &mut PlayContext<'_>) {
 }
 
 /// `multiplayer.disconnect.chat_validation_failed`.
-/// A resource pack status as plugins number it (`soulshale_abi::events::resource_pack_status`).
+/// A resource pack status as plugins number it (`crate::hooks::codes::resource_pack_status`).
 fn resource_pack_status(action: soulshale_protocol::packets::common::ResourcePackAction) -> u32 {
-    use soulshale_abi::events::resource_pack_status as status;
+    use crate::hooks::codes::resource_pack_status as status;
     use soulshale_protocol::packets::common::ResourcePackAction as A;
     match action {
         A::SuccessfullyLoaded => status::SUCCESSFULLY_LOADED,

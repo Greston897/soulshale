@@ -39,7 +39,15 @@ inventories (open, click, drag, close, crafting, anvils, furnaces, hoppers, ench
 brewing), worlds (chunks, saves, weather, time, portals, loading and unloading,
 pregeneration) and the server's operator tools (maintenance mode, restarts, backups;
 they can also be used through `soulshale.server` 1.2) and the built-in [voice chat](voice.md)
-(`event::VoiceConnected`, `event::VoiceDisconnected`, `event::VoiceSpeak`, events 1.13). The crate
+(`event::VoiceConnected`, `event::VoiceDisconnected`, `event::VoiceSpeak`, events 1.13). Events 1.30
+add the server list ping (`event::ServerListPing`: MOTD, player counts and sample, icon,
+version; or no answer at all), whole-line suggestions (`event::TabComplete`), the tick's start
+and end (`event::TickStart`, `event::TickEnd`, with the tick's time), other plugins being
+enabled or disabled, reloaded data packs (`event::ResourcesReloaded`), the entities of a chunk
+loaded or about to unload (`event::EntitiesLoad`, `event::EntitiesUnload`), book edits,
+harvests of berry bushes and cave vines, item frame changes, cookie answers
+(`event::CookieResponse`) and permission changes. Without a handler none of them costs more
+than a bit test. The crate
 documentation of `soulshale_plugin::event` lists every kind with its record.
 
 ## Plugin events

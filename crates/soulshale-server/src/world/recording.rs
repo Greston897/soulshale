@@ -18,6 +18,8 @@ impl ServerWorld {
         let overworld = self.dimension() == "minecraft:overworld";
         if let Some(target) = duties.snapshot {
             self.save(true, false);
+            // The saved data is written in the background: the copy needs it on disk.
+            self.data.flush();
             let start = overworld.then(|| self.session_start(global));
             global
                 .session
@@ -26,7 +28,7 @@ impl ServerWorld {
         let Some(part) = duties.checkpoint else {
             return;
         };
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         let radius = self.players.view_distance();
         let mut chunks = Vec::new();
         for &id in &part.players {

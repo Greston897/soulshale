@@ -1,4 +1,4 @@
-//! Plugin events of block changes (`soulshale_abi::events::event::BLOCK_GROW`, `BLOCK_FORM`,
+//! Plugin events of block changes (`crate::hooks::EventKind::BlockGrow`, `BLOCK_FORM`,
 //! `BLOCK_SPREAD`, `BLOCK_FADE` and kin), Bukkit's `CraftEventFactory.handleBlock*Event`: a
 //! hook site asks before it writes the new state, and a cancelled event leaves the block as
 //! it is. Without a listening plugin every helper is one branch.
@@ -6,7 +6,7 @@
 use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 
-use crate::hooks::Event;
+use crate::hooks::{Event, EventKind};
 use crate::level::Level;
 
 /// A block state as text: `minecraft:oak_log[axis=y]` (the `key` of block change events).
@@ -32,7 +32,12 @@ pub fn state_text(state: BlockState) -> String {
 /// `BLOCK_FORM`, `BLOCK_SPREAD`, `BLOCK_FADE`: `pos`, `key` the old state, `state` the new
 /// one). `true` when no plugin listens.
 #[inline]
-pub fn allows(level: &Level, kind: u32, pos: BlockPos, new: BlockState) -> bool {
+pub fn allows(
+    level: &Level,
+    kind: crate::hooks::EventKind,
+    pos: BlockPos,
+    new: BlockState,
+) -> bool {
     match level.hooks_for(kind) {
         None => true,
         Some(hooks) => {
@@ -51,22 +56,33 @@ pub fn allows(level: &Level, kind: u32, pos: BlockPos, new: BlockState) -> bool 
 /// `level.setBlock(pos, new, flags)` unless a plugin cancels the change event `kind` (see
 /// [`allows`]); `false` when cancelled or nothing changed.
 #[inline]
-pub fn set_block(level: &mut Level, kind: u32, pos: BlockPos, new: BlockState, flags: u32) -> bool {
+pub fn set_block(
+    level: &mut Level,
+    kind: crate::hooks::EventKind,
+    pos: BlockPos,
+    new: BlockState,
+    flags: u32,
+) -> bool {
     allows(level, kind, pos, new) && level.set_block(pos, new, flags)
 }
 
 /// [`set_block`] with `Block.UPDATE_ALL` (`setBlockAndUpdate`).
 #[inline]
-pub fn set_block_and_update(level: &mut Level, kind: u32, pos: BlockPos, new: BlockState) -> bool {
+pub fn set_block_and_update(
+    level: &mut Level,
+    kind: crate::hooks::EventKind,
+    pos: BlockPos,
+    new: BlockState,
+) -> bool {
     allows(level, kind, pos, new) && level.set_block_and_update(pos, new)
 }
 
 /// Whether plugins let fire start at `pos` (`BLOCK_IGNITE`, Bukkit's `BlockIgniteEvent`):
-/// `cause` from `soulshale_abi::events::ignite_cause`, `entity` and `player` the cause when known (0
+/// `cause` from `crate::hooks::codes::ignite_cause`, `entity` and `player` the cause when known (0
 /// otherwise). `true` when no plugin listens.
 #[inline]
 pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player: u128) -> bool {
-    match level.hooks_for(soulshale_abi::events::event::BLOCK_IGNITE) {
+    match level.hooks_for(crate::hooks::EventKind::BlockIgnite) {
         None => true,
         Some(hooks) => {
             let mut ev = Event {
@@ -75,7 +91,7 @@ pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player
                 entity,
                 player,
                 state: Some(level.block(pos)),
-                ..Event::new(soulshale_abi::events::event::BLOCK_IGNITE)
+                ..Event::new(crate::hooks::EventKind::BlockIgnite)
             };
             hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
             !ev.cancelled
@@ -83,13 +99,13 @@ pub fn may_ignite(level: &Level, pos: BlockPos, cause: u32, entity: u128, player
     }
 }
 
-/// Fires the event `build` makes when a plugin listens to `kind` (the slots of
-/// `soulshale_abi::events::event` fill it as the plugin host's `api::events::systems` reads it):
-/// the event with the handlers' changes, `None` when no plugin listens.
+/// Fires the event `build` makes of an empty event of `kind` (filling what the kind documents)
+/// when a plugin listens to `kind`: the event with the handlers' changes, `None` when no plugin
+/// listens.
 #[inline]
-pub fn fire(level: &Level, kind: u32, build: impl FnOnce() -> Event) -> Option<Event> {
+pub fn fire(level: &Level, kind: EventKind, build: impl FnOnce(Event) -> Event) -> Option<Event> {
     let hooks = level.hooks_for(kind)?;
-    let mut ev = Event { kind, ..build() };
+    let mut ev = build(Event::new(kind));
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     Some(ev)
 }
@@ -97,7 +113,7 @@ pub fn fire(level: &Level, kind: u32, build: impl FnOnce() -> Event) -> Option<E
 /// Whether plugins let the event `build` makes happen (see [`fire`]); `true` when no plugin
 /// listens.
 #[inline]
-pub fn passes(level: &Level, kind: u32, build: impl FnOnce() -> Event) -> bool {
+pub fn passes(level: &Level, kind: EventKind, build: impl FnOnce(Event) -> Event) -> bool {
     fire(level, kind, build).is_none_or(|ev| !ev.cancelled)
 }
 
@@ -105,13 +121,13 @@ pub fn passes(level: &Level, kind: u32, build: impl FnOnce() -> Event) -> bool {
 /// `BlockRedstoneEvent`): `new` unless a plugin changes it.
 #[inline]
 pub fn redstone(level: &Level, pos: BlockPos, state: BlockState, old: i32, new: i32) -> i32 {
-    fire(level, soulshale_abi::events::event::BLOCK_REDSTONE, || {
+    fire(level, crate::hooks::EventKind::BlockRedstone, |base| {
         Event {
             pos,
             state: Some(state),
             value: i64::from(old),
             extra: i64::from(new),
-            ..Event::default()
+            ..base
         }
     })
     .map_or(new, |ev| {
@@ -136,17 +152,15 @@ pub fn physics(
     state: BlockState,
     source: soulshale_data::block::BlockId,
 ) -> bool {
-    passes(level, soulshale_abi::events::event::BLOCK_PHYSICS, || {
-        Event {
-            pos,
-            state: Some(state),
-            key_state: Some(source.default_state()),
-            from: crate::hooks::Place {
-                pos: [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
-                ..crate::hooks::Place::default()
-            },
-            ..Event::default()
-        }
+    passes(level, crate::hooks::EventKind::BlockPhysics, |base| Event {
+        pos,
+        state: Some(state),
+        key_state: Some(source.default_state()),
+        from: crate::hooks::Place {
+            pos: [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
+            ..crate::hooks::Place::default()
+        },
+        ..base
     })
 }
 
@@ -160,13 +174,13 @@ pub fn dispense_loot(
     table: &str,
     items: &mut Vec<crate::item::ItemStack>,
 ) -> bool {
-    let kind = soulshale_abi::events::event::BLOCK_DISPENSE_LOOT;
-    let Some(ev) = fire(level, kind, || Event {
+    let kind = crate::hooks::EventKind::BlockDispenseLoot;
+    let Some(ev) = fire(level, kind, |base| Event {
         pos,
         player,
         key: table.to_owned(),
         item: crate::hooks::items_snbt(&*items),
-        ..Event::default()
+        ..base
     }) else {
         return true;
     };
@@ -187,13 +201,13 @@ pub fn destroy(
     drop: bool,
     breaker: Option<soulshale_world::entity::EntityId>,
 ) -> bool {
-    let kind = soulshale_abi::events::event::BLOCK_DESTROY;
-    let ev = fire(level, kind, || Event {
+    let kind = crate::hooks::EventKind::BlockDestroy;
+    let ev = fire(level, kind, |base| Event {
         pos,
         key: state_text(state),
         state: Some(fluid),
         flags: u32::from(drop) | 2,
-        ..Event::default()
+        ..base
     });
     let (drop, effect) = match ev {
         Some(ev) if ev.cancelled => return false,

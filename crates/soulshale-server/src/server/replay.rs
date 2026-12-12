@@ -382,9 +382,10 @@ impl Info {
             start,
             ..Info::default()
         };
-        let json: Option<serde_json::Value> = std::fs::read_to_string(dir.join("info.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok());
+        let json: Option<serde_json::Value> =
+            soulshale_platform::fs::read_to_string(dir.join("info.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok());
         if let Some(j) = json {
             match &j["source"] {
                 serde_json::Value::String(s) => info.source.clone_from(s),
@@ -399,7 +400,8 @@ impl Info {
             info.marked = j["marked"].as_bool().unwrap_or(false);
         } else {
             // Not indexed yet: counted from the packets.
-            let text = std::fs::read_to_string(dir.join("packets.jsonl")).unwrap_or_default();
+            let text = soulshale_platform::fs::read_to_string(dir.join("packets.jsonl"))
+                .unwrap_or_default();
             for l in text.lines() {
                 if l.contains("\"join\"") {
                     info.players += 1;
@@ -418,9 +420,10 @@ impl Info {
         if dir.join("marked").exists() || dir.join("keep").exists() {
             info.marked = true;
         }
-        let meta: Option<serde_json::Value> = std::fs::read_to_string(dir.join("meta.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok());
+        let meta: Option<serde_json::Value> =
+            soulshale_platform::fs::read_to_string(dir.join("meta.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok());
         info.bedrock = meta
             .as_ref()
             .and_then(|m| m["bedrock_players"].as_array())
@@ -437,7 +440,7 @@ const START_LEN: usize = 19;
 
 /// The recordings of the library, newest first.
 fn library(root: &Path) -> Vec<(String, PathBuf)> {
-    let mut out: Vec<(String, PathBuf)> = std::fs::read_dir(root)
+    let mut out: Vec<(String, PathBuf)> = soulshale_platform::fs::read_dir(root)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -459,7 +462,8 @@ fn library(root: &Path) -> Vec<(String, PathBuf)> {
 impl Recording {
     fn load(id: String, dir: PathBuf) -> Result<Recording, String> {
         let read = |name: &str| {
-            std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"))
+            soulshale_platform::fs::read_to_string(dir.join(name))
+                .map_err(|e| format!("{name}: {e}"))
         };
         let meta: serde_json::Value =
             serde_json::from_str(&read("meta.json")?).map_err(|e| format!("meta.json: {e}"))?;
@@ -574,9 +578,11 @@ fn prepare_folder(
 ) -> Result<crate::worlds::WorldSpec, String> {
     let folder = server.dir.join(WORLD);
     if folder.exists() {
-        std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        soulshale_platform::fs::remove_dir_all(&folder)
+            .map_err(|e| format!("{}: {e}", folder.display()))?;
     }
-    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    soulshale_platform::fs::create_dir_all(&folder)
+        .map_err(|e| format!("{}: {e}", folder.display()))?;
     let spec = crate::worlds::WorldSpec {
         name: WORLD.to_owned(),
         environment: crate::dimensions::Environment::Normal,
@@ -605,8 +611,8 @@ fn prepare_folder(
 }
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    let entries = match std::fs::read_dir(from) {
+    soulshale_platform::fs::create_dir_all(to)?;
+    let entries = match soulshale_platform::fs::read_dir(from) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
@@ -614,7 +620,7 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     for entry in entries {
         let entry = entry?;
         if entry.file_type()?.is_file() {
-            std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+            soulshale_platform::fs::copy(entry.path(), to.join(entry.file_name()))?;
         }
     }
     Ok(())

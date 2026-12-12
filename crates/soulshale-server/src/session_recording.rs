@@ -146,7 +146,7 @@ pub(crate) struct SessionStart {
 pub(crate) const COMPLETE: &str = "complete";
 
 fn mark_complete(dir: &Path) {
-    if let Err(e) = std::fs::write(dir.join(COMPLETE), b"") {
+    if let Err(e) = soulshale_platform::fs::write(dir.join(COMPLETE), b"") {
         log::warn!("Session {}: {e}", dir.display());
     }
 }
@@ -588,9 +588,9 @@ fn json_f64(v: f64) -> String {
 }
 
 /// `YYYY-MM-DD_HH-MM-SS` in UTC.
-pub(crate) fn utc_name(time: std::time::SystemTime) -> String {
+pub(crate) fn utc_name(time: soulshale_platform::time::SystemTime) -> String {
     let secs = time
-        .duration_since(std::time::UNIX_EPOCH)
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let rest = secs % 86_400;

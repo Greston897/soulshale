@@ -15,14 +15,20 @@ soulshale-base.workspace = true
 soulshale-data.workspace = true
 soulshale-nbt.workspace = true
 soulshale-macros.workspace = true
+soulshale-platform.workspace = true
 aes.workspace = true
 libdeflater.workspace = true
 ring.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+microbench.workspace = true
 # The counting allocator of the exploit tests.
 soulshale-base = { workspace = true, features = ["peak-alloc"] }
+
+[[bench]]
+name = "packets"
+harness = false
 
 # SEC-07: input-handling crate. Cargo cannot extend `[lints] workspace = true`,
 # so this repeats the workspace lints and adds the SEC-07 set.

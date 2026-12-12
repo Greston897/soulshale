@@ -273,12 +273,13 @@ pub fn can_use_portal(ents: &Entities, id: EntityId) -> bool {
     true
 }
 
-/// The ABI code of a portal kind (`portal_kind`).
+/// The event code of a portal kind.
 fn kind_code(kind: PortalKind) -> u32 {
+    use crate::hooks::codes::portal_kind;
     match kind {
-        PortalKind::Nether => 0,
-        PortalKind::End => 1,
-        PortalKind::Gateway => 2,
+        PortalKind::Nether => portal_kind::NETHER,
+        PortalKind::End => portal_kind::END,
+        PortalKind::Gateway => portal_kind::END_GATEWAY,
     }
 }
 
@@ -287,7 +288,7 @@ fn kind_code(kind: PortalKind) -> u32 {
 pub fn portal_event(
     hooks: &dyn crate::hooks::GameHooks,
     world: crate::hooks::HookWorld<'_>,
-    slot: u32,
+    slot: crate::hooks::EventKind,
     entity: u128,
     kind: PortalKind,
     pos: BlockPos,
@@ -319,7 +320,7 @@ pub fn ready(
     entry: BlockPos,
     at: Vec3,
 ) -> bool {
-    let slot = soulshale_abi::events::event::ENTITY_PORTAL_READY;
+    let slot = crate::hooks::EventKind::EntityPortalReady;
     kind != PortalKind::Nether || portal_event(hooks, world, slot, entity, kind, entry, at)
 }
 
@@ -334,7 +335,7 @@ pub fn entered(
     portals: &mut crate::survival::blocks::InsidePortals,
 ) {
     crate::gameplay_actions::veto_portals(hooks, world, entity, "minecraft:player", portals);
-    let slot = soulshale_abi::events::event::ENTITY_PORTAL_ENTER;
+    let slot = crate::hooks::EventKind::EntityPortalEnter;
     if !hooks.wants(slot) {
         return;
     }
@@ -350,7 +351,7 @@ pub fn entered(
 fn entity_portal_event(
     level: &Level,
     ents: &Entities,
-    slot: u32,
+    slot: crate::hooks::EventKind,
     id: EntityId,
     kind: PortalKind,
     pos: BlockPos,
@@ -406,14 +407,15 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
             && entity_portal_event(
                 level,
                 ents,
-                soulshale_abi::events::event::ENTITY_PORTAL_ENTER,
+                crate::hooks::EventKind::EntityPortalEnter,
                 id,
                 kind,
                 pos,
             )
-            && let Some(part) = ents.part_of_mut(id)
+            && let Some(kinds) = ents.kinds_of_mut(id)
         {
-            part.portals
+            kinds
+                .portals
                 .entry(id)
                 .or_default()
                 .set_inside_with(kind, pos, ENTITY_PORTAL_COOLDOWN);
@@ -432,7 +434,7 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
         || !entity_portal_event(
             level,
             ents,
-            soulshale_abi::events::event::ENTITY_PORTAL_ENTER,
+            crate::hooks::EventKind::EntityPortalEnter,
             id,
             PortalKind::Gateway,
             pos,
@@ -441,8 +443,8 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
         return;
     }
     taken.push(pos);
-    if let Some(part) = ents.part_of_mut(id) {
-        part.portals.entry(id).or_default().set_inside_with(
+    if let Some(kinds) = ents.kinds_of_mut(id) {
+        kinds.portals.entry(id).or_default().set_inside_with(
             PortalKind::Gateway,
             pos,
             ENTITY_PORTAL_COOLDOWN,
@@ -472,9 +474,10 @@ pub fn enter_pushed(level: &mut Level, id: EntityId, swept: soulshale_base::Aabb
     ] {
         if let Some(pos) = pos
             && can_use_portal(&level.entities, id)
-            && let Some(part) = level.entities.part_of_mut(id)
+            && let Some(kinds) = level.entities.kinds_of_mut(id)
         {
-            part.portals
+            kinds
+                .portals
                 .entry(id)
                 .or_default()
                 .set_inside_with(kind, pos, ENTITY_PORTAL_COOLDOWN);
@@ -486,16 +489,16 @@ pub fn enter_pushed(level: &mut Level, id: EntityId, swept: soulshale_base::Aabb
 /// portal takes it at once: `getPortalTransitionTime` is 0 for entities besides players).
 pub fn handle_portal(ents: &mut Entities, id: EntityId) -> Option<(PortalKind, BlockPos)> {
     if !ents
-        .part_of(id)
+        .kinds_of(id)
         .is_some_and(|p| p.portals.contains_key(&id))
     {
         return None;
     }
     let can_use = can_use_portal(ents, id);
-    let state = ents.part_of_mut(id).and_then(|p| p.portals.get_mut(&id))?;
+    let state = ents.kinds_of_mut(id).and_then(|p| p.portals.get_mut(&id))?;
     let teleport = state.handle_with(can_use, |_| 0, ENTITY_PORTAL_COOLDOWN);
     if state.is_idle() {
-        ents.part_of_mut(id).and_then(|p| p.portals.remove(&id));
+        ents.kinds_of_mut(id).and_then(|p| p.portals.remove(&id));
     }
     teleport
 }
@@ -519,7 +522,7 @@ pub fn tick_portal(
         && !entity_portal_event(
             level,
             ents,
-            soulshale_abi::events::event::ENTITY_PORTAL_READY,
+            crate::hooks::EventKind::EntityPortalReady,
             id,
             kind,
             entry,
@@ -1029,11 +1032,11 @@ pub fn create_portal_by(
             f64::from(origin.z - dz),
         )
     };
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::PORTAL_CREATE) {
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::PortalCreate) {
         let mut ev = crate::hooks::Event {
             pos: corner,
             entity,
-            ..crate::hooks::Event::new(soulshale_abi::events::event::PORTAL_CREATE)
+            ..crate::hooks::Event::new(crate::hooks::EventKind::PortalCreate)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {

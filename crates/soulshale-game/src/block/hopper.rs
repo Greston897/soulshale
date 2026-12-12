@@ -5,7 +5,7 @@
 //! pull one in, waiting 8 ticks after a transfer. Container entities (minecarts, chest boats)
 //! count as containers where no block container is.
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_worldgen::behaviour::StateExt;
@@ -278,7 +278,7 @@ pub(super) fn move_allowed(
     stack: &ItemStack,
     minecart: Option<soulshale_world::entity::EntityId>,
 ) -> bool {
-    let Some(hooks) = level.hooks_for(event::INVENTORY_MOVE_ITEM) else {
+    let Some(hooks) = level.hooks_for(EventKind::InventoryMoveItem) else {
         return true;
     };
     let at = |c: ContainerRef| match c {
@@ -298,7 +298,7 @@ pub(super) fn move_allowed(
             .and_then(|id| level.entities.store.get(id))
             .map_or(0, |e| e.uuid()),
         item: crate::hooks::item_snbt(&stack.with_count(1)),
-        ..crate::hooks::Event::new(event::INVENTORY_MOVE_ITEM)
+        ..crate::hooks::Event::new(EventKind::InventoryMoveItem)
     };
     hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
     !ev.cancelled
@@ -314,7 +314,7 @@ fn search_event(
     destination: bool,
     found: Option<ContainerRef>,
 ) -> Option<ContainerRef> {
-    let Some(hooks) = level.hooks_for(event::HOPPER_SEARCH) else {
+    let Some(hooks) = level.hooks_for(EventKind::HopperSearch) else {
         return found;
     };
     let world = crate::hooks::HookWorld::of(level);
@@ -468,7 +468,7 @@ fn pickup_allowed(
     id: soulshale_world::entity::EntityId,
     stack: &ItemStack,
 ) -> bool {
-    let Some(hooks) = level.hooks_for(event::INVENTORY_PICKUP_ITEM) else {
+    let Some(hooks) = level.hooks_for(EventKind::InventoryPickupItem) else {
         return true;
     };
     let store = &level.entities.store;

@@ -10,6 +10,7 @@ use crate::player::{Injected, Latency, LoginAnswer, LoginCheck};
 use crate::velocity;
 
 mod forwarded;
+use soulshale_platform::time::{Duration, UNIX_EPOCH};
 use soulshale_protocol::frame::{FrameDecoder, Limits};
 use soulshale_protocol::packets::common::{ClientInfo, ResourcePackAction};
 use soulshale_protocol::packets::handshake::Intent;
@@ -24,7 +25,6 @@ use soulshale_protocol::{Bucket, Direction, Error, State};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -56,7 +56,7 @@ type Result<T> = std::result::Result<T, End>;
 
 enum Source {
     Tcp {
-        read: tokio::net::tcp::OwnedReadHalf,
+        read: soulshale_platform::net::tcp::OwnedReadHalf,
         decoder: Box<FrameDecoder>,
         buf: Box<[u8]>,
     },
@@ -174,6 +174,8 @@ pub(crate) use handover::{adopt, unix_millis};
 mod playing;
 
 mod handshake_tap;
+mod ping;
+use ping::status_hook;
 mod legacy_login;
 #[cfg(test)]
 use handshake_tap::handshake_protocol;
@@ -262,7 +264,7 @@ impl Conn {
     pub(crate) fn tcp(
         shared: Arc<Shared>,
         addr: SocketAddr,
-        read: tokio::net::tcp::OwnedReadHalf,
+        read: soulshale_platform::net::tcp::OwnedReadHalf,
         out: Outbound,
         guard: ConnectionGuard,
     ) -> Self {
@@ -755,7 +757,7 @@ impl Conn {
             }
             None if now >= self.keepalive.next => {
                 let id = i64::try_from(
-                    SystemTime::now()
+                    soulshale_platform::time::wall()
                         .duration_since(UNIX_EPOCH)
                         .unwrap_or_default()
                         .as_millis(),
@@ -825,7 +827,7 @@ impl Conn {
         match hs.intent {
             // `repliesToStatus`: without it the connection is closed at once.
             Intent::Status if !self.shared.config.enable_status => Err(End::Done),
-            Intent::Status => self.status(hs.protocol_version).await,
+            Intent::Status => self.status(hs.protocol_version, &hs.host, hs.port).await,
             Intent::Login | Intent::Transfer => {
                 self.enter(State::Login, Some(self.shared.config.login_timeout));
                 self.details.set_protocol(hs.protocol_version);
@@ -888,7 +890,7 @@ impl Conn {
         }
     }
 
-    async fn status(&mut self, protocol: i32) -> Result<()> {
+    async fn status(&mut self, protocol: i32, host: &str, port: u16) -> Result<()> {
         self.enter(State::Status, Some(self.shared.config.status_timeout));
         let mut answered = false;
         loop {
@@ -901,6 +903,11 @@ impl Conn {
                         self.shared.hint_join();
                     }
                     let json = self.shared.status.get();
+                    let hook = self.shared.config.status_hook.clone();
+                    let request = (self.addr, protocol, host.to_owned(), port);
+                    let Some(json) = status_hook(hook, request, json).await else {
+                        return Err(End::Done);
+                    };
                     // Clients of an accepted older version see the server as compatible.
                     let json = if protocol != soulshale_protocol::PROTOCOL_VERSION
                         && self.shared.config.multiversion.version(protocol).is_some()
@@ -1392,7 +1399,7 @@ fn unexpected_login(packet: &ServerboundLogin, what: &'static str) -> End {
 pub fn rand_bytes<const N: usize>() -> [u8; N] {
     use rsa::rand_core::Rng;
     let mut b = [0u8; N];
-    rsa::rand_core::UnwrapErr(getrandom::SysRng).fill_bytes(&mut b);
+    rsa::rand_core::UnwrapErr(soulshale_platform::random::SystemRng::default()).fill_bytes(&mut b);
     b
 }
 

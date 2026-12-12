@@ -9,6 +9,25 @@ use crate::entities::Entities;
 use crate::level::Level;
 use crate::mob::{MobContext, physics};
 use crate::player::floating;
+use crate::survival::player::Env;
+
+/// `ClientboundMoveVehiclePacket.fromEntity` of a refused move: the vehicle's old position with
+/// the rotation it has now.
+fn send_back(ents: &Entities, player: EntityId, vehicle: EntityId, old: Vec3) {
+    let (Some(v), Some(p)) = (ents.store.get(vehicle), ents.player(player)) else {
+        return;
+    };
+    let rot = v.rot();
+    p.connection.sink.send(&MoveVehicleBack {
+        position: soulshale_protocol::types::Vec3 {
+            x: old.x,
+            y: old.y,
+            z: old.z,
+        },
+        y_rot: rot.y_rot,
+        x_rot: rot.x_rot,
+    });
+}
 
 /// `handleMoveVehicle`: the vehicle the player steers moves to where its client put it, unless
 /// that is too far or into blocks; then the client gets the server's position back. The
@@ -18,6 +37,7 @@ use crate::player::floating;
 pub fn move_vehicle(
     level: &Level,
     ents: &mut Entities,
+    env: &mut Env<'_>,
     cx: &mut MobContext,
     player: EntityId,
     target: Vec3,
@@ -38,22 +58,10 @@ pub fn move_vehicle(
     let old_box = v.aabb();
     let rot = v.rot();
     let velocity = v.velocity();
-    let send_back = |ents: &mut Entities| {
-        if let Some(p) = ents.player(player) {
-            p.connection.sink.send(&MoveVehicleBack {
-                position: soulshale_protocol::types::Vec3 {
-                    x: old.x,
-                    y: old.y,
-                    z: old.z,
-                },
-                y_rot: rot.y_rot,
-                x_rot: rot.x_rot,
-            });
-        }
-    };
+    let x_rot = x_rot.clamp(-90.0, 90.0);
     let delta = target - old;
     if delta.length_sqr() - velocity.length_sqr() > 100.0 {
-        send_back(ents);
+        send_back(ents, player, vehicle, old);
         return;
     }
     let step = if ents.mob(vehicle).is_some() {
@@ -78,7 +86,7 @@ pub fn move_vehicle(
     let eps = f64::from(1.0e-5_f32);
     if ((moved.x - delta.x).abs() >= eps || (moved.z - delta.z).abs() >= eps)
         && (ents.boat(vehicle).is_some() || ents.minecart(vehicle).is_some())
-        && let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::VEHICLE_BLOCK_COLLISION)
+        && let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::VehicleBlockCollision)
     {
         crate::minecart::hooks::block_collision(
             &*hooks,
@@ -90,6 +98,24 @@ pub fn move_vehicle(
             moved,
         );
     }
+    // `vehicle.move`: a steered mob's step and swim sounds and game events, also when the
+    // move is sent back afterwards.
+    if ents.mob(vehicle).is_some() {
+        if let Some(mut e) = ents.store.get_mut(vehicle) {
+            e.set_pos(old + moved);
+        }
+        let mut t = crate::mob::Tick {
+            level,
+            ents: &mut *ents,
+            env: &mut *env,
+            cx: &mut *cx,
+            id: vehicle,
+        };
+        crate::mob::living::steered_move_emission(&mut t, moved);
+        if let Some(mut e) = ents.store.get_mut(vehicle) {
+            e.set_pos(old);
+        }
+    }
     let (delta_y, moved_y) = (delta.y, moved.y);
     let mut err = target - (old + moved);
     // Vanilla's `yDist > -0.5 || yDist < 0.5` always holds: the height never counts.
@@ -100,7 +126,15 @@ pub fn move_vehicle(
     if (wrong && physics::no_collision(&blocks, &old_box, &mut cx.boxes))
         || physics::collides_with_anything_new(&blocks, &old_box, &target_box)
     {
-        send_back(ents);
+        // `absSnapTo(old, targetYRot, targetXRot)`: the move is refused, the turn is not.
+        if let Some(mut e) = ents.store.get_mut(vehicle) {
+            e.set_rot(soulshale_world::entity::Rotation {
+                y_rot,
+                x_rot,
+                ..rot
+            });
+        }
+        send_back(ents, player, vehicle, old);
         return;
     }
     let (rests_on_something, flight_allowed) = ents.player(player).map_or((true, true), |p| {

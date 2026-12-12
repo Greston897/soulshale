@@ -4,7 +4,7 @@
 //! The map decoration table follows GeyserMC's `mappings/map_decorations.json` (MIT,
 //! Copyright (c) 2019-2026 GeyserMC).
 
-use std::time::{Duration, Instant};
+use soulshale_platform::time::{Duration, Instant};
 
 use soulshale_protocol::packets::play::clientbound as pcb;
 use soulshale_protocol::packets::play::serverbound as psb;
@@ -121,7 +121,7 @@ pub(super) struct MapCache {
     locked: bool,
     decorations: Vec<MapDecoration>,
     /// When a `map_info_request` was last answered with the whole map.
-    requested: Option<std::time::Instant>,
+    requested: Option<soulshale_platform::time::Instant>,
 }
 
 impl Default for MapCache {
@@ -300,7 +300,7 @@ impl Session {
     /// session's copy, at most once a second per map (Java's updates keep it current).
     pub(super) fn map_info_request(&mut self, body: &[u8]) -> crate::io::Result<()> {
         let map_id = bp::read_map_info_request(body)?;
-        let now = std::time::Instant::now();
+        let now = soulshale_platform::time::now();
         if let Ok(map_id) = i32::try_from(map_id)
             && let Some(map) = self.maps.get_mut(&map_id)
             && map

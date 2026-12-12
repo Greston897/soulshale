@@ -6,13 +6,13 @@ use soulshale_world::entity::EntityId;
 
 use super::Raid;
 use crate::entities::Entities;
+use crate::hooks::EventKind;
 use crate::survival::Effect;
-use soulshale_abi::events::event;
 
 /// Fires a raid event when a plugin listens: whether it goes on (not cancelled).
 fn raid_event(
     ents: &Entities,
-    kind: u32,
+    kind: crate::hooks::EventKind,
     raid: i32,
     center: BlockPos,
     fill: impl FnOnce(&mut crate::hooks::Event),
@@ -33,7 +33,7 @@ fn raid_event(
 /// `RAID_TRIGGER` (Bukkit's `RaidTriggerEvent`) of `player`'s omen starting or growing the raid
 /// `raid`: whether it goes on. Cancelled, the omen stays and a new raid is dropped again.
 pub(super) fn trigger(ents: &Entities, raid: i32, center: BlockPos, player: EntityId) -> bool {
-    raid_event(ents, event::RAID_TRIGGER, raid, center, |ev| {
+    raid_event(ents, EventKind::RaidTrigger, raid, center, |ev| {
         ev.player = ents.store.get(player).map_or(0, |e| e.uuid());
     })
 }
@@ -48,7 +48,7 @@ impl Raid {
         out: &mut Vec<Effect>,
     ) {
         if !self.is_stopped() {
-            raid_event(ents, event::RAID_STOP, raid, self.center, |ev| {
+            raid_event(ents, EventKind::RaidStop, raid, self.center, |ev| {
                 ev.cause = reason;
             });
         }
@@ -57,18 +57,18 @@ impl Raid {
 
     /// `RAID_FINISH` (Bukkit's `RaidFinishEvent`) of a won raid with its heroes.
     pub(super) fn finish_event(&self, ents: &Entities, raid: i32) {
-        if ents.hooks_for(event::RAID_FINISH).is_none() {
+        if ents.hooks_for(EventKind::RaidFinish).is_none() {
             return;
         }
         let heroes = crate::hooks::ids_text(self.heroes.iter().copied());
-        raid_event(ents, event::RAID_FINISH, raid, self.center, |ev| {
+        raid_event(ents, EventKind::RaidFinish, raid, self.center, |ev| {
             ev.text = heroes;
         });
     }
 
     /// `RAID_SPAWN_WAVE` (Bukkit's `RaidSpawnWaveEvent`) of the wave just spawned.
     pub(super) fn wave_event(&self, ents: &Entities, raid: i32, wave: i32) {
-        if ents.hooks_for(event::RAID_SPAWN_WAVE).is_none() {
+        if ents.hooks_for(EventKind::RaidSpawnWave).is_none() {
             return;
         }
         let uuid = |id: EntityId| ents.store.get(id).map_or(0, |e| e.uuid());
@@ -83,7 +83,7 @@ impl Raid {
             .iter()
             .find(|l| l.0 == wave)
             .map_or(0, |l| uuid(l.1));
-        raid_event(ents, event::RAID_SPAWN_WAVE, raid, self.center, |ev| {
+        raid_event(ents, EventKind::RaidSpawnWave, raid, self.center, |ev| {
             ev.other = leader;
             ev.text = crate::hooks::ids_text(raiders.into_iter());
         });

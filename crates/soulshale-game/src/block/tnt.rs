@@ -12,7 +12,7 @@
 
 use std::cell::RefCell;
 
-use soulshale_abi::events::tnt_cause;
+use crate::hooks::codes::tnt_cause;
 use soulshale_base::math::{floor, lerp};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -143,7 +143,7 @@ pub fn may_prime(
     entity: Option<EntityId>,
     block: Option<BlockPos>,
 ) -> bool {
-    super::hook_events::passes(level, soulshale_abi::events::event::TNT_PRIME, || {
+    super::hook_events::passes(level, crate::hooks::EventKind::TntPrime, |base| {
         let from = block.unwrap_or(pos);
         crate::hooks::Event {
             pos,
@@ -154,7 +154,7 @@ pub fn may_prime(
                 pos: [f64::from(from.x), f64::from(from.y), f64::from(from.z)],
                 ..crate::hooks::Place::default()
             },
-            ..crate::hooks::Event::default()
+            ..base
         }
     })
 }
@@ -242,32 +242,8 @@ pub(crate) fn spawn_primed(
     let parent = owner
         .and_then(|o| level.entities.store.get(o))
         .map_or(0, |e| e.uuid());
-    level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, parent);
+    level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, parent);
     id
-}
-
-thread_local! {
-    /// The random of [`insecure_uuid`] on this thread (a lane round's runners take the
-    /// round's in walk order, see [`crate::lanes::streams`]).
-    pub(crate) static UUID_RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(unique_seed()));
-}
-
-/// `RandomSupport.generateUniqueSeed`: a process-wide uniquifier mixed with the time, so two
-/// threads never share a sequence.
-fn unique_seed() -> i64 {
-    static UNIQUIFIER: std::sync::atomic::AtomicI64 =
-        std::sync::atomic::AtomicI64::new(8_682_522_807_148_012);
-    let unique = UNIQUIFIER
-        .update(
-            std::sync::atomic::Ordering::Relaxed,
-            std::sync::atomic::Ordering::Relaxed,
-            |u| u.wrapping_mul(1_181_783_497_276_652_981),
-        )
-        .wrapping_mul(1_181_783_497_276_652_981);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    unique ^ nanos as i64 ^ 0x5DEE_CE66
 }
 
 /// `Mth.createInsecureUUID(entity.random)`: entities draw their UUID from their own random,
@@ -276,7 +252,27 @@ pub fn insecure_uuid() -> u128 {
     if let Some(uuid) = crate::mob::parity_uuid() {
         return uuid;
     }
-    UUID_RANDOM.with_borrow_mut(|random| {
+    thread_local! {
+        static RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
+    }
+    /// `RandomSupport.generateUniqueSeed`: a process-wide uniquifier mixed with the time, so
+    /// two threads never share a sequence.
+    fn seed() -> i64 {
+        static UNIQUIFIER: std::sync::atomic::AtomicI64 =
+            std::sync::atomic::AtomicI64::new(8_682_522_807_148_012);
+        let unique = UNIQUIFIER
+            .update(
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+                |u| u.wrapping_mul(1_181_783_497_276_652_981),
+            )
+            .wrapping_mul(1_181_783_497_276_652_981);
+        let nanos = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        unique ^ nanos as i64 ^ 0x5DEE_CE66
+    }
+    RANDOM.with_borrow_mut(|random| {
         let most = random.next_long() as u64;
         let least = random.next_long() as u64;
         let most = (most & !0xF000) | 0x4000;

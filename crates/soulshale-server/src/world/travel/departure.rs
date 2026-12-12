@@ -57,7 +57,7 @@ impl ServerWorld {
     ) -> Option<(WorldId, Route)> {
         let Some(hooks) = self
             .level
-            .hooks_for(soulshale_abi::events::event::ENTITY_PORTAL)
+            .hooks_for(soulshale_game::hooks::EventKind::EntityPortal)
         else {
             return Some((target, route));
         };
@@ -89,7 +89,7 @@ impl ServerWorld {
                 world: (target != self.id).then_some(u32::from(target.0)),
                 ..soulshale_game::hooks::Place::at(to)
             },
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::ENTITY_PORTAL)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::EntityPortal)
         };
         hooks.event(soulshale_game::hooks::HookWorld::of(&self.level), &mut ev);
         if ev.cancelled {
@@ -258,7 +258,7 @@ impl ServerWorld {
         let cooldown = self
             .level
             .entities
-            .part_of(id)
+            .kinds_of(id)
             .and_then(|p| p.portals.get(&id))
             .map_or(0, |p| p.cooldown);
         // The passengers come along (players by their own teleport), then ride the new
@@ -397,9 +397,9 @@ impl ServerWorld {
             global.players.contains(Uuid(uuid))
         });
         if cooldown > 0
-            && let Some(part) = self.level.entities.part_of_mut(id)
+            && let Some(kinds) = self.level.entities.kinds_of_mut(id)
         {
-            part.portals.entry(id).or_default().cooldown = cooldown;
+            kinds.portals.entry(id).or_default().cooldown = cooldown;
         }
         crate::blocks::merge_after_teleport(
             &mut self.level.entities,
@@ -618,7 +618,7 @@ impl ServerWorld {
             if let Some(cause) = cause
                 && let Some(hooks) = self
                     .level
-                    .hooks_for(soulshale_abi::events::event::PLAYER_TELEPORT)
+                    .hooks_for(soulshale_game::hooks::EventKind::PlayerTeleport)
             {
                 let to = soulshale_game::hooks::Place {
                     world: (target != self.id).then_some(u32::from(target.0)),

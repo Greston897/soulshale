@@ -6,8 +6,8 @@
 //! is downloaded (HTTP range requests) and checked against its pinned SHA-256; if that fails,
 //! the whole jar and its SHA-1. Offline installs pass a local copy of the same jar instead.
 
+use soulshale_platform::fs::File;
 use std::fmt::Write as _;
-use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -47,13 +47,13 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     // Unique per process and call, so parallel callers never share a temporary file.
     let unique = format!(
         "{}-{}",
-        std::process::id(),
+        soulshale_platform::process::id(),
         CALLS.fetch_add(1, Ordering::Relaxed)
     );
-    std::fs::create_dir_all(&root).map_err(io_err(&root))?;
+    soulshale_platform::fs::create_dir_all(&root).map_err(io_err(&root))?;
 
     let tmp = root.join(format!("{SERVER_JAR_SHA1}.{unique}.tmp"));
-    let started = std::time::Instant::now();
+    let started = soulshale_platform::time::now();
     log::info!(
         "Unpacking the Vanilla data of Minecraft {VERSION_ID} into {} (first start only) ...",
         root.display()
@@ -62,7 +62,7 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     let (source, files) = match filled {
         Ok(filled) => filled,
         Err(e) => {
-            let _ = std::fs::remove_dir_all(&tmp);
+            let _ = soulshale_platform::fs::remove_dir_all(&tmp);
             return Err(e);
         }
     };
@@ -73,14 +73,14 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     File::create(tmp.join(COMPLETE)).map_err(io_err(&tmp))?;
     if pack.join(COMPLETE).exists() {
         // Another process finished first.
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = soulshale_platform::fs::remove_dir_all(&tmp);
         return Ok(pack);
     }
     if pack.exists() && !pack.join(COMPLETE).exists() {
-        std::fs::remove_dir_all(&pack).map_err(io_err(&pack))?;
+        soulshale_platform::fs::remove_dir_all(&pack).map_err(io_err(&pack))?;
     }
-    if let Err(e) = std::fs::rename(&tmp, &pack) {
-        let _ = std::fs::remove_dir_all(&tmp);
+    if let Err(e) = soulshale_platform::fs::rename(&tmp, &pack) {
+        let _ = soulshale_platform::fs::remove_dir_all(&tmp);
         if pack.join(COMPLETE).exists() {
             return Ok(pack);
         }
@@ -106,7 +106,7 @@ fn with_retries<T>(mut f: impl FnMut() -> Result<T, Error>) -> Result<T, Error> 
                 log::warn!(
                     "Downloading the Minecraft server jar failed ({e}); trying again in {wait} s"
                 );
-                std::thread::sleep(std::time::Duration::from_secs(wait));
+                soulshale_platform::thread::sleep(std::time::Duration::from_secs(wait));
             }
             other => return other,
         }
@@ -122,9 +122,9 @@ fn inner_jar_name() -> String {
 /// Empties `dir`.
 fn clear(dir: &Path) -> Result<(), Error> {
     if dir.exists() {
-        std::fs::remove_dir_all(dir).map_err(io_err(dir))?;
+        soulshale_platform::fs::remove_dir_all(dir).map_err(io_err(dir))?;
     }
-    std::fs::create_dir_all(dir).map_err(io_err(dir))
+    soulshale_platform::fs::create_dir_all(dir).map_err(io_err(dir))
 }
 
 /// Whether the pack takes the entry `name` of the inner server jar.
@@ -134,7 +134,7 @@ fn wanted(name: &str) -> bool {
 
 /// Threads that write the pack's files.
 fn extract_threads() -> usize {
-    std::thread::available_parallelism()
+    soulshale_platform::thread::cores()
         .map_or(EXTRACT_THREADS, std::num::NonZeroUsize::get)
         .clamp(EXTRACT_THREADS, 4 * EXTRACT_THREADS)
 }
@@ -183,7 +183,7 @@ fn fill(
     let inner = download(SERVER_JAR_URL, &jar)
         .and_then(|()| check_jar(&jar, true))
         .and_then(|()| read_entry(&jar, &inner_jar_name()));
-    let _ = std::fs::remove_file(&jar);
+    let _ = soulshale_platform::fs::remove_file(&jar);
     let files = extract_data(&jar, &inner?, dir)?;
     Ok((SERVER_JAR_URL.to_owned(), files))
 }
@@ -211,11 +211,14 @@ pub fn ensure_server_jar(cache_dir: &Path, local_jar: Option<&Path>) -> Result<P
     if kept.is_file() && check_jar(&kept, false).is_ok() {
         return Ok(kept);
     }
-    std::fs::create_dir_all(&root).map_err(io_err(&root))?;
-    let tmp = root.join(format!("server-{VERSION_ID}.{}.jar", std::process::id()));
+    soulshale_platform::fs::create_dir_all(&root).map_err(io_err(&root))?;
+    let tmp = root.join(format!(
+        "server-{VERSION_ID}.{}.jar",
+        soulshale_platform::process::id()
+    ));
     with_retries(|| download(SERVER_JAR_URL, &tmp))?;
     check_jar(&tmp, true)?;
-    std::fs::rename(&tmp, &kept).map_err(io_err(&kept))?;
+    soulshale_platform::fs::rename(&tmp, &kept).map_err(io_err(&kept))?;
     Ok(kept)
 }
 
@@ -224,7 +227,7 @@ fn check_jar(jar: &Path, downloaded: bool) -> Result<(), Error> {
     let actual = sha1_hex(jar)?;
     if actual != SERVER_JAR_SHA1 {
         if downloaded {
-            let _ = std::fs::remove_file(jar);
+            let _ = soulshale_platform::fs::remove_file(jar);
         }
         return Err(Error::Checksum {
             path: jar.to_path_buf(),
@@ -249,26 +252,32 @@ pub fn ensure_language(pack: &Path, local_jar: Option<&Path>) -> Result<PathBuf,
         // A jar kept by `ensure_server_jar` saves the download.
         None if kept.is_file() => (kept, false),
         None => {
-            let p = root.join(format!("server-{VERSION_ID}.{}.jar", std::process::id()));
+            let p = root.join(format!(
+                "server-{VERSION_ID}.{}.jar",
+                soulshale_platform::process::id()
+            ));
             download(SERVER_JAR_URL, &p)?;
             (p, true)
         }
     };
     check_jar(&jar, downloaded)?;
-    let inner = root.join(format!("inner-{VERSION_ID}.{}.jar", std::process::id()));
+    let inner = root.join(format!(
+        "inner-{VERSION_ID}.{}.jar",
+        soulshale_platform::process::id()
+    ));
     let copied = copy_entry(&jar, &inner_jar_name(), &inner);
     if downloaded {
-        let _ = std::fs::remove_file(&jar);
+        let _ = soulshale_platform::fs::remove_file(&jar);
     }
     copied?;
-    let tmp = file.with_extension(format!("{}.tmp", std::process::id()));
+    let tmp = file.with_extension(format!("{}.tmp", soulshale_platform::process::id()));
     if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+        soulshale_platform::fs::create_dir_all(parent).map_err(io_err(parent))?;
     }
     let extracted = copy_entry(&inner, LANGUAGE_FILE, &tmp);
-    let _ = std::fs::remove_file(&inner);
+    let _ = soulshale_platform::fs::remove_file(&inner);
     extracted?;
-    std::fs::rename(&tmp, &file).map_err(io_err(&file))?;
+    soulshale_platform::fs::rename(&tmp, &file).map_err(io_err(&file))?;
     Ok(file)
 }
 
@@ -327,7 +336,7 @@ fn extract_data(jar: &Path, inner: &[u8], dir: &Path) -> Result<usize, Error> {
         files.push((i, to));
     }
     for parent in &dirs {
-        std::fs::create_dir_all(parent).map_err(io_err(parent))?;
+        soulshale_platform::fs::create_dir_all(parent).map_err(io_err(parent))?;
     }
     let threads = extract_threads();
     let next = AtomicUsize::new(0);
@@ -342,7 +351,7 @@ fn extract_data(jar: &Path, inner: &[u8], dir: &Path) -> Result<usize, Error> {
                         let mut entry = zip.by_index(*i).map_err(jar_err)?;
                         buf.clear();
                         std::io::Read::read_to_end(&mut entry, &mut buf).map_err(io_err(to))?;
-                        std::fs::write(to, &buf).map_err(io_err(to))?;
+                        soulshale_platform::fs::write(to, &buf).map_err(io_err(to))?;
                     }
                     Ok(())
                 })
@@ -377,15 +386,16 @@ fn sha1_hex(path: &Path) -> Result<String, Error> {
 #[cfg(feature = "fetch")]
 fn download(url: &str, to: &Path) -> Result<(), Error> {
     let part = to.with_extension("part");
-    let response = ureq::get(url)
-        .call()
-        .map_err(|e| Error::Download(format!("{url}: {e}")))?;
+    let response =
+        soulshale_platform::http::Client::new(&soulshale_platform::http::Config::default())
+            .get(url)
+            .call()
+            .map_err(|e| Error::Download(format!("{url}: {e}")))?;
     let total = response
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok()?.parse().ok());
+        .header("content-length")
+        .and_then(|v| v.parse().ok());
     let mut reader = crate::download::Progress::new(
-        response.into_body().into_reader(),
+        response.into_reader(u64::MAX),
         format!("the Minecraft {VERSION_ID} server jar"),
         total,
     );
@@ -393,7 +403,7 @@ fn download(url: &str, to: &Path) -> Result<(), Error> {
     std::io::copy(&mut reader, &mut out).map_err(|e| Error::Download(format!("{url}: {e}")))?;
     out.flush().map_err(io_err(&part))?;
     drop(out);
-    std::fs::rename(&part, to).map_err(io_err(to))
+    soulshale_platform::fs::rename(&part, to).map_err(io_err(to))
 }
 
 #[cfg(not(feature = "fetch"))]

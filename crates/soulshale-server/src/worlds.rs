@@ -432,7 +432,8 @@ impl WorldFactory {
                 .is_some_and(|t| t.has_ender_dragon_fight),
         );
         if dimension != "minecraft:overworld" {
-            world.players.own_spawn = crate::plugins::block_spawn::own_spawn(&world.data);
+            world.players.own_spawn =
+                crate::plugins::block_spawn::own_spawn(&world.data, global.extra_data);
         }
         world.set_lent_levels(lent_levels);
         world.set_memory_limit(self.memory_limit, &self.memory_plan);
@@ -633,8 +634,32 @@ pub(crate) fn world_folder(
     }
 }
 
-/// Logs the file fixes [`soulshale_storage::world_fix`] made to `world`, saved before 26.1;
-/// a world it cannot upgrade stops the start.
+/// Region files upgraded at the same time by the upgrade of old worlds: the cores the server
+/// may use, at most 4.
+pub(crate) fn upgrade_workers() -> usize {
+    soulshale_platform::thread::cores().map_or(1, |n| n.get().min(4))
+}
+
+/// Worlds of 1.12 to 1.19 become 1.20 worlds first (`storage.upgrade-old-worlds`), then worlds
+/// saved before 26.1 get Vanilla's file fixes, before anything of them is read.
+pub(crate) fn upgrade_old_world(
+    dir: &Path,
+    level_name: &str,
+    config: &Config,
+) -> Result<(), StartError> {
+    let upgraded = soulshale_storage::old_world::upgrade_world(
+        dir,
+        level_name,
+        config.server.storage.upgrade_old_worlds,
+        upgrade_workers(),
+    );
+    log_world_fix(level_name, upgraded)?;
+    let fixed = soulshale_storage::world_fix::fix_world(dir, level_name);
+    log_world_fix(level_name, fixed)
+}
+
+/// Logs the upgrades of [`soulshale_storage::old_world`] and the file fixes of
+/// [`soulshale_storage::world_fix`] made to `world`; a world they cannot upgrade stops the start.
 pub(crate) fn log_world_fix(
     world: &str,
     fixed: std::io::Result<Vec<String>>,

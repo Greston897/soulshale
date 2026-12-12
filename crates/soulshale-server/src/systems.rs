@@ -102,7 +102,7 @@ impl CommandStorage {
     /// Every `<namespace>:command_storage` below `data/` of the world.
     fn load(data: &SavedDataStore) -> CommandStorage {
         let mut storage = CommandStorage::default();
-        let Ok(dirs) = std::fs::read_dir(data.dir().join("data")) else {
+        let Ok(dirs) = soulshale_platform::fs::read_dir(data.dir().join("data")) else {
             return storage;
         };
         for dir in dirs.flatten() {
@@ -355,8 +355,8 @@ impl GameSystems {
         });
         if let Some(c) = bars {
             let mut random = soulshale_base::random::LegacyRandom::new(
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                soulshale_platform::time::wall()
+                    .duration_since(soulshale_platform::time::UNIX_EPOCH)
                     .map_or(0, |d| i64::try_from(d.as_nanos() % (1 << 62)).unwrap_or(0)),
             );
             *self.bossbars() = crate::bossbars::CustomBossEvents::load(&c, &mut || {
@@ -570,7 +570,7 @@ impl GameSystems {
 
     /// Replaces the advancements read from `roots` (`/reload`); players that join afterwards
     /// use them.
-    pub(crate) fn set_advancements(&self, advancements: Advancements, roots: Vec<PathBuf>) {
+    pub(crate) fn set_advancements(&self, advancements: Arc<Advancements>, roots: Vec<PathBuf>) {
         let mut load = lock(&self.advancements_loading);
         load.generation += 1;
         *self
@@ -580,7 +580,7 @@ impl GameSystems {
         *self
             .advancements
             .write()
-            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(advancements));
+            .unwrap_or_else(PoisonError::into_inner) = Some(advancements);
     }
 
     /// Drops the advancements if nobody holds them (no player is online); the next use reads

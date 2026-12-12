@@ -131,7 +131,7 @@ impl<'g> StructureState<'g> {
             self.find_ring_biome(rings, x, z, &mut random)
                 .unwrap_or(ChunkPos::new(x, z))
         };
-        let threads = std::thread::available_parallelism()
+        let threads = soulshale_platform::thread::cores()
             .map_or(1, std::num::NonZeroUsize::get)
             .min(searches.len());
         if threads <= 1 && !background {
@@ -149,8 +149,9 @@ impl<'g> StructureState<'g> {
                 .map(|part| {
                     scope.spawn(move || {
                         if background {
-                            let nice = soulshale_base::thread::nice() + BACKGROUND_NICE;
-                            if let Err(e) = soulshale_base::thread::set_nice(nice) {
+                            let nice = soulshale_platform::thread::nice() + BACKGROUND_NICE;
+                            let class = soulshale_platform::thread::ThreadClass::Nice(nice);
+                            if let Err(e) = soulshale_platform::thread::set_class(class) {
                                 log::debug!("ring search priority unchanged: {e}");
                             }
                         }

@@ -23,19 +23,18 @@ Crates: `soulshale-server`, `soulshale-config`, binary `soulshale`.
   `SOULSHALE_<KEY>` (dots become `__`, dashes `_`; `SOULSHALE_PROFILE` selects the profile).
 - Rules without `restart = true` are hot-reloadable: `soulshale reload config` builds a new
   `Config` and swaps the world rules between ticks. Changed `restart` rules log a warning.
-- `Kind::Setting` was added to the kinds of the architecture draft for operational settings
-  that do not change game behaviour (thread counts, watchdog).
-- Decision D1: exploit rules (`exploits.*`) keep Vanilla behaviour in the `vanilla` profile;
-  `paper` fixes them. Decision D2: `performance.tick.parallel-dimensions` is off in the `vanilla` and
-  `technical` profiles (Vanilla's exact tick order) and on in `paper`, `spigot` and `performance`.
-- `anticheat.digging.fast-break-check` (#180, `Kind::Fix`): Vanilla's delayed destroy after a
+- `Kind::Setting` marks operational settings that do not change game behaviour (thread
+  counts, watchdog).
+- Exploit rules (`exploits.*`) keep Vanilla behaviour in the `vanilla` profile; `paper` fixes
+  them. `performance.tick.parallel-dimensions` is off in the `vanilla` and `technical` profiles
+  (Vanilla's exact tick order) and on in `paper`, `spigot` and `performance`.
+- `anticheat.digging.fast-break-check` (`Kind::Fix`): Vanilla's delayed destroy after a
   premature "stop digging" counts the start tick as the ticks spent, so start-and-stop breaks
   any block once the player has been online for a while. Off in every profile (tick-exact
-  Vanilla, the `fuzz_dig_stop_destroy` scenario records it), as Paper and Spigot have no
-  stricter check; anti-Xray (`anticheat.anti-xray.engine-mode`) is "disabled" in every profile
-  as well, like Paper. On, the delayed destroy counts the real ticks since the start and is
-  dropped (block sent again) when it does not complete within the dig time seen so far plus
-  20 ticks.
+  Vanilla, the `fuzz_dig_stop_destroy` scenario records it); anti-Xray
+  (`anticheat.anti-xray.engine-mode`) is "disabled" in every profile as well. On, the delayed
+  destroy counts the real ticks since the start and is dropped (block sent again) when it does
+  not complete within the dig time seen so far plus 20 ticks.
 
 ## Slots (`slot.rs`)
 
@@ -43,7 +42,16 @@ Crates: `soulshale-server`, `soulshale-config`, binary `soulshale`.
 plugin). It is filled at most once; a second fill is a startup error naming both. At the end
 of startup the server takes the filled implementation or installs the built-in one. Slot
 contracts live in the crate that owns them (`Scheduler` here; world-scoped slots in
-`soulshale_chunk::slots`); `ServerBuilder` gets one field and one method per slot.
+`soulshale_chunk::slots`; the `player-data` slot in `soulshale_storage::player_data`);
+`ServerBuilder` gets one field and one method per slot.
+
+The `player-data` slot opens one store per server. Its writes run on the storage writer thread
+in the order the server made them; reads run where Vanilla reads (a join on the server thread).
+A join whose read fails is refused with a message, and nothing is written for that player
+until a join reads it: a player never plays without its saved data and then saves over it.
+Damaged data of which the store kept a copy starts the player anew, like Vanilla. At shutdown
+the plugins are disabled, the players saved, the writes flushed, and only then the store is
+closed.
 
 ## Threads and the tick loop
 

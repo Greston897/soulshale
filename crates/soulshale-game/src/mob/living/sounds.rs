@@ -27,6 +27,15 @@ pub(crate) fn post_game_event(
     ));
 }
 
+/// `vehicle.move(MoverType.PLAYER, delta)` of `handleMoveVehicle`: a mob its rider steers
+/// emits like any move ([`movement_emission`]) at the moved position, with the ground state its
+/// client reported last (the server does not compute it for a client-controlled move).
+pub(crate) fn steered_move_emission(t: &mut Tick<'_, '_>, movement: Vec3) {
+    let effect_pos = on_pos(t, f64::from(0.2_f32));
+    let effect_state = t.level.block(effect_pos);
+    movement_emission(t, movement, effect_pos, effect_state);
+}
+
 /// `Entity.applyMovementEmissionAndPlaySound`: the step sounds and the `STEP` and `SWIM` game
 /// events of a mob's move.
 pub(super) fn movement_emission(

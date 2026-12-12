@@ -228,7 +228,7 @@ fn compile_source(global: &Global) -> Option<CommandSource> {
 }
 
 fn walk(dir: &Path, prefix: &str, ext: &str, out: &mut BTreeMap<String, PathBuf>) {
-    let Ok(read) = std::fs::read_dir(dir) else {
+    let Ok(read) = soulshale_platform::fs::read_dir(dir) else {
         return;
     };
     for entry in read.filter_map(Result::ok) {
@@ -253,7 +253,7 @@ pub(crate) fn list(roots: &[PathBuf], dir: &str, ext: &str) -> BTreeMap<String, 
         if let Some(filter) = soulshale_datapack::filter::PackFilter::of(root) {
             filter.retain(&mut out, dir, ext);
         }
-        let Ok(namespaces) = std::fs::read_dir(root.join("data")) else {
+        let Ok(namespaces) = soulshale_platform::fs::read_dir(root.join("data")) else {
             continue;
         };
         for ns in namespaces.filter_map(Result::ok) {
@@ -272,23 +272,25 @@ pub(crate) fn list(roots: &[PathBuf], dir: &str, ext: &str) -> BTreeMap<String, 
 
 /// Loads every function and function tag of the selected data packs in load order
 /// (`ServerFunctionLibrary.reload`).
-/// `game` and `tags` are a reload's new loot data and tags the commands are checked against
-/// (`None`: the server's).
+/// `game`, `tags` and `advancements` are a reload's new loot data, tags and advancements the
+/// commands are checked against (`None`: the server's).
 pub(crate) fn load(
     global: &Global,
     packs: &[OpenedPack],
     game: Option<Arc<soulshale_game::player::play::GameData>>,
     tags: Option<Arc<crate::systems::RegistryTags>>,
+    advancements: Option<Arc<soulshale_game::advancements::Advancements>>,
 ) -> FunctionLibrary {
     let Some(mut source) = compile_source(global) else {
         return FunctionLibrary::default();
     };
     source.game = game;
     source.tags = tags;
+    source.advancements = advancements;
     let roots: Vec<PathBuf> = packs.iter().flat_map(|p| p.layers.clone()).collect();
     let mut functions = BTreeMap::new();
     for (id, file) in list(&roots, "function", ".mcfunction") {
-        let text = match std::fs::read_to_string(&file) {
+        let text = match soulshale_platform::fs::read_to_string(&file) {
             Ok(t) => t,
             Err(e) => {
                 log::error!("Failed to load function {id}: {e}");
@@ -483,7 +485,7 @@ fn load_tags(
         }
         let files = list(&pack.layers, "tags/function", ".json");
         for (id, file) in files {
-            let Ok(text) = std::fs::read_to_string(&file) else {
+            let Ok(text) = soulshale_platform::fs::read_to_string(&file) else {
                 continue;
             };
             let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {

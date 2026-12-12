@@ -17,11 +17,46 @@ pub fn player_entity_action(
     player: EntityId,
     action: EntityAction,
 ) {
-    // A queued item use acts on the hotbar slot selected when its packet came.
-    using::with_selected(ents, player, action.held_slot(), |ents| {
+    // A queued item use acts on the hands as they were when its packet came.
+    with_held(ents, player, action.held(), |ents| {
         entity_action(level, ents, env, cx, network_ids, player, action);
     });
     soulshale_game::mob::projectile::run_projectile_spawned(level, ents, env, cx);
+}
+
+/// Runs `f` with the hands of `held` (its hotbar slot selected, a later swap with the
+/// offhand undone): a use queued for the world acts on the stacks the client used, even after
+/// a later hotbar change or hand swap of the tick. The undone swap is redone after `f`, on
+/// whatever `f` left in the two slots.
+fn with_held<R>(
+    ents: &mut Entities,
+    player: EntityId,
+    held: Option<soulshale_game::player::HeldAt>,
+    f: impl FnOnce(&mut Entities) -> R,
+) -> R {
+    let Some(held) = held else {
+        return f(ents);
+    };
+    let swap = |ents: &mut Entities| {
+        if let (Some(slot), Some(p)) = (held.swapped, ents.player_mut(player)) {
+            let inv = &mut p.inventory;
+            if let Some(main) = inv.items.get_mut(slot) {
+                std::mem::swap(main, &mut inv.offhand);
+            }
+        }
+    };
+    let selected = |ents: &mut Entities, to: usize| {
+        ents.player_mut(player)
+            .map(|p| std::mem::replace(&mut p.inventory.selected, to))
+    };
+    swap(ents);
+    let before = selected(ents, held.slot);
+    let r = f(ents);
+    if let Some(b) = before {
+        selected(ents, b);
+    }
+    swap(ents);
+    r
 }
 
 fn entity_action(
@@ -82,19 +117,10 @@ fn entity_action(
             ..
         } => {
             if usable {
-                // The item sees the known movement, position and rotation of its packet's time
-                // (thrown projectiles start there).
-                let known = ents.player_mut(player).map(|p| {
-                    std::mem::replace(&mut p.connection.movement.known_movement, known_movement)
+                // Thrown projectiles start where the packet came.
+                as_at_packet(ents, player, (known_movement, pos, rot), |ents| {
+                    item_use::use_item(level, ents, env, cx, network_ids, player, hand);
                 });
-                let later = at_packet_time(ents, player, pos, rot);
-                item_use::use_item(level, ents, env, cx, network_ids, player, hand);
-                if let (Some(k), Some(p)) = (known, ents.player_mut(player)) {
-                    p.connection.movement.known_movement = k;
-                }
-                if let Some(later) = later {
-                    back_to_later(ents, player, (pos, rot), later);
-                }
             }
         }
         EntityAction::UseItemOn {
@@ -150,8 +176,16 @@ fn entity_action(
                 using::stop(ents, env, player, &stack);
             }
         }
-        EntityAction::ReleaseUseItem => {
-            using::release(ents, env, network_ids, player);
+        EntityAction::ReleaseUseItem {
+            known_movement,
+            pos,
+            rot,
+            ..
+        } => {
+            // A bow shoots from where the packet came.
+            as_at_packet(ents, player, (known_movement, pos, rot), |ents| {
+                using::release(ents, env, network_ids, player);
+            });
         }
         EntityAction::Spectate(network_id) => {
             if let Some(target) = in_reach_bordered(level, ents, player, network_id) {
@@ -486,6 +520,27 @@ fn pick_item_from_entity(ents: &mut Entities, player: EntityId, network_id: i32)
 }
 
 /// The player's position and rotation now, and moves it to those of a packet's time.
+/// Runs `f` with the player's known movement, position and rotation of a packet's time, then
+/// puts back the later ones of the tick.
+fn as_at_packet(
+    ents: &mut Entities,
+    player: EntityId,
+    (known_movement, pos, rot): (Vec3, Vec3, (f32, f32)),
+    f: impl FnOnce(&mut Entities),
+) {
+    let known = ents
+        .player_mut(player)
+        .map(|p| std::mem::replace(&mut p.connection.movement.known_movement, known_movement));
+    let later = at_packet_time(ents, player, pos, rot);
+    f(ents);
+    if let (Some(k), Some(p)) = (known, ents.player_mut(player)) {
+        p.connection.movement.known_movement = k;
+    }
+    if let Some(later) = later {
+        back_to_later(ents, player, (pos, rot), later);
+    }
+}
+
 fn at_packet_time(
     ents: &mut Entities,
     player: EntityId,

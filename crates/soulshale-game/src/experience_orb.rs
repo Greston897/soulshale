@@ -107,7 +107,7 @@ pub fn icon(value: i32) -> i32 {
 thread_local! {
     /// The orbs' own random (`Entity.random`): the constructor's yaw and motion do not shift
     /// the level random.
-    pub(crate) static ORB_RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
+    static ORB_RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
 }
 
 /// Runs `f` with the random of entities that is not the level random (`Entity.random` of
@@ -122,8 +122,8 @@ pub fn seed_entity_random(seed: i64) {
 }
 
 fn seed() -> i64 {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos());
     i64::from(nanos) ^ 0x2545_F491
 }
@@ -263,7 +263,7 @@ pub(crate) fn spawn(
     data.fresh = true;
     let id = entities.spawn_experience_orb(new, data);
     entities.record_orb(id);
-    entities.spawned(level, id, soulshale_abi::events::spawn_reason::DEFAULT, 0);
+    entities.spawned(level, id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
     id
 }
 
@@ -1065,7 +1065,7 @@ fn follow_nearby_player(
                 id,
                 old,
                 following,
-                soulshale_abi::events::target_reason::CLOSEST_PLAYER,
+                crate::hooks::codes::target_reason::CLOSEST_PLAYER,
             );
     }
     if let Some(d) = level.entities.experience_orb_mut(id) {

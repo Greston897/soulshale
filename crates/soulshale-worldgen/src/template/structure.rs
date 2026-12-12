@@ -697,6 +697,18 @@ impl StructureTemplate {
         Self::from_gzip_filtered(bytes, false)
     }
 
+    /// A template file's bytes: gzip compressed as `.nbt` files are, or uncompressed binary
+    /// NBT; older data versions are upgraded as [`Self::from_gzip`] does.
+    pub fn from_file_bytes(bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.starts_with(&[0x1f, 0x8b]) {
+            return Self::from_gzip(bytes);
+        }
+        if bytes.len() as u64 > soulshale_nbt::read::FILE_QUOTA {
+            return Err(Error::new("structure file too large"));
+        }
+        Self::from_nbt(bytes, false)
+    }
+
     /// [`Self::from_gzip`] with only the size and the jigsaw blocks (see
     /// [`StructureTemplateManager::outline`](super::StructureTemplateManager::outline)).
     pub fn outline_from_gzip(bytes: &[u8]) -> Result<Self, Error> {
@@ -704,17 +716,21 @@ impl StructureTemplate {
     }
 
     fn from_gzip_filtered(bytes: &[u8], outline: bool) -> Result<Self, Error> {
-        let data = gunzip(bytes)?;
+        Self::from_nbt(&gunzip(bytes)?, outline)
+    }
+
+    /// Reads uncompressed template NBT, upgraded from older data versions.
+    fn from_nbt(data: &[u8], outline: bool) -> Result<Self, Error> {
         // Vanilla reads templates without a quota (`NbtAccounter.unlimitedHeap()`) and big data
         // pack templates exceed the file default, but a finite quota keeps a small compressed
         // file from allocating gigabytes.
         let mut budget = soulshale_nbt::Budget::new(TEMPLATE_QUOTA, soulshale_nbt::read::MAX_DEPTH);
-        let mut tag = soulshale_nbt::read::read_named(&mut data.as_slice(), &mut budget)
+        let mut tag = soulshale_nbt::read::read_named(&mut &data[..], &mut budget)
             .map_err(|e| Error::new(format!("invalid structure NBT: {e}")))?;
         // `readStructure`: templates of older versions (data packs) are upgraded first.
         let version = tag.get("DataVersion").and_then(Tag::as_i64).unwrap_or(500);
-        if soulshale_storage::datafix::is_old(version) {
-            soulshale_storage::datafix::upgrade_structure_template(&mut tag);
+        if soulshale_datafix::is_old(version) {
+            soulshale_datafix::upgrade_structure_template(&mut tag);
         }
         Ok(Self::load_filtered(&tag, outline))
     }

@@ -78,7 +78,7 @@ impl PaperMore {
     }
 }
 
-/// Why an experience orb was added (`soulshale_abi::entities::xp_orb_reason`) and the
+/// Why an experience orb was added (`crate::hooks::codes::xp_orb_reason`) and the
 /// UUIDs of the entities it comes from (`source`) and that made it drop (`trigger`), 0 for
 /// none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -255,18 +255,18 @@ impl Entities {
     pub(crate) fn record_orb(&mut self, id: EntityId) {
         if let Some(cause) = self.orb_cause
             && self.has_hooks()
-            && let Some(part) = self.part_of_mut(id)
+            && let Some(kinds) = self.kinds_of_mut(id)
         {
-            part.orb_info.insert(id, cause);
+            kinds.orb_info.insert(id, cause);
         }
     }
 
     /// Why an experience orb was added, when known.
     pub fn orb_cause(&self, id: EntityId) -> Option<OrbCause> {
-        if !self.any_part(|p| !p.orb_info.is_empty()) {
+        if self.kinds.orb_info.is_empty() {
             return None;
         }
-        self.part_of(id)?.orb_info.get(&id).copied()
+        self.kinds_of(id)?.orb_info.get(&id).copied()
     }
 }
 
@@ -308,7 +308,7 @@ pub fn player_death_orbs(
     dead: u128,
     killer: Option<EntityId>,
 ) {
-    let reason = soulshale_abi::entities::xp_orb_reason::PLAYER_DEATH;
+    let reason = crate::hooks::codes::xp_orb_reason::PLAYER_DEATH;
     let cause = orb_cause(reason, dead, uuid_in(&env.hook_world, killer));
     env.out
         .push(crate::survival::Effect::Experience { pos, amount, cause });

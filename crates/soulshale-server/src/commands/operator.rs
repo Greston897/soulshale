@@ -178,6 +178,7 @@ pub(crate) fn handle(
         AdminRequest::PluginMessage { channel, data } => {
             plugin_message(global, uuid, &channel, &data);
         }
+        AdminRequest::CookieResponse { key, value } => cookie_response(global, uuid, key, value),
         AdminRequest::TeleportToEntity(to) => {
             if game_mode != GameMode::Spectator {
                 return;
@@ -187,6 +188,26 @@ pub(crate) fn handle(
             teleport_to_entity(level, global, id, world, to);
         }
     }
+}
+
+/// The answer of the player `uuid`'s client to a cookie request, for the plugin that asked on
+/// the global owner; an answer nobody asked for kicks (`handleCookieResponse`).
+fn cookie_response(global: &Global, uuid: u128, key: String, value: Option<Vec<u8>>) {
+    let Some(handle) = global.handle.get() else {
+        return;
+    };
+    handle.run_global(move |server| {
+        let global = server.global();
+        if global.plugins.cookie_response(uuid, &key, value.as_deref()) {
+            return;
+        }
+        if let Some((sink, _)) = global.players.connection(crate::player_list::Uuid(uuid)) {
+            sink.kick(Component::translatable(
+                "multiplayer.disconnect.unexpected_query_response",
+                vec![],
+            ));
+        }
+    });
 }
 
 /// A plugin message of the player `uuid`: the voice chat's, else for the plugins.

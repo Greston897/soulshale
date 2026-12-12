@@ -36,9 +36,7 @@ fn set_path(t: &mut Tick<'_, '_>, path: Option<Path>) {
 /// `ServerLevel.sendBlockUpdated` for the navigating mobs after the collision shape at `pos`
 /// changed: every mob whose remaining path passes near it (`shouldRecomputePath`) recomputes
 /// its path (`recomputePath`): at once if its last computation is more than 20 ticks ago,
-/// else on its next navigation tick. Each mob only changes its own path, so the order does
-/// not matter, and a mob only reacts within its path, which lies within its reach: a lane
-/// visits the mobs it holds.
+/// else on its next navigation tick.
 pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
     let mut due: Vec<soulshale_world::entity::EntityId> = Vec::new();
     let mut gone: Vec<soulshale_world::entity::EntityId> = Vec::new();
@@ -47,7 +45,7 @@ pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
         // Only mobs following a path can react. A mob whose path is gone or done leaves the
         // set: a done path stays done (it only advances or is cut), and a new one notes the
         // mob again.
-        for id in ents.held_pathing() {
+        for id in ents.pathing_mobs() {
             let Some(nav) = ents.mob(id).map(|m| &m.nav) else {
                 gone.push(id);
                 continue;
@@ -85,13 +83,13 @@ pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
     if due.is_empty() {
         return;
     }
-    // The order of Vanilla's `navigatingMobs` sweep: partition by partition, by mob row.
+    // The order of Vanilla's `navigatingMobs` sweep: by mob row.
     due.sort_unstable_by_key(|&id| {
         level
             .entities
             .store
             .loc(id)
-            .map_or((u32::MAX, u32::MAX), |l| (l.part, l.kind_row))
+            .map_or(u32::MAX, |l| l.kind_row)
     });
     let time = level.game_time();
     // `recomputePath` within 20 ticks of the last one only marks it delayed.
@@ -109,7 +107,7 @@ pub fn block_shape_changed(level: &mut crate::level::Level, pos: BlockPos) {
         return;
     }
     crate::level::mob_env::with_mob_env(level, |level, ents, env, cx| {
-        cx.path_budget.set(u64::MAX);
+        cx.path_budget = u64::MAX;
         for id in due {
             let mut t = Tick {
                 level,

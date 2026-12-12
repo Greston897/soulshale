@@ -51,7 +51,7 @@ fn editor(sink: &NullSink) -> Editor<'_> {
 fn temp_dir(name: &str) -> std::path::PathBuf {
     let dir =
         std::env::temp_dir().join(format!("soulshale-structure-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
     dir
 }
 
@@ -205,7 +205,7 @@ fn saves_an_area_to_generated_and_loads_it_back() {
         &editor(&sink),
     );
     let file = generated.join("test/structure/box.nbt");
-    let bytes = std::fs::read(&file).expect("saved structure file");
+    let bytes = soulshale_platform::fs::read(&file).expect("saved structure file");
     let template = StructureTemplate::from_gzip(&bytes).expect("valid file");
     assert_eq!(template.size(), BlockPos::new(2, 2, 2));
     let blocks: Vec<_> = template.palettes()[0].blocks().collect();
@@ -235,7 +235,7 @@ fn saves_an_area_to_generated_and_loads_it_back() {
     assert_eq!(level.block(stairs).block(), ids::OAK_STAIRS);
     assert_eq!(level.block(chest).block(), ids::CHEST);
     assert!(level.block_entity(chest).is_some());
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = soulshale_platform::fs::remove_dir_all(&dir);
 }
 
 #[test]

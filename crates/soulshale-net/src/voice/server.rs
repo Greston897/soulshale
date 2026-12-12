@@ -1,12 +1,13 @@
 //! The voice thread: the socket, the voice players, the routing of their voices.
 
+use soulshale_platform::net::blocking::UdpSocket;
+use soulshale_platform::time::{Duration, Instant};
 use std::collections::HashMap;
 use std::io::ErrorKind;
-use std::net::{SocketAddr, UdpSocket};
+use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, PoisonError};
-use std::time::{Duration, Instant};
 
 use super::crypt::{Key, Nonces};
 use super::groups::{Group, Groups};
@@ -95,7 +96,7 @@ impl Server {
         rx: Receiver<Command>,
         shared: Arc<Shared>,
     ) -> Server {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         Server {
             socket,
             settings,
@@ -128,7 +129,7 @@ impl Server {
                     Err(TryRecvError::Empty) => break,
                 }
             }
-            let now = Instant::now();
+            let now = soulshale_platform::time::now();
             if now.duration_since(self.last_refresh) >= REFRESH {
                 self.last_refresh = now;
                 self.refresh();
@@ -154,10 +155,10 @@ impl Server {
                         connected: false,
                         disabled: false,
                         group: None,
-                        last_seen: Instant::now(),
+                        last_seen: soulshale_platform::time::now(),
                         body: None,
                         announced: false,
-                        mic_window: (Instant::now(), 0),
+                        mic_window: (soulshale_platform::time::now(), 0),
                     },
                 );
             }
@@ -436,7 +437,7 @@ impl Server {
     }
 
     fn udp(&mut self, uuid: u128, packet: UdpIn<'_>, from: SocketAddr) {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let Some(c) = self.clients.get_mut(&uuid) else {
             return;
         };

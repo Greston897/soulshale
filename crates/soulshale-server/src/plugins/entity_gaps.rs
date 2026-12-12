@@ -616,7 +616,7 @@ fn write_player(w: &mut PluginWorld<'_>, id: EntityId, p: u32, v: &Value) -> Res
             if whole(v)? != 0 {
                 return Err(status::INVALID_ARGUMENT);
             }
-            player.connection.last_action = std::time::Instant::now();
+            player.connection.last_action = soulshale_platform::time::now();
         }
         prop::PLAYER_DEATH_SCORE => player.survival.score = whole(v)?,
         prop::PLAYER_FLYING_FALL_DAMAGE => {

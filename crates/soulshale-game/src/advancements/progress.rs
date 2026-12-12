@@ -24,8 +24,8 @@ const SLOTS: usize = 41;
 
 /// Epoch milliseconds now (`Instant.now()`).
 fn now_millis() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .ok()
         .and_then(|d| i64::try_from(d.as_millis()).ok())
         .unwrap_or(0)
@@ -463,7 +463,7 @@ impl PlayerAdvancements {
                     let slot = crate::inventory::menu_slot_of(index)
                         .and_then(|s| i32::try_from(s).ok())
                         .unwrap_or(-1);
-                    let kind = soulshale_abi::events::event::INVENTORY_SLOT_CHANGE;
+                    let kind = crate::hooks::EventKind::InventorySlotChange;
                     crate::inventory_events::slot_change(hooks, kind, uuid, slot, &old, now)
                 });
                 if listens && advance {
@@ -765,8 +765,8 @@ mod tests {
     struct SlotChanges(std::sync::atomic::AtomicUsize);
 
     impl crate::hooks::GameHooks for SlotChanges {
-        fn wants(&self, kind: u32) -> bool {
-            kind == soulshale_abi::events::event::INVENTORY_SLOT_CHANGE
+        fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+            kind == crate::hooks::EventKind::InventorySlotChange
         }
 
         fn event(&self, _world: crate::hooks::HookWorld<'_>, _event: &mut crate::hooks::Event) {

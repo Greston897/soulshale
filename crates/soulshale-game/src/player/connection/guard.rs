@@ -2,7 +2,7 @@
 //! (`immobile-check`), and the throttle of item uses and drops (`throttle`). Both are off in
 //! the `vanilla` profile.
 
-use std::time::{Duration, Instant};
+use soulshale_platform::time::{Duration, Instant};
 
 use soulshale_protocol::packets::play::serverbound::DigAction;
 use soulshale_protocol::sets::ServerboundPlay;
@@ -52,7 +52,7 @@ impl InteractionGuard {
         }
         match packet {
             ServerboundPlay::UseItem(_) | ServerboundPlay::UseItemOn(_) => {
-                let now = Instant::now();
+                let now = soulshale_platform::time::now();
                 match self.window {
                     Some(start) if now.saturating_duration_since(start) < USE_WINDOW => {
                         if self.uses >= USES_PER_WINDOW {

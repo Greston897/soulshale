@@ -1,0 +1,119 @@
+{
+  "description": "A player steering a saddled camel into a nether portal while it still stands up after its spawn (vehicles family): the camel's riding height follows its pose time, which the nether must read on the overworld's game time when the camel arrives in the same tick. Standing up there lifts the rider into the ceiling: every suffocation hurt sends the rider its own motion, which riding (rideTick) keeps at zero.",
+  "tier": "fast",
+  "dimensions": true,
+  "client_view": true,
+  "client_combat": true,
+  "player_state": true,
+  "block_entities": true,
+  "feedback": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -2,
+      -62,
+      -2
+    ],
+    [
+      24,
+      -55,
+      12
+    ]
+  ],
+  "ticks": 54,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        7,
+        -60,
+        2
+      ],
+      "to": [
+        7,
+        -58,
+        3
+      ],
+      "block": "minecraft:nether_portal[axis=z]"
+    }
+  ],
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        1.5,
+        -60.0,
+        3.0
+      ],
+      "rot": [
+        0.0,
+        0
+      ]
+    },
+    {
+      "name": "vehicle",
+      "type": "minecraft:camel",
+      "pos": [
+        3.5,
+        -60.0,
+        3.0
+      ],
+      "rot": [
+        0.0,
+        0
+      ],
+      "motion": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "seed": 5
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "execute positioned 3.5 -60 3 run tag @e[type=minecraft:camel,sort=nearest,limit=1] add main"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "item replace entity @e[tag=main,limit=1] saddle with minecraft:saddle"
+    },
+    {
+      "tick": 3,
+      "op": "command",
+      "command": "ride alex mount @e[tag=main,limit=1]"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_vehicle",
+      "data": "4019000000000000c04e0000000000004008000000000000c2b400000000000001",
+      "what": "MoveVehicle { x: 6.25, y: -60.0, z: 3.0, y_rot: -90.0, x_rot: 0.0, on_ground: true }"
+    }
+  ],
+  "views": [
+    {
+      "dimension": "minecraft:the_nether",
+      "region": [
+        [
+          -16,
+          0,
+          -16
+        ],
+        [
+          31,
+          10,
+          31
+        ]
+      ]
+    }
+  ]
+}

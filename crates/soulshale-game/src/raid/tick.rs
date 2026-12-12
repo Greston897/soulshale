@@ -1,7 +1,7 @@
 //! Pieces of `Raid.tick` (`Raid::tick_raid`): the wave cooldown, the wave spawns, the victory
 //! and the celebration.
 
-use soulshale_abi::events::raid_stop_reason;
+use crate::hooks::codes::raid_stop_reason;
 use soulshale_protocol::text::Component;
 
 use super::{HERO_DURATION, MAX_CELEBRATION_TICKS, Raid, RaidStatus, RaidTick, raid_name};

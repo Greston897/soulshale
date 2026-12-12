@@ -83,6 +83,38 @@ impl Inner {
         Ok(())
     }
 
+    /// Fills the `player-data` slot.
+    pub(crate) fn provide_player_data(&self, plugin: &Plugin, spec: &PlayerDataSpec) -> Result<()> {
+        if !self.may_provide(plugin, "player data store")? {
+            return Ok(());
+        }
+        if !plugin.manifest.provides.iter().any(|p| p == "player-data") {
+            log::error!(
+                "Plugin {} provides a player data store but does not declare it: add \
+                 provides = [\"player-data\"] to its plugin.toml",
+                plugin.id()
+            );
+            return Err(Error::new(status::UNSUPPORTED, "the slot is not declared"));
+        }
+        let mut slot = self
+            .player_data
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((other, _)) = slot.as_ref() {
+            let other = self
+                .plugin(*other)
+                .map(|p| p.id().to_owned())
+                .unwrap_or_default();
+            log::error!(
+                "Slot player-data is already filled by plugin {other}; plugin {} cannot replace it",
+                plugin.id()
+            );
+            return Err(Error::new(status::ERROR, "the slot is taken"));
+        }
+        *slot = Some((plugin.local, Shared(*spec)));
+        Ok(())
+    }
+
     /// Adds a named generator.
     pub(crate) fn add_generator(
         &self,
@@ -217,5 +249,12 @@ impl SlotsHost for HostCall<'_> {
     fn permissions(&self, provider: PermissionFn, user: Ptr) -> Result<()> {
         self.inner
             .set_permission_provider(self.plugin, provider, user.cast_mut())
+    }
+
+    fn player_data(&self, spec: &PlayerDataSpec) -> Result<()> {
+        if (spec.size as usize) < size_of::<PlayerDataSpec>() {
+            return Err(Error::invalid("the player data spec is too small"));
+        }
+        self.inner.provide_player_data(self.plugin, spec)
     }
 }

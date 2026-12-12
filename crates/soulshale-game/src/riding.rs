@@ -313,7 +313,7 @@ pub fn start_riding(
     if !riding_event(
         ents,
         env.hook_world.level,
-        soulshale_abi::events::event::VEHICLE_ENTER,
+        crate::hooks::EventKind::VehicleEnter,
         passenger,
         vehicle,
     ) {
@@ -425,13 +425,13 @@ pub fn start_riding(
     true
 }
 
-/// The plugins' `VEHICLE_ENTER` or `VEHICLE_EXIT` event (`soulshale_abi::events::event`) of
+/// The plugins' `VEHICLE_ENTER` or `VEHICLE_EXIT` event ([`crate::hooks::EventKind`]) of
 /// `passenger` and `vehicle`: whether it may. Without listeners one branch.
 /// `level`: the level whose blocks plugins read meanwhile (its entities are `ents`).
 fn riding_event(
     ents: &Entities,
     level: Option<&crate::level::Level>,
-    kind: u32,
+    kind: crate::hooks::EventKind,
     passenger: EntityId,
     vehicle: EntityId,
 ) -> bool {
@@ -466,7 +466,7 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
         riding_event(
             &level.entities,
             Some(level),
-            soulshale_abi::events::event::VEHICLE_EXIT,
+            crate::hooks::EventKind::VehicleExit,
             passenger,
             vehicle,
         );
@@ -540,7 +540,7 @@ pub fn stop_riding(
     if !riding_event(
         ents,
         env.hook_world.level,
-        soulshale_abi::events::event::VEHICLE_EXIT,
+        crate::hooks::EventKind::VehicleExit,
         passenger,
         vehicle,
     ) {
@@ -617,7 +617,7 @@ fn eject(ents: &mut Entities, env: &mut Env<'_>, vehicle: EntityId, removed: boo
         riding_event(
             ents,
             env.hook_world.level,
-            soulshale_abi::events::event::VEHICLE_EXIT,
+            crate::hooks::EventKind::VehicleExit,
             p,
             vehicle,
         );
@@ -838,7 +838,7 @@ enum Step {
 /// own); after each entity its passengers tick (`tickPassenger`, recursively: the leave
 /// check, only players and entities of the tick list, `rideTick`, then `positionRider`).
 /// So an entity that boards a vehicle later in the list ticks twice in that tick.
-/// Passengers belong to the tile of their root vehicle. The steps live in one reused stack.
+/// The steps live in one reused stack.
 #[derive(Debug, Default)]
 pub struct TickWalk {
     stack: Vec<Step>,
@@ -849,7 +849,13 @@ pub struct TickWalk {
 impl TickWalk {
     /// The next thing to do, `None` when the walk is through.
     pub fn next(&mut self, ents: &mut Entities, cursor: &mut TickCursor) -> Option<Walk> {
-        self.next_from(ents, |ents| ents.store.next_to_tick(cursor))
+        let walk = self.step(ents, cursor);
+        if walk.is_some() {
+            self.in_unit = true;
+            return walk;
+        }
+        // `Walk::UnitEnd` after every unit, the last one included.
+        std::mem::take(&mut self.in_unit).then_some(Walk::UnitEnd)
     }
 
     /// The entity just handed out left this world in its tick (`handlePortal`'s
@@ -861,33 +867,14 @@ impl TickWalk {
         }
     }
 
-    /// [`Self::next`] with the roots from `root` (a lane's units).
-    pub fn next_from(
-        &mut self,
-        ents: &mut Entities,
-        mut root: impl FnMut(&Entities) -> Option<EntityId>,
-    ) -> Option<Walk> {
-        let walk = self.step(ents, &mut root);
-        if walk.is_some() {
-            self.in_unit = true;
-            return walk;
-        }
-        // `Walk::UnitEnd` after every unit, the last one included.
-        std::mem::take(&mut self.in_unit).then_some(Walk::UnitEnd)
-    }
-
     /// The next tick or `stopRiding` of the walk; `None` at the end of a unit (and of the
     /// walk).
-    fn step(
-        &mut self,
-        ents: &mut Entities,
-        root: &mut impl FnMut(&Entities) -> Option<EntityId>,
-    ) -> Option<Walk> {
+    fn step(&mut self, ents: &mut Entities, cursor: &mut TickCursor) -> Option<Walk> {
         loop {
             let step = match self.stack.pop() {
                 Some(s) => s,
                 None if self.in_unit => return None,
-                None => Step::Root(root(ents)?),
+                None => Step::Root(ents.store.next_to_tick(cursor)?),
             };
             match step {
                 Step::Root(id) => {
@@ -937,6 +924,11 @@ impl TickWalk {
                         return Some(Walk::StopRiding(id));
                     }
                     let before = ents.store.get(id).map_or(Vec3::ZERO, |e| e.pos());
+                    // `Entity.rideTick`: no motion of its own before the tick, for every
+                    // kind of passenger (a player's hurt packet sends this motion).
+                    if let Some(mut e) = ents.store.get_mut(id) {
+                        e.set_velocity(Vec3::ZERO);
+                    }
                     self.stack.push(Step::Passengers(id));
                     self.stack.push(Step::Position { id, before });
                     return Some(Walk::Tick {

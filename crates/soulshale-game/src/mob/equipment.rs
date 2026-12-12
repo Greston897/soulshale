@@ -423,7 +423,7 @@ pub fn detect_updates(t: &mut Tick<'_, '_>) {
 /// whose stack changed since the last tick a plugin listened, with the stacks before and now.
 /// Nothing is compared or kept while no plugin listens.
 pub fn changed_event(t: &mut Tick<'_, '_>) {
-    let kind = soulshale_abi::events::event::EQUIPMENT_CHANGE;
+    let kind = crate::hooks::EventKind::EquipmentChange;
     let Some(hooks) = t.ents.hooks_for(kind) else {
         return;
     };
@@ -431,7 +431,7 @@ pub fn changed_event(t: &mut Tick<'_, '_>) {
     let Some(m) = t.ents.mob(id) else {
         return;
     };
-    let seen = t.ents.part_of(id).and_then(|p| p.equipment_seen.get(&id));
+    let seen = t.ents.kinds_of(id).and_then(|p| p.equipment_seen.get(&id));
     let mut changes = Vec::new();
     for ordinal in 0..8u8 {
         let Some(slot) = EquipmentSlot::from_ordinal(ordinal) else {
@@ -449,7 +449,7 @@ pub fn changed_event(t: &mut Tick<'_, '_>) {
     }
     if m.equipment.is_empty() {
         t.ents
-            .part_of_mut(id)
+            .kinds_of_mut(id)
             .and_then(|p| p.equipment_seen.remove(&id));
     } else {
         let now = std::array::from_fn(|o| {
@@ -458,8 +458,8 @@ pub fn changed_event(t: &mut Tick<'_, '_>) {
                 .and_then(EquipmentSlot::from_ordinal)
                 .map_or(ItemStack::EMPTY, |slot| m.equipment.get(slot).clone())
         });
-        if let Some(part) = t.ents.part_of_mut(id) {
-            part.equipment_seen.insert(id, Box::new(now));
+        if let Some(kinds) = t.ents.kinds_of_mut(id) {
+            kinds.equipment_seen.insert(id, Box::new(now));
         }
     }
     let Some(e) = t.ents.store.get(id) else {
@@ -523,10 +523,7 @@ pub fn pick_up_items(
             continue;
         }
         // Bukkit's `EntityPickupItemEvent`: cancelled, the mob leaves the item.
-        if let Some(hooks) = t
-            .level
-            .hooks_for(soulshale_abi::events::event::ENTITY_PICKUP_ITEM)
-        {
+        if let Some(hooks) = t.level.hooks_for(crate::hooks::EventKind::EntityPickupItem) {
             let (Some(me), Some(it)) = (t.ents.store.get(t.id), t.ents.store.get(id)) else {
                 continue;
             };
@@ -537,7 +534,7 @@ pub fn pick_up_items(
                 other_type: it.kind().name().to_owned(),
                 item: crate::hooks::item_snbt(&data.stack),
                 value: i64::from(data.stack.count),
-                ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_PICKUP_ITEM)
+                ..crate::hooks::Event::new(crate::hooks::EventKind::EntityPickupItem)
             };
             hooks.event(crate::hooks::HookWorld::split(t.level, t.ents), &mut ev);
             if ev.cancelled {

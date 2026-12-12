@@ -71,8 +71,8 @@ These rules hold for this mode now and for any later extension of it:
   redstone (repeaters, comparators, observers, pistons, dust, of any size and across any tile
   border) behaves exactly as in Vanilla with the rule on. Their share of a tick is small (a few
   percent with many spread players), so little is given up for it.
-- **Entities never run per tile.** The entity phase runs in exact lanes instead (see
-  `entity-lanes.md`), with the serial walk's result in every profile.
+- **Entities never run per tile.** The entity phase walks the world's tick order serially, in
+  every profile.
 - Tile mode stays opt-in and off in the `vanilla` profile.
 
 ## Deviations from Vanilla

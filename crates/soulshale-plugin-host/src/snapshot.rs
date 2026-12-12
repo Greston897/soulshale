@@ -557,6 +557,7 @@ impl api::BlocksGlobal for GlobalSnapshot {}
 impl api::BossBarsGlobal for GlobalSnapshot {}
 impl api::ChunksGlobal for GlobalSnapshot {}
 impl api::ClientGlobal for GlobalSnapshot {}
+impl api::StructuresGlobal for GlobalSnapshot {}
 impl api::CommandsGlobal for GlobalSnapshot {}
 impl api::DataGlobal for GlobalSnapshot {}
 impl api::HostingGlobal for GlobalSnapshot {}
@@ -570,7 +571,8 @@ impl api::ScoreboardGlobal for GlobalSnapshot {}
 
 impl ServerHost for GlobalSnapshot {
     fn spawn_background(&self, job: Box<dyn FnOnce() + Send>) {
-        if let Err(e) = crate::thread("plugin-background".to_owned()).spawn(job) {
+        if let Err(e) = soulshale_platform::thread::named("plugin-background".to_owned()).spawn(job)
+        {
             log::error!("A plugin's background job could not start a thread: {e}");
         }
     }

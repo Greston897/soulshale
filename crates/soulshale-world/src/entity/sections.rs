@@ -58,30 +58,7 @@ struct Boxes {
     max_z: Vec<f64>,
 }
 
-impl Section {
-    /// Appends the entities of `other` (the same section in another index).
-    fn append(&mut self, other: Section) {
-        for &kind in &other.kinds {
-            self.present.insert(kind);
-        }
-        self.all.extend(other.all);
-        self.boxes.append(other.boxes);
-        self.kinds.extend(other.kinds);
-        self.players.extend(other.players);
-        self.others.extend(other.others);
-    }
-}
-
 impl Boxes {
-    fn append(&mut self, other: Boxes) {
-        self.min_x.extend(other.min_x);
-        self.min_y.extend(other.min_y);
-        self.min_z.extend(other.min_z);
-        self.max_x.extend(other.max_x);
-        self.max_y.extend(other.max_y);
-        self.max_z.extend(other.max_z);
-    }
-
     fn push(&mut self, b: Aabb) {
         self.min_x.push(b.min_x);
         self.min_y.push(b.min_y);
@@ -356,76 +333,6 @@ impl SectionIndex {
         if let Some(kind) = removed {
             self.count(kind, false);
         }
-    }
-
-    /// Moves the sections of chunk (`x`, `z`) into `lane`, a lane's index from
-    /// [`Self::lane_index`].
-    pub(super) fn drain_chunk(&mut self, x: i32, z: i32, lane: &mut SectionIndex) {
-        let Some(ys) = self.columns.remove(&(x, z)) else {
-            return;
-        };
-        for &y in &ys {
-            let key = SectionPos::new(x, y, z).as_long();
-            if let Some(section) = self.sections.remove(&key) {
-                lane.sections.insert(key, section);
-            }
-        }
-        lane.columns.insert((x, z), ys);
-    }
-
-    /// An empty index for a lane of a round, with this one's counts per type (typed queries
-    /// skip what the world has none of) and a copy of its player regions (the players stay in
-    /// this one).
-    pub(super) fn lane_index(&self) -> SectionIndex {
-        SectionIndex {
-            totals: self.totals.clone(),
-            present: self.present,
-            player_regions: self.player_regions.clone(),
-            ..SectionIndex::default()
-        }
-    }
-
-    /// Takes a lane's index back: its sections return (after entities that strayed into the
-    /// same section here), and the counts follow what changed since `start` (the lane's counts
-    /// when it was split off). Its copy of the player regions goes.
-    pub(super) fn absorb(&mut self, lane: SectionIndex, start: &[u32]) {
-        for (key, section) in lane.sections {
-            match self.sections.entry(key) {
-                std::collections::hash_map::Entry::Vacant(e) => {
-                    let pos = SectionPos::from_long(key);
-                    let ys = self.columns.entry((pos.x, pos.z)).or_default();
-                    if let Err(index) = ys.binary_search(&pos.y) {
-                        ys.insert(index, pos.y);
-                    }
-                    e.insert(section);
-                }
-                std::collections::hash_map::Entry::Occupied(mut e) => e.get_mut().append(section),
-            }
-        }
-        for (k, &now) in lane.totals.iter().enumerate() {
-            let before = start.get(k).copied().unwrap_or(0);
-            if now == before {
-                continue;
-            }
-            if self.totals.len() <= k {
-                self.totals.resize(k + 1, 0);
-            }
-            let n = (self.totals[k] + now).saturating_sub(before);
-            self.totals[k] = n;
-            if k < 256 {
-                let bit = 1 << (k & 63);
-                if n == 0 {
-                    self.present.bits[k >> 6] &= !bit;
-                } else {
-                    self.present.bits[k >> 6] |= bit;
-                }
-            }
-        }
-    }
-
-    /// The counts per type, for [`Self::absorb`].
-    pub(super) fn totals(&self) -> &[u32] {
-        &self.totals
     }
 
     /// Records the new bounding box of `id` in `section`. `slot` is where `id` was last seen in

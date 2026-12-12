@@ -93,9 +93,9 @@ pub enum SpawnReason {
 }
 
 impl SpawnReason {
-    /// The plugin code (`soulshale_abi::events::spawn_reason`; `LOAD` never fires an event).
-    pub fn abi(self) -> u32 {
-        use soulshale_abi::events::spawn_reason as r;
+    /// The event code ([`crate::hooks::codes::spawn_reason`]; `LOAD` never fires an event).
+    pub fn code(self) -> u32 {
+        use crate::hooks::codes::spawn_reason as r;
         match self {
             SpawnReason::Natural => r::NATURAL,
             SpawnReason::ChunkGeneration => r::CHUNK_GENERATION,
@@ -249,7 +249,9 @@ impl<'a> SpawnContext<'a> {
 
 /// `SpecialDates.isHalloween`: October 20 to November 3 (UTC).
 pub fn is_halloween() -> bool {
-    let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
+    let Ok(now) =
+        soulshale_platform::time::wall().duration_since(soulshale_platform::time::UNIX_EPOCH)
+    else {
         return false;
     };
     let days = i64::try_from(now.as_secs() / 86_400).unwrap_or(0);

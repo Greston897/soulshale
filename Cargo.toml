@@ -32,6 +32,7 @@ soulshale-chunk = { path = "crates/soulshale-chunk", version = "0.1.0-beta.29" }
 soulshale-command = { path = "crates/soulshale-command", version = "0.1.0-beta.29" }
 soulshale-config = { path = "crates/soulshale-config", version = "0.1.0-beta.29" }
 soulshale-data = { path = "crates/soulshale-data", version = "0.1.0-beta.29" }
+soulshale-datafix = { path = "crates/soulshale-datafix", version = "0.1.0-beta.29" }
 soulshale-datagen = { path = "crates/soulshale-datagen", version = "0.1.0-beta.29" }
 soulshale-datapack = { path = "crates/soulshale-datapack", version = "0.1.0-beta.29" }
 soulshale-game = { path = "crates/soulshale-game", version = "0.1.0-beta.29" }
@@ -39,6 +40,7 @@ soulshale-light = { path = "crates/soulshale-light", version = "0.1.0-beta.29" }
 soulshale-macros = { path = "crates/soulshale-macros", version = "0.1.0-beta.29" }
 soulshale-multiversion = { path = "crates/soulshale-multiversion", version = "0.1.0-beta.29" }
 soulshale-nbt = { path = "crates/soulshale-nbt", version = "0.1.0-beta.29" }
+soulshale-platform = { path = "crates/soulshale-platform", version = "0.1.0-beta.29" }
 soulshale-net = { path = "crates/soulshale-net", version = "0.1.0-beta.29" }
 soulshale-plugin = { path = "crates/soulshale-plugin", version = "1.0.1" }
 soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.0-beta.29" }
@@ -103,7 +105,7 @@ syn = { version = "2", features = ["full"] }
 env_logger = { version = "0.11", default-features = false }
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
-tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "io-util", "time", "sync", "macros"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging"] }
 ring = "0.17"
 webpki-roots = "1"
@@ -215,6 +217,11 @@ lto = false
 codegen-units = 16
 incremental = false
 strip = false
+
+# The browser build of the web shell (`cargo xtask web`): WebAssembly aborts on a panic.
+[profile.web]
+inherits = "release-fast"
+panic = "abort"
 
 # Release code generation with symbols, for perf, flamegraphs and heaptrack.
 [profile.profiling]

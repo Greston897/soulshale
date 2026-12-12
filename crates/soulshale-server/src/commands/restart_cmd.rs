@@ -94,20 +94,21 @@ fn schedule(
     .append(Component::text("\n"))
     .append(players_line(
         config.keep_players,
+        &server.global().host,
         update.is_none_or(|c| c.takes_players),
     ));
     reply(source, line);
 }
 
 /// Whether the players stay connected through the restart.
-fn players_line(keep_players: bool, takes_players: bool) -> Component {
+fn players_line(keep_players: bool, host: &crate::Host, takes_players: bool) -> Component {
     if !keep_players {
         style::warning(t(
             "restart.players.off",
             "The players are disconnected (restart.keep-players is off)",
             vec![],
         ))
-    } else if !handover::SUPPORTED {
+    } else if !host.hands_over() {
         style::warning(t(
             "restart.players.unsupported",
             "The players are disconnected: keeping them connected needs Linux",
@@ -138,7 +139,8 @@ fn update(
 ) -> Result<i32, CommandError> {
     on_server(global, source, move |server, source| {
         let keep = server.config().server.restart.keep_players;
-        let program = handover::program().filter(|_| keep && handover::SUPPORTED);
+        let host = &server.global().host;
+        let program = host.program.clone().filter(|_| keep && host.hands_over());
         let Some(program) = program else {
             reply(
                 source,
@@ -162,13 +164,14 @@ fn update(
             )),
         );
         let (handle, owner, path) = (server.handle(), source.clone(), shown.clone());
-        let spawned = soulshale_base::thread::named("Update check".to_owned()).spawn(move || {
-            let checked = handover::check(&new);
-            handle.run_global(move |server| match checked {
-                Ok(checked) => schedule(server, &owner, seconds, &reason, Some(&checked)),
-                Err(e) => reply(&owner, failed(&e, &shown)),
+        let spawned =
+            soulshale_platform::thread::named("Update check".to_owned()).spawn(move || {
+                let checked = handover::check(&new);
+                handle.run_global(move |server| match checked {
+                    Ok(checked) => schedule(server, &owner, seconds, &reason, Some(&checked)),
+                    Err(e) => reply(&owner, failed(&e, &shown)),
+                });
             });
-        });
         if let Err(e) = spawned {
             reply(source, failed(&e.to_string(), &path));
         }

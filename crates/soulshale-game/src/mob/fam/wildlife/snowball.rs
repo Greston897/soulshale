@@ -610,7 +610,7 @@ fn egg_or_bottle_hit(
             |id: Option<EntityId>| id.and_then(|i| t.ents.store.get(i)).map_or(0, |e| e.uuid());
         let owner = t.ents.missile(t.id).and_then(|d| d.owner);
         let cause = crate::paper_more::orb_cause(
-            soulshale_abi::entities::xp_orb_reason::EXP_BOTTLE,
+            crate::hooks::codes::xp_orb_reason::EXP_BOTTLE,
             uuid(Some(t.id)),
             uuid(owner),
         );
@@ -730,7 +730,7 @@ fn egg_throw_event(
     count: u32,
 ) -> (bool, u32, Kind) {
     let unchanged = (hatching, count, Kind::Chicken);
-    let kind = soulshale_abi::events::event::PLAYER_EGG_THROW;
+    let kind = crate::hooks::EventKind::PlayerEggThrow;
     let Some(hooks) = t.level.hooks_for(kind) else {
         return unchanged;
     };

@@ -139,7 +139,7 @@ impl Watchdog {
             .filter(|&ms| ms > 0)
             .map(|ms| ms.saturating_mul(1_000_000));
         let handle =
-            soulshale_base::thread::named("Server Watchdog".to_owned()).spawn(move || {
+            soulshale_platform::thread::named("Server Watchdog".to_owned()).spawn(move || {
                 let mut last_warning = 0u64;
                 loop {
                     match stopped.recv_timeout(Duration::from_secs(1)) {
@@ -149,7 +149,7 @@ impl Watchdog {
                     if let Some(details) = check(&state, &clock, hard_limit, &mut last_warning) {
                         run_emergency(emergency, details, emergency_time);
                         log::logger().flush();
-                        std::process::exit(1);
+                        soulshale_platform::process::exit(1);
                     }
                 }
             })?;
@@ -172,7 +172,7 @@ impl Watchdog {
 /// for it at most `time`.
 fn run_emergency(emergency: Box<dyn FnOnce(&str) + Send>, details: String, time: Duration) {
     let (done, finished) = mpsc::channel::<()>();
-    let spawned = soulshale_base::thread::named("Emergency save".to_owned()).spawn(move || {
+    let spawned = soulshale_platform::thread::named("Emergency save".to_owned()).spawn(move || {
         emergency(&details);
         let _ = done.send(());
     });

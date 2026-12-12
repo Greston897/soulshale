@@ -8,8 +8,8 @@
 //! `minecraft:` namespace may be left out, a dimension with dots is written in quotes:
 //! `worlds."pack:a.b".<key>`).
 
+use soulshale_platform::fs;
 use std::fmt::Write as _;
-use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -202,7 +202,7 @@ pub fn env_override(path: &KeyPath) -> Option<(String, String)> {
             info.value.ty == ValueType::Bool || !info.value.choices.is_empty(),
         ),
     };
-    let value = std::env::var(&name).ok()?;
+    let value = soulshale_platform::env::var(&name).ok()?;
     // Like `EnvOverrides`: empty is ignored, so is `default` for a fixed set of values.
     (!(value.is_empty() || fixed && value == "default")).then_some((name, value))
 }
@@ -476,6 +476,16 @@ pub fn reset_in_text(
             crate::SOULSHALE_FILE
         )),
     }
+}
+
+/// The file text without the key at `parts`, which no rule reads any more; `None` if the file
+/// does not set it.
+pub(crate) fn drop_in_text(text: &str, parts: &[String]) -> Result<Option<String>, String> {
+    let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    if lookup(&old, parts).is_none() {
+        return Ok(None);
+    }
+    remove(text, parts).map(Some)
 }
 
 /// The span of the value at `path` in the parsed document.

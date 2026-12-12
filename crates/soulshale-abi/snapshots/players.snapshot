@@ -1,4 +1,4 @@
-abi 1.15
+abi 1.16
 const sound_source::MASTER: u32 = 0
 const sound_source::MUSIC: u32 = 1
 const sound_source::RECORD: u32 = 2
@@ -49,6 +49,12 @@ const equipment_slot::CHEST: u32 = 4
 const equipment_slot::HEAD: u32 = 5
 const equipment_slot::BODY: u32 = 6
 const equipment_slot::SADDLE: u32 = 7
+struct ChatSpec size=96 align=8
+  size: u32 @0
+  chat_type: Str @8
+  message: Text @24
+  sender: Text @48
+  target: Text @72
 struct TitleSpec size=72 align=8
   size: u32 @0
   title: Text @8
@@ -140,7 +146,7 @@ struct KnownPlayer size=40 align=8
   size: u32 @0
   player: Uuid @8
   name: Str @24
-struct Players size=400 align=8
+struct Players size=416 align=8
   online(plugin:PluginId)->Each<Uuid> [global] @8
   find(plugin:PluginId,name:Str)->Uuid [global] @16
   name(plugin:PluginId,player:Uuid)->Str [global] @24
@@ -190,3 +196,5 @@ struct Players size=400 align=8
   refresh(ctx:Ctx,player:Uuid,respawn:Bool) [write(player)] @376
   save_live(ctx:Ctx,player:Uuid) [write(player)] @384
   known(plugin:PluginId)->Each<KnownPlayer> [global] @392
+  send_chat(plugin:PluginId,player:Uuid,chat:In<ChatSpec>) [global] @400
+  delete_chat(plugin:PluginId,player:Uuid,signature:Bytes) [global] @408

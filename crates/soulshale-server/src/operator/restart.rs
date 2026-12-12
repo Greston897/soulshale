@@ -4,9 +4,9 @@
 //! replaces itself with the server program and hands it the players' connections
 //! ([`soulshale_net::handover`]).
 
+use soulshale_platform::time::{Duration, Instant, UNIX_EPOCH};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
 
@@ -37,7 +37,9 @@ pub(crate) struct Plan {
 impl Plan {
     /// Whole seconds left (rounded up).
     pub(crate) fn seconds_left(&self) -> u64 {
-        let left = self.at.saturating_duration_since(Instant::now());
+        let left = self
+            .at
+            .saturating_duration_since(soulshale_platform::time::now());
         left.as_secs() + u64::from(left.subsec_nanos() > 0)
     }
 }
@@ -156,7 +158,7 @@ pub(crate) fn schedule_with(
     }
     let restarts = &global.operator.restart;
     *lock(&restarts.plan) = Some(Plan {
-        at: Instant::now() + Duration::from_secs(seconds),
+        at: soulshale_platform::time::now() + Duration::from_secs(seconds),
         reason: reason.to_owned(),
         announced: seconds,
         marks,
@@ -237,7 +239,7 @@ pub(crate) fn tick(server: &mut Server, tick: u64) {
         let code = config.exit_code;
         restarts.exit_code.store(i32::from(code), Ordering::Relaxed);
         restarts.pending.store(false, Ordering::Relaxed);
-        let keep = config.keep_players && soulshale_net::handover::SUPPORTED;
+        let keep = config.keep_players && global.host.hands_over();
         restarts.keep_players.store(keep, Ordering::Relaxed);
         if keep {
             log::info!("Restarting the server; players stay connected");
@@ -262,7 +264,7 @@ pub(crate) fn tick(server: &mut Server, tick: u64) {
 fn check_schedule(server: &Server, global: &Global) {
     let restart = &server.config().server.restart;
     let now = i64::try_from(
-        SystemTime::now()
+        soulshale_platform::time::wall()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()),
     )

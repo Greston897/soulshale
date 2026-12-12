@@ -5,7 +5,7 @@
 //! The tick loops are generic over a [`Timer`]: without a measurement they run with
 //! [`Untimed`], whose calls compile to nothing, so the loops cost the same as without timing.
 
-use std::time::{Duration, Instant};
+use soulshale_platform::time::{Duration, Instant};
 
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos};
@@ -66,7 +66,7 @@ impl Timer for BlockTimings {
     type Mark = Instant;
 
     fn start(&self) -> Instant {
-        Instant::now()
+        soulshale_platform::time::now()
     }
 
     fn record(&mut self, pos: BlockPos, mark: Instant, cost: impl FnOnce() -> BlockCost) {

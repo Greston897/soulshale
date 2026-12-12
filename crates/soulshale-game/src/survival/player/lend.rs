@@ -1,7 +1,7 @@
 //! The world lent to the players' ticks: while plugins listen to a player's damage events, its
 //! entity store and data are out during its tick and go back in while such an event fires.
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_world::entity::{EntityId, EntityMut};
 
 use super::Env;
@@ -45,7 +45,7 @@ pub struct PlayerLend<'a> {
     /// The places of the store and data that are out; `None` when nothing is lent.
     spares: &'a mut Option<LendSpares>,
     /// The place of the player whose store and data are out.
-    out: Option<crate::entities::PlayerSlot>,
+    out: Option<u32>,
 }
 
 impl<'a> PlayerLend<'a> {
@@ -83,26 +83,26 @@ impl<'a> PlayerLend<'a> {
 /// and gliding, air, portals, the blocks it is inside and the powder snow it melts. Every site of these events goes
 /// through [`event_world`]; while a plugin listens to one of them the players' entity stores
 /// and data go out and come back for each such event.
-fn lent_kinds() -> impl Iterator<Item = u32> {
+fn lent_kinds() -> impl Iterator<Item = EventKind> {
     use crate::gameplay_actions::{action, kind_of};
     [
-        event::ENTITY_DAMAGE,
-        event::ENTITY_RESURRECT,
-        event::PLAYER_DEATH,
-        event::ENTITY_DROPS,
-        event::ENTITY_REGAIN_HEALTH,
-        event::ENTITY_EXHAUSTION,
-        event::PLAYER_LEVEL_CHANGE,
-        event::ITEM_DAMAGE,
-        event::ITEM_BREAK,
-        event::ENTITY_POTION_EFFECT,
-        event::PLAYER_FOOD_LEVEL_CHANGE,
-        event::ENTITY_COMBUST,
-        event::PLAYER_STATISTIC,
-        event::ENTITY_TOGGLE,
-        event::ENTITY_PORTAL_READY,
-        event::ENTITY_PORTAL_ENTER,
-        event::ENTITY_CHANGE_BLOCK,
+        EventKind::EntityDamage,
+        EventKind::EntityResurrect,
+        EventKind::PlayerDeath,
+        EventKind::EntityDrops,
+        EventKind::EntityRegainHealth,
+        EventKind::EntityExhaustion,
+        EventKind::PlayerLevelChange,
+        EventKind::ItemDamage,
+        EventKind::ItemBreak,
+        EventKind::EntityPotionEffect,
+        EventKind::PlayerFoodLevelChange,
+        EventKind::EntityCombust,
+        EventKind::PlayerStatistic,
+        EventKind::EntityToggle,
+        EventKind::EntityPortalReady,
+        EventKind::EntityPortalEnter,
+        EventKind::EntityChangeBlock,
     ]
     .into_iter()
     .chain(
@@ -154,9 +154,9 @@ pub fn with_player<R>(
     f: impl FnOnce(&mut EntityMut<'_>, &mut PlayerData, &mut Env<'_>) -> R,
 ) -> Option<R> {
     let lend = env.lend.take()?;
-    let row = lend.entities.player_slot(id);
+    let row = lend.entities.player_row(id);
     let spares = match row {
-        Some(row) if lend.entities.player_in_mut(row).is_some() => lend.spares.take(),
+        Some(row) if lend.entities.player_at_row_mut(row).is_some() => lend.spares.take(),
         _ => None,
     };
     let (Some(row), Some(mut spares)) = (row, spares) else {
@@ -169,7 +169,7 @@ pub fn with_player<R>(
     };
     // The store and the data go out; their spares hold the places.
     std::mem::swap(&mut lend.entities.store, &mut *spares.store);
-    if let Some(slot) = lend.entities.player_in_mut(row) {
+    if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, &mut *spares.player);
     }
     lend.out = Some(row);
@@ -181,7 +181,7 @@ pub fn with_player<R>(
     #[allow(clippy::expect_used, reason = "the lend was put back into `env` above")]
     let lend = env.lend.take().expect("the lend is given back");
     lend.out = None;
-    if let Some(slot) = lend.entities.player_in_mut(row) {
+    if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, &mut *spares.player);
     }
     std::mem::swap(&mut lend.entities.store, &mut *spares.store);
@@ -205,14 +205,14 @@ pub(super) fn lend_world<R>(
         return f(None);
     };
     entity.swap_store(&mut lend.entities.store);
-    if let Some(slot) = lend.entities.player_in_mut(row) {
+    if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, player);
     }
     let r = f(Some(match lend.level {
         Some(level) => crate::hooks::HookWorld::split(level, lend.entities),
         None => crate::hooks::HookWorld::entities(lend.entities),
     }));
-    if let Some(slot) = lend.entities.player_in_mut(row) {
+    if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, player);
     }
     entity.swap_store(&mut lend.entities.store);
@@ -238,7 +238,7 @@ pub(crate) fn event_world_if<R>(
     env: &mut Env<'_>,
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,
-    kind: u32,
+    kind: crate::hooks::EventKind,
     idle: R,
     f: impl FnOnce(&dyn crate::hooks::GameHooks, crate::hooks::HookWorld<'_>) -> R,
 ) -> R {
@@ -279,7 +279,7 @@ pub(super) fn exhaust_now(
     if player.survival.abilities.invulnerable {
         return;
     }
-    let amount = if env.hooks.wants(event::ENTITY_EXHAUSTION) {
+    let amount = if env.hooks.wants(EventKind::EntityExhaustion) {
         let uuid = entity.as_ref().uuid();
         event_world(env, entity, player, |hooks, world| {
             crate::gameplay_events::exhaustion(hooks, world, uuid, reason, amount)
@@ -304,7 +304,7 @@ pub(super) fn item_damage(
     infinite: bool,
 ) -> i32 {
     let n = crate::durability::change(stack, amount, infinite, env.random);
-    if !env.hooks.wants(event::ITEM_DAMAGE)
+    if !env.hooks.wants(EventKind::ItemDamage)
         || !crate::durability::fires_damage_event(stack, amount, infinite)
     {
         return n;
@@ -327,7 +327,7 @@ pub(super) fn apply_item_damage(
     index: usize,
     damage: i32,
 ) -> bool {
-    let listen = env.hooks.wants(event::ITEM_BREAK);
+    let listen = env.hooks.wants(EventKind::ItemBreak);
     let Some(stack) = player.inventory.get_mut(index) else {
         return false;
     };

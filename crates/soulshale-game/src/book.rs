@@ -69,6 +69,73 @@ pub fn sign(stack: &ItemStack, title: &str, author: &str, pages: &[String]) -> O
     Some(book)
 }
 
+/// `handleEditBook` of the book in `slot` (`stack`) with Bukkit's `PlayerEditBookEvent`
+/// (`PLAYER_EDIT_BOOK`) around it: the pages saved, or the book signed when `title` is set.
+/// Handlers may cancel (the book stays), stop the signing (the pages are saved) or put in
+/// another book of the same kind of item and count (no item comes from nowhere). `None`
+/// when the stack stays as it is.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the packet's fields and the event's"
+)]
+pub fn edit(
+    hooks: &dyn crate::hooks::GameHooks,
+    world: crate::hooks::HookWorld<'_>,
+    player: u128,
+    slot: usize,
+    stack: &ItemStack,
+    title: Option<&str>,
+    author: &str,
+    pages: &[String],
+) -> Option<ItemStack> {
+    let saved = || {
+        let mut book = stack.clone();
+        update_pages(&mut book, pages);
+        book
+    };
+    let edited = match title {
+        Some(title) => sign(stack, title, author, pages)?,
+        None if has_writable_content(stack) => saved(),
+        None => return None,
+    };
+    let kind = crate::hooks::EventKind::PlayerEditBook;
+    let Some(ev) = crate::player::player_event(hooks, world, kind, player, |e| {
+        e.player = player;
+        e.value = i64::try_from(slot).unwrap_or(0);
+        e.other_item = crate::hooks::item_snbt(stack);
+        e.item = crate::hooks::item_snbt(&edited);
+        e.flags = u32::from(title.is_some());
+    }) else {
+        return Some(edited);
+    };
+    if ev.cancelled {
+        return None;
+    }
+    let signing = title.is_some() && ev.flags & 1 != 0;
+    let replaced = ev
+        .item_out
+        .as_deref()
+        .and_then(crate::hooks::parse_items)
+        .and_then(|mut list| list.pop())
+        .filter(|b| {
+            let kind = if signing {
+                items::WRITTEN_BOOK.0
+            } else {
+                items::WRITABLE_BOOK.0
+            };
+            b.item == kind
+        })
+        .map(|mut b| {
+            b.count = stack.count;
+            b
+        });
+    Some(match replaced {
+        Some(book) => book,
+        None if signing => edited,
+        None => saved(),
+    })
+}
+
 /// A decoded `written_book_content`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrittenContent {

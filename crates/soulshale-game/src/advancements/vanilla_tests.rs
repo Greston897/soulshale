@@ -36,7 +36,7 @@ fn json_files(dir: &Path) -> BTreeMap<String, String> {
     crate::loot::collect_json(dir, "minecraft:", &mut paths);
     paths
         .into_iter()
-        .map(|(id, path)| (id, std::fs::read_to_string(path).unwrap()))
+        .map(|(id, path)| (id, soulshale_platform::fs::read_to_string(path).unwrap()))
         .collect()
 }
 

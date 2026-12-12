@@ -511,3 +511,51 @@ fn perched_wing_push_is_not_sent_to_the_player() {
     assert!(e.flags().contains(EntityFlags::HAS_IMPULSE));
     assert!(!e.flags().contains(EntityFlags::HURT_MARKED));
 }
+
+#[test]
+fn strafe_fireball_starts_behind_the_head_along_the_head_yaw() {
+    let mut w = World::new();
+    let dragon = w.spawn_dragon(Vec3::new(0.5, 100.0, 0.5), Phase::StrafePlayer);
+    // Ahead of the body (yaw 0 faces north), within range and sight.
+    let player = crate::block::spawner_tests::add_player(
+        &mut w.level,
+        Vec3::new(0.5, 95.0, -20.5),
+        soulshale_config::GameMode::Survival,
+    );
+    // The head yaw lags the body yaw (`BodyRotationControl`); the fireball starts one block
+    // behind the head along the head yaw (`getViewVector`), not along the body yaw.
+    {
+        let mut e = w.level.entities.store.get_mut(dragon).unwrap();
+        let mut rot = e.as_ref().rot();
+        rot.y_head_rot = 60.0;
+        e.set_rot(rot);
+    }
+    let head = {
+        let s = w
+            .level
+            .entities
+            .mob_mut(dragon)
+            .unwrap()
+            .boss
+            .dragon_mut()
+            .unwrap();
+        s.phases.strafe.attack_target = Some(player);
+        s.phases.strafe.fireball_charge = 4;
+        s.parts[HEAD]
+    };
+    w.tick_mob(dragon);
+    let fireball = w
+        .level
+        .entities
+        .store
+        .ids()
+        .find(|&id| {
+            w.level.entities.store.get(id).unwrap().kind()
+                == soulshale_data::entity::ids::DRAGON_FIREBALL
+        })
+        .expect("the dragon fires");
+    let p = w.level.entities.store.get(fireball).unwrap().pos();
+    let view = view_vector(0.0, 60.0);
+    assert!((p.x - (head.x - view.x)).abs() < 1e-9, "{p:?}");
+    assert!((p.z - (head.z - view.z)).abs() < 1e-9, "{p:?}");
+}

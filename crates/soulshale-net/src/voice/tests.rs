@@ -486,11 +486,11 @@ fn relays_voices_in_range_only() {
 
 /// The voice thread's CPU time (user + system) in clock ticks, from `/proc`.
 fn voice_thread_ticks() -> u64 {
-    for task in std::fs::read_dir("/proc/self/task").unwrap() {
+    for task in soulshale_platform::fs::read_dir("/proc/self/task").unwrap() {
         let dir = task.unwrap().path();
-        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
+        let comm = soulshale_platform::fs::read_to_string(dir.join("comm")).unwrap_or_default();
         if comm.trim() == "soulshale-voice" {
-            let stat = std::fs::read_to_string(dir.join("stat")).unwrap();
+            let stat = soulshale_platform::fs::read_to_string(dir.join("stat")).unwrap();
             let after = &stat[stat.rfind(')').unwrap() + 2..];
             let f: Vec<&str> = after.split(' ').collect();
             return f[11].parse::<u64>().unwrap() + f[12].parse::<u64>().unwrap();
@@ -500,7 +500,7 @@ fn voice_thread_ticks() -> u64 {
 }
 
 fn rss_kib() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let status = soulshale_platform::fs::read_to_string("/proc/self/status").unwrap();
     let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
     line.split_whitespace().nth(1).unwrap().parse().unwrap()
 }

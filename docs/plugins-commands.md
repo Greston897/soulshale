@@ -40,3 +40,18 @@ load.command(
 answers checks as the server's permission provider ([Providers](plugins-providers.md)). After a
 player's permissions change, `soulshale_plugin::update(player)` sends the player its command
 tree again.
+
+`raw::commands::grant(player, node, value, ticks)` gives (or denies) an online player a node
+for a while (0 ticks: until it is revoked, the player leaves or the plugin is disabled);
+grants answer before the permission provider, the latest grant of a node wins.
+`revoke(grant)` ends one early. Each change sends the player its command tree again and fires
+`event::PermissionsChanged` (granted, revoked, expired). `raw::commands::remove(name)` drops a
+command the plugin registered.
+
+## Suggestions
+
+`event::TabComplete` sees every command line a player asks suggestions for, with the
+suggestions the server found, and may replace them (with tooltips). A command registered with
+`command_flag::ASYNC_SUGGEST` gets its suggestion callback called off the tick; while such a
+command exists, all suggestions are answered on a background thread. Otherwise the suggestions
+are found on the tick and only the `TabComplete` handlers run off it.

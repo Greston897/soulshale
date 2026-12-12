@@ -9,7 +9,7 @@
 pub(crate) const CHANGES: &[(&str, &[&str])] = &[
     ("Advancements", &["load", "remove"]),
     ("Chunks", &["write_queued", "request"]),
-    ("Commands", &["run_console"]),
+    ("Commands", &["run_console", "grant", "revoke", "remove"]),
     ("Data", &["modify_registry"]),
     (
         "Maps",
@@ -59,6 +59,7 @@ pub(crate) const CHANGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("Slots", &["generator", "populator"]),
+    ("Structures", &["store", "forget"]),
     ("Worldgen", &["transform"]),
     (
         "Worlds",
@@ -78,7 +79,7 @@ pub(crate) const CHANGES: &[(&str, &[&str])] = &[
 /// count themselves, and administration whose effect the recording keeps (kicks and transfers
 /// are leaves, a restart ends the session).
 pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
-    ("Advancements", &["list", "info"]),
+    ("Advancements", &["list", "info", "toast"]),
     ("Bedrock", &["player", "send_form"]),
     (
         "Blocks",
@@ -148,6 +149,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "tab_listed",
             "map_update",
             "store_cookie",
+            "request_cookie",
             "server_links",
             "chat_completions",
         ],
@@ -311,6 +313,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "set_display_name",
             "profile_properties",
             "known",
+            "send_chat",
+            "delete_chat",
         ],
     ),
     ("Recipes", &["list", "info"]),
@@ -354,7 +358,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "frozen_ticks_to_run",
         ],
     ),
-    ("Slots", &["permissions"]),
+    ("Slots", &["permissions", "player_data"]),
+    ("Structures", &["load", "save", "find", "info", "release"]),
     (
         "Worlds",
         &[

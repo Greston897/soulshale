@@ -7,13 +7,14 @@
 //! upload goes on where it stopped. Failed requests are retried with growing pauses; a sync that
 //! still fails is done again after the next backup. Credentials never appear in messages.
 
+use soulshale_platform::fs::{self, File, OpenOptions};
+use soulshale_platform::http;
+use soulshale_platform::time::{Duration, UNIX_EPOCH};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
-use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
@@ -231,7 +232,7 @@ struct Answer {
 }
 
 struct Client<'a> {
-    agent: ureq::Agent,
+    http: http::Client,
     remote: &'a Remote,
     stop: &'a AtomicBool,
     /// `https` or `http`.
@@ -261,15 +262,15 @@ impl<'a> Client<'a> {
         } else {
             (format!("{}.{authority}", remote.bucket), String::new())
         };
-        let agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_connect(Some(Duration::from_secs(30)))
-            .timeout_recv_response(Some(Duration::from_secs(300)))
-            .timeout_recv_body(Some(Duration::from_secs(300)))
-            .build()
-            .into();
+        let http = http::Client::new(&http::Config {
+            connect: Some(Duration::from_secs(30)),
+            response: Some(Duration::from_secs(300)),
+            body: Some(Duration::from_secs(300)),
+            any_status: true,
+            ..http::Config::default()
+        });
         Ok(Client {
-            agent,
+            http,
             remote,
             stop,
             scheme,
@@ -402,9 +403,9 @@ impl<'a> Client<'a> {
                 "Backup upload: {error}; trying again in {} s",
                 pause.as_secs()
             );
-            let until = std::time::Instant::now() + pause;
-            while std::time::Instant::now() < until && !self.stop.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(100));
+            let until = soulshale_platform::time::now() + pause;
+            while soulshale_platform::time::now() < until && !self.stop.load(Ordering::Relaxed) {
+                soulshale_platform::thread::sleep(Duration::from_millis(100));
             }
             pause *= 2;
             attempt += 1;
@@ -439,7 +440,7 @@ impl<'a> Client<'a> {
         } else {
             format!("{}://{}{path}?{canonical_query}", self.scheme, self.host)
         };
-        let now = SystemTime::now()
+        let now = soulshale_platform::time::wall()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let date = amz_date(now);
@@ -459,53 +460,39 @@ impl<'a> Client<'a> {
             ("x-amz-content-sha256", payload),
             ("x-amz-date", date.as_str()),
         ];
+        let with_headers = |r| with_headers(r, &headers);
         let response = match (method, body) {
-            ("DELETE", _) => {
-                let mut r = self.agent.delete(&url);
-                for (k, v) in headers {
-                    r = r.header(k, v);
-                }
-                r.call()
-            }
-            (_, Body::Empty) => {
-                let mut r = self.agent.post(&url);
-                for (k, v) in headers {
-                    r = r.header(k, v);
-                }
-                r.send_empty()
-            }
+            ("DELETE", _) => with_headers(self.http.delete(&url)).call(),
+            (_, Body::Empty) => with_headers(self.http.post(&url)).call(),
             (_, Body::Bytes(bytes)) => {
-                let mut r = self.agent.post(&url);
-                for (k, v) in headers {
-                    r = r.header(k, v);
-                }
-                r.send(*bytes)
+                with_headers(self.http.post(&url)).send(http::Body::Bytes(bytes))
             }
             (_, Body::File { path, offset, len }) => {
                 let mut file = File::open(path).map_err(|e| e.to_string())?;
                 file.seek(SeekFrom::Start(*offset))
                     .map_err(|e| e.to_string())?;
                 let mut reader = file.take(*len);
-                let mut r = self
-                    .agent
-                    .put(&url)
-                    .header("Content-Length", len.to_string());
-                for (k, v) in headers {
-                    r = r.header(k, v);
-                }
-                r.send(ureq::SendBody::from_reader(&mut reader))
+                with_headers(
+                    self.http
+                        .put(&url)
+                        .header("Content-Length", len.to_string()),
+                )
+                .send(http::Body::Reader(&mut reader))
             }
         };
-        let mut response = response.map_err(|e| e.to_string())?;
-        let status = response.status().as_u16();
-        let etag = response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-        let body = response.body_mut().read_to_string().unwrap_or_default();
+        let response = response.map_err(|e| e.to_string())?;
+        let status = response.status();
+        let etag = response.header("etag").map(str::to_owned);
+        let body = response.read_to_string(10 << 20).unwrap_or_default();
         Ok(Answer { status, etag, body })
     }
+}
+
+/// `request` with `headers`.
+fn with_headers<'r>(request: http::Request<'r>, headers: &[(&str, &str)]) -> http::Request<'r> {
+    headers
+        .iter()
+        .fold(request, |r, &(name, value)| r.header(name, value))
 }
 
 /// The parts of a request that are signed.

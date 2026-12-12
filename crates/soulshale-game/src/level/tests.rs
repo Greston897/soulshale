@@ -393,7 +393,7 @@ mod pistons {
         level.set_block_and_update(at(1), ids::STONE.default_state());
         level.set_block_and_update(BlockPos::new(0, Y, 1), ids::REDSTONE_BLOCK.default_state());
         run(&mut level, 4);
-        let seen = hooks.seen(soulshale_abi::events::event::BLOCK_PISTON);
+        let seen = hooks.seen(crate::hooks::EventKind::BlockPiston);
         let (state, text) = seen.first().expect("piston event");
         assert!(state.is_some_and(|s| s.is(ids::PISTON)), "{state:?}");
         assert_eq!(text, &format!("1,{Y},0"));
@@ -1009,12 +1009,15 @@ mod hook_reads {
     /// and the event text; empties the block list of explosions when `keep_blocks`.
     #[derive(Default)]
     pub(super) struct Reads {
-        seen: Mutex<Vec<(u32, Option<BlockState>, String)>>,
+        seen: Mutex<Vec<(crate::hooks::EventKind, Option<BlockState>, String)>>,
         pub(super) keep_blocks: bool,
     }
 
     impl Reads {
-        pub(super) fn seen(&self, kind: u32) -> Vec<(Option<BlockState>, String)> {
+        pub(super) fn seen(
+            &self,
+            kind: crate::hooks::EventKind,
+        ) -> Vec<(Option<BlockState>, String)> {
             let seen = self.seen.lock().unwrap();
             seen.iter()
                 .filter(|s| s.0 == kind)
@@ -1024,11 +1027,11 @@ mod hook_reads {
     }
 
     impl GameHooks for Reads {
-        fn wants(&self, kind: u32) -> bool {
-            use soulshale_abi::events::event;
+        fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+            use crate::hooks::EventKind;
             matches!(
                 kind,
-                event::ENTITY_EXPLODE | event::BLOCK_FLUID_FLOW | event::BLOCK_PISTON
+                EventKind::EntityExplode | EventKind::BlockFluidFlow | EventKind::BlockPiston
             )
         }
 
@@ -1038,7 +1041,7 @@ mod hook_reads {
                 .lock()
                 .unwrap()
                 .push((event.kind, state, event.text.clone()));
-            if event.kind == soulshale_abi::events::event::ENTITY_EXPLODE && self.keep_blocks {
+            if event.kind == crate::hooks::EventKind::EntityExplode && self.keep_blocks {
                 event.text_out = Some(NewText::Plain(String::new()));
             }
         }
@@ -1061,7 +1064,7 @@ mod hook_reads {
             3.0,
             BlockInteraction::Destroy,
         );
-        let seen = hooks.seen(soulshale_abi::events::event::ENTITY_EXPLODE);
+        let seen = hooks.seen(crate::hooks::EventKind::EntityExplode);
         let (state, text) = seen.first().expect("explosion event");
         assert!(
             state.is_some_and(|s| s.is(ids::STONE)),
@@ -1088,7 +1091,7 @@ mod hook_reads {
         for _ in 0..10 {
             tick(&mut level);
         }
-        let seen = hooks.seen(soulshale_abi::events::event::BLOCK_FLUID_FLOW);
+        let seen = hooks.seen(crate::hooks::EventKind::BlockFluidFlow);
         assert!(!seen.is_empty(), "no flow event");
         assert!(
             seen.iter().all(|(state, _)| state.is_some()),
@@ -1102,8 +1105,8 @@ mod hook_reads {
     struct Spawns(Mutex<Vec<(bool, bool)>>);
 
     impl GameHooks for Spawns {
-        fn wants(&self, kind: u32) -> bool {
-            kind == soulshale_abi::events::event::ENTITY_SPAWN
+        fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+            kind == crate::hooks::EventKind::EntitySpawn
         }
 
         fn event(&self, world: HookWorld<'_>, event: &mut Event) {
@@ -1213,13 +1216,7 @@ fn tnt_cannon_bench() {
         tick(&mut level);
         times.push(started.elapsed().as_secs_f64() * 1000.0);
     }
-    for v in level
-        .entities
-        .store
-        .parts()
-        .iter()
-        .flat_map(|p| &p.columns().velocity)
-    {
+    for v in &level.entities.store.columns().velocity {
         moved += v.length_sqr();
     }
     println!("tnt cannon: tick times {times:.2?} ms, velocity² sum {moved:.3}");

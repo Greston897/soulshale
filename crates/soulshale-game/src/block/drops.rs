@@ -58,29 +58,28 @@ pub fn drop_resources_by(
     );
     level.restore_random(random);
     if let Some(source) = source
-        && let Some(ev) = super::hook_events::fire(
-            level,
-            soulshale_abi::events::event::BLOCK_BREAK_BLOCK,
-            || crate::hooks::Event {
-                pos,
-                state: Some(state),
-                from: crate::hooks::Place {
-                    pos: [
-                        f64::from(source.x),
-                        f64::from(source.y),
-                        f64::from(source.z),
-                    ],
-                    ..crate::hooks::Place::default()
-                },
-                item: crate::hooks::items_snbt(&stacks),
-                ..crate::hooks::Event::default()
-            },
-        )
+        && let Some(ev) =
+            super::hook_events::fire(level, crate::hooks::EventKind::BlockBreakBlock, |base| {
+                crate::hooks::Event {
+                    pos,
+                    state: Some(state),
+                    from: crate::hooks::Place {
+                        pos: [
+                            f64::from(source.x),
+                            f64::from(source.y),
+                            f64::from(source.z),
+                        ],
+                        ..crate::hooks::Place::default()
+                    },
+                    item: crate::hooks::items_snbt(&stacks),
+                    ..base
+                }
+            })
         && let Some(drops) = crate::hooks::drops_out(&ev)
     {
         stacks = drops;
     }
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::BLOCK_DROP) {
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockDrop) {
         let player = breaker
             .filter(|&b| level.entities.player(b).is_some())
             .and_then(|b| level.entities.store.get(b).map(|e| e.uuid()))
@@ -239,7 +238,7 @@ pub fn block_drop_event(
         state: Some(state),
         item: crate::hooks::items_snbt(stacks.iter()),
         value: i64::from(experience),
-        ..crate::hooks::Event::new(soulshale_abi::events::event::BLOCK_DROP)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::BlockDrop)
     };
     hooks.event(world, &mut ev);
     if ev.cancelled {
@@ -424,6 +423,6 @@ fn add_item(
         ItemData::new(stack, pickup_delay, thrower, item_random),
     );
     level
-        .spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0)
+        .spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0)
         .then_some(id)
 }

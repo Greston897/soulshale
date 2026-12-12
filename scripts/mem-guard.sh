@@ -4,8 +4,9 @@
 # - parallel rustc jobs (CARGO_BUILD_JOBS) and test threads (RUST_TEST_THREADS,
 #   NEXTEST_TEST_THREADS) are capped by the free memory, so a check does not push the machine
 #   into the OOM killer itself;
-# - every rustc call goes through scripts/rustc-retry.sh, which repeats a compile once when the
-#   kernel killed it with signal 9 (never on a real error).
+# - every rustc call goes through scripts/rustc-retry.sh, which starts a compile only once memory
+#   is available and repeats a compile the kernel killed with signal 9 (never one with a real
+#   error) alone in this build, up to 3 times, then says that the machine is out of memory.
 # Free memory is the smaller of MemAvailable and, in a container, its memory limit minus what the
 # container uses (without page cache). A limit set above the container's own cgroup is invisible
 # from inside: give it as MEM_GUARD_LIMIT_GB. Tuning: MEM_GUARD_RESERVE_GB (kept free, default 2),
@@ -42,7 +43,8 @@ if [ "${RUSTC_WRAPPER:-}" != "$_mg_dir/rustc-retry.sh" ]; then
     [ "$_mg_threads" -gt "$_mg_max" ] && _mg_threads=$_mg_max
     [ "$_mg_threads" -lt 2 ] && _mg_threads=2
     export RUST_TEST_THREADS=$_mg_threads NEXTEST_TEST_THREADS=$_mg_threads
-    export MEM_GUARD_INNER_WRAPPER=${RUSTC_WRAPPER:-}
+    MEM_GUARD_LOCKS=$(mktemp -d "${TMPDIR:-/tmp}/mem-guard.XXXXXX") || MEM_GUARD_LOCKS=''
+    export MEM_GUARD_LOCKS MEM_GUARD_INNER_WRAPPER=${RUSTC_WRAPPER:-}
     export RUSTC_WRAPPER=$_mg_dir/rustc-retry.sh
     echo "(mem-guard: ${_mg_avail} GiB available: $_mg_jobs rustc jobs, $_mg_threads test threads)" >&2
     unset _mg_avail _mg_cg _mg_limit _mg_used _mg_free _mg_cpus _mg_quota _mg_period _mg_jobs _mg_max _mg_threads

@@ -13,6 +13,9 @@ mod borders;
 mod fakes;
 mod tab;
 
+#[cfg(test)]
+mod bench_tests;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -123,6 +126,12 @@ impl ClientViews {
     /// A new handle (bars and boards), never 0.
     fn next_handle(&self) -> u64 {
         self.handles.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// Whether any player has its own border: one atomic load, for the world's border changes
+    /// before they look at each player.
+    pub(crate) fn any_own_border(&self) -> bool {
+        self.borders.load(Ordering::Acquire)
     }
 
     /// Whether `player` has its own border (the world's border changes skip it).

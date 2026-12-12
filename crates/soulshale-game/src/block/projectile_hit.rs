@@ -275,7 +275,7 @@ fn tnt(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) {
     if super::tnt::may_prime(
         level,
         pos,
-        soulshale_abi::events::tnt_cause::PROJECTILE,
+        crate::hooks::codes::tnt_cause::PROJECTILE,
         source,
         None,
     ) && super::tnt::prime(level, pos, source)

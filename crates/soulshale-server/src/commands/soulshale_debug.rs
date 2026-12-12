@@ -68,8 +68,8 @@ pub(super) fn debug(
         };
         let before = (details.packets_received(), details.packets_sent());
         // The rates over the next second, from the connection's counters.
-        let _ = soulshale_base::thread::named("Packet rates".to_owned()).spawn(move || {
-            std::thread::sleep(Duration::from_secs(1));
+        let _ = soulshale_platform::thread::named("Packet rates".to_owned()).spawn(move || {
+            soulshale_platform::thread::sleep(Duration::from_secs(1));
             let after = (details.packets_received(), details.packets_sent());
             source.send_system(
                 &global,

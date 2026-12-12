@@ -363,7 +363,7 @@ impl TerrainGenerator {
         program.set_masked_cache_root(final_density);
         // The pointwise parts of the functions run as compiled kernels (#291 S7);
         // `SOULSHALE_DENSITY_KERNELS=off` keeps the interpreter for all of them (A/B, debugging).
-        if std::env::var_os("SOULSHALE_DENSITY_KERNELS").is_none_or(|v| v != "off") {
+        if soulshale_platform::env::var_os("SOULSHALE_DENSITY_KERNELS").is_none_or(|v| v != "off") {
             program.bind_kernels(&crate::density_kernels::KERNELS);
         }
 
@@ -449,13 +449,13 @@ impl TerrainGenerator {
             zoom_scratch: ScratchPool::default(),
             // `SOULSHALE_DENSE_CHUNKS=<n>` changes the cap (0: no chunk stays dense; A/B).
             dense_pool: DensePool::new(
-                std::env::var("SOULSHALE_DENSE_CHUNKS")
+                soulshale_platform::env::var("SOULSHALE_DENSE_CHUNKS")
                     .ok()
                     .and_then(|n| n.parse().ok())
                     .unwrap_or(DENSE_CHUNKS),
             ),
             corners: Arc::default(),
-            verify_every: std::env::var("SOULSHALE_VERIFY_TERRAIN")
+            verify_every: soulshale_platform::env::var("SOULSHALE_VERIFY_TERRAIN")
                 .ok()
                 .and_then(|n| n.parse().ok())
                 .unwrap_or(0),

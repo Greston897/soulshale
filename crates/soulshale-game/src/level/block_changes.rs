@@ -99,7 +99,7 @@ impl Level {
     }
 
     /// Writes many blocks of one section as a world editor's fast mode does (the batch block
-    /// ABI without updates): no neighbour or shape updates, no `onPlace`, no drops and no mob
+    /// writes of plugins, without updates): no neighbour or shape updates, no `onPlace`, no drops and no mob
     /// path updates. Block entities and points of interest follow the new blocks, light and
     /// heightmaps as for [`Self::set_block`], and clients get the changes with the tick's
     /// section updates. `new(index)` gives the state for section index `(y * 16 + z) * 16 + x`
@@ -143,14 +143,7 @@ impl Level {
     /// the server tasks of `updatePOIOnBlockStateChange` run); kept while the entities are out
     /// of the level.
     pub fn flush_poi_changes(&mut self) {
-        if self.poi_changes.is_empty() {
-            return;
-        }
-        let live = self.entities.poi.live;
-        if let Some(round) = &mut self.round {
-            round.note_poi(live);
-        }
-        if !live {
+        if self.poi_changes.is_empty() || !self.entities.poi.live {
             return;
         }
         for (pos, old, new) in std::mem::take(&mut self.poi_changes) {

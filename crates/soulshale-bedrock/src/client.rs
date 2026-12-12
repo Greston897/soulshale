@@ -2,11 +2,11 @@
 //! resource pack handshake, then raw packets. It speaks only what the frontend needs.
 
 use p384::elliptic_curve::Generate;
+use soulshale_platform::time::Duration;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
 
-use tokio::net::UdpSocket;
+use soulshale_platform::net::UdpSocket;
 
 use crate::batch::{self, Codec};
 use crate::io::{self, Reader};
@@ -48,7 +48,7 @@ impl Client {
         gamertag: &str,
         version: &'static Version,
     ) -> Result<Self, String> {
-        let socket = UdpSocket::bind("0.0.0.0:0")
+        let socket = soulshale_platform::net::bind_udp(SocketAddr::from(([0, 0, 0, 0], 0)))
             .await
             .map_err(|e| e.to_string())?;
         let mtu: u16 = 1400;
@@ -86,7 +86,7 @@ impl Client {
             .map_err(|e| e.to_string())?;
         recv_raw(&socket, raknet::id::OPEN_CONNECTION_REPLY_2).await?;
 
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let mut rak = RakConn::new(server, mtu, raknet::Limits::default(), now);
         let mut request = vec![raknet::id::CONNECTION_REQUEST];
         request.extend_from_slice(&guid.to_be_bytes());
@@ -167,22 +167,22 @@ impl Client {
 
     fn flush(&mut self) {
         let (socket, server) = (&self.socket, self.server);
-        self.rak.flush(Instant::now(), |d| {
+        self.rak.flush(soulshale_platform::time::now(), |d| {
             let _ = socket.try_send_to(d, server);
         });
     }
 
     /// The next packet of any id (with a timeout).
     pub async fn next(&mut self, timeout: Duration) -> Result<(u32, Vec<u8>), String> {
-        let deadline = Instant::now()
+        let deadline = soulshale_platform::time::now()
             .checked_add(timeout)
-            .unwrap_or_else(Instant::now);
+            .unwrap_or_else(soulshale_platform::time::now);
         let mut buf = vec![0u8; 2048];
         loop {
             if let Some(p) = self.inbox.pop_front() {
                 return Ok(p);
             }
-            let left = deadline.saturating_duration_since(Instant::now());
+            let left = deadline.saturating_duration_since(soulshale_platform::time::now());
             if left.is_zero() {
                 return err("timed out");
             }
@@ -191,7 +191,10 @@ impl Client {
                 Ok(Ok((n, _))) => {
                     let received = self
                         .rak
-                        .receive(buf.get(..n).unwrap_or_default(), Instant::now())
+                        .receive(
+                            buf.get(..n).unwrap_or_default(),
+                            soulshale_platform::time::now(),
+                        )
                         .map_err(|e| e.to_string())?;
                     if received.disconnected {
                         return err("disconnected");

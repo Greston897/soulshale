@@ -10,8 +10,8 @@
 
 use crate::lockcheck::CheckedMutex;
 use soulshale_abi as abi;
+use soulshale_platform::fault::{self, FaultFile};
 use std::cell::{Cell, RefCell};
-use std::ffi::CString;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::ptr;
@@ -174,57 +174,56 @@ pub fn active_plugins() -> Vec<(String, String)> {
         .collect()
 }
 
-/// The crash file of the running host, as a C string for the signal handler.
-static CRASH_PATH: OnceLock<CString> = OnceLock::new();
-/// The log file a fatal crash writes its line to, as a C string for the signal handler.
-#[cfg(unix)]
-static LOG_PATH: OnceLock<CString> = OnceLock::new();
+/// The crash file of the running host, for the fatal fault report.
+static CRASH_PATH: OnceLock<FaultFile> = OnceLock::new();
+/// The log file a fatal crash writes its line to.
+static LOG_PATH: OnceLock<FaultFile> = OnceLock::new();
 
-/// Remembers where crashes are recorded and installs the fatal crash handlers (once).
+/// Remembers where crashes are recorded and installs the fatal crash report (once).
 pub(crate) fn install(plugins_dir: &Path) {
-    let path = plugins_dir.join(CRASH_FILE);
-    if let Ok(c) = CString::new(path.to_string_lossy().into_owned()) {
-        let _ = CRASH_PATH.set(c);
+    if let Some(file) = FaultFile::new(&plugins_dir.join(CRASH_FILE)) {
+        let _ = CRASH_PATH.set(file);
     }
-    #[cfg(windows)]
-    let _ = exceptions::CRASH_PATH.set(exceptions::wide(&path));
-    install_handlers();
+    fault::on_fatal(report);
 }
 
 /// A fatal crash (segfault, abort, a Windows access violation or stack overflow) also writes
 /// its line to `log_file` (`logs/latest.log`): the log writer's thread does not get to it any
-/// more. Installs the fatal crash handlers (once), also without plugins.
+/// more. Installs the fatal crash report (once), also without plugins.
 pub fn log_fatal_to(log_file: &Path) {
-    #[cfg(unix)]
-    if let Ok(c) = CString::new(log_file.to_string_lossy().into_owned()) {
-        let _ = LOG_PATH.set(c);
+    if let Some(file) = FaultFile::new(log_file) {
+        let _ = LOG_PATH.set(file);
     }
-    #[cfg(windows)]
-    let _ = exceptions::LOG_PATH.set(exceptions::wide(log_file));
-    install_handlers();
+    fault::on_fatal(report);
 }
 
-#[cfg(windows)]
-mod stack_growth;
-
-fn install_handlers() {
-    #[cfg(unix)]
-    signals::install();
-    #[cfg(windows)]
+/// The report of a fatal fault ([`fault::on_fatal`]): one line on the console and in the log
+/// naming the thread and the plugin it was in, and that plugin in the crash file. Runs inside
+/// the fault handler: no heap, no locks.
+fn report(what: &[u8], secs: u64) {
+    let slot = SLOT.try_with(Cell::get).ok().flatten();
+    // SAFETY: tags are leaked and never freed.
+    let tag = slot.and_then(|slot| unsafe { slot.plugin.load(Ordering::Acquire).as_ref() });
+    let thread = slot.map_or(&b"unknown"[..], |slot| slot.thread.as_bytes());
+    let line = FatalLine::new(secs, what, thread, tag);
+    fault::write_stderr(b"\n");
+    fault::write_stderr(line.bytes());
+    if let Some(log) = LOG_PATH.get() {
+        log.append(line.bytes());
+    }
+    if let Some(tag) = tag
+        && let Some(crash) = CRASH_PATH.get()
     {
-        exceptions::install();
-        stack_growth::install();
+        crash.append(&tag.line);
     }
 }
 
 /// The line of a fatal crash, built without the heap inside a signal or exception handler.
-#[cfg(any(unix, windows))]
 struct FatalLine {
     buf: [u8; 640],
     len: usize,
 }
 
-#[cfg(any(unix, windows))]
 impl FatalLine {
     /// `[hh:mm:ss] [<thread>/ERROR]: Fatal <what> in thread <thread>`, then the plugin the
     /// thread was in and where that is recorded, ending with a line break. `secs` are the
@@ -251,7 +250,7 @@ impl FatalLine {
             line.push(b" during a call into plugin ");
             line.push(tag.id.as_bytes());
             line.push(b" (recorded in ");
-            line.push(CRASH_PATH.get().map_or(&b".crashed"[..], |p| p.as_bytes()));
+            line.push(CRASH_PATH.get().map_or(&b".crashed"[..], FaultFile::shown));
             line.push(b"; the crash report of a Java plugin is hs_err_pid<pid>.log in logs/ or the server folder)");
         }
         line.push(b"\n");
@@ -312,11 +311,11 @@ pub fn record_crash() -> Vec<String> {
             ids.push(tag.id.clone());
         }
     }
-    if let (false, Some(path)) = (text.is_empty(), CRASH_PATH.get()) {
-        let path = Path::new(path.to_str().unwrap_or_default());
-        let mut old = std::fs::read_to_string(path).unwrap_or_default();
+    if let (false, Some(file)) = (text.is_empty(), CRASH_PATH.get()) {
+        let path = file.path();
+        let mut old = soulshale_platform::fs::read_to_string(path).unwrap_or_default();
         old.push_str(&text);
-        let _ = std::fs::write(path, old);
+        let _ = soulshale_platform::fs::write(path, old);
     }
     ids
 }
@@ -345,12 +344,12 @@ pub(crate) fn review(
     skip_crashed: bool,
 ) -> Vec<Crashed> {
     let path = plugins_dir.join(CRASH_FILE);
-    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let text = soulshale_platform::fs::read_to_string(&path).unwrap_or_default();
     let (verdicts, kept) = decide(&text, installed, now, skip_crashed);
     if kept.is_empty() {
-        let _ = std::fs::remove_file(&path);
+        let _ = soulshale_platform::fs::remove_file(&path);
     } else {
-        let _ = std::fs::write(&path, kept);
+        let _ = soulshale_platform::fs::write(&path, kept);
     }
     verdicts
 }
@@ -419,368 +418,6 @@ fn decide(
         }
     }
     (verdicts, kept)
-}
-
-#[cfg(unix)]
-mod signals {
-    //! Fatal signal handlers: append the active plugin to the crash file, then hand the signal
-    //! to the previous handler (Rust's stack overflow handler or the default action).
-
-    use std::sync::Once;
-    use std::sync::atomic::Ordering;
-
-    const SIGNALS: [libc::c_int; 5] = [
-        libc::SIGSEGV,
-        libc::SIGBUS,
-        libc::SIGILL,
-        libc::SIGFPE,
-        libc::SIGABRT,
-    ];
-
-    static mut PREVIOUS: [Option<libc::sigaction>; 5] = [None; 5];
-    static INSTALL: Once = Once::new();
-
-    pub(super) fn install() {
-        INSTALL.call_once(|| {
-            for (i, &signal) in SIGNALS.iter().enumerate() {
-                // SAFETY: plain sigaction calls with zero-initialised structs; `PREVIOUS` is
-                // only written here, once, before any handler can run.
-                unsafe {
-                    let mut action: libc::sigaction = std::mem::zeroed();
-                    action.sa_sigaction = handler as *const () as libc::sighandler_t;
-                    action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
-                    libc::sigemptyset(&raw mut action.sa_mask);
-                    let mut previous: libc::sigaction = std::mem::zeroed();
-                    if libc::sigaction(signal, &raw const action, &raw mut previous) == 0 {
-                        (*std::ptr::addr_of_mut!(PREVIOUS))[i] = Some(previous);
-                    }
-                }
-            }
-        });
-    }
-
-    /// Writes `parts` to stderr (async-signal-safe).
-    fn say(parts: &[&[u8]]) {
-        for part in parts {
-            // SAFETY: a valid buffer; a failed write is ignored.
-            unsafe { libc::write(libc::STDERR_FILENO, part.as_ptr().cast(), part.len()) };
-        }
-    }
-
-    /// Appends `bytes` to the file `path` (async-signal-safe).
-    fn append(path: &std::ffi::CStr, bytes: &[u8]) {
-        // SAFETY: valid C string and buffer; the descriptor is closed again.
-        unsafe {
-            let fd = libc::open(
-                path.as_ptr(),
-                libc::O_WRONLY | libc::O_CREAT | libc::O_APPEND,
-                0o644,
-            );
-            if fd >= 0 {
-                libc::write(fd, bytes.as_ptr().cast(), bytes.len());
-                libc::close(fd);
-            }
-        }
-    }
-
-    fn name(signal: libc::c_int) -> &'static [u8] {
-        match signal {
-            libc::SIGSEGV => b"SIGSEGV",
-            libc::SIGBUS => b"SIGBUS",
-            libc::SIGILL => b"SIGILL",
-            libc::SIGFPE => b"SIGFPE",
-            libc::SIGABRT => b"SIGABRT",
-            _ => b"signal",
-        }
-    }
-
-    /// Seconds since 1970 (async-signal-safe).
-    fn now() -> u64 {
-        let mut ts = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        // SAFETY: `ts` is a valid, writable timespec.
-        if unsafe { libc::clock_gettime(libc::CLOCK_REALTIME, &raw mut ts) } == 0 {
-            u64::try_from(ts.tv_sec).unwrap_or(0)
-        } else {
-            0
-        }
-    }
-
-    extern "C" fn handler(signal: libc::c_int, _: *mut libc::siginfo_t, _: *mut libc::c_void) {
-        // Only async-signal-safe work: reads of a thread-local pointer, clock_gettime, open,
-        // write, close and sigaction.
-        let slot = super::SLOT.with(std::cell::Cell::get);
-        // SAFETY: tags are leaked and never freed.
-        let tag = slot.and_then(|slot| unsafe { slot.plugin.load(Ordering::Acquire).as_ref() });
-        // One line on the console and in the log before the process dies, naming the thread
-        // and the plugin; a JVM crash report (hs_err_pid<pid>.log) is in the server folder.
-        let thread = slot.map_or(&b"unknown"[..], |slot| slot.thread.as_bytes());
-        let line = super::FatalLine::new(now(), name(signal), thread, tag);
-        say(&[b"\n", line.bytes()]);
-        if let Some(path) = super::LOG_PATH.get() {
-            append(path, line.bytes());
-        }
-        if let Some(tag) = tag
-            && let Some(path) = super::CRASH_PATH.get()
-        {
-            append(path, &tag.line);
-        }
-        let index = SIGNALS.iter().position(|&s| s == signal);
-        // SAFETY: `PREVIOUS` is written once before handlers are installed. Restoring the
-        // previous action and returning re-raises the fault (or lets `abort` finish) under it.
-        unsafe {
-            match index.and_then(|i| (*std::ptr::addr_of!(PREVIOUS))[i]) {
-                Some(previous) => {
-                    libc::sigaction(signal, &raw const previous, std::ptr::null_mut());
-                }
-                None => {
-                    libc::signal(signal, libc::SIG_DFL);
-                }
-            }
-        }
-    }
-}
-
-#[cfg(windows)]
-mod exceptions {
-    //! Fatal exceptions on Windows, where a crash has no signal: the line of the crash goes to
-    //! the console and the log, the plugin the thread was in to the crash file, and the
-    //! exception goes on to the next handler (Rust's stack overflow message, the JVM's crash
-    //! report). A vectored handler sees faults in the server's own code (a Rust stack overflow,
-    //! an access violation) first, which no one handles; faults elsewhere may be the JVM's own
-    //! (implicit null checks, safepoint polls) and count only once nothing handled them, in the
-    //! unhandled exception filter. Nothing here allocates.
-
-    use std::os::windows::ffi::OsStrExt as _;
-    use std::path::Path;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Once, OnceLock};
-
-    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HMODULE, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_APPEND_DATA, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ,
-        FILE_SHARE_WRITE, OPEN_ALWAYS, WriteFile,
-    };
-    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
-    use windows_sys::Win32::System::Diagnostics::Debug::{
-        AddVectoredExceptionHandler, EXCEPTION_CONTINUE_SEARCH, EXCEPTION_POINTERS,
-        LPTOP_LEVEL_EXCEPTION_FILTER, SetUnhandledExceptionFilter,
-    };
-    use windows_sys::Win32::System::LibraryLoader::{
-        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        GetModuleHandleExW,
-    };
-    use windows_sys::Win32::System::ProcessStatus::{GetModuleInformation, MODULEINFO};
-    use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
-
-    /// The crash file, a NUL-terminated wide string.
-    pub(super) static CRASH_PATH: OnceLock<Vec<u16>> = OnceLock::new();
-    /// The log file, a NUL-terminated wide string.
-    pub(super) static LOG_PATH: OnceLock<Vec<u16>> = OnceLock::new();
-    /// The address range of the module the server's code is in.
-    static OWN: OnceLock<(usize, usize)> = OnceLock::new();
-    /// The unhandled exception filter before this one.
-    static PREVIOUS: AtomicUsize = AtomicUsize::new(0);
-    /// Whether the line of the crash is written (a fault reaches both handlers).
-    static WRITTEN: AtomicBool = AtomicBool::new(false);
-    static INSTALL: Once = Once::new();
-
-    /// A path as a NUL-terminated wide string.
-    pub(super) fn wide(path: &Path) -> Vec<u16> {
-        path.as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
-    }
-
-    pub(super) fn install() {
-        INSTALL.call_once(|| {
-            let mut module: HMODULE = std::ptr::null_mut();
-            // SAFETY: the address of a function of this module; `module` is writable. The
-            // reference count stays unchanged, the module is never unloaded.
-            let found = unsafe {
-                GetModuleHandleExW(
-                    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
-                        | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                    (install as *const ()).cast::<u16>(),
-                    &raw mut module,
-                )
-            } != 0;
-            let mut info = MODULEINFO {
-                lpBaseOfDll: std::ptr::null_mut(),
-                SizeOfImage: 0,
-                EntryPoint: std::ptr::null_mut(),
-            };
-            let size = u32::try_from(size_of::<MODULEINFO>()).unwrap_or(0);
-            let known = found
-                // SAFETY: the pseudo handle of the own process, a module of it and a writable
-                // record of `size` bytes.
-                && unsafe { GetModuleInformation(GetCurrentProcess(), module, &raw mut info, size) }
-                    != 0;
-            if known {
-                let base = info.lpBaseOfDll as usize;
-                let _ = OWN.set((base, base.saturating_add(info.SizeOfImage as usize)));
-            }
-            // SAFETY: handlers that stay valid for the life of the process.
-            unsafe {
-                AddVectoredExceptionHandler(1, Some(vectored));
-                let previous: LPTOP_LEVEL_EXCEPTION_FILTER =
-                    SetUnhandledExceptionFilter(Some(unhandled));
-                PREVIOUS.store(previous.map_or(0, |f| f as usize), Ordering::Release);
-            }
-        });
-    }
-
-    /// The name of a fatal exception code; `None` for the codes the vectored handler leaves
-    /// alone (not a fault: a Rust panic, a breakpoint, a debugger's message).
-    fn fault(code: u32) -> Option<&'static [u8]> {
-        Some(match code {
-            0xC000_0005 => b"access violation (0xC0000005)",
-            0xC000_00FD => b"stack overflow (0xC00000FD)",
-            0xC000_001D => b"illegal instruction (0xC000001D)",
-            0xC000_0096 => b"privileged instruction (0xC0000096)",
-            0xC000_0094 => b"integer division by zero (0xC0000094)",
-            0xC000_0006 => b"in-page error (0xC0000006)",
-            0xC000_008C => b"array bounds exceeded (0xC000008C)",
-            0x8000_0002 => b"datatype misalignment (0x80000002)",
-            _ => return None,
-        })
-    }
-
-    /// `code` in hex for an exception without a name.
-    fn hex(code: u32, out: &mut [u8; 22]) -> &[u8] {
-        out[..12].copy_from_slice(b"exception 0x");
-        for (i, slot) in out[12..20].iter_mut().enumerate() {
-            let digit = ((code >> ((7 - i) * 4)) & 0xF) as u8;
-            *slot = if digit < 10 {
-                b'0' + digit
-            } else {
-                b'A' + digit - 10
-            };
-        }
-        &out[..20]
-    }
-
-    /// Seconds since 1970.
-    fn now() -> u64 {
-        let mut time = FILETIME {
-            dwLowDateTime: 0,
-            dwHighDateTime: 0,
-        };
-        // SAFETY: a writable FILETIME.
-        unsafe { GetSystemTimeAsFileTime(&raw mut time) };
-        let ticks = (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
-        // 100-nanosecond units since 1601.
-        (ticks / 10_000_000).saturating_sub(11_644_473_600)
-    }
-
-    /// Appends `bytes` to the file `path` (NUL-terminated); the log writer's handle shares it.
-    fn append(path: &[u16], bytes: &[u8]) {
-        let len = u32::try_from(bytes.len()).unwrap_or(0);
-        // SAFETY: a NUL-terminated path and a valid buffer; the handle is closed again.
-        unsafe {
-            let file = CreateFileW(
-                path.as_ptr(),
-                FILE_APPEND_DATA,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                std::ptr::null(),
-                OPEN_ALWAYS,
-                FILE_ATTRIBUTE_NORMAL,
-                std::ptr::null_mut(),
-            );
-            if file != INVALID_HANDLE_VALUE {
-                WriteFile(
-                    file,
-                    bytes.as_ptr(),
-                    len,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                );
-                CloseHandle(file);
-            }
-        }
-    }
-
-    /// Writes the line of the crash once: console, log, crash file.
-    fn record(what: &[u8]) {
-        if WRITTEN.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let slot = super::SLOT.try_with(std::cell::Cell::get).ok().flatten();
-        // SAFETY: tags are leaked and never freed.
-        let tag = slot.and_then(|slot| unsafe { slot.plugin.load(Ordering::Acquire).as_ref() });
-        let thread = slot.map_or(&b"unknown"[..], |slot| slot.thread.as_bytes());
-        let line = super::FatalLine::new(now(), what, thread, tag);
-        // SAFETY: the standard error handle of the process (maybe none); a valid buffer.
-        unsafe {
-            let err = GetStdHandle(STD_ERROR_HANDLE);
-            if !err.is_null() && err != INVALID_HANDLE_VALUE {
-                let bytes = line.bytes();
-                let len = u32::try_from(bytes.len()).unwrap_or(0);
-                WriteFile(
-                    err,
-                    bytes.as_ptr(),
-                    len,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                );
-            }
-        }
-        if let Some(path) = LOG_PATH.get() {
-            append(path, line.bytes());
-        }
-        if let Some(tag) = tag
-            && let Some(path) = CRASH_PATH.get()
-        {
-            append(path, &tag.line);
-        }
-    }
-
-    /// The code and address of an exception.
-    ///
-    /// # Safety
-    /// `info` is the record the system passes to an exception handler.
-    unsafe fn exception(info: *const EXCEPTION_POINTERS) -> Option<(u32, usize)> {
-        // SAFETY: guaranteed by the caller.
-        let record = unsafe { info.as_ref()?.ExceptionRecord.as_ref()? };
-        Some((
-            record.ExceptionCode.cast_unsigned(),
-            record.ExceptionAddress as usize,
-        ))
-    }
-
-    unsafe extern "system" fn vectored(info: *mut EXCEPTION_POINTERS) -> i32 {
-        // SAFETY: the system's record.
-        if let Some((code, address)) = unsafe { exception(info) }
-            && let Some(what) = fault(code)
-            && OWN
-                .get()
-                .is_some_and(|&(start, end)| (start..end).contains(&address))
-        {
-            record(what);
-        }
-        EXCEPTION_CONTINUE_SEARCH
-    }
-
-    unsafe extern "system" fn unhandled(info: *const EXCEPTION_POINTERS) -> i32 {
-        // SAFETY: the system's record.
-        if let Some((code, _)) = unsafe { exception(info) } {
-            let mut buffer = [0; 22];
-            record(fault(code).unwrap_or_else(|| hex(code, &mut buffer)));
-        }
-        let previous = PREVIOUS.load(Ordering::Acquire);
-        if previous == 0 {
-            return EXCEPTION_CONTINUE_SEARCH;
-        }
-        // SAFETY: the filter that was installed before this one, still loaded.
-        let previous: unsafe extern "system" fn(*const EXCEPTION_POINTERS) -> i32 =
-            unsafe { std::mem::transmute(previous) };
-        // SAFETY: the system's record, passed on.
-        unsafe { previous(info) }
-    }
 }
 
 #[cfg(test)]

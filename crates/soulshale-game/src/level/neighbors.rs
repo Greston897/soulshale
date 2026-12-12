@@ -108,11 +108,6 @@ pub struct NeighborUpdater {
 }
 
 impl NeighborUpdater {
-    /// The most chained updates (`maxChainedNeighborUpdates`).
-    pub(super) fn max_chained(&self) -> i32 {
-        self.max_chained
-    }
-
     pub(super) fn new(max_chained: i32) -> NeighborUpdater {
         NeighborUpdater {
             max_chained,
@@ -179,7 +174,7 @@ impl Level {
                 && !self
                     .hooks
                     .as_ref()
-                    .is_some_and(|h| h.wants(soulshale_abi::events::event::BLOCK_PHYSICS)) =>
+                    .is_some_and(|h| h.wants(crate::hooks::EventKind::BlockPhysics)) =>
             {
                 while *index < UPDATE_ORDER.len() {
                     let state = self.block_loading(source_pos.relative(UPDATE_ORDER[*index]));
@@ -277,7 +272,7 @@ impl Level {
         if source == ids::REDSTONE_WIRE {
             return None;
         }
-        let hooks = self.hooks_for(soulshale_abi::events::event::BLOCK_PHYSICS)?;
+        let hooks = self.hooks_for(crate::hooks::EventKind::BlockPhysics)?;
         let mut entries = [PhysicsEntry {
             pos: source_pos,
             state: BlockState::AIR,

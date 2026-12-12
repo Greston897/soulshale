@@ -136,7 +136,7 @@ impl Chunks {
             self.note_read(pos);
             return false;
         }
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         self.load_blocking(pos);
         let waited = started.elapsed();
         self.sync_loads.count += 1;

@@ -645,8 +645,8 @@ pub struct Env<'a> {
     /// scoreboard team.
     pub entity_team: &'a dyn Fn(&str) -> Option<crate::scoreboard::TeamFacts>,
     /// The players' walks through the blocks of this tick (`applyEffectsFromBlocks`) worked
-    /// out ahead, by partition and player row ([`blocks::inside_blocks_ahead`]); empty: none.
-    pub inside_ahead: &'a [Vec<blocks::InsideAhead>],
+    /// out ahead, by player row ([`blocks::inside_blocks_ahead`]); empty: none.
+    pub inside_ahead: &'a [blocks::InsideAhead],
 }
 
 impl Env<'_> {
@@ -712,6 +712,10 @@ pub struct MoveRecord {
     /// The server's collision move of the packet (`Entity.move(MoverType.PLAYER)`), also of a
     /// rejected one; `None` without one (no physics, no blocks or no movement check).
     pub collision: Option<MoveCollision>,
+    /// `getKnownMovement` while the packet is handled: the client's movement before this move
+    /// (`handlePlayerKnownMovement` comes after the fall check), the motion a teleport of the
+    /// move's effects (farmland trampled by its landing) starts from.
+    pub known_movement: Vec3,
 }
 
 /// `Entity.move(MoverType.PLAYER, delta)` of a move packet: where the collision took the

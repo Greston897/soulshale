@@ -5,7 +5,7 @@
 //! group key must be unique across both sets. Performance knobs live under `performance.*`.
 
 use crate::rule::{
-    AutoOr, BackupFormat, DisabledOr, HardwareClass, HugePages, PluginRuntime,
+    AutoOr, BackupFormat, DisabledOr, ExtraData, HardwareClass, HugePages, PluginRuntime,
     RedstoneImplementation, StorageLayout, VanillaOr, WorldFormat,
 };
 use crate::rules;
@@ -160,6 +160,14 @@ rules! {
             /// other layout is moved into this one once at startup.
             layout: StorageLayout = "layout", Setting, restart = true,
                 vanilla = StorageLayout::Vanilla, spigot = StorageLayout::Spigot;
+            /// Where the data Vanilla has no place for is kept: when players played first and
+            /// last (plugins read it) and a plugin-set spawn of the Nether and the End.
+            /// `"soulshale"` keeps it in Soulshale's own keys, so a Vanilla world holds nothing
+            /// else; `"spigot"` and `"paper"` keep it where those servers do, so the world
+            /// moves there with it. Data in the other places is still read.
+            extra_data: ExtraData = "extra-data", Setting, restart = true,
+                vanilla = ExtraData::Soulshale, paper = ExtraData::Paper,
+                spigot = ExtraData::Spigot;
             /// Format of the chunk, entity and POI files of new worlds: `"soulshale"`, the own
             /// format (about 1.75 × smaller than Anvil, loads and saves several times faster,
             /// `soulshale export` writes a Vanilla copy), or `"anvil"`, Vanilla's region files.
@@ -170,6 +178,14 @@ rules! {
             /// The new files are read back and compared before the old ones are removed; if
             /// that fails, the world stays as it is and the server starts with it.
             convert_world: bool = "convert-world", Setting, restart = true, vanilla = false;
+            /// Upgrades a world last saved by Minecraft 1.12 to 1.19 at startup, before it
+            /// loads, the way Vanilla's `--forceUpgrade` does. The world is upgraded into a copy;
+            /// only when every chunk converted, the original folder is renamed into
+            /// `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot
+            /// be converted safely refuses the start with a list of the chunks and changes
+            /// nothing. Off: such worlds are refused.
+            upgrade_old_worlds: bool = "upgrade-old-worlds", Setting, restart = true,
+                vanilla = false;
             /// After a conversion the original files are moved into
             /// `world-format-backup/<time>/` in the server folder instead of being deleted.
             keep_converted_files: bool = "keep-converted-files", Setting, restart = true,

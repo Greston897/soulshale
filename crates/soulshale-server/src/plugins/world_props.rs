@@ -179,7 +179,7 @@ fn set_difficulty(w: &mut PluginWorld<'_>, value: &Value) -> Result<()> {
         let mut ev = soulshale_game::hooks::Event {
             value: i64::from(difficulty.id()),
             extra: i64::from(previous.id()),
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::DIFFICULTY_CHANGE)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::DifficultyChange)
         };
         crate::plugins::fire_detached(global, w.0.id(), &mut ev);
     }

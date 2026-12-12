@@ -30,6 +30,7 @@ use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_chunk::SectionBlocks;
 use soulshale_chunk::facts::AIR;
 use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
+use soulshale_chunk::packet::SectionMask;
 use soulshale_chunk::slots::{ChunkStatus, Neighbours, ProtoChunk};
 
 use crate::facts::LightFacts;
@@ -201,6 +202,27 @@ pub(crate) fn update(
     chunks.sort_unstable();
     chunks.dedup();
 
+    // The layers kept around the changed chunks, from their blocks after the changes. Vanilla
+    // creates the layers that become kept when a section stops being empty
+    // (`updateSectionStatus`), before the light propagates: from the light above as it was. A
+    // layer the propagation does not reach keeps that copy, it does not follow the data above.
+    let mut around: Vec<ChunkPos> = chunks
+        .iter()
+        .flat_map(|pos| {
+            (-1..=1)
+                .flat_map(move |dz| (-1..=1).map(move |dx| ChunkPos::new(pos.x + dx, pos.z + dz)))
+        })
+        .collect();
+    around.sort_unstable();
+    around.dedup();
+    let kept: Vec<(ChunkPos, SectionMask, bool)> = around
+        .into_iter()
+        .filter_map(|pos| update.kept(pos))
+        .collect();
+    for (pos, kept, _) in &kept {
+        update.fit_kept(*pos, kept, has_sky, false);
+    }
+
     let mut switches = Vec::new();
     if has_sky {
         for &pos in &chunks {
@@ -222,17 +244,8 @@ pub(crate) fn update(
         update.recompute_boxes(has_sky, &changes, &switches);
     }
     // The layers each chunk keeps follow the sections with blocks around it.
-    let mut around: Vec<ChunkPos> = chunks
-        .iter()
-        .flat_map(|pos| {
-            (-1..=1)
-                .flat_map(move |dz| (-1..=1).map(move |dx| ChunkPos::new(pos.x + dx, pos.z + dz)))
-        })
-        .collect();
-    around.sort_unstable();
-    around.dedup();
-    for pos in around {
-        update.fit_kept(pos, has_sky);
+    for (pos, kept, complete) in kept {
+        update.fit_kept(pos, &kept, has_sky, complete);
     }
     // The changed columns' sky light sources follow their blocks again.
     if has_sky {
@@ -1214,26 +1227,32 @@ impl<'a> Update<'a> {
             .clear_sky_sources_reset(column);
     }
 
-    /// Fits a chunk's layers to the ones it keeps (`crate::kept`): only adds layers unless the
-    /// whole 3 × 3 area around it is in the update.
-    fn fit_kept(&mut self, pos: ChunkPos, has_sky: bool) {
-        let Some(chunk) = self.chunk(pos) else {
-            return;
-        };
-        let complete = self.area_complete(pos);
+    /// The layers a chunk keeps (`crate::kept`) and whether the whole 3 × 3 area around it is
+    /// in the update; `None` without a usable chunk.
+    fn kept(&self, pos: ChunkPos) -> Option<(ChunkPos, SectionMask, bool)> {
+        self.chunk(pos)?;
         let kept = crate::kept::kept_layers(
             (-1..=1)
                 .flat_map(|dz| (-1..=1).map(move |dx| ChunkPos::new(pos.x + dx, pos.z + dz)))
                 .filter_map(|p| self.chunk(p))
                 .map(|c| &c.chunk),
         );
-        if !crate::kept::misfit(self.light_of(chunk), &kept, has_sky, complete) {
+        Some((pos, kept, self.area_complete(pos)))
+    }
+
+    /// Fits a chunk's layers to the `kept` ones: only adds layers unless `remove` (the whole
+    /// 3 × 3 area around it is in the update).
+    fn fit_kept(&mut self, pos: ChunkPos, kept: &SectionMask, has_sky: bool, remove: bool) {
+        let Some(chunk) = self.chunk(pos) else {
+            return;
+        };
+        if !crate::kept::misfit(self.light_of(chunk), kept, has_sky, remove) {
             return;
         }
         let light = self
             .light
             .entry(pos)
             .or_insert_with(|| chunk.chunk.light().clone());
-        crate::kept::fit(light, &kept, has_sky, complete);
+        crate::kept::fit(light, kept, has_sky, remove);
     }
 }

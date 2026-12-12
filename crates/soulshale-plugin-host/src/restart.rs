@@ -9,9 +9,9 @@
 //! development reload the library is not replaced: the plugin starts anew in the same one.
 
 use crate::lockcheck::CheckedMutex;
+use soulshale_platform::time::{Duration, Instant};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_abi::{self as abi, Status, status};
 
@@ -219,11 +219,12 @@ impl PluginHost {
             }
             *running = Some(Running {
                 plugin: Arc::clone(&plugin),
-                started: Instant::now(),
+                started: soulshale_platform::time::now(),
                 status: None,
             });
         }
         worlds.lend();
+        inner.plugin_state(&plugin, false);
         {
             let mut ctx = context::CallCtx::lifecycle(worlds, &plugin);
             log::info!("Disabling plugin {id} for a reload");
@@ -285,6 +286,8 @@ impl PluginHost {
                     crate::console::name(&id),
                     plugin.manifest.version
                 );
+                drop(ctx);
+                inner.plugin_state(&plugin, true);
                 Ok(())
             } else {
                 Err(format!("enabling it failed (status {enabled})"))

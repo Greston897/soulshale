@@ -2,13 +2,18 @@
 //! progress of players.
 
 use soulshale_abi::advancements::{
-    AdvancementDisplay, AdvancementInfo, AdvancementRequirement, CriterionProgress,
+    AdvancementDisplay, AdvancementInfo, AdvancementRequirement, CriterionProgress, ToastSpec,
     advancement_frame,
 };
 use soulshale_abi::{Items, Str, Uuid as AbiUuid, item_stack};
 use soulshale_game::advancements::Frame;
 use soulshale_game::item::ItemStack;
 use soulshale_plugin_host::api::{AdvancementsGlobal, AdvancementsRead, Caller, Error, Result};
+use soulshale_protocol::packets::play::clientbound::{
+    AdvancementDisplay as WireDisplay, AdvancementEntry, AdvancementProgress, UpdateAdvancements,
+};
+use soulshale_protocol::text::Component;
+use soulshale_protocol::types::Identifier;
 
 use super::player_props::qualified;
 use super::{LevelView, PluginWorld, ReadWorld, Services};
@@ -136,6 +141,59 @@ impl AdvancementsGlobal for Services {
             crate::progress::reload_advancements(&global);
         }
         Ok(removed)
+    }
+
+    fn toast(&self, _caller: &Caller<'_>, player: AbiUuid, spec: &ToastSpec) -> Result<()> {
+        if (spec.size as usize) < size_of::<ToastSpec>() {
+            return Err(Error::invalid("the toast record is too small"));
+        }
+        if spec.frame > advancement_frame::GOAL {
+            return Err(Error::invalid("unknown advancement frame"));
+        }
+        let icon = self.stacks.get(spec.icon)?;
+        let title = super::component(super::field_text(spec, spec.title)?);
+        let sink = self.sink_of(player.to_u128())?;
+        // A hidden advancement only this client knows: done at once it shows its toast,
+        // then it is gone again (nothing is saved, the screen never lists it).
+        let id = Identifier::new("soulshale:toast").map_err(|_| Error::invalid("toast id"))?;
+        let now = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        sink.send(&UpdateAdvancements {
+            reset: false,
+            added: vec![AdvancementEntry {
+                id: id.clone(),
+                parent: None,
+                display: Some(WireDisplay {
+                    title,
+                    description: Component::empty(),
+                    icon_item: i32::from(icon.item),
+                    icon_count: icon.count.max(1),
+                    frame: i32::try_from(spec.frame).unwrap_or(0),
+                    background: None,
+                    show_toast: true,
+                    hidden: true,
+                }),
+                requirements: vec![vec!["toast".to_owned()]],
+                sends_telemetry_event: false,
+                x: 0.0,
+                y: 0.0,
+            }],
+            removed: Vec::new(),
+            progress: vec![AdvancementProgress {
+                id: id.clone(),
+                criteria: vec![("toast".to_owned(), Some(now))],
+            }],
+            show_advancements: false,
+        });
+        sink.send(&UpdateAdvancements {
+            reset: false,
+            added: Vec::new(),
+            removed: vec![id],
+            progress: Vec::new(),
+            show_advancements: false,
+        });
+        Ok(())
     }
 }
 

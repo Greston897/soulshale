@@ -15,10 +15,10 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-use std::fs::{self, File};
+use soulshale_platform::fs::{self, File};
+use soulshale_platform::time::{SystemTime, UNIX_EPOCH};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
@@ -270,7 +270,7 @@ fn write_backup(
         ));
     }
     fs::create_dir_all(&settings.directory)?;
-    let now = SystemTime::now()
+    let now = soulshale_platform::time::wall()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let (y, mo, d, h, mi, s) = utc(now);
@@ -368,7 +368,10 @@ fn has_ext(name: &str, ext: &str) -> bool {
 /// Copies the region file `path` (named `name`) into `directory` while no chunk is written into
 /// it; the caller removes the copy.
 fn copy_region(path: &Path, name: &str, directory: &Path) -> io::Result<PathBuf> {
-    let copy = directory.join(format!("{name}.{}.copy.tmp", std::process::id()));
+    let copy = directory.join(format!(
+        "{name}.{}.copy.tmp",
+        soulshale_platform::process::id()
+    ));
     let _gate = crate::region::gate(name);
     fs::copy(path, &copy)?;
     Ok(copy)

@@ -167,6 +167,12 @@ impl Chunks {
         result: io::Result<Option<Decoded<Box<ProtoChunk>>>>,
         (entities, poi): LoadedRecords,
     ) {
+        if let Err(e) = &result
+            && let Some(&old) = TooOldRecord::of(e)
+        {
+            self.refuse(pos, old);
+            return;
+        }
         let mut upgraded = false;
         let mut chunk = match result {
             Ok(Some(chunk)) => {
@@ -242,9 +248,7 @@ impl Chunks {
             if dirty {
                 holder.touch(pos, &mut self.changed);
             }
-            if entities_upgraded {
-                holder.touch_entities(pos, &mut self.changed);
-            }
+            holder.entities_upgraded = entities_upgraded;
             if poi_upgraded {
                 holder.touch_poi(pos, &mut self.changed);
             }
@@ -252,6 +256,38 @@ impl Chunks {
                 self.restore_kept_light(pos);
             }
             self.promote(pos);
+            self.wake(pos);
+        }
+    }
+
+    /// A stored chunk too old to upgrade: it is never generated again and never saved over its
+    /// record (its entities and POI records are not taken either). The holder keeps an empty
+    /// placeholder that takes no step ([`Holder::refused`]), so the chunk stays unloaded for
+    /// players and the chunks next to it that still need generating wait, like they do while
+    /// the generator failed.
+    #[cold]
+    fn refuse(&mut self, pos: ChunkPos, old: TooOldRecord) {
+        if self.refused.insert(pos) {
+            log::error!(
+                "Chunk {}, {} of the world {} ({}) was last saved by a Minecraft version older \
+                 than 1.20 (data version {}); this server upgrades chunks from 1.20 on. The \
+                 chunk stays unloaded and is neither generated again nor saved. Stop the \
+                 server, open the world once with Vanilla {} (`java -jar server.jar \
+                 --forceUpgrade`) and start again.",
+                pos.x,
+                pos.z,
+                self.info.dir.display(),
+                self.info.dimension,
+                old.data_version,
+                soulshale_data::version::VERSION_ID
+            );
+        }
+        let chunk = self.slots.generator.new_chunk(pos);
+        if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
+            holder.chunk = Slot::Live(Arc::new(chunk));
+            holder.sync_full(pos, &mut self.ready);
+            holder.busy = false;
+            holder.refused = true;
             self.wake(pos);
         }
     }

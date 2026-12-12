@@ -15,10 +15,10 @@
 
 pub(crate) mod lag;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::fmt::Write as _;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
@@ -138,24 +138,14 @@ pub(crate) struct EntityProfile {
 impl EntityProfile {
     /// The next entity's tick starts; the one before ends.
     pub(crate) fn next(&mut self, kind: EntityTypeId, chunk: ChunkPos) {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         self.close(now);
         self.current = Some((kind, chunk, now));
     }
 
-    /// Adds the times of `other` (a lane's of the same walk).
-    pub(crate) fn absorb(&mut self, mut other: EntityProfile) {
-        other.finish();
-        for (key, (spent, count)) in other.by {
-            let slot = self.by.entry(key).or_default();
-            slot.0 += spent;
-            slot.1 += count;
-        }
-    }
-
     /// The last entity's tick ended.
     pub(crate) fn finish(&mut self) {
-        self.close(Instant::now());
+        self.close(soulshale_platform::time::now());
     }
 
     fn close(&mut self, now: Instant) {
@@ -185,9 +175,6 @@ pub(crate) struct WorldProfile {
     pub(crate) entities: EntityProfile,
     /// Block entities, scheduled ticks and block events.
     pub(crate) blocks: BlockTimings,
-    /// The lane rounds when the profile started, and during it.
-    pub(crate) lanes_at_start: crate::LaneStats,
-    pub(crate) lanes: crate::LaneStats,
 }
 
 impl WorldProfile {
@@ -195,27 +182,25 @@ impl WorldProfile {
         WorldProfile {
             phases: [Duration::ZERO; Phase::ALL.len()],
             ticks: 0,
-            last: Instant::now(),
+            last: soulshale_platform::time::now(),
             sync_loads_at_start: sync_loads,
             sync_loads: (0, Duration::ZERO),
             relights_at_start: relights,
             relights: Relights::default(),
             entities: EntityProfile::default(),
             blocks: BlockTimings::default(),
-            lanes_at_start: crate::LaneStats::default(),
-            lanes: crate::LaneStats::default(),
         }
     }
 
     /// A world tick starts.
     pub(crate) fn begin_tick(&mut self) {
         self.ticks += 1;
-        self.last = Instant::now();
+        self.last = soulshale_platform::time::now();
     }
 
     /// The time since the last lap belongs to `phase`.
     pub(crate) fn lap(&mut self, phase: Phase) {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         if let Some(slot) = self.phases.get_mut(phase.index()) {
             *slot += now.saturating_duration_since(self.last);
         }
@@ -323,7 +308,7 @@ impl<S> Profiler<S> {
         if session.is_some() || self.collecting.load(Ordering::Acquire) {
             return false;
         }
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         *session = Some(Session {
             source,
             kind,
@@ -345,7 +330,7 @@ impl<S> Profiler<S> {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match session.as_mut() {
             Some(running) if running.kind == kind => {
-                running.until = Instant::now();
+                running.until = soulshale_platform::time::now();
                 true
             }
             _ => false,
@@ -369,7 +354,7 @@ impl<S> Profiler<S> {
         {
             *slot += lap;
         }
-        if Instant::now() < session.until {
+        if soulshale_platform::time::now() < session.until {
             return None;
         }
         let session = guard.take()?;
@@ -420,8 +405,6 @@ pub(crate) struct Report {
     pub(crate) sync_loads: (u64, Duration),
     /// Light updates after block changes, all worlds.
     pub(crate) relights: Relights,
-    /// The lane rounds, all worlds.
-    pub(crate) lanes: crate::LaneStats,
 }
 
 /// Rows of the report's top lists.
@@ -465,7 +448,6 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
     let mut chunks = Vec::new();
     let mut sync_loads = (0, Duration::ZERO);
     let mut relights = Relights::default();
-    let mut lanes = crate::LaneStats::default();
     let mut random_ticks: FxHashMap<&str, (Duration, u64)> = FxHashMap::default();
     let mut spawning = [(Duration::ZERO, 0); 7];
     for (dimension, world) in worlds {
@@ -516,7 +498,6 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         relights.computed += world.relights.computed;
         relights.discarded += world.relights.discarded;
         relights.time += world.relights.time;
-        lanes.add(world.lanes);
     }
     let by_time = |a: &Row, b: &Row| b.millis_per_tick.total_cmp(&a.millis_per_tick);
     phases.sort_by(by_time);
@@ -566,7 +547,6 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         spawning,
         sync_loads,
         relights,
-        lanes,
     }
 }
 
@@ -602,18 +582,6 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
         report.relights.computed,
         report.relights.time.as_millis(),
         report.relights.discarded
-    );
-    let l = &report.lanes;
-    let _ = writeln!(
-        out,
-        "Entity lanes: {} walk rounds ({} of {} units in lanes), {} player tick rounds ({} of {} players in lanes), {} escapes",
-        l.walk_rounds,
-        l.walk_units_apart,
-        l.walk_units,
-        l.player_rounds,
-        l.players_apart,
-        l.players,
-        l.escapes
     );
     for (title, rows) in [
         ("Tick phases", &report.phases),

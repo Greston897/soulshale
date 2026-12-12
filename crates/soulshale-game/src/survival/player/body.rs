@@ -17,7 +17,7 @@ pub(super) fn hurt_armor(
         return;
     }
     let amount = (damage / 4.0).max(1.0) as i32;
-    let listen = env.hooks.wants(soulshale_abi::events::event::ITEM_DAMAGE);
+    let listen = env.hooks.wants(crate::hooks::EventKind::ItemDamage);
     for index in slots {
         let stack = player.inventory.get(index);
         // `doHurtEquipment`: only `equippable` items with `damage_on_hurt` (not elytra) that
@@ -63,9 +63,7 @@ pub(super) fn exhaustion_events(
     player: &mut PlayerData,
     env: &mut Env<'_>,
 ) {
-    let listen = env
-        .hooks
-        .wants(soulshale_abi::events::event::ENTITY_EXHAUSTION);
+    let listen = env.hooks.wants(crate::hooks::EventKind::EntityExhaustion);
     let pending = player.survival.food.take_pending(listen);
     let uuid = entity.as_ref().uuid();
     for (reason, amount) in pending {
@@ -98,7 +96,7 @@ pub(super) fn update_swimming(
     // Bukkit's `EntityToggleSwimEvent` (the world lent with it, [`event_world`]): cancelled,
     // the player keeps swimming or not.
     let uuid = entity.as_ref().uuid();
-    let kind = soulshale_abi::events::event::ENTITY_TOGGLE;
+    let kind = crate::hooks::EventKind::EntityToggle;
     if event_world_if(env, entity, player, kind, true, |hooks, world| {
         let swim = crate::gameplay_events::toggle_kind::SWIM;
         crate::gameplay_events::toggle(hooks, world, uuid, "minecraft:player", swim, swimming)

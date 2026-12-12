@@ -254,6 +254,8 @@ sha256 = "f48f30156f9efdbe659c03f021c952ae9a2ef2750981f401903b04c8b6e6525d"
 licence = "none stated"
 source = "https://archive.org/details/floating-carpet-pathway-maker"
 contents = "slime flying machine laying carpet bridges on water"
+# Not in `parity farms`: a flying machine moves blocks and holds no items (no containers, no
+# drops), so its farm check has nothing to compare; `parity worlds` covers it.
 
 [[world]]
 name = "fm_frosted_ice_highway"
@@ -263,6 +265,8 @@ sha256 = "0b1271254b073b9e82aaca16acca4416cffa4b42c5f52059165a4036260f833d"
 licence = "none stated"
 source = "https://archive.org/details/frosted-ice-pathway-maker"
 contents = "slime/honey flying machine making a frosted-ice bridge (minecart, armor stands)"
+# Not in `parity farms`: a flying machine moves blocks and entities and holds no items (no
+# containers, no drops), so its farm check has nothing to compare; `parity worlds` covers it.
 
 [[world]]
 name = "world_eater_trench_272"
@@ -508,6 +512,10 @@ sha256 = "b4d98e6619a533d554d3c2d60358e02445dc1fd97b6e508b1741564de99d93cf"
 licence = "none stated"
 source = "https://github.com/CasualMinecraft/casual-builds"
 contents = "villager-panic iron golem farm (beds, lava, hoppers), no villagers in the file"
+# Not in `parity farms`: the file has no villagers and no zombie. With three summoned villagers
+# (recent last_slept memory) and a zombie in its cell (clock lever off), golems do spawn in
+# Vanilla, but on the edge of the 3-wide water channel, where a golem (1.4 wide) sticks to the
+# wall and never reaches the lava: no item within 3600 ticks.
 
 [[world]]
 name = "gold_farm_gnembon"
@@ -568,6 +576,8 @@ sha256 = "02796e6c1e62037e6d6243ef2c2afcc1af9bba9c8c5e9fe954a6d7e86ac5b80c"
 licence = "none stated"
 source = "https://github.com/Mindstormman06/litematics"
 contents = "swamp slime farm platforms with a few mobs in the file"
+# Not in `parity farms`: the slimes leave through the nether portals; killing and collecting
+# happen on the Nether side, which is not in the file, so no item ends up in the region.
 # The void world is plains, where no slime spawns: summoned slimes hop around the fenced ring
 # and into the portals around the middle tower (one is sent into the north portal).
 actions = [
@@ -597,6 +607,10 @@ licence = "none stated"
 source = "https://github.com/Firebee45/Archive"
 contents = "8x8x8 kelp farm with a jukebox timer, random ticks"
 rules = { random_tick_speed = "3" }
+# The jukebox timer (hopper -> jukebox -> hopper -> dropper loop) comes without a disc.
+actions = [
+  {tick = 1, op = "command", command = "item replace block 3 3 7 container.0 with minecraft:music_disc_11"},
+]
 
 [[world]]
 name = "bamboo_8x8x8"
@@ -636,6 +650,8 @@ sha256 = "6c7653c791cfd4ad213b47329c39be7ec36776022a6bf64ab9b2f5f9b468ed6e"
 licence = "none stated"
 source = "https://archive.org/details/mredog_1-wide_tileable_villager_trading_halls"
 contents = "1-wide tileable trading hall (cell selection, conveyor), levers and buttons"
+# Not in `parity farms`: a trading hall yields items only when a player trades with its
+# villagers (none in the file); on its own it produces nothing.
 
 [[world]]
 name = "trading_hall_1w_world"
@@ -661,6 +677,8 @@ sha256 = "10d41c02c0a9c03464dc06f41281c4b4829907667ffdcdc9c8e749341eac6eab"
 licence = "none stated"
 source = "https://github.com/transcental/Litematics"
 contents = "small trading hall with a zombie curing cell (lecterns, observer)"
+# Not in `parity farms`: a trading hall yields items only when a player trades with its
+# villagers (none in the file); on its own it produces nothing.
 
 [[world]]
 name = "villager_breeder"

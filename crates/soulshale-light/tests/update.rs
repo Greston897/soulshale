@@ -283,3 +283,55 @@ fn update_equals_recomputation() {
         each((reference_time, batches * 9)),
     );
 }
+
+/// A block that fills an empty section adds the sky layers below it. Vanilla creates them before
+/// the light propagates, from the data above as it was (`updateSectionStatus`,
+/// `SkyLightSectionStorage.createDataLayer`): a column under a roof lit from the side keeps its
+/// light below the new block instead of copying the block's dark cell (End light sweep).
+#[test]
+fn new_sky_layers_copy_the_light_before_the_change() {
+    common::install();
+    let info = WorldInfo {
+        min_y: 0,
+        height: HEIGHT as u32,
+        ..common::world_info(Path::new(""))
+    };
+    let stone = palette()[2];
+    let engine = BfsLightEngine::new(&info);
+    let mut ours = Vec::new();
+    for cz in -RADIUS..=RADIUS {
+        for cx in -RADIUS..=RADIUS {
+            let mut chunk = ProtoChunk::empty(ChunkPos::new(cx, cz), &info);
+            chunk.status = ChunkStatus::Full;
+            chunk.light_on = true;
+            for z in 0..16 {
+                for x in 0..16 {
+                    chunk.chunk.set_block(x, 0, z, stone);
+                    // A roof over the chunks up to z 0: the chunks at z 1 are open to the sky.
+                    if cz <= 0 {
+                        chunk.chunk.set_block(x, 72, z, stone);
+                    }
+                }
+            }
+            ours.push(Arc::new(chunk));
+        }
+    }
+    reference(&engine, &mut ours);
+    // The bottom of the empty section 3, in the last row under the roof.
+    let pos = BlockPos::new(8, 48, 15);
+    let chunk = ours
+        .iter_mut()
+        .find(|chunk| chunk.pos == pos.chunk())
+        .expect("chunk");
+    Arc::make_mut(chunk).chunk.set_block(8, 48, 15, stone);
+    let light = engine.relight(&[pos], &Neighbours::new(&mut ours));
+    let light = light
+        .into_iter()
+        .find(|(p, _)| *p == pos.chunk())
+        .map(|(_, light)| light)
+        .expect("light of the changed chunk");
+    // Section 2 (layer 3) is new; below the block, the light from the open chunk next to it.
+    for y in 32..48 {
+        assert_eq!(light.sky()[3].get(8, (y & 15) as u32, 15), 14, "y {y}");
+    }
+}

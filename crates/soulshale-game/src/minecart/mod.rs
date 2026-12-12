@@ -296,7 +296,7 @@ pub fn spawn(
     let mut new = NewEntity::new(data.kind.type_id(), network_ids.next(), uuid, pos);
     new.rot = rot;
     let network_id = new.network_id.0;
-    let id = ents.spawn_with(new, |part, id| part.minecarts.push(id, data));
+    let id = ents.spawn_with(new, |kinds, id| kinds.minecarts.push(id, data));
     ents.by_network_id.insert(network_id, id);
     id
 }
@@ -307,10 +307,7 @@ impl Entities {
     pub fn minecart(&self, id: EntityId) -> Option<&MinecartData> {
         let loc = self.store.loc(id)?;
         MinecartKind::of(loc.kind)?;
-        self.parts
-            .get(loc.part as usize)?
-            .minecarts
-            .get(loc.kind_row)
+        self.kinds.minecarts.get(loc.kind_row)
     }
 
     /// The minecart data of an entity, mutably.
@@ -319,10 +316,7 @@ impl Entities {
         let loc = self.store.loc(id)?;
         MinecartKind::of(loc.kind)?;
         let row = loc.kind_row;
-        self.parts
-            .get_mut(loc.part as usize)?
-            .minecarts
-            .get_mut(row)
+        self.kinds.minecarts.get_mut(row)
     }
 
     /// The slots of a container entity (`ContainerEntity`: chest and hopper minecarts, chest
@@ -1191,7 +1185,7 @@ pub fn use_item_on(
         || !ents.spawned(
             Some(level),
             id,
-            soulshale_abi::events::spawn_reason::DEFAULT,
+            crate::hooks::codes::spawn_reason::DEFAULT,
             0,
         )
     {
@@ -1258,7 +1252,7 @@ pub fn dispense(
         level.entities = ents;
     }
     if hooks::created_in(level, id)
-        && level.spawned(id, soulshale_abi::events::spawn_reason::DISPENSER, 0)
+        && level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0)
     {
         stack.shrink(1);
     }

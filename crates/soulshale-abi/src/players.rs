@@ -144,6 +144,21 @@ decl! {
         }
     }
     structs {
+        /// A chat message of a chat type ([`Players::send_chat`]). Since 1.16.
+        pub struct ChatSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The chat type, e.g. `minecraft:chat`, `minecraft:say_command` or a data
+            /// pack's.
+            pub chat_type: Str,
+            /// The message.
+            pub message: Text,
+            /// The sender's name as the type shows it.
+            pub sender: Text,
+            /// The target's name for types that show one (`minecraft:msg_command_incoming`);
+            /// an empty text for none.
+            pub target: Text,
+        }
         /// A title for `send_title`.
         pub struct TitleSpec {
             /// Size of this record in bytes.
@@ -360,7 +375,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 15), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 16), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -549,6 +564,16 @@ interface! {
         /// in one call; reads the folder, not the files, on the calling thread. `play_times`
         /// and `saved_data` tell more of one.
         fn known(plugin: PluginId) -> Each<KnownPlayer> [global];
+
+        /// Since 1.16. Sends a chat message the player's client shows as chat of a chat type
+        /// (Adventure's `sendMessage(message, ChatType.Bound)`): unsigned, decorated by the
+        /// type's translation with the sender's name and, for types that have one, the
+        /// target's. [`status::NOT_FOUND`] for an unknown chat type.
+        fn send_chat(plugin: PluginId, player: Uuid, chat: In<ChatSpec>) [global];
+        /// Since 1.16. The player's client removes a signed chat message it shows (Paper's
+        /// `deleteMessage`): `signature` the message's 256-byte signature.
+        /// [`status::INVALID`] for another length.
+        fn delete_chat(plugin: PluginId, player: Uuid, signature: Bytes) [global];
     }
 }
 

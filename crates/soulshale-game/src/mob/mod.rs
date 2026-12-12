@@ -23,7 +23,6 @@ pub mod goals;
 pub mod golem_build;
 pub mod item_components;
 pub mod kinds;
-mod lane;
 pub mod living;
 pub mod missile;
 pub mod movement;
@@ -41,7 +40,6 @@ pub mod tame;
 pub mod teleport;
 pub mod variants;
 
-use soulshale_base::order::{Ordered, Stream};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -60,7 +58,7 @@ pub use fam::undead::cubes::Archetypes as SulfurArchetypes;
 pub use kinds::Kind;
 pub use soulshale_world::entity::Dimensions;
 
-pub(crate) mod seeds;
+mod seeds;
 mod tick_access;
 mod world_action;
 pub use seeds::*;
@@ -862,7 +860,7 @@ pub struct MobContext {
     pub env: Environment,
     pub settings: MobSettings,
     /// Path nodes left this tick (`u64::MAX` = unlimited).
-    pub path_budget: Ordered<u64, { Stream::PathBudget as u8 }>,
+    pub path_budget: u64,
     pub ids: Vec<EntityId>,
     /// The world has at least one player.
     pub has_players: bool,
@@ -894,9 +892,7 @@ pub struct MobContext {
     /// range of the last mob whose sensor ticked (`updateTargetingConditionRanges`), so a
     /// brain tests visibility with that mob's range until its own sensors tick. Kept per
     /// world: Vanilla also carries it from one dimension's tick into the next. `None` = 16.
-    pub sensor_range: Ordered<Option<f64>, { Stream::SensorRange as u8 }>,
-    /// What a runner of a lane round keeps aside ([`MobContext::begin_round`]).
-    pub round: Option<Box<lane::CxRound>>,
+    pub sensor_range: Option<f64>,
 }
 
 impl MobContext {
@@ -929,13 +925,12 @@ impl MobContext {
         self.env = env;
         self.settings = settings;
         self.has_players = has_players;
-        let budget = if settings.path_nodes_per_tick == 0 {
+        self.path_budget = if settings.path_nodes_per_tick == 0 {
             u64::MAX
         } else {
             let base = u64::from(settings.path_nodes_per_tick);
             base + self.paths.take_carry().min(base)
         };
-        self.path_budget.set(budget);
     }
 }
 

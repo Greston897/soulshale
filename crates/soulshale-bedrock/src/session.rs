@@ -21,16 +21,16 @@ mod trade;
 mod utility;
 mod vehicle;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use rustc_hash::{FxHashMap, FxHashSet};
+use soulshale_platform::net::UdpSocket;
 use soulshale_protocol::Packet;
 use soulshale_protocol::frame::encode_body;
 use soulshale_protocol::packets::play::clientbound::{self as pcb, GameMode, relative};
 use soulshale_protocol::packets::play::serverbound as psb;
-use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 
 use crate::batch::{self, Codec};
@@ -646,7 +646,7 @@ impl Session {
             rak.disconnect();
         }
         self.java_tx = None;
-        self.closing = Some(Instant::now());
+        self.closing = Some(soulshale_platform::time::now());
     }
 
     /// A restart that keeps the players: sends the client back to the address it joined
@@ -663,7 +663,7 @@ impl Session {
         self.send(id::TRANSFER, &bp::transfer(&host, port, self.version));
         self.flush_batch();
         self.java_tx = None;
-        self.closing = Some(Instant::now());
+        self.closing = Some(soulshale_platform::time::now());
         true
     }
 
@@ -680,7 +680,7 @@ impl Session {
         }
         let transport = match &mut self.link {
             Link::Rak(rak) => format!("RakNet: {} bytes waiting", rak.backlog()),
-            Link::Net(net) => net.describe(Instant::now()),
+            Link::Net(net) => net.describe(soulshale_platform::time::now()),
         };
         log::info!(
             "Bedrock connection {} after {:.1}s: sent {}, received {}; {transport}",
@@ -1328,7 +1328,7 @@ pub(crate) async fn run(
         Link::Rak(rak) => log::info!("Bedrock connection from {shown} (MTU {})", rak.mtu()),
         Link::Net(_) => log::info!("Bedrock connection from {shown} (NetherNet)"),
     }
-    let mut s = Session::new(shared, peer, link, Instant::now());
+    let mut s = Session::new(shared, peer, link, soulshale_platform::time::now());
     s.pending = Some(pending);
     let mut java: Option<mpsc::Receiver<Vec<u8>>> = None;
     let mut events = s.events_rx.take();
@@ -1338,7 +1338,7 @@ pub(crate) async fn run(
         tokio::select! {
             d = datagrams.recv() => {
                 let Some((from, d)) = d else { break };
-                let now = Instant::now();
+                let now = soulshale_platform::time::now();
                 s.datagram(from, &d, now);
                 for _ in 0..64 {
                     match datagrams.try_recv() {
@@ -1377,12 +1377,12 @@ pub(crate) async fn run(
                 Some(e) => s.event(e),
                 None => events = None,
             },
-            _ = tick.tick() => s.tick(Instant::now()),
+            _ = tick.tick() => s.tick(soulshale_platform::time::now()),
         }
         if let Some(rx) = s.java_rx.take() {
             java = Some(rx);
         }
-        s.flush(&socket, Instant::now());
+        s.flush(&socket, soulshale_platform::time::now());
         if s.done {
             break;
         }

@@ -99,7 +99,7 @@ impl Parts {
         let head = s.head.take().filter(|_| !s.failed);
         let Some(head) = head else {
             log::warn!("Session checkpoint at tick {tick} not written");
-            let _ = std::fs::remove_dir_all(&tmp);
+            let _ = soulshale_platform::fs::remove_dir_all(&tmp);
             return;
         };
         let state = format!(
@@ -111,8 +111,8 @@ impl Parts {
             s.capture_ms,
             s.write_ms
         );
-        let written = std::fs::write(tmp.join("state.json"), state)
-            .and_then(|()| std::fs::rename(&tmp, self.root.join(tick.to_string())));
+        let written = soulshale_platform::fs::write(tmp.join("state.json"), state)
+            .and_then(|()| soulshale_platform::fs::rename(&tmp, self.root.join(tick.to_string())));
         match written {
             Ok(()) => log::info!(
                 "Session checkpoint at tick {tick}: {} chunks, {} KiB, {:.2} ms on the world \
@@ -154,9 +154,9 @@ impl CheckpointPart {
         let codec = soulshale_storage::AnvilCodec::new(info, Compression::Deflate);
         let parts = Arc::clone(&self.parts);
         let world = self.parts.tmp().join(&self.folder);
-        soulshale_base::thread::named("session-checkpoint".to_owned())
+        soulshale_platform::thread::named("session-checkpoint".to_owned())
             .spawn(move || {
-                let started = std::time::Instant::now();
+                let started = soulshale_platform::time::now();
                 match write_checkpoint(&codec, chunks, &world) {
                     Ok((count, bytes)) => {
                         let write_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -187,7 +187,7 @@ fn write_checkpoint(
     use std::collections::btree_map::{BTreeMap, Entry};
     let folders = ["region", "entities", "poi"];
     for folder in folders {
-        std::fs::create_dir_all(world.join(folder))?;
+        soulshale_platform::fs::create_dir_all(world.join(folder))?;
     }
     let mut files: BTreeMap<(usize, i32, i32), RegionFile> = BTreeMap::new();
     let (mut count, mut bytes) = (0, 0u64);

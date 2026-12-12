@@ -29,16 +29,18 @@ pub use properties::{
     Difficulty, GameMode, PropertyInfo, PropertyKind, RegionFileCompression, ServerProperties,
 };
 pub use rule::{
-    AntiXrayMode, AutoOr, BackupFormat, ColdChunks, DisabledOr, GeneratorEngine, HardwareClass,
-    HugePages, Kind, PluginRuntime, Profile, RedstoneImplementation, RuleInfo, RuleSet, RuleValue,
-    StorageLayout, ValueShape, ValueType, VanillaOr, WorldFormat,
+    AntiXrayMode, AutoOr, BackupFormat, ColdChunks, DisabledOr, ExtraData, GeneratorEngine,
+    HardwareClass, HugePages, Kind, PluginRuntime, Profile, RedstoneImplementation, RuleInfo,
+    RuleSet, RuleValue, StorageLayout, ValueShape, ValueType, VanillaOr, WorldFormat,
 };
 pub use toml;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::{fmt, fs, io};
+use std::{fmt, io};
+
+use soulshale_platform::fs;
 
 /// File name of the Vanilla properties.
 pub const PROPERTIES_FILE: &str = "server.properties";
@@ -193,6 +195,50 @@ pub fn plugin_generator(value: &str) -> Option<Result<(&str, &str), String>> {
     })
 }
 
+/// Keys of removed features, with the reason: a `soulshale.toml` that still sets one (at the
+/// top or in a world's section) loses it on the next start, with a note in the log.
+const RETIRED_KEYS: &[(&str, &str)] = &[(
+    "performance.region-threading.entity-lanes",
+    "entity lanes were removed: a world's entities tick on the world's thread",
+)];
+
+/// Removes the [`RETIRED_KEYS`] that `text` sets from the file at `path`; returns the text
+/// without them (unchanged if it does not parse: loading reports that).
+fn drop_retired_keys(path: &Path, mut text: String) -> String {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return text;
+    };
+    let worlds = table.get("worlds").and_then(toml::Value::as_table);
+    let sections = std::iter::once(Vec::new()).chain(
+        worlds
+            .into_iter()
+            .flat_map(|w| w.keys().map(|d| vec!["worlds".to_owned(), d.clone()])),
+    );
+    let mut changed = false;
+    for section in sections {
+        for (key, why) in RETIRED_KEYS {
+            let mut parts = section.clone();
+            parts.extend(key.split('.').map(str::to_owned));
+            match edit::drop_in_text(&text, &parts) {
+                Ok(Some(edited)) => {
+                    text = edited;
+                    changed = true;
+                    log::info!("{SOULSHALE_FILE}: removed {} ({why})", parts.join("."));
+                }
+                Ok(None) => {}
+                Err(e) => log::warn!(
+                    "{SOULSHALE_FILE}: cannot remove the retired key {} ({e})",
+                    parts.join(".")
+                ),
+            }
+        }
+    }
+    if changed && let Err(e) = write_private(path, &text) {
+        log::warn!("{SOULSHALE_FILE} cannot be written ({e}): it keeps its retired keys");
+    }
+    text
+}
+
 impl Config {
     /// Loads both files from `dir`, writing `server.properties` back with all keys and creating
     /// a commented `soulshale.toml` if it is missing.
@@ -244,6 +290,11 @@ impl Config {
                     log::info!("{line}");
                 }
             }
+            text
+        };
+        let text = if write {
+            drop_retired_keys(&toml_path, text)
+        } else {
             text
         };
         let mut table: toml::Table = text.parse().map_err(|e: toml::de::Error| ConfigError {
@@ -584,7 +635,7 @@ pub struct EnvOverrides {
 impl EnvOverrides {
     /// Reads the overrides of the current process.
     pub fn from_process() -> EnvOverrides {
-        Self::from_vars(std::env::vars())
+        Self::from_vars(soulshale_platform::env::vars())
     }
 
     /// Reads the overrides from `(name, value)` pairs. Empty values are ignored, and so is
@@ -698,7 +749,7 @@ fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigE
     // `SOULSHALE_<KEY>` (e.g. `SOULSHALE_SERVER_PORT`) overrides a key for this run only; the
     // file keeps its own value. An empty variable is ignored, so is `default` for keys with a
     // fixed set of values. A replaced value of the file is logged.
-    let vars = overrides::property_vars(|name| std::env::var(name).ok());
+    let vars = overrides::property_vars(|name| soulshale_platform::env::var(name).ok());
     let (properties, report) = overrides::apply_properties(&typed, &vars);
     for o in &report {
         o.log();
@@ -731,8 +782,8 @@ fn keep_damaged_properties(
     if replaced.is_empty() && !garbage && text_ok {
         return;
     }
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let secs = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let name = path.file_name().map_or_else(
         || "server.properties".to_owned(),
@@ -775,40 +826,27 @@ pub(crate) fn loggable(key: &str, value: &toml::Value) -> String {
 /// owner (on Unix), since configuration files may hold secrets; an existing file keeps its
 /// permissions.
 pub fn write_private(path: &Path, contents: impl AsRef<[u8]>) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write as _;
-        use std::os::unix::fs::OpenOptionsExt as _;
-        let mut file = fs::OpenOptions::new()
+    use std::io::Write as _;
+    let mut file = fs::owner_only(
+        fs::OpenOptions::new()
             .write(true)
             .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
-        file.write_all(contents.as_ref())
-    }
-    #[cfg(not(unix))]
-    {
-        fs::write(path, contents)
-    }
+            .truncate(true),
+    )
+    .open(path)?;
+    file.write_all(contents.as_ref())
 }
 
 /// Logs a warning when `path`, which holds `secrets`, is readable by every user of the machine
 /// (Unix).
 pub fn warn_if_world_readable(path: &Path, secrets: &str) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        if fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o004 != 0) {
-            log::warn!(
-                "{} holds {secrets} and is readable by every user of this machine: restrict it \
-                 (chmod 600)",
-                path.display()
-            );
-        }
+    if fs::metadata(path).is_ok_and(|m| fs::readable_by_everyone(&m)) {
+        log::warn!(
+            "{} holds {secrets} and is readable by every user of this machine: restrict it \
+             (chmod 600)",
+            path.display()
+        );
     }
-    #[cfg(not(unix))]
-    let _ = (path, secrets);
 }
 
 /// The comment above `profile` in `soulshale.toml`.
@@ -847,9 +885,7 @@ fn backup_properties(dir: &Path) -> Result<(), ConfigError> {
     fs::create_dir_all(&backup).map_err(|e| ConfigError::io(&backup, &e))?;
     // Readable by the owner only: the file holds the RCON password.
     let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    fs::owner_only(options.write(true).create_new(true));
     let mut source = fs::File::open(&from).map_err(|e| ConfigError::io(&from, &e))?;
     let mut copy = options.open(&to).map_err(|e| ConfigError::io(&to, &e))?;
     io::copy(&mut source, &mut copy).map_err(|e| ConfigError::io(&to, &e))?;

@@ -51,6 +51,7 @@ impl Level {
                 if !self.chunks.entities_loaded(pos) {
                     self.load_entities(pos);
                 }
+                self.chunk_entities_event(pos, true);
                 self.write_entities(pos);
                 self.remove_entities(pos);
                 self.chunks.set_entities_loaded(pos, false);
@@ -82,6 +83,7 @@ impl Level {
             {
                 self.load_entities(pos);
                 self.chunks.set_entities_loaded(pos, true);
+                self.chunk_entities_event(pos, false);
             }
         }
         pending.clear();
@@ -170,6 +172,35 @@ impl Level {
         }
     }
 
+    /// Fires `EventKind::EntitiesLoad` after the entities of a chunk loaded or `EventKind::EntitiesUnload` before
+    /// they unload, with the chunk's entities (players left out). One mask test without a
+    /// listener.
+    fn chunk_entities_event(&self, chunk: ChunkPos, unload: bool) {
+        use crate::hooks::EventKind;
+        let kind = if unload {
+            EventKind::EntitiesUnload
+        } else {
+            EventKind::EntitiesLoad
+        };
+        let Some(hooks) = self.hooks_for(kind) else {
+            return;
+        };
+        let store = &self.entities.store;
+        let entities = store
+            .sections()
+            .in_chunk(chunk.x, chunk.z)
+            .filter_map(|id| store.get(id))
+            .filter(|e| e.kind() != ids::PLAYER)
+            .map(|e| e.uuid())
+            .collect();
+        let mut ev = crate::hooks::Event {
+            pos: BlockPos::new(chunk.x, 0, chunk.z),
+            entities,
+            ..crate::hooks::Event::new(kind)
+        };
+        hooks.event(crate::hooks::HookWorld::of(self), &mut ev);
+    }
+
     /// Whether the entities of a chunk are in the world (`areEntitiesLoaded`): its stored
     /// entities were loaded, whether it has any or not.
     pub fn entities_loaded(&self, chunk: ChunkPos) -> bool {
@@ -240,10 +271,10 @@ impl Level {
     ) -> R {
         let ents = &self.entities;
         if ents
-            .hooks_for(soulshale_abi::events::event::ENTITY_SPAWN)
+            .hooks_for(crate::hooks::EventKind::EntitySpawn)
             .is_none()
             && ents
-                .hooks_for(soulshale_abi::events::event::PROJECTILE_LAUNCH)
+                .hooks_for(crate::hooks::EventKind::ProjectileLaunch)
                 .is_none()
         {
             return f(&mut self.entities, None, &self.network_ids);
@@ -256,13 +287,13 @@ impl Level {
 
     /// [`Self::load_entity`] of an entity new to the world (placed with a structure): the
     /// plugins' spawn event fires for it and its passengers with `reason`
-    /// (`soulshale_abi::events::spawn_reason`); the ones a plugin cancels are not added.
+    /// (`crate::hooks::codes::spawn_reason`); the ones a plugin cancels are not added.
     pub fn load_new_entity(&mut self, nbt: Compound, reason: u32) -> bool {
         let mut loaded = Vec::new();
         let ok = self.load_with_passengers(nbt, &mut loaded, false).is_some();
         if self
             .entities
-            .hooks_for(soulshale_abi::events::event::ENTITY_SPAWN)
+            .hooks_for(crate::hooks::EventKind::EntitySpawn)
             .is_some()
         {
             for id in loaded {
@@ -1181,7 +1212,7 @@ fn create_entity_in(
             .and_then(crate::mob::nbt::tag_component);
         data.fall_distance =
             crate::mob::entity_nbt::get_double(&nbt, "fall_distance").unwrap_or(0.0);
-        ents.spawn_with(new, |part, id| part.items.push(id, data))
+        ents.spawn_with(new, |kinds, id| kinds.items.push(id, data))
     } else if kind == ids::FALLING_BLOCK {
         let state = nbt
             .get("BlockState")

@@ -22,7 +22,8 @@ impl std::fmt::Debug for KeyPair {
 impl KeyPair {
     /// Generates a fresh key pair.
     pub fn generate() -> Result<Self, String> {
-        let private = PrivateKey::new(&mut getrandom::SysRng, 1024).map_err(|e| e.to_string())?;
+        let private = PrivateKey::new(&mut soulshale_platform::random::SystemRng::default(), 1024)
+            .map_err(|e| e.to_string())?;
         let public_der = private
             .to_public_key()
             .to_public_key_der()
@@ -151,29 +152,29 @@ pub trait Authenticator: Send + Sync + 'static {
 
 /// How long an opened session server connection counts as warm: within this time after the
 /// last request [`SessionServer::prepare`] sends nothing (the pooled connection is still
-/// open, `ureq`'s idle limit is 15 s).
+/// open, the native HTTP client's idle limit is 15 s).
 const WARM_FOR: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Mojang's session server.
 #[derive(Debug)]
 pub struct SessionServer {
     base: String,
-    agent: ureq::Agent,
+    client: soulshale_platform::http::Client,
     /// When the last request to the session server ended.
-    last_used: std::sync::Mutex<Option<std::time::Instant>>,
+    last_used: std::sync::Mutex<Option<soulshale_platform::time::Instant>>,
 }
 
 impl SessionServer {
     /// The official session server with a request timeout.
     pub fn new(timeout: std::time::Duration) -> Self {
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(timeout))
-            .http_status_as_error(false)
-            .build()
-            .into();
+        let client = soulshale_platform::http::Client::new(&soulshale_platform::http::Config {
+            timeout: Some(timeout),
+            any_status: true,
+            ..soulshale_platform::http::Config::default()
+        });
         Self {
             base: "https://sessionserver.mojang.com/session/minecraft/hasJoined".into(),
-            agent,
+            client,
             last_used: std::sync::Mutex::new(None),
         }
     }
@@ -184,7 +185,7 @@ impl SessionServer {
             .last_used
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = std::time::Instant::now();
+        let now = soulshale_platform::time::now();
         let warm = last.is_some_and(|t| now.duration_since(t) < WARM_FOR);
         *last = Some(now);
         warm
@@ -199,7 +200,7 @@ impl Authenticator for SessionServer {
         ip: Option<std::net::IpAddr>,
     ) -> AuthResult {
         let mut req = self
-            .agent
+            .client
             .get(&self.base)
             .query("username", name)
             .query("serverId", server_hash);
@@ -208,20 +209,15 @@ impl Authenticator for SessionServer {
         }
         let result = req.call();
         self.touch();
-        let Ok(mut resp) = result else {
+        let Ok(resp) = result else {
             return AuthResult::Unavailable;
         };
-        match resp.status().as_u16() {
+        match resp.status() {
             200 => {}
             204 | 404 => return AuthResult::Unverified,
             _ => return AuthResult::Unavailable,
         }
-        let Ok(body) = resp
-            .body_mut()
-            .with_config()
-            .limit(64 * 1024)
-            .read_to_string()
-        else {
+        let Ok(body) = resp.read_to_string(64 * 1024) else {
             return AuthResult::Unavailable;
         };
         parse_profile(&body).map_or(AuthResult::Unavailable, AuthResult::Verified)
@@ -234,7 +230,7 @@ impl Authenticator for SessionServer {
         if self.touch() {
             return;
         }
-        let _ = self.agent.head(&self.base).call();
+        let _ = self.client.head(&self.base).call();
         self.touch();
     }
 }

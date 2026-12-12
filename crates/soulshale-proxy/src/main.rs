@@ -34,7 +34,8 @@ fn main() -> ExitCode {
     #[cfg(unix)]
     // SAFETY: the first thing `main` does: no other thread runs, and nothing owns an inherited
     // descriptor yet. It is dropped before the proxy starts its threads.
-    let Some(inheritance) = (unsafe { soulshale_base::inherit::Inheritance::new() }) else {
+    let Some(inheritance) = (unsafe { soulshale_platform::process::inherit::Inheritance::new() })
+    else {
         return ExitCode::FAILURE;
     };
     let mut dir = PathBuf::from(".");
@@ -59,7 +60,7 @@ fn main() -> ExitCode {
     }
     env_logger::Builder::from_env(env_logger::Env::new().filter_or("SOULSHALE_LOG", "info")).init();
     // Every client and its backend link take a file each: 1024 would end at ~500 players.
-    soulshale_base::open_files::raise();
+    soulshale_platform::limits::raise_open_files();
     let config = match soulshale_proxy::ProxyConfig::load(&dir) {
         Ok(c) => c,
         Err(e) => {
@@ -97,7 +98,7 @@ fn main() -> ExitCode {
     // Console lines go to the main thread, which owns the proxy; after `proxy upgrade` they
     // belong to the new process.
     let released = proxy.console_released();
-    let _ = soulshale_base::thread::named("Console".to_owned()).spawn(move || {
+    let _ = soulshale_platform::thread::named("Console".to_owned()).spawn(move || {
         let stdin = std::io::stdin();
         let mut line = String::new();
         while stdin_ready(&released) {

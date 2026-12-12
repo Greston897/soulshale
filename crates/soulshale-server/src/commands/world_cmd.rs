@@ -283,7 +283,7 @@ pub(crate) fn set_respawn(global: &Global, dimension: &str, pos: BlockPos, yaw: 
                 pitch,
                 world: None,
             },
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::SPAWN_CHANGE)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::SpawnChange)
         };
         crate::plugins::fire_detached(global, crate::plugins::world_of(global, dimension), &mut ev);
     }
@@ -460,7 +460,7 @@ pub(super) fn difficulty_set(
             extra: i64::from(previous.id()),
             flags: 1,
             player,
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::DIFFICULTY_CHANGE)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::DifficultyChange)
         };
         crate::plugins::fire_detached(global, source.world, &mut ev);
     }
@@ -631,8 +631,8 @@ pub(super) fn spread_players(
             vec![ErrArg::Int(max_height), ErrArg::Int(min_y)],
         ));
     }
-    let seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let seed = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| {
             i64::from(d.subsec_nanos()) ^ i64::try_from(d.as_secs()).unwrap_or(0)
         });

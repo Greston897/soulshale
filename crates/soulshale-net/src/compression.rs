@@ -5,7 +5,7 @@
 //! the link up. Measured per connection: the rate the link drains while the writer waits, and
 //! the writer's own compression speed.
 
-use std::time::{Duration, Instant};
+use soulshale_platform::time::{Duration, Instant};
 
 /// Shared packets from this size on (chunk packets) can get a slower level.
 pub(crate) const MIN_BYTES: usize = 4096;
@@ -82,7 +82,7 @@ impl AutoLevel {
 
     /// A write that waited for the socket: `bytes` went out in `elapsed`.
     pub(crate) fn waited(&mut self, bytes: usize, elapsed: Duration) {
-        self.waited = Some(Instant::now());
+        self.waited = Some(soulshale_platform::time::now());
         if elapsed >= MIN_WAIT {
             self.link_rate = average(self.link_rate, float(bytes) / elapsed.as_secs_f64());
         }

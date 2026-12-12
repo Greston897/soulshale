@@ -13,15 +13,14 @@
 
 mod select;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio_rustls::rustls;
 use tokio_rustls::rustls::client::danger::{
@@ -166,7 +165,7 @@ impl Drop for Tunnel {
 fn load_or_create_key(dir: &Path) -> Result<Ed25519KeyPair, String> {
     let path = dir.join(KEY_FILE);
     let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
-    match std::fs::read(&path) {
+    match soulshale_platform::fs::read(&path) {
         Ok(bytes) => {
             return Ed25519KeyPair::from_pkcs8_maybe_unchecked(&bytes)
                 .map_err(|e| fail(&format!("not a tunnel key ({e}); delete it for a new one")));
@@ -176,10 +175,8 @@ fn load_or_create_key(dir: &Path) -> Result<Ed25519KeyPair, String> {
     }
     let pkcs8 =
         Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).map_err(|e| fail(&e))?;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut options = soulshale_platform::fs::OpenOptions::new();
+    soulshale_platform::fs::owner_only(options.write(true).create_new(true));
     let mut file = options.open(&path).map_err(|e| fail(&e))?;
     std::io::Write::write_all(&mut file, pkcs8.as_ref()).map_err(|e| fail(&e))?;
     file.sync_all().map_err(|e| fail(&e))?;
@@ -235,7 +232,7 @@ impl Task {
         let mut attempt: u32 = 0;
         loop {
             self.set(TunnelState::Connecting { attempt });
-            let started = Instant::now();
+            let started = soulshale_platform::time::now();
             let end = tokio::select! {
                 end = self.session() => end,
                 _ = stop.changed() => return,
@@ -260,9 +257,9 @@ impl Task {
             );
             self.set(TunnelState::Retrying {
                 error,
-                at: Instant::now()
+                at: soulshale_platform::time::now()
                     .checked_add(wait)
-                    .unwrap_or_else(Instant::now),
+                    .unwrap_or_else(soulshale_platform::time::now),
             });
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
@@ -311,7 +308,7 @@ impl Task {
             return End::Stop(0, format!("{} is not a host name", relay.tls_name));
         };
         let connected = tokio::time::timeout(STEP_TIMEOUT, async {
-            let socket = TcpStream::connect(addr).await?;
+            let socket = soulshale_platform::net::connect(addr).await?;
             let _ = socket.set_nodelay(true);
             tokio_rustls::TlsConnector::from(Arc::clone(config))
                 .connect(server_name, socket)
@@ -350,7 +347,7 @@ impl Task {
             name,
             address,
             max_players,
-            since: Instant::now(),
+            since: soulshale_platform::time::now(),
             relay: relay.label(),
         });
         self.online(tls, addr).await
@@ -517,7 +514,7 @@ async fn open_stream(
     token: [u8; 16],
 ) -> std::io::Result<()> {
     let (socket, player) = tokio::time::timeout(STEP_TIMEOUT, async {
-        let mut s = TcpStream::connect(relay).await?;
+        let mut s = soulshale_platform::net::connect(relay).await?;
         let _ = s.set_nodelay(true);
         let mut greeting = [0u8; 24];
         let (magic, rest) = greeting.split_at_mut(8);
@@ -785,10 +782,10 @@ mod tests {
     #[test]
     fn the_key_is_created_once() {
         let dir = std::env::temp_dir().join(format!("soulshale-tunnel-key-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        soulshale_platform::fs::create_dir_all(&dir).unwrap();
         let a = load_or_create_key(&dir).unwrap();
         let b = load_or_create_key(&dir).unwrap();
         assert_eq!(a.public_key().as_ref(), b.public_key().as_ref());
-        std::fs::remove_dir_all(&dir).unwrap();
+        soulshale_platform::fs::remove_dir_all(&dir).unwrap();
     }
 }

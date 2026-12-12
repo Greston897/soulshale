@@ -400,6 +400,7 @@ fn simulate_move(
             sprinting: false,
             y_rot: entity.as_ref().rot().y_rot,
             collision: None,
+            known_movement: player.connection.movement.known_movement,
         };
         let support = player.survival.supporting;
         movement_emission(entity, player, env, mv, movement, support);

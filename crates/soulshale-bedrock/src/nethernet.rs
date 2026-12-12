@@ -16,23 +16,23 @@
 //!
 //! The protocol follows the description of go-nethernet (MIT, df-mc); no code is taken from it.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::fmt::Write as _;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use p384::ecdsa::signature::{Signer, Verifier};
 use rustc_hash::FxHashMap;
 use serde_json::Value;
+use soulshale_platform::net::{TcpListener, TcpStream, UdpSocket};
 use str0m::channel::ChannelId;
 use str0m::config::Fingerprint;
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, IceCreds, Input, Output, Rtc};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::mpsc;
 
 use crate::raknet::{self, Received};
@@ -159,7 +159,7 @@ fn load_key(path: Option<&Path>) -> p384::SecretKey {
     let Some(path) = path else {
         return <p384::SecretKey as p384::elliptic_curve::Generate>::generate();
     };
-    if let Ok(text) = std::fs::read_to_string(path)
+    if let Ok(text) = soulshale_platform::fs::read_to_string(path)
         && let Some(key) = hex(text.trim()).and_then(|b| p384::SecretKey::from_slice(&b).ok())
     {
         return key;
@@ -169,10 +169,8 @@ fn load_key(path: Option<&Path>) -> p384::SecretKey {
         let _ = write!(s, "{b:02x}");
         s
     });
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut options = soulshale_platform::fs::OpenOptions::new();
+    soulshale_platform::fs::owner_only(options.write(true).create_new(true));
     match options
         .open(path)
         .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))
@@ -274,7 +272,11 @@ pub(crate) async fn serve(
     socket: Arc<UdpSocket>,
 ) {
     let limiter = soulshale_net::ConnectionLimiter::new(MAX_HTTP, MAX_HTTP_PER_IP);
-    let mut rate = raknet::PerNetwork::new(HTTP_WINDOW, HTTP_PER_NETWORK, Instant::now());
+    let mut rate = raknet::PerNetwork::new(
+        HTTP_WINDOW,
+        HTTP_PER_NETWORK,
+        soulshale_platform::time::now(),
+    );
     while let Some(next) = incoming.next().await {
         let (stream, from) = match next {
             Ok(v) => v,
@@ -284,7 +286,7 @@ pub(crate) async fn serve(
                 continue;
             }
         };
-        if !rate.allow(from.ip(), Instant::now()) {
+        if !rate.allow(from.ip(), soulshale_platform::time::now()) {
             continue;
         }
         let Some(permit) = limiter.admit(from.ip()) else {
@@ -538,7 +540,7 @@ async fn public_address(
         return None;
     }
     let key = format!("{}:{port}", name.to_ascii_lowercase());
-    let now = Instant::now();
+    let now = soulshale_platform::time::now();
     let cached = hub.names.lock().ok()?.get(&key).copied();
     if let Some((found, at)) = cached
         && now.saturating_duration_since(at) < LOOKUP_TTL
@@ -550,13 +552,14 @@ async fn public_address(
             .and_then(|(found, _)| found)
             .or(Some(SocketAddr::new(local.ip(), udp_port)));
     };
-    let found: Vec<SocketAddr> =
-        tokio::time::timeout(LOOKUP_TIMEOUT, tokio::net::lookup_host(key.as_str()))
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .map(Iterator::collect)
-            .unwrap_or_default();
+    let found: Vec<SocketAddr> = tokio::time::timeout(
+        LOOKUP_TIMEOUT,
+        soulshale_platform::net::lookup(key.as_str()),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .unwrap_or_default();
     let found = found
         .iter()
         .find(|a| a.is_ipv4())
@@ -635,7 +638,7 @@ async fn accept(
         client_key,
         shared.config.max_batch_size,
         &hub.key,
-        Instant::now(),
+        soulshale_platform::time::now(),
     )?;
     let ufrag = conn.ufrag.clone();
     let pwd = std::mem::take(&mut conn.pwd);
@@ -1186,7 +1189,7 @@ mod tests {
     /// segments were refused and the session stalled before `start_game`).
     #[test]
     fn large_batch_reaches_a_webrtc_client() {
-        let start = Instant::now();
+        let start = soulshale_platform::time::now();
         let client_addr: SocketAddr = "127.0.0.1:40000".parse().expect("addr");
         let server_addr: SocketAddr = "127.0.0.1:40001".parse().expect("addr");
         let mut client = Rtc::builder()
@@ -1269,7 +1272,7 @@ mod tests {
     /// dropped, so the log never named the rejected packet).
     #[test]
     fn packets_that_arrive_with_the_close_are_handed_out() {
-        let start = Instant::now();
+        let start = soulshale_platform::time::now();
         let client_addr: SocketAddr = "127.0.0.1:40002".parse().expect("addr");
         let server_addr: SocketAddr = "127.0.0.1:40003".parse().expect("addr");
         let mut client = Rtc::builder().build(start);

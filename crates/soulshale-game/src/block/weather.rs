@@ -5,7 +5,7 @@
 use soulshale_base::jcast;
 use std::sync::{Arc, OnceLock};
 
-use soulshale_abi::events::event::{BLOCK_FADE, BLOCK_FORM};
+use crate::hooks::EventKind;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_chunk::HeightmapKind;
@@ -62,7 +62,7 @@ pub fn tick_precipitation(level: &mut Level, pos: BlockPos) {
     );
     let below = top.below();
     if should_freeze(level, top, below) {
-        he::set_block_and_update(level, BLOCK_FORM, below, ids::ICE.default_state());
+        he::set_block_and_update(level, EventKind::BlockForm, below, ids::ICE.default_state());
     }
     if !level.is_raining() {
         return;
@@ -79,14 +79,14 @@ pub fn tick_precipitation(level: &mut Level, pos: BlockPos) {
                 let grown = state
                     .with("layers", &(layers + 1).to_string())
                     .unwrap_or(state);
-                if he::allows(level, BLOCK_FORM, top, grown) {
+                if he::allows(level, EventKind::BlockForm, top, grown) {
                     // `Block.pushEntitiesUp`: the collision grows by one layer.
                     super::contact::push_entities_up_states(level, top, state, grown);
                     level.set_block_and_update(top, grown);
                 }
             }
         } else {
-            he::set_block_and_update(level, BLOCK_FORM, top, ids::SNOW.default_state());
+            he::set_block_and_update(level, EventKind::BlockForm, top, ids::SNOW.default_state());
         }
     }
     let precipitation = biome_precipitation(level, top, below);
@@ -137,7 +137,7 @@ fn handle_precipitation(
                 pos,
                 filled.default_state(),
                 0,
-                soulshale_abi::events::cauldron_reason::NATURAL_FILL,
+                crate::hooks::codes::cauldron_reason::NATURAL_FILL,
             ) {
                 return;
             }
@@ -163,7 +163,7 @@ fn handle_precipitation(
                 pos,
                 new,
                 0,
-                soulshale_abi::events::cauldron_reason::NATURAL_FILL,
+                crate::hooks::codes::cauldron_reason::NATURAL_FILL,
             ) {
                 return;
             }
@@ -211,7 +211,7 @@ pub(super) fn ice_random_tick(level: &mut Level, state: BlockState, pos: BlockPo
 
 /// `IceBlock.melt` (26.4): the `block_destroy` game event, then water, or nothing where water
 /// evaporates; brittle ice is destroyed (`BrittleIceBlock.melt`). Plugins may cancel it
-/// (`BLOCK_FADE`); `false` then.
+/// (`EventKind::BlockFade`); `false` then.
 fn melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
     let brittle = state.is(ids::BRITTLE_ICE);
     let melted = if level.settings.water_evaporates || brittle {
@@ -219,7 +219,7 @@ fn melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
     } else {
         ids::WATER.default_state()
     };
-    if !he::allows(level, BLOCK_FADE, pos, melted) {
+    if !he::allows(level, EventKind::BlockFade, pos, melted) {
         return false;
     }
     if brittle {
@@ -403,7 +403,7 @@ fn fewer_frosted_neighbours(level: &Level, pos: BlockPos, block: BlockId, limit:
 
 /// `SnowLayerBlock.randomTick`: melts next to bright block light.
 pub(super) fn snow_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if level.light(pos).1 > 11 && he::allows(level, BLOCK_FADE, pos, BlockState::AIR) {
+    if level.light(pos).1 > 11 && he::allows(level, EventKind::BlockFade, pos, BlockState::AIR) {
         drops::drop_resources(level, pos, state, None);
         level.remove_block(pos, false);
         level.game_event_block(
@@ -643,7 +643,7 @@ pub(super) fn copper_random_tick(level: &mut Level, state: BlockState, pos: Bloc
     let modifier = if own.age == 0 { 0.75 } else { 1.0 };
     if level.random().next_float() < chance * chance * modifier {
         let weathered = with_properties_of(next, state);
-        he::set_block_and_update(level, BLOCK_FORM, pos, weathered);
+        he::set_block_and_update(level, EventKind::BlockForm, pos, weathered);
     }
 }
 

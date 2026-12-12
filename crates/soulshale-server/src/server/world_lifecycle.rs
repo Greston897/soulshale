@@ -166,7 +166,7 @@ impl Server {
         let preparing = key.clone();
         let handle = self.handle();
         let spawned =
-            soulshale_base::thread::named(format!("Prepare world {name}")).spawn(move || {
+            soulshale_platform::thread::named(format!("Prepare world {name}")).spawn(move || {
                 let prepared = prep.run(&mut world).map(|()| {
                     world.set_off_tick(false);
                     world
@@ -237,7 +237,7 @@ impl Server {
         let mut ev = soulshale_game::hooks::Event {
             key: key.to_owned(),
             text: name.to_owned(),
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::WORLD_LOAD)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldLoad)
         };
         crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
     }
@@ -402,7 +402,7 @@ impl Server {
             key: key.clone(),
             text: name.clone(),
             flags: u32::from(save),
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::WORLD_UNLOAD)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldUnload)
         };
         crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
         if ev.cancelled {

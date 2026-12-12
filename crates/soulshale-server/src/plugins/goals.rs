@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use super::ReadWorld;
-use soulshale_abi::{self as abi, events::event, status};
+use soulshale_abi::{self as abi, status};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_game::entities::Entities;
 use soulshale_game::hooks::{GoalAction, GoalMob, HookWorld, PluginGoal as GamePluginGoal};
@@ -63,7 +63,7 @@ pub(super) fn set_mob_target(
     if plugin::target_of(level.entities.mob(id)) == target {
         return Ok(());
     }
-    let hooks = level.hooks_for(event::ENTITY_TARGET);
+    let hooks = level.hooks_for(soulshale_game::hooks::EventKind::EntityTarget);
     if plugin::change_target(
         hooks.as_deref(),
         &mut level.entities,
@@ -92,7 +92,7 @@ pub(super) fn navigate(w: &mut PluginWorld<'_>, mob: u128, to: [f64; 3], speed: 
     let found =
         WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |level, ents, env, cx| {
             // A plugin's `moveTo` finds its path at once: no per-tick node budget applies.
-            cx.path_budget.set(u64::MAX);
+            cx.path_budget = u64::MAX;
             let mut t = Tick {
                 level,
                 ents,
@@ -150,7 +150,7 @@ impl MobAccess for PluginWorld<'_> {
             &dimension,
             |level, ents, env, cx| {
                 // A plugin's path query finds its path at once: no per-tick node budget applies.
-                cx.path_budget.set(u64::MAX);
+                cx.path_budget = u64::MAX;
                 let mut t = Tick {
                     level,
                     ents,
@@ -506,7 +506,9 @@ pub(super) fn set_target_in_goal(
         if plugin::target_of(t.ents.mob(t.id)) == target {
             return Ok(());
         }
-        let hooks = t.level.hooks_for(event::ENTITY_TARGET);
+        let hooks = t
+            .level
+            .hooks_for(soulshale_game::hooks::EventKind::EntityTarget);
         if plugin::change_target(
             hooks.as_deref(),
             t.ents,

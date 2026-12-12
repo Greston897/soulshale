@@ -864,8 +864,8 @@ impl Engine {
             ));
         }
         let found = functions::resolve(env.global, &line.parsed.args, "name")?;
-        let secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let secs = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let (y, mo, d, h, mi, s) = crate::access::utc(secs);
         let output = format!("debug-trace-{y:04}-{mo:02}-{d:02}_{h:02}.{mi:02}.{s:02}.txt");
@@ -911,8 +911,8 @@ impl Engine {
                 Err(reason) => source.send_failure(env.global, *reason),
             }
         }
-        let written =
-            std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(&output), trace));
+        let written = soulshale_platform::fs::create_dir_all(&dir)
+            .and_then(|()| soulshale_platform::fs::write(dir.join(&output), trace));
         if let Err(e) = written {
             log::warn!("Tracing failed: {e}");
             source.send_failure(

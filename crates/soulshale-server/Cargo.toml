@@ -32,31 +32,23 @@ soulshale-light.workspace = true
 soulshale-storage.workspace = true
 soulshale-plugin-host.workspace = true
 soulshale-abi.workspace = true
+soulshale-platform.workspace = true
 flate2.workspace = true
 jiff.workspace = true
 sha2.workspace = true
 tar.workspace = true
 zip.workspace = true
-ureq.workspace = true
 
 [features]
 # What the parity harness of soulshale-test drives (`Server::step`, `Server::world`, players
 # without a network, blocking chunk tickets).
 test-support = []
-[target.'cfg(unix)'.dependencies]
-libc.workspace = true
-nix = { workspace = true, features = ["feature", "fs", "process", "time"] }
-
 [target.'cfg(target_os = "linux")'.dependencies]
 lzma-rs.workspace = true
 
-[target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = [
-    "Win32_Foundation",
-    "Win32_System_JobObjects",
-    "Win32_System_ProcessStatus",
-    "Win32_System_Threading",
-] }
+[target.'cfg(unix)'.dev-dependencies]
+# The thread CPU clock of the chunk benchmark (`examples/chunk_bench.rs`).
+nix = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
 

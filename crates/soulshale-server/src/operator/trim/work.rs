@@ -104,7 +104,7 @@ impl Guard for Online {
             if !control.paused.load(Ordering::Relaxed) && ticks_have_room(&self.global) {
                 return true;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            soulshale_platform::thread::sleep(Duration::from_millis(100));
         }
     }
 
@@ -211,24 +211,8 @@ pub(super) fn format_of(dir: &Path) -> &'static str {
 }
 
 /// Bytes free on the disk of `path`; `None` where the system does not tell.
-#[cfg(unix)]
 pub(crate) fn free_space(path: &Path) -> Option<u64> {
-    let mut existing = path;
-    while !existing.exists() {
-        existing = existing.parent()?;
-    }
-    let stat = nix::sys::statvfs::statvfs(existing).ok()?;
-    #[allow(
-        clippy::useless_conversion,
-        reason = "the field types differ between systems"
-    )]
-    Some(u64::from(stat.blocks_available()).saturating_mul(u64::from(stat.fragment_size())))
-}
-
-/// Bytes free on the disk of `path`; `None` where the system does not tell.
-#[cfg(not(unix))]
-pub(crate) fn free_space(_path: &Path) -> Option<u64> {
-    None
+    soulshale_platform::fs::free_space(path)
 }
 
 /// Space a trim needs besides the undo store: one region file is copied while it is

@@ -9,8 +9,8 @@
 //! - [`AnvilCodec`] turns chunks into Anvil records and back on the compute pool.
 //! - [`blocking`] waits for store results on the calling thread (tools, tests, import).
 //! - [`player_data`] reads and writes `players/data/<uuid>.dat`.
-//! - [`datafix`] upgrades chunks, entity chunks and player data of older Minecraft versions
-//!   (since 1.20) when they load, like Vanilla's data fixers.
+//! - [`datafix`] (the crate `soulshale-datafix`) upgrades chunks, entity chunks and player data
+//!   of older Minecraft versions (since 1.20) when they load, like Vanilla's data fixers.
 //! - [`level_dat`] reads and writes `level.dat`, [`saved_data`] the files below `data/`.
 //! - [`writer`] writes small files in the background, [`files`] makes every write atomic.
 //! - [`backup`] archives a running world; [`trim`] removes barely visited chunks with an undo
@@ -28,12 +28,12 @@ pub mod backup;
 pub mod blocking;
 pub mod chunk_nbt;
 pub mod compression;
-pub mod datafix;
 pub mod entities;
 pub mod files;
 pub mod format;
 pub mod layout;
 pub mod level_dat;
+pub mod old_world;
 pub mod own_codec;
 pub mod player_data;
 pub mod region;
@@ -43,6 +43,11 @@ pub mod trim;
 pub mod unreadable;
 pub mod upgrade;
 pub mod vwr;
+
+pub use soulshale_datafix as datafix;
+
+#[cfg(test)]
+mod datafix_tests;
 pub mod world_fix;
 pub mod writer;
 

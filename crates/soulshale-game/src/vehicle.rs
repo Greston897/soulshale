@@ -189,7 +189,7 @@ pub fn spawn_boat(
         y_head_rot: y_rot,
     };
     let network_id = new.network_id.0;
-    let id = ents.spawn_with(new, |part, id| part.boats.push(id, data));
+    let id = ents.spawn_with(new, |kinds, id| kinds.boats.push(id, data));
     ents.by_network_id.insert(network_id, id);
     id
 }
@@ -200,7 +200,7 @@ impl Entities {
     pub fn boat(&self, id: EntityId) -> Option<&BoatData> {
         let loc = self.store.loc(id)?;
         BoatKind::of(loc.kind)?;
-        self.parts.get(loc.part as usize)?.boats.get(loc.kind_row)
+        self.kinds.boats.get(loc.kind_row)
     }
 
     /// The boat data of an entity, mutably.
@@ -209,7 +209,7 @@ impl Entities {
         let loc = self.store.loc(id)?;
         BoatKind::of(loc.kind)?;
         let row = loc.kind_row;
-        self.parts.get_mut(loc.part as usize)?.boats.get_mut(row)
+        self.kinds.boats.get_mut(row)
     }
 }
 

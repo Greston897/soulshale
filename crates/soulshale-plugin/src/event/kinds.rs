@@ -1085,3 +1085,66 @@ impl EventKind for PotionSplash {
     const KIND: u32 = abi::events::event::POTION_SPLASH;
     type Event<'a> = PotionSplashEvent<'a>;
 }
+
+///  Since 1.30. A player's client asks for suggestions of what it typed
+///  (`TabCompleteEvent`), after the server's
+///  command tree answered; cancellable. Runs on no owner, off the tick.
+#[derive(Debug)]
+pub enum TabComplete {}
+
+impl EventKind for TabComplete {
+    const KIND: u32 = abi::events::event::TAB_COMPLETE;
+    type Event<'a> = TabCompleteEvent<'a>;
+}
+
+///  Since 1.30. A player edits or signs a book
+///  (`EditBookEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerEditBook {}
+
+impl EventKind for PlayerEditBook {
+    const KIND: u32 = abi::events::event::PLAYER_EDIT_BOOK;
+    type Event<'a> = EditBookEvent<'a>;
+}
+
+///  Since 1.30. A player harvests a block without breaking it (sweet berries, glow
+///  berries) (`HarvestBlockEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerHarvestBlock {}
+
+impl EventKind for PlayerHarvestBlock {
+    const KIND: u32 = abi::events::event::PLAYER_HARVEST_BLOCK;
+    type Event<'a> = HarvestBlockEvent<'a>;
+}
+
+///  Since 1.30. A player puts an item into an item frame, takes it out or turns it
+///  (`ItemFrameChangeEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerItemFrameChange {}
+
+impl EventKind for PlayerItemFrameChange {
+    const KIND: u32 = abi::events::event::PLAYER_ITEM_FRAME_CHANGE;
+    type Event<'a> = ItemFrameChangeEvent<'a>;
+}
+
+///  Since 1.30. A player's client answered a cookie request of `client.request_cookie`
+///  (`CookieEvent`). Runs on the global owner.
+#[derive(Debug)]
+pub enum CookieResponse {}
+
+impl EventKind for CookieResponse {
+    const KIND: u32 = abi::events::event::COOKIE_RESPONSE;
+    type Event<'a> = CookieEvent<'a>;
+}
+
+///  Since 1.30. A permission of a player changed through `commands.grant`,
+///  `commands.revoke` or a grant that ran out
+///  (`PermissionsEvent`); the player got its
+///  command tree again. Runs on the global owner.
+#[derive(Debug)]
+pub enum PermissionsChanged {}
+
+impl EventKind for PermissionsChanged {
+    const KIND: u32 = abi::events::event::PERMISSIONS_CHANGED;
+    type Event<'a> = PermissionsEvent<'a>;
+}

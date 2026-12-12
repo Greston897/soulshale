@@ -6,8 +6,8 @@
 use soulshale_base::jcast;
 use std::sync::OnceLock;
 
-use soulshale_abi::events::event::{BLOCK_BURN, BLOCK_FADE, BLOCK_SPREAD};
-use soulshale_abi::events::ignite_cause;
+use crate::hooks::EventKind;
+use crate::hooks::codes::ignite_cause;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_config::GameMode;
@@ -404,7 +404,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         && is_near_rain(level, pos)
         && level.random().next_float() < 0.2 + jcast::i2f(age) * 0.03
     {
-        if he::allows(level, BLOCK_FADE, pos, BlockState::AIR) {
+        if he::allows(level, EventKind::BlockFade, pos, BlockState::AIR) {
             level.remove_block(pos, false);
         }
         return;
@@ -421,7 +421,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
     if !infiniburn {
         if !is_valid_fire_location(level, pos) {
             if (!sturdy_below(level, pos) || age > 3)
-                && he::allows(level, BLOCK_FADE, pos, BlockState::AIR)
+                && he::allows(level, EventKind::BlockFade, pos, BlockState::AIR)
             {
                 level.remove_block(pos, false);
             }
@@ -431,7 +431,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
             && level.random().next_int_bounded(4) == 0
             && !can_burn(level.block(pos.below()))
         {
-            if he::allows(level, BLOCK_FADE, pos, BlockState::AIR) {
+            if he::allows(level, EventKind::BlockFade, pos, BlockState::AIR) {
                 level.remove_block(pos, false);
             }
             return;
@@ -475,7 +475,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
                         continue;
                     }
                     let fire = fire_state_with_age(&*level, test, spread_age);
-                    he::set_block_and_update(level, BLOCK_SPREAD, test, fire);
+                    he::set_block_and_update(level, EventKind::BlockSpread, test, fire);
                 }
             }
         }
@@ -489,12 +489,12 @@ fn check_burn_out(level: &mut Level, pos: BlockPos, chance: i32, age: i32) {
     if level.random().next_int_bounded(chance) >= odds {
         return;
     }
-    if let Some(hooks) = level.hooks_for(BLOCK_BURN) {
+    if let Some(hooks) = level.hooks_for(EventKind::BlockBurn) {
         let mut ev = crate::hooks::Event {
             pos,
             key: he::state_text(old),
             state: Some(old),
-            ..crate::hooks::Event::new(BLOCK_BURN)
+            ..crate::hooks::Event::new(EventKind::BlockBurn)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {
@@ -502,13 +502,7 @@ fn check_burn_out(level: &mut Level, pos: BlockPos, chance: i32, age: i32) {
         }
     }
     if old.is(ids::TNT)
-        && !super::tnt::may_prime(
-            level,
-            pos,
-            soulshale_abi::events::tnt_cause::FIRE,
-            None,
-            None,
-        )
+        && !super::tnt::may_prime(level, pos, crate::hooks::codes::tnt_cause::FIRE, None, None)
     {
         return;
     }

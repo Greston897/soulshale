@@ -352,7 +352,7 @@ mod tests {
             ];
             c = Component::translatable_args("x.unknown", args).fallback(template.clone());
         }
-        let started = std::time::Instant::now();
+        let started = soulshale_platform::time::now();
         assert_eq!(c.to_string_in(&|_| None), "");
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
     }

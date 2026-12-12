@@ -81,14 +81,6 @@ impl std::fmt::Debug for Membership {
     }
 }
 
-impl Membership {
-    /// Takes a lane's listener registrations back. A lane has no callbacks (its entities
-    /// default to none: the tracker pairs what a lane adds at its next pairing).
-    pub(crate) fn take_back(&mut self, lane: Membership) {
-        self.listeners.extend(lane.listeners);
-    }
-}
-
 impl Entities {
     /// Installs the world's [`EntityCallbacks`] (`None`: entities pair at the tracker's next
     /// pairing only).
@@ -99,9 +91,10 @@ impl Entities {
         }
     }
 
-    /// Pauses the pairing at entry (`true`) while the entity phase walks: lanes cannot reach
-    /// the players, so what the walk adds pairs at its end, the same with lanes or without.
-    /// Listeners still register at entry.
+    /// Pauses the pairing at entry (`true`) while the entity phase walks: the effects a unit
+    /// of the walk queues (sounds, particles) reach the players at the unit's end, and a spawn
+    /// sent at entry would overtake them, so what the walk adds pairs at the tracker's next
+    /// pairing. Listeners still register at entry.
     pub fn pause_pairing(&mut self, paused: bool) {
         self.membership.paused = paused;
     }
@@ -271,8 +264,8 @@ impl Entities {
 
     /// The entities paired at entry that the tracker takes over now, with whether their
     /// viewers got the spawn: those that did are adopted with these viewers, the others the
-    /// tracker pairs from their current state. Entities that left meanwhile out of reach of
-    /// [`Entities::leaving`] (in a lane) become ghosts.
+    /// tracker pairs from their current state. Entities that left meanwhile without
+    /// [`Entities::leaving`] become ghosts.
     pub fn take_pending(&mut self) -> Vec<(EntityId, Pairing, bool)> {
         if self.membership.pending.is_empty() {
             return Vec::new();

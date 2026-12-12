@@ -24,7 +24,7 @@
 use soulshale_base::jcast;
 use std::sync::OnceLock;
 
-use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos, SectionPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_data::registry::GAME_EVENT;
@@ -316,45 +316,9 @@ impl Listener {
 pub struct GameEventListeners {
     sections: FxHashMap<SectionPos, Vec<Listener>>,
     scratch: Vec<Listener>,
-    /// A lane's copy in a round: whether the world had listeners at the start (a lane's
-    /// emitter then looks around even without listeners of its own, so a reach beyond its
-    /// territory shows as an escape).
-    others: bool,
 }
 
 impl GameEventListeners {
-    /// A lane's listeners: those of the sections of `chunks`, moved here.
-    pub(crate) fn lend(&mut self, chunks: &FxHashSet<ChunkPos>) -> GameEventListeners {
-        let mut lane = GameEventListeners {
-            others: !self.sections.is_empty(),
-            ..GameEventListeners::default()
-        };
-        let mine: Vec<SectionPos> = self
-            .sections
-            .keys()
-            .copied()
-            .filter(|s| chunks.contains(&s.chunk()))
-            .collect();
-        for section in mine {
-            if let Some(list) = self.sections.remove(&section) {
-                lane.sections.insert(section, list);
-            }
-        }
-        lane
-    }
-
-    /// Takes a lane's listeners back.
-    pub(crate) fn take_back(&mut self, lane: GameEventListeners) {
-        let GameEventListeners {
-            sections,
-            scratch: _,
-            others: _,
-        } = lane;
-        for (section, list) in sections {
-            self.sections.entry(section).or_default().extend(list);
-        }
-    }
-
     /// `register(listener)`: appended to its section's list.
     pub fn register(&mut self, listener: Listener) {
         let list = self.sections.entry(listener.section()).or_default();
@@ -379,9 +343,9 @@ impl GameEventListeners {
         self.sections.values().map(Vec::len).sum()
     }
 
-    /// Whether no listener is registered (in a lane: neither here nor in the world).
+    /// Whether no listener is registered.
     pub fn is_empty(&self) -> bool {
-        self.sections.is_empty() && !self.others
+        self.sections.is_empty()
     }
 }
 
@@ -446,14 +410,14 @@ impl Level {
         // plugin may change how far it reaches.
         if let Some(ev) = crate::block::hook_events::fire(
             self,
-            soulshale_abi::events::event::GENERIC_GAME_EVENT,
-            || crate::hooks::Event {
+            crate::hooks::EventKind::GenericGameEvent,
+            |base| crate::hooks::Event {
                 key: GAME_EVENT.name(event).unwrap_or_default().to_owned(),
                 to: crate::hooks::Place::at(position),
                 pos: containing(position),
                 entity: crate::block::hook_events::uuid(self, context.source),
                 value: i64::from(radius),
-                ..crate::hooks::Event::default()
+                ..base
             },
         ) {
             if ev.cancelled {
@@ -558,7 +522,7 @@ impl Level {
     /// Bukkit's `BlockReceiveGameEvent` (`BLOCK_RECEIVE_GAME_EVENT`) of a sculk sensor or
     /// shrieker at `pos`: whether a handler cancelled its reception of `event`.
     fn game_event_refused(&self, pos: BlockPos, event: u16, context: GameEventContext) -> bool {
-        let kind = soulshale_abi::events::event::BLOCK_RECEIVE_GAME_EVENT;
+        let kind = crate::hooks::EventKind::BlockReceiveGameEvent;
         let Some(hooks) = self.hooks_for(kind) else {
             return false;
         };

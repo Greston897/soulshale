@@ -95,7 +95,12 @@ fn reload(source: &CommandSource, global: &Global) -> i32 {
         selected
     };
     source.send_success(global, tr("commands.reload.success", vec![]), true);
-    crate::packs::reload(global, &ids, source);
+    crate::packs::reload(
+        global,
+        &ids,
+        source,
+        soulshale_abi::events::reload_cause::COMMAND,
+    );
     0
 }
 
@@ -203,7 +208,12 @@ fn enable(
         true,
     );
     let size = count(selected.len());
-    crate::packs::reload(global, &selected, source);
+    crate::packs::reload(
+        global,
+        &selected,
+        source,
+        soulshale_abi::events::reload_cause::COMMAND,
+    );
     Ok(size)
 }
 
@@ -231,7 +241,12 @@ fn disable(
         true,
     );
     let size = count(selected.len());
-    crate::packs::reload(global, &selected, source);
+    crate::packs::reload(
+        global,
+        &selected,
+        source,
+        soulshale_abi::events::reload_cause::COMMAND,
+    );
     Ok(size)
 }
 
@@ -347,9 +362,11 @@ fn create(
     if dir.exists() {
         return Err(err("commands.datapack.create.already_exists", &[id]));
     }
-    let written = std::fs::create_dir(&dir)
-        .and_then(|()| std::fs::create_dir(dir.join("data")))
-        .and_then(|()| std::fs::write(dir.join("pack.mcmeta"), pack_mcmeta(&description)));
+    let written = soulshale_platform::fs::create_dir(&dir)
+        .and_then(|()| soulshale_platform::fs::create_dir(dir.join("data")))
+        .and_then(|()| {
+            soulshale_platform::fs::write(dir.join("pack.mcmeta"), pack_mcmeta(&description))
+        });
     if let Err(e) = written {
         log::warn!("Failed to create pack at {}: {e}", folder.display());
         return Err(err("commands.datapack.create.io_failure", &[id]));

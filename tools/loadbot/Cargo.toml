@@ -14,7 +14,7 @@ soulshale-protocol.workspace = true
 soulshale-data.workspace = true
 flate2.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["net"] }
 
 [lints]
 workspace = true

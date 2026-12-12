@@ -69,7 +69,7 @@ impl Chunks {
     /// captured and submitted. Saves of unloaded chunks are committed every commit interval.
     pub fn autosave_step(&mut self, budget: Duration) {
         if self.round.is_some() && self.slots.store.backlog() <= self.settings.save.max_backlog {
-            let started = Instant::now();
+            let started = soulshale_platform::time::now();
             let budget = budget.min(self.settings.save.tick_budget);
             let min = self.settings.save.min_chunks_per_tick;
             let per_job = self.slots.codec.chunks_per_job().max(1);

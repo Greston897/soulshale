@@ -1,8 +1,8 @@
 //! Worlds as the server sees them, their tick context and cross-world hand-offs.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::fmt;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
@@ -127,8 +127,6 @@ pub struct ServerWorld {
     lent: Arc<crate::commands::LentLevels>,
     /// The tracker's result of the last tick.
     entity_updates: TrackerOutput,
-    /// The gathered entity rows the tracker reads while the world has several partitions.
-    flat_rows: soulshale_world::entity::FlatScratch,
     /// Buffers of the batched sending of `entity_updates`.
     fan_out: FanOut,
     /// Overload protection of the tracker.
@@ -339,7 +337,6 @@ impl ServerWorld {
             level,
             lent: Arc::default(),
             entity_updates: TrackerOutput::default(),
-            flat_rows: soulshale_world::entity::FlatScratch::default(),
             fan_out: FanOut::default(),
             overload: Overload::default(),
             regulator: overload::Regulator::default(),
@@ -416,6 +413,12 @@ impl ServerWorld {
     /// tick (parity scenarios after their warm-up ticks, #373).
     pub fn fresh_custom_spawners(&mut self) {
         self.mobs.fresh_custom_spawners();
+    }
+
+    /// The dragon fight's player scan as after its first tick (parity scenarios after their
+    /// warm-up ticks, like `ScenarioRecorder.freshDragonFights`).
+    pub fn fresh_dragon_fight(&mut self) {
+        self.mobs.fresh_dragon_fight();
     }
 
     /// The game state of this world, mutably (block changes go through [`Level::set_block`]).
@@ -593,7 +596,8 @@ impl ServerWorld {
     /// to go live then go live and are sent at once instead of with the next tick, while the
     /// time before the next tick allows.
     pub(crate) fn pump_chunks(&mut self) {
-        let started = (self.profiling && self.profile.is_some()).then(Instant::now);
+        let started =
+            (self.profiling && self.profile.is_some()).then(soulshale_platform::time::now);
         self.pump_and_send();
         if let Some(started) = started
             && let Some(profile) = self.profile.as_deref_mut()
@@ -614,7 +618,7 @@ impl ServerWorld {
         }
         if self
             .between_until
-            .is_none_or(|until| Instant::now() >= until)
+            .is_none_or(|until| soulshale_platform::time::now() >= until)
         {
             // The next tick takes them.
             self.due_between.clear();
@@ -786,7 +790,7 @@ impl ServerWorld {
         let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
         self.between_until = Duration::from_nanos(left)
             .checked_sub(BETWEEN_TICKS_MARGIN)
-            .map(|rest| Instant::now() + rest);
+            .map(|rest| soulshale_platform::time::now() + rest);
     }
 
     /// `applyEffectsFromBlocks` after the players' moves: pressure plates, tripwire and other
@@ -1006,9 +1010,7 @@ impl ServerWorld {
         self.level.chunks.release_memory(keep_generator);
         self.packets.release_memory();
         self.level.entities.shrink_to_fit();
-        if let Some(tracker) = self.survival.tracker_mut() {
-            tracker.release_memory();
-        }
+        self.survival.tracker.release_memory();
         self.entity_updates.release_memory();
         self.memory_released = !keep_generator;
     }
@@ -1040,12 +1042,12 @@ impl ServerWorld {
         if !skip_chunks {
             if let Some(hooks) = self
                 .level
-                .hooks_for(soulshale_abi::events::event::WORLD_SAVE)
+                .hooks_for(soulshale_game::hooks::EventKind::WorldSave)
             {
                 hooks.event(
                     soulshale_game::hooks::HookWorld::NONE,
                     &mut soulshale_game::hooks::Event::new(
-                        soulshale_abi::events::event::WORLD_SAVE,
+                        soulshale_game::hooks::EventKind::WorldSave,
                     ),
                 );
             }
@@ -1136,17 +1138,13 @@ impl<'a> TickContext<'a> {
     }
 
     /// The levels of the other worlds by world index, with `None` at this world's index, when
-    /// they are at hand (sequential mode); nothing otherwise.
+    /// they are at hand (sequential mode); nothing otherwise. They run on the overworld's
+    /// time (`DerivedLevelData`), also those that tick after this one.
     pub(crate) fn other_levels(&mut self) -> impl Iterator<Item = Option<&mut Level>> {
-        self.others.iter_mut().flat_map(|others| {
-            let before = others
-                .before
-                .iter_mut()
-                .map(|w| w.as_mut().map(|w| &mut w.level));
-            let after = others
-                .after
-                .iter_mut()
-                .map(|w| w.as_mut().map(|w| &mut w.level));
+        let time = self.global.level.game_time();
+        self.others.iter_mut().flat_map(move |others| {
+            let before = others.before.iter_mut().map(move |w| level_at(w, time));
+            let after = others.after.iter_mut().map(move |w| level_at(w, time));
             before.chain(std::iter::once(None)).chain(after)
         })
     }
@@ -1183,10 +1181,23 @@ impl<'a> TickContext<'a> {
             .and_then(Option::as_mut)
         });
         match world {
-            Some(world) => op(world),
+            Some(world) => {
+                // All worlds read the overworld's time (`DerivedLevelData`): a world that
+                // ticks after this one this tick already runs on it.
+                world.level.set_game_time(self.global.level.game_time());
+                op(world);
+            }
             None => self.outbox.push((target, Box::new(op))),
         }
     }
+}
+
+/// The level of another world on the overworld's time (`DerivedLevelData`).
+fn level_at(world: &mut Option<ServerWorld>, time: i64) -> Option<&mut Level> {
+    world.as_mut().map(|w| {
+        w.level.set_game_time(time);
+        &mut w.level
+    })
 }
 
 /// The counters of the world access rules (`docs/architecture/world-access.md`).

@@ -7,7 +7,7 @@
 //! A client that keeps its player in the air too long is kicked ([`super::floating`]). Not yet
 //! ported: collisions with entities (boats, shulkers) in these checks.
 
-use std::time::{Duration, Instant};
+use soulshale_platform::time::{Duration, Instant};
 
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::MovementRules;
@@ -457,7 +457,8 @@ impl Movement {
     /// coordinate or angle of `pos`, `y_rot` and `x_rot` is an offset from the current value.
     /// The client gets the values as they are; the server applies them
     /// (`PositionMoveRotation.calculateAbsolute`). The velocity is cleared except for the
-    /// relative delta components.
+    /// relative delta components, which keep the client's last movement (`getKnownMovement`,
+    /// not the server's own motion of the player).
     ///
     /// [`relative`]: soulshale_protocol::packets::play::clientbound::relative
     pub fn teleport_relative(
@@ -494,14 +495,16 @@ impl Movement {
             rel_f(relative::Y_ROT, body.y_rot, y_rot),
             rel_f(relative::X_ROT, body.x_rot, x_rot),
         );
+        // `PositionMoveRotation.of(player)`: the current motion is the known movement.
+        let known = self.known_movement;
         let velocity = if relatives & relative::ROTATE_DELTA != 0 {
             rotate_delta(
-                body.velocity,
+                known,
                 body.y_rot - abs_y,
                 body.x_rot - abs_x.clamp(-90.0, 90.0),
             )
         } else {
-            body.velocity
+            known
         };
         body.velocity = Vec3::new(
             rel(relative::DELTA_X, velocity.x, 0.0),
@@ -711,8 +714,8 @@ impl Movement {
             let mut delta_packets = self
                 .received_move_packets
                 .wrapping_sub(self.known_move_packets);
-            let real_time =
-                ctx.rules.too_fast_lag_compensation && self.spend_lag_allowance(Instant::now());
+            let real_time = ctx.rules.too_fast_lag_compensation
+                && self.spend_lag_allowance(soulshale_platform::time::now());
             if delta_packets > 5 && !(real_time && delta_packets <= LAG_BURST_PACKETS.cast_signed())
             {
                 log::debug!(
@@ -759,6 +762,8 @@ impl Movement {
             target.z - self.last_good.z,
         );
         let moved_upwards = delta.y > 0.0;
+        // `oyDist`: the reported height change, before a stuck block slows the move.
+        let reported_dy = delta.y;
         let stands_on_something = self.floating.player_below;
         let delta = self.stuck_move(body, delta, ctx.no_physics);
         let (mut allowed, moved_to, collision) = self.collision_allows(body, target, delta, ctx);
@@ -798,6 +803,7 @@ impl Movement {
                 accepted: false,
                 sprinting: false,
                 y_rot: jump_y_rot,
+                known_movement: self.known_movement,
                 collision,
             });
             return;
@@ -809,9 +815,9 @@ impl Movement {
             clamp_horizontal(target.z),
         );
         snap_rotation(body, y_rot, x_rot);
-        // `clientIsFloating`: its `yDist` is the reported move, kept before the move zeroes
-        // it, so a falling player never floats (#621).
-        self.floating.player = delta.y >= -0.03125
+        // `clientIsFloating`: its `oyDist` is the reported move, kept before the move (and
+        // the stuck speed) changes it, so a falling player never floats.
+        self.floating.player = reported_dy >= -0.03125
             && !stands_on_something
             && !ctx.allow_flight
             && !ctx.may_fly
@@ -822,6 +828,7 @@ impl Movement {
         body.on_ground = on_ground;
         body.horizontal_collision = horizontal_collision;
         self.last_good = body.pos;
+        let known_movement = self.known_movement;
         // `handlePlayerKnownMovement`.
         self.known_movement = Vec3::new(
             body.pos.x - from.x,
@@ -840,6 +847,7 @@ impl Movement {
             sprinting: false,
             y_rot: jump_y_rot,
             collision,
+            known_movement,
         });
     }
 
@@ -1232,8 +1240,8 @@ pub fn checked_place(place: &crate::hooks::Place) -> Option<(Vec3, f32, f32)> {
     ))
 }
 
-/// Bukkit's `PlayerTeleportEvent` (`soulshale_abi::events::event::PLAYER_TELEPORT`) of the player
-/// `id` going to `to`, `cause` from `soulshale_abi::events::teleport_cause`: `None` when a plugin
+/// Bukkit's `PlayerTeleportEvent` (`crate::hooks::EventKind::PlayerTeleport`) of the player
+/// `id` going to `to`, `cause` from `crate::hooks::codes::teleport_cause`: `None` when a plugin
 /// cancelled it, else the destination: a handler's checked and clamped ([`checked_place`];
 /// `world` set for another world, which only callers that can move players between worlds
 /// honour). Without hooks or a listener `to` comes back at once. Handlers read `world` (the
@@ -1245,7 +1253,7 @@ pub fn teleport_event(
     cause: u32,
     to: crate::hooks::Place,
 ) -> Option<crate::hooks::Place> {
-    let kind = soulshale_abi::events::event::PLAYER_TELEPORT;
+    let kind = crate::hooks::EventKind::PlayerTeleport;
     let Some(hooks) = hooks.filter(|h| h.wants(kind)) else {
         return Some(to);
     };

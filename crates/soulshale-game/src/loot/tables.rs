@@ -39,7 +39,7 @@ impl LootTables {
                 filter.retain(&mut slot_files, "slot_source", ".json");
             }
             let data = root.join("data");
-            let Ok(dir) = std::fs::read_dir(&data) else {
+            let Ok(dir) = soulshale_platform::fs::read_dir(&data) else {
                 log::warn!("loot tables: {} has no data directory", root.display());
                 continue;
             };
@@ -880,7 +880,7 @@ fn shuffle_and_split(result: &mut Vec<ItemStack>, available: usize, rng: &mut dy
 /// Adds every `*.json` below `dir` as `<prefix><relative path without .json>`.
 pub(crate) fn collect_json(dir: &Path, prefix: &str, out: &mut BTreeMap<String, PathBuf>) {
     fn walk(dir: &Path, rel: &str, prefix: &str, out: &mut BTreeMap<String, PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
+        let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
             return;
         };
         for entry in entries.filter_map(Result::ok) {
@@ -905,7 +905,7 @@ pub(crate) fn read_files(
     files
         .iter()
         .map(|(id, path)| {
-            let json = std::fs::read(path)
+            let json = soulshale_platform::fs::read(path)
                 .map_err(|e| format!("{}: {e}", path.display()))
                 .and_then(|bytes| {
                     serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))

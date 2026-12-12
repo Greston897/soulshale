@@ -33,7 +33,7 @@ impl PreLogins {
         for i in 0..THREADS {
             let (waiting, passed, plugins) =
                 (Arc::clone(&waiting), passed.clone(), plugins.clone());
-            let spawned = soulshale_base::thread::named(format!("soulshale-login-{i}"))
+            let spawned = soulshale_platform::thread::named(format!("soulshale-login-{i}"))
                 .spawn(move || run(&waiting, &passed, &plugins));
             if let Err(e) = spawned {
                 log::error!("Couldn't start a login thread: {e}");

@@ -5,9 +5,9 @@
 //! `native/<target-triple>/<file>` (a directory may also hold the library next to
 //! `plugin.toml`, which suits development builds).
 
+use soulshale_platform::fs;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -231,6 +231,17 @@ fn is_package(path: &Path) -> bool {
     !hidden && (is_vlp(path) || path.join("plugin.toml").is_file())
 }
 
+/// Whether a package is also a data pack: `pack.mcmeta` at its root (beside `data/`).
+pub fn has_data_pack(path: &Path) -> bool {
+    if !is_vlp(path) {
+        return path.join("pack.mcmeta").is_file();
+    }
+    fs::File::open(path)
+        .ok()
+        .and_then(|file| zip::ZipArchive::new(file).ok())
+        .is_some_and(|mut zip| zip.by_name("pack.mcmeta").is_ok())
+}
+
 /// Whether `dir` holds a package [`discover`] would try to load (without opening it).
 pub fn has_packages(dir: &Path) -> bool {
     fs::read_dir(dir).is_ok_and(|entries| entries.flatten().any(|e| is_package(&e.path())))
@@ -334,12 +345,7 @@ fn open_vlp(dir: &Path, path: &Path) -> Result<Package, String> {
 pub(crate) fn private_dir(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let cache = dir.join(name);
     fs::create_dir_all(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(&cache, fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("{}: {e}", cache.display()))?;
-    }
+    fs::restrict_dir(&cache).map_err(|e| format!("{}: {e}", cache.display()))?;
     Ok(cache)
 }
 
@@ -358,7 +364,7 @@ pub(crate) fn stage(
     let name = format!("{id}-{sha256}-{file}");
     let library = cache.join(&name);
     if sha256_file(&library).ok().as_deref() != Some(sha256) {
-        let temp = cache.join(format!(".{name}.{}.tmp", std::process::id()));
+        let temp = cache.join(format!(".{name}.{}.tmp", soulshale_platform::process::id()));
         let written = fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, &library));
         if let Err(e) = written {
             let _ = fs::remove_file(&temp);
@@ -515,8 +521,10 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("soulshale-loader-{name}-{}", std::process::id()));
+        let dir = soulshale_platform::env::temp_dir().join(format!(
+            "soulshale-loader-{name}-{}",
+            soulshale_platform::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         assert!(fs::create_dir_all(&dir).is_ok());
         dir

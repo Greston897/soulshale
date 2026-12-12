@@ -24,7 +24,7 @@
 //! (3, 4), one beside the old folder is built again (1). A dimension folder that already holds
 //! data is never replaced: both stay and a warning names them.
 
-use std::fs::{self, File};
+use soulshale_platform::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 

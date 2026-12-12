@@ -1,5 +1,5 @@
 //! Generated Vanilla tables: block states, per-state facts, shapes, registries, protocol ids,
-//! entity and item facts.
+//! entity and item facts, the tables of the fixers of 1.13.
 //!
 //! The tables are generated at build time (`soulshale-datagen`, into `OUT_DIR`) from the data
 //! of the Vanilla version pinned in `data/vanilla/version.toml`, extracted from Mojang's server
@@ -32,6 +32,7 @@ pub mod raw {
 }
 
 pub mod block;
+pub mod datafix;
 pub mod entity;
 pub mod fluid;
 pub mod item;

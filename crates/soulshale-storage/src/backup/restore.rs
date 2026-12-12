@@ -5,8 +5,8 @@
 //! restore in [`PENDING_RESTORE`]; the server applies it at its next start, after locking the
 //! world and before reading it, and keeps the replaced worlds as a named backup first.
 
+use soulshale_platform::fs::{self, File};
 use std::collections::BTreeMap;
-use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -115,7 +115,10 @@ fn write_file(path: &Path, content: &mut dyn Read, buf: &mut [u8]) -> io::Result
         fs::create_dir_all(parent)?;
     }
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!(".{}.restore.tmp", std::process::id()));
+    tmp.push(format!(
+        ".{}.restore.tmp",
+        soulshale_platform::process::id()
+    ));
     let tmp = PathBuf::from(tmp);
     let result = (|| {
         let mut out = File::create(&tmp)?;
@@ -228,8 +231,8 @@ pub fn export(backup: &Path, out: &Path, level: u8) -> io::Result<u64> {
     let result = (|| {
         let mut zip = ZipWriter::new(io::BufWriter::new(File::create(&tmp)?));
         for file in &manifest.files {
-            let modified =
-                std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_nanos(file.modified));
+            let modified = soulshale_platform::time::UNIX_EPOCH
+                .checked_add(std::time::Duration::from_nanos(file.modified));
             let options = super::zip_options(level, file.size, modified);
             zip.start_file(file.path.as_str(), options)
                 .map_err(io::Error::other)?;

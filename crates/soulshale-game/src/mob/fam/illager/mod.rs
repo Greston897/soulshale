@@ -345,8 +345,7 @@ impl FamilyHooks for Hooks {
             if st(m).raid.is_some() {
                 return false;
             }
-            let range = crate::mob::living::PATROL_DESPAWN_RANGE;
-            return !st(m).patrolling || dist_sqr > range * range;
+            return !st(m).patrolling || dist_sqr > 16384.0;
         }
         Self::remove_when_far_away(m.kind)
     }

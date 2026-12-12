@@ -10,10 +10,9 @@
 //! sources cannot fill a table and lock real queries out. Both take constant work per packet.
 
 use crate::limits::AddressMap;
+use soulshale_platform::time::{Duration, Instant};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, PoisonError, RwLock};
-use std::time::{Duration, Instant};
-use tokio::net::UdpSocket;
 
 /// `GAME_TYPE`.
 const GAME_TYPE: &str = "SMP";
@@ -148,7 +147,7 @@ impl QueryState {
         Self {
             config,
             players,
-            secrets: Secrets::new(Instant::now()),
+            secrets: Secrets::new(soulshale_platform::time::now()),
             rates: AddressMap::new(Duration::from_secs(1), MAX_TRACKED),
             rules: None,
         }
@@ -273,7 +272,7 @@ fn put(out: &mut Vec<u8>, s: &str) {
 
 /// Binds the socket and starts answering on the current tokio runtime.
 pub async fn bind(config: QueryConfig, players: Arc<QueryPlayers>) -> std::io::Result<SocketAddr> {
-    let socket = UdpSocket::bind(config.bind).await?;
+    let socket = soulshale_platform::net::bind_udp(config.bind).await?;
     let local = socket.local_addr()?;
     log::info!("Query running on {local}");
     let mut state = QueryState::new(config, players);
@@ -289,7 +288,7 @@ pub async fn bind(config: QueryConfig, players: Arc<QueryPlayers>) -> std::io::R
                 }
             };
             let packet = buf.get(..len).unwrap_or_default();
-            if let Some(answer) = state.handle(packet, from, Instant::now()) {
+            if let Some(answer) = state.handle(packet, from, soulshale_platform::time::now()) {
                 let _ = socket.send_to(&answer, from).await;
             }
         }
@@ -333,7 +332,7 @@ mod tests {
     fn basic_and_full_stat() {
         let mut s = state();
         let from = SocketAddr::from(([10, 0, 0, 1], 5000));
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let hello = s
             .handle(&[0xFE, 0xFD, 9, 1, 2, 3, 4], from, now)
             .unwrap_or_default();
@@ -372,7 +371,7 @@ mod tests {
     fn rate_limits_per_address() {
         let mut s = state();
         let from = SocketAddr::from(([10, 0, 0, 1], 5000));
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let answered = (0..30)
             .filter(|_| s.handle(&[0xFE, 0xFD, 9, 1, 2, 3, 4], from, now).is_some())
             .count();

@@ -6,11 +6,11 @@
 //! (`SoulshaleMath.java`) instead. The helper starts on the first question, answers over its
 //! stdin/stdout and stops again after a minute without questions; answers are cached.
 
+use soulshale_platform::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use soulshale_platform::time::{Duration, Instant};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::{Duration, Instant};
 
 use rustc_hash::FxHashMap;
 
@@ -81,7 +81,7 @@ impl Drop for Helper {
         let _ = self.child.kill();
         let _ = self.child.wait();
         if let Some(dir) = self.class_dir.take() {
-            let _ = std::fs::remove_dir_all(dir);
+            let _ = soulshale_platform::fs::remove_dir_all(dir);
         }
     }
 }
@@ -105,10 +105,10 @@ impl JavaMath {
         let exe = format!("java{}", std::env::consts::EXE_SUFFIX);
         let homes = ["SOULSHALE_JAVA_HOME", "JAVA_HOME"]
             .into_iter()
-            .filter_map(std::env::var_os)
+            .filter_map(soulshale_platform::env::var_os)
             .map(|home| PathBuf::from(home).join("bin"));
-        let path: Vec<PathBuf> = std::env::var_os("PATH")
-            .map(|p| std::env::split_paths(&p).collect())
+        let path: Vec<PathBuf> = soulshale_platform::env::var_os("PATH")
+            .map(|p| soulshale_platform::env::split_paths(&p).collect())
             .unwrap_or_default();
         homes
             .chain(path)
@@ -124,27 +124,28 @@ impl JavaMath {
     fn start(&self) -> std::io::Result<Helper> {
         let class_dir = private_dir()?;
         let spawned =
-            std::fs::write(class_dir.join("SoulshaleMath.class"), HELPER_CLASS).and_then(|()| {
-                Command::new(&self.java)
-                    .args([
-                        "-Xint",
-                        "-XX:+UseSerialGC",
-                        "-Xmx4m",
-                        "-Xss256k",
-                        "-XX:-UsePerfData",
-                        "-cp",
-                    ])
-                    .arg(&class_dir)
-                    .arg("SoulshaleMath")
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::null())
-                    .spawn()
-            });
+            soulshale_platform::fs::write(class_dir.join("SoulshaleMath.class"), HELPER_CLASS)
+                .and_then(|()| {
+                    Command::new(&self.java)
+                        .args([
+                            "-Xint",
+                            "-XX:+UseSerialGC",
+                            "-Xmx4m",
+                            "-Xss256k",
+                            "-XX:-UsePerfData",
+                            "-cp",
+                        ])
+                        .arg(&class_dir)
+                        .arg("SoulshaleMath")
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::null())
+                        .spawn()
+                });
         let mut child = match spawned {
             Ok(child) => child,
             Err(e) => {
-                let _ = std::fs::remove_dir_all(&class_dir);
+                let _ = soulshale_platform::fs::remove_dir_all(&class_dir);
                 return Err(e);
             }
         };
@@ -152,7 +153,8 @@ impl JavaMath {
             return Err(std::io::Error::other("helper without pipes"));
         };
         let state = Arc::downgrade(&self.state);
-        crate::thread::named("java-math-idle".to_owned()).spawn(move || stop_when_idle(&state))?;
+        soulshale_platform::thread::named("java-math-idle".to_owned())
+            .spawn(move || stop_when_idle(&state))?;
         Ok(Helper {
             child,
             stdin,
@@ -191,7 +193,7 @@ impl JavaMath {
             );
         }
         if let Some(dir) = helper.class_dir.take() {
-            let _ = std::fs::remove_dir_all(dir);
+            let _ = soulshale_platform::fs::remove_dir_all(dir);
         }
         Ok(results)
     }
@@ -214,7 +216,7 @@ impl MathOracle for JavaMath {
         if state.failed {
             return None;
         }
-        state.last_use = Some(Instant::now());
+        state.last_use = Some(soulshale_platform::time::now());
         match self.ask(&mut state, &keys) {
             Ok(answers) => {
                 if state.cache.len() + keys.len() > CACHE {
@@ -242,7 +244,7 @@ impl MathOracle for JavaMath {
 /// Stops the helper once it had no question for [`IDLE`]; ends with it.
 fn stop_when_idle(state: &Weak<Mutex<State>>) {
     loop {
-        std::thread::sleep(IDLE / 4);
+        soulshale_platform::thread::sleep(IDLE / 4);
         let Some(state) = state.upgrade() else {
             return;
         };
@@ -259,12 +261,14 @@ fn stop_when_idle(state: &Weak<Mutex<State>>) {
 
 /// A new directory only this process uses, for the helper's class file.
 fn private_dir() -> std::io::Result<PathBuf> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos());
-    let dir =
-        std::env::temp_dir().join(format!("soulshale-math-{}-{nanos:09}", std::process::id()));
+    let dir = soulshale_platform::env::temp_dir().join(format!(
+        "soulshale-math-{}-{nanos:09}",
+        soulshale_platform::process::id()
+    ));
     // `create_dir` fails when the path exists: nobody else's class is ever loaded.
-    std::fs::create_dir(&dir)?;
+    soulshale_platform::fs::create_dir(&dir)?;
     Ok(dir)
 }

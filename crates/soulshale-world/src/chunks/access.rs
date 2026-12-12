@@ -209,7 +209,7 @@ impl Chunks {
         holder.touch(chunk_pos, &mut self.changed);
         self.block_changes.push(pos);
         if self.slots.light.changes_light(old, state) {
-            Self::queue_relight(&mut self.relight, &mut self.lane_round, chunk_pos, pos);
+            self.relight.entry(chunk_pos).or_default().push(pos);
         }
         Some(old)
     }
@@ -258,7 +258,7 @@ impl Chunks {
             );
             self.block_changes.push(block);
             if self.slots.light.changes_light(old, state) {
-                Self::queue_relight(&mut self.relight, &mut self.lane_round, pos, block);
+                self.relight.entry(pos).or_default().push(block);
             }
             changed(block, old, state);
             any = true;
@@ -434,7 +434,7 @@ impl Chunks {
         self.slots.executor.spawn(
             0,
             Box::new(move || {
-                let start = Instant::now();
+                let start = soulshale_platform::time::now();
                 let mut read = read;
                 let blocks: Vec<BlockPos> = changes
                     .iter()

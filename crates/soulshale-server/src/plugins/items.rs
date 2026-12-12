@@ -36,6 +36,8 @@ pub(crate) struct Stacks {
     next_shard: AtomicUsize,
     /// The containers of plugin menus (`inventories.create_container`).
     pub(crate) containers: super::inventories::Containers,
+    /// The structure templates plugins hold (`structures.load`, `capture`, `find`).
+    pub(crate) templates: super::structures::Templates,
 }
 
 #[derive(Debug, Default)]
@@ -56,6 +58,7 @@ impl Default for Stacks {
             shards: std::array::from_fn(|_| CheckedMutex::new("items.shard", Shard::default())),
             next_shard: AtomicUsize::new(0),
             containers: super::inventories::Containers::default(),
+            templates: super::structures::Templates::default(),
         }
     }
 }
@@ -519,8 +522,8 @@ impl ItemsGlobal for Services {
     ) -> Result<Handle> {
         let mut item = self.stacks.get(stack)?;
         // `hurtAndBreak` draws from the level's random; any random gives Vanilla's odds.
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let seed = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
             .map_or(0, |d| {
                 i64::from(d.subsec_nanos()) ^ i64::try_from(d.as_secs()).unwrap_or(0)
             });

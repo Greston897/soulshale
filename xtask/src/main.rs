@@ -36,6 +36,7 @@
 //! cargo xtask testserver incidents [list [<count>] | show <id> | fetch [<id>...]]
 //! cargo xtask docker [--proxy] [--push] [--in-docker] [--tag <tag>]...
 //! cargo xtask egg [--check] | egg smoke [--image <ref>]
+//! cargo xtask web [--serve <addr>] [--smoke <server folder>]
 //! cargo xtask config-docs [--check]
 //! cargo xtask loadtest [--server soulshale|paper|folia|both] [--steps <n,...>] [--hold <s>] ...
 //! cargo xtask loadtest weak [--minutes <n>] [--binary <file>] [--rule <key>=<value>]... [--small] [--expect-view-distance <n>] [--hold-view-distance <n>] [--max-owned-mib <n>]
@@ -44,11 +45,12 @@
 //! cargo xtask bench gate <results.json> [--baseline <latest.json>] [--history <history.json>] [--steps <done.txt>] [--present-only | --scenarios <a,b>]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask bench pins [<minecraft version>]
-//! cargo xtask lints [--since <rev>] | affected <rev> | unsafe-count
+//! cargo xtask lints [--since <rev>] | affected <rev> | unsafe-count | platform-check [--where <crate dir>]
 //! cargo xtask size [--update] | size --binary <file> --key <os-arch/file> [--update] [--warn]
 //! cargo xtask idle-cpu [--binary <file>] [--loadbot <file>] [--seconds N]
 //! cargo xtask join-stall [--binary <file>] [--loadbot <file>]
 //! cargo xtask callgrind -p <package> (--test <name> | --bench <name> | --lib) [--base <rev>] [--set K=V,...]... [-- <args>]
+//! cargo xtask microbench ab <A> <B> [<filter>] [-p <package>]... [--rounds <n>] [--measure-ms <ms>] [--host <host>]
 //! cargo xtask setup [--global] | regen
 //! cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--<kind>-hours N] [--<kind>-gib N] [<dir>...]
 //! ```
@@ -68,6 +70,7 @@ mod callgrind;
 mod clean;
 mod configdoc;
 mod coverage;
+mod crate_map;
 mod data;
 mod devenv;
 mod docker;
@@ -79,20 +82,22 @@ mod joinstall;
 mod lints;
 mod loadtest;
 mod merge;
+mod microbench;
 mod parity;
 mod parity_farms;
 mod parity_fluids;
 mod parity_worlds;
 mod place_tags;
+mod platform_check;
 mod realclients;
 mod robustness;
 mod roundtrip;
 mod size;
-mod thread_locals;
 mod unsafe_count;
 mod vectors;
 mod version;
 mod weak;
+mod web;
 mod worldgen;
 
 use std::path::{Path, PathBuf};
@@ -350,6 +355,10 @@ pub const USAGE: &str = "usage:
       Crashes and suspicious disconnects that soulshale-incidents saved on the test server:
       list the newest (default 20), show one (summary and backtrace), or download bundles into
       target/incidents/<id>/ (without ids: all not downloaded yet).
+  cargo xtask web [--serve <addr>] [--smoke <server folder>]
+      Build the web shell (the server in a browser tab) into target/web/ with the WASI SDK in
+      WASI_SDK_PATH. --serve serves it with cross-origin isolation (default 127.0.0.1:8080);
+      --smoke starts it under Node with its files in <server folder> and stops it again.
   cargo xtask docker [--proxy] [--push] [--in-docker] [--tag <tag>]...
       Build the server image (Dockerfile) for linux/amd64 and linux/arm64, tagged dev and the
       short commit hash, as $SOULSHALE_IMAGE (default soulshale; --push needs it set to
@@ -468,13 +477,23 @@ pub const USAGE: &str = "usage:
       their median, up to 2 more runs follow, and a result whose runs still differ that much is
       marked unreliable like an overloaded one. Comparisons use the median of the last 3
       reliable runs as their base.
-  cargo xtask ab <A> <B> [--rounds <n>] [--host <host>] -- loadtest <args> | bench <scenario>... <args>
-      Before/after comparison of two server builds on the A/B machine soulshale-bench2
-      (--host overrides it; the nightly series stays on the mini-PC). <A> and <B> are git
-      revisions (built with release-fast in the worktree target/ab/tree, cached per commit in
-      target/ab/bin) or server binaries. Takes the machine's benchmark lock once for the whole
-      pair (others queue), then runs the given `loadtest` or `bench` command --rounds times
-      (default 2) per side in turns, A B then B A, with the side's binary (loadtest --binary,
+  cargo xtask ab <A> <B> [--rounds <n>] [--until <pct> [--max-rounds <n>]] [--a-rule <k=v>]...
+                 [--b-rule <k=v>]... [--host <host>] -- loadtest <args> | bench <scenario>... <args>
+      Before/after comparison of two server builds on the first free A/B machine:
+      soulshale-bench2, or the benchmark mini-PC outside its nightly series (a pair starts
+      there only with an hour left before 22:00 Europe/Berlin and gives it up when its runs say
+      it would not end in time; --host takes only the one machine). A and B always run on the
+      same machine; the summary names it and its noise (A/A spread). <A> and <B> are git
+      revisions (built with release-fast in the worktree target/ab/tree on the build box through
+      buildbox-run, here when the box is not available; cached per commit in target/ab/bin) or
+      server binaries. --a-rule/--b-rule add a server rule to one side only (loadtest --rule),
+      so A and B may be the same build with different rules. --until <pct> is the stopping
+      rule: after --rounds rounds (default 2), one more round at a time until the 95 %
+      confidence interval of every compared value (B vs A) is within ±<pct> % of A, at most
+      --max-rounds (default 8). Waits for every machine's benchmark lock at once and holds the
+      first one granted for the whole pair (others queue), then runs the given `loadtest` or
+      `bench` command --rounds times (default 2) per side in turns, A B then B A, with the
+      side's binary (loadtest --binary,
       without its history gate; bench --no-deploy after deploying it; not pregen, proxy, all,
       --publish, --repeat) under the hardware profile 3c6g unless the command sets --limits
       (the A/B machine has four cores: three for the server, the fourth for the bots), and
@@ -482,9 +501,15 @@ pub const USAGE: &str = "usage:
       --servers soulshale,soulshale-paper). Prints and writes target/ab/<time>/summary.md: the machine's CPU
       model, kernel, governor and virtualisation, then per metric (loadtest: MSPT p50/p95 and
       chunks/s per step; bench: each headline; steal per run) the values of every run, the
-      medians, B against A and the spread of each side. Fails when the CPU model changed
+      medians, B against A with its 95 % confidence interval, the spread of each side, why it
+      stopped and how long it took. Fails when the CPU model changed
       during the pair; numbers of different days only compare on the same CPU model.
       E.g. cargo xtask ab origin/dev HEAD -- loadtest --steps 100,500 --fresh-world
+  cargo xtask bench locks
+      The benchmark lock of every benchmark machine (soulshale-bench2, soulshale-bench,
+      soulshale-minipc): who holds it, whether the nightly series is under way, who waits. A run
+      that finds the nightly series holding a lock gives up at once instead of waiting for hours
+      (SOULSHALE_BENCH_WAIT_SERIES=1 waits).
   cargo xtask bench publish <time|latest|results.json>
       Publishes a finished run like --publish: a local results.json or the suite directory
       /opt/soulshale/bench/suite/<time>/ on the test server (latest: the newest).
@@ -528,6 +553,10 @@ pub const USAGE: &str = "usage:
       The unsafe-code ratchet alone (part of `lints`): the `unsafe` keywords of every crate
       against unsafe-baseline.toml. Seconds, no build; the quick check runs it first, so a
       check stopped later at its deadline still fails on it.
+  cargo xtask platform-check [--where <crate dir>]
+      The platform check alone (part of `lints`): no core crate uses operating-system paths
+      or crates (CONTRIBUTING.md, Platform layer). Seconds, no build; the quick check runs it
+      first. --where lists the files of one crate that have such paths.
   cargo xtask affected <rev>
       The workspace packages a change since <rev> (committed, uncommitted, untracked) can
       affect: the changed packages and all that depend on them; the whole workspace when a
@@ -566,8 +595,20 @@ pub const USAGE: &str = "usage:
       the totals per set and the functions whose self cost changed most (--top, default 25);
       with two or more sets the function costs are the last set minus the first, so setup cost
       drops out (e.g. --set TICKS=20 --set TICKS=40). Writes target/callgrind/<time>/.
-      E.g. cargo xtask callgrind -p soulshale-test --test mob_bench --set TICKS=10
-      --set TICKS=20 -- --ignored --exact mob_scale_bench
+      E.g. cargo xtask callgrind -p soulshale-test --bench tick --set MICROBENCH_SMOKE_ITERS=10
+      --set MICROBENCH_SMOKE_ITERS=20 -- tick/mobs_mixed_1000
+  cargo xtask microbench ab <A> <B> [<filter>] [-p <package>]... [--rounds <n>]
+                            [--measure-ms <ms>] [--host <host>]
+      A/B comparison of the micro benchmarks (the `[[bench]]` targets on tools/microbench) of
+      two revisions (`.`: this checkout with its uncommitted changes). Each revision builds
+      (release-fast, all features) in its own worktree target/microbench/a or b whose target
+      directory stays warm; -p limits the build to packages, <filter> the benchmarks (substring
+      of the name). The benchmarks then run --rounds times per side (default 6), interleaved per
+      bench binary (A B, B A, ...), each measuring --measure-ms (default 500). Prints and writes
+      target/microbench/runs/<time>/summary.md: per benchmark the medians of both sides, the
+      change, the noise (robust spread of a side's rounds) and a verdict (faster/SLOWER when a
+      rank test separates the rounds and the change exceeds the noise). --host runs the binaries on
+      that machine under its benchmark lock (e.g. the quiet A/B machine soulshale-bench2).
   cargo xtask setup [--global]
       Install the git merge driver `soulshale` for the files .gitattributes marks (Cargo.lock,
       golden KEYS.toml, the egg, Cargo.toml, module lists, the rule catalogue): parallel
@@ -644,6 +685,7 @@ fn main() -> ExitCode {
         ["testserver", rest @ ..] => devenv::testserver(&repo_root(), rest),
         ["docker", rest @ ..] => docker::run_docker(&repo_root(), rest),
         ["egg", rest @ ..] => egg::run(&repo_root(), rest),
+        ["web", rest @ ..] => web::run(&repo_root(), rest),
         ["config-docs", rest @ ..] => configdoc::run(&repo_root(), rest),
         ["loadtest", "weak", rest @ ..] => weak::run(&repo_root(), rest),
         ["loadtest", rest @ ..] => loadtest::run(&repo_root(), rest),
@@ -652,10 +694,13 @@ fn main() -> ExitCode {
         ["lints", rest @ ..] => lints::run(&repo_root(), rest),
         ["affected", rest @ ..] => affected::run(&repo_root(), rest),
         ["unsafe-count"] => unsafe_count::check(&repo_root()),
+        ["platform-check"] => platform_check::check(&repo_root()),
+        ["platform-check", "--where", dir] => platform_check::show(&repo_root(), dir),
         ["size", rest @ ..] => size::run(&repo_root(), rest),
         ["idle-cpu", rest @ ..] => idlecpu::run(&repo_root(), rest),
         ["join-stall", rest @ ..] => joinstall::run(&repo_root(), rest),
         ["callgrind", rest @ ..] => callgrind::run(&repo_root(), rest),
+        ["microbench", rest @ ..] => microbench::run(&repo_root(), rest),
         ["setup", rest @ ..] => merge::setup(rest),
         ["regen"] => merge::regen(&repo_root()),
         ["clean-stale", rest @ ..] => clean::run(&repo_root(), rest),

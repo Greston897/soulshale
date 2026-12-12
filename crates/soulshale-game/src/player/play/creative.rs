@@ -21,9 +21,7 @@ impl Digging {
         let valid_data = stack.is_empty() || stack.count <= item::max_stack_size(&stack);
         let menu_slot = usize::try_from(slot).unwrap_or(0);
         // Bukkit's `InventoryCreativeEvent`: for a drop, or a valid slot whose stack differs.
-        let fires = ctx
-            .hooks
-            .wants(soulshale_abi::events::event::INVENTORY_CREATIVE)
+        let fires = ctx.hooks.wants(crate::hooks::EventKind::InventoryCreative)
             && (drop || (valid_slot && !item::matches(ctx.inventory.item(menu_slot), &stack)));
         let stack = if fires {
             let event_slot = if drop { -1 } else { i32::from(slot) };

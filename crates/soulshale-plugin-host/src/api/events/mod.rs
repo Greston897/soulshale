@@ -24,6 +24,7 @@ pub(crate) mod convert;
 mod extra;
 pub(crate) mod game;
 mod gameplay;
+mod player_items;
 pub(crate) mod systems;
 mod text;
 

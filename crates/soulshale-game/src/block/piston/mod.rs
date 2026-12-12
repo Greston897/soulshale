@@ -225,7 +225,7 @@ fn base_trigger_event(
     }
     let piston_type = if sticky { "sticky" } else { "normal" };
     // Bukkit's `BlockPistonExtendEvent` / `BlockPistonRetractEvent`: a cancelled piston stays.
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::BLOCK_PISTON) {
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockPiston) {
         // Bukkit names the blocks the piston moves or breaks.
         let mut moved = Structure::default();
         let extending = b0 == TRIGGER_EXTEND;
@@ -242,7 +242,7 @@ fn base_trigger_event(
             text: crate::hooks::positions_text(moved.to_push.iter().chain(&moved.to_destroy)),
             // The first `extra` positions move, the others break.
             extra: i64::try_from(moved.to_push.len()).unwrap_or(i64::MAX),
-            ..crate::hooks::Event::new(soulshale_abi::events::event::BLOCK_PISTON)
+            ..crate::hooks::Event::new(crate::hooks::EventKind::BlockPiston)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {

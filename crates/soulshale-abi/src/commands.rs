@@ -105,6 +105,14 @@ decl! {
             /// Not decided: the server's default applies (operators and the console).
             UNDEFINED = 2,
         }
+        /// Flags of [`CommandSpec::flags`]. Since 1.4.
+        pub mod command_flag: u32 {
+            /// The tree's suggestion providers may wait (a database, a web request): while a
+            /// plugin has such a tree, the host answers every player's tab completion off the
+            /// tick, on a thread of its own, so a slow provider holds up no world. Providers
+            /// never get a world either way.
+            ASYNC_SUGGEST = 1,
+        }
         /// Who has a registered permission node when no provider decides.
         pub mod permission_default: u32 {
             /// Nobody.
@@ -159,6 +167,8 @@ decl! {
             /// Passed to `execute` and `suggest`; never freed (commands live as long as the
             /// server).
             pub user: *mut c_void,
+            /// Since 1.4. Bits of [`command_flag`] (a smaller record has none).
+            pub flags: u32,
         }
         /// Who runs a command.
         pub struct Sender {
@@ -253,7 +263,7 @@ output_by_pointer!(CommandResult);
 
 interface! {
     /// Command trees, running commands and permissions.
-    pub interface Commands = "soulshale.commands" (1, 3), export soulshale_commands {
+    pub interface Commands = "soulshale.commands" (1, 4), export soulshale_commands {
         /// Adds a command tree, also after `load`: the server adds the trees registered during
         /// a tick at its next tick and sends every player its command tree again. A top-level
         /// name of a server command replaces it (the server's stays as `minecraft:<name>`), one
@@ -289,6 +299,21 @@ interface! {
         /// server's and the plugins' added so far) in registration order, with the permission
         /// nodes they are checked by (Bukkit's `minecraft.command.<name>` for Vanilla's).
         fn server_commands(plugin: PluginId) -> Each<ServerCommand> [global];
+        /// Since 1.4. Grants (`value` non-zero) or denies a permission node to an online
+        /// player for `ticks` server ticks (0: until revoked or the player leaves), as Bukkit's
+        /// `PermissionAttachment`: the host answers `has_permission` and the checks of command
+        /// nodes from the newest grant of the node before it asks the permission provider.
+        /// The player gets its command tree again and `PERMISSIONS_CHANGED` fires. Writes the
+        /// grant's handle; the plugin's grants end when it is disabled.
+        /// [`status::NOT_FOUND`] for a player who is offline.
+        fn grant(plugin: PluginId, player: Uuid, node: Str, value: Bool, ticks: u32) -> u64 [global];
+        /// Since 1.4. Ends a grant of the plugin (the player gets its command tree again and
+        /// `PERMISSIONS_CHANGED` fires); [`status::NOT_FOUND`] for one that ended already.
+        fn revoke(plugin: PluginId, grant: u64) [global];
+        /// Since 1.4. Removes a top-level command the plugin added (a server command it
+        /// replaced comes back under its name); every player gets its command tree again.
+        /// Writes whether the plugin had a command of that name.
+        fn remove(plugin: PluginId, name: Str) -> Bool [host];
     }
 }
 

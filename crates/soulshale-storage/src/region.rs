@@ -15,12 +15,12 @@
 )]
 
 use soulshale_base::jcast;
-use std::fs::{self, File, OpenOptions};
+use soulshale_platform::fs::{self, File, OpenOptions};
+use soulshale_platform::time::UNIX_EPOCH;
 use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use soulshale_base::ChunkPos;
 use soulshale_chunk::store::RecordMeta;
@@ -47,46 +47,6 @@ pub fn gate(name: &str) -> MutexGuard<'static, ()> {
     name.hash(&mut hasher);
     let index = (hasher.finish() % GATES.len() as u64) as usize;
     GATES[index].lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-#[cfg(unix)]
-pub(crate) fn read_at(file: &File, buf: &mut [u8], offset: u64) -> io::Result<()> {
-    std::os::unix::fs::FileExt::read_exact_at(file, buf, offset)
-}
-
-#[cfg(unix)]
-pub(crate) fn write_at(file: &File, buf: &[u8], offset: u64) -> io::Result<()> {
-    std::os::unix::fs::FileExt::write_all_at(file, buf, offset)
-}
-
-#[cfg(windows)]
-pub(crate) fn read_at(file: &File, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
-    use std::os::windows::fs::FileExt;
-    while !buf.is_empty() {
-        match file.seek_read(buf, offset)? {
-            0 => return Err(io::ErrorKind::UnexpectedEof.into()),
-            n => {
-                buf = &mut buf[n..];
-                offset += n as u64;
-            }
-        }
-    }
-    Ok(())
-}
-
-#[cfg(windows)]
-pub(crate) fn write_at(file: &File, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
-    use std::os::windows::fs::FileExt;
-    while !buf.is_empty() {
-        match file.seek_write(buf, offset)? {
-            0 => return Err(io::ErrorKind::WriteZero.into()),
-            n => {
-                buf = &buf[n..];
-                offset += n as u64;
-            }
-        }
-    }
-    Ok(())
 }
 
 /// One open region file.
@@ -147,9 +107,20 @@ impl RegionFile {
     /// Opens a region file; creates it if `create` is set, otherwise returns `None` when it does
     /// not exist.
     pub fn open(path: &Path, create: bool) -> io::Result<Option<RegionFile>> {
+        Self::open_with(path, create, true)
+    }
+
+    /// Opens a region file only for reading: the file is never written, not even a short
+    /// header padded (it reads as empty); `None` when it does not exist. Writes through it
+    /// fail.
+    pub fn open_read_only(path: &Path) -> io::Result<Option<RegionFile>> {
+        Self::open_with(path, false, false)
+    }
+
+    fn open_with(path: &Path, create: bool, writable: bool) -> io::Result<Option<RegionFile>> {
         let file = match OpenOptions::new()
             .read(true)
-            .write(true)
+            .write(writable)
             .create(create)
             .truncate(false)
             .open(path)
@@ -175,13 +146,16 @@ impl RegionFile {
         };
         let len = region.file.metadata()?.len() as usize;
         if len < HEADER_SECTORS * SECTOR {
+            if !writable {
+                return Ok(Some(region));
+            }
             // New or truncated: start with an empty header (Vanilla pads the same way).
             region.file.set_len((HEADER_SECTORS * SECTOR) as u64)?;
-            write_at(&region.file, &[0; HEADER_SECTORS * SECTOR], 0)?;
+            fs::write_all_at(&region.file, &[0; HEADER_SECTORS * SECTOR], 0)?;
             return Ok(Some(region));
         }
         let mut header = vec![0u8; HEADER_SECTORS * SECTOR];
-        read_at(&region.file, &mut header, 0)?;
+        fs::read_exact_at(&region.file, &mut header, 0)?;
         let sectors_in_file = len.div_ceil(SECTOR);
         for i in 0..1024 {
             let offset =
@@ -338,7 +312,7 @@ impl RegionFile {
             buffer.resize((run_end - run_start) * SECTOR, 0);
             reads += 1;
             bytes += buffer.len();
-            let result = read_at(&self.file, &mut buffer, (run_start * SECTOR) as u64);
+            let result = fs::read_exact_at(&self.file, &mut buffer, (run_start * SECTOR) as u64);
             for &(start, count, slot, ahead) in run {
                 let record = match &result {
                     Ok(()) => {
@@ -430,7 +404,7 @@ impl RegionFile {
         buffer.push(id);
         buffer.extend_from_slice(body);
         buffer.resize(count * SECTOR, 0);
-        if let Err(e) = write_at(&self.file, &buffer, (start * SECTOR) as u64) {
+        if let Err(e) = fs::write_all_at(&self.file, &buffer, (start * SECTOR) as u64) {
             self.mark(start, count, false);
             return Err(e);
         }
@@ -470,14 +444,14 @@ impl RegionFile {
 
     /// Points the header entry of `index` to `offset`; the old sectors wait for the next sync.
     fn set_entry(&mut self, index: usize, offset: u32) -> io::Result<()> {
-        let now = SystemTime::now()
+        let now = soulshale_platform::time::wall()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as u32);
         if self.ordered {
             self.header_dirty = true;
         } else {
-            write_at(&self.file, &offset.to_be_bytes(), (index * 4) as u64)?;
-            write_at(&self.file, &now.to_be_bytes(), (SECTOR + index * 4) as u64)?;
+            fs::write_all_at(&self.file, &offset.to_be_bytes(), (index * 4) as u64)?;
+            fs::write_all_at(&self.file, &now.to_be_bytes(), (SECTOR + index * 4) as u64)?;
         }
         let old = std::mem::replace(&mut self.offsets[index], offset);
         self.timestamps[index] = now;
@@ -515,7 +489,7 @@ impl RegionFile {
         for time in self.timestamps {
             header.extend_from_slice(&time.to_be_bytes());
         }
-        write_at(&self.file, &header, 0)?;
+        fs::write_all_at(&self.file, &header, 0)?;
         self.header_dirty = false;
         Ok(())
     }
