@@ -24,6 +24,7 @@ pub mod bedrock;
 pub mod blocks;
 pub mod bossbars;
 pub mod chunks;
+pub mod client;
 pub mod commands;
 pub mod data;
 pub mod entities;
@@ -53,6 +54,7 @@ pub use bedrock::BedrockGlobal;
 pub use blocks::{BlocksGlobal, BlocksRead, BlocksWrite};
 pub use bossbars::{BossBarsGlobal, BossBarsRead, BossBarsWrite};
 pub use chunks::{ChunksGlobal, ChunksRead, ChunksWrite};
+pub use client::ClientGlobal;
 pub use commands::{CommandsGlobal, CommandsWrite};
 pub use data::DataGlobal;
 pub use entities::{EntitiesRead, EntitiesWrite};
@@ -241,7 +243,7 @@ macro_rules! super_traits {
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal,
-        ChunksGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
+        ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
         MapsGlobal, NetworkGlobal, PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal,
         ServerGlobal, WorldsGlobal, WorldHandles
 }

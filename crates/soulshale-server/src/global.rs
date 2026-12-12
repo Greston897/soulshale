@@ -85,6 +85,8 @@ pub struct Global {
     pub(crate) packet_tap: Arc<soulshale_protocol::tap::PacketTap>,
     /// The item stacks plugins hold (`soulshale.items`).
     pub(crate) item_stacks: Arc<crate::plugins::Stacks>,
+    /// What only some clients see (`soulshale.client`), per viewer.
+    pub(crate) client_views: crate::client_views::ClientViews,
     /// A plugin asked for chunks since the last tick (a chunk ticket or request): an empty
     /// server does not pause while plugins pregenerate, and a paused one resumes.
     pub(crate) plugin_chunk_work: std::sync::atomic::AtomicBool,

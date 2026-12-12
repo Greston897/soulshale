@@ -16,6 +16,7 @@ pub mod budget;
 mod chat;
 mod chunk_packets;
 mod chunk_tickets;
+mod client_views;
 mod clock;
 mod command_state;
 mod commands;

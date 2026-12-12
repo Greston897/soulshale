@@ -247,7 +247,7 @@ impl WorldPlayers {
             None,
         );
         crate::commands::send_permissions(global, info.sink.as_ref(), info.network_id, &source);
-        crate::scoreboard::send_all(global, info.sink.as_ref(), info.uuid);
+        crate::client_views::send_scoreboard(global, info.sink.as_ref(), info.uuid);
         // `CustomBossEvents.onPlayerConnect`.
         let mut bars = Vec::new();
         global
@@ -310,6 +310,7 @@ impl WorldPlayers {
             &crate::survival::full_time_sync(&global.level),
             info.weather,
         );
+        crate::client_views::joined(global, info.sink.as_ref(), info.uuid);
         connection
             .chunks
             .update_view(info.center, info.view_distance, info.sink.as_ref());

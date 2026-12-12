@@ -954,6 +954,7 @@ impl Server {
     fn global_post_phase(&mut self) {
         let online = self.global.players.count();
         self.tick_updates();
+        crate::client_views::tick(&self.global);
         let properties = &self.config.properties;
         if let Some(net) = self.net.as_mut() {
             net.set_online(online);

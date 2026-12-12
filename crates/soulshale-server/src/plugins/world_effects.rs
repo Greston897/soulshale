@@ -21,6 +21,7 @@ use soulshale_protocol::packets::play::clientbound::{
 use soulshale_world::entity::EntityId;
 
 use super::PluginWorld;
+use crate::global::Global;
 
 type Result<T> = std::result::Result<T, i32>;
 
@@ -59,6 +60,7 @@ pub(super) fn set_border(w: &mut PluginWorld<'_>, b: &BorderInfo) -> Result<()> 
     {
         return Err(status::INVALID_ARGUMENT);
     }
+    let global = w.1;
     let level = w.0.level_mut();
     let game_time = level.game_time();
     let players = &level.entities;
@@ -66,6 +68,7 @@ pub(super) fn set_border(w: &mut PluginWorld<'_>, b: &BorderInfo) -> Result<()> 
     if border.center_x() != b.center_x || border.center_z() != b.center_z {
         border.set_center(b.center_x, b.center_z);
         broadcast(
+            global,
             players,
             &SetBorderCenter {
                 center_x: b.center_x,
@@ -85,6 +88,7 @@ pub(super) fn set_border(w: &mut PluginWorld<'_>, b: &BorderInfo) -> Result<()> 
         if moving {
             border.lerp_size_between(b.diameter, b.target, b.lerp_ticks, game_time);
             broadcast(
+                global,
                 players,
                 &SetBorderLerpSize {
                     old_size: border.size(),
@@ -95,6 +99,7 @@ pub(super) fn set_border(w: &mut PluginWorld<'_>, b: &BorderInfo) -> Result<()> 
         } else {
             border.set_size(b.target);
             broadcast(
+                global,
                 players,
                 &SetBorderSize {
                     size: border.lerp_target(),
@@ -111,6 +116,7 @@ pub(super) fn set_border(w: &mut PluginWorld<'_>, b: &BorderInfo) -> Result<()> 
     if border.warning_blocks() != b.warning_blocks {
         border.set_warning_blocks(b.warning_blocks);
         broadcast(
+            global,
             players,
             &SetBorderWarningDistance {
                 warning_blocks: b.warning_blocks,
@@ -123,6 +129,7 @@ pub(super) fn set_border(w: &mut PluginWorld<'_>, b: &BorderInfo) -> Result<()> 
     if border.warning_time() / 20 != b.warning_time {
         border.set_warning_time(warning_ticks);
         broadcast(
+            global,
             players,
             &SetBorderWarningDelay {
                 warning_delay: warning_ticks,
@@ -134,10 +141,11 @@ pub(super) fn set_border(w: &mut PluginWorld<'_>, b: &BorderInfo) -> Result<()> 
 
 /// `broadcastAll(packet, dimension)`: a border packet to the players of one world.
 fn broadcast(
+    global: &Global,
     players: &soulshale_game::entities::Entities,
     packet: &impl soulshale_protocol::Packet,
 ) {
-    crate::border::broadcast_world(players.all_players(), packet);
+    crate::border::broadcast_border(global, players, packet);
 }
 
 // --- Explosions ---------------------------------------------------------------------------

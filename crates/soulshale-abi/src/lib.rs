@@ -92,6 +92,7 @@ pub mod bedrock;
 pub mod blocks;
 pub mod bossbars;
 pub mod chunks;
+pub mod client;
 pub mod commands;
 pub mod data;
 pub mod entities;
@@ -860,6 +861,7 @@ pub const UNITS: &[(&str, &crate::layout::Abi)] = &[
     ("raids", &raids::LAYOUT),
     ("maps", &maps::LAYOUT),
     ("worldgen", &worldgen::LAYOUT),
+    ("client", &client::LAYOUT),
 ];
 
 /// A unit of one interface: its records and constants (the `declared` module of its file) and
