@@ -78,6 +78,8 @@ pub struct Global {
     pub(crate) broadcast_rcon_to_ops: bool,
     /// `force-gamemode`.
     pub(crate) force_game_mode: bool,
+    /// `storage.extra-data`: where the Nether's and End's own spawn is kept.
+    pub(crate) extra_data: soulshale_config::ExtraData,
     /// The plugins.
     pub(crate) plugins: soulshale_plugin_host::PluginHost,
     /// The packet tap the network layer asks about every packet (the plugins' packet

@@ -76,6 +76,8 @@ pub struct PlayerDataStore {
     /// The play times and names of the online players ([`joined`](Self::joined)), written
     /// with each change of their files.
     online: Arc<Mutex<FxHashMap<u128, (PlayTimes, String)>>>,
+    /// Whose keys the play times are written in.
+    keys: PlayTimeKeys,
 }
 
 /// Marks a player as joining until dropped ([`PlayerDataStore::joining`]).
@@ -103,7 +105,15 @@ impl PlayerDataStore {
             pending: Arc::default(),
             joining: Arc::default(),
             online: Arc::default(),
+            keys: PlayTimeKeys::default(),
         }
+    }
+
+    /// Writes the play times in `keys` from now on.
+    #[must_use]
+    pub fn with_play_time_keys(mut self, keys: PlayTimeKeys) -> PlayerDataStore {
+        self.keys = keys;
+        self
     }
 
     /// Writes through `writer` from now on.
@@ -141,10 +151,11 @@ impl PlayerDataStore {
     /// applies `change` and writes it, in the background when the store has a writer.
     pub fn update(&self, uuid: u128, change: impl FnOnce(&mut PlayerData) + Send + 'static) {
         let online = self.lock_online().get(&uuid).cloned();
+        let keys = self.keys;
         let change = move |data: &mut PlayerData| {
             change(data);
             if let Some((times, name)) = online {
-                data.write_play_times(&times, &name, now_millis());
+                data.write_play_times(keys, &times, &name, now_millis());
             }
         };
         let Some(writer) = &self.writer else {
@@ -178,7 +189,7 @@ impl PlayerDataStore {
     }
 
     /// A player joins with its saved data: from now until [`left`](Self::left) every change
-    /// of its file writes its play times (Bukkit's and Paper's keys) with it.
+    /// of its file writes its play times (in the store's [`PlayTimeKeys`]) with it.
     pub fn joined(&self, uuid: u128, saved: Option<&PlayerData>, name: &str) {
         let times = PlayTimes::at_join(saved, now_millis());
         self.lock_online().insert(uuid, (times, name.to_owned()));
@@ -457,7 +468,8 @@ impl PlayerData {
 
 /// When a player played, in milliseconds since the Unix epoch (0: unknown). Vanilla keeps none
 /// of it; Bukkit servers keep it in the player's file as `bukkit.firstPlayed`, `lastPlayed`
-/// and Paper's `Paper.LastLogin`, `LastSeen`, which this server reads and writes the same way.
+/// and Paper's `Paper.LastLogin`, `LastSeen`; this server writes the keys [`PlayTimeKeys`]
+/// says and reads all of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlayTimes {
     /// The server had data of the player before its current (or last) join.
@@ -472,10 +484,25 @@ pub struct PlayTimes {
     pub last_seen: i64,
 }
 
+/// Whose keys of a player's file hold its play times (`storage.extra-data`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlayTimeKeys {
+    /// Soulshale's own compound `soulshale`: the file holds nothing Vanilla does not write
+    /// besides it.
+    Own,
+    /// Spigot's compound `bukkit`.
+    Spigot,
+    /// Spigot's `bukkit` and Paper's `Paper`.
+    #[default]
+    Paper,
+}
+
 /// Bukkit's compound in a player's file.
 const BUKKIT: &str = "bukkit";
 /// Paper's compound in a player's file.
 const PAPER: &str = "Paper";
+/// Soulshale's own compound in a player's file.
+const OWN: &str = "soulshale";
 
 fn long_in(root: &Compound, compound: &str, key: &str) -> i64 {
     root.get(compound)
@@ -493,22 +520,28 @@ pub fn now_millis() -> i64 {
 }
 
 impl PlayTimes {
-    /// What a player's saved data says (an offline player); `last_seen` falls back to
-    /// `last_played` as Paper's does.
+    /// What a player's saved data says (an offline player), from all keys that may hold it
+    /// (a world played with other [`PlayTimeKeys`] before): the earliest first join, the latest
+    /// of the others; `last_seen` is at least `last_played` as Paper's.
     pub fn saved(data: &PlayerData) -> PlayTimes {
         let other = &data.other;
-        let last_played = long_in(other, BUKKIT, "lastPlayed");
-        let last_seen = long_in(other, PAPER, "LastSeen");
+        let first = |a: i64, b: i64| match (a, b) {
+            (0, x) | (x, 0) => x,
+            (a, b) => a.min(b),
+        };
+        let last_played =
+            long_in(other, BUKKIT, "lastPlayed").max(long_in(other, OWN, "last_played"));
         PlayTimes {
             played_before: true,
-            first_played: long_in(other, BUKKIT, "firstPlayed"),
+            first_played: first(
+                long_in(other, BUKKIT, "firstPlayed"),
+                long_in(other, OWN, "first_played"),
+            ),
             last_played,
-            last_login: long_in(other, PAPER, "LastLogin"),
-            last_seen: if last_seen == 0 {
-                last_played
-            } else {
-                last_seen
-            },
+            last_login: long_in(other, PAPER, "LastLogin").max(long_in(other, OWN, "last_login")),
+            last_seen: long_in(other, PAPER, "LastSeen")
+                .max(long_in(other, OWN, "last_seen"))
+                .max(last_played),
         }
     }
 
@@ -526,22 +559,39 @@ impl PlayTimes {
 }
 
 impl PlayerData {
-    /// Writes the play times of an online player saved `now` as Bukkit and Paper do
-    /// (`CraftPlayer.setExtraData`), keeping the other keys of their compounds.
-    fn write_play_times(&mut self, times: &PlayTimes, name: &str, now: i64) {
-        let mut compound = |key: &str| match self.other.remove(key) {
-            Some(Tag::Compound(c)) => c,
-            _ => Compound::new(),
+    /// Writes the play times of an online player saved `now` into `keys`: Spigot's and
+    /// Paper's as they do (`CraftPlayer.setExtraData`), keeping the other keys of their
+    /// compounds. Compounds of the other [`PlayTimeKeys`] stay as they are.
+    fn write_play_times(&mut self, keys: PlayTimeKeys, times: &PlayTimes, name: &str, now: i64) {
+        let mut update = |key: &str, fill: &dyn Fn(&mut Compound)| {
+            let mut compound = match self.other.remove(key) {
+                Some(Tag::Compound(c)) => c,
+                _ => Compound::new(),
+            };
+            fill(&mut compound);
+            self.other.insert(key, Tag::Compound(compound));
         };
-        let mut bukkit = compound(BUKKIT);
-        let mut paper = compound(PAPER);
-        bukkit.insert("firstPlayed", times.first_played);
-        bukkit.insert("lastPlayed", now);
-        bukkit.insert("lastKnownName", name);
-        paper.insert("LastLogin", times.last_login);
-        paper.insert("LastSeen", now);
-        self.other.insert(BUKKIT, Tag::Compound(bukkit));
-        self.other.insert(PAPER, Tag::Compound(paper));
+        if keys == PlayTimeKeys::Own {
+            update(OWN, &|own| {
+                own.insert("first_played", times.first_played);
+                own.insert("last_played", now);
+                own.insert("last_login", times.last_login);
+                own.insert("last_seen", now);
+                own.insert("last_known_name", name);
+            });
+            return;
+        }
+        update(BUKKIT, &|bukkit| {
+            bukkit.insert("firstPlayed", times.first_played);
+            bukkit.insert("lastPlayed", now);
+            bukkit.insert("lastKnownName", name);
+        });
+        if keys == PlayTimeKeys::Paper {
+            update(PAPER, &|paper| {
+                paper.insert("LastLogin", times.last_login);
+                paper.insert("LastSeen", now);
+            });
+        }
     }
 }
 
@@ -559,7 +609,7 @@ mod tests {
         let times = PlayTimes::at_join(Some(&data), 500);
         assert!(times.played_before);
         assert_eq!((times.first_played, times.last_login), (100, 500));
-        data.write_play_times(&times, "Steve", 900);
+        data.write_play_times(PlayTimeKeys::Paper, &times, "Steve", 900);
         let data = PlayerData::from_nbt(data.to_nbt());
         let saved = PlayTimes::saved(&data);
         assert_eq!(
@@ -580,6 +630,56 @@ mod tests {
         let new = PlayTimes::at_join(None, 700);
         assert!(!new.played_before);
         assert_eq!(new.first_played, 700);
+    }
+
+    /// Own keys leave a Vanilla file without Bukkit's and Paper's compounds; times kept in
+    /// Paper's keys before are still read and the earliest first join wins.
+    #[test]
+    fn play_times_in_own_keys() {
+        let mut data = PlayerData::default();
+        let mut bukkit = Compound::new();
+        bukkit.insert("firstPlayed", 100_i64);
+        bukkit.insert("lastPlayed", 300_i64);
+        data.other.insert("bukkit", Tag::Compound(bukkit));
+        let times = PlayTimes::at_join(Some(&data), 500);
+        data.write_play_times(PlayTimeKeys::Own, &times, "Steve", 900);
+        let data = PlayerData::from_nbt(data.to_nbt());
+        let saved = PlayTimes::saved(&data);
+        assert_eq!(
+            (
+                saved.first_played,
+                saved.last_played,
+                saved.last_login,
+                saved.last_seen
+            ),
+            (100, 900, 500, 900)
+        );
+        assert!(data.other.get("Paper").is_none());
+        let bukkit = data.other.get("bukkit").and_then(Tag::as_compound).unwrap();
+        assert_eq!(bukkit.get("lastPlayed").and_then(Tag::as_i64), Some(300));
+        let mut fresh = PlayerData::default();
+        fresh.write_play_times(
+            PlayTimeKeys::Own,
+            &PlayTimes::at_join(None, 700),
+            "Alex",
+            800,
+        );
+        assert_eq!(
+            fresh.other.iter().map(|(k, _)| k).collect::<Vec<_>>(),
+            vec!["soulshale"],
+            "nothing but the own compound"
+        );
+        let mut spigot = PlayerData::default();
+        spigot.write_play_times(
+            PlayTimeKeys::Spigot,
+            &PlayTimes::at_join(None, 700),
+            "Alex",
+            800,
+        );
+        assert_eq!(
+            spigot.other.iter().map(|(k, _)| k).collect::<Vec<_>>(),
+            vec!["bukkit"]
+        );
     }
 
     #[test]

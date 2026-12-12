@@ -126,6 +126,8 @@ know, in one call.
 Since `soulshale.players` 1.5, `play_times` tells when a player, online or offline, first
 joined, was last saved, last joined and was last seen (Bukkit's `hasPlayedBefore`,
 `getFirstPlayed`, `getLastPlayed`, `getLastLogin`, `getLastSeen`). The server keeps them in the
-player's data file under the keys Bukkit servers use (`bukkit.firstPlayed`, `lastPlayed`,
-`lastKnownName`, `Paper.LastLogin`, `LastSeen`), so worlds moved from or to such a server keep
-them.
+player's data file where `storage.extra-data` says: under the keys Paper uses (`paper`, the
+default: `bukkit.firstPlayed`, `lastPlayed`, `lastKnownName`, `Paper.LastLogin`, `LastSeen`),
+only Spigot's `bukkit` keys (`spigot`), or Soulshale's own compound `soulshale` (`soulshale`,
+the vanilla profile's), so a Vanilla world holds nothing Vanilla does not write. It reads all of
+these keys, so worlds moved from or to such a server keep them.
