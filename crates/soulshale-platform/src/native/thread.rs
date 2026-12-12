@@ -55,6 +55,20 @@ impl Threads for Native {
     fn sleep(duration: Duration) {
         std::thread::sleep(duration);
     }
+
+    fn os_name() -> Option<String> {
+        #[cfg(target_os = "linux")]
+        {
+            nix::sys::prctl::get_name()
+                .ok()
+                .map(|name| name.to_string_lossy().into_owned())
+                .filter(|name| !name.is_empty())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            None
+        }
+    }
 }
 
 /// Sets the calling thread's nice value (Linux; elsewhere nothing happens).

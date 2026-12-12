@@ -201,6 +201,38 @@ impl PlayerDataStore {
         Ok(self.load(uuid)?.as_ref().map(PlayTimes::saved))
     }
 
+    /// The players with a data file (`<uuid>.dat`, or only `<uuid>.dat_old`), from the folder
+    /// listing alone; none when the folder does not exist yet.
+    pub fn known(&self) -> io::Result<Vec<u128>> {
+        let entries = match soulshale_platform::fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let mut out = Vec::new();
+        for entry in entries {
+            let name = entry?.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            let Some(stem) = name
+                .strip_suffix(".dat")
+                .or_else(|| name.strip_suffix(".dat_old"))
+            else {
+                continue;
+            };
+            if stem.len() == 36
+                && let Ok(uuid) = u128::from_str_radix(&stem.replace('-', ""), 16)
+                && uuid_string(uuid) == stem
+            {
+                out.push(uuid);
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        Ok(out)
+    }
+
     /// A player's data as its file holds it, in the current format (upgraded like
     /// [`load`](Self::load)); `Ok(None)` if the player has none.
     pub fn load_nbt(&self, uuid: u128) -> io::Result<Option<Compound>> {

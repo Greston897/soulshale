@@ -16,6 +16,7 @@ fn owns(world: &impl ReadWorld, handle: WorldHandle, subject: &Subject) -> bool 
         Subject::Entity(uuid) => world
             .entities()
             .is_ok_and(|e| e.store.by_uuid(uuid.to_u128()).is_some()),
+        Subject::Any => true,
     }
 }
 

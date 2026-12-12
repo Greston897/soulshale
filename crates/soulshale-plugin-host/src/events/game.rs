@@ -93,3 +93,56 @@ impl PluginHost {
         true
     }
 }
+
+impl PluginHost {
+    /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, in their
+    /// order; `source_state` the changed block's state) in one call when every handler of the
+    /// kind takes batches ([`soulshale_abi::events::subscribe_flag::BATCH`]); `world` as in
+    /// [`PluginHost::game_event`]. Writes each entry's outcome to its `cancelled` (0 when it comes in); `false` when
+    /// nothing was fired (the caller fires the single events).
+    pub fn physics_batch(
+        &self,
+        world: Option<&mut dyn crate::api::World>,
+        world_index: u32,
+        source_state: u32,
+        entries: &mut [soulshale_abi::events::PhysicsEntry],
+    ) -> bool {
+        use soulshale_abi::events::{self as ev, event};
+        let kind = event::BLOCK_PHYSICS;
+        if entries.len() < 2 || !self.inner.events.wants(kind) {
+            return false;
+        }
+        let Some(slot) = bus::Slot::of(kind) else {
+            return false;
+        };
+        self.inner.fire_batch(
+            slot,
+            event::BLOCK_PHYSICS_BATCH,
+            world,
+            &mut |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
+                bus::record!(
+                    h,
+                    c,
+                    event::BLOCK_PHYSICS_BATCH,
+                    ev::PhysicsBatchEvent {
+                        world: conv.world(world_index),
+                        source_state,
+                        entries: soulshale_abi::ItemsMut {
+                            ptr: entries.as_mut_ptr(),
+                            len: entries.len(),
+                        },
+                    }
+                );
+                // The entries are outside the record: a cancel counts as its change.
+                let mut changed = false;
+                for e in entries.iter_mut() {
+                    changed |= e.cancelled != 0;
+                    e.cancelled = u32::from(e.cancelled != 0);
+                }
+                if changed {
+                    bus::note_out_write();
+                }
+            },
+        )
+    }
+}

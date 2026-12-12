@@ -5,23 +5,31 @@ use super::*;
 use soulshale_base::jcast;
 
 impl ServerWorld {
-    /// Starts a session recording (`debug.session-recording`): saves the world and waits until
-    /// it is written, then the recording copies it.
-    pub(super) fn start_session_recording(&mut self, global: &Global) {
-        self.save(true, false);
-        let start = self.session_start(global);
-        self.players
-            .recording
-            .start(self.level.chunks.info(), &start);
-    }
-
-    /// A checkpoint of the running session recording (#392): the chunks within the view
-    /// distance of the recorded `players`, taken now and written in the background.
-    pub(super) fn checkpoint_session_recording(&mut self, global: &Global, players: &[EntityId]) {
+    /// What this world does for the running session at the start of its tick
+    /// (`debug.session-recording`): copies its dimension into the snapshot (saved and written
+    /// first) and captures its part of a checkpoint (#392), the chunks within the view distance
+    /// of its recorded players, written in the background. The overworld also gives the
+    /// session's state.
+    pub(super) fn session_duties(&mut self, global: &Global) {
+        if !global.session.is_on() {
+            return;
+        }
+        let duties = global.session.duties(self.id(), self.dimension());
+        let overworld = self.dimension() == "minecraft:overworld";
+        if let Some(target) = duties.snapshot {
+            self.save(true, false);
+            let start = overworld.then(|| self.session_start(global));
+            global
+                .session
+                .snapshot(self.level.chunks.info(), &target, start.as_ref());
+        }
+        let Some(part) = duties.checkpoint else {
+            return;
+        };
         let started = soulshale_platform::time::now();
         let radius = self.players.view_distance();
         let mut chunks = Vec::new();
-        for &id in players {
+        for &id in &part.players {
             let Some(entity) = self.level.entities.store.get(id) else {
                 continue;
             };
@@ -39,11 +47,12 @@ impl ServerWorld {
         chunks.sort_unstable_by_key(|c| (c.x, c.z));
         chunks.dedup();
         let chunks = self.level.checkpoint(&chunks);
-        let start = self.session_start(global);
+        let start = overworld.then(|| self.session_start(global));
         let capture = started.elapsed();
-        self.players.recording.checkpoint(
+        global.session.checkpoint(
+            part,
             self.level.chunks.info(),
-            &start,
+            start.as_ref(),
             chunks,
             &self.level.entities,
             capture,
@@ -79,7 +88,6 @@ impl ServerWorld {
             },
             settings: self.session_settings(global),
             packs: global.packs.selected_sources(),
-            packs_applied: global.packs.applied(),
         }
     }
 

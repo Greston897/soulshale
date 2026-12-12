@@ -242,6 +242,7 @@ fn tick_path(kind: Option<u32>) -> Vec<(u32, bool)> {
                     sprinting: false,
                     y_rot: 0.0,
                     collision: None,
+                    known_movement: Vec3::ZERO,
                 };
                 super::super::moves::on_move(entity, data, env, jump);
                 super::fire_stats(entity, data, env);

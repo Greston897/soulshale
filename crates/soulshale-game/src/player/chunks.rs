@@ -397,8 +397,9 @@ impl PlayerChunks {
         self.view = Some(next);
     }
 
-    /// Forgets the view and all pending chunks: the client dropped its level (respawn); the
-    /// next [`update_view`](Self::update_view) queues every chunk again.
+    /// Forgets the view and all pending chunks without packets: the client dropped its level
+    /// (respawn) or the player died (a dead player tracks no chunks); the next
+    /// [`update_view`](Self::update_view) queues every chunk again.
     pub fn reset(&mut self) {
         self.view = None;
         self.motion = (0, 0);

@@ -1,0 +1,81 @@
+{
+  "description": "A survival player digs an oak log by hand while a second player watches from three blocks away: in each tick of the dig the watcher gets the crack progress (block_destruction) before the dig particles and sound (level events 2019/2020), as ServerPlayerGameMode.tick calls destroyBlockProgress before levelEvent, and the crack removal before the break event (2001). The dig packet class is compared byte for byte.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "region": [
+    [
+      2,
+      -62,
+      2
+    ],
+    [
+      14,
+      -56,
+      12
+    ]
+  ],
+  "ticks": 80,
+  "dimensions": true,
+  "client_classes": [
+    "dig"
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "o",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        5.5,
+        -60.0,
+        7.5
+      ],
+      "rot": [
+        -90.0,
+        0.0
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -59,
+        7
+      ],
+      "block": "minecraft:oak_log"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "000000020000007fc50201",
+      "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 8, y: -59, z: 7 }, direction: 2, sequence: 1 }"
+    },
+    {
+      "tick": 66,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "030000020000007fc50202",
+      "what": "PlayerActionPacket { action: StopDestroyBlock, pos: BlockPos { x: 8, y: -59, z: 7 }, direction: 2, sequence: 2 }"
+    }
+  ]
+}

@@ -6,8 +6,8 @@ use soulshale_abi::blocks::{
     tick_kind,
 };
 use soulshale_abi::{
-    Aabb, BlockBox, BlockPos, BlockState, ItemStack as Handle, Key, Uuid, Value, Vec3, WorldHandle,
-    block_state, status,
+    Aabb, BlockBox, BlockPos, BlockState, DataValue, ItemStack as Handle, Key, Str, Uuid, Value,
+    Vec3, WorldHandle, block_state, status,
 };
 use soulshale_base::Direction;
 use soulshale_nbt::Tag;
@@ -17,7 +17,8 @@ use soulshale_plugin_host::api::{
 };
 
 use super::{
-    LevelView, PluginWorld, ReadWorld, Services, biomes_light, block_spawn, parse_state, state_text,
+    LevelView, PluginWorld, ReadWorld, Services, biomes_light, block_data, block_spawn,
+    parse_state, state_text,
 };
 
 /// The longest SNBT text a plugin passes.
@@ -424,6 +425,40 @@ macro_rules! blocks_read {
                 read_key(self)
             }
 
+            fn heights(
+                &self,
+                _world: WorldHandle,
+                chunk_x: i32,
+                chunk_z: i32,
+                heightmap: u32,
+                out: &mut [i32],
+            ) -> Result<()> {
+                block_data::heights(self, [chunk_x, chunk_z], heightmap, out)
+            }
+
+            fn data(
+                &self,
+                _world: WorldHandle,
+                pos: BlockPos,
+                key: &str,
+                out: &mut dyn FnMut(&DataValue),
+            ) -> Result<()> {
+                block_data::data(self, pos, key, out)
+            }
+
+            fn data_keys(
+                &self,
+                _world: WorldHandle,
+                pos: BlockPos,
+                out: &mut dyn FnMut(&Str),
+            ) -> Result<()> {
+                block_data::data_keys(self, pos, out)
+            }
+
+            fn entity_nbt_bytes(&self, _world: WorldHandle, pos: BlockPos) -> Result<Vec<u8>> {
+                block_data::entity_nbt_bytes(self, pos)
+            }
+
             fn entity_nbt(&self, _world: WorldHandle, pos: BlockPos) -> Result<String> {
                 entity_nbt(self, pos)
             }
@@ -559,6 +594,29 @@ impl BlocksWrite for PluginWorld<'_> {
             }
         }
         Ok(changed)
+    }
+
+    fn set_data(
+        &mut self,
+        _world: WorldHandle,
+        pos: BlockPos,
+        key: &str,
+        value: &DataValue,
+    ) -> Result<()> {
+        block_data::set_data(self, pos, key, value)
+    }
+
+    fn remove_data(&mut self, _world: WorldHandle, pos: BlockPos, key: &str) -> Result<()> {
+        block_data::remove_data(self, pos, key)
+    }
+
+    fn merge_entity_nbt_bytes(
+        &mut self,
+        _world: WorldHandle,
+        pos: BlockPos,
+        nbt: &[u8],
+    ) -> Result<()> {
+        block_data::merge_entity_nbt_bytes(self, pos, nbt)
     }
 
     fn merge_entity_nbt(&mut self, _world: WorldHandle, pos: BlockPos, text: &str) -> Result<()> {

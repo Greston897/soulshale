@@ -407,6 +407,37 @@ pub fn offers_in_level(level: &mut Level, id: EntityId) -> Option<&MerchantOffer
         .and_then(|m| state(m).merchant.offers.as_ref())
 }
 
+/// The offers of a villager or wandering trader as it holds them (none before its first
+/// trade); `None` for another entity.
+pub fn offers_of(level: &Level, id: EntityId) -> Option<Option<&MerchantOffers>> {
+    let m = level.entities.mob(id)?;
+    matches!(m.kind, Kind::Villager | Kind::WanderingTrader)
+        .then(|| state(m).merchant.offers.as_ref())
+}
+
+/// A plugin replaces the offers of a villager or wandering trader (Bukkit's
+/// `Merchant.setRecipes`): the trading player's menu makes its result again and gets them.
+/// `false` for another entity.
+pub fn set_offers_in_level(level: &mut Level, id: EntityId, offers: MerchantOffers) -> bool {
+    let ents = &mut level.entities;
+    let Some(m) = ents
+        .mob_mut(id)
+        .filter(|m| matches!(m.kind, Kind::Villager | Kind::WanderingTrader))
+    else {
+        return false;
+    };
+    let s = state_mut(m);
+    s.merchant.offers = Some(offers);
+    if let Some(player) = s.merchant.trading_player
+        && let Some(p) = ents.player_mut(player)
+        && let Some(menu) = p.inventory.container.as_deref_mut()
+        && menu.kind == crate::menu::container::MenuKind::Merchant
+    {
+        crate::menu::merchant::offers_replaced(menu);
+    }
+    true
+}
+
 /// `getOffers` in the merchant's tick.
 fn ensure_offers(t: &mut Tick<'_, '_>) {
     let id = t.id;

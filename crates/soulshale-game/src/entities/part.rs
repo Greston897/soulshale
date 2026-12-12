@@ -91,9 +91,10 @@ pub struct KindPart {
     /// `EQUIPMENT_CHANGE` last saw them (`lastEquipmentItems`, by `EquipmentSlot` ordinal):
     /// empty while no plugin listens ([`crate::mob::equipment::changed_event`]).
     pub equipment_seen: FxHashMap<EntityId, Box<[crate::item::ItemStack; 8]>>,
-    /// The mobs given a path since they last had none (`ServerLevel.navigatingMobs` narrowed
-    /// to those that can react): a block shape change looks at these only
-    /// ([`crate::mob::nav::block_shape_changed`]), which also drops those without a path.
+    /// The mobs given a path since they last had none or finished one
+    /// (`ServerLevel.navigatingMobs` narrowed to those that can react): a block shape change
+    /// looks at these only ([`crate::mob::nav::block_shape_changed`]), which also drops those
+    /// whose path is gone or done.
     pub(crate) pathing: FxHashSet<EntityId>,
 }
 

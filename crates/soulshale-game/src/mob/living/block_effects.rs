@@ -45,6 +45,9 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     let mut bubbles = [(BlockPos::new(0, 0, 0), false); 4];
     let mut bubble_count = 0;
     let mut eyeblossom = false;
+    // `PowderSnowBlock.entityInside` runs once per powder snow block: their heights in the
+    // order the mob meets them.
+    let mut snow_ys = Vec::new();
     let dims = t.core().dims();
     let fast_fall = t.mob_ref().fall_distance > 2.5;
     // `WebBlock.entityInside`: Weaving halves the slowdown.
@@ -79,6 +82,7 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
                 stuck = Some(Vec3::new(f64::from(0.8_f32), 0.75, f64::from(0.8_f32)));
             }
         } else if block == ids::POWDER_SNOW {
+            snow_ys.push(pos.y);
             // `Frostbite.makeStuckInBlock` ignores powder snow.
             if feet_in_snow && kind != super::super::Kind::Frostbite {
                 stuck = Some(Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32)));
@@ -127,9 +131,12 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
-    // `PowderSnowBlock.entityInside` acts on a living entity only while its feet are in the snow.
-    if let Some(snow) = inside.powder_snow.filter(|_| feet_in_snow) {
-        snowflakes(t, snow);
+    // `PowderSnowBlock.entityInside` acts on a living entity only while its feet are in the
+    // snow, once per powder snow block touched.
+    if feet_in_snow {
+        for y in snow_ys {
+            snowflakes(t, y);
+        }
     }
     let fire_immune = t.core().kind().info().fire_immune;
     let previous_fire = t.mob_ref().fire_ticks;
@@ -187,9 +194,10 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     }
 }
 
-/// `PowderSnowBlock.entityInside`: the snowflakes of a moving entity in the snow at `snow`.
+/// `PowderSnowBlock.entityInside`: the snowflakes of a moving entity in the powder snow block
+/// at the height `snow_y`.
 #[inline]
-fn snowflakes(t: &mut Tick<'_, '_>, snow: BlockPos) {
+fn snowflakes(t: &mut Tick<'_, '_>, snow_y: i32) {
     let v = t.velocity();
     if (v.x != 0.0 || v.z != 0.0) && t.env.random.next_boolean() {
         let r = &mut *t.env.random;
@@ -197,7 +205,7 @@ fn snowflakes(t: &mut Tick<'_, '_>, snow: BlockPos) {
         let vz = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
         let p = t.pos();
         let packet =
-            crate::level::particles::snowflake(Vec3::new(p.x, f64::from(snow.y + 1), p.z), vx, vz);
+            crate::level::particles::snowflake(Vec3::new(p.x, f64::from(snow_y + 1), p.z), vx, vz);
         t.cx.actions
             .push(crate::mob::WorldAction::Particles(Box::new(packet)));
     }

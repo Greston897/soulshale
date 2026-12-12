@@ -490,6 +490,17 @@ pub trait PluginGoal: Send + Sync + std::fmt::Debug {
     fn tick(&self, t: &mut crate::mob::Tick<'_, '_>, mob: &GoalMob) -> GoalAction;
 }
 
+/// One `BLOCK_PHYSICS` event of a batch ([`GameHooks::physics_batch`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PhysicsEntry {
+    /// The block that reacts.
+    pub pos: BlockPos,
+    /// Its state.
+    pub state: BlockState,
+    /// Out: a plugin cancelled it (the block keeps its state).
+    pub cancelled: bool,
+}
+
 /// Game events the server forwards to plugins.
 pub trait GameHooks: Sync {
     /// Whether a plugin listens to an event kind of [`Event`]. With no plugin at all the
@@ -500,6 +511,19 @@ pub trait GameHooks: Sync {
 
     /// Fires an event of the generic kinds; the handlers' changes are written back.
     fn event(&self, _world: HookWorld<'_>, _event: &mut Event) {}
+
+    /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, in the
+    /// order of their single events; `source` the state of the block that changed) in one
+    /// call when the plugins take them as a batch, writing each outcome to its `cancelled`.
+    /// `false` when they do not: nothing was fired, the caller fires the single events.
+    fn physics_batch(
+        &self,
+        _world: HookWorld<'_>,
+        _source: BlockState,
+        _entries: &mut [PhysicsEntry],
+    ) -> bool {
+        false
+    }
 
     /// [`Self::event`] of the player `player`'s own click: its inventory and open menu are
     /// lent to the handlers ([`LentMenu`]).
