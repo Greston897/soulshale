@@ -293,7 +293,7 @@ const SHARDS_3447: &[(&str, &str)] = &[
 ];
 
 /// `ItemStackSpawnEggFix` (3209): the egg of a pig spawn egg's entity.
-const SPAWN_EGGS: &[&str] = &[
+pub(super) const SPAWN_EGGS: &[&str] = &[
     "bat",
     "blaze",
     "cave_spider",

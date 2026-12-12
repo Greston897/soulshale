@@ -252,7 +252,7 @@ fn json_array(items: impl Iterator<Item = Tag>, out: &mut String) {
 }
 
 /// A JSON string as Gson's `JsonWriter` writes it.
-fn json_string(s: &str, out: &mut String) {
+pub(super) fn json_string(s: &str, out: &mut String) {
     out.push('"');
     for ch in s.chars() {
         match ch {
