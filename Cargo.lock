@@ -2176,6 +2176,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-web"
+version = "0.1.0-beta.29"
+dependencies = [
+ "log",
+ "soulshale-platform",
+ "soulshale-server",
+]
+
+[[package]]
 name = "soulshale-world"
 version = "0.1.0-beta.29"
 dependencies = [

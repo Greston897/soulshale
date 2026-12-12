@@ -218,6 +218,11 @@ codegen-units = 16
 incremental = false
 strip = false
 
+# The browser build of the web shell (`cargo xtask web`): WebAssembly aborts on a panic.
+[profile.web]
+inherits = "release-fast"
+panic = "abort"
+
 # Release code generation with symbols, for perf, flamegraphs and heaptrack.
 [profile.profiling]
 inherits = "release"

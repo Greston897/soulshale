@@ -58,6 +58,11 @@ windows-sys = { workspace = true, features = [
     "Win32_System_Threading",
 ] }
 
+[features]
+# The browser's host on WASI (the web shell): streams, name lookups and HTTP through its
+# imports. Ignored on other targets.
+browser = []
+
 [dev-dependencies]
 # The harness of the facade benchmarks. Without a version, so `cargo publish` leaves it out.
 microbench.workspace = true

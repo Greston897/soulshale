@@ -122,8 +122,9 @@ builds for any target the layer has a backend for: `native` (Linux, macOS, Windo
   handover across `exec` with `process::HANDOVER`). Native plugins load through
   `soulshale_platform::dylib::Library` (`dylib::DYNAMIC`), and a fatal fault runs the report
   registered with `soulshale_platform::fault::on_fatal`.
-- **The rule:** outside the platform crate, the program shells (`soulshale`, `soulshale-proxy`),
-  the test harness, tools and tests, no code uses `std::fs`, `std::net`, `std::process`,
+- **The rule:** outside the platform crate, the program shells (`soulshale`, `soulshale-proxy`,
+  `soulshale-web`), the test harness, tools and tests, no code uses `std::fs`, `std::net`,
+  `std::process`,
   `std::env`, `std::os`, `std::thread::{spawn, Builder, sleep, available_parallelism}`,
   `std::time::{Instant::now, SystemTime::now}` or the crates `libc`, `nix`, `windows-sys`,
   `libloading`, `getrandom`, `socket2`, `ureq`, `ctrlc` and tokio's `net`, `fs`, `signal`,

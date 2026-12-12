@@ -65,26 +65,40 @@ impl Network for Wasi {
         // SAFETY: the descriptor is the host's listening socket, taken once (above); it is not
         // used anywhere else. Checked to be a socket right after.
         let listener = unsafe { blocking::TcpListener::from_raw_fd(fd) };
-        listener.local_addr().map_err(|e| {
-            io::Error::new(
+        if !is_socket(&listener) {
+            return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
-                format!("the host opened no listening socket (descriptor {fd}): {e}"),
-            )
-        })?;
+                format!("the host opened no listening socket (descriptor {fd})"),
+            ));
+        }
         listener.set_nonblocking(true)?;
         TcpListener::from_std(listener)
     }
 
+    #[cfg(not(feature = "browser"))]
     async fn connect(_addr: SocketAddr) -> io::Result<TcpStream> {
         Err(io::ErrorKind::Unsupported.into())
+    }
+
+    /// Blocks the runtime thread until the host opened the stream (a WebSocket): connections
+    /// are rare there (the tunnel and its player streams).
+    #[cfg(feature = "browser")]
+    async fn connect(addr: SocketAddr) -> io::Result<TcpStream> {
+        super::browser::connect(addr)
     }
 
     async fn bind_udp(_addr: SocketAddr) -> io::Result<UdpSocket> {
         Err(io::ErrorKind::Unsupported.into())
     }
 
+    #[cfg(not(feature = "browser"))]
     async fn lookup(_host: &str) -> io::Result<Vec<SocketAddr>> {
         Err(io::ErrorKind::Unsupported.into())
+    }
+
+    #[cfg(feature = "browser")]
+    async fn lookup(host: &str) -> io::Result<Vec<SocketAddr>> {
+        super::browser::lookup(host)
     }
 
     fn bind_udp_blocking(_addr: SocketAddr) -> io::Result<blocking::UdpSocket> {
@@ -102,4 +116,16 @@ impl Network for Wasi {
     fn duplicate_udp(socket: &UdpSocket) -> io::Result<blocking::UdpSocket> {
         match *socket {}
     }
+}
+
+/// Whether `listener`'s descriptor is a socket (WASI preview 1 tells no socket addresses).
+fn is_socket(listener: &blocking::TcpListener) -> bool {
+    use std::os::fd::AsRawFd as _;
+    // SAFETY: an all-zero `stat` is a valid value to be overwritten, the descriptor is open for
+    // the call and `stat` is writable.
+    let (found, stat) = unsafe {
+        let mut stat: libc::stat = std::mem::zeroed();
+        (libc::fstat(listener.as_raw_fd(), &raw mut stat) == 0, stat)
+    };
+    found && stat.st_mode & libc::S_IFMT == libc::S_IFSOCK
 }
