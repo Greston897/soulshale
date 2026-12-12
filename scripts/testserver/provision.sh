@@ -66,7 +66,7 @@
 # instances, the monitor and the forwarding secret), plus hardening: a firewall that allows only
 # SSH and TCP/UDP 30000-30999, SSH with keys only, unattended security upgrades, no other
 # services. Nothing runs there outside a benchmark. soulshale-bench-auto (timer, #232) runs the
-# benchmark series of the newest green dev by itself at night (22:00-06:59 Europe/Berlin, #312)
+# benchmark series of the newest green dev by itself at night (03:00-06:59 Europe/Berlin, #312)
 # whenever the bench is free (see below).
 # The same role also provisions the benchmark mini-PC soulshale-minipc (#437, an LXC container
 # without a public address, reached by a reverse SSH tunnel): in a container the firewall is
@@ -1135,7 +1135,7 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #   free-until                     until when (Unix seconds) a run may hold the bench without
 #                                  delaying the nightly benchmark series of this machine: `none`
 #                                  without the series (soulshale-bench-auto.timer off), 0 while the
-#                                  series reserves it (a tick works, or a night 22:00-06:59
+#                                  series reserves it (a tick works, or a night 03:00-06:59
 #                                  Europe/Berlin whose run is not done yet), else the next 22:00
 #                                  Europe/Berlin (xtask ab starts no pair that would run into it)
 #   yield                          stops the units listed in /etc/soulshale-bench.yield (one per
@@ -2503,13 +2503,13 @@ WantedBy=timers.target
 EOF
 install -d /etc/systemd/system/soulshale-bench-auto.timer.d
 write_if_changed /etc/systemd/system/soulshale-bench-auto.timer.d/night-only.conf <<'EOF'
-# User 28.11: the benchmark series only at night (22:00-06:59 Europe/Berlin); daytime is for short developer runs.
+# The benchmark series only at night (03:00-06:59 Europe/Berlin); daytime is for short developer runs.
 # Since #896 one run of a few sections per night: once it is done, the night's ticks end at once and
 # the bench is free (the reservation /run/soulshale-bench.series lasts only while a tick works).
 [Timer]
 OnBootSec=
 OnCalendar=
-OnCalendar=*-*-* 22..23,00..06:00/10:00 Europe/Berlin
+OnCalendar=*-*-* 03..06:00/10:00 Europe/Berlin
 EOF
 # Starts the background work again (`soulshale-bench resume`) when a benchmark ended without
 # doing it (killed lock holder): only while the bench is free.
