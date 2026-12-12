@@ -78,7 +78,7 @@ impl Lock {
                     let _ = child.wait();
                     return Err(format!(
                         "{host}: the nightly benchmark series holds the lock until its run is \
-                         done (it runs for hours between 22:00 and 07:00 Europe/Berlin). Measure \
+                         done (it runs for hours between 03:00 and 07:00 Europe/Berlin). Measure \
                          A/B pairs on the A/B machine ({}, `cargo xtask ab`), or set {WAIT_SERIES}=1 \
                          to wait for the series; `cargo xtask bench locks` shows every machine's \
                          lock and queue",

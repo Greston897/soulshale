@@ -1136,7 +1136,7 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #                                  delaying the nightly benchmark series of this machine: `none`
 #                                  without the series (soulshale-bench-auto.timer off), 0 while the
 #                                  series reserves it (a tick works, or a night 03:00-06:59
-#                                  Europe/Berlin whose run is not done yet), else the next 22:00
+#                                  Europe/Berlin whose run is not done yet), else the next 03:00
 #                                  Europe/Berlin (xtask ab starts no pair that would run into it)
 #   yield                          stops the units listed in /etc/soulshale-bench.yield (one per
 #                                  line: background work such as a Vanilla comparison worker that
@@ -1729,13 +1729,13 @@ print(json.dumps({"chunks": n}))
         # from 18:00 like the series' own last-night.
         hour=$(TZ=Europe/Berlin date -d "@$now" +%H)
         night=$(TZ=Europe/Berlin date -d "@$((now - 18 * 3600))" +%F)
-        if { [ $((10#$hour)) -ge 22 ] || [ $((10#$hour)) -lt 7 ]; } \
+        if [ $((10#$hour)) -ge 3 ] && [ $((10#$hour)) -lt 7 ] \
             && [ "$night" != "$(cat /var/lib/soulshale-bench-auto/last-night 2> /dev/null)" ]; then
             echo 0
             exit 0
         fi
-        next=$(TZ=Europe/Berlin date -d "today 22:00" +%s)
-        [ "$next" -gt "$now" ] || next=$(TZ=Europe/Berlin date -d "tomorrow 22:00" +%s)
+        next=$(TZ=Europe/Berlin date -d "today 03:00" +%s)
+        [ "$next" -gt "$now" ] || next=$(TZ=Europe/Berlin date -d "tomorrow 03:00" +%s)
         echo "$next"
         ;;
     yield)
