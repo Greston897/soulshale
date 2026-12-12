@@ -1,0 +1,64 @@
+{
+  "description": "Two client players join; o stands still and sends nothing, p sends one move within its section at tick 2. ChunkMap.move of p shows p to every player that tracks its chunk (updatePlayers of p's own tracked entity) and the entities around p to p (updatePlayer), so the idle o gets p in the same tick as p gets o. Without any move neither sees the other, in Vanilla too.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "dimensions": true,
+  "client_view": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      2,
+      -62,
+      4
+    ],
+    [
+      13,
+      -56,
+      17
+    ]
+  ],
+  "ticks": 6,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "o",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -60.0,
+        11.5
+      ],
+      "rot": [
+        -90.0,
+        0.0
+      ],
+      "seed": 3
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000402180000000000001",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 8.75, on_ground: true }"
+    }
+  ]
+}
