@@ -219,6 +219,11 @@ struct Holder {
     entities_dirty: bool,
     /// The chunk has an entities record in the store (an empty list deletes it).
     entities_stored: bool,
+    /// The stored entities were upgraded by the data fixers when the chunk loaded. Like
+    /// Vanilla, which reads an entities record only once its chunk is visible, the upgraded
+    /// record is written once the game writes the chunk's entities back
+    /// ([`Chunks::set_stored_entities`]), not for a chunk whose entities never load.
+    entities_upgraded: bool,
     /// The POI changed since the last save; set through [`Holder::touch_poi`].
     poi_dirty: bool,
     /// The load request while the chunk is read.
