@@ -117,6 +117,11 @@ builds for any target the layer has a backend for: `native` (Linux, macOS, Windo
   relay stream in the browser) can serve them; `net::UDP` says whether the target has UDP.
   HTTP requests go through `soulshale_platform::http::Client`, the small client API the core
   needs, so a target brings its own client.
+- **Process and environment:** `soulshale_platform::env` (variables, `env::temp_dir`) and
+  `soulshale_platform::process` (`process::id`, `process::program`, starting programs, the
+  handover across `exec` with `process::HANDOVER`). Native plugins load through
+  `soulshale_platform::dylib::Library` (`dylib::DYNAMIC`), and a fatal fault runs the report
+  registered with `soulshale_platform::fault::on_fatal`.
 - **The rule:** outside the platform crate, the program shells (`soulshale`, `soulshale-proxy`),
   the test harness, tools and tests, no code uses `std::fs`, `std::net`, `std::process`,
   `std::env`, `std::os`, `std::thread::{spawn, Builder, sleep, available_parallelism}`,

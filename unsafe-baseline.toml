@@ -10,9 +10,12 @@
 # unstable).
 # 20: + the process inheritance (`process::inherit`) and the close-on-exec marks of a player
 # handover, moved from soulshale-base and soulshale-net.
-"crates/soulshale-platform" = 20
+# 52: + the fatal fault handlers and the library loading (`fault`, `dylib`), moved from
+# soulshale-plugin-host (which lost 28); the four more are the WASI backend's `Library` and
+# the symbol lookup every backend offers.
+"crates/soulshale-platform" = 52
 "crates/soulshale-plugin" = 111
-"crates/soulshale-plugin-host" = 177
+"crates/soulshale-plugin-host" = 149
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 21
 "crates/soulshale-proxy" = 3
 "crates/soulshale-server" = 33

@@ -2,6 +2,7 @@
 //! `wasi-threads`. The host (wasmtime, or the browser's JS host) provides the clocks and the
 //! files; it sets no limits the process could read, and threads have no scheduling classes.
 
+pub(crate) mod dylib;
 mod http;
 pub(crate) mod net;
 
@@ -14,6 +15,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::env::Environment;
+use crate::fault::Faults;
 use crate::fs::Files;
 use crate::limits::{Limits, ProcessStats};
 use crate::process::Process;
@@ -261,5 +263,31 @@ impl Process for Wasi {
 impl Environment for Wasi {
     fn temp_dir() -> PathBuf {
         std::env::var_os("TMPDIR").map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
+    }
+}
+
+impl Faults for Wasi {
+    type Path = ();
+    const HANDLERS: bool = false;
+
+    #[inline]
+    fn install() {}
+
+    #[inline]
+    fn path(_path: &Path) -> Option<()> {
+        Some(())
+    }
+
+    #[inline]
+    fn append(_path: &(), _bytes: &[u8]) {}
+
+    fn stderr(bytes: &[u8]) {
+        use std::io::Write as _;
+        let _ = std::io::stderr().write_all(bytes);
+    }
+
+    #[inline]
+    fn now() -> u64 {
+        0
     }
 }

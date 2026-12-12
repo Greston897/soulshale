@@ -704,6 +704,15 @@ impl PluginHost {
         if packages.is_empty() {
             return host;
         }
+        if !soulshale_platform::dylib::DYNAMIC {
+            log::warn!(
+                "{} plugins in {} are not loaded: native plugins are not available on this \
+                 platform",
+                packages.len(),
+                dir.display()
+            );
+            return host;
+        }
         crash::install(dir);
         let installed: Vec<(&str, &str)> = packages
             .iter()
@@ -1086,7 +1095,7 @@ impl PluginHost {
         let n = self.inner.dev_copies.fetch_add(1, Ordering::Relaxed);
         let copy = copies.join(format!(
             "{id}-{}-{n}-{}",
-            std::process::id(),
+            soulshale_platform::process::id(),
             loader::library_file(&package.manifest.library)
         ));
         soulshale_platform::fs::write(&copy, &bytes)
