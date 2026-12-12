@@ -280,7 +280,7 @@ fn teleport(
         y_rot: rel(relative::Y_ROT, st.yaw, f64::from(c.y_rot)) as f32,
         x_rot: c.x_rot,
     })?;
-    let own = st.cheat.as_mut().is_some_and(CheatState::teleported);
+    let own = st.cheat.as_mut().is_some_and(CheatState::teleported) || st.pattern.teleported();
     if st.teleported && !own {
         bot.metrics.setbacks.fetch_add(1, Ordering::Relaxed);
     }
@@ -288,7 +288,7 @@ fn teleport(
     if pos.is_none() || st.home_reset {
         st.home = (p.0, p.2);
         st.home_reset = false;
-    } else if joined {
+    } else if joined && !own {
         bot.metrics.teleports.fetch_add(1, Ordering::Relaxed);
     }
     *pos = Some(p);
@@ -384,6 +384,9 @@ pub(super) async fn tick_moves(
         conn.queue(&ClientTickEnd)?;
         conn.flush().await?;
         return Ok(());
+    }
+    if let Some(command) = st.pattern.take_command() {
+        crate::control::say(conn, &command, &mut st.sequence, st.screen)?;
     }
     let rad = st.yaw.to_radians();
     step_position(st, bot, (x, y, z), speed, rad);

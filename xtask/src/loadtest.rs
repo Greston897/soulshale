@@ -777,6 +777,12 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
     for ((&n, spec), rate) in o.steps.iter().zip(&o.movements).zip(&o.rates) {
         if spec != movement {
             movement = spec;
+            // Hops are `/tp` commands of the bots: they must be op.
+            if spec.starts_with("hop:")
+                && !matches!(session.target, Target::Velocity | Target::SoulshaleProxy)
+            {
+                crate::bench::commands(&session.host, session.target, &["op @a".to_owned()])?;
+            }
             session.bot(&format!("movement {spec}"))?;
         }
         if let Some((per_s, logins)) = rate {

@@ -21,9 +21,9 @@
 //! `<s>` seconds; `circle:<speed>:<radius>` circles the point where the mode started;
 //! `backforth:<speed>:<blocks>` flies out along a random heading and back over the same chunks
 //! (they come from disk the second time); `glide` flies like an elytra: the heading drifts and
-//! dives speed it up (13 to 54 blocks per second, 20 s a dive); `hop:<blocks>:<s>` jumps
-//! `<blocks>` in a random direction every `<s>` seconds in one move (like a teleport, an ender
-//! pearl or a nether portal: the server's view of the player jumps) and hovers in between;
+//! dives speed it up (13 to 54 blocks per second, 20 s a dive); `hop:<blocks>:<s>` sends
+//! `/tp @s ~<dx> ~ ~<dz>` (`<blocks>` in a random direction) every `<s>` seconds, like a
+//! teleport, an ender pearl or a nether portal, and hovers in between (the bots must be op);
 //! `look` stands and turns its head all the time; `mix` gives each bot one of four: a random
 //! walk, creative flight (21.6 blocks per second), a glide or a zigzag at boat speed (by its
 //! index). Flight cruises at y = 300, above all overworld
@@ -121,8 +121,8 @@ pub enum Movement {
     BackForth { speed: f64, length: f64 },
     /// Elytra flight: a drifting heading, dives that speed it up.
     Glide,
-    /// A jump of `distance` blocks in a random direction every `every` seconds; hovering
-    /// in between.
+    /// A `/tp` of `distance` blocks in a random direction every `every` seconds; hovering in
+    /// between.
     Hop { distance: f64, every: f64 },
     /// Standing and looking around.
     Look,

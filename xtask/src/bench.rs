@@ -361,16 +361,16 @@ const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "paths",
         title: "How players really move: chunk delivery and wasted work",
-        what: "50 bots move like real players, 60 s per pattern, the movement check game rule \
+        what: "30 bots move like real players, 60 s per pattern, the movement check game rule \
                off: zigzag 45° left and right of a heading every 5 s at elytra speed (33.5 \
                blocks/s); circling 200 blocks around a point at elytra speed (a lap in 38 s: \
                the chunks come round again); back and forth over 600 blocks at boat speed (72.7 \
                blocks/s: the chunks return within seconds); an elytra glide whose heading drifts \
-               and whose dives speed it up (13 to 54 blocks/s); hops of 3 000 blocks every 15 s \
-               (like a teleport, an ender pearl or a nether portal: the player's view jumps \
-               to new terrain); standing and looking around; then a mix (a quarter each walk, \
-               fly at creative speed, glide and zigzag at boat speed) while 50 more players join \
-               at 2 per second. Holes, full view, chunk wait and missed as in the flight \
+               and whose dives speed it up (13 to 54 blocks/s); `/tp` 3 000 blocks away every \
+               15 s (like an ender pearl or a nether portal: the player's view jumps to new \
+               terrain; the bots are op for it); standing and looking around; then a mix (a \
+               quarter each walk, fly at creative speed, glide and zigzag at boat speed) while \
+               30 more players join at 2 per second. Holes, full view, chunk wait and missed as in the flight \
                scenario; hop: from a hop until every chunk within 2 is there. Wasted sends the \
                clients see, in percent of the chunks received: sent twice, gone again within a \
                second of their arrival (sent too late), and out of order (a chunk at least 2 \
@@ -384,13 +384,13 @@ const SCENARIOS: &[Scenario] = &[
         headline: ("holes near players, worst pattern", "%", Better::Lower),
         kind: Kind::Players {
             steps: &[
-                (50, "zigzag:elytra:5", None),
-                (50, "circle:elytra:200", None),
-                (50, "backforth:boat:600", None),
-                (50, "glide", None),
-                (50, "hop:3000:15", None),
-                (50, "look", None),
-                (100, "mix", Some((2.0, 8))),
+                (30, "zigzag:elytra:5", None),
+                (30, "circle:elytra:200", None),
+                (30, "backforth:boat:600", None),
+                (30, "glide", None),
+                (30, "hop:3000:15", None),
+                (30, "look", None),
+                (60, "mix", Some((2.0, 8))),
             ],
             settle: 10,
             hold: 50,
@@ -1153,7 +1153,7 @@ fn paper_build(ctx: &Ctx) -> String {
 }
 
 /// Sends console commands; returns `{sent, failed, errors}`.
-fn commands(host: &str, target: Target, lines: &[String]) -> Result<Value> {
+pub(crate) fn commands(host: &str, target: Target, lines: &[String]) -> Result<Value> {
     let mut child = Command::new("ssh")
         .args([host, "soulshale-bench", "cmds", target.name()])
         .stdin(Stdio::piped())

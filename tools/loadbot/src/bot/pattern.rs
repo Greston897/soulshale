@@ -1,5 +1,5 @@
 //! The movement patterns of real players: zigzag, circling, back and forth, elytra glides,
-//! hops (teleports) and looking around ([`Movement`]'s pattern modes).
+//! hops (server teleports) and looking around ([`Movement`]'s pattern modes).
 
 use std::collections::HashMap;
 use std::f64::consts::TAU;
@@ -41,6 +41,10 @@ pub(super) struct Pattern {
     next_hop: Option<tokio::time::Instant>,
     /// Hop: the last jump, until every chunk near the bot arrived.
     hop_at: Option<Instant>,
+    /// Hop: the `/tp` command to send with this tick.
+    command: Option<String>,
+    /// Hop: the server's teleport answering the bot's `/tp` has not come yet.
+    awaiting_teleport: bool,
 }
 
 impl Pattern {
@@ -54,6 +58,8 @@ impl Pattern {
             pitch: 0.0,
             next_hop: None,
             hop_at: None,
+            command: None,
+            awaiting_teleport: false,
         };
         p.restart(yaw, movement, rng);
         p
@@ -68,6 +74,8 @@ impl Pattern {
         self.dive_phase = rng.next_f64() * TAU;
         self.pitch = 0.0;
         self.hop_at = None;
+        self.command = None;
+        self.awaiting_teleport = false;
         // The first hop of each bot at a random time within the interval: hops spread.
         self.next_hop = match movement {
             Movement::Hop { every, .. } => {
@@ -75,6 +83,16 @@ impl Pattern {
             }
             _ => None,
         };
+    }
+
+    /// The command a hop sends with this tick (the bot must be op).
+    pub(super) fn take_command(&mut self) -> Option<String> {
+        self.command.take()
+    }
+
+    /// A server teleport arrived: whether it answers a hop's `/tp` (no setback).
+    pub(super) fn teleported(&mut self) -> bool {
+        std::mem::take(&mut self.awaiting_teleport)
     }
 
     /// The pitch to send.
@@ -138,8 +156,14 @@ impl Pattern {
                 {
                     self.next_hop = Some(at + Duration::from_secs_f64(every));
                     let a = rng.next_f64() * TAU;
-                    *x += distance * a.cos();
-                    *z += distance * a.sin();
+                    // A server teleport, as for `/tp`, a pearl or a portal: the server moves
+                    // the player, the bot follows its position packet.
+                    self.command = Some(format!(
+                        "/tp @s ~{:.0} ~ ~{:.0}",
+                        distance * a.cos(),
+                        distance * a.sin()
+                    ));
+                    self.awaiting_teleport = true;
                     self.hop_at = Some(Instant::now());
                 }
                 climb(y, 0.0)
