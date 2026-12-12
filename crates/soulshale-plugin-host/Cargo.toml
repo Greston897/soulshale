@@ -22,5 +22,12 @@ sha2.workspace = true
 toml.workspace = true
 zip.workspace = true
 
+[dev-dependencies]
+microbench.workspace = true
+
+[[bench]]
+name = "dispatch"
+harness = false
+
 [lints]
 workspace = true

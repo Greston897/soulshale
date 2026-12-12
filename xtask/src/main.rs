@@ -50,6 +50,7 @@
 //! cargo xtask idle-cpu [--binary <file>] [--loadbot <file>] [--seconds N]
 //! cargo xtask join-stall [--binary <file>] [--loadbot <file>]
 //! cargo xtask callgrind -p <package> (--test <name> | --bench <name> | --lib) [--base <rev>] [--set K=V,...]... [-- <args>]
+//! cargo xtask microbench ab <A> <B> [<filter>] [-p <package>]... [--rounds <n>] [--measure-ms <ms>] [--host <host>]
 //! cargo xtask setup [--global] | regen
 //! cargo xtask clean-stale [--auto] [--dry-run] [--every MIN] [--<kind>-hours N] [--<kind>-gib N] [<dir>...]
 //! ```
@@ -81,6 +82,7 @@ mod joinstall;
 mod lints;
 mod loadtest;
 mod merge;
+mod microbench;
 mod parity;
 mod parity_farms;
 mod parity_fluids;
@@ -593,8 +595,20 @@ pub const USAGE: &str = "usage:
       the totals per set and the functions whose self cost changed most (--top, default 25);
       with two or more sets the function costs are the last set minus the first, so setup cost
       drops out (e.g. --set TICKS=20 --set TICKS=40). Writes target/callgrind/<time>/.
-      E.g. cargo xtask callgrind -p soulshale-test --test mob_bench --set TICKS=10
-      --set TICKS=20 -- --ignored --exact mob_scale_bench
+      E.g. cargo xtask callgrind -p soulshale-test --bench tick --set MICROBENCH_SMOKE_ITERS=10
+      --set MICROBENCH_SMOKE_ITERS=20 -- tick/mobs_mixed_1000
+  cargo xtask microbench ab <A> <B> [<filter>] [-p <package>]... [--rounds <n>]
+                            [--measure-ms <ms>] [--host <host>]
+      A/B comparison of the micro benchmarks (the `[[bench]]` targets on tools/microbench) of
+      two revisions (`.`: this checkout with its uncommitted changes). Each revision builds
+      (release-fast, all features) in its own worktree target/microbench/a or b whose target
+      directory stays warm; -p limits the build to packages, <filter> the benchmarks (substring
+      of the name). The benchmarks then run --rounds times per side (default 6), interleaved per
+      bench binary (A B, B A, ...), each measuring --measure-ms (default 500). Prints and writes
+      target/microbench/runs/<time>/summary.md: per benchmark the medians of both sides, the
+      change, the noise (robust spread of a side's rounds) and a verdict (faster/SLOWER when a
+      rank test separates the rounds and the change exceeds the noise). --host runs the binaries on
+      that machine under its benchmark lock (e.g. the quiet A/B machine soulshale-bench2).
   cargo xtask setup [--global]
       Install the git merge driver `soulshale` for the files .gitattributes marks (Cargo.lock,
       golden KEYS.toml, the egg, Cargo.toml, module lists, the rule catalogue): parallel
@@ -686,6 +700,7 @@ fn main() -> ExitCode {
         ["idle-cpu", rest @ ..] => idlecpu::run(&repo_root(), rest),
         ["join-stall", rest @ ..] => joinstall::run(&repo_root(), rest),
         ["callgrind", rest @ ..] => callgrind::run(&repo_root(), rest),
+        ["microbench", rest @ ..] => microbench::run(&repo_root(), rest),
         ["setup", rest @ ..] => merge::setup(rest),
         ["regen"] => merge::regen(&repo_root()),
         ["clean-stale", rest @ ..] => clean::run(&repo_root(), rest),

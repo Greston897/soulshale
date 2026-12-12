@@ -221,6 +221,10 @@ jobs:
           tool: cargo-nextest
       - name: Tests
         run: cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --no-tests=warn
+      # The micro benchmarks (`[[bench]]` targets on tools/microbench) run every routine once, so
+      # they keep compiling and working; the same flags as the tests, so nothing builds twice.
+      - name: Micro benchmarks (smoke run)
+        run: cargo test --bench '*' --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked
       # The light engine against the light the pinned Vanilla server stored in four worlds of one
       # seed (ignored by default; the nightly runs it too). The worlds come from the cache and are
       # generated from Mojang's server jar only when the version or the script changed.
@@ -295,6 +299,9 @@ jobs:
         run: >-
           cargo nextest run -p soulshale-game -p soulshale-world --all-features --locked --profile ci
           --no-tests=warn --partition slice:${{ matrix.slice }}/2
+      - name: Micro benchmarks (smoke run)
+        if: matrix.slice == 1
+        run: cargo test --bench '*' -p soulshale-game -p soulshale-world --all-features --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -364,6 +371,11 @@ jobs:
         run: >-
           cargo nextest run -p soulshale-test --all-features --locked --profile ci --no-tests=warn
           --config 'profile.dev.package.soulshale-world.opt-level=1' -E '${{ matrix.filter }}'
+      - name: Micro benchmarks (smoke run)
+        if: matrix.shard == 1
+        run: >-
+          cargo test --bench '*' -p soulshale-test --all-features --locked
+          --config 'profile.dev.package.soulshale-world.opt-level=1'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -558,6 +570,9 @@ jobs:
         run: >-
           cargo nextest run -p soulshale-worldgen --all-features --locked --profile ci --no-tests=warn
           -E '${{ matrix.filter }}'
+      - name: Micro benchmarks (smoke run)
+        if: matrix.part == 'rest'
+        run: cargo test --bench '*' -p soulshale-worldgen --all-features --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

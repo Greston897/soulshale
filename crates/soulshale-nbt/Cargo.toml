@@ -12,8 +12,13 @@ keywords = ["minecraft", "nbt", "snbt"]
 categories = ["encoding", "parser-implementations", "game-development"]
 
 [dev-dependencies]
+microbench.workspace = true
 # The counting allocator of the exploit tests. Without a version, so `cargo publish` leaves it out.
 soulshale-base = { path = "../soulshale-base", features = ["peak-alloc"] }
+
+[[bench]]
+name = "nbt"
+harness = false
 
 # SEC-07: input-handling crate. Cargo cannot extend `[lints] workspace = true`,
 # so this repeats the workspace lints and adds the SEC-07 set.
