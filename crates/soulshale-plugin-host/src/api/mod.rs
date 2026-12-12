@@ -24,6 +24,7 @@ pub mod bedrock;
 pub mod blocks;
 pub mod bossbars;
 pub mod chunks;
+pub mod client;
 pub mod commands;
 pub mod data;
 pub mod entities;
@@ -53,6 +54,7 @@ pub use bedrock::BedrockGlobal;
 pub use blocks::{BlocksGlobal, BlocksRead, BlocksWrite};
 pub use bossbars::{BossBarsGlobal, BossBarsRead, BossBarsWrite};
 pub use chunks::{ChunksGlobal, ChunksRead, ChunksWrite};
+pub use client::ClientGlobal;
 pub use commands::{CommandsGlobal, CommandsWrite};
 pub use data::DataGlobal;
 pub use entities::{EntitiesRead, EntitiesWrite};
@@ -197,6 +199,9 @@ pub enum Subject {
     Block(WorldHandle, BlockPos),
     /// An entity (players too), wherever it is.
     Entity(Uuid),
+    /// Something no world owns (a container of `create_container`): every context may use
+    /// it; a context of several worlds uses it on its first.
+    Any,
 }
 
 impl From<WorldHandle> for Subject {
@@ -214,6 +219,19 @@ impl From<(WorldHandle, BlockPos)> for Subject {
 impl From<Uuid> for Subject {
     fn from(entity: Uuid) -> Subject {
         Subject::Entity(entity)
+    }
+}
+
+/// The owner of a [`abi::inventories::Holder`]: its entity, its block or, for a container
+/// (and a kind the function then refuses), any.
+impl From<&abi::inventories::Holder> for Subject {
+    fn from(holder: &abi::inventories::Holder) -> Subject {
+        use abi::inventories::holder;
+        match holder.kind {
+            holder::ENTITY | holder::MENU => Subject::Entity(holder.entity),
+            holder::BLOCK | holder::BLOCK_ENTITY => Subject::Block(holder.world, holder.pos),
+            _ => Subject::Any,
+        }
     }
 }
 
@@ -241,7 +259,7 @@ macro_rules! super_traits {
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal,
-        ChunksGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
+        ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
         MapsGlobal, NetworkGlobal, PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal,
         ServerGlobal, WorldsGlobal, WorldHandles
 }
@@ -394,6 +412,7 @@ pub(crate) fn on_owner<R>(
     let worlds = ctx.worlds.as_deref_mut().ok_or_else(Error::wrong_owner)?;
     let index = match *subject {
         Subject::World(world) | Subject::Block(world, _) => world.index,
+        Subject::Any => 0,
         Subject::Entity(entity) => worlds
             .entity_world(entity.to_u128())
             .ok_or_else(|| Error::not_found("no loaded world holds the entity"))?,

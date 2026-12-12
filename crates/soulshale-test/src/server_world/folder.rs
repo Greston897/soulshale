@@ -154,6 +154,17 @@ pub(super) fn server_dir(spec: &WorldSpec) -> Result<PathBuf, String> {
         toml.push_str("\n[commands]\nblocked = [\"plugins\", \"pl\", \"soulshale\"]\n");
     }
     std::fs::write(dir.join("soulshale.toml"), toml).map_err(io)?;
+    // A recorded server with operators (`server.operators`) protects its spawn even when none
+    // of them plays in the replay, as the recorder's `isUnderSpawnProtection` does: one
+    // operator that no scenario player is keeps the protection on.
+    if spec.server.operators {
+        std::fs::write(
+            dir.join("ops.json"),
+            "[{\"uuid\": \"00000000-0000-4000-8000-0000000000a1\", \"name\": \"recorded_op\", \
+             \"level\": 4, \"bypassesPlayerLimit\": false}]\n",
+        )
+        .map_err(io)?;
+    }
     std::fs::write(
         dir.join("server.properties"),
         format!(

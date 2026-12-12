@@ -296,16 +296,7 @@ pub(crate) fn prepare(
                 (is_flat, world_gen.sea_level_of(packs.as_ref(), dimension)),
                 spawn,
             );
-            let mut players = WorldPlayers::new(level, player_store.clone());
-            if dimension == "minecraft:overworld" && config.server.debug.session_recording {
-                players.recording = crate::session_recording::SessionRecording::new(
-                    Some(dir.join(&config.server.debug.session_recording_dir)),
-                    config.server.debug.session_checkpoint_minutes,
-                    config.server.debug.session_max_minutes,
-                    config,
-                );
-            }
-            players
+            WorldPlayers::new(level, player_store.clone())
         })
         .collect();
     let chat_type = |name: &str| {

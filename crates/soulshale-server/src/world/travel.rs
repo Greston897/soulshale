@@ -144,6 +144,9 @@ enum Route {
         x_rot: f32,
         keep_rotation: bool,
     },
+    /// As a passenger of a vehicle that went through a portal (`calculatePassengerTransition`):
+    /// its own landing next to the vehicle's.
+    Passenger(landing::Landing),
 }
 
 /// An entity besides players on its way into a world through a portal
@@ -558,7 +561,7 @@ fn arrival_area(route: &Route) -> Option<(ChunkPos, i32)> {
             portal::END_SPAWN_POINT.chunk(),
             portal::PORTAL_TICKET_RADIUS,
         )),
-        Route::Command { pos, .. } => Some((
+        Route::Command { pos, .. } | Route::Passenger(landing::Landing { pos, .. }) => Some((
             ChunkPos::new(
                 soulshale_base::math::floor(pos.x) >> 4,
                 soulshale_base::math::floor(pos.z) >> 4,

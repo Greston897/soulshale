@@ -1,0 +1,63 @@
+{
+  "description": "A player that moves up in a tick and then places a block where its feet were (jump and place below, pillaring) places it: Vanilla handles each packet where the moves before it put the player, so isUnobstructed sees the player's box above the block, not where the tick started (a session replay in the Nether kept the block air).",
+  "tier": "fast",
+  "dimensions": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -4,
+      -61,
+      -4
+    ],
+    [
+      8,
+      -56,
+      8
+    ]
+  ],
+  "ticks": 8,
+  "entities": [
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        2.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        90
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:cobblestone",
+          4
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_player_pos",
+      "data": "4004000000000000c04d7fd566cf41f2400400000000000000",
+      "what": "MovePlayerPos { 2.5 -58.9987 2.5, not on ground }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "use_item_on",
+      "data": "000000008000002fc3013f0000003f8000003f000000000001",
+      "what": "UseItemOn { hand 0, 2 -61 2, up, hit (0.5, 1.0, 0.5) }"
+    }
+  ]
+}

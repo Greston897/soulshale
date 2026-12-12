@@ -710,6 +710,8 @@ pub(crate) struct Conn {
     out: Vec<u8>,
     inflater: Inflater,
     metrics: Arc<Metrics>,
+    /// What the player sees of the per-player views (`--log-chat`).
+    pub(crate) view: crate::views::ClientView,
 }
 
 impl Conn {
@@ -854,7 +856,11 @@ impl Conn {
             };
             *packets += 1;
             let mut r = Reader::new(frame);
-            let action = match r.varint()? {
+            let packet_id = r.varint()?;
+            if chat {
+                self.view.packet(packet_id, frame);
+            }
+            let action = match packet_id {
                 id::KEEP_ALIVE => Action::KeepAlive(r.i64()?),
                 id::PING => Action::Ping(r.i32()?),
                 id::PONG_RESPONSE => Action::Pong(r.i64()?),

@@ -712,6 +712,10 @@ pub struct MoveRecord {
     /// The server's collision move of the packet (`Entity.move(MoverType.PLAYER)`), also of a
     /// rejected one; `None` without one (no physics, no blocks or no movement check).
     pub collision: Option<MoveCollision>,
+    /// `getKnownMovement` while the packet is handled: the client's movement before this move
+    /// (`handlePlayerKnownMovement` comes after the fall check), the motion a teleport of the
+    /// move's effects (farmland trampled by its landing) starts from.
+    pub known_movement: Vec3,
 }
 
 /// `Entity.move(MoverType.PLAYER, delta)` of a move packet: where the collision took the

@@ -81,7 +81,14 @@ pub fn on_move(
         );
     }
     let dy = mv.to.y - mv.from.y;
-    check_fall_damage(entity, player, env, dy, mv.on_ground, crouching);
+    check_fall_damage(
+        entity,
+        player,
+        env,
+        dy,
+        (mv.on_ground, crouching),
+        mv.known_movement,
+    );
     if !mv.accepted {
         // The rejected move only checks the fall damage before the player goes back.
         return;
@@ -399,8 +406,8 @@ fn check_fall_damage(
     player: &mut PlayerData,
     env: &mut Env<'_>,
     dy: f64,
-    on_ground: bool,
-    crouching: bool,
+    (on_ground, crouching): (bool, bool),
+    known_movement: Vec3,
 ) {
     // 26.4 no longer updates the fluids here (`LivingEntity.checkFallDamage`).
     let pos = entity.as_ref().pos();
@@ -514,10 +521,13 @@ fn check_fall_damage(
                         let dims = entity.as_ref().dims();
                         if crate::block::contact::can_trample(dims.width, dims.height) {
                             let id = entity.as_ref().id();
-                            player
-                                .survival
-                                .world_actions
-                                .push(crate::mob::WorldAction::TrampleFarmland(on_pos, id));
+                            player.survival.world_actions.push(
+                                crate::mob::WorldAction::TrampleFarmland(
+                                    on_pos,
+                                    id,
+                                    Some(known_movement),
+                                ),
+                            );
                         }
                     }
                     cause_fall_damage(entity, player, env, fall, 1.0, env.types.fall);

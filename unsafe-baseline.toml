@@ -12,7 +12,7 @@
 "crates/soulshale-plugin-host" = 177
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 21
 "crates/soulshale-proxy" = 3
-"crates/soulshale-server" = 38
+"crates/soulshale-server" = 33
 "crates/soulshale-world" = 2
 "crates/soulshale-worldgen" = 2
 "examples/service" = 6

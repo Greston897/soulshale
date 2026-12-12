@@ -556,6 +556,7 @@ impl api::BedrockGlobal for GlobalSnapshot {}
 impl api::BlocksGlobal for GlobalSnapshot {}
 impl api::BossBarsGlobal for GlobalSnapshot {}
 impl api::ChunksGlobal for GlobalSnapshot {}
+impl api::ClientGlobal for GlobalSnapshot {}
 impl api::CommandsGlobal for GlobalSnapshot {}
 impl api::DataGlobal for GlobalSnapshot {}
 impl api::HostingGlobal for GlobalSnapshot {}

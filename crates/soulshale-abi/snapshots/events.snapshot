@@ -1,4 +1,4 @@
-abi 1.28
+abi 1.29
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -165,6 +165,7 @@ const event::PLAYER_SHEAR_BLOCK: u32 = 1326
 const event::TARGET_HIT: u32 = 1327
 const event::BLOCK_DESTROY: u32 = 1328
 const event::COMPOST_ITEM: u32 = 1329
+const event::BLOCK_PHYSICS_BATCH: u32 = 1330
 const event::INVENTORY_OPEN: u32 = 1537
 const event::INVENTORY_CLICK: u32 = 1538
 const event::INVENTORY_DRAG: u32 = 1539
@@ -240,6 +241,7 @@ const event::FIRST_CUSTOM: u32 = 65536
 const subscribe_flag::IGNORE_CANCELLED: u32 = 1
 const subscribe_flag::NESTED: u32 = 2
 const subscribe_flag::CONCURRENT: u32 = 4
+const subscribe_flag::BATCH: u32 = 8
 const bucket_action::EMPTY: u32 = 0
 const bucket_action::FILL: u32 = 1
 const login_reason::ALLOWED: u32 = 0
@@ -1129,6 +1131,16 @@ struct PhysicsEvent size=52 align=4
   state: BlockState @32
   source: BlockPos @36
   source_state: BlockState @48
+struct PhysicsBatchEvent size=40 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  source_state: BlockState @20
+  entries: ItemsMut<PhysicsEntry> @24
+struct PhysicsEntry size=32 align=4
+  pos: BlockPos @0
+  state: BlockState @12
+  source: BlockPos @16
+  cancelled: u32 @28
 struct BlockDamageEvent size=80 align=8
   header: EventHeader @0
   world: WorldHandle @12

@@ -25,6 +25,7 @@ impl Server {
 /// [`prepare_levels`]. The searches of the dimensions run at once.
 pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::global::Global) {
     std::thread::scope(|scope| {
+        let mut searches = Vec::new();
         for world in worlds.iter_mut() {
             let id = world.id();
             // A world without its generator (#763) cannot search: it keeps the default spawn.
@@ -37,11 +38,20 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
             }
             let dimension = global.dimensions.name_or_overworld(id).to_owned();
             let has_ceiling = global.dimensions.facts(id).is_some_and(|f| f.has_ceiling);
-            scope.spawn(move || {
+            searches.push(scope.spawn(move || {
                 let pos = world.search_dimension_spawn(has_ceiling);
-                log::info!("Spawn of {dimension}: {}, {}, {}", pos.x, pos.y, pos.z);
-                crate::plugins::block_spawn::init_own_spawn(world, dimension, pos);
-            });
+                crate::plugins::block_spawn::init_own_spawn(world, dimension.clone(), pos);
+                (dimension, pos)
+            }));
+        }
+        // Logged by the server thread, in the order of the worlds.
+        for search in searches {
+            match search.join() {
+                Ok((dimension, pos)) => {
+                    log::info!("Spawn of {dimension}: {}, {}, {}", pos.x, pos.y, pos.z);
+                }
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
         }
     });
     prepare_levels(worlds);

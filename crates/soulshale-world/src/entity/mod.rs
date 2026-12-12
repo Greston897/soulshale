@@ -56,6 +56,12 @@ impl NetworkIds {
         NetworkIds(AtomicI32::new(0))
     }
 
+    /// A counter whose next id is `id`: an entity made again under the id it had (a plugin's
+    /// fake entity whose data changed).
+    pub const fn starting_at(id: i32) -> NetworkIds {
+        NetworkIds(AtomicI32::new(id.wrapping_sub(1)))
+    }
+
     /// The next id (`incrementAndGet`, wrapping like Java). In a lane round the ids go out in
     /// walk order ([`soulshale_base::order::turn`]).
     pub fn next(&self) -> NetworkId {

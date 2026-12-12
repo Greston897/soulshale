@@ -67,6 +67,10 @@ pub trait PlayLevel {
     /// `Level.isUnobstructed`: whether no entity that blocks building intersects the
     /// collision shape of `state` at `pos`.
     fn is_unobstructed(&self, state: BlockState, pos: BlockPos) -> bool;
+    /// The acting player's packets moved it to `pos` (feet) before its next packet: Vanilla
+    /// handles each packet where the moves before it put the player, so a block placed below a
+    /// jumping player is unobstructed once a move took it above the block.
+    fn actor_moved(&mut self, _pos: Vec3) {}
     /// A uniform random float in `[0, 1)` from the world's random source.
     fn random_float(&mut self) -> f32;
     /// A uniform random double in `[0, 1)` from the world's random source.

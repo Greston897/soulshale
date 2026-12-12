@@ -379,3 +379,59 @@ fn hostile_input_fails_cleanly() {
         [] as [soulshale_command::Suggestion; 0]
     );
 }
+
+/// Brigadier reads a child only with two characters left (`canRead(2)`), so a lone trailing
+/// space stays unread and `finishParsing` rejects the line; only a greedy argument at the end
+/// (a message, a greedy string) takes it.
+#[test]
+fn trailing_whitespace_is_rejected_like_vanilla() {
+    for input in [
+        "summon minecraft:oak_boat 1 2 3",
+        "summon minecraft:oak_boat ~ ~1 ~",
+        "summon minecraft:oak_boat 1 2 3 {Invulnerable:1b}",
+        "summon minecraft:pig",
+        "tp 1 2 3",
+        "tp Bob Alice",
+        "teleport @s ~ ~1 ~ 90 0",
+        "gamemode creative",
+        "gamemode survival Bob",
+        "time set 1d",
+        "time query gametime",
+        "setblock 1 2 3 minecraft:stone",
+        "setblock 1 2 3 minecraft:chest[facing=north]{Items:[]}",
+        "fill 0 1 0 3 1 3 stone",
+        "give @s minecraft:stone 3",
+        "give @s minecraft:diamond_sword[minecraft:damage=3]",
+        "kill @e[type=minecraft:pig,limit=1]",
+        "effect give @s minecraft:speed 10 1 true",
+        "data merge entity @s {Invulnerable:1b}",
+        "data get entity @s Pos[0]",
+        "scoreboard objectives add a dummy",
+        "scoreboard players set Bob a 3",
+        "gamerule random_tick_speed 0",
+        "execute as @s at @s run summon minecraft:pig ~ ~ ~",
+        "execute if block 1 2 3 minecraft:stone",
+        "execute positioned 1 2 3 rotated 0 0 run tp @s ~ ~ ~",
+        "weather clear 100",
+        "difficulty hard",
+        "particle minecraft:flame 1 2 3",
+        "playsound minecraft:block.note_block.harp master @a 1 2 3",
+        "ride @s mount @e[limit=1]",
+        "ride @s dismount",
+        "damage @s 2 minecraft:generic",
+        "clear @s minecraft:stone 0",
+        "list uuids",
+        "reload",
+    ] {
+        assert!(command(input).is_some(), "{input} should parse");
+        let spaced = format!("{input} ");
+        assert!(
+            command(&spaced).is_none(),
+            "{spaced:?} should be rejected for its trailing space"
+        );
+    }
+    // A greedy argument at the end takes the space, like in Vanilla.
+    for input in ["say hi ", "kick Bob Bye bye ", "me waves "] {
+        assert!(command(input).is_some(), "{input:?} should parse");
+    }
+}

@@ -13,5 +13,5 @@
 "crates/soulshale-plugin-host" = { paths = 163, crates = ["libc", "libloading", "windows-sys"] }
 "crates/soulshale-protocol" = { paths = 1, crates = [] }
 "crates/soulshale-server" = { paths = 243, crates = ["nix", "tokio-net", "ureq"] }
-"crates/soulshale-storage" = { paths = 193, crates = ["ureq"] }
+"crates/soulshale-storage" = { paths = 194, crates = ["ureq"] }
 "crates/soulshale-worldgen" = { paths = 15, crates = [] }

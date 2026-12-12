@@ -852,6 +852,15 @@ impl TickWalk {
         self.next_from(ents, |ents| ents.store.next_to_tick(cursor))
     }
 
+    /// The entity just handed out left this world in its tick (`handlePortal`'s
+    /// `teleportCrossDimension` ejects its passengers there): they do not ride it here any
+    /// more, so their ride ticks of this walk fall away.
+    pub fn left_world(&mut self, vehicle: EntityId) {
+        if matches!(self.stack.last(), Some(Step::Passengers(v)) if *v == vehicle) {
+            self.stack.pop();
+        }
+    }
+
     /// [`Self::next`] with the roots from `root` (a lane's units).
     pub fn next_from(
         &mut self,
