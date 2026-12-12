@@ -85,7 +85,8 @@ and heroes, and sets a raid's bad omen level.
 `raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),
 creates maps, reads their colours and the players their updates go to. A plugin that draws a
 map itself (Bukkit's `MapRenderer`s) sets `set_plugin_drawn`: the server then sends no
-colours of its own for that map, and the plugin sends its pixels with `raw::network::send`.
+colours of its own for that map, and the plugin sends its pixels and cursors with
+`raw::client::map_update` ([Client views](plugins-packets.md#client-views)).
 
 ## AI
 

@@ -30,10 +30,11 @@ of Paper's API:
 | `ItemStack`, `ItemMeta`, data components | `ItemStack` with components and persistent data |
 | `Inventory`, custom inventories | `slot`, `set_slot`, `give`, `Menu` |
 | `Scoreboard`, `BossBar` | `raw::scoreboard`, `raw::bossbars` |
+| `getNewScoreboard`, `Bukkit.createBossBar`, `Player.setWorldBorder`, `sendHurtAnimation`, `unlistPlayer`, `storeCookie`, `sendLinks`, packet holograms and NPCs | `raw::client` ([Client views](plugins-packets.md#client-views)) |
 | `ServicesManager` | `provide_service`, `find_service` |
 | ProtocolLib, PacketEvents | `network::listen`, transactions |
 | Adventure components, MiniMessage | `Text`, `text!` markup |
 
-Not covered yet: maps, villager trades as an API, per-player scoreboards, fake blocks and hidden
-entities per player, resource packs, the server list ping; the Open Bukkit Layer covers them for
+Not covered yet: maps, villager trades as an API, fake blocks and hidden entities per player,
+resource packs, the server list ping; the Open Bukkit Layer covers them for
 Paper plugins.

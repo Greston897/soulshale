@@ -43,23 +43,13 @@ pub(super) fn plugin_key(caller: Caller<'_>, key: &str) -> Result<String> {
     }
 }
 
-/// A random version 4 UUID for a plugin's boss bar.
-fn new_uuid() -> u128 {
-    let hi = u64::from_le_bytes(soulshale_net::rand_bytes());
-    let lo = u64::from_le_bytes(soulshale_net::rand_bytes());
-    let v = (u128::from(hi) << 64) | u128::from(lo);
-    // Version 4 in bits 76..80, variant `10` in bits 62..64.
-    let v = (v & !(0xf << 76)) | (0x4 << 76);
-    (v & !(0x3 << 62)) | (0x2 << 62)
-}
-
 /// `/bossbar add <key> <name>`.
 pub(super) fn create(global: &Global, key: &str, name: Component) -> Result<()> {
     let mut bars = global.systems.bossbars();
     if bars.get(key).is_some() {
         return Err(Error::invalid("a boss bar with that key exists"));
     }
-    bars.create(new_uuid(), key.to_owned(), name);
+    bars.create(crate::client_views::new_uuid(), key.to_owned(), name);
     Ok(())
 }
 

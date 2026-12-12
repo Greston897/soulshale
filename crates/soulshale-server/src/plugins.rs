@@ -43,6 +43,7 @@ pub(crate) mod chunk_generator;
 mod chunk_requests;
 mod chunk_state;
 pub(crate) mod chunks;
+mod client;
 mod client_events;
 mod combat_props;
 pub(crate) mod command_tree;

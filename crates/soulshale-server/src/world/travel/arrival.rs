@@ -324,6 +324,7 @@ impl ServerWorld {
                 &crate::survival::time_for(global, traveller_uuid, self.id),
                 &crate::survival::weather_for(global, traveller_uuid, self.survival.join_weather()),
             );
+            crate::client_views::arrived(global, sink.as_ref(), traveller_uuid);
         }
         if keep_all.is_some() {
             // `addRespawnedPlayer`: the chunk centre.
@@ -485,6 +486,7 @@ impl ServerWorld {
                 &crate::survival::time_for(global, traveller_uuid, self.id),
                 &crate::survival::weather_for(global, traveller_uuid, self.survival.join_weather()),
             );
+            crate::client_views::arrived(global, sink.as_ref(), traveller_uuid);
             data.connection.movement.restart_client_load_timer();
         } else {
             // `ServerPlayer.teleport` to another dimension; `triggerDimensionChangeTriggers`

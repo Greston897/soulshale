@@ -984,6 +984,7 @@ fn new_global(
         plugins: parts.plugins,
         packet_tap: parts.packet_tap,
         item_stacks: Arc::default(),
+        client_views: crate::client_views::ClientViews::default(),
         plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
         own_interventions: std::sync::atomic::AtomicU64::new(0),
         replay_guard: (!config.server.debug.replay_library.is_empty())
