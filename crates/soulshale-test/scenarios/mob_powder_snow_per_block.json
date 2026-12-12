@@ -1,0 +1,54 @@
+{
+  "description": "Mobs and an item moving into a 2x2 powder snow patch over block corners: PowderSnowBlock.entityInside runs once per powder snow block touched, each drawing the snowflake from the level random while the entity moves.",
+  "tier": "fast",
+  "level_rng": true,
+  "region": [
+    [
+      0,
+      -63,
+      0
+    ],
+    [
+      15,
+      -50,
+      15
+    ]
+  ],
+  "ticks": 30,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        3,
+        -60,
+        3
+      ],
+      "to": [
+        4,
+        -60,
+        4
+      ],
+      "block": "minecraft:powder_snow"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 4.0 -60 4.0 {Motion:[0.12d,0.0d,0.08d]}"
+    },
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "summon minecraft:pig 1.5 -60 3.5 {Motion:[0.9d,0.0d,0.05d]}"
+    },
+    {
+      "tick": 4,
+      "op": "command",
+      "command": "summon minecraft:item 4.0 -59.2 4.0 {Item:{id:\"minecraft:stick\",count:1},Motion:[0.04d,0.0d,0.03d]}"
+    }
+  ],
+  "rules": {
+    "spawn_monsters": "false"
+  }
+}

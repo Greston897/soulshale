@@ -283,10 +283,11 @@ fn step_on_floor(
     }
 }
 
-/// `PowderSnowBlock.entityInside`: the snowflakes of a player whose client reports a
-/// horizontal movement (`getKnownMovement`), with the level random.
+/// `PowderSnowBlock.entityInside` of the powder snow block at the height `snow_y`: the
+/// snowflakes of a player whose client reports a horizontal movement (`getKnownMovement`),
+/// with the level random.
 #[inline]
-fn snowflakes(player: &mut PlayerData, env: &mut Env<'_>, pos: Vec3, snow: BlockPos) {
+fn snowflakes(player: &mut PlayerData, env: &mut Env<'_>, pos: Vec3, snow_y: i32) {
     // `PowderSnowBlock.entityInside`: the snowflakes of a player whose client reports a
     // horizontal movement (`getKnownMovement`), with the level random.
     let moved = player.connection.movement.known_movement;
@@ -295,7 +296,7 @@ fn snowflakes(player: &mut PlayerData, env: &mut Env<'_>, pos: Vec3, snow: Block
         let vx = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
         let vz = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
         let packet = crate::level::particles::snowflake(
-            Vec3::new(pos.x, f64::from(snow.y + 1), pos.z),
+            Vec3::new(pos.x, f64::from(snow_y + 1), pos.z),
             vx,
             vz,
         );
@@ -488,6 +489,8 @@ pub(super) fn apply_block_effects(
     crate::survival::inside::finish(&mut path, pos, pos);
     let mut honey = Vec::new();
     let mut bubbles = Vec::new();
+    // `PowderSnowBlock.entityInside` runs once per powder snow block: their heights.
+    let mut snow_ys = Vec::new();
     // The last block on the way that makes the player stuck slows its next move.
     let stuck_in = StuckIn::new(player, env, pos);
     let mut stuck = None;
@@ -504,6 +507,8 @@ pub(super) fn apply_block_effects(
             honey.push((cell.pos, cell.state));
         } else if cell.state.block() == soulshale_data::block::ids::BUBBLE_COLUMN && cell.precise {
             bubbles.push(cell.pos);
+        } else if cell.state.block() == soulshale_data::block::ids::POWDER_SNOW {
+            snow_ys.push(cell.pos.y);
         }
     };
     let fast_fall = player.survival.fall_distance > 2.5;
@@ -564,8 +569,10 @@ pub(super) fn apply_block_effects(
         crate::advancements::tracking::reset_fall_distance(player);
         player.connection.movement.stuck = stuck;
     }
-    if let Some(snow) = inside.powder_snow.filter(|_| feet_in_snow) {
-        snowflakes(player, env, pos, snow);
+    if feet_in_snow {
+        for y in snow_ys {
+            snowflakes(player, env, pos, y);
+        }
     }
     // The `entityInside` effects that act at once.
     if inside.cactus {
