@@ -57,7 +57,7 @@ pub fn upgrade_level(data: &mut Compound, data_version: i64) {
 }
 
 /// `FeatureFlagRemoveFix`: `flag` moves from `enabled_features` to `removed_features`.
-fn remove_feature_flag(data: &mut Compound, flag: &str) {
+pub(super) fn remove_feature_flag(data: &mut Compound, flag: &str) {
     let Some(Tag::List(List(enabled))) = data.get_mut("enabled_features") else {
         return;
     };
