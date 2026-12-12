@@ -15,7 +15,6 @@ mod proto;
 mod structures;
 mod ticks;
 
-
 use soulshale_nbt::{Compound, Tag};
 
 use super::{ChunkContext, Fix, Refusal, block, block_entity, entity, flatten, steps};
