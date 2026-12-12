@@ -62,6 +62,23 @@ fn offers_ref<'a>(menu: &'a ContainerMenu, level: &'a Level) -> Option<&'a Merch
     }
 }
 
+/// The merchant menu's offers were replaced (a plugin's `set_offers`): the result of the old
+/// offers goes at once, so no click before the next sync can take it without paying the new
+/// price; the sync makes it again and sends the offers.
+pub(crate) fn offers_replaced(menu: &mut ContainerMenu) {
+    if let Some(result) = menu.local.get_mut(RESULT) {
+        *result = ItemStack::EMPTY;
+    }
+    menu.merchant.update_sell = true;
+    menu.merchant.send_offers = true;
+}
+
+/// The offers the player's open merchant menu trades (a mob's as it holds them, a plugin's
+/// with their uses); `None` without a merchant menu or offers.
+pub fn open_offers(level: &Level, player: EntityId) -> Option<&MerchantOffers> {
+    offers_ref(super::container::open_container(level, player)?, level)
+}
+
 /// `MerchantMenu.removed` of the merchant: a mob stops trading.
 pub(super) fn removed(level: &mut Level, storage: Storage) {
     if let Storage::Merchant(id) = storage {

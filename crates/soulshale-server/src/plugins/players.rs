@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use soulshale_abi::players::{
-    BlockChange, ClientInfo, EquipmentItem, ParticleSpec, PlayTimes, PlayerInfo, PlayerPosition,
-    PlayerState, ResourcePackSpec, SignSpec, SoundSpec, TitleSpec, client_edition, client_flag,
-    input_key, player_flag, position_flag, sound_source,
+    BlockChange, ClientInfo, EquipmentItem, KnownPlayer, ParticleSpec, PlayTimes, PlayerInfo,
+    PlayerPosition, PlayerState, ResourcePackSpec, SignSpec, SoundSpec, TitleSpec, client_edition,
+    client_flag, input_key, player_flag, position_flag, sound_source,
 };
 use soulshale_abi::{
     Aabb, BlockPos as AbiPos, ItemStack as Handle, Location, Str, Uuid as AbiUuid, Vec3 as AbiVec3,
@@ -62,6 +62,68 @@ impl Services {
             .map(|(sink, _)| sink)
             .ok_or_else(|| Error::not_found("the player is not online"))
     }
+}
+
+/// The packet of a plugin's sound at its position.
+pub(super) fn sound_packet(sound: &SoundSpec) -> Result<SoundDirect> {
+    let name = super::field_str(sound, sound.sound)?;
+    let id =
+        Identifier::new(name).map_err(|_| Error::invalid("the sound is no resource location"))?;
+    let category = crate::commands::sound_source(source(sound.source)?);
+    // `(int)(x * 8.0)`: Java's saturating cast.
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "Java's saturating `(int)` cast"
+    )]
+    let eighths = |v: f64| (v * 8.0) as i32;
+    Ok(SoundDirect {
+        sound: id,
+        fixed_range: None,
+        source: category,
+        x: eighths(sound.pos.x),
+        y: eighths(sound.pos.y),
+        z: eighths(sound.pos.z),
+        volume: sound.volume,
+        pitch: sound.pitch,
+        seed: sound.seed,
+    })
+}
+
+/// The packet of a plugin's particles (`/particle`'s particle text: an id with SNBT options).
+pub(super) fn particle_packet(particles: &ParticleSpec) -> Result<LevelParticles> {
+    let text = super::field_str(particles, particles.particle)?;
+    let (name, options) = match text.find('{') {
+        Some(at) => (
+            text[..at].trim(),
+            soulshale_nbt::snbt::parse_compound(&text[at..])
+                .map_err(|_| Error::invalid("the particle options are no SNBT compound"))?,
+        ),
+        None => (text.trim(), soulshale_nbt::Compound::new()),
+    };
+    let particle = crate::commands::particle(name, Some(&options))
+        .map_err(|_| Error::invalid("unknown particle or invalid options"))?;
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the packet's spread is a float"
+    )]
+    let spread = |v: f64| v as f32;
+    let d = particles.delta;
+    Ok(LevelParticles {
+        particle,
+        override_limiter: particles.force != 0,
+        always_show: false,
+        x: particles.pos.x,
+        y: particles.pos.y,
+        z: particles.pos.z,
+        x_dist: spread(d.x),
+        y_dist: spread(d.y),
+        z_dist: spread(d.z),
+        x_max_speed: particles.speed,
+        y_max_speed: particles.speed,
+        z_max_speed: particles.speed,
+        count: particles.count,
+        randomization: 0,
+    })
 }
 
 /// A sound source of a plugin (`sound_source`, up to `UI`).
@@ -292,28 +354,8 @@ impl PlayersGlobal for Services {
     }
 
     fn play_sound(&self, _caller: &Caller<'_>, player: AbiUuid, sound: &SoundSpec) -> Result<()> {
-        let name = super::field_str(sound, sound.sound)?;
-        let id = Identifier::new(name)
-            .map_err(|_| Error::invalid("the sound is no resource location"))?;
-        let category = crate::commands::sound_source(source(sound.source)?);
-        let sink = self.sink(player)?;
-        // `(int)(x * 8.0)`: Java's saturating cast.
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "Java's saturating `(int)` cast"
-        )]
-        let eighths = |v: f64| (v * 8.0) as i32;
-        sink.send(&SoundDirect {
-            sound: id,
-            fixed_range: None,
-            source: category,
-            x: eighths(sound.pos.x),
-            y: eighths(sound.pos.y),
-            z: eighths(sound.pos.z),
-            volume: sound.volume,
-            pitch: sound.pitch,
-            seed: sound.seed,
-        });
+        let packet = sound_packet(sound)?;
+        self.sink(player)?.send(&packet);
         Ok(())
     }
 
@@ -349,39 +391,8 @@ impl PlayersGlobal for Services {
         player: AbiUuid,
         particles: &ParticleSpec,
     ) -> Result<()> {
-        let text = super::field_str(particles, particles.particle)?;
-        let (name, options) = match text.find('{') {
-            Some(at) => (
-                text[..at].trim(),
-                soulshale_nbt::snbt::parse_compound(&text[at..])
-                    .map_err(|_| Error::invalid("the particle options are no SNBT compound"))?,
-            ),
-            None => (text.trim(), soulshale_nbt::Compound::new()),
-        };
-        let particle = crate::commands::particle(name, Some(&options))
-            .map_err(|_| Error::invalid("unknown particle or invalid options"))?;
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "the packet's spread is a float"
-        )]
-        let spread = |v: f64| v as f32;
-        let d = particles.delta;
-        self.sink(player)?.send(&LevelParticles {
-            particle,
-            override_limiter: particles.force != 0,
-            always_show: false,
-            x: particles.pos.x,
-            y: particles.pos.y,
-            z: particles.pos.z,
-            x_dist: spread(d.x),
-            y_dist: spread(d.y),
-            z_dist: spread(d.z),
-            x_max_speed: particles.speed,
-            y_max_speed: particles.speed,
-            z_max_speed: particles.speed,
-            count: particles.count,
-            randomization: 0,
-        });
+        let packet = particle_packet(particles)?;
+        self.sink(player)?.send(&packet);
         Ok(())
     }
 
@@ -466,6 +477,24 @@ impl PlayersGlobal for Services {
         soulshale_nbt::write::write_named("", &root, &mut out)
             .map_err(|_| Error::code(status::ERROR))?;
         Ok(out)
+    }
+
+    fn known(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&KnownPlayer)) -> Result<()> {
+        let global = self.live()?;
+        let players = self.player_store.known().map_err(|e| {
+            log::warn!("Cannot list the players' data: {e}");
+            Error::new(status::ERROR, "cannot list the players' data")
+        })?;
+        let names = global.access.known_names();
+        for uuid in players {
+            let name = names.get(&uuid).map_or("", String::as_str);
+            out(&KnownPlayer {
+                size: soulshale_abi::size_of::<KnownPlayer>(),
+                player: AbiUuid::from_u128(uuid),
+                name: Str::new(name),
+            });
+        }
+        Ok(())
     }
 
     fn play_times(&self, _caller: &Caller<'_>, player: AbiUuid) -> Result<PlayTimes> {

@@ -246,6 +246,9 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "enchant_with_levels",
             "damage_item",
             "fuel_ticks",
+            "components",
+            "set_components",
+            "reset_component",
         ],
     ),
     (
@@ -307,6 +310,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "positions",
             "set_display_name",
             "profile_properties",
+            "known",
         ],
     ),
     ("Recipes", &["list", "info"]),
@@ -365,6 +369,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "view_distance",
             "simulation_distance",
             "open",
+            "particles",
+            "play_sound",
         ],
     ),
 ];

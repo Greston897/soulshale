@@ -4,8 +4,74 @@ use super::prelude::*;
 
 decl! {
     types {}
-    consts {}
+    consts {
+        /// Since 1.6. Kinds of [`Holder`]: what holds the slots.
+        pub mod holder: u32 {
+            /// An entity's inventory (`Holder::entity`): a player's as Vanilla's `Inventory`
+            /// numbers it (0 to 35 the hotbar and main slots, 36 to 39 the armour from feet to
+            /// head, 40 the offhand), a chest or hopper minecart's or a chest boat's items.
+            ENTITY = 1,
+            /// The container of the block at `Holder::pos` as hoppers see it
+            /// (`HopperBlockEntity.getContainerAt`): a double chest is one holder of 54 slots,
+            /// the half `type=right` first; chests, barrels, shulker boxes, hoppers, dispensers,
+            /// droppers, crafters, furnaces, brewing stands, shelves, chiseled bookshelves,
+            /// jukeboxes and decorated pots.
+            BLOCK = 2,
+            /// The slots of the block entity at `Holder::pos` alone (one half of a double
+            /// chest, Bukkit's `Chest.getBlockInventory`); the blocks of `BLOCK`.
+            BLOCK_ENTITY = 3,
+            /// A container of `create_container` (`Holder::container`); any context may use it.
+            CONTAINER = 4,
+            /// The open menu of the player `Holder::entity`, slots numbered as `menu_slot`
+            /// numbers them; for `offers` and `set_offers` its merchant menu.
+            MENU = 5,
+        }
+    }
     structs {
+        /// Since 1.6. What holds slots (`holder_size`, `slots`, `set_slots`, `offers`,
+        /// `set_offers`): only the fields its `kind` names count.
+        pub struct Holder {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// One of [`holder`].
+            pub kind: u32,
+            /// The entity (`ENTITY`) or the player (`MENU`).
+            pub entity: Uuid,
+            /// The block (`BLOCK`, `BLOCK_ENTITY`).
+            pub pos: BlockPos,
+            /// The block's world (`BLOCK`, `BLOCK_ENTITY`).
+            pub world: WorldHandle,
+            /// The container (`CONTAINER`).
+            pub container: u64,
+        }
+        /// Since 1.6. A trade of a merchant (Vanilla's `MerchantOffer`, Bukkit's
+        /// `MerchantRecipe`). Its stacks are new handles of the plugin in `offers` and copied
+        /// by `set_offers`; a price matches stacks of its item with the components the price
+        /// stack sets (`ItemCost`).
+        pub struct MerchantOffer {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// How often it was traded since the merchant restocked.
+            pub uses: i32,
+            /// The first price.
+            pub buy: ItemStack,
+            /// The second price, [`item_stack::EMPTY`] for none.
+            pub buy_b: ItemStack,
+            /// What it sells.
+            pub sell: ItemStack,
+            /// How often it can be traded before the merchant restocks.
+            pub max_uses: i32,
+            /// The experience a villager gains with a trade.
+            pub xp: i32,
+            /// How much demand and reputation change the first price.
+            pub price_multiplier: f32,
+            /// The demand, which raises the first price with the next restock.
+            pub demand: i32,
+            /// The price change of the player's reputation and effects (`specialPriceDiff`).
+            pub special_price: i32,
+            /// Non-zero when a trade drops experience orbs for the player.
+            pub reward_exp: Bool,
+        }
         /// A stack in a slot of a menu.
         pub struct SlotItem {
             /// The slot.
@@ -75,7 +141,7 @@ interface! {
     /// Items of entities and menus. Slots of entities are named as `/item` names them
     /// (`container.0`, `weapon.mainhand`, `armor.head`, `enderchest.3`, ...); slots of menus
     /// are numbered as click events report them.
-    pub interface Inventories = "soulshale.inventories" (1, 5), export soulshale_inventories {
+    pub interface Inventories = "soulshale.inventories" (1, 6), export soulshale_inventories {
         /// A copy of the stack in a slot of an entity (the empty stack for an empty slot).
         fn slot(ctx: Ctx, holder: Uuid, slot: Str) -> ItemStack [read(holder)];
         /// Puts a copy of a stack into a slot of an entity ([`item_stack::EMPTY`] clears it).
@@ -158,6 +224,32 @@ interface! {
         /// moved. The container is locked meanwhile: no click of a menu over it sees a state
         /// between the two.
         fn take_into(ctx: Ctx, holder: Uuid, slot: Str, container: u64, container_slot: u32, count: u32) -> u32 [write(holder)];
+        /// Since 1.6. The number of slots of a holder; [`status::NOT_FOUND`] when it is gone
+        /// (or, for `BLOCK` and `BLOCK_ENTITY`, its block is no container or not loaded).
+        fn holder_size(ctx: Ctx, holder: In<Holder>) -> u32 [read(holder)];
+        /// Since 1.6. Copies of the stacks of the slots `first` to `first + out.len - 1` of a
+        /// holder, as new handles of the plugin ([`item_stack::EMPTY`] for an empty slot) in
+        /// one call. Block containers read as they are: a chest whose loot table was not
+        /// rolled yet reads empty. [`status::INVALID_ARGUMENT`] for slots beyond the holder.
+        fn slots(ctx: Ctx, holder: In<Holder>, first: u32, out: ItemsMut<ItemStack>) [read(holder)];
+        /// Since 1.6. Puts copies of `stacks` into the slots from `first` on in one call, as
+        /// Vanilla's `Container.setItem` does: a block container first rolls its loot table,
+        /// a stack is cut to its maximum size, a furnace's input restarts its cooking, a
+        /// jukebox plays its record, a bookshelf changes its state; then the container
+        /// `setChanged`s once (comparators read it again, the chunk saves it), as a hopper's
+        /// transfer. A player's slots and menus are sent. No events.
+        /// [`status::INVALID_ARGUMENT`] for slots beyond the holder.
+        fn set_slots(ctx: Ctx, holder: In<Holder>, first: u32, stacks: Items<ItemStack>) [write(holder)];
+        /// Since 1.6. The offers of a merchant: a villager's or wandering trader's (`ENTITY`,
+        /// as it holds them: none before a player first traded with it) or those of the
+        /// player's open merchant menu (`MENU`, uses counted as they are now).
+        /// [`status::NOT_FOUND`] for no merchant.
+        fn offers(ctx: Ctx, holder: In<Holder>) -> Each<MerchantOffer> [read(holder)];
+        /// Since 1.6. Replaces the offers of a villager or wandering trader (`ENTITY`) or of the
+        /// player's open plugin merchant (`MENU`, `MenuSpec::offers`); players trading with it
+        /// see the new offers at once, and the result slot of their menu is made again from
+        /// them. At most 1024 offers.
+        fn set_offers(ctx: Ctx, holder: In<Holder>, offers: Items<MerchantOffer>) [write(holder)];
     }
 }
 
