@@ -80,6 +80,7 @@ mod packet_bridge;
 mod paper_props;
 pub(crate) mod permission_grants;
 mod physics;
+pub(crate) mod player_data;
 mod player_events;
 mod player_profile;
 mod player_props;

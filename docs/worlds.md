@@ -13,6 +13,13 @@ are in the [configuration reference](configuration.md).
 `level.dat`, player data (`players/`) and the saved data in `data/` are Vanilla files in both
 formats. A world keeps the format it was found in until it is converted.
 
+The player data can live elsewhere, e.g. in a database or shared across a network: a plugin
+that declares `provides = ["player-data"]` ([providers](plugins-providers.md#player-data-store))
+or a custom build (`ServerBuilder::player_data`) fills the `player-data` slot, and the server
+reads and writes each player's data, statistics and advancements through it instead of the
+files in `players/`. A join waits for the store's answer and is refused when it cannot read the
+player, so nothing is ever saved over data that could not be read.
+
 Vanilla, Paper and Spigot cannot read the own format: an own-format world copied into them is
 generated anew. Use `soulshale export` (below) first. As a reminder, Soulshale keeps a short
 note, `<level>/README-SOULSHALE.txt`, in every own-format world (rewritten at startup only when

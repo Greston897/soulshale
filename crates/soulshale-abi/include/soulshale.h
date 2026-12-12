@@ -321,6 +321,8 @@ typedef struct SoulGenStepMask SoulGenStepMask;
 typedef struct SoulGenChunk SoulGenChunk;
 typedef struct SoulGeneratorSpec SoulGeneratorSpec;
 typedef struct SoulPopulatorSpec SoulPopulatorSpec;
+typedef struct SoulPlayerDataWorld SoulPlayerDataWorld;
+typedef struct SoulPlayerDataSpec SoulPlayerDataSpec;
 typedef struct SoulHostedPlugin SoulHostedPlugin;
 typedef struct SoulChildPlugin SoulChildPlugin;
 typedef struct SoulHangReport SoulHangReport;
@@ -799,6 +801,41 @@ typedef SoulStatus (*SoulPopulateFn)(void *user, const SoulGenWorld *world, Soul
  * A permission provider: writes one of `commands::permission` to `out`.
  */
 typedef SoulStatus (*SoulPermissionFn)(void *user, SoulUuid player, SoulStr node, uint32_t *out);
+
+/**
+ * Since 1.2. Opens the player data store for the server's world, once at startup
+ * before any other call (again after `close` when the server starts anew in the same
+ * process). A failure stops the start.
+ */
+typedef SoulStatus (*SoulPlayerDataOpenFn)(void *user, const SoulPlayerDataWorld *world);
+
+/**
+ * Since 1.2. Writes the record `record` (`player_record`) of `player` to `out`
+ * (in one or more pieces). `status::OK` with nothing written: the player has no
+ * such record. Any other status is a failure, never "no record": the player's join is
+ * refused and nothing is written over the record. `status::UNSUPPORTED` for a
+ * record kind the store does not know. From any thread, also while a write runs.
+ */
+typedef SoulStatus (*SoulPlayerDataReadFn)(void *user, SoulUuid player, uint32_t record, const SoulByteSink *out);
+
+/**
+ * Since 1.2. Replaces the record `record` of `player` with `data` (valid for the
+ * call). Writes come one after another in the server's order, from one thread that is
+ * never a tick's.
+ */
+typedef SoulStatus (*SoulPlayerDataWriteFn)(void *user, SoulUuid player, uint32_t record, SoulBytes data);
+
+/**
+ * Since 1.2. Pushes every player with a `player_record::DATA` record to `out`. From
+ * any thread.
+ */
+typedef SoulStatus (*SoulPlayerDataKnownFn)(void *user, const SoulListSink_Uuid *out);
+
+/**
+ * Since 1.2. The server stops: called once after the last write, which the store
+ * answers until then (also after the plugin's `disable`, which comes first).
+ */
+typedef void (*SoulPlayerDataCloseFn)(void *user);
 
 /**
  * Since 1.2. Writes a plugin's report about a hang into `sink` (see
@@ -9848,6 +9885,59 @@ struct SoulPopulatorSpec {
 };
 
 /**
+ * Since 1.2. The world whose players a player data store keeps (one per server).
+ */
+struct SoulPlayerDataWorld {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * `level-name`.
+     */
+    SoulStr name;
+    /**
+     * The world's folder.
+     */
+    SoulStr dir;
+};
+
+/**
+ * Since 1.2. A player data store: where the server keeps its players' records
+ * (`player_record`) instead of its world's files.
+ */
+struct SoulPlayerDataSpec {
+    /**
+     * Size of this record in bytes.
+     */
+    uint32_t size;
+    /**
+     * Passed to every function; never freed.
+     */
+    void *user;
+    /**
+     * Opens the store.
+     */
+    SoulPlayerDataOpenFn open;
+    /**
+     * Reads a record.
+     */
+    SoulPlayerDataReadFn read;
+    /**
+     * Writes a record.
+     */
+    SoulPlayerDataWriteFn write;
+    /**
+     * Lists the players with data.
+     */
+    SoulPlayerDataKnownFn known;
+    /**
+     * Closes the store; null: nothing to do.
+     */
+    SoulPlayerDataCloseFn close;
+};
+
+/**
  * A plugin another plugin hosts, for `/plugins`, `/version <plugin>` and Query. The host
  * copies every string; names, versions, groups and websites are at most 256 bytes,
  * descriptions and authors 4 KiB.
@@ -13157,7 +13247,7 @@ struct SoulNetwork {
 /* Tier: common. */
 #define SOUL_SLOTS_NAME "soulshale.slots"
 #define SOUL_SLOTS_MAJOR 1
-#define SOUL_SLOTS_MINOR 1
+#define SOUL_SLOTS_MINOR 2
 struct SoulSlots {
     uint32_t size;
     uint16_t major;
@@ -13175,6 +13265,13 @@ struct SoulSlots {
      * Becomes the permission provider (`load` only; one per server).
      */
     SoulStatus (*permissions)(SoulPluginId plugin, SoulPermissionFn provider, const void *user);
+    /**
+     * Since 1.2. Becomes the server's player data store (`load` only; declare
+     * `provides = ["player-data"]`; one per server): the players' data, statistics and
+     * advancements are read and written through it instead of the world's files.
+     * `status::ERROR` when the slot is taken.
+     */
+    SoulStatus (*player_data)(SoulPluginId plugin, const SoulPlayerDataSpec *spec);
 };
 
 /**
@@ -15660,6 +15757,13 @@ struct SoulStructures {
 #define SOUL_GEN_STEP_BIOMES 64u
 #define SOUL_GEN_STEP_POPULATE 128u
 #define SOUL_GEN_STEP_BEDROCK 256u
+
+/**
+ * Since 1.2. The records of a player in a player data store.
+ */
+#define SOUL_PLAYER_RECORD_DATA 1u
+#define SOUL_PLAYER_RECORD_STATS 2u
+#define SOUL_PLAYER_RECORD_ADVANCEMENTS 3u
 
 /**
  * Flags of `GeneratorSpec::flags`.

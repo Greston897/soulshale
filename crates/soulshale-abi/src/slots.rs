@@ -1,5 +1,5 @@
-//! `soulshale.slots`: providers of replaceable systems: chunk generators, chunk populators and
-//! the permission provider. Providers see numeric block state and biome ids of the data version
+//! `soulshale.slots`: providers of replaceable systems: chunk generators, chunk populators, the
+//! permission provider and the player data store. Providers see numeric block state and biome ids of the data version
 //! they declare in [`PluginInfo::data_version`](crate::PluginInfo::data_version).
 
 use super::prelude::*;
@@ -44,6 +44,38 @@ decl! {
         /// A permission provider: writes one of [`commands::permission`] to `out`.
         pub type PermissionFn =
             unsafe extern "C" fn(user: *mut c_void, player: Uuid, node: Str, out: *mut u32) -> Status;
+        /// Since 1.2. Opens the player data store for the server's world, once at startup
+        /// before any other call (again after `close` when the server starts anew in the same
+        /// process). A failure stops the start.
+        pub type PlayerDataOpenFn =
+            unsafe extern "C" fn(user: *mut c_void, world: *const PlayerDataWorld) -> Status;
+        /// Since 1.2. Writes the record `record` ([`player_record`]) of `player` to `out`
+        /// (in one or more pieces). [`status::OK`] with nothing written: the player has no
+        /// such record. Any other status is a failure, never "no record": the player's join is
+        /// refused and nothing is written over the record. [`status::UNSUPPORTED`] for a
+        /// record kind the store does not know. From any thread, also while a write runs.
+        pub type PlayerDataReadFn = unsafe extern "C" fn(
+            user: *mut c_void,
+            player: Uuid,
+            record: u32,
+            out: *const ByteSink,
+        ) -> Status;
+        /// Since 1.2. Replaces the record `record` of `player` with `data` (valid for the
+        /// call). Writes come one after another in the server's order, from one thread that is
+        /// never a tick's.
+        pub type PlayerDataWriteFn = unsafe extern "C" fn(
+            user: *mut c_void,
+            player: Uuid,
+            record: u32,
+            data: Bytes,
+        ) -> Status;
+        /// Since 1.2. Pushes every player with a [`player_record::DATA`] record to `out`. From
+        /// any thread.
+        pub type PlayerDataKnownFn =
+            unsafe extern "C" fn(user: *mut c_void, out: *const ListSink<Uuid>) -> Status;
+        /// Since 1.2. The server stops: called once after the last write, which the store
+        /// answers until then (also after the plugin's `disable`, which comes first).
+        pub type PlayerDataCloseFn = unsafe extern "C" fn(user: *mut c_void);
     }
     consts {
         /// When a chunk populator runs ([`PopulatorSpec::stage`]).
@@ -78,6 +110,16 @@ decl! {
             POPULATE = 128,
             /// The plugin's bedrock after its surface (plugin only).
             BEDROCK = 256,
+        }
+        /// Since 1.2. The records of a player in a player data store.
+        pub mod player_record: u32 {
+            /// Its data: named NBT (uncompressed) in Vanilla's player file layout, in any data
+            /// version (the server upgrades what it reads and writes the current one).
+            DATA = 1,
+            /// Its statistics: UTF-8 JSON (`stats/<uuid>.json`).
+            STATS = 2,
+            /// Its advancements: UTF-8 JSON (`advancements/<uuid>.json`).
+            ADVANCEMENTS = 3,
         }
         /// Flags of [`GeneratorSpec::flags`].
         pub mod generator_flag: u32 {
@@ -187,12 +229,39 @@ decl! {
             /// Populates a batch of chunks.
             pub populate: PopulateFn,
         }
+        /// Since 1.2. The world whose players a player data store keeps (one per server).
+        pub struct PlayerDataWorld {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// `level-name`.
+            pub name: Str,
+            /// The world's folder.
+            pub dir: Str,
+        }
+        /// Since 1.2. A player data store: where the server keeps its players' records
+        /// ([`player_record`]) instead of its world's files.
+        pub struct PlayerDataSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// Passed to every function; never freed.
+            pub user: *mut c_void,
+            /// Opens the store.
+            pub open: PlayerDataOpenFn,
+            /// Reads a record.
+            pub read: PlayerDataReadFn,
+            /// Writes a record.
+            pub write: PlayerDataWriteFn,
+            /// Lists the players with data.
+            pub known: PlayerDataKnownFn,
+            /// Closes the store; null: nothing to do.
+            pub close: Option<PlayerDataCloseFn>,
+        }
     }
 }
 
 interface! {
     /// Providers of replaceable systems.
-    pub interface Slots = "soulshale.slots" (1, 1), export soulshale_slots {
+    pub interface Slots = "soulshale.slots" (1, 2), export soulshale_slots {
         /// Adds a chunk generator (`load` only); [`status::ERROR`] when the name or the slot is
         /// taken.
         fn generator(plugin: PluginId, spec: In<GeneratorSpec>) [host];
@@ -200,6 +269,11 @@ interface! {
         fn populator(plugin: PluginId, spec: In<PopulatorSpec>) [host];
         /// Becomes the permission provider (`load` only; one per server).
         fn permissions(plugin: PluginId, provider: PermissionFn, user: Ptr) [host];
+        /// Since 1.2. Becomes the server's player data store (`load` only; declare
+        /// `provides = ["player-data"]`; one per server): the players' data, statistics and
+        /// advancements are read and written through it instead of the world's files.
+        /// [`status::ERROR`] when the slot is taken.
+        fn player_data(plugin: PluginId, spec: In<PlayerDataSpec>) [host];
     }
 }
 

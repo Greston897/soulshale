@@ -42,7 +42,16 @@ Crates: `soulshale-server`, `soulshale-config`, binary `soulshale`.
 plugin). It is filled at most once; a second fill is a startup error naming both. At the end
 of startup the server takes the filled implementation or installs the built-in one. Slot
 contracts live in the crate that owns them (`Scheduler` here; world-scoped slots in
-`soulshale_chunk::slots`); `ServerBuilder` gets one field and one method per slot.
+`soulshale_chunk::slots`; the `player-data` slot in `soulshale_storage::player_data`);
+`ServerBuilder` gets one field and one method per slot.
+
+The `player-data` slot opens one store per server. Its writes run on the storage writer thread
+in the order the server made them; reads run where Vanilla reads (a join on the server thread).
+A join whose read fails is refused with a message, and nothing is written for that player
+until a join reads it: a player never plays without its saved data and then saves over it.
+Damaged data of which the store kept a copy starts the player anew, like Vanilla. At shutdown
+the plugins are disabled, the players saved, the writes flushed, and only then the store is
+closed.
 
 ## Threads and the tick loop
 
