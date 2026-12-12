@@ -331,7 +331,8 @@ impl ActiveEffects {
         self.events.push(EffectEvent::Sound(sound.into()));
     }
 
-    /// `addEffect` while the effects tick: applied after the tick.
+    /// `addEffect` while the effects tick: an update of an active effect applies right after
+    /// the current effect's tick, a new effect after the whole tick.
     pub fn add_deferred(&mut self, new: EffectInstance) {
         self.deferred.push(new);
     }
@@ -571,7 +572,8 @@ pub fn add_from(host: &mut dyn EffectHost, new: EffectInstance, source: Option<E
 }
 
 /// `tickEffects` on the server: every effect's `tickServer`; run-out effects are removed,
-/// every 600 ticks an effect is resent. Effects added by an effect tick apply afterwards.
+/// every 600 ticks an effect is resent. An effect tick updating an active effect applies at
+/// once, an effect it adds anew after the whole tick.
 pub fn tick(host: &mut dyn EffectHost) {
     let mut next = 0usize;
     loop {
@@ -606,6 +608,26 @@ pub fn tick(host: &mut dyn EffectHost) {
         let keep = !effect.should_apply_tick(tick_count, amplifier)
             || !host.effect_tick(effect, amplifier)
             || apply_tick(effect, host, amplifier);
+        // `addEffect` of an active effect from inside the tick updates its instance at once
+        // (no new key): an effect later in the order ticks with the update (Bad Omen setting
+        // Raid Omen back to 600 before Raid Omen ticks down to 599).
+        let mut d = deferred;
+        loop {
+            let fx = host.effects();
+            let Some(new) = fx.deferred.get(d) else {
+                break;
+            };
+            if fx
+                .list
+                .binary_search_by_key(&new.effect, |e| e.effect)
+                .is_ok()
+            {
+                let new = fx.deferred.remove(d);
+                add(host, new);
+            } else {
+                d += 1;
+            }
+        }
         // A new key or a removal from inside the tick (Bad Omen adding Raid Omen, a totem
         // clearing the effects) makes the iterator throw at its next step: the current effect
         // is not removed and the remaining effects skip this tick.
@@ -988,7 +1010,8 @@ mod tests {
 
     /// `tickEffects` and its `ConcurrentModificationException` (S-13 of #272): Bad Omen adding
     /// Raid Omen stops the tick, so Bad Omen stays a tick longer and the later effects skip
-    /// it; the next tick removes Bad Omen and sets Raid Omen back to 600.
+    /// it; the next tick removes Bad Omen and sets Raid Omen back to 600 before Raid Omen
+    /// (later in the order) ticks down to 599.
     #[test]
     fn effect_added_by_a_tick_stops_the_tick() {
         let mut host = Host {
@@ -1006,6 +1029,6 @@ mod tests {
         tick(&mut host);
         assert_eq!(duration(&host, MobEffect::BAD_OMEN), None);
         assert_eq!(duration(&host, MobEffect::INFESTED), Some(99));
-        assert_eq!(duration(&host, MobEffect::RAID_OMEN), Some(600));
+        assert_eq!(duration(&host, MobEffect::RAID_OMEN), Some(599));
     }
 }
