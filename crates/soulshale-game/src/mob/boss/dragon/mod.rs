@@ -239,6 +239,13 @@ pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
     Vec3::new(f64::from(i * j), f64::from(-k), f64::from(h * j))
 }
 
+/// `getViewVector(1.0F)` of the dragon: its pitch and its head yaw (`yHeadRot`, which
+/// `BodyRotationControl` keeps within 75° of the body), not its body yaw.
+pub fn look_vector(t: &Tick<'_, '_>) -> Vec3 {
+    let rot = t.core().rot();
+    view_vector(rot.x_rot, rot.y_head_rot)
+}
+
 fn sin_deg(deg: f32) -> f32 {
     soulshale_base::math::sin(f64::from(deg * (std::f32::consts::PI / 180.0)))
 }
