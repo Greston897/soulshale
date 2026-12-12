@@ -1,0 +1,3 @@
+tick = 15446
+cause = "first run against 26.4: the level random differs at night with natural mob spawning (#1158)"
+owner = "gameplay-developer #1158"

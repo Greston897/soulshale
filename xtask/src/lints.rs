@@ -3,8 +3,7 @@
 //! Runs clippy over the workspace with the workspace lints (Cargo.toml) and fails on any warning
 //! and on any source file longer than [`MAX_FILE_LINES`] lines. A rule that does not fit a place
 //! is switched off there with `#[allow(..., reason = "...")]`. It also holds the unsafe code of
-//! each crate against its recorded count ([`crate::unsafe_count`]) and the thread-locals of the
-//! game and world code against their list ([`crate::thread_locals`]) and the plugin host's locks
+//! each crate against its recorded count ([`crate::unsafe_count`]) and the plugin host's locks
 //! ([`crate::host_locks`]), and the core's operating-system access through the platform layer
 //! ([`crate::platform_check`]), and the crate table of the architecture guide against the
 //! workspace ([`crate::crate_map`]). A test harness binary
@@ -65,7 +64,6 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         check(&found, &lines, &harness),
         crate::unsafe_count::check(root),
         crate::platform_check::check(root),
-        crate::thread_locals::check(root),
         crate::host_locks::check(root),
         crate::crate_map::check(root),
     ]

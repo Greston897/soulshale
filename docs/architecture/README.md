@@ -7,8 +7,7 @@ blurring the structure. The pages next to it go into detail:
 
 - [Server, configuration and tick loop](server-and-config.md)
 - [World access: reads, writes and chunk loads](world-access.md)
-- [Tile region mode](region-threading.md) and [entity lanes](entity-lanes.md): parallel work
-  inside one world's tick
+- [Tile region mode](region-threading.md): parallel work inside one world's tick
 - [Worlds: formats, layouts, saving and backups](../worlds.md)
 - [Plugin development](../plugins.md) and [plugin concepts](../plugins-concepts.md)
 
@@ -100,13 +99,13 @@ change.
 | `soulshale-server` | `soulshale-abi`, `soulshale-base`, `soulshale-bedrock`, `soulshale-chunk`, `soulshale-command`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Wires everything: startup, slots (`ServerBuilder`), tick loop, world threads, compute pool, command execution, the plugin bridge, autosave, shutdown, watchdog. |
 | `soulshale` | `soulshale-base`, `soulshale-config`, `soulshale-data`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage` | The program shell: command line, logging, terminal, allocator, control socket, update handover. Everything else goes through `soulshale-server`. |
 | `soulshale-proxy` | `soulshale-base`, `soulshale-bedrock`, `soulshale-config`, `soulshale-multiversion`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol` | The proxy program in front of several servers. |
-| `soulshale-test` | `soulshale-abi`, `soulshale-base`, `soulshale-chunk`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-nbt`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Test harness: headless worlds, parity scenarios against Vanilla, goldens. |
+| `soulshale-test` | `soulshale-base`, `soulshale-chunk`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-nbt`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Test harness: headless worlds, parity scenarios against Vanilla, goldens. |
 
 ## Who owns what
 
 One thread owns a world at a time: its world thread when the worlds tick in parallel, the server
 thread when they tick one after another. Parallel work inside a world's tick (tick phase helpers,
-the tile region mode, entity lanes, path searches) is fork-join under that owner: the jobs read
+the tile region mode, path searches) is fork-join under that owner: the jobs read
 the world or work on parts the owner lends them, and the owner applies the results. A world is
 never split between owning threads.
 
@@ -125,8 +124,7 @@ never split between owning threads.
 | Plugin state | Each plugin | `soulshale-plugin-host` | Callbacks run on the owner of their subject with a context ([plugin concepts](../plugins-concepts.md)). |
 
 Process-wide `static`s hold only immutable tables, caches, registries the C ABI needs, and
-per-thread scratch buffers. The game and world crates may keep per-thread state only in the
-places `cargo xtask lints` lists (`xtask/src/thread_locals.rs`).
+per-thread scratch buffers.
 
 ## One tick, step by step
 
@@ -171,7 +169,7 @@ Where work runs:
 |---|---|
 | Tick loop, global phases | Server thread |
 | A world's tick | Its owner: world thread or server thread |
-| Read-only parts of tick phases, tile jobs, entity lanes, parallel path searches | Tick phase helpers of the compute pool (urgent queue, joined before the phase ends) |
+| Read-only parts of tick phases, tile jobs, parallel path searches | Tick phase helpers of the compute pool (urgent queue, joined before the phase ends) |
 | World generation, light, chunk encoding and compression, codec work of saves and loads | Compute pool workers (background priority queue) |
 | Reading and writing region files | Disk I/O threads (`storage.io-threads`): system calls only |
 | Packet reading, decoding, encoding, compression, encryption and writing | Network runtime threads |

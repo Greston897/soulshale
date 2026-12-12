@@ -246,7 +246,7 @@ fn accept_teleports(
 
 /// The packet `id + body` with what differs between runs by itself set to fixed values: the
 /// times advancement criteria were obtained and the sound seeds.
-pub(crate) fn normalise(packet: Vec<u8>) -> Vec<u8> {
+fn normalise(packet: Vec<u8>) -> Vec<u8> {
     use soulshale_protocol::sets::ClientboundPlay;
     match ClientboundPlay::decode(&packet) {
         Ok(ClientboundPlay::UpdateAdvancements(mut p)) => {
@@ -290,6 +290,7 @@ fn player(name: &str, pos: [f64; 3], yaw: f32, index: usize) -> EntitySpec {
         game_mode: None,
         join: None,
         op: false,
+        dimension: None,
     }
 }
 

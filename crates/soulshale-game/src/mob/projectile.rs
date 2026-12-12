@@ -516,8 +516,8 @@ impl StuckArrows {
 /// `setStingerCount(getStingerCount() + 1)` of a living entity (`Bee.doHurtTarget`).
 pub fn add_stinger(ents: &mut Entities, id: EntityId) {
     if ents.mob(id).is_some() {
-        if let Some(part) = ents.part_of_mut(id) {
-            let a = part.stuck_arrows.entry(id).or_default();
+        if let Some(kinds) = ents.kinds_of_mut(id) {
+            let a = kinds.stuck_arrows.entry(id).or_default();
             a.stingers = a.stingers.saturating_add(1);
         }
     } else if let Some(p) = ents.player_mut(id) {
@@ -533,8 +533,8 @@ pub fn add_stinger(ents: &mut Entities, id: EntityId) {
 /// `setArrowCount(getArrowCount() + 1)` of a living entity.
 fn add_stuck_arrow(ents: &mut Entities, id: EntityId) {
     if ents.mob(id).is_some() {
-        if let Some(part) = ents.part_of_mut(id) {
-            let a = part.stuck_arrows.entry(id).or_default();
+        if let Some(kinds) = ents.kinds_of_mut(id) {
+            let a = kinds.stuck_arrows.entry(id).or_default();
             a.count = a.count.saturating_add(1);
         }
     } else if let Some(p) = ents.player_mut(id) {

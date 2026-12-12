@@ -347,6 +347,30 @@ impl WorldsGlobal for Services {
         global.run_in_world(id, move |w| w.set_rule_simulation_distance(distance));
         Ok(())
     }
+
+    fn particles(
+        &self,
+        _caller: &Caller<'_>,
+        world: WorldHandle,
+        particles: &soulshale_abi::players::ParticleSpec,
+        to: &soulshale_abi::worlds::Broadcast,
+    ) -> Result<()> {
+        let global = global(self)?;
+        let id = current(&global, world)?;
+        super::world_broadcast::particles(&global, id, particles, to)
+    }
+
+    fn play_sound(
+        &self,
+        _caller: &Caller<'_>,
+        world: WorldHandle,
+        sound: &soulshale_abi::players::SoundSpec,
+        to: &soulshale_abi::worlds::Broadcast,
+    ) -> Result<()> {
+        let global = global(self)?;
+        let id = current(&global, world)?;
+        super::world_broadcast::play_sound(&global, id, sound, to)
+    }
 }
 
 /// The view and simulation distance of a loaded world.

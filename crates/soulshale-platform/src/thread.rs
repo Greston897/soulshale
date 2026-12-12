@@ -47,6 +47,8 @@ pub trait Threads {
     fn cores() -> Option<NonZeroUsize>;
     /// Blocks the calling thread for at least `duration`.
     fn sleep(duration: Duration);
+    /// The name the system knows the calling thread by, `None` where it has none.
+    fn os_name() -> Option<String>;
 }
 
 /// Whether [`set_class`] changes anything on this target.
@@ -83,4 +85,11 @@ pub fn cores() -> Option<NonZeroUsize> {
 #[inline]
 pub fn sleep(duration: Duration) {
     <Current as Threads>::sleep(duration);
+}
+
+/// The name the system knows the calling thread by (Linux: a JVM names its threads there, at
+/// most 15 bytes), for threads the server did not start; `None` elsewhere and for threads
+/// without one.
+pub fn os_name() -> Option<String> {
+    <Current as Threads>::os_name()
 }

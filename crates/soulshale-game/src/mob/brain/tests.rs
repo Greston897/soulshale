@@ -64,7 +64,7 @@ pub(crate) fn with_tick<R>(
             lend: None,
         };
         let mut cx = MobContext {
-            path_budget: soulshale_base::order::Ordered::new(u64::MAX),
+            path_budget: u64::MAX,
             ..MobContext::default()
         };
         let mut t = Tick {

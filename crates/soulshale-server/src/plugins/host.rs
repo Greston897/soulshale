@@ -24,6 +24,9 @@ impl ServerHost for Services {
     fn plugin_disabled(&self, plugin: &str) {
         if let Some(global) = self.global.upgrade() {
             chunk_state::plugin_disabled(&global, plugin);
+            crate::client_views::plugin_disabled(&global, plugin);
+            super::permission_grants::plugin_disabled(&global, plugin);
+            super::structures::plugin_disabled(self, plugin);
             if global.packs.plugin_recipes.remove_namespace(plugin) {
                 crate::plugin_recipes::changed(&global);
             }

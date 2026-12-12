@@ -85,6 +85,8 @@ pub struct Global {
     pub(crate) packet_tap: Arc<soulshale_protocol::tap::PacketTap>,
     /// The item stacks plugins hold (`soulshale.items`).
     pub(crate) item_stacks: Arc<crate::plugins::Stacks>,
+    /// What only some clients see (`soulshale.client`), per viewer.
+    pub(crate) client_views: crate::client_views::ClientViews,
     /// A plugin asked for chunks since the last tick (a chunk ticket or request): an empty
     /// server does not pause while plugins pregenerate, and a paused one resumes.
     pub(crate) plugin_chunk_work: std::sync::atomic::AtomicBool,
@@ -94,6 +96,8 @@ pub struct Global {
     /// The replay viewer's guard of its viewers (`debug.replay-library`), in front of the
     /// plugins' hooks.
     pub(crate) replay_guard: Option<Arc<crate::replay_guard::Guard>>,
+    /// `debug.session-recording`: the running session of every world.
+    pub(crate) session: crate::session_recording::Recorder,
     /// The server's version as `soulshale --version` shows it (`/version`, Query).
     pub(crate) version: String,
     /// A message of the day a plugin set, for the server list to take over.

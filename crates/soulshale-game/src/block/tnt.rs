@@ -246,37 +246,33 @@ pub(crate) fn spawn_primed(
     id
 }
 
-thread_local! {
-    /// The random of [`insecure_uuid`] on this thread (a lane round's runners take the
-    /// round's in walk order, see [`crate::lanes::streams`]).
-    pub(crate) static UUID_RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(unique_seed()));
-}
-
-/// `RandomSupport.generateUniqueSeed`: a process-wide uniquifier mixed with the time, so two
-/// threads never share a sequence.
-fn unique_seed() -> i64 {
-    static UNIQUIFIER: std::sync::atomic::AtomicI64 =
-        std::sync::atomic::AtomicI64::new(8_682_522_807_148_012);
-    let unique = UNIQUIFIER
-        .update(
-            std::sync::atomic::Ordering::Relaxed,
-            std::sync::atomic::Ordering::Relaxed,
-            |u| u.wrapping_mul(1_181_783_497_276_652_981),
-        )
-        .wrapping_mul(1_181_783_497_276_652_981);
-    let nanos = soulshale_platform::time::wall()
-        .duration_since(soulshale_platform::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    unique ^ nanos as i64 ^ 0x5DEE_CE66
-}
-
 /// `Mth.createInsecureUUID(entity.random)`: entities draw their UUID from their own random,
 /// not the level's, so spawning one does not shift the level random.
 pub fn insecure_uuid() -> u128 {
     if let Some(uuid) = crate::mob::parity_uuid() {
         return uuid;
     }
-    UUID_RANDOM.with_borrow_mut(|random| {
+    thread_local! {
+        static RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
+    }
+    /// `RandomSupport.generateUniqueSeed`: a process-wide uniquifier mixed with the time, so
+    /// two threads never share a sequence.
+    fn seed() -> i64 {
+        static UNIQUIFIER: std::sync::atomic::AtomicI64 =
+            std::sync::atomic::AtomicI64::new(8_682_522_807_148_012);
+        let unique = UNIQUIFIER
+            .update(
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+                |u| u.wrapping_mul(1_181_783_497_276_652_981),
+            )
+            .wrapping_mul(1_181_783_497_276_652_981);
+        let nanos = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        unique ^ nanos as i64 ^ 0x5DEE_CE66
+    }
+    RANDOM.with_borrow_mut(|random| {
         let most = random.next_long() as u64;
         let least = random.next_long() as u64;
         let most = (most & !0xF000) | 0x4000;

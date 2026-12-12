@@ -95,7 +95,12 @@ fn reload(source: &CommandSource, global: &Global) -> i32 {
         selected
     };
     source.send_success(global, tr("commands.reload.success", vec![]), true);
-    crate::packs::reload(global, &ids, source);
+    crate::packs::reload(
+        global,
+        &ids,
+        source,
+        soulshale_abi::events::reload_cause::COMMAND,
+    );
     0
 }
 
@@ -203,7 +208,12 @@ fn enable(
         true,
     );
     let size = count(selected.len());
-    crate::packs::reload(global, &selected, source);
+    crate::packs::reload(
+        global,
+        &selected,
+        source,
+        soulshale_abi::events::reload_cause::COMMAND,
+    );
     Ok(size)
 }
 
@@ -231,7 +241,12 @@ fn disable(
         true,
     );
     let size = count(selected.len());
-    crate::packs::reload(global, &selected, source);
+    crate::packs::reload(
+        global,
+        &selected,
+        source,
+        soulshale_abi::events::reload_cause::COMMAND,
+    );
     Ok(size)
 }
 

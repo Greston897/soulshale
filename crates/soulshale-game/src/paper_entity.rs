@@ -164,7 +164,7 @@ impl Entities {
     /// Whether no entity has a plugin's Paper state.
     #[inline]
     pub(crate) fn paper_empty(&self) -> bool {
-        !self.any_part(|p| !p.paper.is_empty())
+        self.kinds.paper.is_empty()
     }
 
     /// The Paper state of an entity a plugin changed.
@@ -173,7 +173,7 @@ impl Entities {
         if self.paper_empty() {
             return None;
         }
-        self.part_of(id)?.paper.get(&id)
+        self.kinds_of(id)?.paper.get(&id)
     }
 
     /// `Mob.aware` (true without a plugin's change).
@@ -230,7 +230,7 @@ impl Entities {
     /// Keeps the entities of `ids` `id` may push and be pushed by as far as the plugins'
     /// collidable state goes (`canCollideWithBukkit` both ways).
     pub fn retain_collidable(&self, id: EntityId, ids: &mut Vec<EntityId>) {
-        if !self.any_part(|p| !p.paper.is_empty()) {
+        if self.kinds.paper.is_empty() {
             return;
         }
         let uuid = |e: EntityId| self.store.get(e).map_or(0, |e| e.uuid());
@@ -250,13 +250,13 @@ impl Entities {
     /// Changes the Paper state of a living entity, fireball or TNT (`false` when it is gone);
     /// an entry back at the defaults goes.
     pub fn change_paper(&mut self, id: EntityId, change: impl FnOnce(&mut PaperState)) -> bool {
-        let Some(part) = self.part_of_mut(id) else {
+        let Some(kinds) = self.kinds_of_mut(id) else {
             return false;
         };
-        let state = part.paper.entry(id).or_default();
+        let state = kinds.paper.entry(id).or_default();
         change(state);
         if *state == PaperState::default() {
-            part.paper.remove(&id);
+            kinds.paper.remove(&id);
         }
         true
     }

@@ -457,7 +457,8 @@ impl Movement {
     /// coordinate or angle of `pos`, `y_rot` and `x_rot` is an offset from the current value.
     /// The client gets the values as they are; the server applies them
     /// (`PositionMoveRotation.calculateAbsolute`). The velocity is cleared except for the
-    /// relative delta components.
+    /// relative delta components, which keep the client's last movement (`getKnownMovement`,
+    /// not the server's own motion of the player).
     ///
     /// [`relative`]: soulshale_protocol::packets::play::clientbound::relative
     pub fn teleport_relative(
@@ -494,14 +495,16 @@ impl Movement {
             rel_f(relative::Y_ROT, body.y_rot, y_rot),
             rel_f(relative::X_ROT, body.x_rot, x_rot),
         );
+        // `PositionMoveRotation.of(player)`: the current motion is the known movement.
+        let known = self.known_movement;
         let velocity = if relatives & relative::ROTATE_DELTA != 0 {
             rotate_delta(
-                body.velocity,
+                known,
                 body.y_rot - abs_y,
                 body.x_rot - abs_x.clamp(-90.0, 90.0),
             )
         } else {
-            body.velocity
+            known
         };
         body.velocity = Vec3::new(
             rel(relative::DELTA_X, velocity.x, 0.0),
@@ -759,6 +762,8 @@ impl Movement {
             target.z - self.last_good.z,
         );
         let moved_upwards = delta.y > 0.0;
+        // `oyDist`: the reported height change, before a stuck block slows the move.
+        let reported_dy = delta.y;
         let stands_on_something = self.floating.player_below;
         let delta = self.stuck_move(body, delta, ctx.no_physics);
         let (mut allowed, moved_to, collision) = self.collision_allows(body, target, delta, ctx);
@@ -798,6 +803,7 @@ impl Movement {
                 accepted: false,
                 sprinting: false,
                 y_rot: jump_y_rot,
+                known_movement: self.known_movement,
                 collision,
             });
             return;
@@ -809,9 +815,9 @@ impl Movement {
             clamp_horizontal(target.z),
         );
         snap_rotation(body, y_rot, x_rot);
-        // `clientIsFloating`: its `yDist` is the reported move, kept before the move zeroes
-        // it, so a falling player never floats (#621).
-        self.floating.player = delta.y >= -0.03125
+        // `clientIsFloating`: its `oyDist` is the reported move, kept before the move (and
+        // the stuck speed) changes it, so a falling player never floats.
+        self.floating.player = reported_dy >= -0.03125
             && !stands_on_something
             && !ctx.allow_flight
             && !ctx.may_fly
@@ -822,6 +828,7 @@ impl Movement {
         body.on_ground = on_ground;
         body.horizontal_collision = horizontal_collision;
         self.last_good = body.pos;
+        let known_movement = self.known_movement;
         // `handlePlayerKnownMovement`.
         self.known_movement = Vec3::new(
             body.pos.x - from.x,
@@ -840,6 +847,7 @@ impl Movement {
             sprinting: false,
             y_rot: jump_y_rot,
             collision,
+            known_movement,
         });
     }
 

@@ -2163,7 +2163,6 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
- "soulshale-abi",
  "soulshale-base",
  "soulshale-chunk",
  "soulshale-config",

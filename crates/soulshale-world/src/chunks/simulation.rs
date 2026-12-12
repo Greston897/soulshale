@@ -78,19 +78,6 @@ impl SimulationLevels {
         self.chunks.get(pack(pos.x, pos.z)).unwrap_or(UNTRACKED)
     }
 
-    /// The levels of `positions` only, without tickets: what a lane of a round reads.
-    #[must_use]
-    pub fn subset(&self, positions: impl IntoIterator<Item = ChunkPos>) -> SimulationLevels {
-        let mut out = SimulationLevels::default();
-        for pos in positions {
-            let key = pack(pos.x, pos.z);
-            if let Some(level) = self.chunks.get(key) {
-                out.chunks.put(key, level);
-            }
-        }
-        out
-    }
-
     /// Every chunk below level 33 with its level, in Vanilla's iteration order.
     pub fn iter(&self) -> impl Iterator<Item = (ChunkPos, u8)> + '_ {
         self.chunks.iter().map(|(k, v)| (unpack(k), v))

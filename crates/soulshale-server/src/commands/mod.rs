@@ -44,6 +44,8 @@ mod schedule_cmd;
 mod scores;
 mod select;
 mod slot_source;
+mod suggest;
+pub(crate) use suggest::answer_suggestions;
 mod soulshale_cmd;
 mod soulshale_debug;
 mod soulshale_help;
@@ -292,16 +294,18 @@ impl LentLevels {
 /// Loads the functions and advancements of the selected data packs once the server exists
 /// (`ServerFunctionLibrary.reload`, `ServerAdvancementManager`).
 pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::OpenedPack]) {
-    global
-        .systems
-        .set_functions(functions::load(global, packs, None, None));
-    global
-        .systems
-        .load(&global.level.data, &|key| global.level.legacy(key));
-    // Read when the first player logs in.
+    // Read when the first player logs in, or when a function names one: `advancement`
+    // arguments parse against the packs' advancements (a reloadable registry, loaded before
+    // the functions).
     global
         .systems
         .set_advancement_roots(packs.iter().flat_map(|p| p.layers.clone()).collect());
+    global
+        .systems
+        .set_functions(functions::load(global, packs, None, None, None));
+    global
+        .systems
+        .load(&global.level.data, &|key| global.level.legacy(key));
 }
 
 /// The advancements of the packs (`ServerAdvancementManager.apply`).
@@ -944,6 +948,14 @@ fn collect_signed_arguments(
     Ok(out)
 }
 
+/// The command of a line as Vanilla's `Commands.performPrefixedCommand` takes it: without one
+/// leading `/` and the line break it was read with. Other whitespace stays, so a trailing space
+/// is the parse error it is in Vanilla (only function lines are trimmed, by their loader).
+pub(crate) fn command_text(line: &str) -> &str {
+    let line = line.trim_end_matches(['\n', '\r']);
+    line.strip_prefix('/').unwrap_or(line)
+}
+
 /// A console command, run on the overworld.
 /// Runs a command line as the server (permission level 4) at `pos` in the overworld on
 /// `level`, outside a running server (parity scenarios): the execution is the console's;
@@ -963,7 +975,7 @@ pub fn run_command_on_level(
     let feedback = Arc::new(std::sync::Mutex::new(Vec::new()));
     source.feedback = Some(Arc::clone(&feedback));
     source.callback = engine::Callback::Record(Arc::clone(&feedback));
-    let command = line.trim().trim_start_matches('/');
+    let command = command_text(line);
     let parsed = match global.commands().parse_command(command, &source) {
         Ok(parsed) => parsed,
         Err(e) if errors_as_feedback => {
@@ -1014,7 +1026,7 @@ pub(crate) fn run_console_command(
     global: &Global,
     line: &str,
 ) {
-    world.players.recording.server_command("console", line);
+    global.session.server_command("console", line);
     let pos = global.systems.spawn();
     run_server_command_at(world, others, global, line, SourceKind::Console, pos, None);
 }
@@ -1027,7 +1039,7 @@ pub(crate) fn run_quiet_command(
     global: &Global,
     line: &str,
 ) {
-    world.players.recording.server_command("server", line);
+    global.session.server_command("server", line);
     let pos = global.systems.spawn();
     run_server_command_at(world, others, global, line, SourceKind::Server, pos, None);
 }
@@ -1035,7 +1047,7 @@ pub(crate) fn run_quiet_command(
 /// A recorded command of a replayed player: run as its bot, at the game master level (never
 /// above, whatever the recording says), on the replay world alone and without feedback.
 pub(crate) fn run_replay_command(world: &mut ServerWorld, global: &Global, bot: u128, line: &str) {
-    let command = line.trim().trim_start_matches('/');
+    let command = command_text(line);
     let Some(arc) = global.arc() else {
         return;
     };
@@ -1087,7 +1099,7 @@ pub(crate) fn run_rcon_command(
     out: source::RconOutput,
     reply: Box<dyn FnOnce(String) + Send>,
 ) {
-    world.players.recording.server_command("rcon", line);
+    global.session.server_command("rcon", line);
     let out = Arc::new(out);
     let pos = global.systems.spawn();
     let kind = SourceKind::Rcon(Arc::clone(&out));
@@ -1359,7 +1371,7 @@ fn run_server_command_at(
     pos: soulshale_base::Vec3,
     feedback: Option<Arc<std::sync::Mutex<Vec<String>>>>,
 ) {
-    let command = line.trim().trim_start_matches('/');
+    let command = command_text(line);
     if command.is_empty() {
         return;
     }
@@ -1420,34 +1432,6 @@ fn run_server_command_at(
                     context.after
                 );
             }
-        }
-    }
-}
-
-/// Answers the latest tab completion request of each player of this world, once per tick
-/// (`ServerCommandSuggestionsProvider`).
-pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world: WorldId) {
-    let pending: Vec<(EntityId, i32, String)> = entities
-        .all_players_mut()
-        .filter_map(|(id, p)| {
-            p.connection
-                .chat
-                .suggestion
-                .take()
-                .map(|(rid, cmd)| (id, rid, cmd))
-        })
-        .collect();
-    for (id, request, line) in pending {
-        let Some(source) = player_source(entities, global, id, world) else {
-            continue;
-        };
-        let max = global.commands().limits().max_suggestions;
-        let packet = global
-            .commands()
-            .suggest(&line, &source)
-            .to_packet(request, &line, max);
-        if let SourceKind::Player { sink, .. } = &source.kind {
-            sink.send(&packet);
         }
     }
 }

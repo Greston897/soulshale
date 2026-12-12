@@ -568,7 +568,13 @@ impl Server {
         }
 
         self.tick_count += 1;
+        self.global
+            .session
+            .begin_server_tick(self.tick_count, &self.loaded_worlds(), &self.global);
         self.global.tick_rate().tick();
+        if self.global.plugins.wants_ticks() {
+            self.global.plugins.tick_event(false, self.tick_count, 0, 0);
+        }
         // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.profiler.is_active();
         self.global_pre_phase();
@@ -584,10 +590,19 @@ impl Server {
         self.accept_joins();
         let before_worlds = profiling.then(|| clock.now());
         self.tick_worlds();
+        self.global.session.end_server_tick(&self.global);
         let after_worlds = profiling.then(|| clock.now());
         self.global_post_phase();
 
         let elapsed_nanos = clock.now().saturating_sub(started);
+        if self.global.plugins.wants_ticks() {
+            let interval = self.global.tick_rate().nanos_per_tick();
+            let remaining = i64::try_from(interval).unwrap_or(i64::MAX)
+                - i64::try_from(elapsed_nanos).unwrap_or(i64::MAX);
+            self.global
+                .plugins
+                .tick_event(true, self.tick_count, elapsed_nanos, remaining);
+        }
         if let (Some(before), Some(after)) = (before_worlds, after_worlds) {
             let nanos = Duration::from_nanos;
             self.profile_tick(crate::profiler::ServerLaps {
@@ -651,6 +666,7 @@ impl Server {
         global
             .plugins
             .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
+        crate::plugins::permission_grants::expire(&global, tick);
         self.plugin_reload_tick();
     }
 
@@ -954,6 +970,7 @@ impl Server {
     fn global_post_phase(&mut self) {
         let online = self.global.players.count();
         self.tick_updates();
+        crate::client_views::tick(&self.global);
         let properties = &self.config.properties;
         if let Some(net) = self.net.as_mut() {
             net.set_online(online);
@@ -1143,7 +1160,7 @@ impl Server {
     /// A console command: `soulshale plugin reload <id>` here, everything else (also
     /// `soulshale reload config`) through the command tree on the overworld.
     pub(crate) fn run_console_command(&mut self, line: &str) {
-        let command = line.trim().trim_start_matches('/');
+        let command = crate::commands::command_text(line);
         if let Some(id) = command.strip_prefix("soulshale plugin reload ") {
             match self.global.plugins.reload(id.trim()) {
                 Ok(()) => {}

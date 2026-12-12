@@ -164,6 +164,12 @@ impl ServerWorld {
         };
         let from_world = traveller.from;
         let traveller_uuid = traveller.uuid;
+        let cause = match traveller.route {
+            Route::Respawn { .. } => crate::session_recording::Cause::Respawn,
+            Route::Pearl(_) => crate::session_recording::Cause::EnderPearl,
+            Route::Command { .. } => crate::session_recording::Cause::Teleport,
+            _ => crate::session_recording::Cause::Portal,
+        };
         // Vanilla teleports inside the player's tick (`handlePortal`): the rest of that tick
         // runs here.
         let finish_tick = matches!(
@@ -220,6 +226,20 @@ impl ServerWorld {
                 y_head_rot: body.y_rot,
             },
             data,
+        );
+        global.session.arrived(
+            self.id,
+            self.dimension(),
+            uuid,
+            id,
+            network_id.0,
+            cause,
+            body.pos,
+            Rotation {
+                y_rot: body.y_rot,
+                x_rot: body.x_rot,
+                y_head_rot: body.y_rot,
+            },
         );
         self.level.entities.set_tags(id, tags);
         self.level.entities.set_persistent_data(id, persistent);
@@ -324,6 +344,7 @@ impl ServerWorld {
                 &crate::survival::time_for(global, traveller_uuid, self.id),
                 &crate::survival::weather_for(global, traveller_uuid, self.survival.join_weather()),
             );
+            crate::client_views::arrived(global, sink.as_ref(), traveller_uuid);
         }
         if keep_all.is_some() {
             // `addRespawnedPlayer`: the chunk centre.
@@ -393,6 +414,7 @@ impl ServerWorld {
             }
         }
         if let Some(keep_all) = keep_all {
+            data.connection.movement.floating.respawned();
             // `restoreFrom`: everything stays after the credits, else what death keeps.
             if keep_all {
                 data.survival.portal.won_game = false;
@@ -485,6 +507,7 @@ impl ServerWorld {
                 &crate::survival::time_for(global, traveller_uuid, self.id),
                 &crate::survival::weather_for(global, traveller_uuid, self.survival.join_weather()),
             );
+            crate::client_views::arrived(global, sink.as_ref(), traveller_uuid);
             data.connection.movement.restart_client_load_timer();
         } else {
             // `ServerPlayer.teleport` to another dimension; `triggerDimensionChangeTriggers`
@@ -773,6 +796,15 @@ impl ServerWorld {
                 },
                 sound: false,
                 ticket: None,
+                missing: false,
+            }),
+            Route::Passenger(at) => Some(Landing {
+                pos: at.pos,
+                y_rot: at.y_rot,
+                x_rot: at.x_rot,
+                relatives: at.relatives,
+                sound: at.sound,
+                ticket: at.ticket,
                 missing: false,
             }),
             Route::Back => Some(Landing {

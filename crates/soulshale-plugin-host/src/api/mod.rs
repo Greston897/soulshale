@@ -24,6 +24,7 @@ pub mod bedrock;
 pub mod blocks;
 pub mod bossbars;
 pub mod chunks;
+pub mod client;
 pub mod commands;
 pub mod data;
 pub mod entities;
@@ -44,6 +45,7 @@ pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
 pub mod slots;
+pub mod structures;
 pub mod worldgen;
 pub mod worlds;
 
@@ -53,6 +55,7 @@ pub use bedrock::BedrockGlobal;
 pub use blocks::{BlocksGlobal, BlocksRead, BlocksWrite};
 pub use bossbars::{BossBarsGlobal, BossBarsRead, BossBarsWrite};
 pub use chunks::{ChunksGlobal, ChunksRead, ChunksWrite};
+pub use client::ClientGlobal;
 pub use commands::{CommandsGlobal, CommandsWrite};
 pub use data::DataGlobal;
 pub use entities::{EntitiesRead, EntitiesWrite};
@@ -68,6 +71,7 @@ pub use recipes::{RecipesGlobal, RecipesRead, RecipesWrite};
 pub use scheduler::SchedulerGlobal;
 pub use scoreboard::ScoreboardGlobal;
 pub use server::ServerGlobal;
+pub use structures::{StructuresGlobal, StructuresRead, StructuresWrite};
 pub use worldgen::{StructureDecision, StructureHook, StructurePart, StructureTransformers};
 pub use worlds::{WorldsGlobal, WorldsRead, WorldsWrite};
 
@@ -197,6 +201,9 @@ pub enum Subject {
     Block(WorldHandle, BlockPos),
     /// An entity (players too), wherever it is.
     Entity(Uuid),
+    /// Something no world owns (a container of `create_container`): every context may use
+    /// it; a context of several worlds uses it on its first.
+    Any,
 }
 
 impl From<WorldHandle> for Subject {
@@ -214,6 +221,19 @@ impl From<(WorldHandle, BlockPos)> for Subject {
 impl From<Uuid> for Subject {
     fn from(entity: Uuid) -> Subject {
         Subject::Entity(entity)
+    }
+}
+
+/// The owner of a [`abi::inventories::Holder`]: its entity, its block or, for a container
+/// (and a kind the function then refuses), any.
+impl From<&abi::inventories::Holder> for Subject {
+    fn from(holder: &abi::inventories::Holder) -> Subject {
+        use abi::inventories::holder;
+        match holder.kind {
+            holder::ENTITY | holder::MENU => Subject::Entity(holder.entity),
+            holder::BLOCK | holder::BLOCK_ENTITY => Subject::Block(holder.world, holder.pos),
+            _ => Subject::Any,
+        }
     }
 }
 
@@ -241,22 +261,30 @@ macro_rules! super_traits {
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal,
-        ChunksGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
+        ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
         MapsGlobal, NetworkGlobal, PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal,
-        ServerGlobal, WorldsGlobal, WorldHandles
+        ServerGlobal, StructuresGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {
     /// The `[read]` functions of every interface, answered by a world (or a read-only view of
     /// it while it ticks).
     WorldRead: Owned, AdvancementsRead, AiRead, BlocksRead, BossBarsRead, ChunksRead, EntitiesRead, InventoriesRead,
-        LootRead, PlayersRead, RaidsRead, RecipesRead, WorldsRead
+        LootRead, PlayersRead, RaidsRead, RecipesRead, StructuresRead, WorldsRead
 }
 
 super_traits! {
     /// Every owner-bound function, answered by a world its owner lends for a callback.
     World: WorldRead, AiWrite, BlocksWrite, BossBarsWrite, ChunksWrite, EntitiesWrite, InventoriesWrite,
-        CommandsWrite, PlayersWrite, RaidsWrite, RecipesWrite, WorldsWrite
+        CommandsWrite, PlayersWrite, RaidsWrite, RecipesWrite, StructuresWrite, WorldsWrite
+}
+
+/// The id of the plugin whose owner-bound call runs on this thread (the caller of a
+/// `[read]` or `[write]` function, which gets no [`Caller`]); `None` outside such a call.
+pub fn calling_plugin_id() -> Option<String> {
+    let id = crate::context::calling_plugin()?;
+    let (_, plugin) = crate::Inner::resolve(id)?;
+    Some(plugin.id().to_owned())
 }
 
 /// A call of a `[host]` function: the host and the calling plugin.
@@ -394,6 +422,7 @@ pub(crate) fn on_owner<R>(
     let worlds = ctx.worlds.as_deref_mut().ok_or_else(Error::wrong_owner)?;
     let index = match *subject {
         Subject::World(world) | Subject::Block(world, _) => world.index,
+        Subject::Any => 0,
         Subject::Entity(entity) => worlds
             .entity_world(entity.to_u128())
             .ok_or_else(|| Error::not_found("no loaded world holds the entity"))?,

@@ -160,7 +160,7 @@ impl WorldPlayers {
                     &mut lists.taken_orbs,
                 );
             }
-            tick_inventory(&ctx, level, blocks, player, &me);
+            tick_inventory(&ctx, level, player, &me);
         }
         level.entities.restore_players(players);
         self.deliver_tick_lists(level, (global, world), dimension_name, blocks, lists);
@@ -169,12 +169,7 @@ impl WorldPlayers {
     /// `ServerPlayerGameMode.tick` of every player (in `ServerPlayer.tick`): the dig
     /// progress and delayed breaks, before the connection tick acknowledges the block changes
     /// ([`WorldPlayers::tick_players`]), so their level events reach the client first.
-    pub(crate) fn tick_digs(
-        &mut self,
-        level: &mut Level,
-        global: &Global,
-        blocks: &mut WorldBlocks<'_>,
-    ) {
+    pub(crate) fn tick_digs(&mut self, level: &mut Level, global: &Global) {
         let protection = self.spawn_protection(global, level);
         let dimension_name = self.level.dimension.clone();
         let gear_hooks = level.hooks().cloned();
@@ -216,7 +211,7 @@ impl WorldPlayers {
                 uuid: entity.uuid(),
                 actor,
             };
-            tick_play(&ctx, level, blocks, player, &me);
+            tick_play(&ctx, level, player, &me);
         }
         level.entities.restore_players(players);
     }
@@ -455,6 +450,9 @@ impl WorldPlayers {
         self.store_pearls(level, global, uuid);
         self.store.left(uuid);
         global.plugins.player_gone(uuid);
+        if !reconfigure {
+            global.plugins.drop_player_grants(uuid);
+        }
         if let Some(p) = level.entities.player_mut(id) {
             let mut carried = std::mem::take(&mut p.survival.carried_maps);
             if let Some(maps) = level.maps() {
@@ -674,13 +672,7 @@ struct Ticking {
 
 /// The play handlers' tick and the block breaks of Paper's API.
 #[inline]
-fn tick_play(
-    ctx: &TickShared<'_>,
-    level: &mut Level,
-    blocks: &mut WorldBlocks<'_>,
-    player: &mut PlayerData,
-    me: &Ticking,
-) {
+fn tick_play(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, me: &Ticking) {
     let Ticking {
         id,
         aabb,
@@ -693,7 +685,6 @@ fn tick_play(
     let protected = |pos: BlockPos| protection.protects(pos, op);
     let mut level = WorldLevel {
         level: &mut *level,
-        effects: &mut *blocks.effects,
         spectators: ctx.spectators,
         actor: Some((id, aabb)),
         dimension: ctx.dimension_name,
@@ -879,13 +870,7 @@ fn pick_up_items(
 /// `Inventory.tick` of maps and lodestone compasses and the map updates, then the open
 /// container's `broadcastChanges` and `stillValid` (or the inventory menu's changes).
 #[inline]
-fn tick_inventory(
-    ctx: &TickShared<'_>,
-    level: &mut Level,
-    blocks: &mut WorldBlocks<'_>,
-    player: &mut PlayerData,
-    me: &Ticking,
-) {
+fn tick_inventory(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, me: &Ticking) {
     let Ticking {
         id,
         aabb,
@@ -937,7 +922,6 @@ fn tick_inventory(
             );
             let mut world = WorldLevel {
                 level: &mut *level,
-                effects: &mut *blocks.effects,
                 spectators: ctx.spectators,
                 actor: Some((id, aabb)),
                 dimension: dimension_name,

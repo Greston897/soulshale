@@ -234,7 +234,8 @@
 //!   frame 0: their randoms and network ids cannot match between the two servers. With
 //!   `world.entities: true` (the parity world corpus, #244) the snapshot's `entities/` load
 //!   with its chunks (their randoms from their UUIDs, see `entity_seed`) and nothing is
-//!   removed.
+//!   removed. The saved data of each recorded dimension (`data/`: the dragon fight, the
+//!   border, ...) loads on both servers.
 //! - `world.generated: true`: the region's chunks are not in the snapshot; both servers
 //!   generate them during the run. Vanilla post-processes such chunks in the order its worker
 //!   threads finish them, which varies from run to run (#388, #396: the same leaf ticks in up
@@ -254,8 +255,10 @@
 //!   holder that is an entity UUID is written `@uuid`: new entities' UUIDs are random on both
 //!   sides) and `storage <id> <nbt>` (canonical, like block entities). Default `false`.
 //! - Players: `"game_mode"` (`survival` default, `creative`, `adventure`, `spectator`),
-//!   `"join": tick` to join before the actions of that tick instead of at the start, and
-//!   `"op": true` for an operator (`PlayerList.op`).
+//!   `"join": tick` to join before the actions of that tick instead of at the start,
+//!   `"op": true` for an operator (`PlayerList.op`), and with `dimensions` `"dimension"` to
+//!   join in another dimension, like a player that left there (Soulshale joins it with saved
+//!   data of that dimension, Vanilla creates it in that level like `PrepareSpawnTask`).
 //! - `"client_tick_end": false`: the harness sends no `client_tick_end` after each tick; the
 //!   recorded ones are among the `packet` actions, where the client sent them.
 //! - `target` of a `packet` action may also be `uuid:<32 hex digits>` (an entity of the
@@ -302,6 +305,9 @@ pub struct WorldSpec {
     pub snapshot: Option<std::path::PathBuf>,
     /// Whether the snapshot's entities load with its chunks (`world.entities`, #244).
     pub snapshot_entities: bool,
+    /// The recorded worlds of other dimensions (`world.dimensions`: dimension key to a folder
+    /// like `world.snapshot`'s), with `dimensions` and a snapshot.
+    pub snapshot_dimensions: Vec<(String, std::path::PathBuf)>,
     /// Whether the region's chunks are generated during the run (`world.generated`): ticks
     /// compare as sets ([`crate::trace::Trace::sort_ticks`]).
     pub generated: bool,
@@ -647,6 +653,9 @@ pub struct EntitySpec {
     pub join: Option<u32>,
     /// The player is an operator (`"op": true`).
     pub op: bool,
+    /// The dimension a player joins in (`"dimension"`, with `dimensions`); `None`: the
+    /// overworld.
+    pub dimension: Option<String>,
 }
 
 impl EntitySpec {
@@ -818,6 +827,7 @@ impl Scenario {
             .unwrap_or(OVERWORLD)
             .to_owned();
         let views = views(&v)?;
+        let (entities, snapshot_dimensions) = parsing::entities(&v, dimensions)?;
         let datapack = v.get("datapack").and_then(Value::as_str).map(str::to_owned);
         let level = world
             .and_then(|w| w.get("level"))
@@ -878,6 +888,7 @@ impl Scenario {
                     .unwrap_or(0),
                 snapshot: snapshot(world),
                 snapshot_entities: world_flag(world, "entities"),
+                snapshot_dimensions,
                 generated: world_flag(world, "generated"),
                 unordered_ticks: ["generated", "unordered_ticks"]
                     .iter()
@@ -933,10 +944,7 @@ impl Scenario {
             ticks: ticks(&v)?,
             setup: ops("setup", false)?,
             actions,
-            entities: v
-                .get("entities")
-                .and_then(Value::as_array)
-                .map_or(Ok(Vec::new()), |a| a.iter().map(entity).collect())?,
+            entities,
             diverges: divergence(name)?,
             entity_seed: v
                 .get("entity_seed")
@@ -1102,6 +1110,12 @@ fn entity(v: &Value) -> Result<EntitySpec, String> {
             None => None,
         },
         op: v.get("op").and_then(Value::as_bool).unwrap_or(false),
+        dimension: match s("dimension") {
+            Some(d) if kind != "minecraft:player" => {
+                return Err(format!("{kind} cannot start in {d}: only players can"));
+            }
+            d => d.filter(|d| d != OVERWORLD),
+        },
         kind,
     })
 }

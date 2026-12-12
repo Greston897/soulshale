@@ -290,6 +290,26 @@ public final class ScenarioRecorder {
    * scenario is answered with {@code @@time <total> <setup> <observe>} (milliseconds: all, up
    * to frame 0, recording the frames) and {@code @@done <trace.json>}.
    */
+  /**
+   * A rejection's text: the exception, and for one without a message (a bare {@code
+   * ClosedChannelException}) where it was thrown and its causes, so the reason is not lost.
+   */
+  static String describe(Throwable e) {
+    StringBuilder sb = new StringBuilder(String.valueOf(e));
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t != e) {
+        sb.append(" caused by ").append(t);
+      }
+      if (t.getMessage() == null) {
+        StackTraceElement[] frames = t.getStackTrace();
+        for (int i = 0; i < Math.min(frames.length, 12); i++) {
+          sb.append(i == 0 ? " at " : " < ").append(frames[i]);
+        }
+      }
+    }
+    return sb.toString();
+  }
+
   private static void serve() throws Exception {
     // The bootstrap sends System.out to the log; the replies go to the real output.
     java.io.PrintStream reply = System.out;
@@ -313,7 +333,7 @@ public final class ScenarioRecorder {
             record(JsonParser.parseString(Files.readString(Path.of(parts[0]))).getAsJsonObject());
         Files.writeString(out, trace, StandardCharsets.UTF_8);
       } catch (Exception | AssertionError e) {
-        Files.writeString(Path.of(out + ".error"), String.valueOf(e), StandardCharsets.UTF_8);
+        Files.writeString(Path.of(out + ".error"), describe(e), StandardCharsets.UTF_8);
       }
       String changed = StaticGuard.check();
       if (changed != null) {
@@ -450,14 +470,32 @@ public final class ScenarioRecorder {
     Path dir = Files.createTempDirectory("soulshale-parity");
     // Across dimensions: the Nether and the End are flat too, and players load chunks.
     boolean dimensions = scenario.has("dimensions") && scenario.get("dimensions").getAsBoolean();
+    // `world.dimensions` (#1124): the snapshots of other dimensions, by dimension key.
+    Map<String, Path> snapshots = new java.util.LinkedHashMap<>();
     if (snapshot != null) {
-      Path overworld = dir.resolve("world").resolve("dimensions/minecraft/overworld");
+      snapshots.put(OVERWORLD, snapshot);
+    }
+    if (world.has("dimensions")) {
+      if (snapshot == null || !scenario.has("dimensions")) {
+        throw new IllegalArgumentException("world.dimensions needs \"dimensions\" and world.snapshot");
+      }
+      for (Map.Entry<String, JsonElement> e : world.getAsJsonObject("dimensions").entrySet()) {
+        Path p = Path.of(e.getValue().getAsString());
+        snapshots.put(e.getKey(), !p.isAbsolute() && scenarioDir != null ? scenarioDir.resolve(p) : p);
+      }
+    }
+    for (Map.Entry<String, Path> e : snapshots.entrySet()) {
+      net.minecraft.resources.Identifier key = net.minecraft.resources.Identifier.parse(e.getKey());
+      Path target =
+          dir.resolve("world").resolve("dimensions").resolve(key.getNamespace()).resolve(key.getPath());
       for (String folder : new String[] {"region", "poi", "entities"}) {
         // `world.entities` (#244): the snapshot's entities load with its chunks.
         if (!folder.equals("entities") || snapshotEntities) {
-          copyTree(snapshot.resolve(folder), overworld.resolve(folder));
+          copyTree(e.getValue().resolve(folder), target.resolve(folder));
         }
       }
+      // A session snapshot's saved data of the dimension (the dragon fight, the border...).
+      copyTreeAll(e.getValue().resolve("data"), target.resolve("data"));
     }
     if (world.has("level")) {
       // `world.level` (#352): the snapshot world's data packs and command saved data.
@@ -545,7 +583,11 @@ public final class ScenarioRecorder {
         // `setChunkForced` loads the chunk at once (`getChunk`), which already promotes chunks
         // and asks for their entities: those loads wait for the settle's flush too.
         ParityHooks.deferEntityLoads(true);
-        predecorate(level, loading);
+        // Missing chunks of the overworld come from the normal generator (Soulshale's scenario
+        // world decorates them in this order too); the Nether and the End are flat.
+        if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
+          predecorate(level, loading);
+        }
         for (int cx = loading.minX; cx <= loading.maxX; cx++) {
           for (int cz = loading.minZ; cz <= loading.maxZ; cz++) {
             level.setChunkForced(cx, cz, true);
@@ -573,7 +615,20 @@ public final class ScenarioRecorder {
           JsonObject view = v.getAsJsonObject();
           JsonArray r = view.getAsJsonArray("region");
           View w = new View(view.get("dimension").getAsString(), pos(r.get(0)), pos(r.get(1)));
-          loadRegion(server, server.level(w.dimension), w.min, w.max, warmUp);
+          ServerLevel viewLevel = server.level(w.dimension);
+          if (snapshot != null) {
+            // Like the region of a snapshot: without game ticks.
+            Area loading = new Area(w.min, w.max);
+            ParityHooks.deferEntityLoads(true);
+            for (int cx = loading.minX; cx <= loading.maxX; cx++) {
+              for (int cz = loading.minZ; cz <= loading.maxZ; cz++) {
+                viewLevel.setChunkForced(cx, cz, true);
+              }
+            }
+            settle(server, viewLevel, loading);
+          } else {
+            loadRegion(server, viewLevel, w.min, w.max, warmUp);
+          }
           views.add(w);
         }
       }
@@ -738,7 +793,11 @@ public final class ScenarioRecorder {
           if (spec.has("join") && spec.get("join").getAsInt() == tick) {
             entities.player(spec, i);
           }
+          if (spec.has("left") && spec.get("left").getAsInt() == tick) {
+            entities.leave(spec.get("name").getAsString());
+          }
         }
+        entities.tick = tick;
         entities.clientBegin();
         if (actions != null) {
           boolean acted = false;
@@ -866,12 +925,23 @@ public final class ScenarioRecorder {
    * loaded; saved when the server stopped, which ran no further tick) and {@code state.json}.
    */
   private static void writeCheckpoint(Path dir, Path to, JsonObject state) throws IOException {
-    Path overworld = dir.resolve("world").resolve("dimensions/minecraft/overworld");
+    Path dimensions = dir.resolve("world").resolve("dimensions");
     if (Files.exists(to)) {
       deleteTree(to);
     }
-    for (String folder : new String[] {"region", "poi", "entities"}) {
-      copyTree(overworld.resolve(folder), to.resolve("world").resolve(folder));
+    // Like a session's checkpoint: the overworld in `world/`, the others in
+    // `dimensions/<namespace>/<path>/` (#1124).
+    try (Stream<Path> found = Files.walk(dimensions, 2)) {
+      for (Path d : found.filter(p -> dimensions.relativize(p).getNameCount() == 2).toList()) {
+        Path rel = dimensions.relativize(d);
+        Path target =
+            rel.toString().equals("minecraft/overworld")
+                ? to.resolve("world")
+                : to.resolve("dimensions").resolve(rel);
+        for (String folder : new String[] {"region", "poi", "entities"}) {
+          copyTree(d.resolve(folder), target.resolve(folder));
+        }
+      }
     }
     Files.writeString(to.resolve("state.json"), state + "\n");
   }
@@ -1237,11 +1307,8 @@ public final class ScenarioRecorder {
         boolean entities = level.areEntitiesLoaded(key);
         Object h = holder.invoke(source.chunkMap, key);
         boolean dropped = ticketLevel <= ChunkLevel.MAX_LEVEL || h == null;
-        // Promoted (ticking, entity ticking) or demoted as the ticket level says.
         boolean promoted =
-            h == null
-                || ((net.minecraft.server.level.ChunkHolder) h).getFullStatus()
-                    == ChunkLevel.fullStatus(ticketLevel);
+            h == null || promoted(level, (net.minecraft.server.level.ChunkHolder) h, ticketLevel);
         if (accessible != full || entities != full || !dropped || !promoted) {
           return String.format(
               "chunk %d, %d: level %d, accessible %b, entities %b, dropped %b, promoted %b",
@@ -1250,6 +1317,32 @@ public final class ScenarioRecorder {
       }
     }
     return null;
+  }
+
+  /**
+   * Whether the chunk is promoted (ticking, entity ticking) or demoted as its ticket level says.
+   * {@code ChunkHolder.getFullStatus} only reads the ticket level: the promotions themselves
+   * complete on worker threads and then run on the main thread, so on a busy host a chunk could
+   * start the first tick without being ticking, and the shuffle of the spawn candidates
+   * ({@code ServerChunkCache.tickChunks}, from the level random) drew fewer values. Demotions
+   * take effect at once.
+   */
+  private static boolean promoted(
+      ServerLevel level, net.minecraft.server.level.ChunkHolder holder, int ticketLevel) {
+    FullChunkStatus status = ChunkLevel.fullStatus(ticketLevel);
+    boolean ticking = holder.getTickingChunk() != null;
+    boolean entityTicking =
+        holder.getEntityTickingChunkFuture().getNow(null) instanceof
+                net.minecraft.server.level.ChunkResult<?> r
+            && r.isSuccess();
+    // The status change (`ChunkMap.onFullChunkStatusChange`) runs on the main thread after the
+    // future: only then do the chunk's entities tick.
+    boolean entitiesTick =
+        level.isPositionEntityTicking(holder.getPos().getWorldPosition());
+    boolean wantEntities = status.isOrAfter(FullChunkStatus.ENTITY_TICKING);
+    return ticking == status.isOrAfter(FullChunkStatus.BLOCK_TICKING)
+        && entityTicking == wantEntities
+        && entitiesTick == wantEntities;
   }
 
   /**
@@ -1343,6 +1436,24 @@ public final class ScenarioRecorder {
       for (Path f : files.toList()) {
         if (Files.isRegularFile(f)) {
           Files.copy(f, to.resolve(f.getFileName().toString()));
+        }
+      }
+    }
+  }
+
+  /** Copies {@code from} with its subfolders to {@code to}; a missing {@code from} copies nothing. */
+  private static void copyTreeAll(Path from, Path to) throws IOException {
+    if (!Files.isDirectory(from)) {
+      return;
+    }
+    Files.createDirectories(to);
+    try (Stream<Path> files = Files.list(from)) {
+      for (Path f : files.toList()) {
+        Path target = to.resolve(f.getFileName().toString());
+        if (Files.isDirectory(f)) {
+          copyTreeAll(f, target);
+        } else if (Files.isRegularFile(f)) {
+          Files.copy(f, target);
         }
       }
     }

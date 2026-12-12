@@ -788,29 +788,27 @@ pub fn player_speed_instance(network_id: i32, player: &mut PlayerData) -> Option
 pub fn update_dirty_flags(ents: &mut Entities) {
     let Entities {
         store,
-        parts,
+        kinds,
         effect_flags,
         ..
     } = ents;
-    for part in parts.iter_mut() {
-        for (id, player) in part.players.iter_mut() {
-            if !player.survival.effects.take_dirty() {
-                continue;
-            }
-            if let Some(mut entity) = store.get_mut(id) {
-                let before = synched_flags(&entity);
-                let data = update_flags(&mut entity, &mut player.survival.effects);
-                spectator_invisible(&mut entity, player.game_mode);
-                if data || synched_flags(&entity) != before {
-                    entity.mark_data_dirty();
-                }
+    for (id, player) in kinds.players.iter_mut() {
+        if !player.survival.effects.take_dirty() {
+            continue;
+        }
+        if let Some(mut entity) = store.get_mut(id) {
+            let before = synched_flags(&entity);
+            let data = update_flags(&mut entity, &mut player.survival.effects);
+            spectator_invisible(&mut entity, player.game_mode);
+            if data || synched_flags(&entity) != before {
+                entity.mark_data_dirty();
             }
         }
     }
     for id in effect_flags.drain(..) {
         let Some(m) = store
             .loc(id)
-            .and_then(|loc| parts.get_mut(loc.part as usize)?.mobs.get_mut(loc.kind_row))
+            .and_then(|loc| kinds.mobs.get_mut(loc.kind_row))
         else {
             continue;
         };
@@ -921,19 +919,13 @@ pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
     }
     let Entities {
         store,
-        parts,
+        kinds,
         waypoint_mobs,
         waypoint_retrack,
         effect_flags,
         ..
     } = ents;
-    let Some(mobs) = store
-        .loc(id)
-        .and_then(|loc| parts.get_mut(loc.part as usize))
-        .map(|p| &mut p.mobs)
-    else {
-        return;
-    };
+    let mobs = &mut kinds.mobs;
     let Some(mut entity) = store.get_mut(id) else {
         return;
     };

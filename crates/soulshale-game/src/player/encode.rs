@@ -386,7 +386,7 @@ fn mob_entity_data(
     all: bool,
 ) {
     let arrows = entities
-        .part_of(entity.id())
+        .kinds_of(entity.id())
         .and_then(|p| p.stuck_arrows.get(&entity.id()))
         .copied()
         .unwrap_or_default();

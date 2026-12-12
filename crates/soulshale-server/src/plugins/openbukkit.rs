@@ -750,7 +750,7 @@ fn download(url: &str, to: &Path, what: &str) -> Result<String> {
             .header("content-length")
             .and_then(|v| v.parse().ok());
         let body = response.into_reader(1 << 30);
-        let mut reader = soulshale_datapack::download::Progress::new(body, what, total);
+        let mut reader = soulshale_datapack::download::Progress::new(body, what, total).quiet();
         let mut hasher = Sha256::new();
         let mut buf = vec![0u8; 64 * 1024];
         loop {

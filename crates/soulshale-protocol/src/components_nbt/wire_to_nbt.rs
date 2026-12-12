@@ -30,7 +30,7 @@ impl Conv<'_> {
                 Tag::Byte(i8::from_ne_bytes([v]))
             }
             S::Str | S::Id => Tag::String(r.string(MAX_STRING)?.to_owned()),
-            S::Tag => read_tag(r)?,
+            S::Tag | S::Text => read_tag(r)?,
             S::Compound | S::CustomData => match read_tag(r)? {
                 tag @ Tag::Compound(_) => tag,
                 _ => return Err(Error::Invalid("expected compound tag")),

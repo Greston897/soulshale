@@ -160,7 +160,7 @@ pub(crate) fn run(
         SoulshaleOp::Session => session(None, source, global),
         SoulshaleOp::SessionMark => {
             let note = parsed.args.string("note").map_or("", String::as_str);
-            session(Some(note.to_owned()), source, global)
+            session(Some(note), source, global)
         }
         SoulshaleOp::Replay => replay(parsed, source, global),
         SoulshaleOp::TabListSet | SoulshaleOp::TabListClear => tab_list(op, parsed, source, env),
@@ -1054,45 +1054,35 @@ fn reload_lines(result: &Result<crate::server::ReloadReport, String>) -> Vec<Com
     lines
 }
 
-/// `soulshale session [mark [<note>]]`: the overworld's session recording, or marks its
-/// running session for checking (`mark` in `meta.json`).
+/// `soulshale session [mark [<note>]]`: the session recording, or marks its running session
+/// for checking (`mark` in `meta.json`).
 fn session(
-    mark: Option<String>,
+    mark: Option<&str>,
     source: &CommandSource,
     global: &Global,
 ) -> Result<i32, CommandError> {
+    use crate::session_recording::Mark;
     global.handle.get().ok_or_else(not_running)?;
-    let overworld = (0..global.dimensions.len())
-        .filter_map(|i| u16::try_from(i).ok().map(WorldId))
-        .find(|w| global.dimensions.name(*w) == Some("minecraft:overworld"))
-        .unwrap_or(WorldId(0));
-    let source = source.clone();
-    let queued = global.run_in_world(overworld, move |w| {
-        use crate::session_recording::Mark;
-        let recording = &mut w.players.recording;
-        let line = match &mark {
-            Some(note) => match recording.mark(note) {
-                Mark::Marked(tick) => style::success(t(
-                    "session.marked",
-                    "Session marked at tick %s",
-                    vec![value(tick.to_string())],
-                )),
-                Mark::NoSession => {
-                    style::error(t("session.none", "No session is being recorded", vec![]))
-                }
-                Mark::Limited => style::error(t(
-                    "session.mark_limited",
-                    "Not marked: one mark per second, at most 100 per session",
-                    vec![],
-                )),
-            },
-            None => session_line(&recording.state()),
-        };
-        source.send_system(&source.global, line);
-    });
-    if !queued {
-        return Err(not_running());
-    }
+    let recording = &global.session;
+    let line = match mark {
+        Some(note) => match recording.mark(note) {
+            Mark::Marked(tick) => style::success(t(
+                "session.marked",
+                "Session marked at tick %s",
+                vec![value(tick.to_string())],
+            )),
+            Mark::NoSession => {
+                style::error(t("session.none", "No session is being recorded", vec![]))
+            }
+            Mark::Limited => style::error(t(
+                "session.mark_limited",
+                "Not marked: one mark per second, at most 100 per session",
+                vec![],
+            )),
+        },
+        None => session_line(&recording.recording_state()),
+    };
+    source.send_system(global, line);
     Ok(1)
 }
 
@@ -1400,7 +1390,6 @@ mod tests {
             }],
             sync_loads: (0, Duration::ZERO),
             relights: soulshale_world::chunks::Relights::default(),
-            lanes: crate::LaneStats::default(),
         };
         let lines: Vec<String> = profile_lines(&report, Some(Path::new("profiles/p.txt")))
             .iter()

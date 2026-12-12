@@ -25,6 +25,14 @@ if w.block(pos)? == BlockState::parse("minecraft:dirt")? {
   fastest, then z, then y); positions outside loaded chunks read as `BlockState::NONE` and are
   skipped when written. Keep boxes moderate and split large edits into slices.
 - `block_entity` and `merge_block_entity` read and change a block entity's data as SNBT.
+  Since `soulshale.blocks` 1.10 `entity_nbt_bytes` and `merge_entity_nbt_bytes` do the same with
+  binary NBT, without formatting and parsing text.
+- Since `soulshale.blocks` 1.10 block entities have persistent data as entities and items do
+  (`data`, `set_data`, `remove_data`, `data_keys`), saved in `PublicBukkitValues` as Bukkit
+  servers save it.
+- Since `soulshale.blocks` 1.10 `heights` reads one of Vanilla's four heightmaps
+  (`heightmap::WORLD_SURFACE`, `OCEAN_FLOOR`, `MOTION_BLOCKING`, `MOTION_BLOCKING_NO_LEAVES`)
+  of a loaded chunk in one call: 256 heights, the first Y above the highest matching block.
 - `biome`, `set_biome`, `light`.
 - Explosions (`explode`), ray traces (`raytrace`), the border (`border`, `set_border`) and the
   spawn point (`spawn_point`, `set_spawn_point`).
@@ -68,6 +76,13 @@ passengers, attributes and modifiers, effects, persistent data, equipment slots,
 import and export. `ctx.world(world).spawn(kind, pos, yaw, pitch, nbt)` spawns one;
 `entities_near` and `entities_in` find them.
 
+Since `soulshale.entities` 1.17 `get_many` reads several properties in one call, and
+`nbt_bytes` and `merge_nbt_bytes` read and merge an entity's data as binary NBT.
+
+Since `soulshale.worlds` 1.17 `particles` and `play_sound` show particles or play a sound to the
+players of a world in range (Vanilla's range, or a `Broadcast::range` of the plugin's) in one
+call from any thread, as Bukkit's `World.spawnParticle` and `playSound` do.
+
 Players are entities too: `ctx.player(uuid)` adds their movement state, statistics,
 advancements, inventories and menus; `Player::new(uuid)` works from any thread for messages,
 titles, sounds, particles, kicks, transfers and moves to other worlds (`move_to`).
@@ -80,12 +95,26 @@ roll reproducible. The stacks are item stack handles of the plugin. `raw::raids`
 world's raids (center, state, waves, bad omen level, health of the raiders), their raiders
 and heroes, and sets a raid's bad omen level.
 
+## Structure templates
+
+`raw::structures` (`soulshale.structures` 1.0) works with structure templates, the format of
+structure blocks and Vanilla's `.nbt` files, each step in one call: `load` reads template NBT
+(gzip or not), `capture` copies an area of a world (up to 512×384×512 blocks, with its
+entities on request), `find` takes one of the data packs or the world's `generated` folder,
+`store` registers one under a key (and saves it with `store_flag::SAVE`), `forget` drops it
+again. `place` puts a template into a world like a structure block does: rotation, mirror,
+integrity with a seed, a palette and the entities. Block entities placed get the template's
+data, entities a new UUID each; what stood there before is replaced without dropping its
+contents. `info` tells the size, palettes, blocks and entities, `save` the template's NBT.
+A template handle belongs to the plugin until `release`.
+
 ## Maps
 
 `raw::maps` reads and changes a map by its id (scale, centre, dimension, tracking, lock),
 creates maps, reads their colours and the players their updates go to. A plugin that draws a
 map itself (Bukkit's `MapRenderer`s) sets `set_plugin_drawn`: the server then sends no
-colours of its own for that map, and the plugin sends its pixels with `raw::network::send`.
+colours of its own for that map, and the plugin sends its pixels and cursors with
+`raw::client::map_update` ([Client views](plugins-packets.md#client-views)).
 
 ## AI
 

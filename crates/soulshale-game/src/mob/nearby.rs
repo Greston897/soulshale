@@ -20,7 +20,7 @@ pub const RADIUS: i32 = 8;
 /// (`playerIsCloseEnoughForSpawning`); every such player is in the chunk's entry.
 pub const SPAWN_DISTANCE_SQR: f64 = 16384.0;
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 struct Player {
     id: EntityId,
     pos: Vec3,
@@ -36,7 +36,7 @@ struct Player {
 
 /// The players of one world (or one region) by chunk. Players are known by a slot that stays
 /// theirs while they are in the index.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct NearbyPlayers {
     /// Chunk radius of the square around a player's chunk.
     radius: i32,
@@ -354,7 +354,7 @@ const GRID_AREA: i64 = 1 << 16;
 
 /// The players of a tick by chunk, over the bounding box of their chunks (empty when the box
 /// is larger than [`GRID_AREA`]).
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 struct Grid {
     min: ChunkPos,
     width: i32,

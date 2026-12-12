@@ -12,7 +12,7 @@ pub const FLOWER: u16 = 5;
 /// Same size as the 26.3 block state registry, so direct containers use 16 bits.
 pub const STATE_COUNT: usize = 35_723;
 
-static FLAGS: [facts::Flags; STATE_COUNT] = {
+static FLAGS: [u8; STATE_COUNT] = {
     let mut flags = [facts::BLOCKS_MOTION | facts::BLOCKS_MOTION_NO_LEAVES; STATE_COUNT];
     flags[AIR as usize] = facts::AIR;
     flags[WATER as usize] = facts::FLUID | facts::FLUID_RANDOM_TICKING;

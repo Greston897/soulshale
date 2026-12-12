@@ -65,6 +65,10 @@ impl Threads for Wasi {
     fn sleep(duration: Duration) {
         std::thread::sleep(duration);
     }
+
+    fn os_name() -> Option<String> {
+        None
+    }
 }
 
 impl Limits for Wasi {

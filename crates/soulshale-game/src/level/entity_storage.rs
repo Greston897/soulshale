@@ -51,6 +51,7 @@ impl Level {
                 if !self.chunks.entities_loaded(pos) {
                     self.load_entities(pos);
                 }
+                self.chunk_entities_event(pos, true);
                 self.write_entities(pos);
                 self.remove_entities(pos);
                 self.chunks.set_entities_loaded(pos, false);
@@ -82,6 +83,7 @@ impl Level {
             {
                 self.load_entities(pos);
                 self.chunks.set_entities_loaded(pos, true);
+                self.chunk_entities_event(pos, false);
             }
         }
         pending.clear();
@@ -168,6 +170,35 @@ impl Level {
         if !parked.is_empty() {
             self.parked_entities.insert(chunk, parked);
         }
+    }
+
+    /// Fires `ENTITIES_LOAD` after the entities of a chunk loaded or `ENTITIES_UNLOAD` before
+    /// they unload, with the chunk's entities (players left out). One mask test without a
+    /// listener.
+    fn chunk_entities_event(&self, chunk: ChunkPos, unload: bool) {
+        use soulshale_abi::events::event::{ENTITIES_LOAD, ENTITIES_UNLOAD};
+        let kind = if unload {
+            ENTITIES_UNLOAD
+        } else {
+            ENTITIES_LOAD
+        };
+        let Some(hooks) = self.hooks_for(kind) else {
+            return;
+        };
+        let store = &self.entities.store;
+        let entities = store
+            .sections()
+            .in_chunk(chunk.x, chunk.z)
+            .filter_map(|id| store.get(id))
+            .filter(|e| e.kind() != ids::PLAYER)
+            .map(|e| e.uuid())
+            .collect();
+        let mut ev = crate::hooks::Event {
+            pos: BlockPos::new(chunk.x, 0, chunk.z),
+            entities,
+            ..crate::hooks::Event::new(kind)
+        };
+        hooks.event(crate::hooks::HookWorld::of(self), &mut ev);
     }
 
     /// Whether the entities of a chunk are in the world (`areEntitiesLoaded`): its stored
@@ -1181,7 +1212,7 @@ fn create_entity_in(
             .and_then(crate::mob::nbt::tag_component);
         data.fall_distance =
             crate::mob::entity_nbt::get_double(&nbt, "fall_distance").unwrap_or(0.0);
-        ents.spawn_with(new, |part, id| part.items.push(id, data))
+        ents.spawn_with(new, |kinds, id| kinds.items.push(id, data))
     } else if kind == ids::FALLING_BLOCK {
         let state = nbt
             .get("BlockState")

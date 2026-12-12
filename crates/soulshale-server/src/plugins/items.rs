@@ -36,6 +36,8 @@ pub(crate) struct Stacks {
     next_shard: AtomicUsize,
     /// The containers of plugin menus (`inventories.create_container`).
     pub(crate) containers: super::inventories::Containers,
+    /// The structure templates plugins hold (`structures.load`, `capture`, `find`).
+    pub(crate) templates: super::structures::Templates,
 }
 
 #[derive(Debug, Default)]
@@ -56,6 +58,7 @@ impl Default for Stacks {
             shards: std::array::from_fn(|_| CheckedMutex::new("items.shard", Shard::default())),
             next_shard: AtomicUsize::new(0),
             containers: super::inventories::Containers::default(),
+            templates: super::structures::Templates::default(),
         }
     }
 }
@@ -138,7 +141,7 @@ impl Stacks {
     }
 
     /// Frees a handle.
-    fn release(&self, handle: Handle) -> Result<()> {
+    pub(crate) fn release(&self, handle: Handle) -> Result<()> {
         if handle == item_stack::EMPTY {
             return Ok(());
         }
@@ -539,4 +542,79 @@ impl ItemsGlobal for Services {
             .ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
         Ok(data.recipes.fuel(&item, false).map_or(0, |f| f.burn_time))
     }
+
+    fn components(&self, _caller: &Caller<'_>, stack: Handle) -> Result<Vec<u8>> {
+        let components = self.stacks.with(stack, |s| {
+            s.patch()
+                .map(|p| soulshale_game::item_nbt::patch_to_nbt(p).0)
+                .unwrap_or_default()
+        })?;
+        named_nbt(&components)
+    }
+
+    fn set_components(&self, _caller: &Caller<'_>, stack: Handle, nbt: &[u8]) -> Result<()> {
+        let patch = strict_patch(&read_nbt(nbt)?)?;
+        self.stacks.with(stack, |s| {
+            if s.is_empty() {
+                return Err(Error::invalid("the empty stack has no components"));
+            }
+            // Transient components (no persistent form) are no plugin data: they stay.
+            let mut new = patch;
+            if let Some(old) = s.patch() {
+                for (t, v) in old.added.iter().filter(|(t, _)| conv::is_transient(*t)) {
+                    new.set(*t, v.clone());
+                }
+            }
+            s.patch = (!new.is_empty()).then(|| Box::new(new));
+            s.normalize();
+            Ok(())
+        })?
+    }
+
+    fn reset_component(&self, _caller: &Caller<'_>, stack: Handle, name: &str) -> Result<()> {
+        let type_id = component_type(name)?;
+        self.stacks.with(stack, |s| {
+            if s.is_empty() {
+                return Err(Error::invalid("the empty stack has no components"));
+            }
+            if let Some(p) = s.patch.as_deref_mut() {
+                p.unset(type_id);
+                p.removed.retain(|&t| t != type_id);
+                if p.is_empty() {
+                    s.patch = None;
+                }
+            }
+            Ok(())
+        })?
+    }
+}
+
+/// A compound as uncompressed binary NBT with an empty name.
+pub(super) fn named_nbt(c: &Compound) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    soulshale_nbt::write::write_named("", c, &mut out)
+        .map_err(|e| Error::new(status::ERROR, format!("NBT: {e}")))?;
+    Ok(out)
+}
+
+/// Uncompressed binary NBT of a plugin: a named root compound.
+pub(super) fn read_nbt(nbt: &[u8]) -> Result<Compound> {
+    let mut input = nbt;
+    let mut budget = soulshale_nbt::Budget::network();
+    soulshale_nbt::read::read_named(&mut input, &mut budget)
+        .map_err(|e| Error::invalid(format!("NBT: {e}")))
+}
+
+/// A persistent component patch (`DataComponentPatch.CODEC`) every entry of which reads.
+fn strict_patch(components: &Compound) -> Result<soulshale_protocol::item::ComponentPatch> {
+    for (key, value) in components.iter() {
+        let name = key.strip_prefix('!').unwrap_or(key);
+        let type_id = component_type(name)?;
+        if !key.starts_with('!')
+            && soulshale_game::item_nbt::component_from_nbt(type_id, value).is_none()
+        {
+            return Err(Error::invalid(format!("not a valid {name}")));
+        }
+    }
+    Ok(soulshale_game::item_nbt::patch_from_nbt(components))
 }

@@ -399,44 +399,53 @@ pub(crate) fn modify(
 
 /// `execute on`: the related entity of the source's entity.
 fn on_relation(relation: Relation, source: &CommandSource, env: &Env<'_>) -> Vec<CommandSource> {
-    let Some(own) = source.entity.as_ref().and_then(|e| e.id) else {
+    // `Entity.getPassengers` and the others reach into the entity's own level: an entity of
+    // another world at hand (`execute as` keeps the execution's level) is read there.
+    let Some(entity) = source.entity.as_ref() else {
         return Vec::new();
     };
-    if source.entity.as_ref().is_some_and(|e| e.world != env.world) {
+    let world = entity.world;
+    let Some(level) = env.level_ref(world) else {
         return Vec::new();
-    }
+    };
+    let own = if world == env.world {
+        entity.id
+    } else {
+        select::find_uuid(&level.entities, entity.uuid)
+    };
+    let Some(own) = own else {
+        return Vec::new();
+    };
     let related = match relation {
         // `TraceableEntity.getOwner` of item entities: the thrower.
-        Relation::Origin => env
-            .level
+        Relation::Origin => level
             .entities
             .item(own)
             .and_then(|i| i.thrower)
-            .and_then(|u| select::find_uuid(&env.level.entities, u))
+            .and_then(|u| select::find_uuid(&level.entities, u))
             .into_iter()
             .collect(),
         // `OwnableEntity.getOwner`: tamed animals.
         Relation::Owner => {
-            let ents = &env.level.entities;
+            let ents = &level.entities;
             ents.mob(own)
                 .and_then(|m| m.owner)
                 .and_then(|u| select::find_uuid(ents, u))
                 .into_iter()
                 .collect()
         }
-        Relation::Leasher => env.level.entities.leash_holder(own).into_iter().collect(),
+        Relation::Leasher => level.entities.leash_holder(own).into_iter().collect(),
         // `Targeting.getTarget`.
-        Relation::Target => env
-            .level
+        Relation::Target => level
             .entities
             .mob(own)
             .and_then(|m| m.target)
-            .or_else(|| soulshale_game::decoration::display::target(&env.level.entities, own))
+            .or_else(|| soulshale_game::decoration::display::target(&level.entities, own))
             .into_iter()
             .collect(),
         // `LivingEntity.getLastAttacker`.
         Relation::Attacker => {
-            let ents = &env.level.entities;
+            let ents = &level.entities;
             ents.mob(own)
                 .and_then(|m| m.last_hurt_by_mob)
                 .or_else(|| {
@@ -448,10 +457,10 @@ fn on_relation(relation: Relation, source: &CommandSource, env: &Env<'_>) -> Vec
                 .into_iter()
                 .collect()
         }
-        Relation::Vehicle => env.level.entities.vehicle_of(own).into_iter().collect(),
+        Relation::Vehicle => level.entities.vehicle_of(own).into_iter().collect(),
         // `getControllingPassenger`.
         Relation::Controller => {
-            let ents = &env.level.entities;
+            let ents = &level.entities;
             ents.passengers_of(own)
                 .first()
                 .copied()
@@ -459,12 +468,18 @@ fn on_relation(relation: Relation, source: &CommandSource, env: &Env<'_>) -> Vec
                 .into_iter()
                 .collect()
         }
-        Relation::Passengers => env.level.entities.passengers_of(own).to_vec(),
+        Relation::Passengers => level.entities.passengers_of(own).to_vec(),
     };
     related
         .into_iter()
-        .filter_map(|id| select::local(&env.level.entities, env.world, id))
-        .map(|t| with_entity(source, &t))
+        .filter_map(|id| select::local(&level.entities, world, id))
+        // An entity of another world is known by its UUID there (`SourceEntity::id`).
+        .map(|mut t| {
+            if world != env.world {
+                t.entity = None;
+            }
+            with_entity(source, &t)
+        })
         .collect()
 }
 

@@ -53,10 +53,10 @@ impl Entry {
             && self.flags & plugin_flag::CONCURRENT == 0
     }
 
-    /// Whether the plugin's handlers may run in the zones of a tiled entity phase
-    /// ([`plugin_flag::REGION_SAFE`]).
-    pub(crate) fn region_safe(&self) -> bool {
-        self.flags & plugin_flag::REGION_SAFE != 0
+    /// Whether the plugin's log messages name their source themselves
+    /// ([`plugin_flag::NAMED_LOG`]).
+    pub(crate) fn named_log(&self) -> bool {
+        self.flags & plugin_flag::NAMED_LOG != 0
     }
 }
 

@@ -576,6 +576,18 @@ impl EventKind for CompostItem {
     type Event<'a> = CompostEvent<'a>;
 }
 
+///  Since 1.29. The record kind of a `PhysicsBatchEvent`: the
+///  `BLOCK_PHYSICS` events of one block change's neighbours in one call, for handlers
+///  subscribed to `BLOCK_PHYSICS` with `subscribe_flag::BATCH`. Not subscribable
+///  itself (`crate::status::UNSUPPORTED`) and not among the fired kinds.
+#[derive(Debug)]
+pub enum BlockPhysicsBatch {}
+
+impl EventKind for BlockPhysicsBatch {
+    const KIND: u32 = abi::events::event::BLOCK_PHYSICS_BATCH;
+    type Event<'a> = PhysicsBatchEvent<'a>;
+}
+
 ///  A player's menu opens (`MenuEvent`); cancellable: it stays closed.
 #[derive(Debug)]
 pub enum InventoryOpen {}
@@ -1271,4 +1283,87 @@ pub enum ServerBackupFinish {}
 impl EventKind for ServerBackupFinish {
     const KIND: u32 = abi::events::event::SERVER_BACKUP_FINISH;
     type Event<'a> = BackupEvent<'a>;
+}
+
+///  Since 1.30. The entities of a chunk were loaded
+///  (`ChunkEntitiesEvent`).
+#[derive(Debug)]
+pub enum EntitiesLoad {}
+
+impl EventKind for EntitiesLoad {
+    const KIND: u32 = abi::events::event::ENTITIES_LOAD;
+    type Event<'a> = ChunkEntitiesEvent<'a>;
+}
+
+///  Since 1.30. The entities of a chunk are about to be unloaded
+///  (`ChunkEntitiesEvent`).
+#[derive(Debug)]
+pub enum EntitiesUnload {}
+
+impl EventKind for EntitiesUnload {
+    const KIND: u32 = abi::events::event::ENTITIES_UNLOAD;
+    type Event<'a> = ChunkEntitiesEvent<'a>;
+}
+
+///  Since 1.30. A client asks for the server list status
+///  (`ServerListPingEvent`); cancellable.
+///  Runs on no owner, on a thread of its own: handlers may wait.
+#[derive(Debug)]
+pub enum ServerListPing {}
+
+impl EventKind for ServerListPing {
+    const KIND: u32 = abi::events::event::SERVER_LIST_PING;
+    type Event<'a> = ServerListPingEvent<'a>;
+}
+
+///  Since 1.30. A server tick starts (`TickEvent`).
+///  Runs on the global owner.
+#[derive(Debug)]
+pub enum TickStart {}
+
+impl EventKind for TickStart {
+    const KIND: u32 = abi::events::event::TICK_START;
+    type Event<'a> = TickEvent<'a>;
+}
+
+///  Since 1.30. A server tick ended (`TickEvent`). Runs on
+///  the global owner.
+#[derive(Debug)]
+pub enum TickEnd {}
+
+impl EventKind for TickEnd {
+    const KIND: u32 = abi::events::event::TICK_END;
+    type Event<'a> = TickEvent<'a>;
+}
+
+///  Since 1.30. A plugin was enabled
+///  (`PluginStateEvent`); not to the plugin
+///  itself. Runs on the global owner.
+#[derive(Debug)]
+pub enum PluginEnable {}
+
+impl EventKind for PluginEnable {
+    const KIND: u32 = abi::events::event::PLUGIN_ENABLE;
+    type Event<'a> = PluginStateEvent<'a>;
+}
+
+///  Since 1.30. A plugin is about to be disabled
+///  (`PluginStateEvent`); not to the plugin
+///  itself. Runs on the global owner.
+#[derive(Debug)]
+pub enum PluginDisable {}
+
+impl EventKind for PluginDisable {
+    const KIND: u32 = abi::events::event::PLUGIN_DISABLE;
+    type Event<'a> = PluginStateEvent<'a>;
+}
+
+///  Since 1.30. The server's data packs were reloaded
+///  (`ReloadEvent`). Runs on the global owner.
+#[derive(Debug)]
+pub enum ResourcesReloaded {}
+
+impl EventKind for ResourcesReloaded {
+    const KIND: u32 = abi::events::event::RESOURCES_RELOADED;
+    type Event<'a> = ReloadEvent<'a>;
 }

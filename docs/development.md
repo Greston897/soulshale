@@ -483,7 +483,8 @@ To release: set the workspace version (and the `version` of every internal crate
   `macos-x86_64/`) with its binaries and THIRD-PARTY-LICENSES, LICENSE, NOTICE and a README.txt
   for all systems at the top. 7-Zip Deflate at `-mx=9 -mpass=15 -mfb=258`, so Windows' own
   extractor opens it; the binaries keep their executable bit. It is in SHA256SUMS and attested
-  like the other files; a dry run uploads it as the artifact `all-platforms-zip`.
+  like the other files. Its own job `zip` packs it next to the jars (job `jar`) instead of after
+  them and keeps it as the artifact `all-platforms-zip` (a dry run's result to look at).
 - Every release file gets a build provenance attestation (`gh attestation verify <file> --repo
   hthoene/soulshale`) and SHA256SUMS a keyless Sigstore signature, `SHA256SUMS.sigstore.json`
   (`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp

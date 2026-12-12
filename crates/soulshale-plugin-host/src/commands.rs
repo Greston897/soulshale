@@ -115,6 +115,8 @@ pub(crate) struct Commands {
     reload: CheckedMutex<Option<(u32, usize)>>,
     /// Set when a child plugin's trees were dropped: the server builds its tree anew.
     rebuild: AtomicBool,
+    /// Set once a tree with [`cmd::command_flag::ASYNC_SUGGEST`] was added.
+    async_suggest: AtomicBool,
 }
 
 /// The nodes of a spec.
@@ -174,8 +176,17 @@ impl Commands {
         plugin: &Plugin,
         spec: &cmd::CommandSpec,
     ) -> crate::api::Result<()> {
-        if (spec.size as usize) < size_of::<cmd::CommandSpec>() {
+        // Before 1.4 the record ends before `flags`.
+        if (spec.size as usize) < std::mem::offset_of!(cmd::CommandSpec, flags) {
             return Err(Error::invalid("the command spec is too small"));
+        }
+        let flags = if (spec.size as usize) >= size_of::<cmd::CommandSpec>() {
+            spec.flags
+        } else {
+            0
+        };
+        if flags & !cmd::command_flag::ASYNC_SUGGEST != 0 {
+            return Err(Error::invalid("unknown command flags"));
         }
         // SAFETY: the plugin passes nodes valid for the call.
         let nodes = unsafe { spec.nodes.as_slice() };
@@ -187,7 +198,30 @@ impl Commands {
             execute: spec.execute,
             suggest: spec.suggest,
         };
-        self.add(inner, plugin, nodes, callbacks, spec.user)
+        self.add(inner, plugin, nodes, callbacks, spec.user)?;
+        if flags & cmd::command_flag::ASYNC_SUGGEST != 0 {
+            self.async_suggest.store(true, Ordering::Release);
+        }
+        Ok(())
+    }
+
+    /// Removes the plugin's trees of the top-level command `name` (their places stay, so the
+    /// keys of the other trees do not change) and asks the server to build its tree anew;
+    /// whether it had one.
+    pub(crate) fn remove(&self, plugin: u32, name: &str) -> bool {
+        let mut trees = self.trees.write().unwrap_or_else(PoisonError::into_inner);
+        let mut removed = false;
+        for tree in trees.iter_mut().filter(|t| t.plugin == plugin) {
+            if tree.nodes.first().is_some_and(|root| root.name == name) {
+                tree.nodes.clear();
+                removed = true;
+            }
+        }
+        drop(trees);
+        if removed {
+            self.request_rebuild();
+        }
+        removed
     }
 
     /// Adds a checked tree; during a development reload it replaces the callbacks of the
@@ -325,6 +359,12 @@ impl PluginHost {
     /// server builds it anew ([`Self::command_trees`]); true once per removal.
     pub fn take_commands_rebuild(&self) -> bool {
         self.inner.commands.rebuild.swap(false, Ordering::AcqRel)
+    }
+
+    /// Whether a plugin added a tree whose suggestion providers may wait
+    /// ([`cmd::command_flag::ASYNC_SUGGEST`]): the server answers tab completions off the tick.
+    pub fn async_suggestions(&self) -> bool {
+        self.inner.commands.async_suggest.load(Ordering::Acquire)
     }
 
     /// Whether plugins registered commands since the last [`Self::late_command_trees`].

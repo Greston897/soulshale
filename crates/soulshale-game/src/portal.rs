@@ -411,9 +411,10 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
                 kind,
                 pos,
             )
-            && let Some(part) = ents.part_of_mut(id)
+            && let Some(kinds) = ents.kinds_of_mut(id)
         {
-            part.portals
+            kinds
+                .portals
                 .entry(id)
                 .or_default()
                 .set_inside_with(kind, pos, ENTITY_PORTAL_COOLDOWN);
@@ -441,8 +442,8 @@ pub fn enter_portals(level: &Level, ents: &mut Entities, id: EntityId, taken: &m
         return;
     }
     taken.push(pos);
-    if let Some(part) = ents.part_of_mut(id) {
-        part.portals.entry(id).or_default().set_inside_with(
+    if let Some(kinds) = ents.kinds_of_mut(id) {
+        kinds.portals.entry(id).or_default().set_inside_with(
             PortalKind::Gateway,
             pos,
             ENTITY_PORTAL_COOLDOWN,
@@ -472,9 +473,10 @@ pub fn enter_pushed(level: &mut Level, id: EntityId, swept: soulshale_base::Aabb
     ] {
         if let Some(pos) = pos
             && can_use_portal(&level.entities, id)
-            && let Some(part) = level.entities.part_of_mut(id)
+            && let Some(kinds) = level.entities.kinds_of_mut(id)
         {
-            part.portals
+            kinds
+                .portals
                 .entry(id)
                 .or_default()
                 .set_inside_with(kind, pos, ENTITY_PORTAL_COOLDOWN);
@@ -486,16 +488,16 @@ pub fn enter_pushed(level: &mut Level, id: EntityId, swept: soulshale_base::Aabb
 /// portal takes it at once: `getPortalTransitionTime` is 0 for entities besides players).
 pub fn handle_portal(ents: &mut Entities, id: EntityId) -> Option<(PortalKind, BlockPos)> {
     if !ents
-        .part_of(id)
+        .kinds_of(id)
         .is_some_and(|p| p.portals.contains_key(&id))
     {
         return None;
     }
     let can_use = can_use_portal(ents, id);
-    let state = ents.part_of_mut(id).and_then(|p| p.portals.get_mut(&id))?;
+    let state = ents.kinds_of_mut(id).and_then(|p| p.portals.get_mut(&id))?;
     let teleport = state.handle_with(can_use, |_| 0, ENTITY_PORTAL_COOLDOWN);
     if state.is_idle() {
-        ents.part_of_mut(id).and_then(|p| p.portals.remove(&id));
+        ents.kinds_of_mut(id).and_then(|p| p.portals.remove(&id));
     }
     teleport
 }

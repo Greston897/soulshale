@@ -502,6 +502,11 @@ decl! {
             /// Since 1.7. An item is about to be composted by a hopper or a villager
             /// ([`CompostEvent`](crate::events::CompostEvent)); cancellable.
             COMPOST_ITEM = 0x531,
+            /// Since 1.29. The record kind of a [`PhysicsBatchEvent`](crate::events::PhysicsBatchEvent): the
+            /// `BLOCK_PHYSICS` events of one block change's neighbours in one call, for handlers
+            /// subscribed to `BLOCK_PHYSICS` with [`subscribe_flag::BATCH`]. Not subscribable
+            /// itself ([`crate::status::UNSUPPORTED`]) and not among the fired kinds.
+            BLOCK_PHYSICS_BATCH = 0x532,
             /// A player's menu opens ([`MenuEvent`](crate::events::MenuEvent)); cancellable: it stays closed.
             INVENTORY_OPEN = 0x601,
             /// A player clicks in its open menu ([`ClickEvent`](crate::events::ClickEvent)); cancellable: nothing changes
@@ -702,6 +707,54 @@ decl! {
             SERVER_BACKUP_START = 0xA04,
             /// Since 1.9. A backup ended ([`BackupEvent`](crate::events::BackupEvent)). Runs on the global owner.
             SERVER_BACKUP_FINISH = 0xA05,
+            /// Since 1.30. A player's client asks for suggestions of what it typed
+            /// ([`TabCompleteEvent`](crate::events::TabCompleteEvent)), after the server's
+            /// command tree answered; cancellable. Runs on no owner, off the tick.
+            TAB_COMPLETE = 0x138,
+            /// Since 1.30. A player edits or signs a book
+            /// ([`EditBookEvent`](crate::events::EditBookEvent)); cancellable.
+            PLAYER_EDIT_BOOK = 0x139,
+            /// Since 1.30. A player harvests a block without breaking it (sweet berries, glow
+            /// berries) ([`HarvestBlockEvent`](crate::events::HarvestBlockEvent)); cancellable.
+            PLAYER_HARVEST_BLOCK = 0x13A,
+            /// Since 1.30. A player puts an item into an item frame, takes it out or turns it
+            /// ([`ItemFrameChangeEvent`](crate::events::ItemFrameChangeEvent)); cancellable.
+            PLAYER_ITEM_FRAME_CHANGE = 0x13B,
+            /// Since 1.30. A player's client answered a cookie request of `client.request_cookie`
+            /// ([`CookieEvent`](crate::events::CookieEvent)). Runs on the global owner.
+            COOKIE_RESPONSE = 0x13C,
+            /// Since 1.30. A permission of a player changed through `commands.grant`,
+            /// `commands.revoke` or a grant that ran out
+            /// ([`PermissionsEvent`](crate::events::PermissionsEvent)); the player got its
+            /// command tree again. Runs on the global owner.
+            PERMISSIONS_CHANGED = 0x13D,
+            /// Since 1.30. The entities of a chunk were loaded
+            /// ([`ChunkEntitiesEvent`](crate::events::ChunkEntitiesEvent)).
+            ENTITIES_LOAD = 0x718,
+            /// Since 1.30. The entities of a chunk are about to be unloaded
+            /// ([`ChunkEntitiesEvent`](crate::events::ChunkEntitiesEvent)).
+            ENTITIES_UNLOAD = 0x719,
+            /// Since 1.30. A client asks for the server list status
+            /// ([`ServerListPingEvent`](crate::events::ServerListPingEvent)); cancellable.
+            /// Runs on no owner, on a thread of its own: handlers may wait.
+            SERVER_LIST_PING = 0xA06,
+            /// Since 1.30. A server tick starts ([`TickEvent`](crate::events::TickEvent)).
+            /// Runs on the global owner.
+            TICK_START = 0xA07,
+            /// Since 1.30. A server tick ended ([`TickEvent`](crate::events::TickEvent)). Runs on
+            /// the global owner.
+            TICK_END = 0xA08,
+            /// Since 1.30. A plugin was enabled
+            /// ([`PluginStateEvent`](crate::events::PluginStateEvent)); not to the plugin
+            /// itself. Runs on the global owner.
+            PLUGIN_ENABLE = 0xA09,
+            /// Since 1.30. A plugin is about to be disabled
+            /// ([`PluginStateEvent`](crate::events::PluginStateEvent)); not to the plugin
+            /// itself. Runs on the global owner.
+            PLUGIN_DISABLE = 0xA0A,
+            /// Since 1.30. The server's data packs were reloaded
+            /// ([`ReloadEvent`](crate::events::ReloadEvent)). Runs on the global owner.
+            RESOURCES_RELOADED = 0xA0B,
             /// The first kind `kind_of` hands out to plugin events ([`CustomEvent`](crate::events::CustomEvent)).
             FIRST_CUSTOM = 0x10000,
         }
@@ -721,6 +774,13 @@ decl! {
             /// plugin's lock, at the same time as its other calls; it and what it touches must
             /// be thread-safe. No effect on other kinds.
             CONCURRENT = 4,
+            /// Since 1.29. On `BLOCK_PHYSICS` (ignored on other kinds): the handler also takes a
+            /// [`PhysicsBatchEvent`] (kind [`event::BLOCK_PHYSICS_BATCH`]) in place of a run of
+            /// [`PhysicsEvent`]s. The host sends batches only while every handler of
+            /// `BLOCK_PHYSICS` is of one plugin and has this flag; the plugin then delivers
+            /// each entry in order to all its stages (an entry's `cancelled` is its outcome),
+            /// as it would the single events.
+            BATCH = 8,
         }
     }
     structs {

@@ -333,17 +333,6 @@ rules! {
             /// Edge of a tile in chunks. Smaller tiles balance better over the cores, larger
             /// ones cost less bookkeeping.
             tile_size: u8 = "tile-size", Performance, range = [8, 32], vanilla = 16;
-            /// Ticks a world's entities in lanes on several cores: groups of entities and
-            /// players whose ticks cannot reach each other tick at the same time, while
-            /// redstone, raids and bosses tick on the world's thread. Exact: the result is
-            /// Vanilla's serial entity tick to the bit, in every profile. Needs at least two
-            /// tick threads, and the plugins listening to events that fire while entities tick
-            /// (damage, deaths, spawns; not chat, commands, clicks or menus) must be
-            /// region-safe; otherwise, or when the entities are too few or a round would take
-            /// longer than ticking serially, they tick serially. Off in every profile until
-            /// the rounds pay off under load: while on, the partitioned entity store costs the
-            /// entity phases even in ticks without a round.
-            entity_lanes: bool = "entity-lanes", Performance, vanilla = false;
         }
         /// World simulation: scheduled ticks, neighbour updates and light after block changes.
         /// Work over a budget waits for the next tick.

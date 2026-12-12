@@ -9,12 +9,12 @@
 "crates/soulshale-net" = 1
 # 15: + `pread`/`pwrite` of the WASI backend (positional file IO; std's WASI `FileExt` is
 # unstable).
-"crates/soulshale-platform" = 15
+"crates/soulshale-platform" = 16
 "crates/soulshale-plugin" = 111
 "crates/soulshale-plugin-host" = 177
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 21
 "crates/soulshale-proxy" = 3
-"crates/soulshale-server" = 38
+"crates/soulshale-server" = 33
 "crates/soulshale-world" = 2
 "crates/soulshale-worldgen" = 2
 "examples/service" = 6

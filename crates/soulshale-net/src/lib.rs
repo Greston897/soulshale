@@ -36,7 +36,10 @@ pub const PROXY_COMMAND_CHANNEL: &str = "soulshale:proxy_command";
 pub use auth::{
     AuthResult, Authenticator, KeyPair, SessionServer, is_valid_player_name, off_io, server_hash,
 };
-pub use config::{HttpReceiver, HttpSender, IdleHook, NetConfig, RateLimit, ResourcePackInfo};
+pub use config::{
+    HttpReceiver, HttpSender, IdleHook, NetConfig, RateLimit, ResourcePackInfo, StatusAnswer,
+    StatusHook, StatusRequest,
+};
 pub use configuration::{ConfigurationData, json_to_nbt, network_tags};
 pub use conn::rand_bytes;
 pub use connections::{ConnectionError, Connections, NetMemory};

@@ -17,6 +17,10 @@ coin.set_component("minecraft:enchantment_glint_override", "true")?;
 - Data components by name as SNBT: `component("minecraft:custom_name")`, `set_component`.
 - Persistent data under the plugin's own keys: `data`, `set_data`, `remove_data`, `data_keys`.
 - `to_snbt`, `from_snbt`, `to_nbt`, `from_nbt` for import and export (files, databases).
+- Since `soulshale.items` 1.2: `components` and `set_components` read and replace all
+  components a stack sets or removes at once, as binary NBT in the form Vanilla saves them;
+  `reset_component` puts one back to its item type's default (`set_component` with an empty
+  text removes it instead).
 
 Events lend their stacks for the call (`ItemRef`): read them, or keep a copy with `to_owned()`.
 
@@ -63,6 +67,32 @@ Since `soulshale.inventories` 1.2:
   `set_anvil` read and change its repair item count, the level cost from which it gives no result
   (40 by default) and whether combined enchantments may exceed their maximum level.
 
+## Slots of any holder
+
+Since `soulshale.inventories` 1.6 one `Holder` record names whatever holds slots, and
+`holder_size`, `slots` and `set_slots` read or write a whole run of its slots in one call:
+
+- `ENTITY`: a player's inventory as Vanilla's `Inventory` numbers it (0–35 items, 36–39 armour
+  from feet to head, 40 the offhand, as Bukkit's `PlayerInventory`), or a chest or hopper
+  minecart's or chest boat's items.
+- `BLOCK`: the container of a block as hoppers see it; a double chest is one holder of 54 slots
+  (the `type=right` half first). `BLOCK_ENTITY`: the block entity's own slots only (one half,
+  Bukkit's `Chest.getBlockInventory`). Chests, barrels, shulker boxes, hoppers, dispensers,
+  droppers, crafters, furnaces, brewing stands, shelves, chiseled bookshelves, jukeboxes and
+  decorated pots.
+- `CONTAINER`: a container of `create_container`, from any context.
+- `MENU`: a player's open menu, slots numbered as `menu_slot` numbers them.
+
+`set_slots` writes a block container as a hopper does: `setItem` per slot (a chest with a loot
+table rolls it first, a stack is cut to its maximum size), then one `setChanged`, so comparators
+read the container again and the chunk saves it. `slots` gives new stack handles the plugin
+releases. During an event only the acting player's inventory and open menu can be written.
+
+`offers` and `set_offers` read and replace a merchant's trades as `MerchantOffer` records (price
+stacks, result, uses, demand, ...): a villager's or wandering trader's (`ENTITY`), or those of a
+player's open merchant menu (`MENU`, a plugin merchant to change them). Players trading with it
+see the new offers at once.
+
 ## What one player sees
 
 Since `soulshale.players` 1.4 a plugin can show a single player something else than the world
@@ -84,6 +114,12 @@ real change, or the chunk sent again, shows the world's state again.
 - `open_book` opens a book's screen without touching the player's items; `open_sign` opens
   the sign editor: on a real sign the edit is applied with the `SIGN_CHANGE` event, elsewhere
   only packet listeners see it.
+
+## Known players
+
+Since `soulshale.players` 1.15, `known` lists every player with saved data in the default world
+(Bukkit's `getOfflinePlayers`) with the name the user cache, operator, whitelist or ban lists
+know, in one call.
 
 ## When players played
 

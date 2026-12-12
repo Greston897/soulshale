@@ -1112,6 +1112,75 @@ static void conf_unsubscribe_scenario(void) {
     conf_line("scenario unsubscribe: ok");
 }
 
+/* Batched physics events (events 1.29): BLOCK_PHYSICS takes the BATCH flag, the batch record kind
+ * is no kind of its own, and a batch that arrives is well formed. */
+static atomic_int conf_physics_singles, conf_physics_batches, conf_physics_bad;
+
+static SoulStatus conf_physics_event(void *user, SoulContext *ctx, SoulEventHeader *event) {
+    (void)ctx;
+    conf_callback(user, "EventFn");
+    if (event->kind == SOUL_EVENT_BLOCK_PHYSICS) {
+        atomic_fetch_add(&conf_physics_singles, 1);
+    } else if (event->kind == SOUL_EVENT_BLOCK_PHYSICS_BATCH && event->size >= sizeof(SoulPhysicsBatchEvent)) {
+        const SoulPhysicsBatchEvent *b = (const SoulPhysicsBatchEvent *)event;
+        atomic_fetch_add(&conf_physics_batches, 1);
+        if (event->cancelled != 0 || b->entries.len < 2 || b->entries.len > 6 || b->entries.ptr == NULL) {
+            atomic_fetch_add(&conf_physics_bad, 1);
+        } else {
+            for (size_t i = 0; i < b->entries.len; i++) {
+                if (b->entries.ptr[i].cancelled != 0) {
+                    atomic_fetch_add(&conf_physics_bad, 1);
+                }
+            }
+        }
+    } else {
+        atomic_fetch_add(&conf_physics_bad, 1);
+    }
+    return SOUL_STATUS_OK;
+}
+
+static void conf_physics_batch_scenario(void) {
+    int events_index = conf_find("soulshale.events");
+    if (events_index < 0 || conf_minors[events_index] < 29 || !conf_usable("soulshale.events", "subscribe")) {
+        return;
+    }
+    const SoulEvents *events = (const SoulEvents *)conf_table("soulshale.events");
+    ConfCall c;
+    conf_init_call(&c, conf_fn("soulshale.events", "subscribe"), CONF_PLAIN, "enable", NULL);
+    SoulSubscribeSpec spec;
+    memset(&spec, 0, sizeof spec);
+    spec.size = sizeof spec;
+    spec.kind = SOUL_EVENT_BLOCK_PHYSICS_BATCH;
+    spec.run = conf_event_never;
+    uint64_t handler = 0;
+    SoulStatus s = events->subscribe(self, &spec, &handler);
+    if (s == SOUL_STATUS_OK) {
+        conf_violation(c.fn, "enable", -1, "subscribing to the batch record kind BLOCK_PHYSICS_BATCH was accepted");
+    }
+    spec.kind = SOUL_EVENT_BLOCK_PHYSICS;
+    spec.flags = SOUL_SUBSCRIBE_FLAG_BATCH;
+    spec.run = conf_physics_event;
+    spec.drop = conf_drop;
+    spec.user = conf_user(&c);
+    s = events->subscribe(self, &spec, &handler);
+    atomic_store(&conf_tokens[c.tokens[0]].state, s == SOUL_STATUS_OK ? CONF_TOKEN_ACCEPTED : CONF_TOKEN_REFUSED);
+    if (s != SOUL_STATUS_OK && s != SOUL_STATUS_UNSUPPORTED) {
+        conf_violation(c.fn, "enable", -1, "subscribing to BLOCK_PHYSICS with the BATCH flag answered %d", (int)s);
+    }
+    conf_line("scenario physics batch: subscribe %d", (int)s);
+}
+
+static void conf_physics_batch_summary(void) {
+    conf_line("scenario physics batch: %d single events, %d batches", atomic_load(&conf_physics_singles),
+              atomic_load(&conf_physics_batches));
+    if (atomic_load(&conf_physics_bad) > 0) {
+        conf_violation(conf_fn("soulshale.events", "subscribe"), "disable", -1,
+                       "%d BLOCK_PHYSICS records were malformed (batch: cancelled header, count outside 2..6, no entries "
+                       "or an entry not coming in uncancelled)",
+                       atomic_load(&conf_physics_bad));
+    }
+}
+
 /* ---- Locks: the host runs no plugin code under a lock of its own ---- */
 
 /* Functions a plugin calls back from any callback. A host that runs the callback while it holds
@@ -1619,6 +1688,7 @@ static SoulStatus conf_enable(SoulContext *ctx) {
     conf_scenarios();
     conf_unsubscribe_scenario();
     conf_structure_scenario();
+    conf_physics_batch_scenario();
     conf_stale_ctx = ctx;
     conf_schedule();
     conf_log("conformance: enabled");
@@ -1643,6 +1713,7 @@ static SoulStatus conf_disable(SoulContext *ctx) {
     /* A host that disables the plugin under a lock (a restart, the shutdown) deadlocks here. */
     conf_reenter("disable");
     conf_structure_summary();
+    conf_physics_batch_summary();
     conf_summary("disable");
     conf_verdict();
     return SOUL_STATUS_OK;

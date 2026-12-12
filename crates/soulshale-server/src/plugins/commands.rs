@@ -30,6 +30,23 @@ impl CommandsGlobal for Services {
         Ok(())
     }
 
+    fn grant(
+        &self,
+        caller: &Caller<'_>,
+        player: Uuid,
+        node: &str,
+        value: bool,
+        ticks: u32,
+    ) -> Result<u64> {
+        let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
+        super::permission_grants::grant(&global, caller.id(), player, node, value, ticks)
+    }
+
+    fn revoke(&self, caller: &Caller<'_>, grant: u64) -> Result<()> {
+        let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
+        super::permission_grants::revoke(&global, caller.id(), grant)
+    }
+
     fn server_commands(
         &self,
         _caller: &Caller<'_>,

@@ -35,14 +35,7 @@ impl ServerWorld {
             self.begin_profile_tick();
         }
         let started = soulshale_platform::time::now();
-        self.players
-            .recording
-            .packs_applied(ctx.global.packs.applied());
-        if self.players.recording.wants_start(&self.level.entities) {
-            self.start_session_recording(ctx.global);
-        } else if let Some(players) = self.players.recording.checkpoint_due() {
-            self.checkpoint_session_recording(ctx.global, &players);
-        }
+        self.session_duties(ctx.global);
         let protection = self.players.level_spawn_protection(ctx.global, &self.level);
         if self.level.settings.spawn_protection != protection {
             self.level.settings.spawn_protection = protection;
@@ -78,12 +71,10 @@ impl ServerWorld {
             ctx.global,
             self.id,
             &mut WorldBlocks {
-                effects: &mut self.effects,
                 tracker: &*self.survival.tracker,
             },
             ctx.compute,
         );
-        self.effects.flush(&self.level.entities);
         self.pair_added(ctx.global);
         self.move_tickets_after_packets(ctx.global);
         // `handleTestInstanceBlockAction` of the players' packets.
@@ -292,7 +283,7 @@ impl ServerWorld {
                 // Command block minecarts.
                 let global = ctx.global;
                 let lent = Arc::clone(&self.lent);
-                // The walk pairs what it adds at its end, the same with lanes or without.
+                // What the walk adds pairs after it (`Entities::pause_pairing`).
                 self.level.entities.pause_pairing(true);
                 lent.with(ctx.other_levels(), || self.tick_entities(global));
                 self.level.entities.pause_pairing(false);
@@ -361,9 +352,9 @@ impl ServerWorld {
         // `applyEffectsFromBlocks` in the players' `aiStep`: Vanilla ticks the players in the
         // connection tick after the level tick, on the new game time.
         self.players_inside_blocks(ctx.compute);
-        self.mobs.player_ticks(
+        self.survival.do_tick(
             &mut self.level,
-            &mut self.survival,
+            self.mobs.cx_mut(),
             ctx.global,
             &self.dimension,
             &mut portals,

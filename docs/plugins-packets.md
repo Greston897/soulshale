@@ -83,3 +83,27 @@ while no plugin uses it.
   puts one right before or after a packet (e.g. around the knockback a player gets).
 
 The example `anticheat` shows a speed check.
+
+## Client views
+
+`raw::client` (`soulshale.client`) shows single players what the world does not have, without
+writing packets: the host keeps it per viewer and sends it again when a client loses it (a world
+change, a respawn, the viewer coming into range, a reconfiguration), so a plugin sets it once. A
+Bedrock frontend maps the same calls to its own protocol.
+
+| Area | Functions | Kept by the host |
+|---|---|---|
+| Boss bars | `bar_create`, `bar_set`, `bar_show`, `bar_release` | yes |
+| Scoreboards per player (Bukkit's `getNewScoreboard`) | `board_create`, `board_objective`, `board_display`, `board_score`, `board_team`, `board_team_members`, `board_show`, `board_release` | yes |
+| A player's own world border | `set_border` | yes, over world changes and respawns |
+| Fake entities (holograms, packet NPCs) | `fake_spawn` (type, place, `/summon`-style NBT), `fake_move`, `fake_data`, `fake_equipment`, `fake_show`, `fake_remove` | yes, spawned while a viewer is in range |
+| Tab list entries and listing | `tab_entry`, `tab_remove`, `tab_listed` | yes |
+| Animations and effects | `animate`, `block_damage`, `level_event`, `show_effect`, `hide_effect`, `show_block_entity` | one-shot |
+| The player's own display | `show_health`, `show_experience`, `camera`, `clear_title`, `show_screen`, `look_at`, `show_op_level` | one-shot |
+| Maps, cookies, links, completions | `map_update`, `store_cookie`, `request_cookie` (answer: `event::CookieResponse`), `server_links`, `chat_completions` | one-shot |
+
+Handles (bars, boards, fake entities, tab entries) belong to the plugin that made them: another
+plugin's handle is `NOT_FOUND`, and the host takes them from every viewer when the plugin releases
+them or is disabled. A fake entity's network id comes from the server's counter, so it never
+meets a real entity's; `minecraft:player` fakes take the profile of a tab list entry with the
+same UUID. Without any of these in use, the server pays nothing for them.

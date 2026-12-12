@@ -13,7 +13,6 @@ use soulshale_world::chunks::{Chunks, FULL_LEVEL, MAX_FOCUS, MAX_TICKET_LEVEL, T
 use soulshale_world::entity::EntityId;
 use soulshale_world::tracking::{TrackerOutput, Viewer};
 
-use crate::blocks::LevelEffects;
 use crate::chunk_packets::ChunkPackets;
 use crate::compute::Compute;
 use crate::global::Global;
@@ -128,8 +127,6 @@ pub struct ServerWorld {
     lent: Arc<crate::commands::LentLevels>,
     /// The tracker's result of the last tick.
     entity_updates: TrackerOutput,
-    /// The gathered entity rows the tracker reads while the world has several partitions.
-    flat_rows: soulshale_world::entity::FlatScratch,
     /// Buffers of the batched sending of `entity_updates`.
     fan_out: FanOut,
     /// Overload protection of the tracker.
@@ -163,7 +160,6 @@ pub struct ServerWorld {
     pub(crate) players: WorldPlayers,
     packets: ChunkPackets,
     /// Sounds and crack progress of the player handlers.
-    effects: LevelEffects,
     /// The counters of the world access rules at the last report ([`Self::report_rules`]).
     reported: RuleCounters,
     updates: WorldUpdates,
@@ -341,7 +337,6 @@ impl ServerWorld {
             level,
             lent: Arc::default(),
             entity_updates: TrackerOutput::default(),
-            flat_rows: soulshale_world::entity::FlatScratch::default(),
             fan_out: FanOut::default(),
             overload: Overload::default(),
             regulator: overload::Regulator::default(),
@@ -366,7 +361,6 @@ impl ServerWorld {
             focus: tickets::Focus::default(),
             load_rates,
             center_tickets: FxHashMap::default(),
-            effects: LevelEffects::default(),
             reported: RuleCounters::default(),
             scratch: Vec::new(),
             tile_costs: soulshale_game::level::tiles::TileCosts::default(),
@@ -419,6 +413,12 @@ impl ServerWorld {
     /// tick (parity scenarios after their warm-up ticks, #373).
     pub fn fresh_custom_spawners(&mut self) {
         self.mobs.fresh_custom_spawners();
+    }
+
+    /// The dragon fight's player scan as after its first tick (parity scenarios after their
+    /// warm-up ticks, like `ScenarioRecorder.freshDragonFights`).
+    pub fn fresh_dragon_fight(&mut self) {
+        self.mobs.fresh_dragon_fight();
     }
 
     /// The game state of this world, mutably (block changes go through [`Level::set_block`]).
@@ -708,14 +708,7 @@ impl ServerWorld {
         self.tick_entity_phase(ctx);
         // `ServerPlayer.tick` → `ServerPlayerGameMode.tick` in the entity ticks: the dig
         // particles and sounds go out before the tracking and the connection tick.
-        self.players.tick_digs(
-            &mut self.level,
-            ctx.global,
-            &mut WorldBlocks {
-                effects: &mut self.effects,
-                tracker: &*self.survival.tracker,
-            },
-        );
+        self.players.tick_digs(&mut self.level, ctx.global);
         self.level.chunks.end_tick();
         let (light, ready) = self.updates.light_and_ready();
         self.level.chunks.take_light_changes(light);
@@ -757,12 +750,10 @@ impl ServerWorld {
             ctx.global,
             self.id,
             &mut WorldBlocks {
-                effects: &mut self.effects,
                 tracker: &*self.survival.tracker,
             },
             ctx.compute,
         );
-        self.effects.flush(&self.level.entities);
         crate::scoreboard::flush(ctx.global);
         self.pair_entities(ctx.compute, ctx.global);
         self.check_tracked();
@@ -1019,9 +1010,7 @@ impl ServerWorld {
         self.level.chunks.release_memory(keep_generator);
         self.packets.release_memory();
         self.level.entities.shrink_to_fit();
-        if let Some(tracker) = self.survival.tracker_mut() {
-            tracker.release_memory();
-        }
+        self.survival.tracker.release_memory();
         self.entity_updates.release_memory();
         self.memory_released = !keep_generator;
     }

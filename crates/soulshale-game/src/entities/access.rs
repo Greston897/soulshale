@@ -1,92 +1,24 @@
-//! The partition façade of [`Entities`]: where an entity's data lives, sweeps over all
-//! partitions, riding and leashes across partitions, and lending the players' data out.
+//! Access to the data of [`Entities`]: kind data by id, sweeps over a kind, riding and
+//! leashes, and lending the players' data out.
 
 use soulshale_base::hash::FxHashMap;
 use soulshale_data::entity::ids;
-use soulshale_world::entity::{Dense, EntityId, EntityStore, NewEntity, RowOrder};
+use soulshale_world::entity::{Dense, EntityId, EntityStore, NewEntity};
 
-use super::part::KindStore;
-
-use super::players::PlayerRows;
-use super::{Entities, KindPart, KnotData, PrimedTntData, is_mob_kind};
+use super::{Entities, KindData, KnotData, PrimedTntData, is_mob_kind};
 use crate::experience_orb::ExperienceOrbData;
 use crate::item_entity::ItemData;
 use crate::mob::MobData;
 use crate::mob::boss::special::SpecialData;
 use crate::player::PlayerData;
 
-/// Most partitions [`Entities::any_part`] asks one by one.
-const ANY_PART_SCAN: usize = 8;
-
-/// Where a player's data is: its partition and its row in the player store.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PlayerSlot {
-    /// The partition.
-    pub part: u32,
-    /// The row in the partition's player store.
-    pub row: u32,
-}
-
-/// The player data of the runner's players, taken out by [`Entities::lend_players`]: the rows
-/// of the partition they live in (partition 0, or in a lane round the lane's players').
-#[derive(Debug, Default)]
-pub struct LentPlayers {
-    part: u32,
-    rows: PlayerRows,
-}
-
-impl LentPlayers {
-    /// The player data in `slot`.
-    #[inline]
-    pub fn get(&self, slot: PlayerSlot) -> Option<&PlayerData> {
-        if slot.part != self.part {
-            return None;
-        }
-        self.rows.get(slot.row)
-    }
-
-    /// The player data in `slot`, mutably.
-    #[inline]
-    pub fn get_mut(&mut self, slot: PlayerSlot) -> Option<&mut PlayerData> {
-        if slot.part != self.part {
-            return None;
-        }
-        self.rows.get_mut(slot.row)
-    }
-
-    /// Every player with its data, in row order.
-    pub fn iter(&self) -> impl Iterator<Item = (EntityId, &PlayerData)> {
-        self.rows.iter()
-    }
-
-    /// Every player with its data, mutably.
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut PlayerData)> {
-        self.rows.iter_mut()
-    }
-
-    /// The player store, for sweeps over its rows.
-    pub fn rows_mut(&mut self) -> &mut PlayerRows {
-        &mut self.rows
-    }
-
-    /// Number of players.
-    pub fn len(&self) -> usize {
-        self.rows.len()
-    }
-
-    /// Whether there are none.
-    pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
-    }
-}
-
-/// [`Entities::split_at`] with the world's indexes besides.
+/// [`Entities::split_kinds`] with the world's indexes besides.
 #[derive(Debug)]
 pub struct SplitWorld<'a> {
     /// The store.
     pub store: &'a mut EntityStore,
-    /// The partition of the entity.
-    pub part: &'a mut KindPart,
+    /// The kind data and side state.
+    pub kinds: &'a mut KindData,
     /// [`Entities::players_by_uuid`].
     pub players_by_uuid: &'a mut FxHashMap<u128, EntityId>,
     /// [`Entities::by_network_id`].
@@ -119,187 +51,69 @@ impl Riding {
     pub fn is_empty(&self) -> bool {
         self.vehicle.is_empty()
     }
-
-    /// Splits off the links of the entities `lane_of` puts into one of `lanes` lanes: a
-    /// rider's vehicle goes with the rider, a vehicle's passengers go with the vehicle.
-    pub(super) fn split(
-        &mut self,
-        lanes: usize,
-        lane_of: impl Fn(EntityId) -> Option<usize>,
-    ) -> Vec<Riding> {
-        let mut out: Vec<Riding> = (0..lanes).map(|_| Riding::default()).collect();
-        if self.is_empty() {
-            return out;
-        }
-        for (lane, vehicle) in split_map(&mut self.vehicle, lanes, &lane_of)
-            .into_iter()
-            .zip(&mut out)
-        {
-            vehicle.vehicle = lane;
-        }
-        for (lane, riding) in split_map(&mut self.passengers, lanes, &lane_of)
-            .into_iter()
-            .zip(&mut out)
-        {
-            riding.passengers = lane;
-        }
-        out
-    }
-
-    /// Takes the links of `other` (a lane's, see [`Riding::split`]) back.
-    pub(super) fn absorb(&mut self, other: Riding) {
-        self.vehicle.extend(other.vehicle);
-        self.passengers.extend(other.passengers);
-    }
-}
-
-/// Moves the entries of `map` whose key `lane_of` puts into a lane into that lane's map.
-pub(super) fn split_map<V>(
-    map: &mut FxHashMap<EntityId, V>,
-    lanes: usize,
-    lane_of: &impl Fn(EntityId) -> Option<usize>,
-) -> Vec<FxHashMap<EntityId, V>> {
-    let mut out: Vec<FxHashMap<EntityId, V>> = (0..lanes).map(|_| FxHashMap::default()).collect();
-    if map.is_empty() {
-        return out;
-    }
-    let keys: Vec<(EntityId, usize)> = map
-        .keys()
-        .filter_map(|&k| Some((k, lane_of(k).filter(|&l| l < lanes)?)))
-        .collect();
-    for (key, lane) in keys {
-        if let Some(value) = map.remove(&key) {
-            out[lane].insert(key, value);
-        }
-    }
-    out
 }
 
 impl Entities {
-    /// The partitions' kind data and side state, index for index with the store's.
+    /// The kind data and side state of all entities.
     #[inline]
-    pub fn parts(&self) -> &[KindPart] {
-        &self.parts
+    pub fn kinds(&self) -> &KindData {
+        &self.kinds
     }
 
-    /// The partition `id` lives in. In a lane round a player the runner only reads has no
-    /// side state here (an escape).
+    /// The kind data and side state, if `id` is a live entity.
     #[inline]
-    pub fn part_of(&self, id: EntityId) -> Option<&KindPart> {
-        let loc = self.store.loc(id)?;
-        if self.round.is_some() && !self.store.holds(id) {
-            self.store.lane_escape();
-        }
-        self.parts.get(loc.part as usize)
+    pub fn kinds_of(&self, id: EntityId) -> Option<&KindData> {
+        self.store.contains(id).then_some(&self.kinds)
     }
 
-    /// The partition `id` lives in, mutably (see [`Entities::part_of`]).
+    /// The kind data and side state, mutably, if `id` is a live entity.
     #[inline]
-    pub fn part_of_mut(&mut self, id: EntityId) -> Option<&mut KindPart> {
-        let loc = self.store.loc(id)?;
-        if self.round.is_some() && !self.store.holds(id) {
-            self.store.lane_escape();
-        }
-        self.parts.get_mut(loc.part as usize)
+    pub fn kinds_of_mut(&mut self, id: EntityId) -> Option<&mut KindData> {
+        self.store.contains(id).then_some(&mut self.kinds)
     }
 
-    /// Adds an entity (`store.spawn`) with its kind data: `kind_row` pushes the data into the
-    /// partition's kind store and returns the row.
+    /// Adds an entity (`store.spawn`) with its kind data: `kind_row` pushes the data into its
+    /// kind store and returns the row.
     #[inline]
     pub fn spawn_with(
         &mut self,
         new: NewEntity,
-        kind_row: impl FnOnce(&mut KindPart, EntityId) -> u32,
+        kind_row: impl FnOnce(&mut KindData, EntityId) -> u32,
     ) -> EntityId {
-        let id = if self.is_partitioned() {
-            self.spawn_partitioned(new, kind_row)
-        } else {
-            let part = &mut self.parts[0];
-            self.store.spawn(new, |id| kind_row(part, id))
-        };
+        let kinds = &mut self.kinds;
+        let id = self.store.spawn(new, |id| kind_row(kinds, id));
         self.entered(id);
         id
     }
 
-    /// [`Entities::spawn_with`] while partitioned: into the cell's partition (players into
-    /// the players' partition) and the row orders.
-    #[cold]
-    fn spawn_partitioned(
-        &mut self,
-        new: NewEntity,
-        kind_row: impl FnOnce(&mut KindPart, EntityId) -> u32,
-    ) -> EntityId {
-        let kind = new.kind;
-        let p = if kind == ids::PLAYER {
-            self.players_part()
-        } else {
-            self.store.part_at(new.pos)
-        };
-        self.sync_parts();
-        let p = if (p as usize) < self.parts.len() {
-            p
-        } else {
-            0
-        };
-        let part = &mut self.parts[p as usize];
-        let id = self.store.spawn_in(p, new, |id| kind_row(part, id));
-        self.order_spawned(id, kind);
-        id
-    }
-
-    /// Where the player data of `id` is ([`LentPlayers`]); `None` for other entities.
+    /// The row of player `id` in the player store ([`Entities::lend_players`]), which is also
+    /// its index in [`Entities::all_players`] order; `None` for other entities.
     #[inline]
-    pub fn player_slot(&self, id: EntityId) -> Option<PlayerSlot> {
+    pub fn player_row(&self, id: EntityId) -> Option<u32> {
         let loc = self.store.loc(id)?;
-        (loc.kind == ids::PLAYER).then_some(PlayerSlot {
-            part: loc.part,
-            row: loc.kind_row,
-        })
+        (loc.kind == ids::PLAYER).then_some(loc.kind_row)
     }
 
-    /// The index of player `id` among all players in [`Entities::all_players`] order (its
-    /// row in partition 0); `None` for other entities.
+    /// The player at `row` of the player store ([`Entities::player_row`]).
+    pub fn player_at_row(&self, row: u32) -> Option<&PlayerData> {
+        self.kinds.players.get(row)
+    }
+
+    /// The player at `row` of the player store, mutably.
     #[inline]
-    pub fn player_index(&self, id: EntityId) -> Option<u32> {
-        let slot = self.player_slot(id)?;
-        let rows = self.player_rows()?;
-        (slot.part == self.players_part() && (slot.row as usize) < rows.len()).then_some(slot.row)
+    pub fn player_at_row_mut(&mut self, row: u32) -> Option<&mut PlayerData> {
+        self.kinds.players.get_mut(row)
     }
 
-    /// The player at `index` in [`Entities::all_players`] order.
-    pub fn player_at_index(&self, index: u32) -> Option<&PlayerData> {
-        self.player_rows()?.get(index)
+    /// Takes the player store out, to change some of it while the rest of the world is lent
+    /// elsewhere; give it back with [`Entities::restore_players`].
+    pub fn lend_players(&mut self) -> Dense<PlayerData> {
+        std::mem::take(&mut self.kinds.players)
     }
 
-    /// The player data in `slot`, mutably.
-    #[inline]
-    pub fn player_in_mut(&mut self, slot: PlayerSlot) -> Option<&mut PlayerData> {
-        self.parts
-            .get_mut(slot.part as usize)?
-            .players
-            .get_mut(slot.row)
-    }
-
-    /// Takes the runner's player data out ([`Entities::players_part`]), to change some of it
-    /// while the rest of the world is lent elsewhere; give it back with
-    /// [`Entities::restore_players`].
-    pub fn lend_players(&mut self) -> LentPlayers {
-        let part = self.players_part();
-        LentPlayers {
-            part,
-            rows: self
-                .parts
-                .get_mut(part as usize)
-                .map(|p| std::mem::take(&mut p.players))
-                .unwrap_or_default(),
-        }
-    }
-
-    /// Puts the player data taken by [`Entities::lend_players`] back.
-    pub fn restore_players(&mut self, lent: LentPlayers) {
-        if let Some(part) = self.parts.get_mut(lent.part as usize) {
-            part.players = lent.rows;
-        }
+    /// Puts the player store taken by [`Entities::lend_players`] back.
+    pub fn restore_players(&mut self, players: Dense<PlayerData>) {
+        self.kinds.players = players;
     }
 
     /// The leash knot data of an entity.
@@ -309,7 +123,7 @@ impl Entities {
         if loc.kind != ids::LEASH_KNOT {
             return None;
         }
-        self.parts.get(loc.part as usize)?.knots.get(loc.kind_row)
+        self.kinds.knots.get(loc.kind_row)
     }
 
     /// The leash knot data of an entity, mutably.
@@ -320,22 +134,14 @@ impl Entities {
             return None;
         }
         let row = loc.kind_row;
-        self.parts.get_mut(loc.part as usize)?.knots.get_mut(row)
+        self.kinds.knots.get_mut(row)
     }
 
-    /// The store and the partition `id` lives in, borrowed apart (an entity and its kind
-    /// data at once).
+    /// The store and the kind data, borrowed apart (an entity and its kind data at once, or
+    /// sweeps over a kind store that read the core columns too).
     #[inline]
-    pub fn split_at(&mut self, id: EntityId) -> Option<(&mut EntityStore, &mut KindPart)> {
-        let loc = self.store.loc(id)?;
-        Some((&mut self.store, self.parts.get_mut(loc.part as usize)?))
-    }
-
-    /// The store and all partitions, borrowed apart (sweeps over a kind store that read the
-    /// core columns too).
-    #[inline]
-    pub fn split_parts(&mut self) -> (&mut EntityStore, &mut [KindPart]) {
-        (&mut self.store, &mut self.parts)
+    pub fn split_kinds(&mut self) -> (&mut EntityStore, &mut KindData) {
+        (&mut self.store, &mut self.kinds)
     }
 
     /// A player entity and its player data at once; `None` for other entities.
@@ -344,13 +150,12 @@ impl Entities {
         &mut self,
         id: EntityId,
     ) -> Option<(soulshale_world::entity::EntityMut<'_>, &mut PlayerData)> {
-        let (store, part) = self.split_at(id)?;
-        let entity = store.get_mut(id)?;
+        let entity = self.store.get_mut(id)?;
         if entity.as_ref().kind() != ids::PLAYER {
             return None;
         }
         let row = entity.as_ref().kind_row();
-        Some((entity, part.players.get_mut(row)?))
+        Some((entity, self.kinds.players.get_mut(row)?))
     }
 
     /// A mob and its mob data at once; `None` for other entities.
@@ -359,22 +164,24 @@ impl Entities {
         &mut self,
         id: EntityId,
     ) -> Option<(soulshale_world::entity::EntityMut<'_>, &mut MobData)> {
-        let (store, part) = self.split_at(id)?;
-        let entity = store.get_mut(id)?;
+        let entity = self.store.get_mut(id)?;
         if !is_mob_kind(entity.as_ref().kind()) {
             return None;
         }
         let row = entity.as_ref().kind_row();
-        Some((entity, part.mobs.get_mut(row)?))
+        Some((entity, self.kinds.mobs.get_mut(row)?))
     }
 
-    /// [`Entities::split_at`] with the world's indexes besides.
+    /// [`Entities::split_kinds`] with the world's indexes besides; `None` if `id` is no live
+    /// entity.
     #[inline]
     pub fn split_world(&mut self, id: EntityId) -> Option<SplitWorld<'_>> {
-        let loc = self.store.loc(id)?;
+        if !self.store.contains(id) {
+            return None;
+        }
         Some(SplitWorld {
             store: &mut self.store,
-            part: self.parts.get_mut(loc.part as usize)?,
+            kinds: &mut self.kinds,
             players_by_uuid: &mut self.players_by_uuid,
             by_network_id: &mut self.by_network_id,
             poi: &mut self.poi,
@@ -385,125 +192,42 @@ impl Entities {
     /// Frees the spare capacity of the store and the kind stores (`release-when-empty`).
     pub fn shrink_to_fit(&mut self) {
         self.store.shrink_to_fit();
-        for p in &mut self.parts {
-            p.mobs.shrink_to_fit();
-            p.items.shrink_to_fit();
-            p.players.shrink_to_fit();
-            p.falling_blocks.shrink_to_fit();
-            p.arrows.shrink_to_fit();
-            p.primed_tnts.shrink_to_fit();
-            p.stuck_arrows.shrink_to_fit();
-        }
+        let k = &mut self.kinds;
+        k.mobs.shrink_to_fit();
+        k.items.shrink_to_fit();
+        k.players.shrink_to_fit();
+        k.falling_blocks.shrink_to_fit();
+        k.arrows.shrink_to_fit();
+        k.primed_tnts.shrink_to_fit();
+        k.stuck_arrows.shrink_to_fit();
         self.by_network_id.shrink_to_fit();
     }
 
-    /// Whether `f` holds for any partition (a fast "nobody has such state" check). With many
-    /// partitions (tile mode) the answer is `true` without asking them: the check runs per
-    /// entity, and the caller's lookup by id costs less than visiting every partition.
-    #[inline]
-    pub fn any_part(&self, f: impl Fn(&KindPart) -> bool) -> bool {
-        self.parts.len() > ANY_PART_SCAN || self.parts.iter().any(f)
-    }
-
-    /// The entities of a kind store with their data, in the order of one partition.
-    #[inline]
-    fn sweep<'a, T: 'a>(
-        &'a self,
-        store: KindStore,
-        of: fn(&KindPart) -> &Dense<T>,
-    ) -> impl Iterator<Item = (EntityId, &'a T)> + 'a {
-        if self.round.is_some() {
-            // No runner of a lane round holds every entity.
-            self.store.lane_escape();
-        }
-        match self.kind_order(store) {
-            None => Sweep::One(self.parts.iter().flat_map(move |p| of(p).iter())),
-            Some(order) => Sweep::Ordered(order.ids().iter().filter_map(move |&id| {
-                let loc = self.store.loc(id)?;
-                Some((
-                    id,
-                    of(self.parts.get(loc.part as usize)?).get(loc.kind_row)?,
-                ))
-            })),
-        }
-    }
-
-    /// [`Entities::sweep`], mutably.
-    #[inline]
-    fn sweep_mut<'a, T: 'a>(
-        &'a mut self,
-        store: KindStore,
-        of: fn(&mut KindPart) -> &mut Dense<T>,
-    ) -> impl Iterator<Item = (EntityId, &'a mut T)> + 'a {
-        if self.round.is_some() {
-            self.store.lane_escape();
-        }
-        let order = self
-            .kind_orders
-            .as_ref()
-            .and_then(|o| o.get(store as usize));
-        match order {
-            None => Sweep::One(self.parts.iter_mut().flat_map(move |p| of(p).iter_mut())),
-            Some(order) => Sweep::Ordered(sorted_rows(&mut self.parts, order, of)),
-        }
-    }
-
-    /// The specials (end crystals, eyes of ender, …) of all partitions with their data.
+    /// The specials (end crystals, eyes of ender, …) with their data.
     pub fn all_specials(&self) -> impl Iterator<Item = (EntityId, &SpecialData)> {
-        self.sweep(KindStore::Specials, |p| &p.specials)
+        self.kinds.specials.iter()
     }
 
-    /// The missiles of all partitions with their data.
+    /// The missiles with their data.
     pub fn all_missiles(
         &self,
     ) -> impl Iterator<Item = (EntityId, &crate::mob::missile::MissileData)> {
-        self.sweep(KindStore::Missiles, |p| &p.missiles)
+        self.kinds.missiles.iter()
     }
 
-    /// The players of the world with their data, in their order (rows of partition 0). In a
-    /// lane round a runner holds only the players of its territory: asking for all of them
-    /// while others hold some is an escape (and yields the runner's own).
+    /// The players of the world with their data, in the order of the player store.
     pub fn all_players(&self) -> impl Iterator<Item = (EntityId, &PlayerData)> {
-        self.player_rows().into_iter().flat_map(PlayerRows::iter)
+        self.kinds.players.iter()
     }
 
-    /// The runner's player store, counting an escape in a round where it does not hold every
-    /// player.
-    #[inline]
-    fn player_rows(&self) -> Option<&PlayerRows> {
-        if self.round.as_ref().is_some_and(|r| !r.holds_all_players()) {
-            self.store.lane_escape();
-        }
-        self.parts
-            .get(self.players_part() as usize)
-            .map(|p| &p.players)
-    }
-
-    /// The players of the world with their data, mutably (see [`Entities::all_players`]).
+    /// The players of the world with their data, mutably.
     pub fn all_players_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut PlayerData)> {
-        if self.round.as_ref().is_some_and(|r| !r.holds_all_players()) {
-            self.store.lane_escape();
-        }
-        let part = self.players_part() as usize;
-        self.parts
-            .get_mut(part)
-            .into_iter()
-            .flat_map(|p| p.players.iter_mut())
-    }
-
-    /// The partition the runner's players live in: partition 0, which is no cell's, or in a
-    /// lane the partition with the players of its territory.
-    #[inline]
-    pub fn players_part(&self) -> u32 {
-        self.round.as_ref().map_or(0, |r| r.players_part())
+        self.kinds.players.iter_mut()
     }
 
     /// Number of players of the world.
     pub fn player_count(&self) -> usize {
-        match &self.round {
-            Some(round) => round.player_count(),
-            None => self.parts.first().map_or(0, |p| p.players.len()),
-        }
+        self.kinds.players.len()
     }
 
     /// Whether the world has no players.
@@ -511,77 +235,70 @@ impl Entities {
         self.player_count() == 0
     }
 
-    /// The item entities of all partitions with their data.
+    /// The item entities with their data.
     pub fn all_items(&self) -> impl Iterator<Item = (EntityId, &ItemData)> {
-        self.sweep(KindStore::Items, |p| &p.items)
+        self.kinds.items.iter()
     }
 
     /// Number of item entities.
     pub fn item_count(&self) -> usize {
-        self.parts.iter().map(|p| p.items.len()).sum()
+        self.kinds.items.len()
     }
 
-    /// The mobs of all partitions with their data.
+    /// The mobs with their data.
     pub fn all_mobs(&self) -> impl Iterator<Item = (EntityId, &MobData)> {
-        self.sweep(KindStore::Mobs, |p| &p.mobs)
+        self.kinds.mobs.iter()
     }
 
-    /// The mobs this runner holds that were given a path since they last had none
-    /// ([`super::part::KindPart::pathing`]), partition by partition: every such mob outside
-    /// lane rounds. Only for sweeps whose effect on each mob does not depend on the others or
-    /// on their order, and that cannot reach a mob beyond its reach
-    /// ([`crate::mob::nav::block_shape_changed`]): the planner gives a lane every mob whose
-    /// reach covers its territory.
-    pub fn held_pathing(&self) -> impl Iterator<Item = EntityId> + '_ {
-        self.parts.iter().flat_map(|p| p.pathing.iter().copied())
+    /// The mobs that were given a path since they last had none or finished one
+    /// ([`KindData::pathing`]), in no particular order ([`crate::mob::nav::block_shape_changed`]
+    /// sorts what it takes).
+    pub fn pathing_mobs(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.kinds.pathing.iter().copied()
     }
 
-    /// Notes that the mob `id` was given a path ([`Self::held_pathing`]).
+    /// Notes that the mob `id` was given a path ([`Self::pathing_mobs`]).
     pub(crate) fn note_pathing(&mut self, id: EntityId) {
-        if let Some(loc) = self.store.loc(id)
-            && let Some(part) = self.parts.get_mut(loc.part as usize)
-        {
-            part.pathing.insert(id);
+        if self.store.contains(id) {
+            self.kinds.pathing.insert(id);
         }
     }
 
-    /// Forgets mobs of [`Self::held_pathing`] that are gone or have no path any more.
+    /// Forgets mobs of [`Self::pathing_mobs`] that are gone or have no path any more.
     pub(crate) fn forget_pathing(&mut self, ids: &[EntityId]) {
-        for part in &mut self.parts {
-            for id in ids {
-                part.pathing.remove(id);
-            }
+        for id in ids {
+            self.kinds.pathing.remove(id);
         }
     }
 
-    /// The mobs of all partitions with their data, mutably.
+    /// The mobs with their data, mutably.
     pub fn all_mobs_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut MobData)> {
-        self.sweep_mut(KindStore::Mobs, |p| &mut p.mobs)
+        self.kinds.mobs.iter_mut()
     }
 
-    /// The experience orbs of all partitions with their data.
+    /// The experience orbs with their data.
     pub fn all_orbs(&self) -> impl Iterator<Item = (EntityId, &ExperienceOrbData)> {
-        self.sweep(KindStore::Orbs, |p| &p.experience_orbs)
+        self.kinds.experience_orbs.iter()
     }
 
-    /// The leash knots of all partitions with their data.
+    /// The leash knots with their data.
     pub fn all_knots(&self) -> impl Iterator<Item = (EntityId, &KnotData)> {
-        self.sweep(KindStore::Knots, |p| &p.knots)
+        self.kinds.knots.iter()
     }
 
-    /// The leash knots of all partitions with their data, mutably.
+    /// The leash knots with their data, mutably.
     pub fn all_knots_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut KnotData)> {
-        self.sweep_mut(KindStore::Knots, |p| &mut p.knots)
+        self.kinds.knots.iter_mut()
     }
 
     /// Number of leash knots.
     pub fn knot_count(&self) -> usize {
-        self.parts.iter().map(|p| p.knots.len()).sum()
+        self.kinds.knots.len()
     }
 
-    /// The primed TNT of all partitions with their data.
+    /// The primed TNT with their data.
     pub fn all_tnts(&self) -> impl Iterator<Item = (EntityId, &PrimedTntData)> {
-        self.sweep(KindStore::Tnts, |p| &p.primed_tnts)
+        self.kinds.primed_tnts.iter()
     }
 
     /// The vehicle `id` rides (`getVehicle`).
@@ -686,36 +403,5 @@ impl Entities {
             self.leashes.iter().map(|(&l, &h)| (l, h)).collect();
         leashes.sort_unstable();
         leashes.into_iter()
-    }
-}
-
-/// The rows of a kind store of all partitions in `order` (a sweep while partitioned).
-#[cold]
-fn sorted_rows<'a, T>(
-    parts: &'a mut [KindPart],
-    order: &RowOrder,
-    of: fn(&mut KindPart) -> &mut Dense<T>,
-) -> std::vec::IntoIter<(EntityId, &'a mut T)> {
-    let mut rows: Vec<(EntityId, &mut T)> =
-        parts.iter_mut().flat_map(|p| of(p).iter_mut()).collect();
-    rows.sort_unstable_by_key(|(id, _)| order.position(*id).unwrap_or(u32::MAX));
-    rows.into_iter()
-}
-
-/// A sweep over one partition or, while partitioned, in row order.
-enum Sweep<A, B> {
-    One(A),
-    Ordered(B),
-}
-
-impl<A: Iterator, B: Iterator<Item = A::Item>> Iterator for Sweep<A, B> {
-    type Item = A::Item;
-
-    #[inline]
-    fn next(&mut self) -> Option<A::Item> {
-        match self {
-            Sweep::One(a) => a.next(),
-            Sweep::Ordered(b) => b.next(),
-        }
     }
 }

@@ -280,7 +280,7 @@ fn on_hit(t: &mut MissileTick<'_, '_>, owner: Owner) {
     let (to, cooldown) = (
         e.old_pos(),
         t.ents
-            .part_of(t.id)
+            .kinds_of(t.id)
             .and_then(|p| p.portals.get(&t.id))
             .is_some_and(|p| p.cooldown > 0),
     );

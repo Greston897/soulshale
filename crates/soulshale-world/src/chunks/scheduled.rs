@@ -24,7 +24,8 @@ impl Chunks {
         delay: i32,
         priority: TickPriority,
     ) -> ScheduledTick {
-        let sub_tick = self.next_sub_tick();
+        let sub_tick = self.sub_tick;
+        self.sub_tick += 1;
         ScheduledTick {
             kind,
             pos,

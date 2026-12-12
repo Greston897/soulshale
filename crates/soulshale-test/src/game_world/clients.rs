@@ -21,8 +21,7 @@ impl GameWorld {
     /// The network id and UUID of a packet target: a scenario entity, `uuid:<hex>` or `none`
     /// (-1 and the nil UUID when there is no such entity).
     pub(super) fn target(&self, name: &str) -> Result<(i32, u128), String> {
-        let mut scratch = soulshale_world::entity::FlatScratch::default();
-        let core = self.level.entities.store.flat_rows(&mut scratch).core;
+        let core = self.level.entities.store.columns();
         let by_uuid = |uuid: u128| {
             core.uuid
                 .iter()
@@ -149,7 +148,7 @@ impl GameWorld {
             let Some(player) = self
                 .level
                 .entities
-                .player_slot(id)
+                .player_row(id)
                 .and_then(|slot| players.get_mut(slot))
             else {
                 continue;
@@ -165,15 +164,15 @@ impl GameWorld {
                 &self.level.chunks,
             );
             let (aabb, uuid, dims) = (entity.aabb(), entity.uuid(), entity.dims());
-            let mut effects = soulshale_server::LevelEffects::default();
             let mut drops = Vec::new();
             let mut swings = Vec::new();
-            let protected = |_: BlockPos| false;
+            // `isUnderSpawnProtection` of the recorded server, as on the server.
+            let protection = self.level.settings.spawn_protection.clone();
+            let protected = |pos: BlockPos| protection.protects(id, pos);
             let hooks = soulshale_game::hooks::NoHooks;
             let handled = {
                 let mut world = soulshale_server::WorldLevel {
                     level: &mut self.level,
-                    effects: &mut effects,
                     spectators: &spectators,
                     actor: Some((id, aabb)),
                     dimension: "minecraft:overworld",
@@ -358,7 +357,7 @@ impl GameWorld {
             let Some(player) = self
                 .level
                 .entities
-                .player_slot(id)
+                .player_row(id)
                 .and_then(|slot| players.get_mut(slot))
             else {
                 continue;
@@ -373,17 +372,17 @@ impl GameWorld {
             );
             let aabb = entity.aabb();
             {
-                let mut effects = soulshale_server::LevelEffects::default();
+                // `isUnderSpawnProtection` of the recorded server, as on the server.
+                let protection = self.level.settings.spawn_protection.clone();
                 let mut world = soulshale_server::WorldLevel {
                     level: &mut self.level,
-                    effects: &mut effects,
                     spectators: &spectators,
                     actor: Some((id, aabb)),
                     dimension: "minecraft:overworld",
                 };
                 let mut drops = Vec::new();
                 let mut swings = Vec::new();
-                let protected = |_: BlockPos| false;
+                let protected = |pos: BlockPos| protection.protects(id, pos);
                 let hooks = soulshale_game::hooks::NoHooks;
                 let mut play = soulshale_game::player::play::PlayContext {
                     level: &mut world,
@@ -426,7 +425,7 @@ impl GameWorld {
             let Some(player) = self
                 .level
                 .entities
-                .player_slot(id)
+                .player_row(id)
                 .and_then(|slot| players.get_mut(slot))
             else {
                 continue;

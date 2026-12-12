@@ -193,3 +193,25 @@ fn bukkit_command_permissions_default_to_everyone() {
     assert!(!host.has_permission(1, "bukkit.command.reload", false));
     assert!(host.has_permission(1, "bukkit.command.reload", true));
 }
+
+/// What the tick loop pays for `TICK_START`/`TICK_END` without a listener: the `wants_ticks`
+/// test before each pair. Run: `cargo test --profile release-fast -p soulshale-plugin-host
+/// --lib tick_events_without_listeners -- --ignored --nocapture`.
+#[test]
+#[ignore = "microbenchmark"]
+fn tick_events_without_listeners() {
+    let host = PluginHost::empty();
+    let rounds: u64 = 10_000_000;
+    let start = std::time::Instant::now();
+    let mut fired = 0u64;
+    for tick in 0..rounds {
+        if std::hint::black_box(&host).wants_ticks() {
+            host.tick_event(false, tick, 0, 0);
+            host.tick_event(true, tick, 1, 1);
+            fired += 1;
+        }
+    }
+    let per = start.elapsed().as_nanos() / u128::from(rounds);
+    println!("tick start/end without listeners: {per} ns per tick");
+    assert_eq!(fired, 0);
+}

@@ -4,7 +4,7 @@
 use soulshale_abi::server::{AccessEntry, ServerStats, access_list, tick_flag};
 use soulshale_abi::{Uuid as AbiUuid, WorldHandle, status};
 use soulshale_plugin_host::Text;
-use soulshale_plugin_host::api::{Caller, Error, Result, ServerGlobal, record_str};
+use soulshale_plugin_host::api::{Caller, Error, Result, ServerGlobal};
 use soulshale_protocol::text::Component;
 
 use super::{Services, component};
@@ -153,8 +153,10 @@ impl ServerGlobal for Services {
     }
 
     fn access_set(&self, _caller: &Caller<'_>, entry: &AccessEntry, add: bool) -> Result<()> {
-        // SAFETY: the plugin's record is valid for the call.
-        let (name, reason) = unsafe { (record_str(entry.name)?, record_str(entry.reason)?) };
+        let (name, reason) = (
+            super::field_str(entry, entry.name)?,
+            super::field_str(entry, entry.reason)?,
+        );
         access_set(
             &*self.live()?,
             entry.list,
@@ -405,7 +407,12 @@ impl ServerGlobal for Services {
             None,
         );
         source.silent = true;
-        crate::packs::reload(&global, &ids, &source);
+        crate::packs::reload(
+            &global,
+            &ids,
+            &source,
+            soulshale_abi::events::reload_cause::PLUGIN,
+        );
         Ok(())
     }
 

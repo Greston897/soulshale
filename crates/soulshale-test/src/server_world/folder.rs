@@ -123,6 +123,42 @@ pub(super) fn install_level(level: &Path, world_dir: &Path) -> Result<(), String
     Ok(())
 }
 
+/// Copies the saved data (`data/`: the dragon fight, the border...) of the recorded
+/// dimensions of `spec` (`world.snapshot` and `world.dimensions`) into their folders in the
+/// scenario world `world_dir`, like `ScenarioRecorder`.
+pub(super) fn install_snapshot_data(spec: &WorldSpec, world_dir: &Path) -> Result<(), String> {
+    fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                copy(&entry.path(), &to.join(entry.file_name()))?;
+            } else if kind.is_file() {
+                std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+            }
+        }
+        Ok(())
+    }
+    let snapshots = spec
+        .snapshot
+        .iter()
+        .map(|dir| (super::OVERWORLD, dir))
+        .chain(
+            spec.snapshot_dimensions
+                .iter()
+                .map(|(d, dir)| (d.as_str(), dir)),
+        );
+    for (dimension, dir) in snapshots {
+        let data = dir.join("data");
+        if data.is_dir() {
+            let target = soulshale_storage::dimension_dir(world_dir, dimension).join("data");
+            copy(&data, &target).map_err(|e| format!("{}: {e}", data.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// A fresh server directory for `spec`: EULA, `soulshale.toml`, `server.properties` and the
 /// Vanilla cache.
 pub(super) fn server_dir(spec: &WorldSpec) -> Result<PathBuf, String> {
@@ -154,6 +190,17 @@ pub(super) fn server_dir(spec: &WorldSpec) -> Result<PathBuf, String> {
         toml.push_str("\n[commands]\nblocked = [\"plugins\", \"pl\", \"soulshale\"]\n");
     }
     std::fs::write(dir.join("soulshale.toml"), toml).map_err(io)?;
+    // A recorded server with operators (`server.operators`) protects its spawn even when none
+    // of them plays in the replay, as the recorder's `isUnderSpawnProtection` does: one
+    // operator that no scenario player is keeps the protection on.
+    if spec.server.operators {
+        std::fs::write(
+            dir.join("ops.json"),
+            "[{\"uuid\": \"00000000-0000-4000-8000-0000000000a1\", \"name\": \"recorded_op\", \
+             \"level\": 4, \"bypassesPlayerLimit\": false}]\n",
+        )
+        .map_err(io)?;
+    }
     std::fs::write(
         dir.join("server.properties"),
         format!(

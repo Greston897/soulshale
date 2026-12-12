@@ -33,7 +33,6 @@ use soulshale_world::chunks::Chunks;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose};
 use soulshale_world::tracking::{EntityTracker, EntityUpdate, TrackerOutput};
 
-use crate::blocks::LevelEffects;
 use crate::chunk_packets::ChunkPackets;
 use crate::compute::Compute;
 use crate::global::Global;
@@ -450,8 +449,6 @@ pub(crate) struct WorldPlayers {
     chatting: Vec<EntityId>,
     /// Dead players that asked to respawn this tick.
     respawns: Vec<EntityId>,
-    /// `debug.session-recording` (overworld only).
-    pub(crate) recording: crate::session_recording::SessionRecording,
     /// The locator bar.
     waypoints: crate::waypoints::Waypoints,
     /// The attribute updates of equipment changes, sent with the next tick's entity tracking
@@ -489,7 +486,6 @@ impl WorldPlayers {
             dirty_attributes: Vec::new(),
             moves_ahead: Vec::new(),
             structures: crate::progress::StructureCaches::default(),
-            recording: crate::session_recording::SessionRecording::default(),
             waypoints: crate::waypoints::Waypoints::default(),
         }
     }
@@ -611,8 +607,8 @@ impl WorldPlayers {
     /// a player's first tick or after a change into or out of creative mode, sent with this
     /// tick's entity tracking.
     pub(crate) fn update_player_attributes(&mut self, entities: &mut Entities) {
-        let (store, parts) = entities.split_parts();
-        for (id, player) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+        let (store, kinds) = entities.split_kinds();
+        for (id, player) in kinds.players.iter_mut() {
             let Some(mut entity) = store.get_mut(id) else {
                 continue;
             };
@@ -637,8 +633,8 @@ impl WorldPlayers {
     /// `setSprinting` of the players since the last tracking: their movement speed with the
     /// sprinting modifier or without, for this tick's tracking.
     pub(crate) fn sprint_attributes(&mut self, entities: &mut Entities) {
-        let (store, parts) = entities.split_parts();
-        for (id, player) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+        let (store, kinds) = entities.split_kinds();
+        for (id, player) in kinds.players.iter_mut() {
             let Some(entity) = store.get(id) else {
                 continue;
             };
@@ -815,7 +811,6 @@ pub(crate) fn trackers_of<'a>(
 
 /// What the block and item handling of a tick needs from the world.
 pub(crate) struct WorldBlocks<'a> {
-    pub(crate) effects: &'a mut LevelEffects,
     pub(crate) tracker: &'a dyn EntityTracker,
 }
 

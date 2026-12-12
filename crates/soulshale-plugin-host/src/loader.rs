@@ -231,6 +231,17 @@ fn is_package(path: &Path) -> bool {
     !hidden && (is_vlp(path) || path.join("plugin.toml").is_file())
 }
 
+/// Whether a package is also a data pack: `pack.mcmeta` at its root (beside `data/`).
+pub fn has_data_pack(path: &Path) -> bool {
+    if !is_vlp(path) {
+        return path.join("pack.mcmeta").is_file();
+    }
+    fs::File::open(path)
+        .ok()
+        .and_then(|file| zip::ZipArchive::new(file).ok())
+        .is_some_and(|mut zip| zip.by_name("pack.mcmeta").is_ok())
+}
+
 /// Whether `dir` holds a package [`discover`] would try to load (without opening it).
 pub fn has_packages(dir: &Path) -> bool {
     fs::read_dir(dir).is_ok_and(|entries| entries.flatten().any(|e| is_package(&e.path())))

@@ -49,7 +49,7 @@ impl GameWorld {
         // What block entities (beehives) read of the world after the entities.
         self.level.spawner_env.env = self.env;
         self.level.entities.day_time = self.env.day_time;
-        let mut cursor = self.level.entities.tick_cursor();
+        let mut cursor = self.level.entities.store.tick_cursor();
         // Passengers tick right after their vehicle ([`soulshale_game::riding::TickWalk`]).
         let mut walk = std::mem::take(&mut self.ride_walk);
         while let Some(step) = walk.next(&mut self.level.entities, &mut cursor) {
@@ -184,7 +184,7 @@ impl GameWorld {
         };
         level.entities = ents;
         if !burn.is_none() {
-            soulshale_game::item_entity::burn_effects(level, id, burn);
+            soulshale_game::item_entity::burn_effects(level, id, &burn);
         }
         self.enter_portals(id);
     }
@@ -544,7 +544,7 @@ impl GameWorld {
                         let mut near = Vec::new();
                         ents.store.for_each_non_player_in(reach, |e| near.push(e));
                         let mut players = ents.lend_players();
-                        let row = ents.player_slot(id);
+                        let row = ents.player_row(id);
                         let uuid = ents.store.get(id).map(|e| e.uuid());
                         let mut thrown = Vec::new();
                         for p in near {

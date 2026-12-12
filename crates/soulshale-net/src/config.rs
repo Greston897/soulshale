@@ -166,6 +166,9 @@ pub struct NetConfig {
     /// Runs on an I/O thread each time it runs out of work (the server hands back what the
     /// thread's allocator heap keeps). Default none.
     pub on_idle: Option<IdleHook>,
+    /// Asked before a status request is answered (plugins' server list ping). Default none:
+    /// the cached status goes out as it is.
+    pub status_hook: Option<std::sync::Arc<dyn StatusHook>>,
     /// Held by the server while its tick runs: the connections' writers start at its end
     /// instead of taking the core from it (machines with less than two cores). Default none:
     /// a flush wakes its writer at once.
@@ -183,6 +186,40 @@ pub type HttpSender =
 /// The receiving end of [`HttpSender`].
 pub type HttpReceiver =
     tokio::sync::mpsc::Receiver<(soulshale_platform::net::blocking::TcpStream, SocketAddr)>;
+
+/// A status request as [`StatusHook::answer`] sees it.
+#[derive(Debug, Clone, Copy)]
+pub struct StatusRequest<'a> {
+    /// The client's address.
+    pub address: SocketAddr,
+    /// The host name the client connected to, as its handshake names it.
+    pub host: &'a str,
+    /// The port the client connected to.
+    pub port: u16,
+    /// The client's protocol version.
+    pub protocol: i32,
+}
+
+/// What a [`StatusHook`] answers a status request with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StatusAnswer {
+    /// The cached status.
+    Cached,
+    /// This status JSON instead.
+    Json(String),
+    /// No answer: the connection is closed (the server looks offline).
+    Refuse,
+}
+
+/// See [`NetConfig::status_hook`].
+pub trait StatusHook: Send + Sync + std::fmt::Debug {
+    /// Whether the hook wants to see status requests now (one cheap check per request; the
+    /// cached status goes out at once otherwise).
+    fn wants(&self) -> bool;
+    /// The answer to a request, `json` the cached status; runs on a blocking thread and may
+    /// wait.
+    fn answer(&self, request: StatusRequest<'_>, json: &str) -> StatusAnswer;
+}
 
 /// See [`NetConfig::on_idle`].
 #[derive(Clone)]
@@ -240,6 +277,7 @@ impl Default for NetConfig {
             code_of_conduct: std::collections::BTreeMap::new(),
             tap: std::sync::Arc::default(),
             on_idle: None,
+            status_hook: None,
             tick_gate: None,
             http: None,
         }

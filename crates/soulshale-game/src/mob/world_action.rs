@@ -170,8 +170,9 @@ pub enum WorldAction {
         can_destroy: bool,
         randomness: i32,
     },
-    /// `FarmlandBlock.turnToBaseBlock(entity, …)`: the entity trampled the farmland.
-    TrampleFarmland(BlockPos, EntityId),
+    /// `FarmlandBlock.turnToBaseBlock(entity, …)`: the entity trampled the farmland; a player
+    /// with its known movement when it landed (the motion its push up keeps).
+    TrampleFarmland(BlockPos, EntityId, Option<Vec3>),
     /// `destroyBlock(pos, drop, breaker)` (ravagers in crops).
     DestroyBlockBy(BlockPos, bool, EntityId),
     /// `PiglinAi.angerNearbyPiglins(player, true)` of a chest vehicle the player opened or
@@ -256,8 +257,8 @@ impl WorldAction {
             WorldAction::BubbleColumnParticles(pos) => {
                 crate::level::particles::bubble_column_particles(level, pos);
             }
-            WorldAction::TrampleFarmland(pos, id) => {
-                crate::block::contact::trample_farmland(level, pos, Some(id));
+            WorldAction::TrampleFarmland(pos, id, known) => {
+                crate::block::contact::trample_farmland(level, pos, Some(id), known);
             }
             WorldAction::DestroyBlockBy(pos, drop, id) => {
                 level.destroy_block(pos, drop, Some(id));

@@ -21,6 +21,20 @@ const MINIPC_HOST: &str = "soulshale-minipc";
 /// hardening, its SSH settings and firewall stay as its owner set them. Only for before/after
 /// comparisons (`cargo xtask ab`); the nightly series stays on [`NIGHTLY_BENCH_HOST`].
 pub(crate) const AB_HOST: &str = "soulshale-bench2";
+/// The machines `cargo xtask ab` measures pairs on, the first free one (a pair stays on one),
+/// with the spread of one binary measured against itself there (A/A: 4 runs, 100 players,
+/// profile 3c6g): differences below it are noise. The nightly series' machine takes pairs only
+/// outside its night ([`runs_nightly`]).
+pub(crate) const AB_HOSTS: &[(&str, &str)] = &[
+    (
+        AB_HOST,
+        "MSPT p50/p95 up to 2.3 %, chunks/s up to 4.3 % (A/A 2026-12-12)",
+    ),
+    (MINIPC_HOST, MINIPC_NOISE),
+];
+/// The A/A spread of [`MINIPC_HOST`] (see [`AB_HOSTS`]).
+const MINIPC_NOISE: &str =
+    "MSPT p50 up to 5.0 %, p95 up to 1.2 %, chunks/s up to 5.5 % (A/A 2026-12-12, 3 runs)";
 /// The benchmark machine whose soulshale-bench-auto timer runs the nightly series (#437); on the
 /// other one it stays off.
 const NIGHTLY_BENCH_HOST: &str = MINIPC_HOST;
@@ -392,9 +406,18 @@ fn status_reader(host: &str) -> Vec<String> {
     }
 }
 
+/// The benchmark machines (role `bench` of provision.sh), each with its own benchmark lock.
+pub(crate) const BENCH_MACHINES: [&str; 3] = [AB_HOST, BENCH_HOST, MINIPC_HOST];
+
+/// Whether `host` runs the nightly benchmark series: a run there must not delay it
+/// (`soulshale-bench free-until`).
+pub(crate) fn runs_nightly(host: &str) -> bool {
+    host == NIGHTLY_BENCH_HOST
+}
+
 /// Whether `host` is one of the benchmark machines (role `bench` of provision.sh).
 fn is_bench(host: &str) -> bool {
-    [BENCH_HOST, MINIPC_HOST, AB_HOST].contains(&host)
+    BENCH_MACHINES.contains(&host)
 }
 
 /// An incident id as `soulshale-incidents` writes it (`20261125-102719-30001-crash`).

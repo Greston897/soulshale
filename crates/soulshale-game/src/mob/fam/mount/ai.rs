@@ -875,7 +875,7 @@ mod tests {
                 lend: None,
             };
             let mut cx = crate::mob::MobContext {
-                path_budget: soulshale_base::order::Ordered::new(u64::MAX),
+                path_budget: u64::MAX,
                 ..crate::mob::MobContext::default()
             };
             crate::mob::tick(level, &mut ents, &mut env, &mut cx, id);

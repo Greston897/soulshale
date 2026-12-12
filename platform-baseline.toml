@@ -4,7 +4,7 @@
 # gain any; after removing some, lower its entry here in the same change, never raise it. A core
 # crate not named here has none: for it the ban is hard. The rule is in CONTRIBUTING.md.
 
-"crates/soulshale-base" = { paths = 35, crates = ["nix"] }
+"crates/soulshale-base" = { paths = 34, crates = ["nix"] }
 "crates/soulshale-bedrock" = { paths = 1, crates = [] }
 "crates/soulshale-config" = { paths = 4, crates = [] }
 "crates/soulshale-datapack" = { paths = 6, crates = [] }

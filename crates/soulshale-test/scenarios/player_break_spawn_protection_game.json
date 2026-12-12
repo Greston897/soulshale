@@ -1,0 +1,72 @@
+{
+  "description": "A survival player who is no operator breaks short grass next to the world spawn of a server that has operators (none of them playing): the spawn protection keeps the grass, in the game harness.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "server": {
+    "spawn_protection": 16,
+    "operators": true,
+    "spawn": [
+      8,
+      -60,
+      5
+    ]
+  },
+  "region": [
+    [
+      4,
+      -62,
+      3
+    ],
+    [
+      12,
+      -56,
+      11
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        30.0
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -60,
+        7
+      ],
+      "block": "minecraft:short_grass"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "command",
+      "command": "setworldspawn 8 -60 5"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "000000020000007fc40101",
+      "what": "PlayerAction { action: StartDestroyBlock, pos: [8, -60, 7], direction: 1, sequence: 1 }"
+    }
+  ]
+}

@@ -36,10 +36,10 @@ pub(crate) struct ScoreboardSync {
     tracked: BTreeSet<String>,
     display: [Option<String>; DISPLAY_SLOTS],
     /// The players that got the entire scoreboard.
-    receivers: BTreeSet<u128>,
+    pub(crate) receivers: BTreeSet<u128>,
 }
 
-type Packets = Vec<Arc<SharedPacket>>;
+pub(crate) type Packets = Vec<Arc<SharedPacket>>;
 
 fn objective_parameters(o: &Objective) -> Box<ObjectiveParameters> {
     Box::new(ObjectiveParameters {
@@ -141,8 +141,42 @@ impl ScoreboardSync {
         }
     }
 
+    /// `updateEntireScoreboard`'s packets: all teams and the tracked objectives with their
+    /// slots and scores.
+    pub(crate) fn entire(&self, board: &Scoreboard) -> Packets {
+        let mut packets: Packets = board
+            .teams()
+            .map(|t| SharedPacket::of(&add_packet(t)))
+            .collect();
+        let mut sent = BTreeSet::new();
+        for name in self.display.iter().flatten() {
+            if self.tracked.contains(name) && sent.insert(name.as_str()) {
+                self.start_packets(board, name, &mut packets);
+            }
+        }
+        packets
+    }
+
+    /// What takes the scoreboard from a client again (a player switched to another one): the
+    /// tracked objectives and all teams removed.
+    pub(crate) fn removal(&self, board: &Scoreboard) -> Packets {
+        let objectives = self.tracked.iter().map(|name| {
+            SharedPacket::of(&SetObjective {
+                name: name.clone(),
+                action: ObjectiveAction::Remove,
+            })
+        });
+        let teams = board.teams().map(|t| {
+            SharedPacket::of(&SetPlayerTeam {
+                name: t.name.clone(),
+                action: TeamAction::Remove,
+            })
+        });
+        objectives.chain(teams).collect()
+    }
+
     /// The packets of the recorded changes, in order (the `ServerScoreboard` callbacks).
-    fn packets(&mut self, board: &Scoreboard, events: Vec<ScoreEvent>) -> Packets {
+    pub(crate) fn packets(&mut self, board: &Scoreboard, events: Vec<ScoreEvent>) -> Packets {
         let mut out = Vec::new();
         for event in events {
             match event {
@@ -238,17 +272,7 @@ pub(crate) fn send_all(global: &Global, sink: &dyn PacketSink, uuid: u128) {
         let mut board = global.systems.scoreboard();
         let events = board.take_events();
         let pending = sync.packets(&board, events);
-        let mut packets: Packets = board
-            .teams()
-            .map(|t| SharedPacket::of(&add_packet(t)))
-            .collect();
-        let mut sent = BTreeSet::new();
-        for name in sync.display.iter().flatten() {
-            if sync.tracked.contains(name) && sent.insert(name.as_str()) {
-                sync.start_packets(&board, name, &mut packets);
-            }
-        }
-        (pending, packets)
+        (pending, sync.entire(&board))
     };
     global
         .players
@@ -257,6 +281,27 @@ pub(crate) fn send_all(global: &Global, sink: &dyn PacketSink, uuid: u128) {
         sink.send_shared(packet);
     }
     sync.receivers.insert(uuid);
+}
+
+/// Takes the main scoreboard from a player that sees a plugin's board from now on: the pending
+/// changes go out first, then the player's client forgets the scoreboard and gets no more of
+/// its changes.
+pub(crate) fn take_from(global: &Global, sink: &dyn PacketSink, uuid: u128) {
+    let mut sync = global.systems.scoreboard_sync();
+    let (pending, packets) = {
+        let mut board = global.systems.scoreboard();
+        let events = board.take_events();
+        let pending = sync.packets(&board, events);
+        (pending, sync.removal(&board))
+    };
+    global
+        .players
+        .broadcast_all_to(&pending, |p| sync.receivers.contains(&p.0));
+    if sync.receivers.remove(&uuid) {
+        for packet in &packets {
+            sink.send_shared(packet);
+        }
+    }
 }
 
 /// A player left the player list: no more scoreboard changes for it.

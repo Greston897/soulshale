@@ -76,6 +76,8 @@ tables! {
     raids: raids::Raids [optional];
     maps: maps::Maps [optional];
     worldgen: worldgen::Worldgen [optional];
+    client: client::Client [optional];
+    structures: structures::Structures [optional];
 }
 
 /// One interface table from the host, or `None` when it has none of that version.

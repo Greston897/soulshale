@@ -40,7 +40,8 @@ pub use data::{
 pub use kind::MenuKind;
 pub use plugin::{
     SharedContainer, SharedItems, click, close_any_for, close_for, craft_prepare_now, cursor,
-    open_menu_item, open_plugin, open_shared, plugin_kind, set_cursor, set_title, with_open_menu,
+    open_menu_item, open_menu_size, open_plugin, open_shared, plugin_kind, set_cursor, set_title,
+    with_open_menu,
 };
 
 /// Where a menu's container slots live.
@@ -822,7 +823,7 @@ pub fn open_requests(level: &mut Level, requests: Vec<MenuRequest>) {
         let Some(player) = request.player else {
             continue;
         };
-        let Some(row) = level.entities.player_slot(player) else {
+        let Some(row) = level.entities.player_row(player) else {
             continue;
         };
         let pos = level
@@ -864,7 +865,7 @@ fn with_player<R>(
     player: EntityId,
     f: impl FnOnce(&mut PlayerInventory, &mut Level, Opener, Vec3, &mut Vec<Drop>, &dyn PacketSink) -> R,
 ) -> Option<R> {
-    let row = level.entities.player_slot(player)?;
+    let row = level.entities.player_row(player)?;
     let pos = level.entities.store.get(player).map(|e| e.pos())?;
     let mut players = level.entities.lend_players();
     let mut drops = Vec::new();
@@ -890,7 +891,7 @@ fn with_player<R>(
 /// inventory triggers; what entities later in the walk or block entities change in the
 /// container goes out with the next tick's walk, as in Vanilla.
 pub fn broadcast_container_slots(level: &mut Level, player: EntityId) {
-    let Some(row) = level.entities.player_slot(player) else {
+    let Some(row) = level.entities.player_row(player) else {
         return;
     };
     let Some(pos) = level.entities.store.get(player).map(|e| e.pos()) else {

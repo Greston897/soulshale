@@ -247,7 +247,7 @@ impl WorldPlayers {
             None,
         );
         crate::commands::send_permissions(global, info.sink.as_ref(), info.network_id, &source);
-        crate::scoreboard::send_all(global, info.sink.as_ref(), info.uuid);
+        crate::client_views::send_scoreboard(global, info.sink.as_ref(), info.uuid);
         // `CustomBossEvents.onPlayerConnect`.
         let mut bars = Vec::new();
         global
@@ -310,6 +310,7 @@ impl WorldPlayers {
             &crate::survival::full_time_sync(&global.level),
             info.weather,
         );
+        crate::client_views::joined(global, info.sink.as_ref(), info.uuid);
         connection
             .chunks
             .update_view(info.center, info.view_distance, info.sink.as_ref());
@@ -395,7 +396,9 @@ impl WorldPlayers {
         // The player kind data leaves the level while the packets are handled, so the block
         // handlers can change the level (`setBlock` with its updates) meanwhile. Nothing in
         // between adds or removes players.
-        self.recording.begin_tick(&mut level.entities, global);
+        global
+            .session
+            .begin_tick(world, dimension_name, &mut level.entities, global);
         let mut players = level.entities.lend_players();
         let ahead = self.collide_ahead(&mut players, level, ctx, compute);
         // The holders of leads (`FenceBlock.useWithoutItem` ties their mobs to fences).
@@ -416,7 +419,6 @@ impl WorldPlayers {
             lead_holders,
             spectators,
             ahead,
-            effects: &mut *blocks.effects,
             swings: Vec::new(),
         };
         // Vanilla sends the sounds, level events and particles of a packet while it handles
@@ -457,7 +459,7 @@ impl WorldPlayers {
         for id in std::mem::take(&mut self.reconfiguring) {
             self.leave_as(level, global, id, super::tick::Leave::Reconfigure);
         }
-        self.recording.end_tick(&level.entities, global);
+        global.session.end_tick(world, &level.entities, global);
     }
 
     /// One player's packets of [`WorldPlayers::handle_packets`] and what they change of its
@@ -524,7 +526,7 @@ impl WorldPlayers {
         };
         let (handled, actor, hands) = self.play_packets(t, level, player, &me, &mut state);
         let global = t.global;
-        self.recording.packets(id, player, &level.entities, global);
+        global.session.packets(id, player, &level.entities, global);
         t.swings.extend(hands.into_iter().map(|h| (id, h)));
         let handled = idle_timeout(global, t.world, player, actor.uuid, handled);
         match handled {
@@ -571,7 +573,6 @@ impl WorldPlayers {
         let player_uuid = chat.uuid;
         let mut level = WorldLevel {
             level: &mut *level,
-            effects: &mut *t.effects,
             spectators: &t.spectators,
             actor: Some((id, aabb)),
             dimension: t.dimension_name,
@@ -727,7 +728,7 @@ impl WorldPlayers {
     /// [`Connection::take_ahead`]: soulshale_game::player::connection::Connection::take_ahead
     fn collide_ahead(
         &mut self,
-        players: &mut soulshale_game::entities::LentPlayers,
+        players: &mut soulshale_world::entity::Dense<soulshale_game::player::PlayerData>,
         level: &Level,
         ctx: MoveContext<'_>,
         compute: &Compute,
@@ -744,9 +745,9 @@ impl WorldPlayers {
             soulshale_game::player::movement::MovesAhead::default(),
         );
         let store = &level.entities.store;
-        let (ids, rows) = players.rows_mut().rows_mut();
+        let (ids, rows) = players.rows_mut();
         if let Some(moves) = self.moves_ahead.get_mut(..rows.len()) {
-            collide_part(compute, store, level, ctx, ids, rows, moves);
+            collide_players(compute, store, level, ctx, ids, rows, moves);
         }
         true
     }
@@ -914,7 +915,6 @@ struct PacketTick<'a> {
     spectators: FxHashSet<EntityId>,
     /// Whether the collisions of the moves were worked out ahead.
     ahead: bool,
-    effects: &'a mut crate::blocks::LevelEffects,
     swings: Vec<(EntityId, (Hand, Swing))>,
 }
 
@@ -929,21 +929,18 @@ struct PacketPlayer {
     actor: Actor,
 }
 
-/// The collisions ahead (`collide_ahead`) of the players of one partition.
-fn collide_part(
+/// The collisions ahead (`collide_ahead`) of the players, in parts on the tick phase threads.
+fn collide_players(
     compute: &Compute,
     store: &soulshale_world::entity::EntityStore,
     level: &Level,
     ctx: MoveContext<'_>,
     ids: &[EntityId],
-    rows: &mut [soulshale_game::entities::PlayerRow],
+    rows: &mut [soulshale_game::player::PlayerData],
     moves: &mut [soulshale_game::player::movement::MovesAhead],
 ) {
     compute.parts_zip(rows, moves, AHEAD_PART, |offset, rows, out| {
         for (i, (player, out)) in rows.iter_mut().zip(out).enumerate() {
-            let Some(player) = player.as_deref_mut() else {
-                continue;
-            };
             let Some(entity) = ids.get(offset + i).and_then(|&id| store.get(id)) else {
                 continue;
             };

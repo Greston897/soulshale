@@ -54,9 +54,6 @@ struct HotSections {
     solid: u64,
     /// The section has a block other than air (`!hasOnlyAir`).
     non_air: u64,
-    /// The section may have a block whose reaction reaches beyond it
-    /// ([`crate::facts::INTERACTIVE`]).
-    maybe_interactive: u64,
 }
 
 impl HotSections {
@@ -83,8 +80,6 @@ impl HotSections {
             };
         self.solid = (self.solid & !bit) | if summary.all_conductors() { bit } else { 0 };
         self.non_air = (self.non_air & !bit) | if summary.is_empty() { 0 } else { bit };
-        self.maybe_interactive =
-            (self.maybe_interactive & !bit) | if summary.interactive > 0 { bit } else { 0 };
     }
 
     /// After a write the summary of `index` is not followed: assume the worst.
@@ -95,7 +90,6 @@ impl HotSections {
             self.maybe_ticking |= bit;
             self.solid &= !bit;
             self.non_air |= bit;
-            self.maybe_interactive |= bit;
         }
     }
 }
@@ -192,7 +186,6 @@ impl Chunk {
                 maybe_ticking: u64::MAX,
                 solid: 0,
                 non_air: u64::MAX,
-                maybe_interactive: u64::MAX,
             },
             None => HotSections::of(&sections),
         };
@@ -447,13 +440,6 @@ impl Chunk {
         index < 64 && self.hot.solid & (1u64 << index) != 0
     }
 
-    /// Whether a section may hold a block whose reaction to an entity reaches beyond it
-    /// ([`crate::facts::INTERACTIVE`]); stale-true at worst.
-    #[inline]
-    pub fn maybe_interactive(&self) -> bool {
-        self.sections.len() > 64 || self.hot.maybe_interactive != 0
-    }
-
     /// The index of the highest section that may hold a block other than air (`None`: only
     /// air). Never below the real one.
     #[inline]
@@ -549,14 +535,7 @@ impl Chunk {
     }
 
     /// `Heightmap.update` for one column after a change at `y`.
-    fn update_heightmap(
-        &mut self,
-        kind: HeightmapKind,
-        x: u32,
-        y: i32,
-        z: u32,
-        flags: facts::Flags,
-    ) {
+    fn update_heightmap(&mut self, kind: HeightmapKind, x: u32, y: i32, z: u32, flags: u8) {
         let min_y = self.min_y();
         let Some(map) = self.heightmaps.get(kind) else {
             return;

@@ -32,6 +32,7 @@ mod bedrock;
 mod bedrock_forms;
 mod biomes_light;
 mod block_acts;
+mod block_data;
 mod block_props;
 pub(crate) mod block_spawn;
 mod blocks;
@@ -43,6 +44,7 @@ pub(crate) mod chunk_generator;
 mod chunk_requests;
 mod chunk_state;
 pub(crate) mod chunks;
+mod client;
 mod client_events;
 mod combat_props;
 pub(crate) mod command_tree;
@@ -57,6 +59,7 @@ mod entity_objects;
 mod entity_ops;
 mod entity_props;
 mod goals;
+mod holders;
 mod host;
 mod hosting;
 mod hurt_props;
@@ -75,6 +78,7 @@ mod openbukkit;
 mod owners;
 mod packet_bridge;
 mod paper_props;
+pub(crate) mod permission_grants;
 mod physics;
 mod player_events;
 mod player_profile;
@@ -89,8 +93,11 @@ pub(crate) mod region_readers;
 mod scheduler;
 mod scoreboard;
 mod server;
+pub(crate) mod server_ping;
 mod slot_moves;
 pub(crate) mod structure_hook;
+mod structures;
+mod world_broadcast;
 mod world_effects;
 mod world_extras;
 mod world_props;
@@ -236,6 +243,42 @@ pub(crate) fn parse_state(text: &str) -> Option<BlockState> {
         state = state.with(key.trim(), value.trim())?;
     }
     Some(state)
+}
+
+// --- Fields of records a plugin passes ---------------------------------------------------------
+//
+// A record a plugin passes to a call (an `In<T>` parameter, the elements of an `Items<T>`) holds
+// its strings, texts and arrays as pointers the ABI keeps valid for that call. These read such a
+// field, borrowed no longer than the record: pass only fields of a record of the current call.
+
+/// A string field of a record of the current call; refused unless UTF-8.
+pub(super) fn field_str<R: ?Sized>(
+    _record: &R,
+    s: soulshale_abi::Str,
+) -> soulshale_plugin_host::api::Result<&str> {
+    // SAFETY: a field of a record the plugin passed to this call, valid for the call (above).
+    unsafe { soulshale_plugin_host::api::record_str(s) }
+}
+
+/// A text field of a record of the current call.
+pub(super) fn field_text<R: ?Sized>(
+    _record: &R,
+    t: soulshale_abi::Text,
+) -> soulshale_plugin_host::api::Result<Text<'_>> {
+    // SAFETY: as `field_str`.
+    unsafe { soulshale_plugin_host::api::record_text(t) }
+}
+
+/// An array field of a record of the current call.
+pub(super) fn field_items<R: ?Sized, T>(_record: &R, items: soulshale_abi::Items<T>) -> &[T] {
+    // SAFETY: as `field_str`.
+    unsafe { items.as_slice() }
+}
+
+/// A bytes field of a record of the current call.
+pub(super) fn field_bytes<R: ?Sized>(_record: &R, bytes: soulshale_abi::Bytes) -> &[u8] {
+    // SAFETY: as `field_str`.
+    unsafe { bytes.as_slice() }
 }
 
 pub(super) fn component(text: Text<'_>) -> Component {
@@ -660,6 +703,15 @@ impl GameHooks for WorldHooks {
         GameHooks::event(&self.hooks(), world, event);
     }
 
+    fn physics_batch(
+        &self,
+        world: HookWorld<'_>,
+        source: BlockState,
+        entries: &mut [soulshale_game::hooks::PhysicsEntry],
+    ) -> bool {
+        GameHooks::physics_batch(&self.hooks(), world, source, entries)
+    }
+
     fn event_lent(
         &self,
         world: HookWorld<'_>,
@@ -850,6 +902,7 @@ impl Hooks<'_> {
             flags: event.flags,
             item_out: None,
             text_out: None,
+            entities: &event.entities,
         };
         self.host.game_event(world, &mut e);
         event.cancelled = e.cancelled;
@@ -884,6 +937,52 @@ impl GameHooks for Hooks<'_> {
         }
         let mut view = self.view(world);
         self.event_in(Some(&mut view), event);
+    }
+
+    fn physics_batch(
+        &self,
+        world: HookWorld<'_>,
+        source: BlockState,
+        entries: &mut [soulshale_game::hooks::PhysicsEntry],
+    ) -> bool {
+        // The replay guard takes single events.
+        if self.guard.is_some() {
+            return false;
+        }
+        let mut batch = [soulshale_abi::events::PhysicsEntry {
+            pos: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
+            state: 0,
+            source: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
+            cancelled: 0,
+        }; 6];
+        let Some(batch) = batch.get_mut(..entries.len()) else {
+            return false;
+        };
+        for (out, e) in batch.iter_mut().zip(entries.iter()) {
+            let pos = soulshale_abi::BlockPos {
+                x: e.pos.x,
+                y: e.pos.y,
+                z: e.pos.z,
+            };
+            // As the single event: the source position is not known.
+            *out = soulshale_abi::events::PhysicsEntry {
+                pos,
+                state: u32::from(e.state.0),
+                source: pos,
+                cancelled: 0,
+            };
+        }
+        let mut view = self.view(world);
+        if !self
+            .host
+            .physics_batch(Some(&mut view), self.world, u32::from(source.0), batch)
+        {
+            return false;
+        }
+        for (e, out) in entries.iter_mut().zip(batch.iter()) {
+            e.cancelled = out.cancelled != 0;
+        }
+        true
     }
 
     fn event_lent(

@@ -992,19 +992,19 @@ impl<'a> StructuresLocateEvent<'a> {
     }
 }
 
-///  `RAID_TRIGGER`, `RAID_SPAWN_WAVE`, `RAID_FINISH` and `RAID_STOP`.
+///  `ENTITIES_LOAD` and `ENTITIES_UNLOAD`. Since 1.30.
 ///
-/// The record of [`RaidTrigger`](super::super::RaidTrigger), [`RaidSpawnWave`](super::super::RaidSpawnWave), [`RaidFinish`](super::super::RaidFinish), [`RaidStop`](super::super::RaidStop).
+/// The record of [`EntitiesLoad`](super::super::EntitiesLoad), [`EntitiesUnload`](super::super::EntitiesUnload).
 #[derive(Debug)]
-pub struct RaidEvent<'a> {
-    raw: &'a mut abi::events::RaidEvent,
+pub struct ChunkEntitiesEvent<'a> {
+    raw: &'a mut abi::events::ChunkEntitiesEvent,
     lent: crate::event::Lent,
 }
 
-impl<'a> Event<'a> for RaidEvent<'a> {
-    type Raw = abi::events::RaidEvent;
+impl<'a> Event<'a> for ChunkEntitiesEvent<'a> {
+    type Raw = abi::events::ChunkEntitiesEvent;
 
-    fn wrap(raw: &'a mut abi::events::RaidEvent, lent: crate::event::Lent) -> Self {
+    fn wrap(raw: &'a mut abi::events::ChunkEntitiesEvent, lent: crate::event::Lent) -> Self {
         Self { raw, lent }
     }
 
@@ -1017,9 +1017,9 @@ impl<'a> Event<'a> for RaidEvent<'a> {
     }
 }
 
-impl<'a> RaidEvent<'a> {
+impl<'a> ChunkEntitiesEvent<'a> {
     /// The record as the ABI passes it.
-    pub fn raw(&self) -> &abi::events::RaidEvent {
+    pub fn raw(&self) -> &abi::events::ChunkEntitiesEvent {
         self.raw
     }
 
@@ -1028,212 +1028,19 @@ impl<'a> RaidEvent<'a> {
         self.raw.world
     }
 
-    ///  The raid's id.
-    pub fn raid(&self) -> i32 {
-        self.raw.raid
+    ///  Chunk X.
+    pub fn x(&self) -> i32 {
+        self.raw.x
     }
 
-    ///  Its center.
-    pub fn center(&self) -> abi::BlockPos {
-        self.raw.center
+    ///  Chunk Z.
+    pub fn z(&self) -> i32 {
+        self.raw.z
     }
 
-    ///  The player that triggered it (`RAID_TRIGGER`).
-    pub fn player(&self) -> abi::Uuid {
-        self.raw.player
-    }
-
-    ///  The wave's leader (`RAID_SPAWN_WAVE`; `Uuid::NIL` for none).
-    pub fn leader(&self) -> abi::Uuid {
-        self.raw.leader
-    }
-
-    ///  The wave's raiders (`RAID_SPAWN_WAVE`) or the heroes (`RAID_FINISH`).
+    ///  The chunk's entities (players excepted).
     pub fn entities(&self) -> &'a [abi::Uuid] {
         self.lent.items(self.raw.entities)
-    }
-
-    ///  One of `raid_stop_reason` (`RAID_STOP`).
-    pub fn reason(&self) -> u32 {
-        self.raw.reason
-    }
-}
-
-///  `BEDROCK_FORM_RESPONSE`.
-///
-/// The record of [`BedrockFormResponse`](super::super::BedrockFormResponse).
-#[derive(Debug)]
-pub struct FormResponseEvent<'a> {
-    raw: &'a mut abi::events::FormResponseEvent,
-    lent: crate::event::Lent,
-}
-
-impl<'a> Event<'a> for FormResponseEvent<'a> {
-    type Raw = abi::events::FormResponseEvent;
-
-    fn wrap(raw: &'a mut abi::events::FormResponseEvent, lent: crate::event::Lent) -> Self {
-        Self { raw, lent }
-    }
-
-    fn header(&self) -> &abi::EventHeader {
-        &self.raw.header
-    }
-
-    fn header_mut(&mut self) -> &mut abi::EventHeader {
-        &mut self.raw.header
-    }
-}
-
-impl<'a> FormResponseEvent<'a> {
-    /// The record as the ABI passes it.
-    pub fn raw(&self) -> &abi::events::FormResponseEvent {
-        self.raw
-    }
-
-    ///  The player (its Java UUID).
-    pub fn player(&self) -> abi::Uuid {
-        self.raw.player
-    }
-
-    ///  The form's id from `bedrock.send_form`.
-    pub fn form(&self) -> u32 {
-        self.raw.form
-    }
-
-    ///  Whether the player closed the form without an answer (`data` is empty).
-    pub fn closed(&self) -> bool {
-        self.raw.closed != 0
-    }
-
-    ///  The client's answer as JSON text, as the Bedrock form protocol defines it.
-    pub fn data(&self) -> &'a str {
-        self.lent.str(self.raw.data)
-    }
-}
-
-///  Since 1.9. `SERVER_MAINTENANCE`.
-///
-/// The record of [`ServerMaintenance`](super::super::ServerMaintenance).
-#[derive(Debug)]
-pub struct MaintenanceEvent<'a> {
-    raw: &'a mut abi::events::MaintenanceEvent,
-    lent: crate::event::Lent,
-}
-
-impl<'a> Event<'a> for MaintenanceEvent<'a> {
-    type Raw = abi::events::MaintenanceEvent;
-
-    fn wrap(raw: &'a mut abi::events::MaintenanceEvent, lent: crate::event::Lent) -> Self {
-        Self { raw, lent }
-    }
-
-    fn header(&self) -> &abi::EventHeader {
-        &self.raw.header
-    }
-
-    fn header_mut(&mut self) -> &mut abi::EventHeader {
-        &mut self.raw.header
-    }
-}
-
-impl<'a> MaintenanceEvent<'a> {
-    /// The record as the ABI passes it.
-    pub fn raw(&self) -> &abi::events::MaintenanceEvent {
-        self.raw
-    }
-
-    ///  Whether maintenance mode turns on (off: false).
-    pub fn on(&self) -> bool {
-        self.raw.on != 0
-    }
-
-    ///  The reason (plain text; empty for none).
-    pub fn reason(&self) -> &'a str {
-        self.lent.str(self.raw.reason)
-    }
-}
-
-///  Since 1.9. `SERVER_RESTART_SCHEDULE` and `SERVER_RESTART_CANCEL`.
-///
-/// The record of [`ServerRestartSchedule`](super::super::ServerRestartSchedule), [`ServerRestartCancel`](super::super::ServerRestartCancel).
-#[derive(Debug)]
-pub struct RestartEvent<'a> {
-    raw: &'a mut abi::events::RestartEvent,
-    lent: crate::event::Lent,
-}
-
-impl<'a> Event<'a> for RestartEvent<'a> {
-    type Raw = abi::events::RestartEvent;
-
-    fn wrap(raw: &'a mut abi::events::RestartEvent, lent: crate::event::Lent) -> Self {
-        Self { raw, lent }
-    }
-
-    fn header(&self) -> &abi::EventHeader {
-        &self.raw.header
-    }
-
-    fn header_mut(&mut self) -> &mut abi::EventHeader {
-        &mut self.raw.header
-    }
-}
-
-impl<'a> RestartEvent<'a> {
-    /// The record as the ABI passes it.
-    pub fn raw(&self) -> &abi::events::RestartEvent {
-        self.raw
-    }
-
-    ///  Seconds until the restart (`SERVER_RESTART_CANCEL`: those that were left).
-    pub fn seconds(&self) -> u32 {
-        self.raw.seconds
-    }
-
-    ///  The reason (plain text; empty for none).
-    pub fn reason(&self) -> &'a str {
-        self.lent.str(self.raw.reason)
-    }
-}
-
-///  Since 1.9. `SERVER_BACKUP_START` and `SERVER_BACKUP_FINISH`.
-///
-/// The record of [`ServerBackupStart`](super::super::ServerBackupStart), [`ServerBackupFinish`](super::super::ServerBackupFinish).
-#[derive(Debug)]
-pub struct BackupEvent<'a> {
-    raw: &'a mut abi::events::BackupEvent,
-    lent: crate::event::Lent,
-}
-
-impl<'a> Event<'a> for BackupEvent<'a> {
-    type Raw = abi::events::BackupEvent;
-
-    fn wrap(raw: &'a mut abi::events::BackupEvent, lent: crate::event::Lent) -> Self {
-        Self { raw, lent }
-    }
-
-    fn header(&self) -> &abi::EventHeader {
-        &self.raw.header
-    }
-
-    fn header_mut(&mut self) -> &mut abi::EventHeader {
-        &mut self.raw.header
-    }
-}
-
-impl<'a> BackupEvent<'a> {
-    /// The record as the ABI passes it.
-    pub fn raw(&self) -> &abi::events::BackupEvent {
-        self.raw
-    }
-
-    ///  The archive (`SERVER_BACKUP_FINISH`); empty until then and when it failed.
-    pub fn path(&self) -> &'a str {
-        self.lent.str(self.raw.path)
-    }
-
-    ///  Whether the archive was written (`SERVER_BACKUP_FINISH`).
-    pub fn ok(&self) -> bool {
-        self.raw.ok != 0
     }
 }
 

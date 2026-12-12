@@ -30,10 +30,24 @@ of Paper's API:
 | `ItemStack`, `ItemMeta`, data components | `ItemStack` with components and persistent data |
 | `Inventory`, custom inventories | `slot`, `set_slot`, `give`, `Menu` |
 | `Scoreboard`, `BossBar` | `raw::scoreboard`, `raw::bossbars` |
+| `getNewScoreboard`, `Bukkit.createBossBar`, `Player.setWorldBorder`, `sendHurtAnimation`, `unlistPlayer`, `storeCookie`, `sendLinks`, packet holograms and NPCs | `raw::client` ([Client views](plugins-packets.md#client-views)) |
 | `ServicesManager` | `provide_service`, `find_service` |
 | ProtocolLib, PacketEvents | `network::listen`, transactions |
 | Adventure components, MiniMessage | `Text`, `text!` markup |
 
-Not covered yet: maps, villager trades as an API, per-player scoreboards, fake blocks and hidden
-entities per player, resource packs, the server list ping; the Open Bukkit Layer covers them for
-Paper plugins.
+| `StructureManager`, `Structure.place`, `fill` | `raw::structures` ([Structure templates](plugins-worlds.md#structure-templates)) |
+| `PaperServerListPingEvent` | `event::ServerListPing` |
+| `AsyncTabCompleteEvent`, `TabCompleteEvent` | `event::TabComplete`; `command_flag::ASYNC_SUGGEST` |
+| `ServerTickStartEvent`, `ServerTickEndEvent` | `event::TickStart`, `event::TickEnd` |
+| `PluginEnableEvent`, `PluginDisableEvent` | `event::PluginEnable`, `event::PluginDisable` |
+| `ServerResourcesReloadedEvent` | `event::ResourcesReloaded` |
+| `EntitiesLoadEvent`, `EntitiesUnloadEvent` | `event::EntitiesLoad`, `event::EntitiesUnload` |
+| `PlayerEditBookEvent`, `PlayerHarvestBlockEvent`, `PlayerItemFrameChangeEvent` | `event::PlayerEditBook`, `event::PlayerHarvestBlock`, `event::PlayerItemFrameChange` |
+| `PermissionAttachment` | `raw::commands::grant`, `revoke`; `event::PermissionsChanged` |
+| `Player.retrieveCookie` | `raw::client::request_cookie`, `event::CookieResponse` |
+| `Audience.sendMessage(message, ChatType.Bound)`, `deleteMessage` | `raw::players::send_chat`, `delete_chat` |
+| `Toast` (Adventure), `UnsafeValues` toasts | `raw::advancements::toast` |
+| `DatapackRegistrar` (a data pack shipped in the plugin) | `pack.mcmeta` and `data/` in the plugin package ([Plugin data packs](plugins.md#plugin-data-packs)) |
+
+Villager trades are no API of their own yet; the Open Bukkit Layer covers them for Paper
+plugins.

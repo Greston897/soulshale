@@ -8,7 +8,7 @@ use soulshale_chunk::packet::encode_chunk_with_light;
 use soulshale_chunk::{Chunk, LightNibbles, Section};
 
 const STATE_COUNT: usize = 35_723;
-static FLAGS: [facts::Flags; STATE_COUNT] = {
+static FLAGS: [u8; STATE_COUNT] = {
     let mut flags = [facts::BLOCKS_MOTION | facts::BLOCKS_MOTION_NO_LEAVES; STATE_COUNT];
     flags[0] = facts::AIR;
     flags
