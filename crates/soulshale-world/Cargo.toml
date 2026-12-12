@@ -28,3 +28,7 @@ microbench.workspace = true
 [[bench]]
 name = "tickets"
 harness = false
+
+[[bench]]
+name = "tracker"
+harness = false

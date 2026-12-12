@@ -83,14 +83,6 @@
     {
       "tick": 2,
       "op": "packet",
-      "entity": "o",
-      "packet": "move_player_pos",
-      "data": "4012000000000000c04e000000000000402700000000000001",
-      "what": "MovePlayerPos { x: 4.5, y: -60.0, z: 11.5, on_ground: true }"
-    },
-    {
-      "tick": 2,
-      "op": "packet",
       "entity": "p",
       "packet": "move_player_pos",
       "data": "4021000000000000c04d000000000000402180000000000001",

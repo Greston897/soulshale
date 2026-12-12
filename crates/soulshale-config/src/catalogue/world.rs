@@ -109,6 +109,15 @@ rules! {
             /// Largest factor on the movement update interval under overload.
             overload_max_interval_scale: u32 = "overload-max-interval-scale", Performance,
                 range = [1, 20], vanilla = 4;
+            /// Every move of a player also checks again which players see it, like Vanilla's
+            /// `ChunkMap.move`: a player standing still sees another one that walks up to it or
+            /// joins next to it at once. Off, this is checked when the moving player enters
+            /// another chunk section, or at the standing player's own next move (a client sends
+            /// one at least every second). Deviation: a player may appear to or vanish for
+            /// one standing still up to a second later. Saves a check per pair of nearby
+            /// players and move, which grows with players squared in a crowd.
+            move_rechecks_viewers: bool = "move-rechecks-viewers", Performance, vanilla = true,
+                paper = false, spigot = false;
         }
         /// Crowd mode: thousands of players in one place. Players far from a viewer are
         /// updated less often, each player sees only the nearest players and the locator bar

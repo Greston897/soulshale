@@ -112,6 +112,8 @@ pub struct TrackerSettings {
     ranges: Box<[i32]>,
     max_range: i32,
     crowd: CrowdSettings,
+    /// `performance.entity-tracking.move-rechecks-viewers`.
+    move_rechecks_viewers: bool,
 }
 
 /// Crowd mode (`performance.crowd`) of one world's tracker.
@@ -187,7 +189,13 @@ impl TrackerSettings {
             ranges,
             max_range,
             crowd: CrowdSettings::default(),
+            move_rechecks_viewers: rules.move_rechecks_viewers,
         }
+    }
+
+    /// Whether a player's move checks again which players see it (`ChunkMap.move`).
+    pub fn move_rechecks_viewers(&self) -> bool {
+        self.move_rechecks_viewers
     }
 
     /// These settings with crowd mode.
