@@ -1137,17 +1137,13 @@ impl<'a> TickContext<'a> {
     }
 
     /// The levels of the other worlds by world index, with `None` at this world's index, when
-    /// they are at hand (sequential mode); nothing otherwise.
+    /// they are at hand (sequential mode); nothing otherwise. They run on the overworld's
+    /// time (`DerivedLevelData`), also those that tick after this one.
     pub(crate) fn other_levels(&mut self) -> impl Iterator<Item = Option<&mut Level>> {
-        self.others.iter_mut().flat_map(|others| {
-            let before = others
-                .before
-                .iter_mut()
-                .map(|w| w.as_mut().map(|w| &mut w.level));
-            let after = others
-                .after
-                .iter_mut()
-                .map(|w| w.as_mut().map(|w| &mut w.level));
+        let time = self.global.level.game_time();
+        self.others.iter_mut().flat_map(move |others| {
+            let before = others.before.iter_mut().map(move |w| level_at(w, time));
+            let after = others.after.iter_mut().map(move |w| level_at(w, time));
             before.chain(std::iter::once(None)).chain(after)
         })
     }
@@ -1184,10 +1180,23 @@ impl<'a> TickContext<'a> {
             .and_then(Option::as_mut)
         });
         match world {
-            Some(world) => op(world),
+            Some(world) => {
+                // All worlds read the overworld's time (`DerivedLevelData`): a world that
+                // ticks after this one this tick already runs on it.
+                world.level.set_game_time(self.global.level.game_time());
+                op(world);
+            }
             None => self.outbox.push((target, Box::new(op))),
         }
     }
+}
+
+/// The level of another world on the overworld's time (`DerivedLevelData`).
+fn level_at(world: &mut Option<ServerWorld>, time: i64) -> Option<&mut Level> {
+    world.as_mut().map(|w| {
+        w.level.set_game_time(time);
+        &mut w.level
+    })
 }
 
 /// The counters of the world access rules (`docs/architecture/world-access.md`).

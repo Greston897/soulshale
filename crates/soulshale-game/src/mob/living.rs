@@ -70,7 +70,13 @@ pub fn entity_event(t: &mut Tick<'_, '_>, id: EntityId, event: i8) {
 
 /// `Mob.tick` (with the kind specific parts before and after `LivingEntity.tick`).
 pub fn tick(t: &mut Tick<'_, '_>) {
+    let air = t.mob_ref().air;
     mob_tick(t);
+    // `setAirSupply` sets `DATA_AIR_SUPPLY_ID`: a changed air supply makes the synched data
+    // dirty, so the tracker sends this tick (`sendChanges`), whatever the kind changed it.
+    if t.exists() && t.mob_ref().air != air {
+        t.core_mut().mark_data_dirty();
+    }
     // `Bee.tick` after `super.tick()`, also for a bee that went into its hive during it.
     if t.exists() && t.mob_ref().kind == super::Kind::Bee {
         super::fam::wildlife::bee::nectar_tick(t);
