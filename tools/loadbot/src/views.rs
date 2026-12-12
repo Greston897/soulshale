@@ -11,12 +11,11 @@ use soulshale_protocol::codec::Reader;
 use soulshale_protocol::ids::play::clientbound as id;
 use soulshale_protocol::packets::play::clientbound::{
     Animate, BlockDestruction, BlockEntityData, BossEvent, BossEventOperation, ClearTitles,
-    CommandSuggestions,
-    CustomChatCompletions, EntityEvent, GameEvent, HurtAnimation, InitializeBorder, LevelEvent,
-    MapItemData, PlayerInfoUpdate, PlayerLookAt, RemoveMobEffect, ResetScore, ServerLinks,
-    SetBorderCenter, SetBorderLerpSize, SetBorderSize, SetBorderWarningDelay,
-    SetBorderWarningDistance, SetDisplayObjective, SetExperience, SetHealth, SetObjective,
-    SetPlayerTeam, SetScore, StoreCookie, TakeItemEntity, TeamAction, TeamParameters,
+    CommandSuggestions, CustomChatCompletions, EntityEvent, GameEvent, HurtAnimation,
+    InitializeBorder, LevelEvent, MapItemData, PlayerInfoUpdate, PlayerLookAt, RemoveMobEffect,
+    ResetScore, ServerLinks, SetBorderCenter, SetBorderLerpSize, SetBorderSize,
+    SetBorderWarningDelay, SetBorderWarningDistance, SetDisplayObjective, SetExperience, SetHealth,
+    SetObjective, SetPlayerTeam, SetScore, StoreCookie, TakeItemEntity, TeamAction, TeamParameters,
     UpdateMobEffect, info_action,
 };
 use soulshale_protocol::packets::play::clientbound::{ObjectiveAction, ObjectiveParameters};

@@ -4,9 +4,9 @@
 use soulshale_protocol::codec::{Encode, write_str, write_varint};
 use soulshale_protocol::ids;
 use soulshale_protocol::packets::play::serverbound::{
-    Attack, CommandSuggestion, ContainerClick, ContainerClose, ContainerInput, DigAction, Hand, HashedStack, Input,
-    Interact, MoveFlags, MovePlayerPosRot, PlayerAction, PlayerActionPacket, PlayerCommand,
-    PlayerInput, Punch, SetCarriedItem, UseItem, UseItemOn,
+    Attack, CommandSuggestion, ContainerClick, ContainerClose, ContainerInput, DigAction, Hand,
+    HashedStack, Input, Interact, MoveFlags, MovePlayerPosRot, PlayerAction, PlayerActionPacket,
+    PlayerCommand, PlayerInput, Punch, SetCarriedItem, UseItem, UseItemOn,
 };
 use soulshale_protocol::types::{BlockPos, LpVec3, Vec3};
 

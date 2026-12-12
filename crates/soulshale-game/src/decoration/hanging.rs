@@ -797,8 +797,7 @@ fn frame_change_event(
     let kind = soulshale_abi::events::event::PLAYER_ITEM_FRAME_CHANGE;
     // The entity's type, not the player rows: the clicking player's data is lent out of the
     // entities while its packets are handled.
-    let Some(player) =
-        player.filter(|&p| ents.store.loc(p).is_some_and(|l| l.kind == ids::PLAYER))
+    let Some(player) = player.filter(|&p| ents.store.loc(p).is_some_and(|l| l.kind == ids::PLAYER))
     else {
         return Some(item.clone());
     };
