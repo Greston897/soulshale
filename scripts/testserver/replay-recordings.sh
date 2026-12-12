@@ -24,7 +24,9 @@
 # A recording whose replay was aborted twice without getting further (killed, out of memory)
 # is given up as such. No new recording starts after MAX_MINUTES
 # (default 35) or MAX_RECORDINGS (default 60), so a run ends within its time limit and the rest
-# follows the next run (#347). <out dir>/session-replay/summary.md lists them all and goes to
+# follows the next run (#347). Then, in the time left, kept recordings whose result is older than
+# RECHECK_HOURS (default 48) are replayed again from their kept copy, so their results are the
+# current build's. <out dir>/session-replay/summary.md lists them all and goes to
 # the replay viewer (#386).
 set -uo pipefail
 state=${1:?usage: replay-recordings.sh <state dir> <out dir>}
@@ -36,6 +38,7 @@ min_activity=${MIN_ACTIVITY:-20}
 resyncs=${RESYNCS:-2}
 shrink_rounds=${SHRINK_ROUNDS:-12}
 jobs=${REPLAY_JOBS:-2}
+recheck_hours=${RECHECK_HOURS:-48}
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$state" "$state/state/results" "$state/kept"
 touch "$state/replayed" "$state/state/attempts"
@@ -123,8 +126,30 @@ for entry in $(printf '%s\n' "${scored[@]}" | sort -s -k1,1nr | cut -d' ' -f2); 
 done
 status=0
 done=0
+rechecked=0
 replayed_marked=0
 left=0
+# replay_one <recording> <copy> <partial dir>: replays the copy of a recording (its progress in
+# the partial dir) and writes its results.
+replay_one() {
+    local recording=$1 local_dir=$2 partial=$3 name started
+    name=$(basename "$local_dir")
+    rm -rf target/parity-fuzz
+    started=$SECONDS
+    cargo xtask parity replay "$local_dir" --ticks "$max_ticks" --segments --resyncs "$resyncs" \
+        --shrink-rounds "$shrink_rounds" --jobs "$jobs" --report-divergences \
+        --progress "$partial/progress.jsonl" --vanilla-cache "$partial/vanilla" || status=1
+    if [ -d target/parity-fuzz ]; then
+        if [ -f target/parity-fuzz/summary.md ]; then
+            cp target/parity-fuzz/summary.md "$out/session-replay/$name.md"
+            { echo "## $recording"; sed '1d' target/parity-fuzz/summary.md; echo; } >> "$summary.parts"
+        fi
+        python3 "$here/replay-results.py" "$state" $((SECONDS - started)) "$max_ticks" \
+            "$(pwd)/target/parity-fuzz" "$local_dir" >> "$summary.verdicts" \
+            || echo "cannot write the results of $recording" >&2
+        rm -rf target/parity-fuzz/worlds
+    fi
+}
 for recording in "${picked[@]}"; do
     if [ "$done" -ge "$max_recordings" ] || [ "$SECONDS" -ge $((max_minutes * 60)) ]; then
         left=$((left + 1))
@@ -146,27 +171,36 @@ for recording in "${picked[@]}"; do
     echo "replaying $recording in segments, at most $max_ticks ticks each, $resyncs resyncs" \
         "($(cat "$partial/lines") scenario(s) done by aborted runs)"
     echo "$recording" >> "$state/state/attempts"
-    rm -rf target/parity-fuzz
-    started=$SECONDS
-    cargo xtask parity replay "$local_dir" --ticks "$max_ticks" --segments --resyncs "$resyncs" \
-        --shrink-rounds "$shrink_rounds" --jobs "$jobs" --report-divergences \
-        --progress "$partial/progress.jsonl" --vanilla-cache "$partial/vanilla" || status=1
-    if [ -d target/parity-fuzz ]; then
-        if [ -f target/parity-fuzz/summary.md ]; then
-            cp target/parity-fuzz/summary.md "$out/session-replay/$name.md"
-            { echo "## $recording"; sed '1d' target/parity-fuzz/summary.md; echo; } >> "$summary.parts"
-        fi
-        python3 "$here/replay-results.py" "$state" $((SECONDS - started)) "$max_ticks" \
-            "$(pwd)/target/parity-fuzz" "$local_dir" >> "$summary.verdicts" \
-            || echo "cannot write the results of $recording" >&2
-        rm -rf target/parity-fuzz/worlds
-    fi
+    replay_one "$recording" "$local_dir" "$partial"
     # Marked even when the replay failed: the summary says so, and a recording that breaks the
     # replay must not block the next ones.
     echo "$recording" >> "$state/replayed"
     grep -qxF "$recording" <(printf '%s\n' "${marked[@]}") && replayed_marked=$((replayed_marked + 1))
     rm -rf "$local_dir" "$partial"
     done=$((done + 1))
+done
+# Kept recordings (a divergence or failure) whose result is older than RECHECK_HOURS are
+# replayed again from their kept copy, oldest result first, in the time left: fixes since then
+# show (an equal replay drops the kept copy, replay-results.py), and every divergence stays the
+# current build's. Their result's time is set first, so one that breaks the replay waits as long.
+for name in $(find "$state/kept" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | while read -r k; do
+    r=$state/state/results/$k.json
+    [ -f "$state/kept/$k/packets.jsonl" ] && [ -f "$r" ] \
+        && [ -n "$(find "$r" -mmin +$((recheck_hours * 60)))" ] && echo "$(stat -c %Y "$r") $k"
+done | sort -n | cut -d' ' -f2); do
+    if [ "$((done + rechecked))" -ge "$max_recordings" ] || [ "$SECONDS" -ge $((max_minutes * 60)) ]; then
+        break
+    fi
+    touch "$state/state/results/$name.json"
+    local_dir=$state/new/$name
+    rsync -a --exclude=/replay "$state/kept/$name/" "$local_dir/" \
+        || { echo "cannot copy the kept $name" >&2; continue; }
+    echo "replaying the kept $name again"
+    partial=$state/partial/$name-again
+    mkdir -p "$partial"
+    replay_one "$name (again)" "$local_dir" "$partial"
+    rm -rf "$local_dir" "$partial"
+    rechecked=$((rechecked + 1))
 done
 {
     echo "# Session replay"
@@ -177,6 +211,7 @@ done
         echo "$done recording(s) replayed in $((SECONDS / 60)) min ($replayed_marked marked with" \
             "\`/soulshale session mark\`, the others by activity score), $left left for the next run."
     fi
+    [ "$rechecked" = 0 ] || echo "$rechecked kept recording(s) replayed again (results older than $recheck_hours h)."
     if [ "${#skipped[@]}" -gt 0 ]; then
         echo
         echo "Skipped as near idle (activity score below $min_activity): ${skipped[*]}."
@@ -190,7 +225,7 @@ done
 } > "$summary"
 rm -f "$summary.parts" "$summary.verdicts"
 rm -rf "${state:?}/new"
-if [ "$done" -gt 0 ]; then
+if [ "$((done + rechecked))" -gt 0 ]; then
     # The replay viewer on soulshale-test shows the results (#386); best effort.
     rsync "$summary" "soulshale-verdicts:./$(date -u +%Y%m%d-%H%M%S)-$$.md" \
         || echo "cannot send the summary to the replay viewer" >&2

@@ -168,7 +168,9 @@ impl GameWorld {
             let mut effects = soulshale_server::LevelEffects::default();
             let mut drops = Vec::new();
             let mut swings = Vec::new();
-            let protected = |_: BlockPos| false;
+            // `isUnderSpawnProtection` of the recorded server, as on the server.
+            let protection = self.level.settings.spawn_protection.clone();
+            let protected = |pos: BlockPos| protection.protects(id, pos);
             let hooks = soulshale_game::hooks::NoHooks;
             let handled = {
                 let mut world = soulshale_server::WorldLevel {
@@ -373,6 +375,8 @@ impl GameWorld {
             );
             let aabb = entity.aabb();
             {
+                // `isUnderSpawnProtection` of the recorded server, as on the server.
+                let protection = self.level.settings.spawn_protection.clone();
                 let mut effects = soulshale_server::LevelEffects::default();
                 let mut world = soulshale_server::WorldLevel {
                     level: &mut self.level,
@@ -383,7 +387,7 @@ impl GameWorld {
                 };
                 let mut drops = Vec::new();
                 let mut swings = Vec::new();
-                let protected = |_: BlockPos| false;
+                let protected = |pos: BlockPos| protection.protects(id, pos);
                 let hooks = soulshale_game::hooks::NoHooks;
                 let mut play = soulshale_game::player::play::PlayContext {
                     level: &mut world,

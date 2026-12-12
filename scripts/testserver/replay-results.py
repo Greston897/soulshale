@@ -7,7 +7,8 @@ every segment and resync, the playtime it covered and the run's seconds shared b
 in <state dir>/state/cost.tsv, and keeps a recording with a divergence or a Soulshale failure
 in <state dir>/kept/<port>-<name>/ (meta, packets, the region files around the replayed
 regions of its worlds and checkpoints, and in replay/ the summary, the shrunk repros in found/,
-its scenarios and the worlds of its segments and resyncs, paths pointing there). Prints one
+its scenarios and the worlds of its segments and resyncs, paths pointing there); a kept one
+that replays equal when it is replayed again is dropped. Prints one
 line per recording for the replay viewer (#386): `| session_<start>_<port>[_<world>] | <verdict> |`.
 Called by scripts/testserver/replay-recordings.sh."""
 import json, os, re, shutil, sys, time
@@ -145,6 +146,9 @@ for d in dirs:
             open(os.path.join(replay, sub, f), "w").write(text)
         shutil.copy(os.path.join(fuzz, "summary.md"), os.path.join(replay, "summary.md"))
         result["kept"] = keep
+    elif verdict == "replays equal":
+        # A kept recording replayed again (replay-recordings.sh) that replays equal now.
+        shutil.rmtree(os.path.join(state, "kept", base), ignore_errors=True)
     with open(os.path.join(state, "state", "results", base + ".json"), "w") as f:
         json.dump(result, f, indent=1)
     with open(os.path.join(state, "state", "cost.tsv"), "a") as f:
