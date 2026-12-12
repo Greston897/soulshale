@@ -57,8 +57,8 @@ impl Recorder {
             return;
         };
         session.leaves(world, entities, global);
-        let (store, parts) = entities.split_parts();
-        for (id, player) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+        let (store, kinds) = entities.split_kinds();
+        for (id, player) in kinds.players.iter_mut() {
             let Some(entity) = store.get(id) else {
                 continue;
             };

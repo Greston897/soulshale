@@ -4,19 +4,6 @@ use super::ServerWorld;
 use crate::global::Global;
 
 impl ServerWorld {
-    /// The lane rounds of the entity walk and the players' ticks so far and their escapes
-    /// (`performance.region-threading.entity-lanes`).
-    pub fn entity_lanes(&self) -> crate::LaneStats {
-        self.mobs.lane_stats()
-    }
-
-    /// Tests: lane rounds on (whatever the configuration says), whenever at least `units`
-    /// units (in the players' ticks: players) can tick apart (the server waits for enough of
-    /// them to pay off).
-    pub fn set_entity_lane_min_units(&mut self, units: usize) {
-        self.mobs.set_lane_min_units(units);
-    }
-
     /// The game events and block contacts of the players' ticks, then the level events,
     /// sounds and particles they made: Vanilla sends those in the connection tick, after this
     /// tick's broadcast.

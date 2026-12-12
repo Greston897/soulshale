@@ -115,8 +115,8 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
     // `setPortalCooldown` of the piglin and its vehicle.
     let vehicle = level.entities.vehicle_of(id);
     for e in std::iter::once(id).chain(vehicle) {
-        if let Some(part) = level.entities.part_of_mut(e) {
-            part.portals.entry(e).or_default().cooldown = 300;
+        if let Some(kinds) = level.entities.kinds_of_mut(e) {
+            kinds.portals.entry(e).or_default().cooldown = 300;
         }
     }
 }

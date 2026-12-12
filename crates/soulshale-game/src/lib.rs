@@ -45,7 +45,6 @@ pub mod item_entity;
 pub mod item_name;
 pub mod item_nbt;
 pub mod item_obfuscation;
-pub mod lanes;
 pub mod level;
 pub mod lightning;
 pub mod loot;

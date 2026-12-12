@@ -53,21 +53,6 @@ impl Sections {
         old
     }
 
-    /// Takes the section at `pos` out.
-    pub(super) fn remove(&mut self, pos: &SectionPos) -> Option<PoiSection> {
-        let section = self.map.remove(pos)?;
-        let column = pos.chunk();
-        if let Some(ys) = self.columns.get_mut(&column) {
-            if let Ok(i) = ys.binary_search(&pos.y) {
-                ys.remove(i);
-            }
-            if ys.is_empty() {
-                self.columns.remove(&column);
-            }
-        }
-        Some(section)
-    }
-
     /// Drops the sections of a chunk column.
     pub(super) fn remove_column(&mut self, chunk: ChunkPos) {
         for y in self.columns.remove(&chunk).unwrap_or_default() {
@@ -88,19 +73,10 @@ impl Sections {
             })
     }
 
-    /// Whether there are no sections.
-    pub(super) fn is_empty(&self) -> bool {
-        self.map.is_empty()
-    }
-
     /// The positions of all sections.
+    #[cfg(test)]
     pub(super) fn keys(&self) -> impl Iterator<Item = &SectionPos> {
         self.map.keys()
-    }
-
-    /// All sections with their positions.
-    pub(super) fn iter(&self) -> impl Iterator<Item = (&SectionPos, &PoiSection)> {
-        self.map.iter()
     }
 
     /// Whether the column index holds exactly the sections of the map.
@@ -117,13 +93,6 @@ impl Sections {
                 .columns
                 .values()
                 .all(|ys| ys.windows(2).all(|w| w[0] < w[1]))
-    }
-
-    /// Adds the sections of `other` (a lane's, which holds other columns).
-    pub(super) fn extend(&mut self, other: Sections) {
-        for (pos, section) in other.map {
-            self.insert(pos, section);
-        }
     }
 }
 

@@ -92,11 +92,6 @@ impl Long2LongMap {
         }
     }
 
-    /// `isEmpty()`.
-    pub(super) fn is_empty(&self) -> bool {
-        self.size == 0
-    }
-
     /// `put(k, v)`.
     pub(super) fn put(&mut self, k: i64, v: i64) {
         match self.find(k) {

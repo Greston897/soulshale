@@ -645,8 +645,8 @@ pub struct Env<'a> {
     /// scoreboard team.
     pub entity_team: &'a dyn Fn(&str) -> Option<crate::scoreboard::TeamFacts>,
     /// The players' walks through the blocks of this tick (`applyEffectsFromBlocks`) worked
-    /// out ahead, by partition and player row ([`blocks::inside_blocks_ahead`]); empty: none.
-    pub inside_ahead: &'a [Vec<blocks::InsideAhead>],
+    /// out ahead, by player row ([`blocks::inside_blocks_ahead`]); empty: none.
+    pub inside_ahead: &'a [blocks::InsideAhead],
 }
 
 impl Env<'_> {

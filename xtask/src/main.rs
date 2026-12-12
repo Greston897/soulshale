@@ -88,7 +88,6 @@ mod realclients;
 mod robustness;
 mod roundtrip;
 mod size;
-mod thread_locals;
 mod unsafe_count;
 mod vectors;
 mod version;

@@ -123,19 +123,6 @@ impl Events {
             .is_some_and(|m| m.load(Ordering::Relaxed) & (1 << (kind % 64)) != 0)
     }
 
-    /// Whether `ok` holds for the plugin of every subscription to an event that can fire in a
-    /// world's entity walk ([`abi::meta::fires_in_walk`]; plugin events always can).
-    pub(crate) fn walk_subscribers(&self, ok: impl Fn(u32) -> bool) -> bool {
-        let table = self.table.load();
-        let walk = table.kinds.iter().enumerate().filter(|(kind, list)| {
-            !list.is_empty() && u32::try_from(*kind).is_ok_and(abi::meta::fires_in_walk)
-        });
-        walk.map(|(_, list)| list)
-            .chain(&table.custom)
-            .flat_map(|list| list.iter())
-            .all(|s| ok(s.plugin))
-    }
-
     /// The subscribers of a slot.
     pub(crate) fn list(&self, slot: Slot) -> Option<Arc<[Subscriber]>> {
         self.table.load().list(slot).cloned()
@@ -447,13 +434,6 @@ impl Inner {
         let Some(first) = list.first() else {
             return cancelled;
         };
-        // In an entity round only region-safe plugins run ([`crate::round`]).
-        if let Some(escape) = crate::round::current()
-            && !list.iter().all(|s| self.region_safe(s.plugin))
-        {
-            escape("an event for a plugin that is not region-safe in an entity round");
-            return cancelled;
-        }
         let here = world.as_deref_mut().map(|w| w.handle());
         let mut conv = Conv::new(self, first.plugin, here);
         let mut handlers = |header: *mut abi::EventHeader| {
@@ -607,59 +587,11 @@ impl crate::PluginHost {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     /// Every built-in event kind has a bit in the subscription mask.
     #[test]
     fn every_kind_is_below_the_mask() {
         for r in soulshale_abi::meta::EVENT_RECORDS {
             assert!(r.kind < super::MASK_BITS, "kind {:#x}", r.kind);
         }
-    }
-
-    extern "C" fn handler(
-        _user: *mut std::ffi::c_void,
-        _ctx: abi::Ctx,
-        _event: *mut abi::EventHeader,
-    ) -> abi::Status {
-        abi::status::OK
-    }
-
-    fn subscriber(plugin: u32) -> Subscriber {
-        Subscriber {
-            plugin,
-            priority: 0,
-            flags: 0,
-            callback: handler,
-            user: Arc::new(UserData::none(crate::crash::Tag::new("walk", "0"))),
-            id: 0,
-        }
-    }
-
-    /// Only the subscribers of kinds that can fire in the entity walk (and of plugin events)
-    /// keep a world's entities from ticking in lanes.
-    #[test]
-    fn only_walk_kinds_need_region_safe_subscribers() {
-        let events = Events::default();
-        let unsafe_plugin = |plugin| plugin != 1;
-        for kind in [
-            event::PLAYER_CHAT,
-            event::INVENTORY_CLICK,
-            event::PLAYER_INTERACT,
-        ] {
-            events.insert(Slot::of(kind).unwrap_or(Slot::Kind(0)), subscriber(1));
-        }
-        assert!(events.walk_subscribers(unsafe_plugin));
-        events.insert(Slot::Custom(0), subscriber(2));
-        assert!(events.walk_subscribers(unsafe_plugin));
-        events.insert(
-            Slot::of(event::ENTITY_DAMAGE).unwrap_or(Slot::Kind(0)),
-            subscriber(1),
-        );
-        assert!(!events.walk_subscribers(unsafe_plugin));
-        assert!(events.walk_subscribers(|_| true));
-        let events = Events::default();
-        events.insert(Slot::Custom(0), subscriber(1));
-        assert!(!events.walk_subscribers(unsafe_plugin));
     }
 }

@@ -105,7 +105,7 @@ fn portal_cooldown(entities: &Entities, id: EntityId) -> i32 {
     match entities.player(id) {
         Some(p) => p.survival.portal.cooldown,
         None => entities
-            .part_of(id)
+            .kinds_of(id)
             .and_then(|p| p.portals.get(&id))
             .map_or(0, |p| p.cooldown),
     }
@@ -337,8 +337,8 @@ pub(super) fn entity_set(
             match entities.player_mut(id) {
                 Some(player) => player.survival.portal.cooldown = cooldown,
                 None => {
-                    if let Some(part) = entities.part_of_mut(id) {
-                        part.portals.entry(id).or_default().cooldown = cooldown;
+                    if let Some(kinds) = entities.kinds_of_mut(id) {
+                        kinds.portals.entry(id).or_default().cooldown = cooldown;
                     }
                 }
             }

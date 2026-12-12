@@ -126,17 +126,6 @@ pub fn stream(
     Ok(trace)
 }
 
-/// Applies a scenario action to `world` (as [`stream`] does before the action's tick); the
-/// messages of commands go to `feedback`.
-pub(crate) fn apply_action(
-    world: &mut dyn ScenarioWorld,
-    scenario: &Scenario,
-    op: &crate::scenario::Op,
-    feedback: &mut Vec<String>,
-) -> Result<(), String> {
-    apply_in(world, scenario, op, true, feedback)
-}
-
 /// [`apply`] in the op's dimension (default the overworld); the region's dimension stays
 /// selected. The messages of commands go to `feedback`.
 fn apply_in(

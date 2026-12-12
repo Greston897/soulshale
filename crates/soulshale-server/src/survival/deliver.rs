@@ -1,6 +1,5 @@
 //! Delivery of survival effects to the players that receive them.
 
-use super::lane::WalkPoint;
 use super::{
     Outgoing, PARALLEL_PAIRS, PARALLEL_RECEIVERS, RECEIVERS_PER_PART, Reach, Receiver,
     WorldSurvival, chunk_of, collect_game_events, drops, send_departed,
@@ -22,13 +21,13 @@ use std::sync::Arc;
 
 impl WorldSurvival {
     /// The players by row and by chunk for the delivery of effects.
-    fn build_grid(&mut self, entities: &Entities, point: &WalkPoint) {
+    fn build_grid(&mut self, entities: &Entities) {
         for list in self.grid.values_mut() {
             list.clear();
         }
         self.receivers.clear();
         for ((id, player), row) in entities.all_players().zip(0u32..) {
-            let pos = point.pos_of(entities, id);
+            let pos = entities.store.get(id).map(|e| e.pos());
             if let Some(pos) = pos {
                 self.grid.entry(chunk_of(pos)).or_default().push(row);
             }
@@ -97,12 +96,7 @@ impl WorldSurvival {
             spawn_drops(&fresh, entities, level, ids, &mut random, global);
         });
         world.restore_random(random);
-        if self.round.is_some() {
-            // They wait for the next delivery of the walk in its log.
-            world.entities.log_effects(fresh);
-        } else {
-            self.effects.append(&mut fresh);
-        }
+        self.effects.append(&mut fresh);
         self.settled = self.effects.len();
     }
 
@@ -114,32 +108,16 @@ impl WorldSurvival {
 
     /// Sends what the survival logic produced to its receivers ([`Self::settle`] first).
     /// Each receiver lookup visits the players near the source only: all players when there
-    /// are few, else the chunks in range. In a lane round the delivery goes into the walk
-    /// log, which the world replays at the end of the round (`WorldSurvival::end_round`).
+    /// are few, else the chunks in range.
     pub(crate) fn deliver(&mut self, world: &mut soulshale_game::level::Level, global: &Global) {
         self.settle(world, global);
-        if self.round.is_some() {
-            world.entities.log_delivery();
+        if self.effects.is_empty() {
             return;
         }
         let (entities, _, _) = world.entity_parts();
         let effects = std::mem::take(&mut self.effects);
         self.settled = 0;
-        self.deliver_at(&effects, entities, global, &WalkPoint::default());
-    }
-
-    /// Delivers `effects` to the receivers as they stand at `point`.
-    pub(super) fn deliver_at(
-        &mut self,
-        effects: &[Effect],
-        entities: &mut Entities,
-        global: &Global,
-        point: &WalkPoint,
-    ) {
-        if effects.is_empty() {
-            return;
-        }
-        self.build_grid(entities, point);
+        self.build_grid(entities);
         let mut out = std::mem::take(&mut self.outgoing);
         out.begin(entities);
         match self.compute.clone().filter(|c| {
@@ -148,9 +126,9 @@ impl WorldSurvival {
                 && effects.len().saturating_mul(self.receivers.len()) >= PARALLEL_PAIRS
         }) {
             Some(compute) => {
-                self.deliver_parts(effects, entities, global, &mut out, &compute, point);
+                self.deliver_parts(&effects, entities, global, &mut out, &compute);
             }
-            None => self.deliver_serial(effects, entities, global, &mut out, point),
+            None => self.deliver_serial(&effects, entities, global, &mut out),
         }
         out.flush(entities);
         self.outgoing = out;
@@ -169,7 +147,6 @@ impl WorldSurvival {
         global: &Global,
         out: &mut Outgoing,
         compute: &Compute,
-        point: &WalkPoint,
     ) {
         let mut reaches: Vec<(Reach, usize, usize)> = Vec::new();
         let (mut rows, mut near) = (Vec::new(), Vec::new());
@@ -177,7 +154,7 @@ impl WorldSurvival {
         for effect in effects {
             let (reach, packet) = match effect {
                 Effect::Tracking { packet, .. } | Effect::TrackingAt { packet, .. } => {
-                    let Some((entity, pos, with_self)) = tracking(entities, effect, point) else {
+                    let Some((entity, pos, with_self)) = tracking(entities, effect) else {
                         continue;
                     };
                     let start = rows.len();
@@ -188,7 +165,7 @@ impl WorldSurvival {
                             .store
                             .get(entity)
                             .is_some_and(|s| s.kind() == ids::PLAYER)
-                        && let Some(row) = entities.player_index(entity)
+                        && let Some(row) = entities.player_row(entity)
                     {
                         rows.push(row);
                     }
@@ -213,7 +190,7 @@ impl WorldSurvival {
                     (reach, packet)
                 }
                 Effect::To { player, packet } if entities.player(*player).is_some() => {
-                    match entities.player_index(*player) {
+                    match entities.player_row(*player) {
                         Some(row) => (Reach::Row(row), packet),
                         None => continue,
                     }
@@ -229,7 +206,7 @@ impl WorldSurvival {
                     reaches.clear();
                     rows.clear();
                     out.arena.clear();
-                    self.deliver_serial(std::slice::from_ref(effect), entities, global, out, point);
+                    self.deliver_serial(std::slice::from_ref(effect), entities, global, out);
                     out.flush(entities);
                     continue;
                 }
@@ -242,7 +219,7 @@ impl WorldSurvival {
                 reaches.clear();
                 rows.clear();
                 out.arena.clear();
-                self.deliver_serial(std::slice::from_ref(effect), entities, global, out, point);
+                self.deliver_serial(std::slice::from_ref(effect), entities, global, out);
                 out.flush(entities);
                 continue;
             }
@@ -381,7 +358,7 @@ impl WorldSurvival {
                 seen_by
                     .iter()
                     .filter(|&&viewer| viewer != entity)
-                    .filter_map(|&viewer| entities.player_index(viewer)),
+                    .filter_map(|&viewer| entities.player_row(viewer)),
             );
             return;
         }
@@ -415,13 +392,12 @@ impl WorldSurvival {
         entities: &mut Entities,
         global: &Global,
         out: &mut Outgoing,
-        point: &WalkPoint,
     ) {
         let mut receivers = Vec::new();
         for effect in effects {
             match effect {
                 Effect::Tracking { packet, .. } | Effect::TrackingAt { packet, .. } => {
-                    let Some((entity, pos, with_self)) = tracking(entities, effect, point) else {
+                    let Some((entity, pos, with_self)) = tracking(entities, effect) else {
                         continue;
                     };
                     self.tracking_rows(entities, entity, pos, &mut receivers);
@@ -535,19 +511,16 @@ fn near_rows(
     }
 }
 
-/// The source of a tracking effect at `point`: the entity, where it is and whether it gets
-/// the packet itself; `None` for an entity gone before the delivery.
-fn tracking(
-    entities: &Entities,
-    effect: &Effect,
-    point: &WalkPoint,
-) -> Option<(EntityId, Vec3, bool)> {
+/// The source of a tracking effect: the entity, where it is and whether it gets the packet
+/// itself; `None` for an entity gone before the delivery.
+fn tracking(entities: &Entities, effect: &Effect) -> Option<(EntityId, Vec3, bool)> {
     match effect {
         Effect::Tracking {
             entity, with_self, ..
-        } => point
-            .pos_of(entities, *entity)
-            .map(|pos| (*entity, pos, *with_self)),
+        } => entities
+            .store
+            .get(*entity)
+            .map(|source| (*entity, source.pos(), *with_self)),
         Effect::TrackingAt { entity, pos, .. } => Some((*entity, *pos, false)),
         _ => None,
     }
@@ -566,9 +539,7 @@ pub(super) fn deliver_simple(
     for effect in effects {
         match effect {
             Effect::Tracking { packet, .. } | Effect::TrackingAt { packet, .. } => {
-                let Some((entity, pos, with_self)) =
-                    tracking(entities, effect, &WalkPoint::default())
-                else {
+                let Some((entity, pos, with_self)) = tracking(entities, effect) else {
                     continue;
                 };
                 let chunk = chunk_of(pos);

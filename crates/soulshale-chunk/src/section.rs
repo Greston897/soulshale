@@ -21,14 +21,12 @@ pub struct SectionSummary {
     pub special_collision: u16,
     /// Redstone conductors (`isRedstoneConductor`).
     pub conductors: u16,
-    /// Blocks whose reaction reaches beyond them ([`facts::INTERACTIVE`]).
-    pub interactive: u16,
 }
 
 impl SectionSummary {
     /// Summary of `count` blocks with the given flags.
     #[inline]
-    fn add(&mut self, flags: facts::Flags, count: u16) {
+    fn add(&mut self, flags: u8, count: u16) {
         if flags & facts::AIR != 0 {
             return;
         }
@@ -48,13 +46,10 @@ impl SectionSummary {
         if flags & facts::CONDUCTOR != 0 {
             self.conductors = self.conductors.wrapping_add(count);
         }
-        if flags & facts::INTERACTIVE != 0 {
-            self.interactive = self.interactive.wrapping_add(count);
-        }
     }
 
     #[inline]
-    fn remove(&mut self, flags: facts::Flags) {
+    fn remove(&mut self, flags: u8) {
         // Subtracting one is adding `u16::MAX` in wrapping arithmetic.
         self.add(flags, u16::MAX);
     }

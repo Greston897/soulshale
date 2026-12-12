@@ -1,26 +1,25 @@
-//! One partition's kind data and side state ([`KindPart`]).
+//! The kind data and side state of the entities ([`KindData`]).
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
-use soulshale_world::entity::{Dense, EntityId, RowOrder};
+use soulshale_world::entity::{Dense, EntityId};
 
 use soulshale_data::entity::{EntityTypeId, ids};
 
-use super::players::KindRows;
 use super::{EntityExtra, FallingBlockData, KnotData, PrimedTntData, is_mob_kind};
 use crate::experience_orb::ExperienceOrbData;
 use crate::item_entity::ItemData;
 use crate::mob::MobData;
 use crate::mob::boss::special::{SpecialData, is_special_kind};
 use crate::mob::projectile::ArrowData;
+use crate::player::PlayerData;
 
-/// The kind stores and the side state of the entities of one partition of
-/// [`super::Entities`]: everything of an entity besides its core columns, which live in the
-/// store's partition with the same index. Side maps are keyed by the entity and hold only the
+/// The kind stores and the side state of the entities of [`super::Entities`]: everything of an
+/// entity besides its core columns. Side maps are keyed by the entity and hold only the
 /// entities that have such state.
 #[derive(Debug, Default)]
-pub struct KindPart {
+pub struct KindData {
     /// Player kind data.
-    pub players: super::players::PlayerRows,
+    pub players: Dense<PlayerData>,
     /// Item entity kind data.
     pub items: Dense<ItemData>,
     /// Falling block kind data.
@@ -122,7 +121,7 @@ macro_rules! kind_stores {
     };
 }
 
-/// The kind stores of a partition: one per group of kinds with own data.
+/// The kind stores: one per group of kinds with own data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum KindStore {
     Players,
@@ -181,131 +180,18 @@ impl KindStore {
     }
 }
 
-impl KindPart {
+impl KindData {
     /// Removes a kind store row; returns the entity that moved into it.
     pub(super) fn remove_kind_row(&mut self, kind: EntityTypeId, row: u32) -> Option<EntityId> {
         let store = KindStore::of(kind)?;
         macro_rules! remove {
             ($($v:ident => $f:ident),*) => {
                 match store {
-                    $(KindStore::$v => self.$f.take_row(row).and_then(|(_, moved)| moved),)*
+                    $(KindStore::$v => self.$f.swap_remove(row).and_then(|(_, moved)| moved),)*
                 }
             };
         }
         kind_stores!(remove)
-    }
-
-    /// The row order of every kind store, index for index with [`KindStore`].
-    pub(super) fn kind_orders(&self) -> Vec<RowOrder> {
-        macro_rules! orders {
-            ($($v:ident => $f:ident),*) => {
-                vec![$(RowOrder::of(self.$f.row_ids().iter().copied())),*]
-            };
-        }
-        kind_stores!(orders)
-    }
-
-    /// Merges the partitions back into one: the kind rows in the order `orders` keeps
-    /// ([`KindPart::kind_orders`]), the side state united. `set_row` learns every new kind row.
-    pub(super) fn merge(
-        parts: Vec<KindPart>,
-        orders: &[RowOrder],
-        mut set_row: impl FnMut(EntityId, u32),
-    ) -> KindPart {
-        let mut parts = parts;
-        let mut one = KindPart::default();
-        macro_rules! merge {
-            ($($v:ident => $f:ident),*) => {
-                $(merge_store(
-                    parts.iter_mut().map(|p| std::mem::take(&mut p.$f)),
-                    &mut one.$f,
-                    orders.get(KindStore::$v as usize),
-                    &mut set_row,
-                );)*
-            };
-        }
-        kind_stores!(merge);
-        for p in parts {
-            one.tags.extend(p.tags);
-            one.persistent.extend(p.persistent);
-            one.foreign.extend(p.foreign);
-            one.paper.extend(p.paper);
-            one.spawn_info.extend(p.spawn_info);
-            one.orb_info.extend(p.orb_info);
-            one.stuck_arrows.extend(p.stuck_arrows);
-            one.combat.extend(p.combat);
-            one.extras.extend(p.extras);
-            one.leash_momentum.extend(p.leash_momentum);
-            one.portals.extend(p.portals);
-            one.max_damage_cooldown.extend(p.max_damage_cooldown);
-            one.registered_attributes.extend(p.registered_attributes);
-            one.equipment_seen.extend(p.equipment_seen);
-            one.pathing.extend(p.pathing);
-        }
-        one
-    }
-
-    /// Moves the kind data of `id` (row `row` of `store`) and its side state to `to`.
-    /// Returns its new kind row and the entity that moved into the freed row here.
-    pub(super) fn move_to(
-        &mut self,
-        to: &mut KindPart,
-        id: EntityId,
-        store: Option<KindStore>,
-        row: u32,
-    ) -> (Option<u32>, Option<EntityId>) {
-        self.move_side_state(to, id);
-        let Some(store) = store else {
-            return (None, None);
-        };
-        macro_rules! move_row {
-            ($($v:ident => $f:ident),*) => {
-                match store {
-                    $(KindStore::$v => move_kind_row(&mut self.$f, &mut to.$f, id, row),)*
-                }
-            };
-        }
-        kind_stores!(move_row)
-    }
-
-    /// Moves the per-entity side state of `id` to `to`.
-    pub(super) fn move_side_state(&mut self, to: &mut KindPart, id: EntityId) {
-        fn mv<V, S: std::hash::BuildHasher>(
-            from: &mut std::collections::HashMap<EntityId, V, S>,
-            to: &mut std::collections::HashMap<EntityId, V, S>,
-            id: EntityId,
-        ) {
-            if !from.is_empty()
-                && let Some(v) = from.remove(&id)
-            {
-                to.insert(id, v);
-            }
-        }
-        mv(&mut self.tags, &mut to.tags, id);
-        mv(&mut self.persistent, &mut to.persistent, id);
-        mv(&mut self.foreign, &mut to.foreign, id);
-        mv(&mut self.paper, &mut to.paper, id);
-        mv(&mut self.spawn_info, &mut to.spawn_info, id);
-        mv(&mut self.orb_info, &mut to.orb_info, id);
-        mv(&mut self.stuck_arrows, &mut to.stuck_arrows, id);
-        mv(&mut self.combat, &mut to.combat, id);
-        mv(&mut self.extras, &mut to.extras, id);
-        mv(&mut self.leash_momentum, &mut to.leash_momentum, id);
-        mv(&mut self.portals, &mut to.portals, id);
-        mv(
-            &mut self.max_damage_cooldown,
-            &mut to.max_damage_cooldown,
-            id,
-        );
-        mv(
-            &mut self.registered_attributes,
-            &mut to.registered_attributes,
-            id,
-        );
-        mv(&mut self.equipment_seen, &mut to.equipment_seen, id);
-        if !self.pathing.is_empty() && self.pathing.remove(&id) {
-            to.pathing.insert(id);
-        }
     }
 
     /// Drops the side state of a removed entity.
@@ -351,34 +237,5 @@ impl KindPart {
         if !self.stuck_arrows.is_empty() {
             self.stuck_arrows.remove(&id);
         }
-    }
-}
-
-/// Moves the kind stores of `from` into `to`, in `order`.
-fn merge_store<R: KindRows>(
-    from: impl Iterator<Item = R>,
-    to: &mut R,
-    order: Option<&RowOrder>,
-    set_row: &mut impl FnMut(EntityId, u32),
-) {
-    let mut data: FxHashMap<EntityId, R::Value> = from.flat_map(KindRows::drain_rows).collect();
-    for &id in order.map_or(&[][..], RowOrder::ids) {
-        if let Some(d) = data.remove(&id) {
-            set_row(id, to.push_row(id, d));
-        }
-    }
-}
-
-/// Moves kind row `row` of `id` from `from` to `to`; returns its new row and the entity that
-/// moved into the freed one.
-fn move_kind_row<R: KindRows>(
-    from: &mut R,
-    to: &mut R,
-    id: EntityId,
-    row: u32,
-) -> (Option<u32>, Option<EntityId>) {
-    match from.take_row(row) {
-        Some((data, moved)) => (Some(to.push_row(id, data)), moved),
-        None => (None, None),
     }
 }

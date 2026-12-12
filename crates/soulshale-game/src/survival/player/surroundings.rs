@@ -479,7 +479,6 @@ pub(super) fn apply_block_effects(
     let pos = e.pos();
     let id = e.id();
     let row = usize::try_from(e.kind_row()).unwrap_or(usize::MAX);
-    let part = entity.part();
     let flags = e.flags();
     let aabb = e.aabb();
     let dims = e.dims();
@@ -521,8 +520,7 @@ pub(super) fn apply_block_effects(
     let (access, facts) = (env.blocks, env.facts);
     let ahead = env
         .inside_ahead
-        .get(part)
-        .and_then(|p| p.get(row))
+        .get(row)
         .and_then(|a| a.get(access, dims, fast_fall, &path));
     let way = (dims, fast_fall);
     let inside_block =

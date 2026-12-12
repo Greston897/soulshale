@@ -322,10 +322,7 @@ pub(crate) fn snapshot(world: &ServerWorld, detail: Detail) -> WorldSnapshot {
         players: entities.player_count(),
         ..WorldSnapshot::default()
     };
-    let kinds = store
-        .parts()
-        .iter()
-        .flat_map(|p| p.columns().kind.iter().zip(&p.columns().pos));
+    let kinds = store.columns().kind.iter().zip(&store.columns().pos);
     match detail {
         Detail::Counts => {}
         Detail::Memory => {
@@ -413,36 +410,33 @@ fn entity_bytes(entities: &soulshale_game::entities::Entities) -> usize {
     fn dense<T>(d: &soulshale_world::entity::Dense<T>) -> usize {
         d.len() * size_of::<T>()
     }
-    let columns = entities.store.parts().iter().map(|p| {
-        let c = p.columns();
-        vec(&c.id)
-            + vec(&c.network_id)
-            + vec(&c.uuid)
-            + vec(&c.kind)
-            + vec(&c.kind_row)
-            + vec(&c.pos)
-            + vec(&c.old_pos)
-            + vec(&c.velocity)
-            + vec(&c.rot)
-            + vec(&c.dims)
-            + vec(&c.aabb)
-            + vec(&c.flags)
-            + vec(&c.pose)
-            + vec(&c.section)
-            + vec(&c.tick_seq)
-    });
-    let kinds = entities.parts().iter().map(|p| {
-        p.players.len() * size_of::<soulshale_game::player::PlayerData>()
-            + dense(&p.items)
-            + dense(&p.falling_blocks)
-            + dense(&p.mobs)
-            + dense(&p.arrows)
-            + dense(&p.primed_tnts)
-            + dense(&p.clouds)
-            + dense(&p.experience_orbs)
-            + dense(&p.specials)
-    });
-    columns.sum::<usize>() + kinds.sum::<usize>()
+    let c = entities.store.columns();
+    let columns = vec(&c.id)
+        + vec(&c.network_id)
+        + vec(&c.uuid)
+        + vec(&c.kind)
+        + vec(&c.kind_row)
+        + vec(&c.pos)
+        + vec(&c.old_pos)
+        + vec(&c.velocity)
+        + vec(&c.rot)
+        + vec(&c.dims)
+        + vec(&c.aabb)
+        + vec(&c.flags)
+        + vec(&c.pose)
+        + vec(&c.section)
+        + vec(&c.tick_seq);
+    let p = entities.kinds();
+    let kinds = p.players.len() * size_of::<soulshale_game::player::PlayerData>()
+        + dense(&p.items)
+        + dense(&p.falling_blocks)
+        + dense(&p.mobs)
+        + dense(&p.arrows)
+        + dense(&p.primed_tnts)
+        + dense(&p.clouds)
+        + dense(&p.experience_orbs)
+        + dense(&p.specials);
+    columns + kinds
 }
 
 /// Bytes as `12.3 MiB`.

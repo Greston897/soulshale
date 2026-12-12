@@ -45,7 +45,7 @@ pub struct PlayerLend<'a> {
     /// The places of the store and data that are out; `None` when nothing is lent.
     spares: &'a mut Option<LendSpares>,
     /// The place of the player whose store and data are out.
-    out: Option<crate::entities::PlayerSlot>,
+    out: Option<u32>,
 }
 
 impl<'a> PlayerLend<'a> {
@@ -154,9 +154,9 @@ pub fn with_player<R>(
     f: impl FnOnce(&mut EntityMut<'_>, &mut PlayerData, &mut Env<'_>) -> R,
 ) -> Option<R> {
     let lend = env.lend.take()?;
-    let row = lend.entities.player_slot(id);
+    let row = lend.entities.player_row(id);
     let spares = match row {
-        Some(row) if lend.entities.player_in_mut(row).is_some() => lend.spares.take(),
+        Some(row) if lend.entities.player_at_row_mut(row).is_some() => lend.spares.take(),
         _ => None,
     };
     let (Some(row), Some(mut spares)) = (row, spares) else {
@@ -169,7 +169,7 @@ pub fn with_player<R>(
     };
     // The store and the data go out; their spares hold the places.
     std::mem::swap(&mut lend.entities.store, &mut *spares.store);
-    if let Some(slot) = lend.entities.player_in_mut(row) {
+    if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, &mut *spares.player);
     }
     lend.out = Some(row);
@@ -181,7 +181,7 @@ pub fn with_player<R>(
     #[allow(clippy::expect_used, reason = "the lend was put back into `env` above")]
     let lend = env.lend.take().expect("the lend is given back");
     lend.out = None;
-    if let Some(slot) = lend.entities.player_in_mut(row) {
+    if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, &mut *spares.player);
     }
     std::mem::swap(&mut lend.entities.store, &mut *spares.store);
@@ -205,14 +205,14 @@ pub(super) fn lend_world<R>(
         return f(None);
     };
     entity.swap_store(&mut lend.entities.store);
-    if let Some(slot) = lend.entities.player_in_mut(row) {
+    if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, player);
     }
     let r = f(Some(match lend.level {
         Some(level) => crate::hooks::HookWorld::split(level, lend.entities),
         None => crate::hooks::HookWorld::entities(lend.entities),
     }));
-    if let Some(slot) = lend.entities.player_in_mut(row) {
+    if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, player);
     }
     entity.swap_store(&mut lend.entities.store);

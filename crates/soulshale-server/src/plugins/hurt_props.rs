@@ -77,7 +77,7 @@ pub(super) fn get(entities: &Entities, id: EntityId, p: u32) -> Option<Result<f6
         (s.damage_cooldown, s.last_hurt, s.max_damage_cooldown)
     } else if let Some(m) = entities.mob(id) {
         let max = entities
-            .part_of(id)
+            .kinds_of(id)
             .and_then(|p| p.max_damage_cooldown.get(&id))
             .copied()
             .unwrap_or(NO_DAMAGE_TICKS);
@@ -154,10 +154,10 @@ fn set_hurt(entities: &mut Entities, id: EntityId, p: u32, value: f64) -> Result
         // Kept only while it differs from Vanilla's: no memory for the other mobs.
         match whole(value, 0..=i32::MAX)? {
             NO_DAMAGE_TICKS => entities
-                .part_of_mut(id)
+                .kinds_of_mut(id)
                 .and_then(|p| p.max_damage_cooldown.remove(&id)),
             max => entities
-                .part_of_mut(id)
+                .kinds_of_mut(id)
                 .and_then(|p| p.max_damage_cooldown.insert(id, max)),
         };
         return Ok(());

@@ -232,9 +232,6 @@ pub struct Connection {
     /// Where the player stood and looked when the packets of this tick dropped stacks: the
     /// first index into the tick's drops with that pose (Vanilla throws them right away).
     drop_poses: Vec<(usize, Vec3, f32, f32)>,
-    /// While a lane of an entity round holds the player: the sink that keeps its packets
-    /// until the end of the round ([`crate::entities::walk_log`]).
-    pub(crate) recording: Option<Arc<crate::entities::walk_log::RecordingSink>>,
 }
 
 impl std::fmt::Debug for Connection {
@@ -306,7 +303,6 @@ impl Connection {
             presence: Arc::default(),
             paper: crate::paper_extra::PaperPlayer::default(),
             drop_poses: Vec::new(),
-            recording: None,
         }
     }
 
