@@ -262,7 +262,8 @@ public final class ParityHooks {
    * <p>{@code EntityStorage.loadEntities} reads the chunk on the IO worker and deserializes its
    * entities on the server's own task queue (its {@code entityDeserializerQueue} runs on the
    * server), so waiting for its future here would wait for this thread. The read still runs on
-   * the IO worker; the deserialization ({@code lambda$loadEntities$0}) runs here, on the thread
+   * the IO worker; the deserialization (the method that turns the read tag into the chunk's
+   * entities, found by its parameters) runs here, on the thread
    * where Vanilla runs it too. Outside the lock: the IO worker and the entity hooks take it.
    */
   private static void loadHeldBack() {
@@ -310,9 +311,18 @@ public final class ParityHooks {
         ((net.minecraft.world.level.chunk.storage.SimpleRegionStorage) regions.get(storage))
             .read(pos)
             .get(60, TimeUnit.SECONDS);
-    Method deserialize =
-        EntityStorage.class.getDeclaredMethod(
-            "lambda$loadEntities$0", ChunkPos.class, java.util.Optional.class);
+    Method deserialize = null;
+    for (Method m : EntityStorage.class.getDeclaredMethods()) {
+      Class<?>[] params = m.getParameterTypes();
+      if (params.length == 2
+          && params[0] == ChunkPos.class
+          && params[1] == java.util.Optional.class) {
+        deserialize = m;
+      }
+    }
+    if (deserialize == null) {
+      throw new NoSuchMethodException("EntityStorage: no (ChunkPos, Optional) deserializer");
+    }
     deserialize.setAccessible(true);
     try {
       return deserialize.invoke(storage, pos, tag);
