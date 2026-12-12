@@ -54,6 +54,38 @@ folders the server does not load (those of a removed data pack) is not converted
 An own-format world written by an older Minecraft version is read by newer servers (block and
 entity ids are mapped by name); a world of a newer version is refused.
 
+## Worlds of older Minecraft versions
+
+| Last saved by | What happens at startup |
+|---|---|
+| Minecraft 1.20 or later | The world is opened as it is; chunks, entities and player data of older versions are upgraded when they load, like Vanilla does. |
+| Minecraft 1.12 to 1.19 | With `storage.upgrade-old-worlds = true` the server upgrades the whole world once before it loads (below). Without it the world is refused and nothing is changed. |
+| Before 1.12 | Refused. Open the world once with the Vanilla server of this version (`java -jar server.jar --forceUpgrade`) and start again. |
+
+The upgrade of a 1.12–1.19 world does what Vanilla's `--forceUpgrade` does, in Soulshale and
+without Java: the 1.13 block changes, the new chunk format and height of 1.18, block entities,
+entities, items, signs, books, maps, animals and villagers, the Nether and the End, `level.dat`
+and the player data. It runs once, at the start after the switch was set:
+
+- **The original is kept.** The server writes an upgraded copy next to the world folder
+  (`<level>.upgrading/`) and reads the original only. When the copy is complete, the original
+  folder is renamed into `<level>-before-upgrade-<data version>/` and the copy takes its place.
+  Spigot worlds' `<level>_nether/` and `<level>_the_end/` are upgraded the same way. Delete the
+  backup folder once the world works.
+- **Nothing is guessed.** If anything cannot be converted safely, the start stops with a list of
+  the chunks and the reason (for example blocks of a mod, a damaged chunk, a customized world),
+  the copy is removed and the world stays as it was.
+- **Interrupted?** Start again: a copy that was not complete is made again; a complete one is put
+  in place.
+- It needs as much free disk space as the world takes, and some time for large worlds (several
+  region files are upgraded at the same time).
+- Not upgraded: statistics and advancements (they are kept), and extra worlds of plugins
+  (Multiverse and the like); upgrade those once with Vanilla `--forceUpgrade`.
+
+Every night, worlds of every version from 1.12 to 1.19 are upgraded once by Vanilla and once by
+Soulshale and compared block by block, with block entities, entities and their items. The switch
+is off by default until these comparisons are free of differences.
+
 ## Folder layouts
 
 `storage.layout` decides where the nether and the end live:
