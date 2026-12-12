@@ -48,12 +48,32 @@ impl Log for Console {
 
 static LOGGER: Console = Console;
 
+/// Per-thread caches in front of the C library's `malloc`, whose one lock the server's threads
+/// would otherwise wait on ([`soulshale_platform::alloc`]).
+#[cfg(target_os = "wasi")]
+#[global_allocator]
+static ALLOCATOR: soulshale_platform::alloc::ThreadCache = soulshale_platform::alloc::ThreadCache;
+
+/// Lets the server hand back what the allocator's caches keep after bursts of work.
+#[cfg(target_os = "wasi")]
+fn allocator(builder: &mut ServerBuilder) {
+    builder
+        .memory_release(soulshale_platform::alloc::release_memory)
+        .thread_memory_release(soulshale_platform::alloc::release_thread_memory);
+}
+
+/// Other targets (a check of the shell) keep the system allocator.
+#[cfg(not(target_os = "wasi"))]
+fn allocator(_builder: &mut ServerBuilder) {}
+
 fn main() -> ExitCode {
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(LevelFilter::Info);
     }
     let dir = soulshale_platform::env::var("SOULSHALE_DIR").unwrap_or_else(|_| "/server".into());
-    let server = match ServerBuilder::new(dir).start() {
+    let mut builder = ServerBuilder::new(dir);
+    allocator(&mut builder);
+    let server = match builder.start() {
         Ok(server) => server,
         Err(e @ StartError::Eula(_)) => {
             log::error!("{e}");
