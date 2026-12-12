@@ -222,7 +222,15 @@ impl ServerBuilder {
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
         let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
-        // Worlds saved before 26.1 get Vanilla's file fixes before anything of them is read.
+        // Worlds of 1.12 to 1.19 become 1.20 worlds first (`storage.upgrade-old-worlds`), then
+        // worlds saved before 26.1 get Vanilla's file fixes, before anything of them is read.
+        let upgraded = soulshale_storage::old_world::upgrade_world(
+            &dir,
+            &level_name,
+            config.server.storage.upgrade_old_worlds,
+            crate::worlds::upgrade_workers(),
+        );
+        crate::worlds::log_world_fix(&level_name, upgraded)?;
         let fixed = soulshale_storage::world_fix::fix_world(&dir, &level_name);
         crate::worlds::log_world_fix(&level_name, fixed)?;
         let layout = crate::world_format::layout(&config);

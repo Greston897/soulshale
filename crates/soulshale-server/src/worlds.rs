@@ -636,6 +636,12 @@ pub(crate) fn world_folder(
 
 /// Logs the file fixes [`soulshale_storage::world_fix`] made to `world`, saved before 26.1;
 /// a world it cannot upgrade stops the start.
+/// Region files upgraded at the same time by the upgrade of old worlds: the cores the server
+/// may use, at most 4.
+pub(crate) fn upgrade_workers() -> usize {
+    soulshale_platform::thread::cores().map_or(1, |n| n.get().min(4))
+}
+
 pub(crate) fn log_world_fix(
     world: &str,
     fixed: std::io::Result<Vec<String>>,
