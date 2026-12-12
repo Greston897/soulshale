@@ -97,16 +97,20 @@ fn short(tag: &Tag) -> String {
 /// names folders (separated like `PATH`), each with an old world in `original/` and Vanilla's
 /// upgrade of a copy in `run/world/` (the current server jar run once with `--forceUpgrade`,
 /// without the world's chunk tickets in `data/chunks.dat`, so no chunk is saved again at
-/// runtime); `scripts/reference-worlds.sh` makes them. Records Vanilla left at their old version
-/// are skipped. Writes the differences to `diff.txt` in each folder.
+/// runtime); `scripts/reference-worlds.sh` makes them. A world of 1.12 to 1.19 is upgraded by
+/// the server's startup upgrade ([`crate::old_world`]) in a copy (`ours/`) first. Every
+/// region, entity and POI record is compared value by value; differences registered in
+/// `crates/soulshale-test/scenarios/divergences/world-upgrade.toml` (with cause and owner) are
+/// left out. Writes the differences to `diff.txt` in each folder.
 #[test]
 #[ignore = "needs SOULSHALE_DATAFIX_REFERENCE (scripts/reference-worlds.sh)"]
 fn matches_vanilla_force_upgrade() {
     let references = std::env::var_os("SOULSHALE_DATAFIX_REFERENCE")
         .expect("SOULSHALE_DATAFIX_REFERENCE: make the worlds with scripts/reference-worlds.sh");
+    let known = known_gaps();
     let mut failures = Vec::new();
     for reference in std::env::split_paths(&references) {
-        let (compared, differences) = compare_force_upgrade(&reference);
+        let (compared, differences) = compare_force_upgrade(&reference, &known);
         eprintln!("{}: {compared} records compared", reference.display());
         assert!(compared > 0, "{}: no record compared", reference.display());
         if differences > 0 {
@@ -119,9 +123,102 @@ fn matches_vanilla_force_upgrade() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A registered difference: the reference folder (`*` for all) and the difference lines it
+/// covers (`*` matches any text).
+struct Gap {
+    release: String,
+    path: String,
+}
+
+/// The registered differences of `world-upgrade.toml`; each needs a cause and an owner.
+fn known_gaps() -> Vec<Gap> {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../soulshale-test/scenarios/divergences/world-upgrade.toml");
+    let text = soulshale_platform::fs::read_to_string(&file).unwrap();
+    let table: toml::Table = toml::from_str(&text).unwrap();
+    let gaps = table.get("gap").and_then(toml::Value::as_array);
+    gaps.into_iter()
+        .flatten()
+        .map(|gap| {
+            let field = |key: &str| {
+                gap.get(key)
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or_else(|| panic!("{}: a gap without {key}", file.display()))
+                    .to_owned()
+            };
+            let (_, _) = (field("cause"), field("owner"));
+            Gap {
+                release: field("release"),
+                path: field("path"),
+            }
+        })
+        .collect()
+}
+
+/// Whether `text` matches `pattern`, where `*` matches any text.
+fn matches(pattern: &str, text: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let first = parts.next().unwrap_or("");
+    let Some(mut rest) = text.strip_prefix(first) else {
+        return false;
+    };
+    let parts: Vec<&str> = parts.collect();
+    for (i, part) in parts.iter().enumerate() {
+        if i + 1 == parts.len() {
+            return rest.ends_with(part);
+        }
+        match rest.find(part) {
+            Some(at) => rest = &rest[at + part.len()..],
+            None => return false,
+        }
+    }
+    rest.is_empty()
+}
+
+/// The world our side compares: the original, or for a world of 1.12 to 1.19 our startup
+/// upgrade of a copy of it.
+fn our_world(reference: &Path) -> std::path::PathBuf {
+    let original = reference.join("original");
+    let level = crate::files::read_gzip_nbt(&original.join("level.dat"))
+        .unwrap()
+        .expect("level.dat");
+    let version = match level.get("Data") {
+        Some(Tag::Compound(data)) => data_version(data),
+        _ => 0,
+    };
+    if !soulshale_datafix::pre120::is_pre_1_20(version) {
+        return original;
+    }
+    let ours = reference.join("ours");
+    let _ = soulshale_platform::fs::remove_dir_all(&ours);
+    copy_dir(&original, &ours.join("world"));
+    let log = crate::old_world::upgrade_world(&ours, "world", true, 4)
+        .unwrap_or_else(|e| panic!("{}: {e}", reference.display()));
+    eprintln!("{}", log.join("\n"));
+    ours.join("world")
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    soulshale_platform::fs::create_dir_all(to).unwrap();
+    for entry in soulshale_platform::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            soulshale_platform::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
 /// Compares one reference folder of [`matches_vanilla_force_upgrade`]; returns the records
-/// compared and the differences found.
-fn compare_force_upgrade(reference: &Path) -> (usize, usize) {
+/// compared and the differences found that are not registered.
+fn compare_force_upgrade(reference: &Path, known: &[Gap]) -> (usize, usize) {
+    let release = reference
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_owned();
+    let ours_dir = our_world(reference);
     let mut lines = Vec::new();
     let mut compared = 0;
     for (old, new, dimension) in [
@@ -133,8 +230,8 @@ fn compare_force_upgrade(reference: &Path) -> (usize, usize) {
         ),
         ("DIM1", "dimensions/minecraft/the_end", "minecraft:the_end"),
     ] {
-        for kind in ["entities", "region"] {
-            let ours = records(&reference.join("original").join(old).join(kind));
+        for kind in ["entities", "region", "poi"] {
+            let ours = records(&ours_dir.join(old).join(kind));
             let theirs = records(&reference.join("run/world").join(new).join(kind));
             for (pos, mut root) in ours {
                 let Some((_, vanilla)) = theirs.iter().find(|(p, _)| *p == pos) else {
@@ -145,10 +242,13 @@ fn compare_force_upgrade(reference: &Path) -> (usize, usize) {
                 {
                     continue;
                 }
-                if kind == "entities" {
-                    upgrade_entity_chunk(&mut root);
-                } else {
-                    upgrade_chunk(&mut root, dimension);
+                match kind {
+                    "entities" => upgrade_entity_chunk(&mut root),
+                    "region" => upgrade_chunk(&mut root, dimension),
+                    // No POI fix from 1.20 on changes data.
+                    _ => {
+                        root.insert("DataVersion", DATA_VERSION);
+                    }
                 }
                 compared += 1;
                 let mut out = Vec::new();
@@ -159,7 +259,13 @@ fn compare_force_upgrade(reference: &Path) -> (usize, usize) {
                     &mut out,
                 );
                 for line in out {
-                    lines.push(format!("{dimension} {kind} {pos:?}{line}"));
+                    let line = format!("{dimension} {kind} {pos:?}{line}");
+                    let registered = known
+                        .iter()
+                        .any(|gap| matches(&gap.release, &release) && matches(&gap.path, &line));
+                    if !registered {
+                        lines.push(line);
+                    }
                 }
             }
         }

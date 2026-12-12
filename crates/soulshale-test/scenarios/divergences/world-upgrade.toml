@@ -1,0 +1,7 @@
+# Known differences between Soulshale's upgrade of old worlds and Vanilla's `--forceUpgrade` of
+# them (`soulshale-storage` test `datafix_tests::matches_vanilla_force_upgrade`, nightly). Every
+# other difference fails the test. One `[[gap]]` per difference:
+# - `release`: the reference folder (`1.16.5`, `1.12.2-debug`, …), `*` for all;
+# - `path`: the difference line of `diff.txt` it covers, e.g.
+#   `minecraft:overworld region ChunkPos { x: 3, z: 1 }.sections[2].biomes: …`; `*` matches any text;
+# - `cause`: why it differs; `owner`: who fixes it (agent, ticket).
