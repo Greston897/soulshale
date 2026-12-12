@@ -8,9 +8,9 @@
 "crates/soulshale-base" = 17
 # 15: + `pread`/`pwrite` of the WASI backend (positional file IO; std's WASI `FileExt` is
 # unstable).
-# 19: + the process inheritance (`process::inherit`) and the close-on-exec marks of a player
+# 20: + the process inheritance (`process::inherit`) and the close-on-exec marks of a player
 # handover, moved from soulshale-base and soulshale-net.
-"crates/soulshale-platform" = 19
+"crates/soulshale-platform" = 20
 "crates/soulshale-plugin" = 111
 "crates/soulshale-plugin-host" = 177
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 21
