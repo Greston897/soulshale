@@ -947,7 +947,10 @@ fn extract(file: &Path, cache: &Path) -> Result<PathBuf, Error> {
             }
         }
     }
-    let tmp = cache.join(format!("{prefix}{key}.{}.tmp", std::process::id()));
+    let tmp = cache.join(format!(
+        "{prefix}{key}.{}.tmp",
+        soulshale_platform::process::id()
+    ));
     let _ = soulshale_platform::fs::remove_dir_all(&tmp);
     let result = extract_into(file, &tmp);
     if let Err(e) = result {
@@ -1022,8 +1025,10 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("soulshale-packs-{name}-{}", std::process::id()));
+        let dir = soulshale_platform::env::temp_dir().join(format!(
+            "soulshale-packs-{name}-{}",
+            soulshale_platform::process::id()
+        ));
         let _ = soulshale_platform::fs::remove_dir_all(&dir);
         soulshale_platform::fs::create_dir_all(&dir).unwrap();
         dir

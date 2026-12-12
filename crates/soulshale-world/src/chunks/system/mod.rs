@@ -138,6 +138,10 @@ pub(super) struct ProtoHolder {
     /// 26.4, `MoveNoiseBiomesFix`): Vanilla loads it as a proto chunk, so the features of its
     /// neighbours write into it until it is full again, unlike a full chunk only lit again.
     pub(super) retrogen: bool,
+    /// The stored chunk is too old to upgrade
+    /// ([`TooOldRecord`](soulshale_chunk::slots::TooOldRecord)): the holder keeps an empty
+    /// placeholder that takes no step and is never saved, so the record stays as it is.
+    pub(super) refused: bool,
 }
 
 impl ProtoHolder {
@@ -194,9 +198,10 @@ impl ProtoHolder {
         }
     }
 
-    /// Whether anything is unsaved.
+    /// Whether anything is unsaved. A refused chunk never is: both save paths (rounds and
+    /// unloads) ask this first, so nothing is ever written over its record.
     pub(super) fn unsaved(&self) -> bool {
-        self.saved.dirty || self.saved.entities_dirty || self.saved.poi_dirty
+        !self.refused && (self.saved.dirty || self.saved.entities_dirty || self.saved.poi_dirty)
     }
 }
 
@@ -275,6 +280,8 @@ pub(super) struct ChunkSystem {
     pub(super) relighting: FxHashSet<ChunkPos>,
     /// Light updates after block changes.
     pub(super) relights: Relights,
+    /// The chunks refused as too old to upgrade that were reported (once each).
+    refused: FxHashSet<ChunkPos>,
     /// Chunk versions the system let go, freed by a job ([`ChunkSystem::free_dead`]).
     dead: Dead,
 }
@@ -311,6 +318,7 @@ impl ChunkSystem {
             unload_candidates: FxHashSet::default(),
             relighting: FxHashSet::default(),
             relights: Relights::default(),
+            refused: FxHashSet::default(),
             dead: Dead::default(),
         }
     }

@@ -1,5 +1,6 @@
 //! What the parity harness drives: the tick loop without its clock, the worlds, and players without a network.
 
+#[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 

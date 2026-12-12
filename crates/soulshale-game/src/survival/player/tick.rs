@@ -292,6 +292,11 @@ pub fn do_tick_ai(
     mut result: TickResult,
     solid: &[soulshale_base::Aabb],
 ) -> TickResult {
+    // `LivingEntity.tick`: `if (!isRemoved()) aiStep()`: a dead player `tickDeath` removed
+    // neither moves, pushes nor touches anything while its connection still ticks it.
+    if player.survival.removed {
+        return result;
+    }
     let spectator = player.game_mode == GameMode::Spectator;
     {
         // `Player.aiStep`: flying (not riding) resets the fall distance; Slow Falling and

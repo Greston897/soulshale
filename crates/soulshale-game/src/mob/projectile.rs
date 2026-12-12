@@ -200,7 +200,8 @@ pub fn shoot(
 
 /// `BowItem.releaseUsing` / `ProjectileWeaponItem.shoot` of one arrow: spawns it at `start`
 /// flying along `dir` with `power` and `uncertainty`, fired from `weapon` (Flame sets it on
-/// fire; Power and Punch apply at the hit). Dispensers and other shooters use it too. An
+/// fire; Power and Punch apply at the hit), with the shooter's `movement` added after the
+/// spread (`shootFromRotation`). Dispensers and other shooters use it too. An
 /// `owner` shooting a `weapon` asks Bukkit's `EntityShootBowEvent` first: `None` when a plugin
 /// cancelled the shot.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
@@ -210,8 +211,7 @@ pub fn shoot_arrow(
     network_ids: &soulshale_world::entity::NetworkIds,
     start: Vec3,
     dir: Vec3,
-    power: f32,
-    uncertainty: f32,
+    (power, uncertainty, movement): (f32, f32, Vec3),
     owner: Option<EntityId>,
     weapon: Option<&crate::item::ItemStack>,
     ammo: &crate::item::ItemStack,
@@ -222,6 +222,7 @@ pub fn shoot_arrow(
     let mut own = LegacyRandom::new(crate::mob::new_entity_seed());
     let uuid = crate::mob::new_uuid();
     let (velocity, rot) = shoot(&mut own, dir, power, uncertainty);
+    let velocity = velocity + movement;
     let (kind, item) = arrow_of(ammo);
     let mut data = ArrowData::shot(owner, 2.0, pickup, own.state(), item);
     data.crit = crit;

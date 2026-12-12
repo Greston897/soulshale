@@ -1736,7 +1736,6 @@ dependencies = [
  "libm",
  "log",
  "md-5",
- "nix 0.32.0",
  "pxfm",
  "rustc-hash",
  "soulshale-platform",
@@ -1991,15 +1990,12 @@ name = "soulshale-net"
 version = "0.1.0-beta.29"
 dependencies = [
  "env_logger",
- "libc",
  "log",
- "nix 0.32.0",
  "ring",
  "rsa",
  "serde_json",
  "sha1",
  "sha2",
- "soulshale-base",
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-multiversion",
@@ -2024,6 +2020,7 @@ version = "0.1.0-beta.29"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
+ "libloading",
  "log",
  "microbench",
  "nix 0.32.0",
@@ -2045,15 +2042,12 @@ name = "soulshale-plugin-host"
 version = "0.1.0-beta.29"
 dependencies = [
  "arc-swap",
- "libc",
- "libloading",
  "log",
  "sha2",
  "soulshale-abi",
  "soulshale-nbt",
  "soulshale-platform",
  "toml",
- "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -2192,7 +2186,9 @@ dependencies = [
  "soulshale-chunk",
  "soulshale-config",
  "soulshale-data",
+ "soulshale-nbt",
  "soulshale-platform",
+ "soulshale-storage",
 ]
 
 [[package]]

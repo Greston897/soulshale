@@ -58,6 +58,8 @@ mod port;
 mod promote;
 mod random_ticking;
 mod ready;
+#[cfg(test)]
+mod refused_tests;
 mod save;
 mod save_pipeline;
 mod scheduled;

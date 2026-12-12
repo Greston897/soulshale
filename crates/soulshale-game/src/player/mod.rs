@@ -32,7 +32,7 @@ pub mod world;
 
 pub use chunks::{ChunkSource, PlayerChunks};
 pub use connection::{
-    AdminRequest, AttackPose, ChatContext, ChatRequest, Connection, EntityAction, Handled,
+    AdminRequest, AttackPose, ChatContext, ChatRequest, Connection, EntityAction, Handled, HeldAt,
     PlayerChatState, PlayerState, SignedCommand, VehicleInput, client_options,
     client_options_event, effective_view_distance,
 };

@@ -278,8 +278,9 @@ const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "save",
         title: "World save",
-        what: "20 bots fly at boat speed (72.7 blocks/s) through new terrain for 60 s, then \
-               `save-all flush` until the server reports that everything is on disk.",
+        what: "20 bots fly at boat speed (72.7 blocks/s) through new terrain for 60 s, stop and \
+               wait until every chunk of their view (10) has arrived, then `save-all flush` \
+               while they stay online, until the server reports that everything is on disk.",
         servers: WORLD_SERVERS,
         headline: ("save-all flush", "s", Better::Lower),
         kind: Kind::Save,
@@ -713,40 +714,104 @@ fn unsupported(reply: &Value) -> Value {
     })
 }
 
+/// Longest wait for the servers to send every chunk around the bots that stopped flying.
+const SAVE_SETTLE_MAX: Duration = Duration::from_secs(300);
+
+/// `save-all flush` of the same work on every server: the bots fly through new terrain, stop,
+/// and stay online until each has every chunk of its view; only then the save runs, while they
+/// are still there. A save right after the flight would also wait for the terrain a server is
+/// still generating (with Paper's one chunk worker on 4 CPUs over 10 s of it), and chunks the
+/// server unloads during the save would be written beside it.
 fn save(ctx: &mut Ctx, server: &str, target: Target) -> Result<Value> {
     fresh_start(ctx, server, target, target_of(server)?.1)?;
     let o = options(&[(20, "straight:boat", None)], 0, 0);
     let mut session = Session::open(&ctx.host, target, &o, &["--movement", "straight:boat"])?;
-    let flown = (|| -> Result<Value> {
+    let result = (|| -> Result<Value> {
         session.bot("target 20")?;
         session.wait_online(20)?;
         let from = session.now();
         std::thread::sleep(Duration::from_secs(60));
-        session.window(20, from, from, session.now())
+        let flown = session.window(20, from, from, session.now())?;
+        session.bot("movement still")?;
+        let stopped = session.now();
+        let settled = whole_view(&session, stopped)?;
+        let regex = match target {
+            Target::Paper | Target::Vanilla => "-",
+            // Soulshale logs the translation key of console messages.
+            _ => "Saved the game|commands.save.success",
+        };
+        let before = bench_json(&ctx.host, &["chunks", target.name()])?;
+        let saved = bench_json(
+            &ctx.host,
+            &["timed", target.name(), "600", regex, "save-all", "flush"],
+        )?;
+        let after = bench_json(&ctx.host, &["chunks", target.name()])?;
+        let online = session
+            .data
+            .lock()
+            .map_err(|_| "poisoned")?
+            .bots
+            .last()
+            .map_or(0, |(_, r)| r["online"].as_u64().unwrap_or(0));
+        let written = match (before["chunks"].as_u64(), after["chunks"].as_u64()) {
+            (Some(b), Some(a)) => Some(a.saturating_sub(b)),
+            _ => None,
+        };
+        let per_s = match (written, saved["seconds"].as_f64()) {
+            (Some(c), Some(s)) if s > 0.0 => round(Some(c as f64 / s)),
+            _ => Value::Null,
+        };
+        let mut r = json!({
+            "save_s": saved["seconds"],
+            "chunks_written": written,
+            "chunks_written_per_save_s": per_s,
+            "chunks_on_disk": after["chunks"],
+            "settle_s": settled.map(|s| (s * 10.0).round() / 10.0),
+            "flight_chunks_per_s": flown["bots"]["chunks_per_s"],
+            "flight_mspt_p95": flown["mspt"]["p95"],
+        });
+        if settled.is_none() {
+            r["status"] = json!("failed");
+            r["note"] = json!(format!(
+                "the bots did not get their whole view within {} s of stopping",
+                SAVE_SETTLE_MAX.as_secs()
+            ));
+        } else if online < 20 {
+            r["status"] = json!("failed");
+            r["note"] = json!(format!("only {online} of 20 bots stayed online"));
+        }
+        Ok(r)
     })();
     session.close();
-    let flown = flown?;
-    let regex = match target {
-        Target::Paper | Target::Vanilla => "-",
-        // Soulshale logs the translation key of console messages.
-        _ => "Saved the game|commands.save.success",
-    };
-    let saved = bench_json(
-        &ctx.host,
-        &["timed", target.name(), "600", regex, "save-all", "flush"],
-    )?;
-    let chunks = bench_json(&ctx.host, &["chunks", target.name()])?;
-    let per_s = match (chunks["chunks"].as_f64(), saved["seconds"].as_f64()) {
-        (Some(c), Some(s)) if s > 0.0 => round(Some(c / s)),
-        _ => Value::Null,
-    };
-    Ok(json!({
-        "save_s": saved["seconds"],
-        "chunks_on_disk": chunks["chunks"],
-        "chunks_on_disk_per_save_s": per_s,
-        "flight_chunks_per_s": flown["bots"]["chunks_per_s"],
-        "flight_mspt_p95": flown["mspt"]["p95"],
-    }))
+    result
+}
+
+/// Seconds from `since` until a loadbot report shows that no bot missed a chunk of its view
+/// through a whole probe interval (`view_missing` unchanged while `view_checked` grew), or
+/// `None` after [`SAVE_SETTLE_MAX`].
+fn whole_view(session: &Session, since: f64) -> Result<Option<f64>> {
+    // Longer than the loadbot's probe interval (5 s): every bot probed in between.
+    const SPAN: f64 = 6.0;
+    let count = |r: &Value, key: &str| r[key].as_u64().unwrap_or(0);
+    while session.now() - since < SAVE_SETTLE_MAX.as_secs_f64() {
+        std::thread::sleep(Duration::from_secs(1));
+        let d = session.data.lock().map_err(|_| "poisoned")?;
+        let Some((t1, last)) = d.bots.last() else {
+            continue;
+        };
+        let earlier = d
+            .bots
+            .iter()
+            .rev()
+            .find(|(t, _)| *t >= since && *t <= t1 - SPAN);
+        if let Some((_, first)) = earlier
+            && count(last, "view_checked") > count(first, "view_checked")
+            && count(last, "view_missing") == count(first, "view_missing")
+        {
+            return Ok(Some(t1 - since));
+        }
+    }
+    Ok(None)
 }
 
 fn pregen(ctx: &mut Ctx, target: Target) -> Result<Value> {

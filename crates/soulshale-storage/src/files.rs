@@ -58,7 +58,10 @@ fn create_temp(path: &Path) -> io::Result<(PathBuf, File)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let tmp = with_suffix(path, &format!(".{}-{n}.tmp", std::process::id()));
+        let tmp = with_suffix(
+            path,
+            &format!(".{}-{n}.tmp", soulshale_platform::process::id()),
+        );
         match OpenOptions::new().write(true).create_new(true).open(&tmp) {
             Ok(file) => return Ok((tmp, file)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
@@ -204,7 +207,10 @@ mod tests {
 
     #[test]
     fn atomic_write_keeps_old_and_falls_back() {
-        let dir = std::env::temp_dir().join(format!("soulshale-files-{}", std::process::id()));
+        let dir = soulshale_platform::env::temp_dir().join(format!(
+            "soulshale-files-{}",
+            soulshale_platform::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         let path = dir.join("level.dat");
         let one = Compound::new().with("n", 1);

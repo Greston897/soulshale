@@ -364,7 +364,7 @@ pub(crate) fn stage(
     let name = format!("{id}-{sha256}-{file}");
     let library = cache.join(&name);
     if sha256_file(&library).ok().as_deref() != Some(sha256) {
-        let temp = cache.join(format!(".{name}.{}.tmp", std::process::id()));
+        let temp = cache.join(format!(".{name}.{}.tmp", soulshale_platform::process::id()));
         let written = fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, &library));
         if let Err(e) = written {
             let _ = fs::remove_file(&temp);
@@ -521,8 +521,10 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("soulshale-loader-{name}-{}", std::process::id()));
+        let dir = soulshale_platform::env::temp_dir().join(format!(
+            "soulshale-loader-{name}-{}",
+            soulshale_platform::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         assert!(fs::create_dir_all(&dir).is_ok());
         dir

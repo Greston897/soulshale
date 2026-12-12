@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use nix::poll::{PollFd, PollFlags};
-use soulshale_base::inherit::{Inheritance, pass_on};
+use soulshale_platform::process::inherit::{Inheritance, pass_on};
 use soulshale_server::{Inherited, SleepHandover};
 
 /// The listening socket's descriptor: set for the sleeping listener.

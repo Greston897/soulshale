@@ -11,8 +11,6 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-# The fixed thread stack; on Unix also the process inheritance a player handover arrives through.
-soulshale-base.workspace = true
 soulshale-protocol.workspace = true
 soulshale-data.workspace = true
 soulshale-datapack.workspace = true
@@ -28,11 +26,6 @@ tokio.workspace = true
 tokio-rustls.workspace = true
 ring.workspace = true
 webpki-roots.workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
-libc.workspace = true
-# The memory file of a player handover.
-nix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 env_logger.workspace = true

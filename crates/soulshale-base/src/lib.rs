@@ -9,8 +9,6 @@ pub mod bitset;
 pub mod date;
 pub mod fpenv;
 pub mod hash;
-#[cfg(unix)]
-pub mod inherit;
 pub mod java_int_map;
 pub mod java_long_set;
 pub mod jcast;

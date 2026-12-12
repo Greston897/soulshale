@@ -1445,6 +1445,7 @@ pub(crate) mod fork;
 #[path = "server/idle.rs"]
 mod idle;
 mod shutdown;
+#[cfg(feature = "test-support")]
 use builder::GeneratorWrap;
 pub use builder::ServerBuilder;
 mod harness;

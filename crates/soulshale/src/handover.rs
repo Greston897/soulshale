@@ -2,15 +2,10 @@
 //! which takes the players' connections over ([`soulshale_net::handover`]).
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use soulshale_net::handover::{self, Package};
 use soulshale_protocol::text::style;
-
-/// The program file this process runs, taken at the start.
-pub fn program() -> Option<PathBuf> {
-    handover::program()
-}
 
 /// Replaces this process with `program`, after moving `<program>.new` over it if that one
 /// runs (keeping the previous one as `<program>.old`). Returns only if starting it failed; the players got a message then.

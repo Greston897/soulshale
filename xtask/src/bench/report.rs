@@ -385,8 +385,10 @@ fn details(name: &str, sc: &Value) -> String {
             &[
                 "Server",
                 "save-all flush s",
+                "Chunks the save wrote",
+                "Chunks written / save s",
                 "Chunks on disk after",
-                "Chunks on disk / save s",
+                "Whole view after stopping s",
                 "Chunks/s to the bots while flying",
                 "MSPT p95 while flying",
             ],
@@ -553,8 +555,10 @@ fn save_rows(sc: &Value, servers: &[&str]) -> Vec<Vec<String>> {
             vec![
                 format!("{}{}", display(id), status(r)),
                 num(&r["save_s"]),
+                num(&r["chunks_written"]),
+                num(&r["chunks_written_per_save_s"]),
                 num(&r["chunks_on_disk"]),
-                num(&r["chunks_on_disk_per_save_s"]),
+                num(&r["settle_s"]),
                 num(&r["flight_chunks_per_s"]),
                 num(&r["flight_mspt_p95"]),
             ]

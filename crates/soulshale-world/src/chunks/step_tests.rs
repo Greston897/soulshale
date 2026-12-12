@@ -14,7 +14,7 @@ use soulshale_chunk::slots::{
 use crate::chunks::{ChunkSettings, ChunkSlots, Chunks, Executor};
 
 /// Empty chunks, every step a no-op.
-struct Blank(WorldInfo);
+pub(super) struct Blank(pub(super) WorldInfo);
 
 impl ChunkGenerator for Blank {
     fn new_chunk(&self, pos: ChunkPos) -> ProtoChunk {
@@ -24,7 +24,7 @@ impl ChunkGenerator for Blank {
     fn generate(&self, _: ChunkStatus, _: &mut [ProtoChunk], _: &mut Neighbours<'_>) {}
 }
 
-struct NoLight;
+pub(super) struct NoLight;
 
 impl LightEngine for NoLight {
     fn initialize_light(&self, _: &mut [ProtoChunk]) {}

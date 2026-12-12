@@ -104,6 +104,9 @@ impl ChunkSystem {
         let Some(status) = holder.status() else {
             return self.start_load(pos, port);
         };
+        if holder.refused {
+            return Check::Done;
+        }
         let Some(next) = status.next().filter(|_| status < required) else {
             port.set_generation_ticket(pos, None);
             return Check::Done;
