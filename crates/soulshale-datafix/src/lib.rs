@@ -35,6 +35,7 @@ mod item;
 mod legacy;
 mod level;
 mod noise_biomes;
+pub mod pre120;
 mod saved_data;
 mod tables;
 mod text;
