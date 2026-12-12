@@ -662,6 +662,11 @@ impl Blocks for SearchBlocks<'_> {
     }
 
     #[inline]
+    fn fluid_shapes(&self) -> Option<&crate::level::fluid_shapes::FluidShapes> {
+        self.inner.fluid_shapes()
+    }
+
+    #[inline]
     fn section_may_contain(
         &self,
         x: i32,
