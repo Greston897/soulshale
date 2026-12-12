@@ -318,7 +318,11 @@ pub(super) async fn tick_moves(
     if bot.say.has_changed().unwrap_or(false) {
         let text = bot.say.borrow_and_update().clone();
         if let Some(text) = crate::control::addressed(bot.name, &text) {
-            crate::control::say(conn, text, &mut st.sequence, st.screen)?;
+            if text == "!view" {
+                conn.view.print(bot.name);
+            } else {
+                crate::control::say(conn, text, &mut st.sequence, st.screen)?;
+            }
         }
     }
     if let Movement::Cheat(kind) = st.movement {

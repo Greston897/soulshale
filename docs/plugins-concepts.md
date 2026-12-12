@@ -36,7 +36,9 @@ context is read-only, which the event's documentation says.
 
 `enable` and `disable` run on the global owner, which owns no world. A plugin that needs every
 world in `enable` (a host for another plugin API) sets `EXCLUSIVE_LIFECYCLE`: the server then
-stops all worlds for the call and logs it.
+stops all worlds for the call and logs it. Such a host sets `NAMED_LOG` (ABI 1.3) to log its
+plugins' lines under their own names (`[Plugin] …`): the server then logs its messages as they
+are, without `[id]` in front.
 
 ## Lifecycle
 

@@ -549,11 +549,12 @@ rules! {
             /// single tester sees other players. Virtual connections need no authentication,
             /// so keep this at 0 outside test servers.
             test_bots: u8 = "test-bots", Setting, range = [0, 16], restart = true, vanilla = 0;
-            /// Records the players' sessions in the overworld for `cargo xtask parity replay`,
-            /// which plays them again in Vanilla and Soulshale and compares both tick by tick.
-            /// When the first player joins, the world is saved and the overworld's chunks are
-            /// copied (the overworld tick waits for the copy); then every tick the players'
-            /// serverbound play packets are written, until the last player has left. Chat,
+            /// Records the players' sessions in every dimension for `cargo xtask parity
+            /// replay`, which plays them again in Vanilla and Soulshale and compares both tick
+            /// by tick. When the first player joins, every dimension is saved and its chunks are
+            /// copied (each dimension's tick waits for its copy); then every tick the players'
+            /// serverbound play packets and their changes of dimension are written, until the
+            /// last player has left. Chat,
             /// commands other than the game commands of game masters, signs, books and plugin
             /// messages are left out, and players get anonymous ids instead of their names,
             /// addresses and UUIDs. Where a command of the console, RCON or the server, an own
@@ -567,7 +568,8 @@ rules! {
             session_recording: bool = "session-recording", Setting, restart = true,
                 vanilla = false;
             /// Folder of the session recordings, relative to the server folder: one folder per
-            /// session (`<start time>/` with `world/`, `meta.json`, `packets.jsonl`).
+            /// session (`<start time>/` with `world/` (the overworld), `dimensions/` (the
+            /// others), `meta.json`, `packets.jsonl`).
             session_recording_dir: String = "session-recording-dir", Setting, restart = true,
                 vanilla = "recordings".to_owned();
             /// Minutes between two checkpoints of a running session recording: the
@@ -577,7 +579,7 @@ rules! {
             session_checkpoint_minutes: u32 = "session-checkpoint-minutes", Setting, range = [0, 1440],
                 restart = true, vanilla = 10;
             /// Longest session recording in minutes: a session that reaches it ends, and a
-            /// new one starts at once with a fresh copy of the overworld, so a server whose
+            /// new one starts at once with a fresh copy of the dimensions, so a server whose
             /// players stay online for days still writes bounded recordings that can be
             /// replayed and uploaded one by one. 0: a session runs until the last player left.
             session_max_minutes: u32 = "session-max-minutes", Setting, range = [0, 10080],

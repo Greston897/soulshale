@@ -13,14 +13,9 @@ use crate::server::{Server, ServerHandle};
 pub const MAX_LINE: usize = 1000;
 
 /// A console line as the control socket runs it: one line, control characters removed, at
-/// most [`MAX_LINE`] characters.
+/// most [`MAX_LINE`] characters. Spaces at its end stay: Vanilla rejects them like any
+/// unread input (and `"gamerule "` asks the suggestions for the rules).
 pub fn clean_line(line: &str) -> String {
-    typed_line(line).trim().to_owned()
-}
-
-/// A line as typed so far, for suggestions: [`clean_line`] that keeps the spaces at its end
-/// (`"gamerule "` asks for the rules).
-fn typed_line(line: &str) -> String {
     line.chars()
         .filter(|c| !c.is_control())
         .take(MAX_LINE)
@@ -119,7 +114,7 @@ impl ServerHandle {
                 self.run_global(move |server| server.control_run(line, admin, colors, reply));
             }
             "suggest" => {
-                let line = typed_line(&text("line").unwrap_or_default());
+                let line = clean_line(&text("line").unwrap_or_default());
                 let level = if text("source").as_deref() == Some("admin") {
                     crate::commands::BLOCKED_LEVEL
                 } else {
@@ -353,6 +348,13 @@ mod tests {
     fn cleans_lines() {
         assert_eq!(clean_line("say a\u{7}b\n"), "say ab");
         assert_eq!(clean_line(&"x".repeat(2000)).len(), MAX_LINE);
+        // A trailing space reaches the parser, which rejects it like Vanilla.
+        assert_eq!(clean_line("say hi "), "say hi ");
+        assert_eq!(
+            crate::commands::command_text("/summon minecraft:pig 1 2 3 \r\n"),
+            "summon minecraft:pig 1 2 3 "
+        );
+        assert_eq!(crate::commands::command_text("//pos1"), "/pos1");
     }
 
     #[test]

@@ -325,7 +325,8 @@ fn valid_flags(flags: u32) -> bool {
     flags
         & !(ev::subscribe_flag::IGNORE_CANCELLED
             | ev::subscribe_flag::NESTED
-            | ev::subscribe_flag::CONCURRENT)
+            | ev::subscribe_flag::CONCURRENT
+            | ev::subscribe_flag::BATCH)
         == 0
 }
 
@@ -395,15 +396,54 @@ impl Inner {
         &self,
         slot: Slot,
         kind: u32,
+        world: Option<&mut dyn crate::api::World>,
+        except: Option<u32>,
+        cancelled: bool,
+        event: &mut dyn Fire,
+    ) -> bool {
+        let Some(list) = self.events.list(slot) else {
+            return cancelled;
+        };
+        self.fire_list(&list, kind, world, except, cancelled, event)
+    }
+
+    /// Delivers a batch record of `kind` ([`ev::subscribe_flag::BATCH`]) to the subscribers of
+    /// `slot` when all of them are of one plugin and take batches; whether it did (`false`:
+    /// nothing ran, the caller fires single events).
+    pub(crate) fn fire_batch(
+        &self,
+        slot: Slot,
+        kind: u32,
+        world: Option<&mut dyn crate::api::World>,
+        event: &mut dyn Fire,
+    ) -> bool {
+        let Some(list) = self.events.list(slot) else {
+            return false;
+        };
+        let Some(first) = list.first() else {
+            return false;
+        };
+        if !list
+            .iter()
+            .all(|s| s.plugin == first.plugin && s.flags & ev::subscribe_flag::BATCH != 0)
+        {
+            return false;
+        }
+        self.fire_list(&list, kind, world, None, false, event);
+        true
+    }
+
+    /// [`Inner::fire`] to the subscribers in `list`.
+    fn fire_list(
+        &self,
+        list: &Arc<[Subscriber]>,
+        kind: u32,
         mut world: Option<&mut dyn crate::api::World>,
         except: Option<u32>,
         cancelled: bool,
         event: &mut dyn Fire,
     ) -> bool {
         let mut cancelled = cancelled;
-        let Some(list) = self.events.list(slot) else {
-            return cancelled;
-        };
         let Some(first) = list.first() else {
             return cancelled;
         };
@@ -419,7 +459,7 @@ impl Inner {
         let mut handlers = |header: *mut abi::EventHeader| {
             // A handler of a nested dispatch must not see or end the outer one's take.
             let outer = TAKE.replace(Take::Closed);
-            let sole = sole_from(&list, except);
+            let sole = sole_from(list, except);
             for (i, subscriber) in list.iter().enumerate() {
                 if Some(subscriber.plugin) != except
                     && self.call_handler(kind, subscriber, &mut world, header, i >= sole)

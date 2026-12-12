@@ -394,6 +394,12 @@ impl WorldSurvival {
                     }),
                 });
             }
+            // `updatePlayerStatus(false)` → `applyChunkTrackingView(EMPTY)`: the player tracks
+            // no chunk until it respawns, so it gets no block, light or block entity updates
+            // and no chunks; `dropChunk` sends a dead player no forget packets.
+            if let Some(player) = world.entities.player_mut(id) {
+                player.connection.chunks.reset();
+            }
         }
         crate::scoreboard::update_criteria(global, &mut world.entities);
         self.deliver(world, global);

@@ -568,6 +568,9 @@ impl Server {
         }
 
         self.tick_count += 1;
+        self.global
+            .session
+            .begin_server_tick(self.tick_count, &self.loaded_worlds(), &self.global);
         self.global.tick_rate().tick();
         // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.profiler.is_active();
@@ -584,6 +587,7 @@ impl Server {
         self.accept_joins();
         let before_worlds = profiling.then(|| clock.now());
         self.tick_worlds();
+        self.global.session.end_server_tick(&self.global);
         let after_worlds = profiling.then(|| clock.now());
         self.global_post_phase();
 
@@ -954,6 +958,7 @@ impl Server {
     fn global_post_phase(&mut self) {
         let online = self.global.players.count();
         self.tick_updates();
+        crate::client_views::tick(&self.global);
         let properties = &self.config.properties;
         if let Some(net) = self.net.as_mut() {
             net.set_online(online);
@@ -1142,7 +1147,7 @@ impl Server {
     /// A console command: `soulshale plugin reload <id>` here, everything else (also
     /// `soulshale reload config`) through the command tree on the overworld.
     pub(crate) fn run_console_command(&mut self, line: &str) {
-        let command = line.trim().trim_start_matches('/');
+        let command = crate::commands::command_text(line);
         if let Some(id) = command.strip_prefix("soulshale plugin reload ") {
             match self.global.plugins.reload(id.trim()) {
                 Ok(()) => {}

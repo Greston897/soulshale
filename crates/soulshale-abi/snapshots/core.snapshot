@@ -1,4 +1,4 @@
-abi 1.2
+abi 1.3
 type Status = i32
 type PluginId = u32
 type ByteSinkFn = unsafeextern"C"fn(state:*mutc_void,data:Bytes)
@@ -32,6 +32,7 @@ const panic_strategy::ABORT: u32 = 1
 const plugin_flag::EXCLUSIVE_LIFECYCLE: u32 = 1
 const plugin_flag::REGION_SAFE: u32 = 2
 const plugin_flag::CONCURRENT: u32 = 4
+const plugin_flag::NAMED_LOG: u32 = 8
 const log_level::ERROR: u32 = 1
 const log_level::WARN: u32 = 2
 const log_level::INFO: u32 = 3

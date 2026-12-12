@@ -1024,7 +1024,12 @@ fn swap_with_equipment_slot(ctx: &mut PlayContext<'_>, hand: Hand) -> Used {
 
 /// `LivingEntity.onEquipItem` of a player's armour slot ([`crate::equip`]): the equip sound
 /// of an item made for the slot, seeded by the player's random, and `equip` or `unequip`.
-fn on_equip_item(ctx: &mut PlayContext<'_>, slot: EquipmentSlot, old: &ItemStack, new: &ItemStack) {
+pub(crate) fn on_equip_item(
+    ctx: &mut PlayContext<'_>,
+    slot: EquipmentSlot,
+    old: &ItemStack,
+    new: &ItemStack,
+) {
     if ctx.actor.game_mode == soulshale_config::GameMode::Spectator
         || old.same_item_same_components(new)
     {

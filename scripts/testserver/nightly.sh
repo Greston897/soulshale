@@ -110,6 +110,15 @@ step roundtrip 30 cargo xtask roundtrip --jobs 2
 step robustness 30 cargo xtask robustness --jobs 2
 [ -f target/robustness/summary.md ] && cp target/robustness/summary.md "$out/robustness.md"
 
+# Session recordings across dimensions: a synthetic session Overworld -> Nether -> Overworld
+# (then the console sends the player into the End) and one that starts in the End, recorded by
+# the test and replayed against Vanilla; any divergence or stray replay fails the step.
+step session-dimensions 15 bash -c 'rm -rf target/session-dimensions &&
+    SOULSHALE_SESSION_RECORDINGS=$PWD/target/session-dimensions cargo test --locked -q \
+        -p soulshale-test --test session_dimensions &&
+    cargo xtask parity replay target/session-dimensions/session_nether \
+        target/session-dimensions/session_end --out target/session-dimensions/replay'
+
 # Session replays (#152, #257) are no nightly step: the replay worker (#392,
 # replay-worker.sh) replays the recordings outside the nightly window. As a step one long
 # recording overran its 50 minutes, was killed and left no time for the steps below (#415).
@@ -148,8 +157,9 @@ weak=$(ls -d target/loadtest-weak/2* 2> /dev/null | tail -n 1)
 # built in ~/.cache/soulshale/openbukkit-load, downloads cached in ~/.cache/openbukkit): tick
 # times, CPU, RSS and single API calls of both. A side that does not start, a plugin that is not
 # enabled or bots that do not join fail the step, and so does a Block.setType with physics that
-# costs more than 4 times Paper's (one upcall per event and priority made it 7 times; with one
-# upcall per event and one pass over its listeners it is 3.2-3.6 times on a quiet machine).
+# costs more than 2.5 times Paper's (one upcall per event and priority made it 7 times, one upcall
+# per event 3.2-3.6 times; with the neighbour events of one change in one call it is about 1.5
+# times on a quiet machine).
 layer=$HOME/.cache/soulshale/openbukkit-load
 rm -f "$layer/build/load-bench/report.md"
 step plugin-load 40 bash -c "{ git -C '$layer' fetch -q --depth 1 origin main &&
@@ -157,7 +167,7 @@ step plugin-load 40 bash -c "{ git -C '$layer' fetch -q --depth 1 origin main &&
     { rm -rf '$layer' && git clone -q --depth 1 https://github.com/hthoene/open-bukkit-layer.git '$layer'; } &&
     cargo build --locked -q --profile release-fast -p soulshale -p loadbot --bin soulshale --bin loadbot &&
     EULA=true SOULSHALE_BIN='$PWD/target/release-fast/soulshale' LOADBOT_BIN='$PWD/target/release-fast/loadbot' \
-        '$layer/scripts/load-bench.sh' --port 30950 --gate 'Block.setType (physics on)=4'"
+        '$layer/scripts/load-bench.sh' --port 30950 --gate 'Block.setType (physics on)=2.5'"
 [ -f "$layer/build/load-bench/report.md" ] && cp "$layer/build/load-bench/report.md" "$out/plugin-load.md"
 
 # Generated parity scenarios: every block, item and mob in a few situations
@@ -183,6 +193,14 @@ step parity-game-systems 30 cargo xtask parity fuzz --generate recipes --generat
     --shrink-rounds 0 --jobs 2 --out target/parity-game-systems --report-divergences
 mkdir -p "$out/parity-game-systems"
 cp target/parity-game-systems/summary.md "$out/parity-game-systems/" 2> /dev/null
+
+# Recording determinism: the same night's vehicle scenarios recorded on one recorder JVM and
+# on three at once must give the same Vanilla traces; a recording that depends on the host's
+# load or on the other recorders makes every parity result flaky (exit 1 lists them).
+step parity-determinism 15 cargo xtask parity fuzz --generate vehicles --shard "$shard/14" \
+    --determinism 3 --heap 1g --out target/parity-determinism
+mkdir -p "$out/parity-determinism"
+cp target/parity-determinism/summary.md "$out/parity-determinism/" 2> /dev/null
 
 # Soak parity runs (#166): game days against Vanilla, per-tick checksums; Vanilla's run is
 # recorded once per golden key, so only a new jar, harness or scenario costs its recording.

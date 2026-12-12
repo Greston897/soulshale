@@ -238,6 +238,19 @@ impl ServerWorld {
             return false;
         };
         let (width, height) = size(&entity.aabb());
+        // `teleportCrossDimension`: `ejectPassengers` first. In the portal they stay where
+        // they are (`dismountVehicle`), a player by a teleport its client still sees in this
+        // world; their offset to the vehicle from there carries over.
+        let old_passengers = self.level.entities.passengers_of(id).to_vec();
+        if !old_passengers.is_empty() {
+            let dimension = self.dimension.clone();
+            crate::survival::WorldSurvival::with_entities(
+                &mut self.level,
+                ctx.global,
+                &dimension,
+                |_, ents, env, _| soulshale_game::riding::eject_passengers(ents, env, id),
+            );
+        }
         let Some(mut nbt) = self.level.save_entity(id) else {
             return false;
         };
@@ -248,11 +261,14 @@ impl ServerWorld {
             .part_of(id)
             .and_then(|p| p.portals.get(&id))
             .map_or(0, |p| p.cooldown);
-        // `teleportCrossDimension`: the passengers get off and come along (players by their
-        // own teleport), then ride the new entity again.
+        // The passengers come along (players by their own teleport), then ride the new
+        // entity again.
         let mut passengers = Vec::new();
         let mut riders = Vec::new();
-        for p in self.level.entities.passengers_of(id).to_vec() {
+        for p in old_passengers {
+            if !self.level.entities.store.contains(p) {
+                continue;
+            }
             if self.level.entities.player(p).is_some() {
                 if let Some(mut rider) = self.take_player(p, Route::Back) {
                     rider.mount = soulshale_game::mob::nbt::uuid_of(&nbt);
@@ -308,7 +324,6 @@ impl ServerWorld {
     /// Finds or builds the destination of an entity and adds it there; it is lost when there
     /// is no place for it (Vanilla's `teleport` returns `null`).
     pub(super) fn place_entity(&mut self, global: &Global, traveller: EntityTraveller) {
-        use soulshale_nbt::{List, Tag};
         let EntityTraveller {
             mut nbt,
             width,
@@ -327,25 +342,31 @@ impl ServerWorld {
             return;
         };
         self.portal_exit(&nbt, &mut landing);
+        let vehicle_rot = stored_rotation(&nbt);
         // `teleportSetPosition` (`PositionMoveRotation.calculateAbsolute`).
         let old_pos = teleport_set_position(&mut nbt, &landing);
+        let old_pos = Vec3::new(
+            old_pos.first().copied().unwrap_or(0.0),
+            old_pos.get(1).copied().unwrap_or(0.0),
+            old_pos.get(2).copied().unwrap_or(0.0),
+        );
         let vehicle_uuid = soulshale_game::mob::nbt::uuid_of(&nbt);
-        // `teleportCrossDimension`: the passengers arrive first (`calculatePassengerTransition`:
-        // their offset to the vehicle kept), then the vehicle.
+        // `teleportCrossDimension`: the passengers arrive first, each by its own transition
+        // (`calculatePassengerTransition`), then the vehicle.
         let mut arrived = Vec::new();
         for mut tag in passengers {
-            let own: Vec<f64> = nbt_doubles(tag.get("Pos"));
-            let offset = |i: usize| {
-                own.get(i).copied().unwrap_or(0.0) - old_pos.get(i).copied().unwrap_or(0.0)
-            };
-            tag.insert(
-                "Pos",
-                Tag::List(List(vec![
-                    Tag::Double(landing.pos.x + offset(0)),
-                    Tag::Double(landing.pos.y + offset(1)),
-                    Tag::Double(landing.pos.z + offset(2)),
-                ])),
+            let own = nbt_doubles(tag.get("Pos"));
+            let own = Vec3::new(
+                own.first().copied().unwrap_or(0.0),
+                own.get(1).copied().unwrap_or(0.0),
+                own.get(2).copied().unwrap_or(0.0),
             );
+            let at = passenger_landing(&landing, old_pos, vehicle_rot, own, stored_rotation(&tag));
+            teleport_set_position(&mut tag, &at);
+            // `PLACE_PORTAL_TICKET` of the passenger's own transition.
+            if at.ticket.is_some() {
+                self.place_portal_ticket(containing(at.pos));
+            }
             let Some(p) = self.level.load_travelled_entity(tag) else {
                 continue;
             };
@@ -404,12 +425,14 @@ impl ServerWorld {
         }
         for mut rider in riders {
             rider.mount = vehicle_uuid;
-            rider.route = Route::Command {
-                pos: landing.pos,
-                y_rot: rider.y_rot,
-                x_rot: rider.x_rot,
-                keep_rotation: false,
-            };
+            let at = passenger_landing(
+                &landing,
+                old_pos,
+                vehicle_rot,
+                rider.pos,
+                (rider.y_rot, rider.x_rot),
+            );
+            rider.route = Route::Passenger(at);
             self.arrive(global, rider);
         }
     }
@@ -932,6 +955,49 @@ fn nbt_floats(list: Option<&soulshale_nbt::Tag>) -> Vec<f32> {
             })
             .collect(),
         _ => Vec::new(),
+    }
+}
+
+/// The rotation (`yRot`, `xRot`) of an entity's stored data.
+fn stored_rotation(nbt: &soulshale_nbt::Compound) -> (f32, f32) {
+    let r = nbt_floats(nbt.get("Rotation"));
+    (
+        r.first().copied().unwrap_or(0.0),
+        r.get(1).copied().unwrap_or(0.0),
+    )
+}
+
+/// `calculatePassengerTransition`: a passenger of a vehicle landing at `vehicle` goes along
+/// with its offset to the vehicle (`from`) and its rotation relative to the vehicle's
+/// (`vehicle_rot`), except for what the transition sets relative; the rest of the transition
+/// (relatives, portal sound, portal ticket) is the vehicle's.
+fn passenger_landing(
+    vehicle: &Landing,
+    from: Vec3,
+    vehicle_rot: (f32, f32),
+    pos: Vec3,
+    rot: (f32, f32),
+) -> Landing {
+    let relatives = vehicle.relatives;
+    let offset = |flag: i32, own: f64, of: f64| {
+        if relatives & flag != 0 { 0.0 } else { own - of }
+    };
+    let turn = |flag: i32, own: f32, of: f32| {
+        if relatives & flag != 0 { 0.0 } else { own - of }
+    };
+    let pos = Vec3::new(
+        vehicle.pos.x + offset(relative::X, pos.x, from.x),
+        vehicle.pos.y + offset(relative::Y, pos.y, from.y),
+        vehicle.pos.z + offset(relative::Z, pos.z, from.z),
+    );
+    Landing {
+        pos,
+        y_rot: vehicle.y_rot + turn(relative::Y_ROT, rot.0, vehicle_rot.0),
+        x_rot: vehicle.x_rot + turn(relative::X_ROT, rot.1, vehicle_rot.1),
+        relatives,
+        sound: vehicle.sound,
+        ticket: vehicle.ticket.map(|_| containing(pos)),
+        missing: false,
     }
 }
 

@@ -12,7 +12,7 @@
 "crates/soulshale-net" = { paths = 297, crates = ["getrandom", "libc", "nix", "socket2", "tokio-net", "ureq"] }
 "crates/soulshale-plugin-host" = { paths = 178, crates = ["libc", "libloading", "windows-sys"] }
 "crates/soulshale-protocol" = { paths = 1, crates = [] }
-"crates/soulshale-server" = { paths = 453, crates = ["libc", "nix", "tokio-net", "ureq", "windows-sys"] }
-"crates/soulshale-storage" = { paths = 236, crates = ["ureq"] }
+"crates/soulshale-server" = { paths = 459, crates = ["libc", "nix", "tokio-net", "ureq", "windows-sys"] }
+"crates/soulshale-storage" = { paths = 237, crates = ["ureq"] }
 "crates/soulshale-world" = { paths = 1, crates = [] }
 "crates/soulshale-worldgen" = { paths = 17, crates = [] }

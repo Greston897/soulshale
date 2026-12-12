@@ -43,6 +43,8 @@ pub trait Threads {
     fn nice() -> i32;
     /// The CPUs the process can run threads on at once (at least 1).
     fn cores() -> usize;
+    /// The name the system knows the calling thread by, `None` where it has none.
+    fn os_name() -> Option<String>;
 }
 
 /// Whether [`set_class`] changes anything on this target.
@@ -73,4 +75,11 @@ pub fn nice() -> i32 {
 #[inline]
 pub fn cores() -> usize {
     <Current as Threads>::cores()
+}
+
+/// The name the system knows the calling thread by (Linux: a JVM names its threads there, at
+/// most 15 bytes), for threads the server did not start; `None` elsewhere and for threads
+/// without one.
+pub fn os_name() -> Option<String> {
+    <Current as Threads>::os_name()
 }

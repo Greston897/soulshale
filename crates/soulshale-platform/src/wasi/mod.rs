@@ -51,6 +51,10 @@ impl Threads for Wasi {
     fn cores() -> usize {
         std::thread::available_parallelism().map_or(1, usize::from)
     }
+
+    fn os_name() -> Option<String> {
+        None
+    }
 }
 
 impl Limits for Wasi {

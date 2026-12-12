@@ -12,7 +12,7 @@ use soulshale_base::SectionPos;
 use soulshale_game::block::sign::{DYE_COLORS, Sign, SignText};
 use soulshale_game::level::BlockEntity;
 use soulshale_plugin_host::Text;
-use soulshale_plugin_host::api::{Error, Result, record_str, record_text};
+use soulshale_plugin_host::api::{Error, Result};
 use soulshale_protocol::packets::play::clientbound::{
     BlockEntityData, BlockUpdate, OpenBook, OpenSignEditor, PlayerInfoRemove, PlayerInfoUpdate,
     ResourcePackPop, ResourcePackPush, SectionBlocksUpdate, SetEquipment, SetPlayerInventory,
@@ -22,7 +22,7 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_protocol::text::Component;
 use soulshale_protocol::types::{BlockPos as WirePos, Uuid as WireUuid};
 
-use super::{PluginWorld, ReadWorld, Services, component};
+use super::{PluginWorld, ReadWorld, Services, component, field_items, field_str, field_text};
 use crate::player_list::Uuid;
 
 /// The most block changes of one `send_block_changes` call.
@@ -81,16 +81,14 @@ pub(super) fn send_block_changes(
 }
 
 /// The up to four lines of a sign side a plugin passes.
-fn lines(items: Items<AbiText>) -> Result<[Component; 4]> {
-    // SAFETY: the plugin's record is valid for the call.
-    let items = unsafe { items.as_slice() };
+fn lines(spec: &SignSpec, items: Items<AbiText>) -> Result<[Component; 4]> {
+    let items = field_items(spec, items);
     if items.len() > 4 {
         return Err(Error::invalid("a sign side has four lines"));
     }
     let mut out = std::array::from_fn(|_| Component::empty());
     for (line, text) in out.iter_mut().zip(items) {
-        // SAFETY: the plugin's record is valid for the call.
-        *line = component(unsafe { record_text(*text) }?);
+        *line = component(field_text(spec, *text)?);
     }
     Ok(out)
 }
@@ -100,8 +98,7 @@ pub(super) fn send_sign(s: &Services, player: u128, pos: AbiPos, spec: &SignSpec
     if (spec.size as usize) < size_of::<SignSpec>() {
         return Err(Error::invalid("the sign record is too small"));
     }
-    // SAFETY: the plugin's record is valid for the call.
-    let color = unsafe { record_str(spec.color) }?;
+    let color = field_str(spec, spec.color)?;
     let color = if color.is_empty() {
         "black"
     } else {
@@ -118,8 +115,8 @@ pub(super) fn send_sign(s: &Services, player: u128, pos: AbiPos, spec: &SignSpec
         glowing: spec.flags & sign_flag::GLOWING != 0,
     };
     let sign = Sign {
-        front: side(lines(spec.front)?),
-        back: side(lines(spec.back)?),
+        front: side(lines(spec, spec.front)?),
+        back: side(lines(spec, spec.back)?),
         ..Sign::default()
     };
     let mut nbt = soulshale_nbt::Compound::new();
@@ -182,8 +179,7 @@ pub(super) fn push_resource_pack(
     if (pack.size as usize) < size_of::<ResourcePackSpec>() {
         return Err(Error::invalid("the resource pack record is too small"));
     }
-    // SAFETY: the plugin's record is valid for the call.
-    let (url, hash) = unsafe { (record_str(pack.url)?, record_str(pack.hash)?) };
+    let (url, hash) = (field_str(pack, pack.url)?, field_str(pack, pack.hash)?);
     if url.is_empty() || url.len() > 32767 {
         return Err(Error::invalid("the URL is empty or too long"));
     }
@@ -193,8 +189,7 @@ pub(super) fn push_resource_pack(
     let prompt = if pack.prompt.text.len == 0 {
         None
     } else {
-        // SAFETY: the plugin's record is valid for the call.
-        Some(component(unsafe { record_text(pack.prompt) }?))
+        Some(component(field_text(pack, pack.prompt)?))
     };
     s.sink_of(player)?.send(&ResourcePackPush {
         id: WireUuid(pack.id.to_u128()),

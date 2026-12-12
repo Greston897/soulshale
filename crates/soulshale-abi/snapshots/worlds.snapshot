@@ -1,4 +1,4 @@
-abi 1.16
+abi 1.17
 const world_prop::VOID_DAMAGE: u32 = 1
 const world_prop::VOID_DAMAGE_AMOUNT: u32 = 2
 const world_prop::VOID_DAMAGE_OFFSET: u32 = 3
@@ -183,7 +183,11 @@ struct ClockInfo size=24 align=8
   total_ticks: i64 @8
   rate: f32 @16
   paused: Bool @20
-struct Worlds size=416 align=8
+struct Broadcast size=32 align=8
+  size: u32 @0
+  range: f64 @8
+  except: Uuid @16
+struct Worlds size=432 align=8
   list(plugin:PluginId)->Each<WorldHandle> [global] @8
   info(plugin:PluginId,world:WorldHandle)->Each<WorldInfo> [global] @16
   find(plugin:PluginId,name:Str)->WorldHandle [global] @24
@@ -235,3 +239,5 @@ struct Worlds size=416 align=8
   clock(ctx:Ctx,world:WorldHandle,clock:Key)->ClockInfo [read(world)] @392
   set_clock(ctx:Ctx,world:WorldHandle,clock:Key,info:In<ClockInfo>) [write(world)] @400
   structure_at(ctx:Ctx,world:WorldHandle,pos:BlockPos,structure:Str)->Bool [write(world)] @408
+  particles(plugin:PluginId,world:WorldHandle,particles:In<ParticleSpec>,to:In<Broadcast>) [global] @416
+  play_sound(plugin:PluginId,world:WorldHandle,sound:In<SoundSpec>,to:In<Broadcast>) [global] @424

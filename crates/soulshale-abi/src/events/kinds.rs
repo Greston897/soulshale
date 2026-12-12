@@ -502,6 +502,11 @@ decl! {
             /// Since 1.7. An item is about to be composted by a hopper or a villager
             /// ([`CompostEvent`](crate::events::CompostEvent)); cancellable.
             COMPOST_ITEM = 0x531,
+            /// Since 1.29. The record kind of a [`PhysicsBatchEvent`](crate::events::PhysicsBatchEvent): the
+            /// `BLOCK_PHYSICS` events of one block change's neighbours in one call, for handlers
+            /// subscribed to `BLOCK_PHYSICS` with [`subscribe_flag::BATCH`]. Not subscribable
+            /// itself ([`crate::status::UNSUPPORTED`]) and not among the fired kinds.
+            BLOCK_PHYSICS_BATCH = 0x532,
             /// A player's menu opens ([`MenuEvent`](crate::events::MenuEvent)); cancellable: it stays closed.
             INVENTORY_OPEN = 0x601,
             /// A player clicks in its open menu ([`ClickEvent`](crate::events::ClickEvent)); cancellable: nothing changes
@@ -721,6 +726,13 @@ decl! {
             /// plugin's lock, at the same time as its other calls; it and what it touches must
             /// be thread-safe. No effect on other kinds.
             CONCURRENT = 4,
+            /// Since 1.29. On `BLOCK_PHYSICS` (ignored on other kinds): the handler also takes a
+            /// [`PhysicsBatchEvent`] (kind [`event::BLOCK_PHYSICS_BATCH`]) in place of a run of
+            /// [`PhysicsEvent`]s. The host sends batches only while every handler of
+            /// `BLOCK_PHYSICS` is of one plugin and has this flag; the plugin then delivers
+            /// each entry in order to all its stages (an entry's `cancelled` is its outcome),
+            /// as it would the single events.
+            BATCH = 8,
         }
     }
     structs {

@@ -526,8 +526,8 @@ impl Entities {
         self.sweep(KindStore::Mobs, |p| &p.mobs)
     }
 
-    /// The mobs this runner holds that were given a path since they last had none
-    /// ([`super::part::KindPart::pathing`]), partition by partition: every such mob outside
+    /// The mobs this runner holds that were given a path since they last had none or
+    /// finished one ([`super::part::KindPart::pathing`]), partition by partition: every such mob outside
     /// lane rounds. Only for sweeps whose effect on each mob does not depend on the others or
     /// on their order, and that cannot reach a mob beyond its reach
     /// ([`crate::mob::nav::block_shape_changed`]): the planner gives a lane every mob whose

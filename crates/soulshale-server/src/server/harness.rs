@@ -286,6 +286,25 @@ impl Server {
     ) -> soulshale_protocol::InboundSender {
         self.join_unread(name, uuid, sink, view_distance)
     }
+
+    /// [`Server::join_with_view_distance`] of a player whose saved data puts it into
+    /// `dimension` at `pos` facing `rot` (yaw, pitch), like a player that left there.
+    pub fn join_in_dimension(
+        &mut self,
+        name: &str,
+        uuid: u128,
+        sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>>,
+        view_distance: u8,
+        (dimension, pos, rot): (&str, [f64; 3], [f32; 2]),
+    ) -> soulshale_protocol::InboundSender {
+        let saved = soulshale_storage::player_data::PlayerData {
+            pos,
+            rotation: rot,
+            dimension: dimension.to_owned(),
+            ..Default::default()
+        };
+        self.join_saved(name, uuid, sink, view_distance, Some(saved))
+    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -297,6 +316,18 @@ impl Server {
         uuid: u128,
         sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>>,
         view_distance: u8,
+    ) -> soulshale_protocol::InboundSender {
+        self.join_saved(name, uuid, sink, view_distance, None)
+    }
+
+    /// [`Server::join_unread`] with the player's `saved` data.
+    fn join_saved(
+        &mut self,
+        name: &str,
+        uuid: u128,
+        sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>>,
+        view_distance: u8,
+        saved: Option<soulshale_storage::player_data::PlayerData>,
     ) -> soulshale_protocol::InboundSender {
         /// A connection nobody reads.
         struct Unread;
@@ -333,7 +364,7 @@ impl Server {
             inbound,
             memory_connection: true,
             virtual_connection: true,
-            saved: None,
+            saved,
             stats: None,
             advancements: None,
             address: "harness".to_owned(),

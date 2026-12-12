@@ -3,7 +3,8 @@
 //! A recording (format in `soulshale-server/src/session_recording.rs`) becomes a scenario on
 //! its world snapshot (`world.snapshot`): every recorded player is a client player that joins
 //! at its tick with its recorded state and sends its recorded packets; a player that left
-//! stays where it was and sends nothing more; a recorded command runs as the server
+//! stays where it was and sends nothing more (`left`: Vanilla does not count it floating,
+//! which could kick the idle body); a recorded command runs as the server
 //! (`execute as <player> at <player> run <command>`) before its tick. The observed region is the box around the
 //! players' ways (their positions and moves) with the reach of a player around it. Ticks
 //! count from 1 at the snapshot (recording tick + 1); the scenario ends
@@ -16,6 +17,12 @@
 //! besides the world (`client_classes`, see [`crate::packet_class`]): the whole stream would
 //! show the known stream differences in every session. A session with experimental features
 //! (not with `dimensions`) replays on the level alone and compares no packets.
+//!
+//! Dimensions: a recording has a snapshot of every dimension (`world/` the overworld,
+//! `dimensions/<namespace>/<path>/` the others; both servers load them as `world.dimensions`),
+//! a player joins in its recorded dimension and its `dimension` entries change it (the
+//! recorded command, portal or respawn does that in the replay too). The region lies in the
+//! dimension with the most moves; the players' ways in the others are `views` (entities only).
 //!
 //! A session with data packs (`level/datapacks/`, the enabled packs of the recorded world)
 //! has them as `world.level`, so both servers load the same packs.
@@ -60,7 +67,7 @@ const MARGIN_XZ: i32 = 6;
 /// Blocks below and above the players' feet that the region observes.
 const MARGIN_DOWN: i32 = 4;
 const MARGIN_UP: i32 = 6;
-/// Overworld build limits.
+/// Overworld build limits (the Nether's and the End's: [`build_limits`]).
 const MIN_Y: i32 = -64;
 const MAX_Y: i32 = 319;
 /// The largest region a replay observes (blocks per frame); a session is cut before its players
@@ -142,8 +149,11 @@ pub fn marks(dir: &Path) -> Vec<(u64, String)> {
 pub struct Start {
     /// The recording tick whose packets come first (0: the session's start).
     pub tick: u64,
-    /// The world snapshot it starts on (Anvil `region/`, `entities/`, `poi/`).
+    /// The world snapshot it starts on (Anvil `region/`, `entities/`, `poi/`) of the overworld.
     pub world: PathBuf,
+    /// The folder whose `dimensions/<namespace>/<path>/` hold the snapshots of the other
+    /// dimensions (recordings of format 2, #1124).
+    pub others: PathBuf,
     /// The checkpoint's `state.json` (players, time, weather); `None` at the session's start.
     pub state: Option<Value>,
 }
@@ -154,6 +164,7 @@ impl Start {
         Start {
             tick: 0,
             world: dir.join("world"),
+            others: dir.to_path_buf(),
             state: None,
         }
     }
@@ -168,9 +179,37 @@ impl Start {
         Ok(Start {
             tick,
             world: checkpoint.join("world"),
+            others: checkpoint.to_path_buf(),
             state: Some(state),
         })
     }
+
+    /// The snapshots of the dimensions besides the overworld: dimension key and folder.
+    pub fn dimensions(&self) -> Vec<(String, PathBuf)> {
+        dimension_folders(&self.others)
+    }
+}
+
+/// The `dimensions/<namespace>/<path>/` folders in `root`: dimension key and folder.
+fn dimension_folders(root: &Path) -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    let list = |dir: &Path| -> Vec<(String, PathBuf)> {
+        let mut entries: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+            .collect();
+        entries.sort();
+        entries
+    };
+    for (namespace, folder) in list(&root.join("dimensions")) {
+        for (path, dir) in list(&folder) {
+            out.push((format!("{namespace}:{path}"), dir));
+        }
+    }
+    out
 }
 
 /// The recording ticks of the complete checkpoints of the recording in `dir`, in order.
@@ -274,7 +313,24 @@ pub fn segment(dir: &Path, tick: u64, world: &Path) -> Result<Start, String> {
     let checkpoint = dir.join("checkpoints").join(tick.to_string());
     let mut start = Start::checkpoint(tick, &checkpoint)?;
     merge_world(&dir.join("world"), &start.world, world)?;
+    // The other dimensions go below the merged overworld.
+    let mut dimensions: Vec<String> = dimension_folders(dir)
+        .into_iter()
+        .chain(dimension_folders(&checkpoint))
+        .map(|d| d.0)
+        .collect();
+    dimensions.sort();
+    dimensions.dedup();
+    for dimension in dimensions {
+        let folder = soulshale_server::dimension_folder(&dimension);
+        merge_world(
+            &dir.join(&folder),
+            &checkpoint.join(&folder),
+            &world.join(&folder),
+        )?;
+    }
     start.world = world.to_path_buf();
+    start.others = world.to_path_buf();
     Ok(start)
 }
 
@@ -343,6 +399,15 @@ pub fn scenario(dir: &Path, max_ticks: Option<u32>, only: Option<&str>) -> Resul
     scenario_from(dir, &Start::session(dir), None, max_ticks, only)
 }
 
+/// The player `name` left the recording at `tick` (`left` of its spec): both servers keep it as
+/// an idle body; Vanilla does not count it floating from there on, which would kick it after
+/// the recorded server let it go.
+fn mark_left(entities: &mut [Value], name: &str, tick: u32) {
+    if let Some(spec) = entities.iter_mut().rev().find(|e| e["name"] == name) {
+        spec["left"] = json!(tick);
+    }
+}
+
 /// Ends the replay before an untracked change or the cut: drops the actions from there on.
 fn end_early(
     dir: &Path,
@@ -398,30 +463,21 @@ pub fn scenario_from(
     let settings = Settings::of(&meta, state, packs_copied);
     let mut actions = settings.actions.clone();
     let mut last = 0u32;
-    let (mut min, mut max) = ([i32::MAX; 3], [i32::MIN; 3]);
-    // Takes `p` into the region; false (and the region unchanged) when it would get too large.
-    let mut include = |p: [f64; 3]| {
-        if !p.iter().all(|c| c.is_finite() && c.abs() < 3.0e7) {
-            return true;
-        }
-        let (mut lo, mut hi) = (min, max);
-        for i in 0..3 {
-            let c = jcast::d2i(p[i].floor());
-            lo[i] = lo[i].min(c);
-            hi[i] = hi[i].max(c);
-        }
-        if volume(lo, hi) > LARGE_REGION {
-            return false;
-        }
-        (min, max) = (lo, hi);
-        true
-    };
+    let mut ways = Ways::default();
+    // The dimension each player is in.
+    let mut dimension_of: BTreeMap<String, String> = BTreeMap::new();
     // The tick before which the session is cut.
     let mut cut = None;
     // The tick before which it ends at an untracked change, and what it was.
     let mut untracked: Option<(u32, String)> = None;
     // The players of a checkpoint are there from the start.
-    checkpoint_players(state, &left_out, &mut include, &mut entities)?;
+    checkpoint_players(
+        state,
+        &left_out,
+        &mut ways,
+        &mut dimension_of,
+        &mut entities,
+    )?;
     actions.extend(select_held_slots(&packets, start.tick, &entities));
     for (n, line) in packets.lines().enumerate() {
         let Ok(entry) = serde_json::from_str::<Value>(line) else {
@@ -452,17 +508,31 @@ pub fn scenario_from(
                 continue;
             }
             let pos = vec3(&entry["pos"]).ok_or_else(bad)?;
-            if !include(pos) {
+            let dimension = entry["dimension"].as_str().unwrap_or(OVERWORLD);
+            if !ways.include(dimension, pos) {
                 cut = Some(tick);
                 break;
             }
+            dimension_of.insert(name.to_owned(), dimension.to_owned());
             let mut spec = client_player(name, &entry);
             if tick > 1 {
                 spec["join"] = json!(tick);
             }
             entities.push(spec);
+        } else if let Some(name) = entry["leave"].as_str() {
+            mark_left(&mut entities, name, tick);
         } else if entry["player"].as_str().is_some_and(left_out) {
             // A left-out player's actions are dropped.
+        } else if let (Some(player), Some(dimension)) =
+            (entry["player"].as_str(), entry["dimension"].as_str())
+        {
+            // A dimension change (#1124): it follows from the packets; the region there.
+            let pos = vec3(&entry["pos"]).ok_or_else(bad)?;
+            if !ways.include(dimension, pos) {
+                cut = Some(tick);
+                break;
+            }
+            dimension_of.insert(player.to_owned(), dimension.to_owned());
         } else if let (Some(player), Some(command)) =
             (entry["player"].as_str(), entry["command"].as_str())
         {
@@ -475,9 +545,10 @@ pub fn scenario_from(
         } else if let Some(player) = entry["player"].as_str() {
             let packet = entry["packet"].as_str().ok_or_else(bad)?;
             let data = entry["data"].as_str().ok_or_else(bad)?;
+            let dimension = dimension_of.get(player).map_or(OVERWORLD, String::as_str);
             if MOVES.contains(&packet)
                 && let Some(p) = leading_position(data)
-                && !include(p)
+                && !ways.include(dimension, p)
             {
                 cut = Some(tick);
                 break;
@@ -494,14 +565,9 @@ pub fn scenario_from(
     if entities.is_empty() {
         return Err(no_player_error(dir, only, &bedrock));
     }
-    let mut ticks = match end {
-        Some(e) => u32::try_from(e.saturating_sub(start.tick)).unwrap_or(u32::MAX),
-        None => last.saturating_add(TAIL),
-    }
-    .min(max_ticks.unwrap_or(u32::MAX))
-    .max(1);
+    let mut ticks = scenario_ticks(start, end, last, max_ticks);
     end_early(dir, untracked.as_ref(), cut, &mut actions, &mut ticks)?;
-    let region = region(min, max);
+    let (main, views) = ways.regions();
     let mut description = description(dir, only, start, state, cut, &bedrock);
     describe_end(&mut description, untracked.as_ref(), &settings.notes);
     let mut scenario = json!({
@@ -520,7 +586,7 @@ pub fn scenario_from(
             .rem_euclid(24_000 * 8),
         "weather": recorded(state, &meta, "weather", "clear"),
         "difficulty": recorded(state, &meta, "difficulty", "normal"),
-        "region": region,
+        "region": main.1,
         "ticks": ticks,
         "client_tick_end": false,
         // The players' own random: every sprint particle, sound and throw must draw alike.
@@ -535,7 +601,135 @@ pub fn scenario_from(
         "bedrock_players": bedrock,
     });
     on_server(&mut scenario, &settings, packs_copied.then_some(&level));
+    across_dimensions(&mut scenario, start, &main.0, views)?;
     Ok(scenario)
+}
+
+/// A session in more dimensions than the overworld (#1124): the region lies in `main`, the
+/// players' ways in the others are `views`, and the snapshots of the other dimensions load.
+fn across_dimensions(
+    scenario: &mut Value,
+    start: &Start,
+    main: &str,
+    views: Vec<Value>,
+) -> Result<(), String> {
+    let dimensions = start.dimensions();
+    if main == OVERWORLD && views.is_empty() && dimensions.is_empty() {
+        return Ok(());
+    }
+    if scenario["dimensions"].as_bool() != Some(true) {
+        return Err(
+            "recorded with experimental features in more dimensions than the overworld: \
+             not compared"
+                .to_owned(),
+        );
+    }
+    if main != OVERWORLD {
+        scenario["dimension"] = json!(main);
+    }
+    if !views.is_empty() {
+        scenario["views"] = Value::Array(views);
+    }
+    if !dimensions.is_empty() {
+        let mut map = serde_json::Map::new();
+        for (dimension, dir) in dimensions {
+            let dir = std::fs::canonicalize(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            map.insert(dimension, json!(dir.to_string_lossy()));
+        }
+        scenario["world"]["dimensions"] = Value::Object(map);
+    }
+    Ok(())
+}
+
+/// The overworld's dimension key.
+const OVERWORLD: &str = "minecraft:overworld";
+
+/// The ticks of a scenario from `start` to `end` (else [`TAIL`] ticks after its `last` packet),
+/// at most `max_ticks`.
+fn scenario_ticks(start: &Start, end: Option<u64>, last: u32, max_ticks: Option<u32>) -> u32 {
+    match end {
+        Some(e) => u32::try_from(e.saturating_sub(start.tick)).unwrap_or(u32::MAX),
+        None => last.saturating_add(TAIL),
+    }
+    .min(max_ticks.unwrap_or(u32::MAX))
+    .max(1)
+}
+
+/// The boxes around the players' ways per dimension, in the order the dimensions came.
+#[derive(Default)]
+struct Ways {
+    /// Dimension, smallest and largest block, and the positions taken in.
+    boxes: Vec<(String, [i32; 3], [i32; 3], u64)>,
+}
+
+impl Ways {
+    /// Takes `p` in `dimension` into its box; false (and the boxes unchanged) when they would
+    /// get too large together.
+    fn include(&mut self, dimension: &str, p: [f64; 3]) -> bool {
+        if !p.iter().all(|c| c.is_finite() && c.abs() < 3.0e7) {
+            return true;
+        }
+        let i = self
+            .boxes
+            .iter()
+            .position(|b| b.0 == dimension)
+            .unwrap_or_else(|| {
+                self.boxes
+                    .push((dimension.to_owned(), [i32::MAX; 3], [i32::MIN; 3], 0));
+                self.boxes.len() - 1
+            });
+        let (mut lo, mut hi) = (self.boxes[i].1, self.boxes[i].2);
+        for k in 0..3 {
+            let c = jcast::d2i(p[k].floor());
+            lo[k] = lo[k].min(c);
+            hi[k] = hi[k].max(c);
+        }
+        let others: i64 = self
+            .boxes
+            .iter()
+            .enumerate()
+            .filter(|(j, b)| *j != i && b.3 > 0)
+            .map(|(_, b)| volume(&b.0, b.1, b.2))
+            .sum();
+        if others + volume(dimension, lo, hi) > LARGE_REGION {
+            if self.boxes[i].3 == 0 {
+                self.boxes.remove(i);
+            }
+            return false;
+        }
+        let b = &mut self.boxes[i];
+        (b.1, b.2, b.3) = (lo, hi, b.3 + 1);
+        true
+    }
+
+    /// The region (its dimension and box) in the dimension with the most positions (the
+    /// overworld without any), and the views of the others.
+    fn regions(&self) -> ((String, Value), Vec<Value>) {
+        let main = self
+            .boxes
+            .iter()
+            .enumerate()
+            .max_by_key(|(i, b)| (b.3, std::cmp::Reverse(*i)))
+            .map(|(i, _)| i);
+        let Some(main) = main else {
+            return (
+                (
+                    OVERWORLD.to_owned(),
+                    region(OVERWORLD, [i32::MAX; 3], [i32::MIN; 3]),
+                ),
+                Vec::new(),
+            );
+        };
+        let views = self
+            .boxes
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != main)
+            .map(|(_, b)| json!({"dimension": b.0, "region": region(&b.0, b.1, b.2)}))
+            .collect();
+        let b = &self.boxes[main];
+        ((b.0.clone(), region(&b.0, b.1, b.2)), views)
+    }
 }
 
 /// Runs the scenario on the server with all dimensions, comparing the [`REPLAY_CLASSES`]
@@ -566,11 +760,12 @@ fn describe_end(description: &mut String, untracked: Option<&(u32, String)>, not
     }
 }
 
-/// The players of the checkpoint `state` (not left out) into `entities` and the region.
+/// The players of the checkpoint `state` (not left out) into `entities` and the regions.
 fn checkpoint_players(
     state: &Value,
     left_out: &impl Fn(&str) -> bool,
-    include: &mut impl FnMut([f64; 3]) -> bool,
+    ways: &mut Ways,
+    dimension_of: &mut BTreeMap<String, String>,
     entities: &mut Vec<Value>,
 ) -> Result<(), String> {
     for player in state["players"].as_array().into_iter().flatten() {
@@ -581,7 +776,9 @@ fn checkpoint_players(
             continue;
         }
         let pos = vec3(&player["pos"]).ok_or_else(|| format!("bad checkpoint player {player}"))?;
-        include(pos);
+        let dimension = player["dimension"].as_str().unwrap_or(OVERWORLD);
+        ways.include(dimension, pos);
+        dimension_of.insert(name.to_owned(), dimension.to_owned());
         entities.push(client_player(name, player));
     }
     Ok(())
@@ -652,9 +849,10 @@ fn max_ticks_for(
     })
 }
 
-/// A client player `name` as a scenario entity, from its checkpoint state or join `v`.
+/// A client player `name` as a scenario entity, from its checkpoint state or join `v` (in its
+/// `dimension`, #1124).
 fn client_player(name: &str, v: &Value) -> Value {
-    json!({
+    let mut player = json!({
         "name": name,
         "type": "minecraft:player",
         "client": true,
@@ -664,7 +862,11 @@ fn client_player(name: &str, v: &Value) -> Value {
         "food": v["food"],
         "inventory": v["inventory"],
         "op": v["op"].as_bool().unwrap_or(false),
-    })
+    });
+    if let Some(dimension) = v["dimension"].as_str().filter(|d| *d != OVERWORLD) {
+        player["dimension"] = json!(dimension);
+    }
+    player
 }
 
 /// The `packet` action of `entry` (`[player, packet, data]`); a left-out target is `none`.
@@ -703,20 +905,31 @@ fn no_player_error(dir: &Path, only: Option<&str>, bedrock: &[String]) -> String
     format!("{}: no player joined", dir.display())
 }
 
-/// The scenario region around the players' ways `min`..`max`, with its margins.
-fn region(min: [i32; 3], max: [i32; 3]) -> Value {
+/// The scenario region around the players' ways `min`..`max` in `dimension`, with its
+/// margins.
+fn region(dimension: &str, min: [i32; 3], max: [i32; 3]) -> Value {
+    let (low, high) = build_limits(dimension);
     json!([
         [
             min[0] - MARGIN_XZ,
-            (min[1] - MARGIN_DOWN).clamp(MIN_Y, MAX_Y),
+            (min[1] - MARGIN_DOWN).clamp(low, high),
             min[2] - MARGIN_XZ
         ],
         [
             max[0] + MARGIN_XZ,
-            (max[1] + MARGIN_UP).clamp(MIN_Y, MAX_Y),
+            (max[1] + MARGIN_UP).clamp(low, high),
             max[2] + MARGIN_XZ
         ],
     ])
+}
+
+/// The lowest and highest block of `dimension` (Vanilla's dimension types; others like the
+/// overworld).
+fn build_limits(dimension: &str) -> (i32, i32) {
+    match dimension {
+        "minecraft:the_nether" | "minecraft:the_end" => (0, 255),
+        _ => (MIN_Y, MAX_Y),
+    }
 }
 
 /// The scenario's description: the recording, where it starts, a cut and left-out players.
@@ -916,10 +1129,11 @@ impl Settings {
     }
 }
 
-/// The number of blocks of the region around the players' ways `min`..`max`.
-fn volume(min: [i32; 3], max: [i32; 3]) -> i64 {
-    let y0 = (min[1] - MARGIN_DOWN).clamp(MIN_Y, MAX_Y);
-    let y1 = (max[1] + MARGIN_UP).clamp(MIN_Y, MAX_Y);
+/// The number of blocks of the region around the players' ways `min`..`max` in `dimension`.
+fn volume(dimension: &str, min: [i32; 3], max: [i32; 3]) -> i64 {
+    let (low, high) = build_limits(dimension);
+    let y0 = (min[1] - MARGIN_DOWN).clamp(low, high);
+    let y1 = (max[1] + MARGIN_UP).clamp(low, high);
     let xz = |i: usize| i64::from(max[i] - min[i]) + 1 + 2 * i64::from(MARGIN_XZ);
     xz(0) * (i64::from(y1 - y0) + 1) * xz(2)
 }

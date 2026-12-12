@@ -568,6 +568,29 @@ impl PlayerList {
     }
 
     /// Connections and inboxes of all players, copied so no lock is held while sending.
+    /// The connections of the players of `world` whose position, as their world published it
+    /// at the end of its last tick, is within `range` blocks of `pos`; `except` gets nothing.
+    pub fn near(
+        &self,
+        world: WorldId,
+        pos: soulshale_base::Vec3,
+        range: f64,
+        except: Option<Uuid>,
+    ) -> Vec<Arc<dyn PacketSink>> {
+        let range2 = range * range;
+        self.lock()
+            .iter()
+            .filter(|p| p.world == world && Some(p.uuid) != except)
+            .filter(|p| {
+                p.presence.latest().is_some_and(|l| {
+                    let (dx, dy, dz) = (l.pos.x - pos.x, l.pos.y - pos.y, l.pos.z - pos.z);
+                    dx * dx + dy * dy + dz * dz < range2
+                })
+            })
+            .map(|p| Arc::clone(&p.sink))
+            .collect()
+    }
+
     fn receivers(&self, except: Option<Uuid>) -> Vec<Receiver> {
         self.lock()
             .iter()

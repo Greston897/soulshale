@@ -576,6 +576,18 @@ impl EventKind for CompostItem {
     type Event<'a> = CompostEvent<'a>;
 }
 
+///  Since 1.29. The record kind of a `PhysicsBatchEvent`: the
+///  `BLOCK_PHYSICS` events of one block change's neighbours in one call, for handlers
+///  subscribed to `BLOCK_PHYSICS` with `subscribe_flag::BATCH`. Not subscribable
+///  itself (`crate::status::UNSUPPORTED`) and not among the fired kinds.
+#[derive(Debug)]
+pub enum BlockPhysicsBatch {}
+
+impl EventKind for BlockPhysicsBatch {
+    const KIND: u32 = abi::events::event::BLOCK_PHYSICS_BATCH;
+    type Event<'a> = PhysicsBatchEvent<'a>;
+}
+
 ///  A player's menu opens (`MenuEvent`); cancellable: it stays closed.
 #[derive(Debug)]
 pub enum InventoryOpen {}

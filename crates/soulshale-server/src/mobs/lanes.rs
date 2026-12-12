@@ -498,7 +498,18 @@ impl WorldMobs {
         let mut walk = std::mem::take(&mut self.ride_walk);
         while let Some(step) = walk.next_from(ents, &mut roots) {
             match step {
-                Walk::Tick { id, .. } => self.tick_one(level, run, ents, id),
+                Walk::Tick { id, .. } => {
+                    let queued = self.cx.travel.len();
+                    self.tick_one(level, run, ents, id);
+                    let left = self.cx.travel.get(queued..).is_some_and(|new| {
+                        new.iter().any(|r| {
+                            matches!(r, soulshale_game::portal::TravelRequest::Portal { entity, .. } if *entity == id)
+                        })
+                    });
+                    if left {
+                        walk.left_world(id);
+                    }
+                }
                 Walk::StopRiding(id) => stop_riding_in_walk(
                     level,
                     run.survival,
