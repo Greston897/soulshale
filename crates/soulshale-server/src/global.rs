@@ -27,6 +27,8 @@ pub struct Global {
     pub chat_types: ChatTypes,
     /// Operators and whitelist.
     pub access: Access,
+    /// The program around the server ([`crate::ServerBuilder::host`]).
+    pub(crate) host: crate::Host,
     /// A handle to the server for work on other worlds and `/stop`; set once the server runs.
     pub handle: OnceLock<ServerHandle>,
     /// The Bedrock frontend's forms and players; set once it runs.

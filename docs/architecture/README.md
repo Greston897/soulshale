@@ -73,7 +73,7 @@ change.
 
 | Crate | Depends on | Role and boundary |
 |---|---|---|
-| `soulshale-platform` | — | The one place of the core that talks to the operating system: clock, threads, limits, system random, files, sockets, HTTP. Backends (`native`, `wasi`) chosen at compile time. |
+| `soulshale-platform` | — | The one place of the core that talks to the operating system: clock, threads, limits, system random, files, sockets, HTTP, environment, the process (its id and program, programs it starts, the descriptors a restart hands over). Backends (`native`, `wasi`) chosen at compile time. |
 | `soulshale-base` | `soulshale-platform` | Java-exact maths and random generators, positions, bounding boxes, slot maps, bit sets, the per-tick arena, ordered work (`order`). No Minecraft data. |
 | `soulshale-macros` | — | `#[derive(Packet)]`, the rule catalogue and behaviour tables. |
 | `soulshale-datagen` | — | Build-time generator: extracts Mojang's data from the server jar pinned in `data/vanilla/version.toml` into a per-machine cache and writes the tables of `soulshale-data`. |
@@ -94,7 +94,7 @@ change.
 | `soulshale-plugin-host` | `soulshale-abi`, `soulshale-nbt`, `soulshale-platform` | Loads plugins, runs their callbacks on the right owner, isolates crashes and hangs. Knows the ABI, not the game: the server fills its world access. |
 | `soulshale-game` | `soulshale-abi`, `soulshale-base`, `soulshale-chunk`, `soulshale-command`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-nbt`, `soulshale-platform`, `soulshale-protocol`, `soulshale-world`, `soulshale-worldgen` | Gameplay: the level (`Level`), block behaviours, entities and mob AI, physics, items, inventories, players, the commands' syntax. Game events reach plugins through the `GameHooks` trait, keyed by the ABI's event kinds. Starts no threads and opens no connections. |
 | `soulshale-multiversion` | `soulshale-base`, `soulshale-data`, `soulshale-nbt`, `soulshale-protocol` | Translation of older clients' packets to the server's version and back. |
-| `soulshale-net` | `soulshale-base`, `soulshale-data`, `soulshale-datapack`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-platform`, `soulshale-protocol` | The network pipeline on its own small async runtime: listener, connection states, authentication, compression, encryption, rate limits. The game never touches the runtime. |
+| `soulshale-net` | `soulshale-data`, `soulshale-datapack`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-platform`, `soulshale-protocol` | The network pipeline on its own small async runtime: listener, connection states, authentication, compression, encryption, rate limits. The game never touches the runtime. |
 | `soulshale-bedrock` | `soulshale-data`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol` | The Bedrock frontend: RakNet, Xbox Live login and Bedrock ↔ Java translation over virtual connections. |
 | `soulshale-server` | `soulshale-abi`, `soulshale-base`, `soulshale-bedrock`, `soulshale-chunk`, `soulshale-command`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Wires everything: startup, slots (`ServerBuilder`), tick loop, world threads, compute pool, command execution, the plugin bridge, autosave, shutdown, watchdog. |
 | `soulshale` | `soulshale-base`, `soulshale-config`, `soulshale-data`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage` | The program shell: command line, logging, terminal, allocator, control socket, update handover. Everything else goes through `soulshale-server`. |
@@ -203,7 +203,7 @@ fork that uses them merges new versions easily.
 | Storage | `soulshale-storage` (`format.rs`, `layout.rs`), the `chunk-storage` slot | World formats (Anvil, the own format) and folder layouts; another backend fills the slot. |
 | Game hooks | `soulshale_game::hooks::GameHooks` | How game events leave the game. The server implements it for the plugin host; an embedder or fork can implement its own. |
 | Platform | `soulshale-platform` | A new target: one backend that implements every area trait. |
-| Embedding | `soulshale_server::ServerBuilder` | Running the server inside another program; the `soulshale` binary is one such program. |
+| Embedding | `soulshale_server::ServerBuilder`, `soulshale_server::Host` | Running the server inside another program; the `soulshale` binary is one such program. The `Host` says what the server may do with the process: only a host that names its program gets updates replacing it and restarts that keep the players. |
 
 ## Adding a mechanic
 

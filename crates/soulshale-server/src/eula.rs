@@ -27,7 +27,7 @@ pub fn accept(dir: &Path) -> io::Result<()> {
 
 /// Whether the EULA is accepted. Creates `eula.txt` with `eula=false` if it is missing.
 pub fn check(dir: &Path) -> io::Result<bool> {
-    if std::env::var(EULA_ENV).is_ok_and(|v| v.eq_ignore_ascii_case("true")) {
+    if soulshale_platform::env::var(EULA_ENV).is_ok_and(|v| v.eq_ignore_ascii_case("true")) {
         return Ok(true);
     }
     let path = dir.join(EULA_FILE);

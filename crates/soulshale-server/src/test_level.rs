@@ -28,7 +28,7 @@ pub(crate) fn flat_level() -> Level {
     soulshale_chunk::facts::install_vanilla(&[], &[], 1);
     let info = WorldInfo {
         dimension: "minecraft:overworld".to_owned(),
-        dir: std::env::temp_dir(),
+        dir: soulshale_platform::env::temp_dir(),
         min_y: -64,
         height: 384,
         seed: 0,

@@ -21,8 +21,9 @@ tokio = { workspace = true, features = ["net"] }
 [target.'cfg(unix)'.dependencies]
 # Thread priority, memory advice.
 libc.workspace = true
-# The limit of open files, process CPU time, huge pages, the clock tick of `/proc`.
-nix = { workspace = true, features = ["feature", "process", "resource", "time"] }
+# The limit of open files, process CPU time, huge pages, the clock tick of `/proc`; free disk
+# space, descriptor flags and memory files (`process`).
+nix = { workspace = true, features = ["feature", "fs", "process", "resource", "time"] }
 
 [target.'cfg(any(unix, windows))'.dependencies]
 # The HTTP client (`http`).

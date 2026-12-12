@@ -635,7 +635,7 @@ pub struct EnvOverrides {
 impl EnvOverrides {
     /// Reads the overrides of the current process.
     pub fn from_process() -> EnvOverrides {
-        Self::from_vars(std::env::vars())
+        Self::from_vars(soulshale_platform::env::vars())
     }
 
     /// Reads the overrides from `(name, value)` pairs. Empty values are ignored, and so is
@@ -749,7 +749,7 @@ fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigE
     // `SOULSHALE_<KEY>` (e.g. `SOULSHALE_SERVER_PORT`) overrides a key for this run only; the
     // file keeps its own value. An empty variable is ignored, so is `default` for keys with a
     // fixed set of values. A replaced value of the file is logged.
-    let vars = overrides::property_vars(|name| std::env::var(name).ok());
+    let vars = overrides::property_vars(|name| soulshale_platform::env::var(name).ok());
     let (properties, report) = overrides::apply_properties(&typed, &vars);
     for o in &report {
         o.log();

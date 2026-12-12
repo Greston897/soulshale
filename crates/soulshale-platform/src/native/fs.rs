@@ -100,4 +100,30 @@ impl Files for Native {
             std::os::windows::fs::symlink_file(original, link)
         }
     }
+
+    #[inline]
+    fn copy_owner(like: &Metadata, file: &Path) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            let _ = std::os::unix::fs::chown(file, Some(like.uid()), Some(like.gid()));
+        }
+        #[cfg(windows)]
+        let _ = (like, file);
+    }
+
+    #[cfg(unix)]
+    fn free_space(path: &Path) -> Option<u64> {
+        let stat = nix::sys::statvfs::statvfs(path).ok()?;
+        #[allow(
+            clippy::useless_conversion,
+            reason = "the field types differ between systems"
+        )]
+        Some(u64::from(stat.blocks_available()).saturating_mul(u64::from(stat.fragment_size())))
+    }
+
+    #[cfg(windows)]
+    fn free_space(_path: &Path) -> Option<u64> {
+        None
+    }
 }

@@ -40,7 +40,7 @@ pub(crate) fn remote(config: &Config) -> Option<Remote> {
     }
     let key = |value: &str, env: &str| {
         if value.is_empty() {
-            std::env::var(env).unwrap_or_default()
+            soulshale_platform::env::var(env).unwrap_or_default()
         } else {
             value.to_owned()
         }

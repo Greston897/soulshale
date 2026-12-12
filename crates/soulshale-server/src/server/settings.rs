@@ -78,7 +78,7 @@ impl super::Server {
     /// do not.
     pub fn check_updates(&mut self) {
         if let Some(net) = &mut self.net {
-            net.updates = Some(crate::updates::Updates::default());
+            net.updates = Some(crate::updates::Updates::new(self.global.host.clone()));
             net.apply_updates(&self.config);
         }
     }

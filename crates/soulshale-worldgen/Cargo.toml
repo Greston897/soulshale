@@ -38,6 +38,8 @@ wide.workspace = true
 rustc-hash.workspace = true
 serde_json.workspace = true
 soulshale-base.workspace = true
+# The environment switches of the included modules (`noise::lanes`).
+soulshale-platform.workspace = true
 bytemuck.workspace = true
 wide.workspace = true
 

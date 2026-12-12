@@ -6,10 +6,10 @@
 //! (`SoulshaleMath.java`) instead. The helper starts on the first question, answers over its
 //! stdin/stdout and stops again after a minute without questions; answers are cached.
 
+use soulshale_platform::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use soulshale_platform::time::{Duration, Instant};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use rustc_hash::FxHashMap;
@@ -105,10 +105,10 @@ impl JavaMath {
         let exe = format!("java{}", std::env::consts::EXE_SUFFIX);
         let homes = ["SOULSHALE_JAVA_HOME", "JAVA_HOME"]
             .into_iter()
-            .filter_map(std::env::var_os)
+            .filter_map(soulshale_platform::env::var_os)
             .map(|home| PathBuf::from(home).join("bin"));
-        let path: Vec<PathBuf> = std::env::var_os("PATH")
-            .map(|p| std::env::split_paths(&p).collect())
+        let path: Vec<PathBuf> = soulshale_platform::env::var_os("PATH")
+            .map(|p| soulshale_platform::env::split_paths(&p).collect())
             .unwrap_or_default();
         homes
             .chain(path)
@@ -264,8 +264,10 @@ fn private_dir() -> std::io::Result<PathBuf> {
     let nanos = soulshale_platform::time::wall()
         .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos());
-    let dir =
-        std::env::temp_dir().join(format!("soulshale-math-{}-{nanos:09}", std::process::id()));
+    let dir = soulshale_platform::env::temp_dir().join(format!(
+        "soulshale-math-{}-{nanos:09}",
+        soulshale_platform::process::id()
+    ));
     // `create_dir` fails when the path exists: nobody else's class is ever loaded.
     soulshale_platform::fs::create_dir(&dir)?;
     Ok(dir)

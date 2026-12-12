@@ -88,7 +88,7 @@ pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {
 
 /// Opens the tick log named by `SOULSHALE_TICK_LOG` (relative to the working directory), if set.
 pub(super) fn open_tick_log() -> Option<std::io::BufWriter<soulshale_platform::fs::File>> {
-    let path = std::env::var_os("SOULSHALE_TICK_LOG")?;
+    let path = soulshale_platform::env::var_os("SOULSHALE_TICK_LOG")?;
     match soulshale_platform::fs::File::create(&path) {
         Ok(file) => Some(std::io::BufWriter::new(file)),
         Err(e) => {
