@@ -111,7 +111,7 @@ struct Facts {
 fn facts(server: &Server) -> Facts {
     let global = server.global();
     let mut s = String::new();
-    let _ = writeln!(s, "Version: {}", global.version);
+    let _ = writeln!(s, "Version: {}", global.edge.version);
     let _ = writeln!(s, "Profile: {:?}", server.config().profile);
     let limits = server.limits();
     let _ = writeln!(
@@ -129,7 +129,7 @@ fn facts(server: &Server) -> Facts {
     );
     {
         let times = global
-            .tick_times
+            .ticking.tick_times
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         for (label, ticks) in [("5s", 100), ("1m", 1200), ("5m", 6000)] {
@@ -142,10 +142,10 @@ fn facts(server: &Server) -> Facts {
             }
         }
     }
-    let _ = writeln!(s, "Players online: {}", global.players.count());
+    let _ = writeln!(s, "Players online: {}", global.roster.players.count());
     let _ = writeln!(s, "\nWorlds:");
-    for (world, name, kind) in global.dimensions.iter() {
-        let loaded = global.dimensions.is_loaded(world);
+    for (world, name, kind) in global.world.dimensions.iter() {
+        let loaded = global.world.dimensions.is_loaded(world);
         let _ = writeln!(
             s,
             "  {name} ({kind}){}",
@@ -153,7 +153,7 @@ fn facts(server: &Server) -> Facts {
         );
     }
     let _ = writeln!(s, "\nPlugins:");
-    for p in global.plugins.list() {
+    for p in global.plugin.plugins.list() {
         let _ = writeln!(
             s,
             "  {}{} {} ({})",

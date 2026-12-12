@@ -136,7 +136,7 @@ impl WorldSurvival {
                 .filter(|c| crate::players::works_ahead(c, world_mut.entities.player_count()))
         {
             let blocks = WorldBlocks(&world_mut.chunks);
-            let facts = &global.level.block_facts;
+            let facts = &global.world.level.block_facts;
             inside_ahead(compute, &world_mut.entities, &blocks, facts, &mut ahead);
         } else if !ahead.is_empty() {
             ahead = Vec::new();
@@ -151,7 +151,7 @@ impl WorldSurvival {
                 .filter(|&id| arrived.is_none_or(|a| a == id)),
         );
         let mut removed = std::mem::take(&mut self.scratch);
-        let level = &global.level;
+        let level = &global.world.level;
         let rules = level.rules().clone();
         // The players' `pushEntities` and `touch` see the level without its entities, as the
         // mob ticks do.

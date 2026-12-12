@@ -82,7 +82,7 @@ impl Server {
     /// Whether the extra world `world` is a fork (backups may leave it out).
     pub(crate) fn is_fork(&self, world: WorldId) -> bool {
         self.global
-            .dimensions
+            .world.dimensions
             .folder(world)
             .is_some_and(|f| self.dir.join(f).join(fork::MARKER).is_file())
     }
@@ -202,9 +202,9 @@ impl Server {
         let (_, old) = fork::check_fork(&self.dir, &self.fork_reserved(), name)?;
         let source = self
             .global
-            .dimensions
+            .world.dimensions
             .world(&old.source)
-            .filter(|&w| self.global.dimensions.is_loaded(w))
+            .filter(|&w| self.global.world.dimensions.is_loaded(w))
             .ok_or_else(|| format!("its source {} is not loaded", old.source))?;
         let (key, environment, place) = self.source_place(source)?;
         self.unload_fork(name)?;
@@ -266,7 +266,7 @@ impl Server {
     /// Unloads the fork `name` if it is loaded, without saving it.
     fn unload_fork(&mut self, name: &str) -> Result<(), String> {
         let key = crate::worlds::dimension_key(name)?;
-        let dims = &self.global.dimensions;
+        let dims = &self.global.world.dimensions;
         if let Some(id) = dims.world(&key).filter(|&w| dims.is_loaded(w)) {
             self.unload_world(id, false)?;
         }
@@ -279,7 +279,7 @@ impl Server {
 
     /// The source's key, environment and files.
     fn source_place(&self, world: WorldId) -> Result<(String, Environment, SourcePlace), String> {
-        let dims = &self.global.dimensions;
+        let dims = &self.global.world.dimensions;
         if !dims.is_loaded(world) {
             return Err("the world is not loaded".to_owned());
         }
@@ -334,7 +334,7 @@ impl Server {
             source: job.info.source.clone(),
         });
         // After `/save-off` nothing is written: the copy takes what is on disk.
-        let skip_chunks = !self.global.level.auto_save.load(Ordering::Relaxed);
+        let skip_chunks = !self.global.world.level.auto_save.load(Ordering::Relaxed);
         // A paused server runs no save rounds: the source is written now instead.
         let flush = self.paused();
         self.run_in_world(
@@ -346,7 +346,7 @@ impl Server {
                 }));
             }),
         );
-        let writer = self.global.level.writer().clone();
+        let writer = self.global.world.level.writer().clone();
         let handle = self.handle();
         let dir = self.dir.clone();
         let global = Arc::clone(&self.global);

@@ -27,7 +27,7 @@ impl Server {
         log::info!("{}", style::console(style::WARNING, "Stopping server"));
         self.global.operator.pregen.save(self.global.operator.dir());
         crate::operator::trim::stop(&self.global);
-        self.global.plugins.disable_all();
+        self.global.plugin.plugins.disable_all();
         let message = crate::operator::restart::kick_message(&self.global).unwrap_or_else(|| {
             soulshale_protocol::text::Component::translatable(
                 "multiplayer.disconnect.server_shutdown",
@@ -55,7 +55,7 @@ impl Server {
             );
         }
         // Handed-over and kicked by the network alike; Bedrock players still get the message.
-        for player in self.global.players.snapshot() {
+        for player in self.global.roster.players.snapshot() {
             player.sink.kick(message.clone());
         }
         log::info!("Saving players");
@@ -79,7 +79,7 @@ impl Server {
                     };
                     let dimension = u16::try_from(index)
                         .ok()
-                        .and_then(|i| self.global.dimensions.name(WorldId(i)))
+                        .and_then(|i| self.global.world.dimensions.name(WorldId(i)))
                         .unwrap_or("?");
                     log::info!("Saving chunks for level '{level}'/{dimension}");
                     let _ = thread.sender.send(WorldMsg::Stop { save: true });
@@ -90,17 +90,17 @@ impl Server {
                     {
                         let name = u16::try_from(index)
                             .ok()
-                            .and_then(|i| self.global.dimensions.name(WorldId(i)));
+                            .and_then(|i| self.global.world.dimensions.name(WorldId(i)));
                         unsaved.push(name.unwrap_or("?").to_owned());
                     }
                 }
             }
         }
         // The running session ends once no world records into it any more.
-        self.global.session.stop();
-        self.global.systems.save(&self.global.level.data);
-        self.global.level.save();
-        self.global.level.writer().flush();
+        self.global.diagnostics.session.stop();
+        self.global.systems.game.save(&self.global.world.level.data);
+        self.global.world.level.save();
+        self.global.world.level.writer().flush();
         // After the last player save: a store a plugin provides answers until here.
         self.player_store.close();
         self.io.shutdown();

@@ -108,12 +108,12 @@ pub(super) fn emergency_save(routes: Routes, global: Arc<Global>) -> Box<dyn FnO
     Box::new(move |details| {
         write_report(
             global.operator.dir(),
-            &global.version,
+            &global.edge.version,
             "Watching Server",
             details,
         );
         let deadline = soulshale_platform::time::now() + EMERGENCY_SAVE_TIME;
-        let skip_chunks = !global.level.auto_save.load(Ordering::Relaxed);
+        let skip_chunks = !global.world.level.auto_save.load(Ordering::Relaxed);
         let (done, saved) = mpsc::channel::<WorldId>();
         let mut pending = Vec::new();
         let senders: Vec<_> = routes
@@ -148,11 +148,11 @@ pub(super) fn emergency_save(routes: Routes, global: Arc<Global>) -> Box<dyn FnO
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => break,
             }
         }
-        let name = |id: WorldId| global.dimensions.name(id).unwrap_or("?").to_owned();
+        let name = |id: WorldId| global.world.dimensions.name(id).unwrap_or("?").to_owned();
         let unsaved: Vec<String> = pending.into_iter().map(name).collect();
-        global.systems.save(&global.level.data);
-        global.level.save();
-        global.level.writer().flush();
+        global.systems.game.save(&global.world.level.data);
+        global.world.level.save();
+        global.world.level.writer().flush();
         if asked == 0 {
             log::error!("The worlds tick on the hanging server thread and were not saved");
         } else if unsaved.is_empty() {

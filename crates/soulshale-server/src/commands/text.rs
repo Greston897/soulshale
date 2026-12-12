@@ -149,7 +149,7 @@ impl Context<'_, '_> {
 
     /// The entities of a selector pattern (`EntitySelector.findEntities`).
     fn select(&self, pattern: &str) -> Result<Vec<Target>, CommandError> {
-        let commands = self.env.global.commands();
+        let commands = self.env.global.systems.commands();
         let limits = commands.limits();
         let mut reader = StringReader::new(pattern);
         let selector = SelectorParser::new(&mut reader, true, limits).parse()?;
@@ -170,7 +170,7 @@ impl Context<'_, '_> {
         } else {
             name.to_owned()
         };
-        let board = self.env.global.systems.scoreboard();
+        let board = self.env.global.systems.game.scoreboard();
         let Some(objective) = board.objective(objective) else {
             return Ok(Component::empty());
         };
@@ -205,7 +205,7 @@ impl Context<'_, '_> {
             return Ok(Component::empty());
         }
         self.nbt_count = self.nbt_count.saturating_add(1);
-        let commands = self.env.global.commands();
+        let commands = self.env.global.systems.commands();
         let limits = commands.limits();
         let Ok(path) = soulshale_command::nbt_path::parse(&mut StringReader::new(path), limits)
         else {
@@ -218,7 +218,7 @@ impl Context<'_, '_> {
                 } else {
                     format!("minecraft:{id}")
                 };
-                let storage = self.env.global.systems.storage();
+                let storage = self.env.global.systems.game.storage();
                 vec![Tag::Compound(storage.get(&id).cloned().unwrap_or_default())]
             }
             NbtSource::Entity(pattern) => self

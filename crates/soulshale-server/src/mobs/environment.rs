@@ -37,7 +37,7 @@ pub(super) fn environment_with(
 ) -> Environment {
     let facts = dimension_facts(global, dimension);
     let (day, day_count) = {
-        let clocks = global.level.clocks();
+        let clocks = global.world.level.clocks();
         let inputs = &mut level.attribute_inputs;
         inputs.set_clocks(clocks.clocks.iter().map(|c| c.total_ticks));
         let day = clocks.timeline("minecraft:day").and_then(|t| {
@@ -50,9 +50,9 @@ pub(super) fn environment_with(
         });
         (day.map_or(6000, |d| d.0), day.map_or(0, |d| d.1))
     };
-    let world = global.dimensions.world(dimension);
+    let world = global.world.dimensions.world(dimension);
     let kind = world
-        .and_then(|w| global.dimensions.kind(w))
+        .and_then(|w| global.world.dimensions.kind(w))
         .unwrap_or(dimension);
     if level.attribute_inputs.dimension_type != kind {
         kind.clone_into(&mut level.attribute_inputs.dimension_type);

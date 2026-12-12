@@ -229,7 +229,7 @@ impl WorldMobs {
             // `Raids.tick` without raids: only its counter moves.
             level.entities.raids.tick_counter();
         } else {
-            let state = &global.level;
+            let state = &global.world.level;
             let rules = state.rules().clone();
             let env = environment(global, dimension, survival, self.seed, level);
             let mut cx = soulshale_game::raid::RaidTick {
@@ -320,7 +320,7 @@ impl WorldMobs {
             self.cx.dragon_fight = None;
             return;
         };
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let no_blocks = NoBlocks;
@@ -366,7 +366,7 @@ impl WorldMobs {
         let Some(fight) = &mut self.fight else {
             return;
         };
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let no_blocks = NoBlocks;
@@ -469,7 +469,7 @@ impl WorldMobs {
         if pending.is_empty() && inputs.is_empty() {
             return;
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let network_ids = std::sync::Arc::clone(level.network_ids_arc());
@@ -559,7 +559,7 @@ impl WorldMobs {
         let Some(table) = self.table.clone() else {
             return;
         };
-        let state = &global.level;
+        let state = &global.world.level;
         let rules = state.rules().clone();
         let difficulty = state.difficulty();
         // New chunks: their animals once they are live.
@@ -611,7 +611,7 @@ impl WorldMobs {
     /// `tickChunks` after the random ticks: the custom spawners of the overworld, only with
     /// `doMobSpawning`.
     pub(crate) fn custom_spawn(&mut self, level: &mut Level, global: &Global, dimension: &str) {
-        let state = &global.level;
+        let state = &global.world.level;
         let rules = state.rules().clone();
         if dimension != "minecraft:overworld" || !rules.bool(Rule::SPAWN_MOBS) {
             return;
@@ -622,11 +622,11 @@ impl WorldMobs {
         let env = level.spawner_env.env;
         // `isAtTimeMarker(defaultClock, ROLL_VILLAGE_SIEGE)`.
         let roll_siege = global
-            .dimensions
+            .world.dimensions
             .world(dimension)
-            .and_then(|w| global.dimensions.default_clock(w))
+            .and_then(|w| global.world.dimensions.default_clock(w))
             .is_some_and(|clock| {
-                global.level.clocks().clocks.get(clock).is_some_and(|c| {
+                global.world.level.clocks().clocks.get(clock).is_some_and(|c| {
                     c.marker("minecraft:roll_village_siege")
                         .is_some_and(|m| m.occurs_at(c.total_ticks))
                 })
@@ -770,7 +770,7 @@ impl WorldMobs {
                 survival.effects.push(e);
             }
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         // `WitherSkullBlock.setPlacedBy` of the skulls players placed since the last tick.
@@ -939,7 +939,7 @@ impl WorldMobs {
         global: &Global,
         dimension: &str,
     ) {
-        let state = &global.level;
+        let state = &global.world.level;
         let rules = state.rules().clone();
         while !self.cx.actions.is_empty() || !self.cx.dragon_events.is_empty() {
             self.apply_queued(level, survival, global, dimension, &rules);
@@ -1027,7 +1027,7 @@ impl WorldMobs {
             level.finish_explosion();
             return;
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let hurts = std::mem::take(&mut level.output().explosion_hurts);
@@ -1162,7 +1162,7 @@ impl WorldMobs {
         if !busy {
             return;
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let mut ents = std::mem::take(&mut level.entities);
@@ -1205,7 +1205,7 @@ impl WorldMobs {
         if level.output().magic_hurts.is_empty() {
             return;
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let hurts = std::mem::take(&mut level.output().magic_hurts);
@@ -1257,7 +1257,7 @@ impl WorldMobs {
         let mut hits = std::mem::take(&mut self.bolt_hits);
         lightning::tick(level, id, &mut hits);
         if !hits.is_empty() {
-            let state = &global.level;
+            let state = &global.world.level;
             let rules = state.rules().clone();
             let mut ents = std::mem::take(&mut level.entities);
             let mut random = level.lend_random();
@@ -1314,7 +1314,7 @@ fn distance_sqr_to_box(b: &Aabb, p: Vec3) -> f64 {
 /// `getOverworldClockTime`: the ticks of the overworld clock.
 pub(crate) fn overworld_clock_time(global: &Global) -> i64 {
     global
-        .level
+        .world.level
         .clocks()
         .clocks
         .iter()
@@ -1325,9 +1325,9 @@ pub(crate) fn overworld_clock_time(global: &Global) -> i64 {
 /// The facts of a loaded world's dimension type (Vanilla's by key when it is not loaded).
 pub(crate) fn dimension_facts(global: &Global, dimension: &str) -> crate::level::DimensionFacts {
     global
-        .dimensions
+        .world.dimensions
         .world(dimension)
-        .and_then(|w| global.dimensions.facts(w))
+        .and_then(|w| global.world.dimensions.facts(w))
         .unwrap_or_else(|| crate::dimensions::facts_of(None, dimension))
 }
 
@@ -1340,7 +1340,7 @@ pub(crate) fn moon_brightness(global: &Global, dimension: &str) -> f32 {
         return 1.0;
     }
     let moon = {
-        let clocks = global.level.clocks();
+        let clocks = global.world.level.clocks();
         clocks.timeline("minecraft:moon").and_then(|t| {
             clocks
                 .clocks
@@ -1370,7 +1370,7 @@ fn join_team_of(level: &Level, global: &Global, entity: EntityId, summoned: Enti
     let Some(team) = crate::scoreboard::entity_team(global, &of).map(|t| t.name) else {
         return;
     };
-    if global.systems.scoreboard().join_team(&new, &team) {
+    if global.systems.game.scoreboard().join_team(&new, &team) {
         crate::scoreboard::flush(global);
     }
 }

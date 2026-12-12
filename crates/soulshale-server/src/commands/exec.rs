@@ -53,15 +53,15 @@ pub(crate) fn find_player(
 /// The tab list part of a game mode change (`broadcastAll(UPDATE_GAME_MODE)`).
 pub(crate) fn broadcast_game_mode(global: &Global, uuid: u128, mode: GameMode) {
     global
-        .players
+        .roster.players
         .update_info(Uuid(uuid), |e| e.game_mode = mode);
     if let Some(entry) = global
-        .players
+        .roster.players
         .info_entries()
         .into_iter()
         .find(|e| e.uuid == uuid)
     {
-        global.players.broadcast_info(
+        global.roster.players.broadcast_info(
             &PlayerInfoUpdate {
                 actions: info_action::UPDATE_GAME_MODE,
                 ..join::player_info_add([&entry])
@@ -94,7 +94,7 @@ fn apply_game_mode(
     // camera resets in the next tick).
     let using = player.survival.using_item.is_some();
     if mode == GameMode::Spectator && (using || level.entities.vehicle_of(id).is_some()) {
-        let dimension = global.dimensions.name_or_overworld(world).to_owned();
+        let dimension = global.world.dimensions.name_or_overworld(world).to_owned();
         crate::survival::WorldSurvival::with_entities(
             level,
             global,
@@ -181,10 +181,10 @@ pub(crate) fn game_mode(
             );
         } else {
             let feedback = global
-                .level
+                .world.level
                 .rules()
                 .bool(soulshale_game::survival::rules::Rule::SEND_COMMAND_FEEDBACK);
-            if feedback && let Some((sink, _)) = global.players.connection(Uuid(target.uuid)) {
+            if feedback && let Some((sink, _)) = global.roster.players.connection(Uuid(target.uuid)) {
                 sink.send(
                     &soulshale_protocol::packets::play::clientbound::SystemChat {
                         content: Component::translatable(
@@ -717,7 +717,7 @@ pub(crate) fn plugin_world(global: &crate::global::Global, index: u32) -> Option
     u16::try_from(index)
         .ok()
         .map(WorldId)
-        .filter(|&w| global.dimensions.is_loaded(w))
+        .filter(|&w| global.world.dimensions.is_loaded(w))
 }
 
 /// `ComponentUtils.formatList` with `, ` in gray.
@@ -741,7 +741,7 @@ pub(crate) fn format_list(items: Vec<Component>) -> Component {
 
 /// `ListPlayersCommand`.
 pub(crate) fn list(source: &CommandSource, global: &Global, uuids: bool) -> i32 {
-    let players = global.players.snapshot();
+    let players = global.roster.players.snapshot();
     let names: Vec<Component> = players
         .iter()
         .map(|p| {
@@ -756,7 +756,7 @@ pub(crate) fn list(source: &CommandSource, global: &Global, uuids: bool) -> i32 
         })
         .collect();
     let count = i32::try_from(players.len()).unwrap_or(i32::MAX);
-    let max = i32::try_from(global.players.max_players()).unwrap_or(i32::MAX);
+    let max = i32::try_from(global.roster.players.max_players()).unwrap_or(i32::MAX);
     source.send_success(
         global,
         Component::translatable_args(
@@ -810,7 +810,7 @@ pub(crate) fn time_gametime(source: &CommandSource, global: &Global, game_time: 
 /// `say`: broadcast as `say_command`.
 pub(crate) fn say(source: &CommandSource, global: &Global, message: &ChatMessage) {
     let chat_type = ChatTypeBound {
-        chat_type: global.chat_types.say_command,
+        chat_type: global.roster.chat_types.say_command,
         name: source.chat_name(global),
         target_name: None,
     };
@@ -826,25 +826,25 @@ pub(crate) fn msg(
 ) -> i32 {
     let sender = source.chat_name(global);
     let incoming = ChatTypeBound {
-        chat_type: global.chat_types.msg_incoming,
+        chat_type: global.roster.chat_types.msg_incoming,
         name: sender.clone(),
         target_name: None,
     };
-    let max = global.chat.max_pending_messages;
+    let max = global.roster.chat.max_pending_messages;
     for target in targets {
         let outgoing = ChatTypeBound {
-            chat_type: global.chat_types.msg_outgoing,
+            chat_type: global.roster.chat_types.msg_outgoing,
             name: sender.clone(),
             target_name: Some(
                 global
-                    .players
+                    .roster.players
                     .chat_name(Uuid(target.uuid))
                     .unwrap_or_else(|| display_name(&target.name, target.uuid)),
             ),
         };
         let to_sender = source
             .uuid()
-            .is_some_and(|u| global.players.send_chat(Uuid(u), message, &outgoing, max));
+            .is_some_and(|u| global.roster.players.send_chat(Uuid(u), message, &outgoing, max));
         if !to_sender {
             log::info!(
                 "You whisper to {}: {}",
@@ -853,7 +853,7 @@ pub(crate) fn msg(
             );
         }
         global
-            .players
+            .roster.players
             .send_chat(Uuid(target.uuid), message, &incoming, max);
     }
     i32::try_from(targets.len()).unwrap_or(i32::MAX)
@@ -867,9 +867,9 @@ pub(crate) fn kick(
     reason: &Component,
 ) -> i32 {
     for target in targets {
-        if let Some((sink, _)) = global.players.connection(Uuid(target.uuid)) {
+        if let Some((sink, _)) = global.roster.players.connection(Uuid(target.uuid)) {
             let world = u32::from(target.world.0);
-            match crate::plugins::player_kick(&global.plugins, world, target.uuid, reason.clone()) {
+            match crate::plugins::player_kick(&global.plugin.plugins, world, target.uuid, reason.clone()) {
                 Some(reason) => sink.kick(reason),
                 // A plugin kept the player (Bukkit's cancelled `PlayerKickEvent`).
                 None => continue,
@@ -913,7 +913,7 @@ pub(crate) fn op(
 ) -> Result<i32, CommandError> {
     let mut count = 0;
     for p in profiles {
-        if global.access.op(p.uuid, &p.name) {
+        if global.roster.access.op(p.uuid, &p.name) {
             count += 1;
             super::permissions_changed(global, p.uuid);
             source.send_success(
@@ -940,7 +940,7 @@ pub(crate) fn deop(
 ) -> Result<i32, CommandError> {
     let mut count = 0;
     for p in profiles {
-        if global.access.deop(p.uuid) {
+        if global.roster.access.deop(p.uuid) {
             count += 1;
             super::permissions_changed(global, p.uuid);
             source.send_success(
@@ -961,11 +961,11 @@ pub(crate) fn deop(
 
 /// `PlayerList.kickUnlistedPlayers` when `enforce-whitelist` is on.
 pub(crate) fn kick_unlisted(global: &Global) {
-    if !global.access.enforce_whitelist() || !global.access.whitelist_enabled() {
+    if !global.roster.access.enforce_whitelist() || !global.roster.access.whitelist_enabled() {
         return;
     }
-    for p in global.players.snapshot() {
-        if !global.access.is_whitelisted(p.uuid.0) {
+    for p in global.roster.players.snapshot() {
+        if !global.roster.access.is_whitelisted(p.uuid.0) {
             p.sink.kick(Component::translatable(
                 "multiplayer.disconnect.not_whitelisted",
                 vec![],
@@ -980,7 +980,7 @@ pub(crate) fn whitelist_switch(
     global: &Global,
     on: bool,
 ) -> Result<i32, CommandError> {
-    if global.access.whitelist_enabled() == on {
+    if global.roster.access.whitelist_enabled() == on {
         let key = if on {
             "commands.whitelist.alreadyOn"
         } else {
@@ -988,7 +988,7 @@ pub(crate) fn whitelist_switch(
         };
         return Err(CommandError::new(key, vec![]));
     }
-    global.access.set_whitelist_enabled(on);
+    global.roster.access.set_whitelist_enabled(on);
     let key = if on {
         "commands.whitelist.enabled"
     } else {
@@ -1003,7 +1003,7 @@ pub(crate) fn whitelist_switch(
 
 /// `whitelist list`.
 pub(crate) fn whitelist_list(source: &CommandSource, global: &Global) -> i32 {
-    let names = global.access.whitelisted_names();
+    let names = global.roster.access.whitelisted_names();
     if names.is_empty() {
         source.send_success(
             global,
@@ -1036,9 +1036,9 @@ pub(crate) fn whitelist_change(
     let mut count = 0;
     for p in profiles {
         let changed = if add {
-            global.access.whitelist_add(p.uuid, &p.name)
+            global.roster.access.whitelist_add(p.uuid, &p.name)
         } else {
-            global.access.whitelist_remove(p.uuid)
+            global.roster.access.whitelist_remove(p.uuid)
         };
         if changed {
             count += 1;
@@ -1070,7 +1070,7 @@ pub(crate) fn whitelist_change(
 
 /// `whitelist reload`.
 pub(crate) fn whitelist_reload(source: &CommandSource, global: &Global) -> i32 {
-    global.access.reload();
+    global.roster.access.reload();
     source.send_success(
         global,
         Component::translatable("commands.whitelist.reloaded", vec![]),
@@ -1116,7 +1116,7 @@ pub(crate) fn save_switch(
     on: bool,
 ) -> Result<i32, CommandError> {
     if global
-        .level
+        .world.level
         .auto_save
         .swap(on, std::sync::atomic::Ordering::Relaxed)
         == on

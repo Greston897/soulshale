@@ -84,7 +84,7 @@ enum WeatherType {
 
 impl WeatherType {
     fn apply(self, global: &Global) {
-        let mut data = global.level.weather();
+        let mut data = global.world.level.weather();
         match self {
             WeatherType::Clear => data.set(100_000, 0, false, false),
             WeatherType::Rain => data.set(0, 100_000, true, false),
@@ -141,7 +141,7 @@ impl TestDef {
     }
 
     fn world(&self, global: &Global) -> Option<WorldId> {
-        global.dimensions.world(&self.dimension)
+        global.world.dimensions.world(&self.dimension)
     }
 
     /// `describe`: the rows of the test instance screen.
@@ -201,7 +201,7 @@ impl Registry {
 
     fn load(global: &Global) -> Registry {
         let mut out = Registry::default();
-        let Some(packs) = global.packs.loaded() else {
+        let Some(packs) = global.systems.packs.loaded() else {
             return out;
         };
         if let Some(reg) = packs.registry("minecraft:test_environment") {
@@ -435,7 +435,7 @@ impl TestError {
     fn message(&self, global: &Global) -> String {
         match self {
             TestError::Unknown(reason) => reason.clone(),
-            _ => global.english(&self.description()),
+            _ => global.edge.english(&self.description()),
         }
     }
 }
@@ -647,7 +647,7 @@ struct Deferred {
 impl Deferred {
     fn run(self, env: &mut Env<'_>) {
         for id in self.functions {
-            let library = env.global.systems.functions();
+            let library = env.global.systems.game.functions();
             let Some(function) = library.get(&id).cloned() else {
                 log::error!("Test Batch failed for non-existent function {id}");
                 continue;
@@ -660,7 +660,7 @@ impl Deferred {
                 SourceKind::Console,
                 soulshale_game::commands::level::GAMEMASTERS,
                 env.world,
-                env.global.systems.spawn(),
+                env.global.systems.game.spawn(),
                 (0.0, 0.0),
                 None,
             );
@@ -702,7 +702,7 @@ impl GameTests {
 fn with_tests<R>(env: &mut Env<'_>, f: impl FnOnce(&mut GameTests, &mut Step<'_, '_>) -> R) -> R {
     let global: &Global = env.global;
     let (result, deferred) = {
-        let mut tests = global.systems.game_tests();
+        let mut tests = global.systems.game.game_tests();
         let mut step = Step {
             env,
             deferred: Deferred::default(),
@@ -716,7 +716,7 @@ fn with_tests<R>(env: &mut Env<'_>, f: impl FnOnce(&mut GameTests, &mut Step<'_,
 
 /// Sends `message` to an online player that accepts system messages.
 fn tell_player(global: &Global, uuid: u128, message: Component) {
-    if let Some((sink, inbox)) = global.players.connection(Uuid(uuid)) {
+    if let Some((sink, inbox)) = global.roster.players.connection(Uuid(uuid)) {
         let accepts = inbox
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -732,7 +732,7 @@ fn tell_player(global: &Global, uuid: u128, message: Component) {
 
 /// `ReportGameListener.say`: to every player.
 fn say(global: &Global, color: NamedColor, text: String) {
-    global.players.broadcast_system(
+    global.roster.players.broadcast_system(
         Component::text(text).color(Color::Named(color)),
         false,
         None,
@@ -746,7 +746,7 @@ fn server_source(global: &Global) -> Option<CommandSource> {
         SourceKind::Console,
         4,
         WorldId(0),
-        global.systems.spawn(),
+        global.systems.game.spawn(),
         (0.0, 0.0),
         None,
     ))
@@ -766,7 +766,7 @@ fn activate(def: &EnvDef, registry: &Registry, step: &mut Step<'_, '_>) -> Activ
                 .collect(),
         ),
         EnvDef::ClockTime { clock, time } => {
-            let mut clocks = global.level.clocks();
+            let mut clocks = global.world.level.clocks();
             let Some(index) = clocks.index(clock) else {
                 return Activation::None;
             };
@@ -780,7 +780,7 @@ fn activate(def: &EnvDef, registry: &Registry, step: &mut Step<'_, '_>) -> Activ
             }
         }
         EnvDef::Difficulty(d) => {
-            let previous = global.level.difficulty();
+            let previous = global.world.level.difficulty();
             set_difficulty(global, *d);
             Activation::Difficulty(previous)
         }
@@ -798,7 +798,7 @@ fn activate(def: &EnvDef, registry: &Registry, step: &mut Step<'_, '_>) -> Activ
                 })
                 .collect();
             let previous = {
-                let current = global.level.rules();
+                let current = global.world.level.rules();
                 rules.iter().map(|(r, _)| (*r, current.get(*r))).collect()
             };
             set_rules(global, &rules);
@@ -808,7 +808,7 @@ fn activate(def: &EnvDef, registry: &Registry, step: &mut Step<'_, '_>) -> Activ
         EnvDef::Timelines => Activation::None,
         EnvDef::Weather(w) => {
             let previous = {
-                let data = global.level.weather();
+                let data = global.world.level.weather();
                 if data.thundering {
                     WeatherType::Thunder
                 } else if data.raining {
@@ -832,7 +832,7 @@ fn teardown(activation: Activation, step: &mut Step<'_, '_>) {
             }
         }
         Activation::Clock { clock, previous } => {
-            global.level.clocks().set_total_ticks(clock, previous);
+            global.world.level.clocks().set_total_ticks(clock, previous);
             clock_changed(global, clock);
         }
         Activation::Difficulty(d) => set_difficulty(global, d),
@@ -848,22 +848,22 @@ fn teardown(activation: Activation, step: &mut Step<'_, '_>) {
 }
 
 fn clock_changed(global: &Global, clock: usize) {
-    crate::survival::broadcast_time(global, &crate::survival::clock_update(&global.level, clock));
+    crate::survival::broadcast_time(global, &crate::survival::clock_update(&global.world.level, clock));
 }
 
 /// `MinecraftServer.setDifficulty(difficulty, true)`.
 fn set_difficulty(global: &Global, difficulty: Difficulty) {
-    global.level.set_difficulty(difficulty);
+    global.world.level.set_difficulty(difficulty);
     global
-        .players
-        .broadcast(&crate::survival::change_difficulty(&global.level), None);
+        .roster.players
+        .broadcast(&crate::survival::change_difficulty(&global.world.level), None);
 }
 
 /// `GameRules.setAll(map, server)` with the rules' change callbacks.
 fn set_rules(global: &Global, rules: &[(Rule, i32)]) {
     for &(rule, value) in rules {
         let changed = {
-            let mut current = global.level.rules_mut();
+            let mut current = global.world.level.rules_mut();
             let changed = current.get(rule) != value;
             current.set(rule, value);
             changed
@@ -1001,7 +1001,7 @@ fn handle_action(env: &mut Env<'_>, a: Action) {
         } else {
             None
         };
-        if let Some((sink, _)) = global.players.connection(Uuid(player)) {
+        if let Some((sink, _)) = global.roster.players.connection(Uuid(player)) {
             sink.send(&TestInstanceBlockStatus { status, size });
         }
         return;

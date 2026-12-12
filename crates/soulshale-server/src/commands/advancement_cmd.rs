@@ -186,7 +186,7 @@ pub(crate) fn advancement(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
-    let set = env.global.systems.advancements();
+    let set = env.global.systems.game.advancements();
     let selector = args.selector("targets").ok_or_else(|| missing("targets"))?;
     let players = select::many(env, source, selector)?;
     let action = if grant { Grant::Grant } else { Grant::Revoke };

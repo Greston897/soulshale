@@ -100,7 +100,7 @@ pub(crate) fn run(
                 .args
                 .int("minutes")
                 .ok_or_else(|| missing("minutes"))?;
-            env.global.access.set_idle_timeout(minutes);
+            env.global.roster.access.set_idle_timeout(minutes);
             let message = if minutes > 0 {
                 tr("commands.setidletimeout.success", vec![Arg::Int(minutes)])
             } else {
@@ -147,14 +147,14 @@ fn random(
             let offset = match args.identifier("sequence") {
                 Some(id) => global
                     .systems
-                    .random_sequences()
+                    .game.random_sequences()
                     .get(id)
                     .next_int_bounded(bound),
                 None => env.level.random().next_int_bounded(bound),
             };
             let value = offset.wrapping_add(min);
             if op == RandomOp::Roll {
-                global.players.broadcast_system(
+                global.roster.players.broadcast_system(
                     tr(
                         "commands.random.roll",
                         vec![
@@ -181,7 +181,7 @@ fn random(
                 .identifier("sequence")
                 .ok_or_else(|| missing("sequence"))?;
             let options = (op == RandomOp::ResetWithSeed).then(seed_options);
-            global.systems.random_sequences().reset(id, options);
+            global.systems.game.random_sequences().reset(id, options);
             source.send_success(
                 global,
                 tr(
@@ -194,7 +194,7 @@ fn random(
         }
         RandomOp::ResetAll | RandomOp::ResetAllWithDefaults => {
             let n = {
-                let mut sequences = global.systems.random_sequences();
+                let mut sequences = global.systems.game.random_sequences();
                 if op == RandomOp::ResetAllWithDefaults {
                     sequences.set_defaults(seed_options());
                 }
@@ -213,7 +213,7 @@ fn random(
 /// The profile of an online player as `ResolvableProfile` NBT (`id`, `name`, `properties`).
 pub(crate) fn profile_nbt(global: &crate::global::Global, uuid: u128) -> Option<Tag> {
     let entry = global
-        .players
+        .roster.players
         .snapshot()
         .into_iter()
         .find(|p| p.uuid.0 == uuid)?;
@@ -298,7 +298,7 @@ fn fetch_profile(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
-    let players = env.global.players.snapshot();
+    let players = env.global.roster.players.snapshot();
     match op {
         FetchProfileOp::Name => {
             let name = parsed.args.string("name").ok_or_else(|| missing("name"))?;
@@ -393,7 +393,7 @@ fn version(source: &CommandSource, env: &Env<'_>) -> i32 {
     let started = soulshale_platform::time::wall()
         .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
-        .saturating_sub(global.clock.now() / 1_000_000_000);
+        .saturating_sub(global.ticking.clock.now() / 1_000_000_000);
     let lines = [
         tr("commands.version.header", vec![]),
         tr(
@@ -484,7 +484,7 @@ fn spectate(
             .and_then(|id| env.level.entities.store.get(id))
             .map(|e| e.network_id().0);
         if let (Some(camera_id), Some((sink, _))) =
-            (network_id, env.global.players.connection(Uuid(player.uuid)))
+            (network_id, env.global.roster.players.connection(Uuid(player.uuid)))
         {
             sink.send(&SetCamera { camera_id });
         }
@@ -518,7 +518,7 @@ fn stopwatch(
     let id_arg = Arg::String(id.clone());
     match op {
         StopwatchOp::Create => {
-            if !global.systems.stopwatches().add(id) {
+            if !global.systems.game.stopwatches().add(id) {
                 return Err(CommandError::new(
                     "commands.stopwatch.already_exists",
                     vec![ErrArg::Str(id.clone())],
@@ -532,7 +532,7 @@ fn stopwatch(
             Ok(1)
         }
         StopwatchOp::Query => {
-            let elapsed = global.systems.stopwatch_seconds(id).ok_or_else(not_found)?;
+            let elapsed = global.systems.game.stopwatch_seconds(id).ok_or_else(not_found)?;
             let scale = parsed.args.double("scale").copied().unwrap_or(1.0);
             source.send_success(
                 global,
@@ -546,7 +546,7 @@ fn stopwatch(
             Ok((elapsed * scale) as i32)
         }
         StopwatchOp::Restart => {
-            if !global.systems.stopwatches().restart(id) {
+            if !global.systems.game.stopwatches().restart(id) {
                 return Err(not_found());
             }
             source.send_success(
@@ -557,7 +557,7 @@ fn stopwatch(
             Ok(1)
         }
         StopwatchOp::Remove => {
-            if !global.systems.stopwatches().remove(id) {
+            if !global.systems.game.stopwatches().remove(id) {
                 return Err(not_found());
             }
             source.send_success(
@@ -654,7 +654,7 @@ fn waypoint(
 ) -> Result<i32, CommandError> {
     let global = env.global;
     if op == WaypointOp::List {
-        let dimension = global.dimensions.name_or_overworld(source.world);
+        let dimension = global.world.dimensions.name_or_overworld(source.world);
         let entities = &env.level.entities;
         let mut transmitters: Vec<Target> = select::online_players(entities, global, source.world)
             .into_iter()
@@ -684,7 +684,7 @@ fn waypoint(
             );
             return Ok(0);
         }
-        let icons = global.systems.waypoints().clone();
+        let icons = global.systems.game.waypoints().clone();
         let names = transmitters
             .iter()
             .map(|t| {
@@ -731,7 +731,7 @@ fn waypoint(
     if target.kind.info().attributes.is_empty() {
         return Err(err("argument.waypoint.invalid"));
     }
-    let mut icons = global.systems.waypoints();
+    let mut icons = global.systems.game.waypoints();
     let icon = icons.entry(target.uuid).or_default();
     let message = match op {
         WaypointOp::Color => {
@@ -793,11 +793,11 @@ fn profile(
     let debug = matches!(command, CommandId::DebugStart | CommandId::DebugStop);
     let start = matches!(command, CommandId::DebugStart | CommandId::PerfStart);
     let now = Measurement {
-        nanos: global.clock.now(),
-        game_time: global.level.game_time(),
+        nanos: global.ticking.clock.now(),
+        game_time: global.world.level.game_time(),
     };
     let previous = {
-        let mut profiling = global.systems.profiling();
+        let mut profiling = global.systems.game.profiling();
         let slot = if debug {
             &mut profiling.debug
         } else {
@@ -874,7 +874,7 @@ fn transfer(
     };
     let mut tracker = Tracker::<Target>::default();
     for player in &players {
-        if let Some((sink, _)) = env.global.players.connection(Uuid(player.uuid)) {
+        if let Some((sink, _)) = env.global.roster.players.connection(Uuid(player.uuid)) {
             sink.send(&Transfer {
                 host: host.clone(),
                 port,

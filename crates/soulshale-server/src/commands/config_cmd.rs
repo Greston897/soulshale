@@ -96,7 +96,7 @@ pub(super) fn run(
 fn dimensions(server: &Server) -> Vec<String> {
     server
         .global_arc()
-        .dimensions
+        .world.dimensions
         .names()
         .map(str::to_owned)
         .collect()
@@ -645,7 +645,7 @@ fn reset(server: &mut Server, path: &KeyPath) -> Vec<Component> {
 /// Every key to complete: `profile`, every rule and every world rule of the loaded worlds.
 fn completions(global: &Global) -> Vec<String> {
     let mut keys: Vec<String> = top_keys().iter().map(KeyPath::display).collect();
-    for dimension in global.dimensions.names() {
+    for dimension in global.world.dimensions.names() {
         keys.extend(world_keys(dimension).iter().map(KeyPath::display));
     }
     keys

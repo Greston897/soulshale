@@ -81,7 +81,7 @@ impl Services {
     fn connections(&self) -> Result<soulshale_net::Connections> {
         self.global
             .upgrade()
-            .and_then(|g| g.connections.get().cloned())
+            .and_then(|g| g.edge.connections.get().cloned())
             .ok_or_else(Error::wrong_phase)
     }
 }

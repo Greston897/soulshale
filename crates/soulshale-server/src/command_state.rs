@@ -345,7 +345,7 @@ impl WaypointIcon {
     /// `LivingEntity.addAdditionalSaveData`: the `locator_bar_icon` the entity `uuid` has from
     /// `/waypoint`, put into its saved data `nbt`.
     pub(crate) fn save_into(global: &crate::global::Global, uuid: u128, nbt: &mut Compound) {
-        let icon = global.systems.waypoints().get(&uuid).and_then(Self::to_nbt);
+        let icon = global.systems.game.waypoints().get(&uuid).and_then(Self::to_nbt);
         if let Some(icon) = icon {
             nbt.insert("locator_bar_icon", Tag::Compound(icon));
         }

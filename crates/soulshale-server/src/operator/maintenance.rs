@@ -12,9 +12,9 @@ use crate::server::Server;
 /// the bypass node, else operators of its default level.
 pub(crate) fn may_bypass(global: &Global, uuid: u128) -> bool {
     let (node, level) = SoulshaleOp::MAINTENANCE_BYPASS;
-    let op_level = global.access.op_level(uuid);
+    let op_level = global.roster.access.op_level(uuid);
     global
-        .plugins
+        .plugin.plugins
         .permission_answer(uuid, node, op_level.is_some())
         .unwrap_or_else(|| op_level.is_some_and(|l| l >= level))
 }
@@ -65,7 +65,7 @@ pub(crate) fn set(server: &mut Server, reason: Option<&str>, kick: bool) -> Outc
         operator.set_maintenance_state(reason.map(str::to_owned));
         operator.save();
         *global
-            .motd
+            .edge.motd
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(motd(server, on));
         match reason {
@@ -78,7 +78,7 @@ pub(crate) fn set(server: &mut Server, reason: Option<&str>, kick: bool) -> Outc
     if kick && let Some(r) = reason {
         let message = kick_message(server, r);
         let mut kicked = 0;
-        for player in global.players.snapshot() {
+        for player in global.roster.players.snapshot() {
             if !may_bypass(&global, player.uuid.0) {
                 player.sink.kick(message.clone());
                 kicked += 1;

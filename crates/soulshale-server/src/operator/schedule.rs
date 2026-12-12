@@ -353,7 +353,7 @@ pub(crate) fn run(
                 let seconds =
                     restart_in.unwrap_or_else(|| u64::from(steps.first().copied().unwrap_or(0)));
                 let reason = if reason.is_empty() {
-                    global.console_text(
+                    global.edge.console_text(
                         &Component::translatable_args("soulshale.restart.scheduled", vec![])
                             .fallback("Scheduled restart"),
                     )
@@ -383,8 +383,8 @@ pub(crate) fn run(
         Action::Announce { text, action_bar } => {
             let line = announcement(text);
             let global = server.global();
-            log::info!("[Announcement] {}", global.console_text(&line));
-            global.players.broadcast_system(line, *action_bar, None);
+            log::info!("[Announcement] {}", global.edge.console_text(&line));
+            global.roster.players.broadcast_system(line, *action_bar, None);
             Ok(())
         }
         Action::Command { command } => {

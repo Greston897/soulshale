@@ -22,11 +22,11 @@ pub(super) fn spawn_drops(
     for effect in effects {
         if let Effect::PearlsVanish(uuid) = *effect
             && global
-                .level
+                .world.level
                 .rules()
                 .bool(soulshale_game::survival::rules::Rule::ENDER_PEARLS_VANISH_ON_DEATH)
         {
-            for index in global.dimensions.worlds().map(|w| w.0) {
+            for index in global.world.dimensions.worlds().map(|w| w.0) {
                 global.run_in_world(crate::world::WorldId(index), move |world| {
                     world.discard_pearls_of(uuid);
                 });

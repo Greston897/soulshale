@@ -28,7 +28,7 @@ pub(crate) fn clock(
     global: &Global,
     named: Option<&str>,
 ) -> Result<(usize, String), CommandError> {
-    let level = &global.level;
+    let level = &global.world.level;
     if let Some(name) = named {
         let id = if name.contains(':') {
             name.to_owned()
@@ -49,8 +49,8 @@ pub(crate) fn clock(
                 )
             })
     } else {
-        let dimension = global.dimensions.name_or_overworld(source.world);
-        let clock = global.dimensions.default_clock(source.world);
+        let dimension = global.world.dimensions.name_or_overworld(source.world);
+        let clock = global.world.dimensions.default_clock(source.world);
         match clock {
             Some(i) => {
                 let id = level
@@ -71,14 +71,14 @@ pub(crate) fn clock(
 
 /// Sends the changed clock to all players (`modifyClock`).
 pub(crate) fn clock_changed(global: &Global, clock: usize) {
-    crate::survival::broadcast_time(global, &clock_update(&global.level, clock));
+    crate::survival::broadcast_time(global, &clock_update(&global.world.level, clock));
 }
 
 /// `TIME_SKIP` (Bukkit's `TimeSkipEvent`, reason `COMMAND`) of `ticks`: the ticks to skip
 /// (`None` when a plugin cancelled it).
 fn time_skip_event(source: &CommandSource, global: &Global, ticks: i64) -> Option<i64> {
     if !global
-        .plugins
+        .plugin.plugins
         .wants(soulshale_abi::events::event::TIME_SKIP)
     {
         return Some(ticks);
@@ -100,7 +100,7 @@ pub(crate) fn time_set(
     ticks: i32,
 ) -> Result<i32, CommandError> {
     {
-        let clocks = global.level.clocks();
+        let clocks = global.world.level.clocks();
         let current = clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
         if current == i64::from(ticks) {
             return Err(error(
@@ -113,7 +113,7 @@ pub(crate) fn time_set(
             return Ok(0);
         };
         global
-            .level
+            .world.level
             .clocks()
             .set_total_ticks(clock, current.saturating_add(skip));
     }
@@ -141,7 +141,7 @@ pub(crate) fn time_add(
     };
     let ticks = i32::try_from(skip).unwrap_or(ticks);
     let total = {
-        let mut clocks = global.level.clocks();
+        let mut clocks = global.world.level.clocks();
         clocks.add_ticks(clock, ticks);
         clocks.clocks.get(clock).map_or(0, |c| c.total_ticks)
     };
@@ -170,7 +170,7 @@ pub(crate) fn time_set_marker(
         format!("minecraft:{marker}")
     };
     let (result, before, mut total) = {
-        let mut clocks = global.level.clocks();
+        let mut clocks = global.world.level.clocks();
         let before = clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
         let result = clocks.move_to_marker(clock, &marker);
         (
@@ -186,7 +186,7 @@ pub(crate) fn time_set_marker(
         let skip = time_skip_event(source, global, moved).unwrap_or(0);
         if skip != moved {
             total = before.saturating_add(skip);
-            global.level.clocks().set_total_ticks(clock, total);
+            global.world.level.clocks().set_total_ticks(clock, total);
         }
     }
     // `ServerClockManager.modifyClock` sends the clock whatever the marker did.
@@ -222,7 +222,7 @@ pub(crate) fn time_pause(
     paused: bool,
 ) -> Result<i32, CommandError> {
     {
-        let mut clocks = global.level.clocks();
+        let mut clocks = global.world.level.clocks();
         let Some(c) = clocks.clocks.get_mut(clock) else {
             return Ok(0);
         };
@@ -258,7 +258,7 @@ pub(crate) fn time_rate(
     rate: f32,
 ) -> Result<i32, CommandError> {
     {
-        let mut clocks = global.level.clocks();
+        let mut clocks = global.world.level.clocks();
         let Some(c) = clocks.clocks.get_mut(clock) else {
             return Ok(0);
         };
@@ -289,7 +289,7 @@ pub(crate) fn time_query(
     (clock, name): (usize, String),
 ) -> i32 {
     let total = global
-        .level
+        .world.level
         .clocks()
         .clocks
         .get(clock)
@@ -319,7 +319,7 @@ pub(crate) fn time_timeline(
         format!("minecraft:{timeline}")
     };
     let value = {
-        let clocks = global.level.clocks();
+        let clocks = global.world.level.clocks();
         let Some(info) = clocks.timeline(&timeline) else {
             return Err(error(
                 "argument.resource.not_found",
@@ -384,7 +384,7 @@ pub(crate) fn weather(
     };
     let ticks =
         duration.or_else(|| (source.world == env.world).then(|| sample(range, env.level.random())));
-    let before = global.level.weather().clone();
+    let before = global.world.level.weather().clone();
     set_weather(global, kind, ticks);
     weather_command_event(source, global, &before);
     source.send_success(global, Component::translatable(key, vec![]), true);
@@ -400,13 +400,13 @@ fn weather_command_event(
     before: &soulshale_game::survival::weather::WeatherData,
 ) {
     if !global
-        .plugins
+        .plugin.plugins
         .wants(soulshale_abi::events::event::WEATHER_CHANGE)
     {
         return;
     }
     let (raining, thundering) = {
-        let now = global.level.weather();
+        let now = global.world.level.weather();
         (now.raining, now.thundering)
     };
     if (raining, thundering) == (before.raining, before.thundering) {
@@ -424,16 +424,16 @@ fn weather_command_event(
     };
     crate::plugins::fire_detached(global, source.world, &mut ev);
     if ev.cancelled {
-        *global.level.weather() = before.clone();
+        *global.world.level.weather() = before.clone();
     }
 }
 
 /// `setWeatherParameters` as `/weather` sets them: `None` samples Vanilla's duration.
 pub(crate) fn set_weather(global: &Global, kind: Weather, duration: Option<i32>) {
     let mut random =
-        soulshale_base::random::LegacyRandom::new(global.level.game_time() ^ 0x5DEE_CE66);
+        soulshale_base::random::LegacyRandom::new(global.world.level.game_time() ^ 0x5DEE_CE66);
     let mut sampled = |range| duration.unwrap_or_else(|| sample(range, &mut random));
-    let mut data = global.level.weather();
+    let mut data = global.world.level.weather();
     match kind {
         Weather::Clear => data.set(sampled(RAIN_DELAY), 0, false, false),
         Weather::Rain => data.set(0, sampled(RAIN_DURATION), true, false),
@@ -443,7 +443,7 @@ pub(crate) fn set_weather(global: &Global, kind: Weather, duration: Option<i32>)
 
 /// `gamerule <rule>`.
 pub(crate) fn game_rule_query(source: &CommandSource, global: &Global, rule: Rule) -> i32 {
-    let value = global.level.rules().get(rule);
+    let value = global.world.level.rules().get(rule);
     let info = rule.info();
     source.send_success(
         global,
@@ -474,7 +474,7 @@ pub(crate) fn game_rule_set(
     // `GAME_RULE_CHANGE` (Paper's `WorldGameRuleChangeEvent`): cancelled, nothing changes; a
     // plugin may set another value.
     if global
-        .plugins
+        .plugin.plugins
         .wants(soulshale_abi::events::event::GAME_RULE_CHANGE)
     {
         let player = match &source.kind {
@@ -505,7 +505,7 @@ pub(crate) fn game_rule_set(
         }
     }
     {
-        let mut rules = global.level.rules_mut();
+        let mut rules = global.world.level.rules_mut();
         if rules.get(rule) == value {
             return Err(error(
                 "commands.gamerule.not_set",
@@ -537,7 +537,7 @@ pub(crate) fn on_game_rule_changed(global: &Global, rule: Rule, value: i32) {
     if rule == Rule::REDUCED_DEBUG_INFO {
         // Entity event 22 or 23 to every player about itself.
         let event: i8 = if value != 0 { 22 } else { 23 };
-        for index in global.dimensions.worlds().map(|w| w.0) {
+        for index in global.world.dimensions.worlds().map(|w| w.0) {
             global.run_in_world(crate::world::WorldId(index), move |w| {
                 let entities = w.entities();
                 for (id, player) in entities.all_players() {
@@ -566,7 +566,7 @@ pub(crate) fn on_game_rule_changed(global: &Global, rule: Rule, value: i32) {
             },
         );
     } else if rule == Rule::ADVANCE_TIME {
-        crate::survival::broadcast_time(global, &full_time_sync(&global.level));
+        crate::survival::broadcast_time(global, &full_time_sync(&global.world.level));
     }
 }
 
@@ -576,7 +576,7 @@ pub(crate) fn kill(source: &CommandSource, env: &mut Env<'_>, victims: &[Target]
     for victim in victims {
         match victim.entity {
             Some(id) if victim.world == env.world => {
-                let dimension = global.dimensions.name_or_overworld(victim.world);
+                let dimension = global.world.dimensions.name_or_overworld(victim.world);
                 super::entities_cmd::kill_any(env.level, global, dimension, id);
             }
             _ => {

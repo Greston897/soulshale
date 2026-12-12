@@ -30,7 +30,7 @@ fn named(text: impl Into<String>, color: NamedColor) -> Component {
 /// when enabled and red when not or when a part of it failed (its world generator); a name shows its version and description on hover and runs
 /// `/version <name>` on click.
 pub(crate) fn plugins(source: &CommandSource, global: &Global) -> i32 {
-    let list = global.plugins.list();
+    let list = global.plugin.plugins.list();
     for line in plugins_lines(&list) {
         source.send_system(global, line);
     }
@@ -113,8 +113,8 @@ fn name(entry: &PluginEntry) -> Component {
 
 /// `/version [<plugin>]`.
 pub(crate) fn version(plugin: Option<&str>, source: &CommandSource, global: &Global) -> i32 {
-    let list = global.plugins.list();
-    let lines = version_lines(&global.version, &list, plugin);
+    let list = global.plugin.plugins.list();
+    let lines = version_lines(&global.edge.version, &list, plugin);
     for line in lines {
         source.send_system(global, line);
     }
@@ -191,7 +191,7 @@ fn describe(entry: &PluginEntry) -> Vec<Component> {
 
 /// Names for the tab completion of `/version <plugin>`.
 pub(crate) fn names(global: &Global) -> Vec<String> {
-    global.plugins.list().into_iter().map(|e| e.name).collect()
+    global.plugin.plugins.list().into_iter().map(|e| e.name).collect()
 }
 
 /// The `plugins` field of Query (`DedicatedServer.getPluginNames` on Bukkit):

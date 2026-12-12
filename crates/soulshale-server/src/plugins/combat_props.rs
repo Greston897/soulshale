@@ -154,7 +154,7 @@ pub(super) fn act(
         action::COMBAT_RESET => combat_reset(w.0.entities_mut(), entity),
         action::COMBAT_SET_ENTRIES => set_entries(w, entity, spec),
         action::COMBAT_SIGNIFICANT_FALL => {
-            let types = &w.1.level.damage_types;
+            let types = &w.1.world.level.damage_types;
             any_entity(w.0.entities(), entity)
                 .and_then(|id| tracker(w.0.entities(), id))
                 .map(|(t, _)| {
@@ -407,7 +407,7 @@ pub(super) fn act_text(
 ) -> Option<Result<String>> {
     Some(match spec.action {
         action::COMBAT_ENTRIES => {
-            let types = &w.1.level.damage_types;
+            let types = &w.1.world.level.damage_types;
             let ents = w.0.entities();
             any_entity(ents, entity)
                 .and_then(|id| tracker(ents, id))

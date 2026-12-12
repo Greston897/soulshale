@@ -476,7 +476,7 @@ impl CustomBossEvents {
 /// Sends the packets of a change to the online players.
 pub(crate) fn send(global: &crate::global::Global, out: Outbox) {
     for (uuid, packet) in out {
-        if let Some((sink, _)) = global.players.connection(crate::player_list::Uuid(uuid)) {
+        if let Some((sink, _)) = global.roster.players.connection(crate::player_list::Uuid(uuid)) {
             sink.send_shared(&packet);
         }
     }

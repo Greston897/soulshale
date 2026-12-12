@@ -33,7 +33,7 @@ pub(super) fn run(
 ) -> Result<i32, CommandError> {
     match op {
         SoulshaleOp::LagStop => {
-            if !global.diagnostics.profiler.stop(Kind::Lag) {
+            if !global.diagnostics.stats.profiler.stop(Kind::Lag) {
                 return Err(err("lag.not_running", "No lag measurement is running"));
             }
             source.send_system(
@@ -58,7 +58,7 @@ pub(super) fn run(
             let page = usize::try_from(page).unwrap_or(1);
             let report = global
                 .diagnostics
-                .lag
+                .stats.lag
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone()
@@ -87,7 +87,7 @@ fn start(
     let seconds = u32::try_from(seconds).unwrap_or(1).max(1);
     if !global
         .diagnostics
-        .profiler
+        .stats.profiler
         .start(source.clone(), Kind::Lag, seconds)
     {
         return Err(err(
@@ -95,7 +95,7 @@ fn start(
             "A measurement is already running (/soulshale lag stop ends it)",
         ));
     }
-    global.plugins.start_timings();
+    global.plugin.plugins.start_timings();
     source.send_system(
         global,
         style::text(t(
@@ -121,7 +121,7 @@ pub(crate) fn lag_finished(
     let report = Arc::new(lag::report(finished, worlds));
     *global
         .diagnostics
-        .lag
+        .stats.lag
         .lock()
         .unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&report));
     for line in summary_lines(&report) {

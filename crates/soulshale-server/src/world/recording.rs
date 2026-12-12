@@ -11,10 +11,10 @@ impl ServerWorld {
     /// of its recorded players, written in the background. The overworld also gives the
     /// session's state.
     pub(super) fn session_duties(&mut self, global: &Global) {
-        if !global.session.is_on() {
+        if !global.diagnostics.session.is_on() {
             return;
         }
-        let duties = global.session.duties(self.id(), self.dimension());
+        let duties = global.diagnostics.session.duties(self.id(), self.dimension());
         let overworld = self.dimension() == "minecraft:overworld";
         if let Some(target) = duties.snapshot {
             self.save(true, false);
@@ -22,7 +22,7 @@ impl ServerWorld {
             self.data.flush();
             let start = overworld.then(|| self.session_start(global));
             global
-                .session
+                .diagnostics.session
                 .snapshot(self.level.chunks.info(), &target, start.as_ref());
         }
         let Some(part) = duties.checkpoint else {
@@ -51,7 +51,7 @@ impl ServerWorld {
         let chunks = self.level.checkpoint(&chunks);
         let start = overworld.then(|| self.session_start(global));
         let capture = started.elapsed();
-        global.session.checkpoint(
+        global.diagnostics.session.checkpoint(
             part,
             self.level.chunks.info(),
             start.as_ref(),
@@ -64,7 +64,7 @@ impl ServerWorld {
     /// The state of the world a session recording keeps besides its chunks.
     pub(super) fn session_start(&self, global: &Global) -> crate::session_recording::SessionStart {
         let day_time = global
-            .level
+            .world.level
             .clocks()
             .clocks
             .iter()
@@ -82,14 +82,14 @@ impl ServerWorld {
             } else {
                 "clear"
             },
-            difficulty: match global.level.difficulty() {
+            difficulty: match global.world.level.difficulty() {
                 soulshale_game::survival::rules::Difficulty::Peaceful => "peaceful",
                 soulshale_game::survival::rules::Difficulty::Easy => "easy",
                 soulshale_game::survival::rules::Difficulty::Normal => "normal",
                 soulshale_game::survival::rules::Difficulty::Hard => "hard",
             },
             settings: self.session_settings(global),
-            packs: global.packs.selected_sources(),
+            packs: global.systems.packs.selected_sources(),
         }
     }
 
@@ -99,11 +99,11 @@ impl ServerWorld {
     /// has operators (spawn protection only applies then).
     fn session_settings(&self, global: &Global) -> String {
         use soulshale_game::survival::rules::{RULES, Rule};
-        let (view, simulation) = global.dimensions.distances(self.id()).unwrap_or((0, 0));
-        let spawn = global.level.spawn().map(|s| {
+        let (view, simulation) = global.world.dimensions.distances(self.id()).unwrap_or((0, 0));
+        let spawn = global.world.level.spawn().map(|s| {
             serde_json::json!({"dimension": s.dimension, "pos": s.pos, "yaw": s.yaw, "pitch": s.pitch})
         });
-        let rules = global.level.rules();
+        let rules = global.world.level.rules();
         let changed: serde_json::Map<String, serde_json::Value> = RULES
             .iter()
             .filter_map(|info| {
@@ -119,7 +119,7 @@ impl ServerWorld {
             .collect();
         drop(rules);
         let border = &self.level.border;
-        let packs = global.packs.repository().selected().to_vec();
+        let packs = global.systems.packs.repository().selected().to_vec();
         serde_json::json!({
             "view_distance": view,
             "simulation_distance": simulation,
@@ -127,8 +127,8 @@ impl ServerWorld {
             "border": {"center": [border.center_x(), border.center_z()], "size": border.size()},
             "rules": changed,
             "packs": packs,
-            "features": global.packs.features,
-            "operators": !global.access.ops().is_empty(),
+            "features": global.systems.packs.features,
+            "operators": !global.roster.access.ops().is_empty(),
         })
         .to_string()
     }

@@ -20,7 +20,7 @@ impl LootRead for PluginWorld<'_> {
     ) -> Result<()> {
         let global = self.1;
         let name = keys::name(table).ok_or_else(|| Error::not_found("unknown loot table"))?;
-        let data = global.game();
+        let data = global.world.game();
         if !data.loot.contains(name) {
             return Err(Error::not_found("unknown loot table"));
         }
@@ -57,7 +57,7 @@ impl LootRead for PluginWorld<'_> {
             direct_attacker: killer.and_then(facts),
             last_damage_player: killer.and_then(facts),
             source: None,
-            types: &global.level.damage_types,
+            types: &global.world.level.damage_types,
             tags: &*data,
             attacker_enchantment_level: &killer_level,
             ids: LootEntities {
@@ -102,7 +102,7 @@ impl LootRead for PluginWorld<'_> {
             data.loot.roll(name, &ctx, &mut rng, &mut stacks);
         });
         for stack in stacks {
-            out(&global.item_stacks.insert(stack)?);
+            out(&global.plugin.item_stacks.insert(stack)?);
         }
         Ok(())
     }

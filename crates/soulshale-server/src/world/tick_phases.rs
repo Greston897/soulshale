@@ -25,11 +25,11 @@ impl ServerWorld {
             // Players are back: the generator is built ahead, off the tick.
             self.prepare_generator();
         }
-        let plugins = ctx.global.plugins.clone();
+        let plugins = ctx.global.plugin.plugins.clone();
         let positions = plugins
             .wants(soulshale_abi::events::event::PLAYERS_MOVED)
             .then(|| self.player_positions());
-        self.profiling = ctx.global.diagnostics.profiler.is_active();
+        self.profiling = ctx.global.diagnostics.stats.profiler.is_active();
         self.mobs.profiling = self.profiling;
         if self.profiling || self.level.timings.is_some() {
             self.begin_profile_tick();
@@ -63,7 +63,7 @@ impl ServerWorld {
             })
             .collect();
         lap!(self, NetworkIn);
-        let plugins = ctx.global.plugins.clone();
+        let plugins = ctx.global.plugin.plugins.clone();
         plugins.players_moved(&mut crate::plugins::PluginWorld(self, ctx.global), &moves);
         lap!(self, Plugins);
     }
@@ -111,6 +111,7 @@ impl ServerWorld {
             }
             let positions = ctx
                 .global
+                .plugin
                 .plugins
                 .wants(soulshale_abi::events::event::PLAYERS_MOVED)
                 .then(|| self.player_positions());
@@ -156,7 +157,7 @@ impl ServerWorld {
         crate::world_updates::WorldUpdates::send_events(&mut self.level, ctx.global, self.id);
         let sync = ctx
             .global
-            .level
+            .world.level
             .time_sync
             .load(std::sync::atomic::Ordering::Relaxed);
         if sync != i64::MIN {
@@ -191,7 +192,7 @@ impl ServerWorld {
         self.mobs
             .flush_dragon_events(level, survival, ctx.global, dim);
         // The rules block behaviour reads (sculk shriekers).
-        let state = &ctx.global.level;
+        let state = &ctx.global.world.level;
         self.level.settings.peaceful = state.difficulty() == Difficulty::Peaceful;
         self.level.settings.spawn_wardens = state.rules().bool(Rule::SPAWN_WARDENS);
         self.level.set_handling_tick(true);
@@ -204,7 +205,7 @@ impl ServerWorld {
             self.level.set_weather(self.survival.weather);
             self.level
                 .settings
-                .apply_game_rules(&ctx.global.level.rules());
+                .apply_game_rules(&ctx.global.world.level.rules());
             self.skip_night(ctx.global);
             self.mobs.update_environment(
                 &mut self.level,
@@ -212,13 +213,13 @@ impl ServerWorld {
                 ctx.global,
                 &self.dimension,
             );
-            self.level.settings.difficulty = ctx.global.level.difficulty();
+            self.level.settings.difficulty = ctx.global.world.level.difficulty();
             self.level.settings.overworld_clock_time =
                 crate::mobs::overworld_clock_time(ctx.global);
             self.level.settings.moon_brightness =
                 crate::mobs::moon_brightness(ctx.global, &self.dimension);
             let level = &mut self.level;
-            level.set_game_time(ctx.global.level.game_time());
+            level.set_game_time(ctx.global.world.level.game_time());
             if self.id.0 == 0 {
                 crate::commands::tick_scheduled(
                     level,
@@ -251,7 +252,7 @@ impl ServerWorld {
         // `/save-off` (`ServerLevel.noSave`): chunks without tickets stay loaded.
         level.chunks.set_no_save(
             !ctx.global
-                .level
+                .world.level
                 .auto_save
                 .load(std::sync::atomic::Ordering::Relaxed),
         );

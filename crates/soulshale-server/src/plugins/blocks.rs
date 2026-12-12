@@ -238,7 +238,7 @@ pub(crate) trait HeldStacks {
 
 impl HeldStacks for PluginWorld<'_> {
     fn stacks(&self) -> &super::items::Stacks {
-        &self.1.item_stacks
+        &self.1.plugin.item_stacks
     }
 }
 
@@ -358,7 +358,7 @@ trait Facts {
 
 impl Facts for PluginWorld<'_> {
     fn facts(&self) -> Result<&soulshale_game::survival::blocks::BlockFacts> {
-        Ok(&self.1.level.block_facts)
+        Ok(&self.1.world.level.block_facts)
     }
 }
 

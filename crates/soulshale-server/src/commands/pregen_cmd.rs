@@ -198,10 +198,10 @@ fn start(
     }
     let words = option_words(parsed);
     let has = |word: &str| words.contains(&word);
-    let dimension = global.dimensions.name_or_overworld(world).to_owned();
+    let dimension = global.world.dimensions.name_or_overworld(world).to_owned();
     let spawn = || {
         if dimension == "minecraft:overworld" {
-            let spawn = global.systems.spawn();
+            let spawn = global.systems.game.spawn();
             (
                 soulshale_base::math::floor(spawn.x),
                 soulshale_base::math::floor(spawn.z),
@@ -284,7 +284,7 @@ fn start(
 
 /// What `start` shows before `confirm`.
 fn estimate_lines(global: &Global, spec: &Spec, center: (i32, i32), anvil: bool) -> Vec<Component> {
-    let dimension = global.dimensions.name_or_overworld(spec.world);
+    let dimension = global.world.dimensions.name_or_overworld(spec.world);
     let total = spec.area.total();
     let bytes = total.saturating_mul(pregen::bytes_per_chunk(dimension, anvil));
     let area = format!(

@@ -63,7 +63,7 @@ impl WorldSurvival {
         let mut fresh = self.effects.split_off(self.settled);
         // `ServerPlayer.die` → `tellNeutralMobsThatIDied` with `forgive_dead_players`, before
         // the drops (`dropAllDeathLoot`): right after the tick that killed the player.
-        if global.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS) {
+        if global.world.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS) {
             for effect in &fresh {
                 if let Effect::Died { victim, .. } = effect
                     && entities.player(*victim).is_some()
@@ -443,7 +443,7 @@ impl WorldSurvival {
                 Effect::Broadcast(message) => {
                     out.flush(entities);
                     global
-                        .players
+                        .roster.players
                         .broadcast_system(message.clone(), false, None);
                 }
                 Effect::Died {
@@ -576,7 +576,7 @@ pub(super) fn deliver_simple(
             }
             Effect::Broadcast(message) => {
                 global
-                    .players
+                    .roster.players
                     .broadcast_system(message.clone(), false, None);
             }
             Effect::Died {
@@ -587,7 +587,7 @@ pub(super) fn deliver_simple(
             } => {
                 // `ServerPlayer.die`: `tellNeutralMobsThatIDied` with `forgive_dead_players`.
                 if entities.player(*victim).is_some()
-                    && global.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS)
+                    && global.world.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS)
                 {
                     soulshale_game::mob::common::tell_neutral_mobs_player_died(entities, *victim);
                 }

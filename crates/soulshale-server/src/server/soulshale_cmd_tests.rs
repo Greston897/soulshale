@@ -127,7 +127,7 @@ fn soulshale_commands_answer() {
     assert!(text.contains("Tick phases:"), "{text}");
     // The chat shows only the top phases; the report lists all of them.
     assert!(text.contains("overworld: "), "{text}");
-    assert!(!server.global.diagnostics.profiler.is_active());
+    assert!(!server.global.diagnostics.stats.profiler.is_active());
 
     server.stop();
     drop(server);

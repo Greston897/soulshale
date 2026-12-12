@@ -13,7 +13,7 @@ use crate::voice::VoiceState;
 /// Shows the voice chat's status to the sender.
 pub(super) fn run(source: &CommandSource, global: &Global) -> i32 {
     let mut lines = vec![style::header(t("voice.title", "Voice chat", vec![]))];
-    match global.voice.get() {
+    match global.edge.voice.get() {
         Some(VoiceState::Running(voice)) => lines.extend(running(&voice.status())),
         Some(VoiceState::Off(why)) => {
             lines.push(field(

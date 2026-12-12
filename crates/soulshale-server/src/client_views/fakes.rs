@@ -169,7 +169,7 @@ pub(super) fn spawn(
     check_limit(fakes.by_id.values().map(|f| f.owner.as_str()), owner)?;
     let uuid = spec.uuid.unwrap_or_else(super::new_uuid);
     let nbt = saved_data(spec.kind, uuid, &spec.place, spec.nbt);
-    let network_id = global.network_ids.next().0;
+    let network_id = global.roster.network_ids.next().0;
     let entity = make(&mut fakes.stage, spec.kind, network_id, nbt.clone())?;
     let range = if spec.range > 0.0 {
         spec.range
@@ -270,7 +270,7 @@ type Positions = HashMap<u128, (WorldId, Vec3)>;
 
 fn positions(global: &Global) -> Positions {
     global
-        .players
+        .roster.players
         .presences()
         .into_iter()
         .filter_map(|(uuid, world, presence)| Some((uuid.0, (world, presence.latest()?.pos))))

@@ -137,7 +137,7 @@ pub(crate) fn play_sound(
             pitch,
             seed,
         };
-        if let Some((sink, _)) = env.global.players.connection(Uuid(player.uuid)) {
+        if let Some((sink, _)) = env.global.roster.players.connection(Uuid(player.uuid)) {
             sink.send(&packet);
         }
         tracker.track(&player, i32::from(true));
@@ -176,7 +176,7 @@ pub(crate) fn stop_sound(
         sound: sound.clone(),
     };
     for target in &targets {
-        if let Some((sink, _)) = env.global.players.connection(Uuid(target.uuid)) {
+        if let Some((sink, _)) = env.global.roster.players.connection(Uuid(target.uuid)) {
             sink.send(&packet);
         }
     }

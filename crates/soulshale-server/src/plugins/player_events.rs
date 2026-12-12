@@ -15,10 +15,10 @@ pub(crate) fn player_message(
     fire: impl FnOnce(&str) -> Option<NewText>,
 ) -> Option<Component> {
     let wanted = global
-        .plugins
+        .plugin.plugins
         .wants(soulshale_abi::events::event::PLAYER_JOIN)
         || global
-            .plugins
+            .plugin.plugins
             .wants(soulshale_abi::events::event::PLAYER_LEAVE);
     if !wanted {
         return Some(message);
@@ -93,10 +93,10 @@ pub(crate) fn game_mode_change(
     to: soulshale_config::GameMode,
 ) -> bool {
     !global
-        .plugins
+        .plugin.plugins
         .wants(soulshale_abi::events::event::PLAYER_GAME_MODE_CHANGE)
         || global
-            .plugins
+            .plugin.plugins
             .game_mode_change(player, plugin_game_mode(from), plugin_game_mode(to))
 }
 
@@ -123,7 +123,7 @@ pub(crate) fn login(
         .map(Component::to_json_string)
         .unwrap_or_default();
     let Some(outcome) = global
-        .plugins
+        .plugin.plugins
         .player_login(player, name, address, reason, &message)
     else {
         return refusal;

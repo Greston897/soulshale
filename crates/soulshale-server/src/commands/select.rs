@@ -78,7 +78,7 @@ impl Target {
             Component::translatable(key, vec![])
         });
         let uuid = soulshale_protocol::types::Uuid(self.uuid).to_string();
-        let board = global.systems.scoreboard();
+        let board = global.systems.game.scoreboard();
         match board.team_of(&uuid) {
             Some(team) => team.format_name(name.clone()),
             None => name.clone(),
@@ -181,7 +181,7 @@ pub(crate) fn online_players(entities: &Entities, global: &Global, world: WorldI
         })
         .collect();
     let mut all: Vec<Target> = global
-        .players
+        .roster.players
         .snapshot()
         .into_iter()
         .map(|p| {
@@ -332,7 +332,7 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
                 && ((super::exec::config_game_mode(*mode) == target.game_mode) != *inverted)
         }
         Filter::Team { team, inverted } => {
-            let board = systems.scoreboard();
+            let board = systems.game.scoreboard();
             let own = board.team_of(&target.score_name()).map(|t| t.name.as_str());
             let is = if team.is_empty() {
                 own.is_none()
@@ -343,7 +343,7 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
         }
         Filter::Type { id, inverted } => (target.kind.name() == id) != *inverted,
         Filter::TypeTag { tag, inverted } => {
-            systems.in_tag("minecraft:entity_type", tag, target.kind.name()) != *inverted
+            systems.game.in_tag("minecraft:entity_type", tag, target.kind.name()) != *inverted
         }
         Filter::Tag { tag, inverted } => {
             let tags = target.entity.map_or(&[][..], |id| ctx.entities.tags_of(id));
@@ -362,7 +362,7 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
             found != *inverted
         }
         Filter::Scores(scores) => {
-            let board = systems.scoreboard();
+            let board = systems.game.scoreboard();
             let holder = target.score_name();
             scores.iter().all(|(objective, range)| {
                 board.objective(objective).is_some()
@@ -377,7 +377,7 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
                 .entity
                 .and_then(|id| ctx.entities.player(id))
                 .map(|p| &p.advancements);
-            let set = systems.advancements();
+            let set = systems.game.advancements();
             target.is_player()
                 && checks.iter().all(|(id, check)| {
                     let Some(index) = set.index(id) else {
@@ -405,10 +405,10 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
         Filter::Predicate { id, inverted } => {
             let origin = target.place.map_or(ctx.origin, |p| p.0);
             let mut rng = soulshale_base::random::LegacyRandom::new(
-                ctx.global.level.game_time() ^ (target.uuid as i64),
+                ctx.global.world.level.game_time() ^ (target.uuid as i64),
             );
             let weather = {
-                let w = ctx.global.level.weather();
+                let w = ctx.global.world.level.weather();
                 (w.raining, w.thundering)
             };
             let passes = super::loot_cmd::test_predicate(

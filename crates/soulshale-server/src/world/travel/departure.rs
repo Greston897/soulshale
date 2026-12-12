@@ -148,7 +148,7 @@ impl ServerWorld {
                 // `isAllowedToEnterPortal`.
                 if target == NETHER
                     && !global
-                        .level
+                        .world.level
                         .rules()
                         .bool(Rule::ALLOW_ENTERING_NETHER_USING_PORTALS)
                 {
@@ -167,7 +167,7 @@ impl ServerWorld {
                 {
                     entry.offset.z = 0.0;
                 }
-                let types = &global.dimensions;
+                let types = &global.world.dimensions;
                 let (from, to) = (types.facts(self.id)?, types.facts(target)?);
                 // `DimensionType.getTeleportationScale`.
                 let scale = from.coordinate_scale / to.coordinate_scale;
@@ -184,7 +184,7 @@ impl ServerWorld {
             // environment (Bukkit's `getTypeKey`).
             PortalKind::End
                 if global
-                    .dimensions
+                    .world.dimensions
                     .extra_environment(self.id)
                     .map_or(self.id == END, |e| e == Environment::TheEnd) =>
             {
@@ -196,7 +196,7 @@ impl ServerWorld {
                     .entities
                     .player(id)
                     .and_then(|p| p.survival.respawn.as_ref())
-                    .and_then(|r| global.dimensions.world(&r.dimension))
+                    .and_then(|r| global.world.dimensions.world(&r.dimension))
                     .unwrap_or_else(|| respawn_dimension(global).0);
                 Some((target, Route::Spawn))
             }
@@ -272,7 +272,7 @@ impl ServerWorld {
             if self.level.entities.player(p).is_some() {
                 if let Some(mut rider) = self.take_player(p, Route::Back) {
                     rider.mount = soulshale_game::mob::nbt::uuid_of(&nbt);
-                    ctx.global.players.set_world(Uuid(rider.uuid), target);
+                    ctx.global.roster.players.set_world(Uuid(rider.uuid), target);
                     riders.push(rider);
                 }
             } else if let Some(mut tag) = self.level.save_entity(p) {
@@ -394,7 +394,7 @@ impl ServerWorld {
             }
         }
         ender_pearl::arrived(&mut self.level.entities, id, |uuid| {
-            global.players.contains(Uuid(uuid))
+            global.roster.players.contains(Uuid(uuid))
         });
         if cooldown > 0
             && let Some(kinds) = self.level.entities.kinds_of_mut(id)
@@ -525,7 +525,7 @@ impl ServerWorld {
             self.place_back(traveller);
             return;
         }
-        global.players.set_world(Uuid(traveller.uuid), target);
+        global.roster.players.set_world(Uuid(traveller.uuid), target);
         if let Some(global_arc) = global.arc() {
             global.run_in_world(target, move |world: &mut ServerWorld| {
                 world.arrive(&global_arc, traveller);
@@ -549,12 +549,12 @@ impl ServerWorld {
             .survival
             .respawn
             .as_ref()
-            .and_then(|r| ctx.global.dimensions.world(&r.dimension))
+            .and_then(|r| ctx.global.world.dimensions.world(&r.dimension))
             .unwrap_or(OVERWORLD);
         // `removePlayerImmediately(KILLED)` → `triggerOnDeathMobEffects` of a player that
         // respawns before `tickDeath` removed it.
         if !keep_all && !removed {
-            let cramming = ctx.global.level.rules().get(Rule::MAX_ENTITY_CRAMMING);
+            let cramming = ctx.global.world.level.rules().get(Rule::MAX_ENTITY_CRAMMING);
             soulshale_game::effect::living::player_death_effects(&mut self.level, id, cramming);
         }
         // `Player.remove(KILLED)`: the open menu closes; the carried stack and the crafting grid
@@ -659,7 +659,7 @@ impl ServerWorld {
                 self.arrive(global, traveller);
                 return;
             }
-            global.players.set_world(Uuid(traveller.uuid), target);
+            global.roster.players.set_world(Uuid(traveller.uuid), target);
             if let Some(global_arc) = global.arc() {
                 global.run_in_world(target, move |world: &mut ServerWorld| {
                     world.arrive(&global_arc, traveller);
@@ -736,7 +736,7 @@ impl ServerWorld {
             self.arrive(ctx.global, traveller);
             return;
         }
-        ctx.global.players.set_world(Uuid(traveller.uuid), target);
+        ctx.global.roster.players.set_world(Uuid(traveller.uuid), target);
         let Some(global) = ctx.global.arc() else {
             return;
         };
@@ -898,7 +898,7 @@ impl ServerWorld {
                     }
                 }
                 TravelRequest::PearlOwner { owner, arrival } => {
-                    let Some(world) = ctx.global.players.world_of(Uuid(owner)) else {
+                    let Some(world) = ctx.global.roster.players.world_of(Uuid(owner)) else {
                         continue;
                     };
                     let Some(global) = ctx.global.arc() else {

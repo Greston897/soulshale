@@ -144,7 +144,7 @@ fn status_lines(server: &crate::server::Server) -> Vec<Component> {
         }
     }
     for world in trims.planned() {
-        let dimension = global.dimensions.name_or_overworld(world);
+        let dimension = global.world.dimensions.name_or_overworld(world);
         lines.push(style::item(
             style::colored(format!("{} waits for ", short(dimension)), style::TEXT).append(button(
                 "Confirm",

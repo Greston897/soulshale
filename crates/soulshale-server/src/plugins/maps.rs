@@ -11,7 +11,7 @@ impl Services {
     /// The server's maps.
     fn maps(&self) -> Result<std::sync::Arc<soulshale_game::map::Maps>> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
-        Ok(std::sync::Arc::clone(&global.level.maps))
+        Ok(std::sync::Arc::clone(&global.world.level.maps))
     }
 
     /// Runs `f` on map `id`; [`soulshale_abi::status::NOT_FOUND`] without map data.

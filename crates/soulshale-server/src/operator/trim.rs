@@ -176,7 +176,7 @@ fn short(dimension: &str) -> &str {
 
 /// Sends a line to who asked (unless it is the console) and to the log.
 fn tell(global: &Global, source: Option<&CommandSource>, line: Component) {
-    log::info!("{}", global.console_text(&line));
+    log::info!("{}", global.edge.console_text(&line));
     if let Some(source) = source
         && !matches!(source.kind, SourceKind::Console)
     {
@@ -196,8 +196,8 @@ fn folders(server: &Server) -> work::Folders {
 /// Why a world cannot be trimmed: a plugin generator, which may not generate the same chunks
 /// again.
 fn refuse(server: &Server, world: WorldId) -> Option<Component> {
-    let dimension = server.global().dimensions.name_or_overworld(world);
-    let record = server.global().level.generator(dimension)?;
+    let dimension = server.global().world.dimensions.name_or_overworld(world);
+    let record = server.global().world.level.generator(dimension)?;
     (!record.generator.is_empty()).then(|| {
         style::error(t(
             "plugin_generator",
@@ -249,7 +249,7 @@ fn new_job(
     }
     let job = Arc::new(Job {
         world,
-        dimension: global.dimensions.name_or_overworld(world).to_owned(),
+        dimension: global.world.dimensions.name_or_overworld(world).to_owned(),
         kind,
         control: Control::default(),
         cancelled: AtomicBool::new(false),
@@ -660,7 +660,7 @@ pub(crate) fn undo(server: &Server, world: WorldId, source: CommandSource) -> Co
         return busy();
     }
     let folders = folders(server);
-    let dimension = global.dimensions.name_or_overworld(world).to_owned();
+    let dimension = global.world.dimensions.name_or_overworld(world).to_owned();
     let run = RunDir::list(&folders.root, &dimension)
         .into_iter()
         .rev()
@@ -755,7 +755,7 @@ pub(crate) fn purge(server: &Server, world: Option<WorldId>, source: CommandSour
     let global = Arc::clone(server.global_arc());
     let worlds: Vec<WorldId> = match world {
         Some(w) => vec![w],
-        None => global.dimensions.worlds().collect(),
+        None => global.world.dimensions.worlds().collect(),
     };
     if worlds.iter().any(|w| global.operator.trim.of(*w).is_some()) {
         return busy();
@@ -763,7 +763,7 @@ pub(crate) fn purge(server: &Server, world: Option<WorldId>, source: CommandSour
     let root = folders(server).root;
     let dimensions: Vec<String> = worlds
         .iter()
-        .map(|w| global.dimensions.name_or_overworld(*w).to_owned())
+        .map(|w| global.world.dimensions.name_or_overworld(*w).to_owned())
         .collect();
     let task = move || {
         let (mut runs, mut bytes) = (0, 0);
@@ -839,17 +839,17 @@ pub(crate) fn resume(server: &mut Server) {
     let global = Arc::clone(server.global_arc());
     let folders = folders(server);
     let dimensions: Vec<String> = global
-        .dimensions
+        .world.dimensions
         .worlds()
-        .map(|w| global.dimensions.name_or_overworld(w).to_owned())
+        .map(|w| global.world.dimensions.name_or_overworld(w).to_owned())
         .collect();
     expire(
         folders.root.clone(),
         dimensions,
         server.config().server.trim.keep_days,
     );
-    for world in global.dimensions.worlds().collect::<Vec<_>>() {
-        let dimension = global.dimensions.name_or_overworld(world).to_owned();
+    for world in global.world.dimensions.worlds().collect::<Vec<_>>() {
+        let dimension = global.world.dimensions.name_or_overworld(world).to_owned();
         for run in RunDir::list(&folders.root, &dimension) {
             let Ok(state) = RunState::load(&run) else {
                 continue;
@@ -911,9 +911,9 @@ pub(crate) fn tick(server: &Server, tick: u64) {
     if tick > 0 && tick.is_multiple_of(EXPIRE_TICKS) {
         let global = server.global();
         let dimensions = global
-            .dimensions
+            .world.dimensions
             .worlds()
-            .map(|w| global.dimensions.name_or_overworld(w).to_owned())
+            .map(|w| global.world.dimensions.name_or_overworld(w).to_owned())
             .collect();
         expire(
             folders(server).root,
@@ -930,11 +930,11 @@ pub(crate) fn tick(server: &Server, tick: u64) {
             continue;
         }
         let line = progress_line(&job);
-        log::info!("{}", global.console_text(&line));
+        log::info!("{}", global.edge.console_text(&line));
         if let Some(source) = &job.source
             && let SourceKind::Player { uuid, .. } = &source.kind
             && global
-                .players
+                .roster.players
                 .connection(crate::player_list::Uuid(*uuid))
                 .is_some()
         {
@@ -994,8 +994,8 @@ pub(crate) fn stored(server: &Server) -> Vec<(String, String, RunState, u64)> {
     let global = server.global();
     let root = folders(server).root;
     let mut out = Vec::new();
-    for world in global.dimensions.worlds() {
-        let dimension = global.dimensions.name_or_overworld(world);
+    for world in global.world.dimensions.worlds() {
+        let dimension = global.world.dimensions.name_or_overworld(world);
         for run in RunDir::list(&root, dimension) {
             if let Ok(state) = RunState::load(&run) {
                 out.push((dimension.to_owned(), run.id(), state, run.size()));

@@ -36,11 +36,11 @@ pub(super) fn set_profile(
     let profile = p.profile.clone();
     let global = w.1;
     global
-        .players
+        .roster.players
         .update_info(Uuid(player), |e| e.profile = profile);
     // The tab list entry again (`ClientboundPlayerInfoRemovePacket` and the add).
     if let Some(entry) = global
-        .players
+        .roster.players
         .info_entries()
         .into_iter()
         .find(|e| e.uuid == player)
@@ -49,7 +49,7 @@ pub(super) fn set_profile(
             ids: vec![WireUuid(player)],
         };
         let add = soulshale_game::player::join::player_info_add([&entry]);
-        for other in global.players.snapshot() {
+        for other in global.roster.players.snapshot() {
             other.sink.send(&remove);
             other.sink.send(&add);
         }

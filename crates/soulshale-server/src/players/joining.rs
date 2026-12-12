@@ -105,7 +105,7 @@ impl WorldPlayers {
         self.store
             .joined(arrival.uuid, arrival.saved.as_ref(), &arrival.profile.name);
         global
-            .access
+            .roster.access
             .remember_user(arrival.uuid, &arrival.profile.name);
         let saved = arrival.saved.as_ref().map(|saved| &saved.other);
         let (previous_game_mode, tags, persistent, motion) =
@@ -130,19 +130,19 @@ impl WorldPlayers {
                 pos,
                 arrival.memory_connection,
                 arrival.virtual_connection,
-                &global.chat,
+                &global.roster.chat,
                 Arc::clone(&arrival.inbox),
             ),
             survival,
             post_effects,
         };
         // Published for the other worlds through the player list entry.
-        if let Some((_, presence)) = global.players.presence(Uuid(arrival.uuid)) {
+        if let Some((_, presence)) = global.roster.players.presence(Uuid(arrival.uuid)) {
             data.connection.presence = presence;
         }
         data.connection.paper.transferred = arrival.transferred;
         let id = entities.spawn_player(
-            &global.network_ids,
+            &global.roster.network_ids,
             arrival.uuid,
             pos,
             Rotation {
@@ -208,17 +208,17 @@ impl WorldPlayers {
             info.uuid,
             &player.client,
         );
-        let rules = global.level.rules().clone();
+        let rules = global.world.level.rules().clone();
         join::send_login(
             info.sink.as_ref(),
             &self.level,
             network_id,
             player,
-            global.chat.enforce_secure,
+            global.roster.chat.enforce_secure,
             &rules,
         );
         info.sink
-            .send(&crate::survival::change_difficulty(&global.level));
+            .send(&crate::survival::change_difficulty(&global.world.level));
         join::send_abilities(info.sink.as_ref(), &player.survival);
     }
 
@@ -252,7 +252,7 @@ impl WorldPlayers {
         let mut bars = Vec::new();
         global
             .systems
-            .bossbars()
+            .game.bossbars()
             .player_connected(info.uuid, &mut bars);
         for (_, packet) in bars {
             info.sink.send_shared(&packet);
@@ -273,10 +273,10 @@ impl WorldPlayers {
         }
         if info.resumed.is_none()
             && !global
-                .plugins
+                .plugin.plugins
                 .wants(soulshale_abi::events::event::PLAYER_JOIN)
         {
-            global.players.broadcast_system(
+            global.roster.players.broadcast_system(
                 join::joined_message(crate::scoreboard::display_name(
                     global, info.name, info.uuid,
                 )),
@@ -290,24 +290,24 @@ impl WorldPlayers {
             .teleport(body, info.pos, info.rot.0, info.rot.1, info.sink.as_ref());
         if !info.transferred {
             let data = global
-                .server_data
+                .edge.server_data
                 .read()
                 .map_or_else(|e| Arc::clone(&e.into_inner()), |d| Arc::clone(&d));
             info.sink.send_shared(&data);
         }
         // The tab list: everyone to the new player (itself included), the new player to everyone else.
-        let entries = global.players.info_entries_for(Uuid(info.uuid));
+        let entries = global.roster.players.info_entries_for(Uuid(info.uuid));
         info.sink.send(&join::player_info_add(&entries));
         if let Some(own) = entries.iter().find(|e| e.uuid == info.uuid) {
             global
-                .players
+                .roster.players
                 .broadcast_info(&join::player_info_add([own]), Some(Uuid(info.uuid)));
         }
         join::send_level_info(
             info.sink.as_ref(),
             &self.level,
             info.state,
-            &crate::survival::full_time_sync(&global.level),
+            &crate::survival::full_time_sync(&global.world.level),
             info.weather,
         );
         crate::client_views::joined(global, info.sink.as_ref(), info.uuid);
@@ -320,7 +320,7 @@ impl WorldPlayers {
         });
         let recipes = Arc::clone(
             &global
-                .recipes_packet
+                .world.recipes_packet
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
@@ -370,7 +370,7 @@ impl WorldPlayers {
         self.waiting = false;
         let (movement_check, elytra_movement_check) = {
             use soulshale_game::survival::rules::Rule;
-            let game_rules = global.level.rules();
+            let game_rules = global.world.level.rules();
             (
                 game_rules.bool(Rule::PLAYER_MOVEMENT_CHECK),
                 game_rules.bool(Rule::ELYTRA_MOVEMENT_CHECK),
@@ -386,7 +386,7 @@ impl WorldPlayers {
             movement_check,
             elytra_movement_check,
             ahead: None,
-            allow_flight: global.allow_flight,
+            allow_flight: global.world.allow_flight,
             may_fly: false,
             chunks: None,
             sleeping: false,
@@ -401,9 +401,12 @@ impl WorldPlayers {
         // handlers can change the level (`setBlock` with its updates) meanwhile. Nothing in
         // between adds or removes players.
         if !resume {
-            global
-                .session
-                .begin_tick(world, dimension_name, &mut level.entities, global);
+            global.diagnostics.session.begin_tick(
+                world,
+                dimension_name,
+                &mut level.entities,
+                global,
+            );
         }
         let mut players = level.entities.lend_players();
         let ahead = !resume && self.collide_ahead(&mut players, level, ctx, compute);
@@ -470,7 +473,10 @@ impl WorldPlayers {
             self.leave_as(level, global, id, super::tick::Leave::Reconfigure);
         }
         if !resume {
-            global.session.end_tick(world, &level.entities, global);
+            global
+                .diagnostics
+                .session
+                .end_tick(world, &level.entities, global);
         }
     }
 
@@ -544,7 +550,7 @@ impl WorldPlayers {
         };
         let (handled, actor, hands) = self.play_packets(t, level, player, &me, &mut state);
         let global = t.global;
-        global.session.packets(id, player, &level.entities, global);
+        global.diagnostics.session.packets(id, player, &level.entities, global);
         t.swings.extend(hands.into_iter().map(|h| (id, h)));
         let handled = idle_timeout(global, t.world, player, actor.uuid, handled);
         match handled {
@@ -581,7 +587,7 @@ impl WorldPlayers {
         let chat = ChatContext {
             uuid,
             name: &player.profile.name,
-            settings: &global.chat,
+            settings: &global.roster.chat,
         };
         let op = actor.permission_level > 0;
         let protection = t.protection;
@@ -613,7 +619,7 @@ impl WorldPlayers {
             food: Some(&mut player.survival.food),
             recipe_book: Some(&mut player.recipe_book),
             actor,
-            data: &global.game(),
+            data: &global.world.game(),
             spawn_protected: &protected,
             drops: &mut drops,
             swings: &mut hands,
@@ -709,7 +715,7 @@ impl WorldPlayers {
             {
                 entity.mark_data_dirty();
             }
-            global.players.set_client_options(
+            global.roster.players.set_client_options(
                 Uuid(entity.as_ref().uuid()),
                 client.model_customisation,
                 client.allows_listing,
@@ -860,7 +866,7 @@ fn idle_timeout(
     uuid: u128,
     handled: Handled,
 ) -> Handled {
-    let idle_minutes = u64::try_from(global.access.idle_timeout()).unwrap_or(0);
+    let idle_minutes = u64::try_from(global.roster.access.idle_timeout()).unwrap_or(0);
     match handled {
         Handled::Ok
             if idle_minutes > 0
@@ -872,7 +878,7 @@ fn idle_timeout(
                 "multiplayer.disconnect.idling",
                 vec![],
             );
-            match crate::plugins::player_kick(&global.plugins, u32::from(world.0), uuid, reason) {
+            match crate::plugins::player_kick(&global.plugin.plugins, u32::from(world.0), uuid, reason) {
                 Some(reason) => Handled::Kick(Box::new(reason)),
                 None => Handled::Ok,
             }
@@ -1037,7 +1043,7 @@ fn load_progress(
         None => StatsCounter::default(),
     };
     stats.mark_all_dirty();
-    let mut advancements = PlayerAdvancements::load(global.systems.advancements(), advancements);
+    let mut advancements = PlayerAdvancements::load(global.systems.game.advancements(), advancements);
     advancements.grant_gate = Some(crate::plugins::grant_gate(global, uuid));
     let recipe_book = match (
         saved
@@ -1081,7 +1087,7 @@ fn load_saved_extras(
         .and_then(Tag::as_compound)
         .and_then(crate::command_state::WaypointIcon::from_nbt);
     if let Some(icon) = icon {
-        global.systems.waypoints().insert(uuid, icon);
+        global.systems.game.waypoints().insert(uuid, icon);
     }
     (previous_game_mode, tags, persistent, motion)
 }

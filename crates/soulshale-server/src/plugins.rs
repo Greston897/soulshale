@@ -184,7 +184,7 @@ pub(crate) fn load<T>(
 /// Paper's `PlayerAdvancementCriterionGrantEvent` for a player's advancements: asks the
 /// plugins (`PLAYER_ADVANCEMENT_CRITERION`) before a criterion is granted, when one listens.
 pub(crate) fn grant_gate(global: &Global, player: u128) -> soulshale_game::advancements::GrantGate {
-    let host = global.plugins.clone();
+    let host = global.plugin.plugins.clone();
     soulshale_game::advancements::GrantGate(Arc::new(move |advancement: &str, criterion: &str| {
         let kind = soulshale_abi::events::event::PLAYER_ADVANCEMENT_CRITERION;
         if !host.wants(kind) {
@@ -340,7 +340,7 @@ impl Services {
             level_name: config.properties.level_name.clone(),
             player_store: player_store.clone(),
             batches: chunk_batch::Queues::default(),
-            stacks: Arc::clone(&global.item_stacks),
+            stacks: Arc::clone(&global.plugin.item_stacks),
         }
     }
 
@@ -349,7 +349,7 @@ impl Services {
     fn open_world(&self, spec: crate::worlds::WorldSpec, create: bool) -> Result<u32, Status> {
         let global = self.global.upgrade().ok_or(status::WRONG_PHASE)?;
         let key = crate::worlds::dimension_key(&spec.name).map_err(|_| status::INVALID_ARGUMENT)?;
-        if let Some(world) = global.dimensions.world(&key) {
+        if let Some(world) = global.world.dimensions.world(&key) {
             return Ok(u32::from(world.0));
         }
         crate::worlds::adopt_old_plugin_world(&self.dir, &self.dir.join(&self.level_name), &key)
@@ -367,7 +367,7 @@ impl Services {
             Some(saved) => saved.kind.clone(),
             None if !create => return Err(status::NOT_FOUND),
             None => spec
-                .kind(global.packs.loaded().map(|p| &**p))
+                .kind(global.systems.packs.loaded().map(|p| &**p))
                 .map_err(|e| {
                     log::warn!("Cannot create world {}: {e}", spec.name);
                     status::INVALID_ARGUMENT
@@ -376,12 +376,12 @@ impl Services {
         };
         let seed = saved.as_ref().map_or(0, |s| s.world_gen.seed);
         let world = global
-            .dimensions
+            .world.dimensions
             .register(
                 &key,
                 &kind,
                 Some(spec.name.as_str()),
-                global.packs.loaded().map(|p| &**p),
+                global.systems.packs.loaded().map(|p| &**p),
                 seed,
             )
             .map_err(|e| {
@@ -401,7 +401,7 @@ impl Services {
 impl Services {
     /// The connection of an online player.
     fn connection(&self, player: u128) -> Option<crate::player_list::Receiver> {
-        self.global.upgrade()?.players.connection(Uuid(player))
+        self.global.upgrade()?.roster.players.connection(Uuid(player))
     }
 }
 
@@ -649,27 +649,27 @@ impl<'a> Hooks<'a> {
     /// The hooks of a world by its id.
     pub(crate) fn of_world(global: &'a Global, world: crate::world::WorldId) -> Self {
         Hooks {
-            host: &global.plugins,
+            host: &global.plugin.plugins,
             world: u32::from(world.0),
-            generation: global.dimensions.generation(world).unwrap_or(0),
-            guard: global.replay_guard.as_deref(),
-            stacks: &global.item_stacks,
-            weather: global.level.weather_cell(),
+            generation: global.world.dimensions.generation(world).unwrap_or(0),
+            guard: global.diagnostics.replay_guard.as_deref(),
+            stacks: &global.plugin.item_stacks,
+            weather: global.world.level.weather_cell(),
         }
     }
 
     /// The hooks of the world with this dimension key.
     pub(crate) fn of(global: &'a Global, dimension: &str) -> Self {
-        let world = global.dimensions.world(dimension);
+        let world = global.world.dimensions.world(dimension);
         Hooks {
-            host: &global.plugins,
+            host: &global.plugin.plugins,
             world: world.map_or(0, |w| u32::from(w.0)),
             generation: world
-                .and_then(|w| global.dimensions.generation(w))
+                .and_then(|w| global.world.dimensions.generation(w))
                 .unwrap_or(0),
-            guard: global.replay_guard.as_deref(),
-            stacks: &global.item_stacks,
-            weather: global.level.weather_cell(),
+            guard: global.diagnostics.replay_guard.as_deref(),
+            stacks: &global.plugin.item_stacks,
+            weather: global.world.level.weather_cell(),
         }
     }
 
@@ -728,12 +728,12 @@ pub(crate) struct WorldHooks {
 impl WorldHooks {
     pub(crate) fn new(global: &Global, world: crate::world::WorldId) -> Self {
         WorldHooks {
-            host: global.plugins.clone(),
+            host: global.plugin.plugins.clone(),
             world: u32::from(world.0),
-            generation: global.dimensions.generation(world).unwrap_or(0),
-            guard: global.replay_guard.clone(),
-            stacks: Arc::clone(&global.item_stacks),
-            weather: Arc::clone(global.level.weather_cell()),
+            generation: global.world.dimensions.generation(world).unwrap_or(0),
+            guard: global.diagnostics.replay_guard.clone(),
+            stacks: Arc::clone(&global.plugin.item_stacks),
+            weather: Arc::clone(global.world.level.weather_cell()),
         }
     }
 
@@ -907,7 +907,11 @@ pub(crate) fn fire_detached(
     world: crate::world::WorldId,
     event: &mut soulshale_game::hooks::Event,
 ) {
-    if global.plugins.wants(game_codes::abi_kind(event.kind)) {
+    if global
+        .plugin
+        .plugins
+        .wants(game_codes::abi_kind(event.kind))
+    {
         WorldHooks::new(global, world).hooks().event(event);
     }
 }
@@ -915,9 +919,9 @@ pub(crate) fn fire_detached(
 /// The world of a dimension name (the overworld when unknown).
 pub(crate) fn world_of(global: &Global, dimension: &str) -> crate::world::WorldId {
     global
-        .dimensions
+        .world.dimensions
         .worlds()
-        .find(|&w| global.dimensions.name(w) == Some(dimension))
+        .find(|&w| global.world.dimensions.name(w) == Some(dimension))
         .unwrap_or(crate::world::WorldId(0))
 }
 

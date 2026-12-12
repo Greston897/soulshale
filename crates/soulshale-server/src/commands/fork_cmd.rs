@@ -39,7 +39,7 @@ pub(super) fn run(
         SoulshaleOp::Fork | SoulshaleOp::ForkCreative => {
             let world = super::execute::dimension(global, &parsed.args, "world")?;
             let name = parsed.args.string("name").cloned().unwrap_or_else(|| {
-                let dims = &global.dimensions;
+                let dims = &global.world.dimensions;
                 let base = dims
                     .folder(world)
                     .unwrap_or_else(|| short(dims.name_or_overworld(world)));
@@ -202,8 +202,8 @@ fn teleport(fork: &str, source: &CommandSource, global: &Global) -> Result<i32, 
         .ok_or_else(|| err("fork.missing", "There is no such fork"))?;
     let target = crate::worlds::dimension_key(&info.name)
         .ok()
-        .and_then(|key| global.dimensions.world(&key))
-        .filter(|&w| global.dimensions.is_loaded(w))
+        .and_then(|key| global.world.dimensions.world(&key))
+        .filter(|&w| global.world.dimensions.is_loaded(w))
         .ok_or_else(|| err("fork.loading", "The fork is not loaded (yet)"))?;
     let (Some(global_arc), from) = (global.arc(), source.world) else {
         return Err(super::soulshale_cmd::not_running());
@@ -272,8 +272,8 @@ fn list(source: &CommandSource, global: &Global) -> i32 {
     for info in &forks {
         let loaded = crate::worlds::dimension_key(&info.name)
             .ok()
-            .and_then(|key| global.dimensions.world(&key))
-            .is_some_and(|w| global.dimensions.is_loaded(w));
+            .and_then(|key| global.world.dimensions.world(&key))
+            .is_some_and(|w| global.world.dimensions.is_loaded(w));
         let created = SystemTime::UNIX_EPOCH + Duration::from_secs(info.created);
         let mut line = style::name(info.name.clone())
             .append(style::colored(" of ", style::DECOR))

@@ -190,7 +190,7 @@ pub(super) fn damage(
         return Err(Error::invalid("the amount or the position is not finite"));
     }
     let global = w.1;
-    let types = &global.level.damage_types;
+    let types = &global.world.level.damage_types;
     let kind = match keys::name(spec.kind) {
         None => types.generic,
         Some(name) => types
@@ -231,7 +231,7 @@ pub(super) fn damage(
         cause_name: cause_kind.map(soulshale_game::mob::Kind::translation_key),
         ..soulshale_game::survival::damage::DamageSource::of(kind)
     };
-    let dimension = global.dimensions.name_or_overworld(w.0.id()).to_owned();
+    let dimension = global.world.dimensions.name_or_overworld(w.0.id()).to_owned();
     Ok(crate::commands::hurt_any(
         w.0.level_mut(),
         global,

@@ -234,7 +234,7 @@ pub(super) fn entity_nbt(w: &impl ReadWorld, entity: u128) -> Result<Compound> {
             && let Ok(world) = u16::try_from(w.world_id())
         {
             let dimension = global
-                .dimensions
+                .world.dimensions
                 .name_or_overworld(crate::world::WorldId(world));
             nbt.insert(
                 "Dimension",

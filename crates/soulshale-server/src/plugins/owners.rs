@@ -25,14 +25,14 @@ pub(super) fn handle_of(global: &Global, index: u32) -> Option<WorldHandle> {
     let id = crate::world::WorldId(u16::try_from(index).ok()?);
     Some(WorldHandle {
         index,
-        generation: global.dimensions.generation(id)?,
+        generation: global.world.dimensions.generation(id)?,
     })
 }
 
 /// The world of a handle when it is current (its world was not unloaded since).
 pub(super) fn world_of(global: &Global, handle: WorldHandle) -> Option<crate::world::WorldId> {
     let id = crate::world::WorldId(u16::try_from(handle.index).ok()?);
-    (global.dimensions.generation(id)? == handle.generation).then_some(id)
+    (global.world.dimensions.generation(id)? == handle.generation).then_some(id)
 }
 
 impl Owned for PluginWorld<'_> {

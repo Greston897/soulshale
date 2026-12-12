@@ -65,7 +65,7 @@ pub(crate) fn store(store: &Store, env: &mut Env<'_>, success: bool, result: i32
     };
     match &store.kind {
         StoreKind::Score { holders, objective } => {
-            let mut board = env.global.systems.scoreboard();
+            let mut board = env.global.systems.game.scoreboard();
             for holder in holders {
                 board.set_score(holder, objective, value, None);
             }
@@ -84,7 +84,7 @@ pub(crate) fn store(store: &Store, env: &mut Env<'_>, success: bool, result: i32
             let mut out = Vec::new();
             env.global
                 .systems
-                .set_bossbar_value(id, *max, value, &mut out);
+                .game.set_bossbar_value(id, *max, value, &mut out);
             crate::bossbars::send(env.global, out);
         }
     }
@@ -194,7 +194,7 @@ fn facing(source: &CommandSource, at: Vec3) -> CommandSource {
 fn teleport_scale(global: &crate::global::Global, from: WorldId, to: WorldId) -> f64 {
     let scale = |w: WorldId| {
         global
-            .dimensions
+            .world.dimensions
             .facts(w)
             .map_or(1.0, |t| t.coordinate_scale)
     };
@@ -208,7 +208,7 @@ pub(crate) fn dimension(
     name: &str,
 ) -> Result<WorldId, CommandError> {
     let id = args.identifier(name).ok_or_else(|| missing(name))?;
-    global.dimensions.world(id).ok_or_else(|| {
+    global.world.dimensions.world(id).ok_or_else(|| {
         CommandError::new("argument.dimension.invalid", vec![ErrArg::Str(id.clone())])
     })
 }
@@ -241,7 +241,7 @@ pub(crate) fn block_matches(
     let name = state.block().name();
     let block_ok = match &pred.block {
         ResourceOrTag::Resource(id) => id == name,
-        ResourceOrTag::Tag(tag) => env.global.systems.in_tag("minecraft:block", tag, name),
+        ResourceOrTag::Tag(tag) => env.global.systems.game.in_tag("minecraft:block", tag, name),
     };
     block_ok
         && pred
@@ -498,7 +498,7 @@ fn store_modifier(
         },
         StoreTarget::BossbarValue | StoreTarget::BossbarMax => {
             let id = args.identifier("id").ok_or_else(|| missing("id"))?;
-            if !env.global.systems.bossbar_exists(id) {
+            if !env.global.systems.game.bossbar_exists(id) {
                 return Err(CommandError::new(
                     "commands.bossbar.unknown",
                     vec![ErrArg::Str(id.clone())],
@@ -647,7 +647,7 @@ fn summon_one(
         return Err(CommandError::new("commands.summon.invalidPosition", vec![]));
     }
     let path = id.strip_prefix("minecraft:").unwrap_or(id);
-    if env.global.level.difficulty() == soulshale_game::survival::rules::Difficulty::Peaceful
+    if env.global.world.level.difficulty() == soulshale_game::survival::rules::Difficulty::Peaceful
         && !soulshale_game::mob::spawn::allowed_in_peaceful(path)
     {
         return Err(CommandError::new("commands.summon.failed.peaceful", vec![]));
@@ -696,8 +696,8 @@ fn summon_one(
         .filter(|k| k.family() != soulshale_game::mob::Family::Decor)
     {
         // Mobs with behaviour: `finalizeSpawn` with the command reason.
-        let table = env.global.systems.mob_spawns.get().map(Arc::as_ref);
-        let difficulty = env.global.level.difficulty();
+        let table = env.global.systems.game.mob_spawns.get().map(Arc::as_ref);
+        let difficulty = env.global.world.level.difficulty();
         let given_uuid = matches!(nbt.get("UUID"), Some(Tag::IntArray(i)) if i.len() == 4);
         // `EntityType.loadEntityRecursive` before `addFreshEntity`: the spawn event and the
         // pairing see the given data.
@@ -1075,7 +1075,7 @@ fn test(
             let biome = env.level.biome(pos);
             let name = env
                 .global
-                .registries
+                .world.registries
                 .get("minecraft:worldgen/biome")
                 .and_then(|b| b.get(usize::from(biome)))
                 .cloned()
@@ -1088,7 +1088,7 @@ fn test(
                 ResourceOrTag::Tag(tag) => {
                     env.global
                         .systems
-                        .in_tag("minecraft:worldgen/biome", tag, &name)
+                        .game.in_tag("minecraft:worldgen/biome", tag, &name)
                 }
             })
         }
@@ -1110,7 +1110,7 @@ fn test(
             let board_check = |holder: &str, objective: &str| {
                 env.global
                     .systems
-                    .scoreboard()
+                    .game.scoreboard()
                     .score(holder, objective)
                     .map(|s| s.value)
             };
@@ -1138,7 +1138,7 @@ fn test(
             let value = env
                 .global
                 .systems
-                .scoreboard()
+                .game.scoreboard()
                 .score(&target, &target_objective)
                 .map(|s| s.value);
             i32::from(value.is_some_and(|v| range.matches(v)))
@@ -1178,7 +1178,7 @@ fn test(
         ExecuteCondition::Stopwatch => {
             let id = args.identifier("id").ok_or_else(|| missing("id"))?;
             let range = args.float_range("range").ok_or_else(|| missing("range"))?;
-            let elapsed = env.global.systems.stopwatch_seconds(id).ok_or_else(|| {
+            let elapsed = env.global.systems.game.stopwatch_seconds(id).ok_or_else(|| {
                 CommandError::new(
                     "commands.stopwatch.does_not_exist",
                     vec![ErrArg::Str(id.clone())],

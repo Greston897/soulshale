@@ -70,7 +70,7 @@ pub(crate) fn run(
             vec![value(target)],
         ));
     }
-    if global.plugins.plugin_manager().is_none() {
+    if global.plugin.plugins.plugin_manager().is_none() {
         return Err(CommandError::new(
             "%s",
             vec![ErrArg::Component(Box::new(no_manager()))],
@@ -79,7 +79,7 @@ pub(crate) fn run(
     source.send_system(global, started(code, &target));
     if code == manager_op::DISABLE {
         global
-            .plugins
+            .plugin.plugins
             .manage(code, &target, &source.plugin_sender())
             .map_err(|e| err("unavailable", UNAVAILABLE, vec![Arg::String(e)]))?;
         return Ok(1);
@@ -94,7 +94,7 @@ pub(crate) fn run(
         let managed = server.hosted_jars_pinned().and_then(|()| {
             source
                 .global
-                .plugins
+                .plugin.plugins
                 .manage(code, &target, &source.plugin_sender())
         });
         if let Err(e) = managed {
@@ -144,7 +144,7 @@ fn started(code: u32, target: &str) -> Component {
 /// each loads on click.
 fn load_choices(source: &CommandSource, global: &Global) -> i32 {
     let files = files(global);
-    for line in load_choices_lines(&files, global.plugins.plugin_manager().is_some()) {
+    for line in load_choices_lines(&files, global.plugin.plugins.plugin_manager().is_some()) {
         source.send_system(global, line);
     }
     i32::try_from(files.len()).unwrap_or(i32::MAX)
@@ -184,8 +184,8 @@ const PER_PAGE: usize = 10;
 /// `soulshale plugins [list [<page>]]`: a line per plugin, native ones first, then the hosted
 /// ones by group, each with version and state.
 fn list(source: &CommandSource, global: &Global, page: usize) -> i32 {
-    let entries = global.plugins.list();
-    for line in list_lines(&entries, global.plugins.plugin_manager().is_some(), page) {
+    let entries = global.plugin.plugins.list();
+    for line in list_lines(&entries, global.plugin.plugins.plugin_manager().is_some(), page) {
         source.send_system(global, line);
     }
     i32::try_from(entries.len()).unwrap_or(i32::MAX)
@@ -293,7 +293,7 @@ fn list_lines(entries: &[PluginEntry], managed: bool, page: usize) -> Vec<Compon
 /// `soulshale plugins reload`: restarts the hosting plugin on the server thread; the summary
 /// follows when it is enabled again.
 fn reload_all(source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
-    if global.plugins.plugin_manager().is_none() {
+    if global.plugin.plugins.plugin_manager().is_none() {
         return Err(err(
             "none",
             "No installed plugin hosts plugins that can be reloaded",
@@ -387,7 +387,7 @@ pub(crate) fn reload_summary(done: &RestartDone, entries: &[PluginEntry]) -> Vec
 
 /// Jar files in the plugins folder, for the tab completion of `soulshale plugins load`.
 pub(crate) fn files(global: &Global) -> Vec<String> {
-    let Ok(dir) = soulshale_platform::fs::read_dir(global.plugins.dir()) else {
+    let Ok(dir) = soulshale_platform::fs::read_dir(global.plugin.plugins.dir()) else {
         return Vec::new();
     };
     let mut names: Vec<String> = dir

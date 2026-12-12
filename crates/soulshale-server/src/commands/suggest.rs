@@ -27,9 +27,9 @@ pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world
     if pending.is_empty() {
         return;
     }
-    let waits = global.plugins.async_suggestions();
+    let waits = global.plugin.plugins.async_suggestions();
     let event = global
-        .plugins
+        .plugin.plugins
         .wants(soulshale_abi::events::event::TAB_COMPLETE);
     for (id, request, line) in pending {
         let Some(source) = player_source(entities, global, id, world) else {
@@ -38,16 +38,16 @@ pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world
         if (waits || event)
             && let Some(owned) = global.arc()
         {
-            let found = (!waits).then(|| global.commands().suggest(&line, &source));
+            let found = (!waits).then(|| global.systems.commands().suggest(&line, &source));
             // Dropped unanswered only while the server stops.
             let job = move || {
-                let found = found.unwrap_or_else(|| owned.commands().suggest(&line, &source));
+                let found = found.unwrap_or_else(|| owned.systems.commands().suggest(&line, &source));
                 answer_suggestion(&owned, &source, request, &line, found);
             };
-            global.plugins.run_in_background(Box::new(job));
+            global.plugin.plugins.run_in_background(Box::new(job));
             continue;
         }
-        let found = global.commands().suggest(&line, &source);
+        let found = global.systems.commands().suggest(&line, &source);
         answer_suggestion(global, &source, request, &line, found);
     }
 }
@@ -63,7 +63,7 @@ fn answer_suggestion(
     let SourceKind::Player { sink, uuid, .. } = &source.kind else {
         return;
     };
-    let max = global.commands().limits().max_suggestions;
+    let max = global.systems.commands().limits().max_suggestions;
     let texts: Vec<&str> = suggestions
         .list
         .iter()
@@ -71,7 +71,7 @@ fn answer_suggestion(
         .map(|s| s.text.as_str())
         .collect();
     let mut start = u32::try_from(suggestions.start).unwrap_or(0);
-    match global.plugins.tab_complete(*uuid, line, &mut start, &texts) {
+    match global.plugin.plugins.tab_complete(*uuid, line, &mut start, &texts) {
         None | Some(Ok(None)) => {}
         Some(Err(())) => return,
         Some(Ok(Some(json))) => {

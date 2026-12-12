@@ -19,7 +19,7 @@ use crate::global::Global;
 
 /// Runs `f` on the main scoreboard and sends what changed.
 fn with_board<R>(global: &Global, f: impl FnOnce(&mut Scoreboard) -> Result<R>) -> Result<R> {
-    let result = f(&mut global.systems.scoreboard());
+    let result = f(&mut global.systems.game.scoreboard());
     crate::scoreboard::flush(global);
     result
 }
@@ -370,7 +370,7 @@ impl ScoreboardGlobal for Services {
         // Copied before the plugin's sink runs: it may call back into the scoreboard.
         let names: Vec<String> = global
             .systems
-            .scoreboard()
+            .game.scoreboard()
             .teams()
             .map(|t| t.name.clone())
             .collect();
@@ -384,7 +384,7 @@ impl ScoreboardGlobal for Services {
         let global = self.live()?;
         // Copied before the plugin's sink runs: it may call back into the scoreboard.
         let (team_name, texts, color, flags, rules, players) = {
-            let board = global.systems.scoreboard();
+            let board = global.systems.game.scoreboard();
             let team = board
                 .team(name(team)?)
                 .ok_or_else(|| Error::not_found("no such team"))?;
@@ -425,7 +425,7 @@ impl ScoreboardGlobal for Services {
         let global = self.live()?;
         // Copied before the plugin's sink runs: it may call back into the scoreboard.
         let objectives: Vec<_> = {
-            let board = global.systems.scoreboard();
+            let board = global.systems.game.scoreboard();
             board
                 .objectives()
                 .map(|o| {
@@ -508,7 +508,7 @@ impl ScoreboardGlobal for Services {
         let global = self.live()?;
         // Copied before the plugin's sink runs: it may call back into the scoreboard.
         let scores: Vec<_> = {
-            let board = global.systems.scoreboard();
+            let board = global.systems.game.scoreboard();
             let objective = existing(&board, objective)?;
             board
                 .scores_in(&objective)
@@ -544,7 +544,7 @@ impl ScoreboardGlobal for Services {
         // Copied before the plugin's sink runs: it may call back into the scoreboard.
         let holders: Vec<String> = global
             .systems
-            .scoreboard()
+            .game.scoreboard()
             .holders()
             .map(ToString::to_string)
             .collect();

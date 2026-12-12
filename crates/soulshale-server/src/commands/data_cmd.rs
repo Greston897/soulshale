@@ -89,7 +89,7 @@ impl Accessor {
     /// Puts back what [`Self::take`] took when nothing is written (a storage's data).
     fn restore(&self, env: &Env<'_>, data: Compound) {
         if let DataTarget::Storage(id) = &self.target {
-            env.global.systems.storage().set(id.clone(), data);
+            env.global.systems.game.storage().set(id.clone(), data);
         }
     }
 
@@ -287,7 +287,7 @@ const CHECKED_VALUE_BYTES: usize = 1024;
 
 /// `commands.max-data-bytes`: the limit, when adding `values` to `root` would exceed it.
 fn data_limit(env: &Env<'_>, values: &[Tag], root: &Tag) -> Option<usize> {
-    let limit = env.global.chat.max_data_bytes;
+    let limit = env.global.roster.chat.max_data_bytes;
     if limit == 0 {
         return None;
     }

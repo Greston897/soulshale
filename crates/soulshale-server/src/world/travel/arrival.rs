@@ -39,7 +39,7 @@ impl ServerWorld {
                 self.load_pearl(&tag);
                 continue;
             }
-            let Some(world) = global.dimensions.world(&dimension) else {
+            let Some(world) = global.world.dimensions.world(&dimension) else {
                 log::warn!(
                     "Trying to load ender pearl without level ({dimension}) being loaded, skipping"
                 );
@@ -134,7 +134,7 @@ impl ServerWorld {
                 self.place(global, traveller);
                 continue;
             }
-            global.players.set_world(Uuid(traveller.uuid), target);
+            global.roster.players.set_world(Uuid(traveller.uuid), target);
             if let Some(global_arc) = global.arc() {
                 global.run_in_world(target, move |world: &mut ServerWorld| {
                     world.arrive(&global_arc, traveller);
@@ -227,7 +227,7 @@ impl ServerWorld {
             },
             data,
         );
-        global.session.arrived(
+        global.diagnostics.session.arrived(
             self.id,
             self.dimension(),
             uuid,
@@ -280,7 +280,7 @@ impl ServerWorld {
         // Plugins see the player in its place: a respawn, or the arrival in another world.
         let respawned = keep_all.is_some();
         if respawned || from_world != self.id {
-            let plugins = global.plugins.clone();
+            let plugins = global.plugin.plugins.clone();
             plugins.player_world(
                 respawned,
                 &mut crate::plugins::PluginWorld(self, global),
@@ -311,7 +311,7 @@ impl ServerWorld {
         if keep_all.is_none() {
             // `triggerDimensionChangeTriggers` awards at once (its announcement), then the
             // abilities.
-            let dimension = global.dimensions.name_or_overworld(self.id);
+            let dimension = global.world.dimensions.name_or_overworld(self.id);
             let mut env = crate::commands::Env {
                 level: &mut self.level,
                 global,
@@ -382,7 +382,7 @@ impl ServerWorld {
     /// and the creative fork's game mode: the traveller's data before it is placed.
     fn arrival_data(&self, global: &Global, traveller: &mut Traveller, keep_all: Option<bool>) {
         let traveller_uuid = traveller.uuid;
-        let rules = global.level.rules();
+        let rules = global.world.level.rules();
         let data = &mut traveller.data;
         // `teleport(TeleportTransition)`: `enteredNetherPosition` and
         // `triggerDimensionChangeTriggers` (`changed_dimension`, `nether_travel`) from the world
@@ -390,8 +390,8 @@ impl ServerWorld {
         if keep_all.is_none()
             && traveller.from != self.id
             && let (Some(from), Some(to)) = (
-                global.dimensions.name(traveller.from),
-                global.dimensions.name(self.id),
+                global.world.dimensions.name(traveller.from),
+                global.world.dimensions.name(self.id),
             )
         {
             use soulshale_game::advancements::trigger::{Event, TriggerKind};
@@ -471,7 +471,7 @@ impl ServerWorld {
             spawn: join::spawn_info(info, data),
             data_to_keep: keep_all.map_or(KEEP_ALL_DATA, u8::from),
         };
-        let difficulty = crate::survival::change_difficulty(&global.level);
+        let difficulty = crate::survival::change_difficulty(&global.world.level);
         let missing = soulshale_protocol::packets::play::clientbound::GameEvent {
             event: soulshale_protocol::packets::play::clientbound::GameEvent::NO_RESPAWN_BLOCK_AVAILABLE,
             param: 0.0,
@@ -751,14 +751,14 @@ impl ServerWorld {
                 let (spawn, yaw) =
                     super::super::effective_spawn(&self.level, self.players.level.spawn);
                 let radius = global
-                    .level
+                    .world.level
                     .rules()
                     .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
                 let pos = soulshale_game::survival::respawn::find_spawn(
                     &mut self.level,
                     BlockPos::containing(spawn.x, spawn.y, spawn.z),
                     radius,
-                    crate::players::game_mode_by_id(global.level.default_game_type())
+                    crate::players::game_mode_by_id(global.world.level.default_game_type())
                         == Some(GameMode::Adventure),
                 );
                 Some(Landing {
@@ -846,7 +846,7 @@ impl ServerWorld {
                 return None;
             }
             let logical_height = global
-                .dimensions
+                .world.dimensions
                 .facts(self.id)
                 .map_or(256, |t| t.logical_height);
             let created =

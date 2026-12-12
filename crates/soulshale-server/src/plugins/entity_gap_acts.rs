@@ -303,7 +303,7 @@ fn set_last_death(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> R
     } else {
         let wanted = spec.target.to_u128();
         let name =
-            w.1.dimensions
+            w.1.world.dimensions
                 .names()
                 .find(|n| super::entity_gaps::world_uuid(n) == wanted)
                 .ok_or(status::INVALID_ARGUMENT)?

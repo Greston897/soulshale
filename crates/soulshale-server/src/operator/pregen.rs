@@ -495,7 +495,7 @@ pub(crate) fn start(
     let done = spec.area.chunks_before(spec.resume_at);
     let job = Arc::new(Job {
         world: spec.world,
-        dimension: global.dimensions.name_or_overworld(spec.world).to_owned(),
+        dimension: global.world.dimensions.name_or_overworld(spec.world).to_owned(),
         area: spec.area,
         total: spec.area.total(),
         done: AtomicU64::new(done),
@@ -530,7 +530,7 @@ pub(crate) fn start(
         }
     );
     // A pregeneration keeps an empty server from pausing, and wakes a paused one.
-    global.plugin_chunk_work.store(true, Ordering::Relaxed);
+    global.plugin.plugin_chunk_work.store(true, Ordering::Relaxed);
     let run = Run::new(Arc::clone(&job), spec.resume_at);
     global.run_in_world(spec.world, move |w| {
         w.plugin_tickets.pregen = Some(Box::new(run));
@@ -559,7 +559,7 @@ pub(crate) fn resume(server: &mut Server) {
         };
         let count = |key: &str| u64::try_from(int(key).unwrap_or(0)).unwrap_or(0);
         let dimension = entry.get("world").and_then(serde_json::Value::as_str);
-        let world = dimension.and_then(|d| server.global().dimensions.world(d));
+        let world = dimension.and_then(|d| server.global().world.dimensions.world(d));
         let (Some(dimension), Some(world), Some(x), Some(z), Some(radius)) = (
             dimension,
             world,
@@ -608,7 +608,7 @@ pub(crate) fn idle(server: &mut Server) {
     {
         return;
     }
-    let empty = global.players.count() == 0;
+    let empty = global.roster.players.count() == 0;
     for job in jobs.list().iter().filter(|j| j.idle) {
         job.paused.store(!empty, Ordering::Relaxed);
     }
@@ -624,10 +624,10 @@ pub(crate) fn idle(server: &mut Server) {
         return;
     }
     let dimension = "minecraft:overworld";
-    let Some(world) = global.dimensions.world(dimension) else {
+    let Some(world) = global.world.dimensions.world(dimension) else {
         return;
     };
-    let spawn = global.systems.spawn();
+    let spawn = global.systems.game.spawn();
     let blocks = i32::try_from(rules.idle_radius).unwrap_or(MAX_RADIUS * 16);
     let area = Area {
         center: (
@@ -663,7 +663,7 @@ pub(crate) fn report(global: &Global, tick: u64) {
         if let Some(source) = &job.source
             && let crate::commands::SourceKind::Player { uuid, .. } = &source.kind
             && global
-                .players
+                .roster.players
                 .connection(crate::player_list::Uuid(*uuid))
                 .is_some()
         {
@@ -769,7 +769,7 @@ fn finish(global: &Global, job: Arc<Job>, finished: bool) {
             .fallback("Pregeneration of %s cancelled after %s of %s chunks")
             .color(Color::Named(NamedColor::Yellow))
         };
-        log::info!("{}", global.console_text(&line));
+        log::info!("{}", global.edge.console_text(&line));
         if let Some(source) = &job.source
             && !matches!(source.kind, crate::commands::SourceKind::Console)
         {

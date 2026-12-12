@@ -112,7 +112,7 @@ pub(super) fn file(path: &std::path::Path) -> Component {
 /// `soulshale players [<page>]`: the players with ping, client and world, by name; a click
 /// shows a player's debug.
 fn players(source: &CommandSource, global: &Global, page: usize) -> i32 {
-    let mut list = global.players.snapshot();
+    let mut list = global.roster.players.snapshot();
     list.sort_by_key(|p| p.name.to_lowercase());
     // Addresses only for those who may see them in `debug` too.
     let addresses = source.permission_level() >= soulshale_game::commands::level::OWNERS;
@@ -125,7 +125,7 @@ fn players(source: &CommandSource, global: &Global, page: usize) -> i32 {
                 "Players online: %s/%s",
                 vec![
                     plain(list.len().to_string()),
-                    plain(global.players.max_players().to_string()),
+                    plain(global.roster.players.max_players().to_string()),
                 ],
             ),
             page,
@@ -139,7 +139,7 @@ fn players(source: &CommandSource, global: &Global, page: usize) -> i32 {
         );
     }
     for p in entries {
-        let world = global.dimensions.name_or_overworld(p.world);
+        let world = global.world.dimensions.name_or_overworld(p.world);
         let mut hover = format!(
             "{}\n{}\n{}",
             p.uuid,
@@ -203,7 +203,7 @@ fn ping(
             .ok_or_else(|| err("ping.player", "Only players have a ping"))?,
     };
     let entry = global
-        .players
+        .roster.players
         .snapshot()
         .into_iter()
         .find(|p| p.uuid == Uuid(uuid))
@@ -281,8 +281,8 @@ fn worlds(source: &CommandSource, global: &Global) -> Result<i32, CommandError> 
                     )),
                 );
                 for f in facts {
-                    let kind = global.dimensions.kind(f.id).unwrap_or("?").to_owned();
-                    let (view, simulation) = global.dimensions.distances(f.id).unwrap_or((0, 0));
+                    let kind = global.world.dimensions.kind(f.id).unwrap_or("?").to_owned();
+                    let (view, simulation) = global.world.dimensions.distances(f.id).unwrap_or((0, 0));
                     let hover = format!(
                         "{}\nType: {kind}\nFull chunks: {}\nView distance: {view}, simulation \
                          distance: {simulation}\nSaving: {}\nClick to teleport to its center",
@@ -322,7 +322,7 @@ fn save_status(source: &CommandSource, global: &Global) -> Result<i32, CommandEr
     on_server(global, source, |server, source| {
         let auto = server
             .global()
-            .level
+            .world.level
             .auto_save
             .load(std::sync::atomic::Ordering::Relaxed);
         let next = Duration::from_millis(

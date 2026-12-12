@@ -45,7 +45,7 @@ fn send(
     packet: &impl soulshale_protocol::Packet,
 ) {
     let sinks = global
-        .players
+        .roster.players
         .near(world, vec(at), range, except(to.except));
     if sinks.is_empty() {
         return;

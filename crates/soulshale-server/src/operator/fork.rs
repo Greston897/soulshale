@@ -436,7 +436,7 @@ pub(crate) fn visitor_mode(
     if !forks.active.load(Ordering::Relaxed) {
         return None;
     }
-    let key = global.dimensions.name_or_overworld(to);
+    let key = global.world.dimensions.name_or_overworld(to);
     forks.mode_in(global.operator.dir(), key, uuid, mode)
 }
 

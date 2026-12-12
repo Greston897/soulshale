@@ -192,7 +192,7 @@ impl Server {
     fn control_state(&mut self, reply: ControlReply) {
         let global = self.global();
         let window = global
-            .tick_times
+            .ticking.tick_times
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .window(100);
@@ -201,11 +201,11 @@ impl Server {
         let mut state = json!({
             "ok": true,
             "state": "awake",
-            "players": global.players.count(),
+            "players": global.roster.players.count(),
             "max_players": self.config().properties.max_players,
-            "version": global.version,
+            "version": global.edge.version,
             "mc_version": soulshale_data::version::VERSION_ID,
-            "tps": round(tps.min(f64::from(global.tick_rate().tick_rate()))),
+            "tps": round(tps.min(f64::from(global.ticking.tick_rate().tick_rate()))),
             "mspt_ms": round(mean),
             "tick_p95_ms": round(p95),
         });
@@ -227,7 +227,7 @@ impl Server {
 
     fn control_query(&self, what: &str) -> Value {
         let global = self.global();
-        let access = &global.access;
+        let access = &global.roster.access;
         let data = match what {
             "ops" => Value::from(
                 access
@@ -247,9 +247,9 @@ impl Server {
                     .map(|b| b.name)
                     .collect::<Vec<_>>(),
             ),
-            "difficulty" => Value::from(crate::level::difficulty_name(global.level.difficulty())),
+            "difficulty" => Value::from(crate::level::difficulty_name(global.world.level.difficulty())),
             "gamerules" => {
-                let rules = global.level.rules().to_nbt();
+                let rules = global.world.level.rules().to_nbt();
                 let map: serde_json::Map<String, Value> = rules
                     .iter()
                     .map(|(key, tag)| {
@@ -318,7 +318,7 @@ impl Server {
     fn control_move_out(&mut self, reply: ControlReply) {
         use soulshale_protocol::packets::play::clientbound::Transfer;
         let mut transferred = 0;
-        for player in self.global().players.snapshot() {
+        for player in self.global().roster.players.snapshot() {
             let Some((host, port)) = player
                 .details
                 .as_ref()

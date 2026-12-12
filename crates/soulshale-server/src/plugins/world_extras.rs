@@ -101,7 +101,7 @@ pub(super) fn locate_structure(
     if radius < 0 || from.x.unsigned_abs() >= 30_000_000 || from.z.unsigned_abs() >= 30_000_000 {
         return Err(Error::invalid("invalid search"));
     }
-    let tags = w.1.systems.tags();
+    let tags = w.1.systems.game.tags();
     let origin = soulshale_base::BlockPos::new(from.x, from.y, from.z);
     let (pos, name) =
         crate::commands::plugin_locate(w.0.level(), &tags, structure, origin, radius, skip_known)
@@ -130,7 +130,7 @@ pub(super) fn locate_biome(w: &PluginWorld<'_>, search: &BiomeSearch) -> Result<
     let biomes = unsafe { super::worlds::str_of(search.biomes) }
         .ok_or_else(|| Error::invalid("the biomes are not UTF-8"))?;
     let biomes: Vec<&str> = biomes.split_ascii_whitespace().collect();
-    let tags = w.1.systems.tags();
+    let tags = w.1.systems.game.tags();
     let origin = soulshale_base::BlockPos::new(from.x, from.y, from.z);
     let steps = (search.radius, search.horizontal_step, search.vertical_step);
     let (pos, name) =

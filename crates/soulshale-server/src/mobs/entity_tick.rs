@@ -22,7 +22,7 @@ impl WorldMobs {
         rules: &GameRules,
         hooks: &crate::plugins::Hooks<'_>,
     ) {
-        let state = &global.level;
+        let state = &global.world.level;
         let anger = std::mem::take(&mut level.output().piglin_anger);
         if !anger.is_empty() {
             let mut ents = std::mem::take(&mut level.entities);
@@ -97,7 +97,7 @@ pub(super) fn tick_leashes(
     rules: &GameRules,
     hooks: &crate::plugins::Hooks<'_>,
 ) {
-    let state = &global.level;
+    let state = &global.world.level;
     let mut random = level.lend_random();
     {
         let blocks = WorldBlocks(&level.chunks);

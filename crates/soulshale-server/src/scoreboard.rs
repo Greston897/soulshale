@@ -250,9 +250,9 @@ impl ScoreboardSync {
 /// The scoreboard changes since the last flush to all players, each packet encoded once. The
 /// sync lock keeps flushes of different worlds in order.
 pub(crate) fn flush(global: &Global) {
-    let mut sync = global.systems.scoreboard_sync();
+    let mut sync = global.systems.game.scoreboard_sync();
     let packets = {
-        let mut board = global.systems.scoreboard();
+        let mut board = global.systems.game.scoreboard();
         let events = board.take_events();
         if events.is_empty() {
             return;
@@ -260,22 +260,22 @@ pub(crate) fn flush(global: &Global) {
         sync.packets(&board, events)
     };
     global
-        .players
+        .roster.players
         .broadcast_all_to(&packets, |p| sync.receivers.contains(&p.0));
 }
 
 /// `PlayerList.updateEntireScoreboard`: the pending changes go out first, then the joining
 /// player gets all teams and the tracked objectives with their slots and scores.
 pub(crate) fn send_all(global: &Global, sink: &dyn PacketSink, uuid: u128) {
-    let mut sync = global.systems.scoreboard_sync();
+    let mut sync = global.systems.game.scoreboard_sync();
     let (pending, packets) = {
-        let mut board = global.systems.scoreboard();
+        let mut board = global.systems.game.scoreboard();
         let events = board.take_events();
         let pending = sync.packets(&board, events);
         (pending, sync.entire(&board))
     };
     global
-        .players
+        .roster.players
         .broadcast_all_to(&pending, |p| sync.receivers.contains(&p.0));
     for packet in &packets {
         sink.send_shared(packet);
@@ -287,15 +287,15 @@ pub(crate) fn send_all(global: &Global, sink: &dyn PacketSink, uuid: u128) {
 /// changes go out first, then the player's client forgets the scoreboard and gets no more of
 /// its changes.
 pub(crate) fn take_from(global: &Global, sink: &dyn PacketSink, uuid: u128) {
-    let mut sync = global.systems.scoreboard_sync();
+    let mut sync = global.systems.game.scoreboard_sync();
     let (pending, packets) = {
-        let mut board = global.systems.scoreboard();
+        let mut board = global.systems.game.scoreboard();
         let events = board.take_events();
         let pending = sync.packets(&board, events);
         (pending, sync.removal(&board))
     };
     global
-        .players
+        .roster.players
         .broadcast_all_to(&pending, |p| sync.receivers.contains(&p.0));
     if sync.receivers.remove(&uuid) {
         for packet in &packets {
@@ -306,17 +306,17 @@ pub(crate) fn take_from(global: &Global, sink: &dyn PacketSink, uuid: u128) {
 
 /// A player left the player list: no more scoreboard changes for it.
 pub(crate) fn left(global: &Global, uuid: u128) {
-    global.systems.scoreboard_sync().receivers.remove(&uuid);
+    global.systems.game.scoreboard_sync().receivers.remove(&uuid);
 }
 
 /// `Player.getDisplayName` of an online player: its name in its team's format.
 pub(crate) fn display_name(global: &Global, name: &str, uuid: u128) -> Component {
-    team_display_name(global.systems.scoreboard().team_of(name), name, uuid)
+    team_display_name(global.systems.game.scoreboard().team_of(name), name, uuid)
 }
 
 /// `Entity.getTeam` of a score holder (a player's name, another entity's UUID string).
 pub fn entity_team(global: &Global, holder: &str) -> Option<soulshale_game::scoreboard::TeamFacts> {
-    let board = global.systems.scoreboard();
+    let board = global.systems.game.scoreboard();
     if !board.has_team_members() {
         return None;
     }
@@ -327,13 +327,13 @@ pub fn entity_team(global: &Global, holder: &str) -> Option<soulshale_game::scor
 
 /// This tick's team collision rules for `pushEntities` (one scoreboard lock per world tick).
 pub fn team_push(global: &Global) -> Option<soulshale_game::scoreboard::TeamPush> {
-    global.systems.scoreboard().team_push()
+    global.systems.game.scoreboard().team_push()
 }
 
 /// Swaps the server's scoreboard with `board`: a headless caller (the parity harness) keeps
 /// one scoreboard per level and lends it to the server while its commands run.
 pub fn swap_scoreboard(global: &Global, board: &mut soulshale_game::scoreboard::Scoreboard) {
-    std::mem::swap(&mut *global.systems.scoreboard(), board);
+    std::mem::swap(&mut *global.systems.game.scoreboard(), board);
 }
 
 /// `ServerPlayer.doTick`'s `updateScoreForCriteria`: the changed built-in criteria (health,
@@ -383,7 +383,7 @@ fn apply_criteria(
     if changed.is_empty() {
         return;
     }
-    let mut board = global.systems.scoreboard();
+    let mut board = global.systems.game.scoreboard();
     for (id, criteria) in changed {
         let (Some(entity), Some(player)) = (entities.store.get(id), entities.player(id)) else {
             continue;
@@ -433,13 +433,13 @@ pub(crate) fn died(
         return;
     };
     let victim_kind = entities.store.get(victim).map(|e| e.kind());
-    let team = global.systems.scoreboard().team_of(&name).cloned();
+    let team = global.systems.game.scoreboard().team_of(&name).cloned();
     if victim_player && let Some(message) = message {
         // `broadcastSystemMessage` logs the message (`MinecraftServer.sendSystemMessage`).
         let broadcast = || {
-            log::info!("System chat: {}", global.english(message));
+            log::info!("System chat: {}", global.edge.english(message));
             global
-                .players
+                .roster.players
                 .broadcast_system(message.clone(), false, None);
         };
         match &team {
@@ -449,13 +449,13 @@ pub(crate) fn died(
                 Visibility::Never => {}
                 // `broadcastSystemToTeam`: the other members.
                 Visibility::HideForOtherTeams => {
-                    global.players.broadcast_system_to(message.clone(), |p| {
+                    global.roster.players.broadcast_system_to(message.clone(), |p| {
                         p != name && t.players.iter().any(|m| m == p)
                     });
                 }
                 // `broadcastSystemToAllExceptTeam`.
                 Visibility::HideForOwnTeam => global
-                    .players
+                    .roster.players
                     .broadcast_system_to(message.clone(), |p| !t.players.iter().any(|m| m == p)),
             },
         }
@@ -463,7 +463,7 @@ pub(crate) fn died(
     let increment = |v: i32| v.wrapping_add(1);
     let display = team_display_name(team.as_ref(), &name, uuid);
     if victim_player {
-        global.systems.scoreboard().for_criteria(
+        global.systems.game.scoreboard().for_criteria(
             &CriteriaKind::DeathCount,
             &name,
             Some(&display),
@@ -507,7 +507,7 @@ pub(crate) fn died(
             p.stats.award(stat, 1);
         }
     }
-    let mut board = global.systems.scoreboard();
+    let mut board = global.systems.game.scoreboard();
     let killer_team = board.team_of(&killer).cloned();
     let killer_display = team_display_name(killer_team.as_ref(), &killer, killer_uuid);
     board.for_criteria(
@@ -544,7 +544,7 @@ pub(crate) fn entities_destroyed(
     if destroyed.is_empty() {
         return;
     }
-    let mut board = global.systems.scoreboard();
+    let mut board = global.systems.game.scoreboard();
     for uuid in destroyed {
         let holder = soulshale_protocol::types::Uuid(uuid).to_string();
         board.reset_all(&holder);
@@ -561,7 +561,7 @@ pub fn convert_team(global: &Global, from: u128, to: u128, leave: bool) {
     };
     let to = soulshale_protocol::types::Uuid(to).to_string();
     {
-        let mut board = global.systems.scoreboard();
+        let mut board = global.systems.game.scoreboard();
         board.join_team(&to, &team);
         if leave {
             board.leave_team(&from);

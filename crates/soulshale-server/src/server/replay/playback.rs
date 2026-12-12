@@ -23,7 +23,7 @@ impl Server {
             _ => Vec::new(),
         };
         self.global
-            .players
+            .roster.players
             .snapshot()
             .into_iter()
             .filter(|p| !bots.contains(&p.uuid.0))
@@ -36,7 +36,7 @@ impl Server {
         let prefixed = line(vec![text("[Replay] ", NamedColor::Gold), message]);
         log::info!("{}", prefixed.plain());
         self.global
-            .players
+            .roster.players
             .broadcast_system_to(prefixed, |n| names.iter().any(|v| v == n));
     }
 
@@ -233,7 +233,7 @@ impl Server {
             State::Clearing { .. } => return vec![text("The last replay ends", NamedColor::Gray)],
             State::Opening { recording, .. } => (recording, "loading".to_owned()),
             State::Running(r) => {
-                let rate = self.global.tick_rate();
+                let rate = self.global.ticking.tick_rate();
                 let state = if r.ended {
                     "finished".to_owned()
                 } else if rate.is_sprinting() {
@@ -399,9 +399,9 @@ impl Server {
             State::Running(r) => Some(r.world),
             State::Opening { world, .. } => Some(world),
             State::Clearing { world, .. } => Some(world),
-            State::Idle => self.global.dimensions.world(DIMENSION),
+            State::Idle => self.global.world.dimensions.world(DIMENSION),
         };
-        match world.filter(|&w| self.global.dimensions.is_loaded(w)) {
+        match world.filter(|&w| self.global.world.dimensions.is_loaded(w)) {
             Some(world) => {
                 for viewer in viewers {
                     if viewer.world == world {
@@ -450,7 +450,7 @@ impl Server {
 
     /// One server tick of the viewer (after the global phase, before the worlds tick).
     pub(crate) fn tick_replay(&mut self) {
-        if self.global.replay_guard.is_some() {
+        if self.global.diagnostics.replay_guard.is_some() {
             self.tick_viewers();
         }
         match std::mem::take(&mut self.replay.state) {
@@ -458,7 +458,7 @@ impl Server {
             State::Clearing { world, next, ticks } => {
                 let occupied = self
                     .global
-                    .players
+                    .roster.players
                     .snapshot()
                     .iter()
                     .any(|p| p.world == world);
@@ -482,7 +482,7 @@ impl Server {
                 world,
                 seek,
             } => {
-                if !self.global.dimensions.is_loaded(world) {
+                if !self.global.world.dimensions.is_loaded(world) {
                     self.replay.state = State::Opening {
                         recording,
                         world,
@@ -493,7 +493,7 @@ impl Server {
                 self.replay_begin(recording, world, seek);
             }
             State::Running(mut replay) => {
-                if self.global.tick_rate().runs_normally() && !replay.ended {
+                if self.global.ticking.tick_rate().runs_normally() && !replay.ended {
                     self.replay_step(&mut replay);
                 }
                 self.replay.state = State::Running(replay);
@@ -707,7 +707,7 @@ impl Server {
         inventory: &[(usize, String, i32)],
     ) -> Bot {
         let uuid = soulshale_protocol::types::Uuid::offline(&format!("replay-{name}")).0;
-        if let Some(guard) = &self.global.replay_guard {
+        if let Some(guard) = &self.global.diagnostics.replay_guard {
             guard.add_bot(uuid);
         }
         let (tx, inbound) = soulshale_protocol::inbound_queue(4096);

@@ -170,7 +170,7 @@ pub(super) fn write(
     first: u32,
     handles: &[Handle],
 ) -> Result<()> {
-    let stacks = &w.1.item_stacks;
+    let stacks = &w.1.plugin.item_stacks;
     let new = handles
         .iter()
         .map(|&s| stacks.get(s))
@@ -328,7 +328,7 @@ pub(super) fn set_offers(
     h: &Holder,
     records: &[MerchantOffer],
 ) -> Result<()> {
-    let offers = offers_of(&w.1.item_stacks, records)?;
+    let offers = offers_of(&w.1.plugin.item_stacks, records)?;
     let level = w.0.level_mut();
     match h.kind {
         holder::ENTITY => {

@@ -213,12 +213,12 @@ impl Server {
             .set_location(settings.directory.clone(), level_name.clone());
         let mut sources: Vec<PathBuf> = Vec::new();
         let skip_forks = self.config.server.backup.skip_forks;
-        for world in self.global.dimensions.worlds() {
+        for world in self.global.world.dimensions.worlds() {
             if skip_forks && self.is_fork(world) {
                 continue;
             }
-            let key = self.global.dimensions.name_or_overworld(world);
-            let dir = match self.global.dimensions.folder(world) {
+            let key = self.global.world.dimensions.name_or_overworld(world);
+            let dir = match self.global.world.dimensions.folder(world) {
                 Some(folder) => crate::worlds::plugin_key_dir(&self.dir.join(&level_name), key)
                     .unwrap_or_else(|| self.dir.join(folder)),
                 None => self.layout.world_dir(&self.dir, &level_name, key),
@@ -236,7 +236,7 @@ impl Server {
                 let _ = saved.send(());
             })),
         );
-        let writer = self.global.level.writer().clone();
+        let writer = self.global.world.level.writer().clone();
         let global = Arc::clone(&self.global);
         let thread = soulshale_platform::thread::named("Backup".to_owned()).spawn(move || {
             // A crashed world drops the sender; the backup is made anyway.

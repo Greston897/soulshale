@@ -113,8 +113,8 @@ impl Server {
     pub fn handle_packets_now(&mut self) {
         // As the next tick would handle them.
         let tick = self.tick_count + 1;
-        let packet_time = self.global.level.game_time();
-        let runs_normally = self.global.tick_rate().runs_normally();
+        let packet_time = self.global.world.level.game_time();
+        let runs_normally = self.global.ticking.tick_rate().runs_normally();
         let deadline = self.next_tick;
         let Worlds::Sequential(worlds) = &mut self.worlds else {
             panic!("the harness needs sequential dimensions");
@@ -168,7 +168,7 @@ impl Server {
     /// (id, contents), for the parity harness's `"scores"` frames.
     pub fn scores_and_storage(&self) -> (Vec<ScoreLine>, Vec<(String, soulshale_nbt::Compound)>) {
         let scores = {
-            let board = self.global.systems.scoreboard();
+            let board = self.global.systems.game.scoreboard();
             board
                 .holders()
                 .flat_map(|holder| {
@@ -186,7 +186,7 @@ impl Server {
                 .collect()
         };
         let storage = {
-            let storage = self.global.systems.storage();
+            let storage = self.global.systems.game.storage();
             storage
                 .keys()
                 .filter_map(|id| storage.get(id).map(|c| (id.clone(), c.clone())))
@@ -198,7 +198,7 @@ impl Server {
     /// Makes the player `uuid` an operator like `PlayerList.op`: its client gets its new
     /// permission level and command tree.
     pub fn op_player(&self, uuid: u128, name: &str) {
-        if self.global.access.op(uuid, name) {
+        if self.global.roster.access.op(uuid, name) {
             crate::commands::permissions_changed(&self.global, uuid);
         }
     }
@@ -207,7 +207,7 @@ impl Server {
     /// set on its entity directly (`setGameMode` updates both): commands and respawns read it.
     pub fn set_listed_game_mode(&self, uuid: u128, mode: soulshale_config::GameMode) {
         self.global
-            .players
+            .roster.players
             .update_info(crate::player_list::Uuid(uuid), |e| e.game_mode = mode);
     }
 
@@ -221,12 +221,12 @@ impl Server {
     /// rain, thunder)`, then the rain and thunder levels of every world with weather in full).
     pub fn set_weather(&mut self, rain: bool, thunder: bool) {
         self.global
-            .level
+            .world.level
             .weather()
             .set(0, if rain { 1_000_000 } else { 0 }, rain, thunder);
         if let Worlds::Sequential(worlds) = &mut self.worlds {
             for world in worlds.iter_mut().flatten() {
-                world.survival.set_full_weather(&self.global.level);
+                world.survival.set_full_weather(&self.global.world.level);
             }
         }
     }
@@ -234,7 +234,7 @@ impl Server {
     /// Sets the game time of the server and every world (the overworld data's `setGameTime`).
     pub fn set_game_time(&mut self, time: i64) {
         self.global
-            .level
+            .world.level
             .game_time
             .store(time, std::sync::atomic::Ordering::Relaxed);
         if let Worlds::Sequential(worlds) = &mut self.worlds {

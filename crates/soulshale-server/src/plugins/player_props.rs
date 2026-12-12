@@ -164,7 +164,7 @@ fn set_player_time(
     }
     let global = w.1;
     if let Some((sink, world)) = global
-        .players
+        .roster.players
         .set_own_time(crate::player_list::Uuid(uuid), time)
     {
         sink.send(&crate::survival::time_for(global, uuid, world));
@@ -191,7 +191,7 @@ fn set_player_weather(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Resu
     }
     let global = w.1;
     if let Some((sink, _)) = global
-        .players
+        .roster.players
         .set_own_weather(crate::player_list::Uuid(uuid), weather)
     {
         let packets = match weather {

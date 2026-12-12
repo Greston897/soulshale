@@ -30,7 +30,7 @@ impl WorldPlayers {
                 );
             }
         });
-        for (world, other, _) in global.dimensions.iter() {
+        for (world, other, _) in global.world.dimensions.iter() {
             if other == dimension.as_str() {
                 continue;
             }

@@ -44,7 +44,7 @@ fn player_chunks(w: &ServerWorld) -> Vec<ChunkPos> {
 /// The world's store, codec and facts, from the world thread; `None` if the world is gone.
 pub(super) fn target(global: &Global, world: WorldId) -> Option<(Target, Facts)> {
     let watch = global.operator.trim.watch(world)?;
-    let name = global.dimensions.name_or_overworld(world).to_owned();
+    let name = global.world.dimensions.name_or_overworld(world).to_owned();
     let (tx, rx) = mpsc::channel();
     let queued = global.run_in_world(world, move |w| {
         // A chunk far outside the world is never in memory: its capture names the store.
@@ -86,9 +86,9 @@ pub(super) struct Online {
 
 /// Whether the last ticks left room: their average below 70 % of the tick time.
 fn ticks_have_room(global: &Global) -> bool {
-    let budget_ms = 1000.0 / f64::from(global.tick_rate().tick_rate()).max(0.1);
+    let budget_ms = 1000.0 / f64::from(global.ticking.tick_rate().tick_rate()).max(0.1);
     global
-        .tick_times
+        .ticking.tick_times
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .window(20)
@@ -168,7 +168,7 @@ pub(super) fn protections(
     );
     let spawn = match target.name.as_str() {
         "minecraft:overworld" => {
-            let spawn = global.systems.spawn();
+            let spawn = global.systems.game.spawn();
             Some([
                 soulshale_base::math::floor(spawn.x),
                 0,

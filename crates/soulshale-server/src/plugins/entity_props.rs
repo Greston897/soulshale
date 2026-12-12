@@ -466,7 +466,7 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
         }
         // CraftBukkit: `setHealth(0)`, then `die(generic)` at once (no damage, as Paper).
         let source =
-            soulshale_game::survival::damage::DamageSource::of(w.1.level.damage_types.generic);
+            soulshale_game::survival::damage::DamageSource::of(w.1.world.level.damage_types.generic);
         crate::survival::WorldSurvival::with_entities(
             w.0.level_mut(),
             w.1,

@@ -24,11 +24,11 @@ impl WorldPlayers {
         for (uuid, reconfigured) in std::mem::take(&mut self.left) {
             crate::scoreboard::left(global, uuid);
             crate::client_views::left(global, uuid, reconfigured);
-            global.systems.bossbars().player_disconnected(uuid);
-            if let Some(entry) = global.players.remove(Uuid(uuid)) {
+            global.systems.game.bossbars().player_disconnected(uuid);
+            if let Some(entry) = global.roster.players.remove(Uuid(uuid)) {
                 crate::voice::leave(global, uuid);
                 global
-                    .players
+                    .roster.players
                     .broadcast(&join::player_info_remove(uuid), None);
                 if !reconfigured {
                     crate::plugins::connection_close(global, &entry);
@@ -71,19 +71,19 @@ impl WorldPlayers {
         self.kick_floating(level, global, world, floating);
         let entities = &mut level.entities;
         self.waypoints
-            .tick(entities, global, compute, &global.packet_tap, tick);
+            .tick(entities, global, compute, &global.plugin.packet_tap, tick);
         // `PlayerList.tick`: latencies for the tab list. The first world sends them for all.
         if tick.is_multiple_of(LATENCY_UPDATE_TICKS)
             && self.level.dimension.as_str() == "minecraft:overworld"
         {
-            let entries = global.players.info_entries();
+            let entries = global.roster.players.info_entries();
             if !entries.is_empty() {
                 let update = soulshale_protocol::packets::play::clientbound::PlayerInfoUpdate {
                     actions:
                         soulshale_protocol::packets::play::clientbound::info_action::UPDATE_LATENCY,
                     ..join::player_info_add(&entries)
                 };
-                global.players.broadcast_info(&update, None);
+                global.roster.players.broadcast_info(&update, None);
             }
         }
     }
@@ -136,7 +136,7 @@ impl WorldPlayers {
                 continue;
             };
             if let Some(reason) =
-                crate::plugins::player_kick(&global.plugins, u32::from(world.0), uuid, *reason)
+                crate::plugins::player_kick(&global.plugin.plugins, u32::from(world.0), uuid, *reason)
             {
                 self.leave(level, global, id, Some(Box::new(reason)));
             }

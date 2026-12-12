@@ -784,12 +784,12 @@ impl ServerWorld {
         self.update_memory(ctx.tick);
         self.report_rules();
         // Save rounds take only the time left in the tick (#47).
-        let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
+        let left = ctx.deadline.saturating_sub(ctx.global.ticking.clock.now());
         self.level
             .chunks
             .autosave_step(std::time::Duration::from_nanos(left));
         lap!(self, Saving);
-        let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
+        let left = ctx.deadline.saturating_sub(ctx.global.ticking.clock.now());
         self.between_until = Duration::from_nanos(left)
             .checked_sub(BETWEEN_TICKS_MARGIN)
             .map(|rest| soulshale_platform::time::now() + rest);
@@ -1153,7 +1153,7 @@ impl<'a> TickContext<'a> {
     /// they are at hand (sequential mode); nothing otherwise. They run on the overworld's
     /// time (`DerivedLevelData`), also those that tick after this one.
     pub(crate) fn other_levels(&mut self) -> impl Iterator<Item = Option<&mut Level>> {
-        let time = self.global.level.game_time();
+        let time = self.global.world.level.game_time();
         self.others.iter_mut().flat_map(move |others| {
             let before = others.before.iter_mut().map(move |w| level_at(w, time));
             let after = others.after.iter_mut().map(move |w| level_at(w, time));
@@ -1196,7 +1196,7 @@ impl<'a> TickContext<'a> {
             Some(world) => {
                 // All worlds read the overworld's time (`DerivedLevelData`): a world that
                 // ticks after this one this tick already runs on it.
-                world.level.set_game_time(self.global.level.game_time());
+                world.level.set_game_time(self.global.world.level.game_time());
                 op(world);
             }
             None => self.outbox.push((target, Box::new(op))),

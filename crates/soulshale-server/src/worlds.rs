@@ -328,7 +328,7 @@ impl WorldFactory {
         .with_crowd(CrowdSettings::new(&rules.crowd));
         let tracker = self.tracker.create(&tracker_settings);
         let info = crate::world_setup::world_info(packs, place.dir.clone(), dimension, kind, seed)?;
-        global.dimensions.set_dir(id, &place.dir);
+        global.world.dimensions.set_dir(id, &place.dir);
         let index = id.0;
         let store = match &self.built_in_storage {
             Some((pool, settings)) if place.format != self.format => RegionStoreProvider {
@@ -345,7 +345,7 @@ impl WorldFactory {
         );
         global.operator.trim.register(id, watch);
         let generator = crate::generator_choice::create(
-            &global.plugins,
+            &global.plugin.plugins,
             self.generator.as_ref(),
             &info,
             place.name,
@@ -355,7 +355,7 @@ impl WorldFactory {
         .map_err(|e| StartError::Io(format!("chunk generator of {dimension}: {e}")))?;
         // Plugins' structure events (`STRUCTURE_GENERATE`) of this world.
         generator.set_structure_hook(Arc::new(crate::plugins::structure_hook::Hook(
-            global.plugins.structure_hook(u32::from(index)),
+            global.plugin.plugins.structure_hook(u32::from(index)),
         )));
         let slots = ChunkSlots {
             store,
@@ -390,18 +390,18 @@ impl WorldFactory {
             Chunks::new(info, settings, slots),
             level_settings,
             Arc::clone(&self.behaviours),
-            Arc::clone(&global.network_ids),
+            Arc::clone(&global.roster.network_ids),
             seed,
         );
         self.restore_level(&mut level, global, config, &data, dimension, seed);
         let lent_levels = self.attach_level(&mut level, global, id);
         let survival = crate::survival::WorldSurvival::new(
             dimension,
-            global.dimensions.can_have_weather(id),
-            &global.level,
+            global.world.dimensions.can_have_weather(id),
+            &global.world.level,
             bounds,
             global
-                .dimensions
+                .world.dimensions
                 .facts(id)
                 .map_or(i32::try_from(bounds.1).unwrap_or(384), |f| f.logical_height),
             tracker,
@@ -430,19 +430,19 @@ impl WorldFactory {
             mobs,
             data,
             global
-                .dimensions
+                .world.dimensions
                 .facts(id)
                 .is_some_and(|t| t.has_ender_dragon_fight),
         );
         if dimension != "minecraft:overworld" {
             world.players.own_spawn =
-                crate::plugins::block_spawn::own_spawn(&world.data, global.extra_data);
+                crate::plugins::block_spawn::own_spawn(&world.data, global.world.extra_data);
         }
         world.set_lent_levels(lent_levels);
         world.set_memory_limit(self.memory_limit, &self.memory_plan);
         let (view, simulation) = world.rule_distances();
-        global.dimensions.set_view_distance(id, view);
-        global.dimensions.set_simulation_distance(id, simulation);
+        global.world.dimensions.set_view_distance(id, view);
+        global.world.dimensions.set_simulation_distance(id, simulation);
         world.restore_tickets(saved_tickets);
         Ok(world)
     }
@@ -496,7 +496,7 @@ impl WorldFactory {
         dimension: &str,
         seed: i64,
     ) {
-        level.set_game_time(global.level.game_time());
+        level.set_game_time(global.world.level.game_time());
         level.generation = self
             .terrains
             .lock()
@@ -505,7 +505,7 @@ impl WorldFactory {
             .cloned();
         level.border = crate::border::load(
             data,
-            global.level.game_time(),
+            global.world.level.game_time(),
             config.properties.max_world_size,
         );
         level.set_random_sequences(Arc::clone(&self.random_sequences));
@@ -532,11 +532,11 @@ impl WorldFactory {
         id: WorldId,
     ) -> Arc<crate::commands::LentLevels> {
         level.entities.minecart_improvements = global
-            .packs
+            .systems.packs
             .features
             .iter()
             .any(|f| f == "minecraft:minecart_improvements");
-        level.set_maps(Arc::clone(&global.level.maps));
+        level.set_maps(Arc::clone(&global.world.level.maps));
         level.entities.elsewhere = soulshale_game::presence::Elsewhere(Some(Arc::new(
             crate::player_list::WorldElsewhere::new(global, id),
         )));
@@ -544,10 +544,10 @@ impl WorldFactory {
         let lent_levels = block_commands.lent();
         level.set_command_runner(Arc::new(block_commands));
         level.set_loot_access(Arc::new(crate::progress::ServerLootAccess::new(global)));
-        if !global.plugins.plugins().is_empty() || global.replay_guard.is_some() {
+        if !global.plugin.plugins.plugins().is_empty() || global.diagnostics.replay_guard.is_some() {
             level.set_hooks(Arc::new(crate::plugins::WorldHooks::new(global, id)));
         }
-        level.set_structure_templates(Arc::clone(&global.templates));
+        level.set_structure_templates(Arc::clone(&global.world.templates));
         if let Some(packs) = &self.packs {
             level.set_data_packs(Arc::clone(packs));
         }

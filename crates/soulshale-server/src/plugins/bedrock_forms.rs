@@ -17,7 +17,7 @@ impl soulshale_bedrock::FormHandler for BedrockForms {
             return;
         };
         if !global
-            .plugins
+            .plugin.plugins
             .wants(soulshale_abi::events::event::BEDROCK_FORM_RESPONSE)
         {
             return;
@@ -29,7 +29,7 @@ impl soulshale_bedrock::FormHandler for BedrockForms {
         handle.run_global(move |server| {
             server
                 .global()
-                .plugins
+                .plugin.plugins
                 .bedrock_form_response(player, id, data.as_deref());
         });
     }

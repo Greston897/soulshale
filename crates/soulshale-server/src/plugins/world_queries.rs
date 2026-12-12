@@ -68,7 +68,7 @@ pub(super) fn poi(
 fn clock_index(global: &Global, clock: Key) -> Result<usize> {
     let id = keys::require(clock)?;
     global
-        .level
+        .world.level
         .clocks()
         .index(id)
         .ok_or_else(|| Error::not_found("no such world clock"))
@@ -77,7 +77,7 @@ fn clock_index(global: &Global, clock: Key) -> Result<usize> {
 /// A world clock (`WorldClockManager`).
 pub(super) fn clock(global: &Global, clock: Key) -> Result<ClockInfo> {
     let index = clock_index(global, clock)?;
-    let clocks = global.level.clocks();
+    let clocks = global.world.level.clocks();
     let c = clocks
         .clocks
         .get(index)
@@ -101,7 +101,7 @@ pub(super) fn set_clock(global: &Global, clock: Key, info: &ClockInfo) -> Result
     }
     let index = clock_index(global, clock)?;
     {
-        let mut clocks = global.level.clocks();
+        let mut clocks = global.world.level.clocks();
         clocks.set_total_ticks(index, info.total_ticks);
         if let Some(c) = clocks.clocks.get_mut(index) {
             c.rate = info.rate;

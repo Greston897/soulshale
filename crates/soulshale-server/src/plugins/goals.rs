@@ -316,7 +316,7 @@ fn runs_goals(kind: Kind) -> bool {
 /// to the plugin unfreed (its `drop` never runs).
 pub(super) fn add_goal(w: &mut PluginWorld<'_>, mob: u128, goal: PluginGoal) -> Result<u64> {
     let world = soulshale_plugin_host::api::Owned::handle(w);
-    let stacks = Arc::clone(&w.1.item_stacks);
+    let stacks = Arc::clone(&w.1.plugin.item_stacks);
     let key = goal
         .key()
         .and_then(soulshale_plugin_host::api::keys::name)

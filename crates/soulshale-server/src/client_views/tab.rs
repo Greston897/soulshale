@@ -122,7 +122,7 @@ impl Tab {
 /// Sends a packet to the players that see an entry.
 fn send_audience(global: &Global, audience: &Audience, packet: &std::sync::Arc<SharedPacket>) {
     global
-        .players
+        .roster.players
         .broadcast_all_to(std::slice::from_ref(packet), |p| audience.sees(p.0));
 }
 
@@ -134,7 +134,7 @@ pub(super) fn entry(
     item: TabItem,
     named: &[u128],
 ) -> Result<()> {
-    if global.players.contains(Uuid(item.uuid)) {
+    if global.roster.players.contains(Uuid(item.uuid)) {
         return Err(Error::invalid("the UUID is an online player's"));
     }
     if tab
@@ -224,7 +224,7 @@ pub(super) fn listed(
     listed: bool,
 ) -> Result<()> {
     let sink = require(global, viewer)?;
-    if !global.players.contains(Uuid(player)) {
+    if !global.roster.players.contains(Uuid(player)) {
         return Err(Error::not_found("the listed player is not online"));
     }
     let set = tab.unlisted.entry(viewer).or_default();
@@ -256,7 +256,7 @@ pub(super) fn joined(tab: &mut Tab, global: &Global, sink: &dyn PacketSink, play
     }
     if let Some(unlisted) = tab.unlisted.get(&player) {
         for &other in unlisted {
-            if global.players.contains(Uuid(other)) {
+            if global.roster.players.contains(Uuid(other)) {
                 sink.send(&listing(other, false));
             }
         }

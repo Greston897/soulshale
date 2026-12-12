@@ -38,7 +38,7 @@ pub(super) fn debug(
     let target = super::select::single(env, source, selector)?;
     let global = env.global;
     let entry = global
-        .players
+        .roster.players
         .snapshot()
         .into_iter()
         .find(|p| p.uuid == Uuid(target.uuid))

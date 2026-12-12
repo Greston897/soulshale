@@ -299,13 +299,13 @@ pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::Op
     // the functions).
     global
         .systems
-        .set_advancement_roots(packs.iter().flat_map(|p| p.layers.clone()).collect());
+        .game.set_advancement_roots(packs.iter().flat_map(|p| p.layers.clone()).collect());
     global
         .systems
-        .set_functions(functions::load(global, packs, None, None, None));
+        .game.set_functions(functions::load(global, packs, None, None, None));
     global
         .systems
-        .load(&global.level.data, &|key| global.level.legacy(key));
+        .game.load(&global.world.level.data, &|key| global.world.level.legacy(key));
 }
 
 /// The advancements of the packs (`ServerAdvancementManager.apply`).
@@ -386,7 +386,7 @@ fn run_line(env: &mut Env<'_>, line: engine::Line, source: CommandSource) {
 /// Installs the structure search of exploration maps with the current registry tags.
 pub(crate) fn install_map_explorer(global: &Global) {
     soulshale_game::map::install_explorer(Box::new(locate::MapExplorer {
-        tags: global.systems.tags(),
+        tags: global.systems.game.tags(),
     }));
 }
 
@@ -499,7 +499,7 @@ pub(crate) fn resolve_book(
     };
     // `commands.book-resolution-for-everyone` off: only for the books game masters open or
     // place.
-    let may_resolve = global.chat.book_resolution_for_everyone
+    let may_resolve = global.roster.chat.book_resolution_for_everyone
         || permission_level(global, level.entities.store.get(id).map_or(0, |e| e.uuid())) >= 2;
     if may_resolve && soulshale_game::book::needs_resolving(&stack) {
         let env = Env {
@@ -542,7 +542,7 @@ pub(crate) fn resolve_book(
 
 /// The permission level of a player: its operator level or 0.
 pub(crate) fn permission_level(global: &Global, uuid: u128) -> u8 {
-    global.access.op_level(uuid).unwrap_or(0)
+    global.roster.access.op_level(uuid).unwrap_or(0)
 }
 
 /// The source of a player of this world.
@@ -574,7 +574,7 @@ pub(crate) fn player_source(
 
 /// The tree packet for a source (`Commands.sendCommands`).
 pub(crate) fn tree_packet(global: &Global, source: &CommandSource) -> Commands {
-    Commands(global.commands().to_tree(source))
+    Commands(global.systems.commands().to_tree(source))
 }
 
 /// Sends a joining player its permission level and command tree.
@@ -626,7 +626,7 @@ pub(crate) fn send_traveller_permissions(
 /// `PlayerList.sendPlayerPermissionLevel` after `op`/`deop`: on the player's world.
 pub(crate) fn permissions_changed(global: &Global, uuid: u128) {
     let Some(entry) = global
-        .players
+        .roster.players
         .snapshot()
         .into_iter()
         .find(|p| p.uuid.0 == uuid)
@@ -663,7 +663,7 @@ pub(crate) fn sync_rate_exempt(
     details: Option<&soulshale_net::ClientDetails>,
 ) {
     if let Some(details) = details {
-        details.set_rate_exempt(global.access.op_level(uuid).is_some());
+        details.set_rate_exempt(global.roster.access.op_level(uuid).is_some());
     }
 }
 
@@ -707,7 +707,7 @@ fn send_vanilla_error(
             .color(Color::Named(NamedColor::Red))
             .italic(true),
     );
-    if global.chat.joined_parse_error {
+    if global.roster.chat.joined_parse_error {
         let joined = Component::empty()
             .color(Color::Named(NamedColor::Red))
             .append(error_message(error))
@@ -732,7 +732,7 @@ fn command_failed(
 ) {
     use crate::plugins::UnknownCommandMessage as Message;
     let kind = soulshale_abi::events::event::UNKNOWN_COMMAND;
-    if !global.plugins.wants(kind) || !unknown() {
+    if !global.plugin.plugins.wants(kind) || !unknown() {
         send_error(source, global, error, command);
         return;
     }
@@ -794,14 +794,14 @@ pub(crate) fn run_player_command(
     let source = player_source(entities, global, id, world)?;
     let uuid = source.uuid()?;
     let name = source.text_name().to_owned();
-    let commands = global.commands();
+    let commands = global.systems.commands();
     let parse = commands.parse(command, &source);
     let signable = parse.signable_arguments(&commands);
     let signed_arguments = {
         let player = entities.player_mut(id)?;
         let sink = Arc::clone(&player.connection.sink);
         let chain = &mut player.connection.chat.chain;
-        let enforce = global.chat.enforce_secure;
+        let enforce = global.roster.chat.enforce_secure;
         let result = match signed {
             None if enforce && !signable.is_empty() => {
                 log::error!(
@@ -826,7 +826,7 @@ pub(crate) fn run_player_command(
                 } else {
                     crate::chat::decode_failure(sink.as_ref(), &name, e);
                 }
-                return (global.chat.count_refused_commands)
+                return (global.roster.chat.count_refused_commands)
                     .then(|| command_spam(player, global, uuid))
                     .flatten();
             }
@@ -837,7 +837,7 @@ pub(crate) fn run_player_command(
         let hooks = crate::plugins::Hooks::of_world(global, world);
         let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
         global
-            .plugins
+            .plugin.plugins
             .player_command(Some(&mut view), uuid, &name, command)
     };
     if decision.cancelled {
@@ -901,7 +901,7 @@ fn command_spam(
 ) -> Option<Component> {
     let spam = &mut player.connection.chat.command_spam;
     spam.increment();
-    (!spam.is_under_threshold() && global.access.op_level(uuid).is_none())
+    (!spam.is_under_threshold() && global.roster.access.op_level(uuid).is_none())
         .then(|| Component::translatable("disconnect.spam", vec![]))
 }
 
@@ -976,7 +976,7 @@ pub fn run_command_on_level(
     source.feedback = Some(Arc::clone(&feedback));
     source.callback = engine::Callback::Record(Arc::clone(&feedback));
     let command = command_text(line);
-    let parsed = match global.commands().parse_command(command, &source) {
+    let parsed = match global.systems.commands().parse_command(command, &source) {
         Ok(parsed) => parsed,
         Err(e) if errors_as_feedback => {
             send_error(&source, global, &e, command);
@@ -1026,8 +1026,8 @@ pub(crate) fn run_console_command(
     global: &Global,
     line: &str,
 ) {
-    global.session.server_command("console", line);
-    let pos = global.systems.spawn();
+    global.diagnostics.session.server_command("console", line);
+    let pos = global.systems.game.spawn();
     run_server_command_at(world, others, global, line, SourceKind::Console, pos, None);
 }
 
@@ -1039,8 +1039,8 @@ pub(crate) fn run_quiet_command(
     global: &Global,
     line: &str,
 ) {
-    global.session.server_command("server", line);
-    let pos = global.systems.spawn();
+    global.diagnostics.session.server_command("server", line);
+    let pos = global.systems.game.spawn();
     run_server_command_at(world, others, global, line, SourceKind::Server, pos, None);
 }
 
@@ -1071,7 +1071,7 @@ pub(crate) fn run_replay_command(world: &mut ServerWorld, global: &Global, bot: 
         (e.rot().y_rot, e.rot().x_rot),
         Some(target.source_entity(global)),
     );
-    let Ok(parsed) = global.commands().parse_command(command, &source) else {
+    let Ok(parsed) = global.systems.commands().parse_command(command, &source) else {
         return;
     };
     let mut env = Env {
@@ -1099,9 +1099,9 @@ pub(crate) fn run_rcon_command(
     out: source::RconOutput,
     reply: Box<dyn FnOnce(String) + Send>,
 ) {
-    global.session.server_command("rcon", line);
+    global.diagnostics.session.server_command("rcon", line);
     let out = Arc::new(out);
-    let pos = global.systems.spawn();
+    let pos = global.systems.game.spawn();
     let kind = SourceKind::Rcon(Arc::clone(&out));
     run_server_command_at(world, others, global, line, kind, pos, None);
     if Arc::strong_count(&out) == 1 {
@@ -1211,7 +1211,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
                 })
                 .collect(),
         };
-        match global.commands().parse_command(command, &source) {
+        match global.systems.commands().parse_command(command, &source) {
             Ok(parsed) => run_line(
                 &mut env,
                 engine::Line {
@@ -1280,7 +1280,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         let Some(global) = self.global.upgrade() else {
             return false;
         };
-        let Some(function) = global.systems.functions().get(id).cloned() else {
+        let Some(function) = global.systems.game.functions().get(id).cloned() else {
             log::error!("Enchantment run_function effect failed for non-existent function {id}");
             return false;
         };
@@ -1336,7 +1336,7 @@ pub(crate) fn run_collected(
 
 #[cfg(test)]
 fn run_server_command(world: &mut ServerWorld, global: &Global, line: &str, kind: SourceKind) {
-    let pos = global.systems.spawn();
+    let pos = global.systems.game.spawn();
     run_server_command_at(world, Vec::new(), global, line, kind, pos, None);
 }
 
@@ -1398,7 +1398,7 @@ fn run_server_command_at(
         world: id,
         others,
     };
-    match global.commands().parse_command(command, &source) {
+    match global.systems.commands().parse_command(command, &source) {
         Ok(parsed) => {
             let line = engine::Line {
                 parsed: Arc::new(parsed),
@@ -1414,7 +1414,7 @@ fn run_server_command_at(
                 // logs them translated, like `MinecraftServer.sendSystemMessage`).
                 let unknown = || {
                     global
-                        .commands()
+                        .systems.commands()
                         .parse(command, &source)
                         .nodes()
                         .next()
@@ -1423,7 +1423,7 @@ fn run_server_command_at(
                 command_failed(&source, global, &e, command, unknown);
                 return;
             }
-            log::warn!("{}", global.console_text(&error_message(&e)));
+            log::warn!("{}", global.edge.console_text(&error_message(&e)));
             if let Some(context) = e.context() {
                 log::warn!(
                     "{}{}{}<--[HERE]",
@@ -1449,7 +1449,7 @@ pub(crate) fn suggestions_at(global: &Global, input: &str, level: u8) -> (usize,
     let Some(arc) = global.arc() else {
         return (input.len(), Vec::new());
     };
-    let pos = global.systems.spawn();
+    let pos = global.systems.game.spawn();
     let source = CommandSource::new(
         arc,
         SourceKind::Console,
@@ -1459,7 +1459,7 @@ pub(crate) fn suggestions_at(global: &Global, input: &str, level: u8) -> (usize,
         (0.0, 0.0),
         None,
     );
-    let commands = global.commands();
+    let commands = global.systems.commands();
     let max = commands.limits().max_suggestions;
     let suggestions = commands.suggest(input, &source);
     let texts = suggestions.list.into_iter().take(max).map(|s| s.text);

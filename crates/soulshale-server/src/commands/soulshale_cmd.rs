@@ -105,7 +105,7 @@ pub(crate) fn run(
             Ok(1)
         }
         SoulshaleOp::Version => {
-            for line in version_lines(&global.version) {
+            for line in version_lines(&global.edge.version) {
                 source.send_system(global, line);
             }
             Ok(1)
@@ -217,7 +217,7 @@ fn tab_list(
     };
     let mut count = 0i32;
     for target in &targets {
-        let Some((sink, _)) = env.global.players.connection(Uuid(target.uuid)) else {
+        let Some((sink, _)) = env.global.roster.players.connection(Uuid(target.uuid)) else {
             continue;
         };
         let (header, footer) = match texts {
@@ -273,7 +273,7 @@ fn version_lines(version: &str) -> Vec<Component> {
 /// The tick windows and the target tick rate.
 fn windows(global: &Global) -> (Vec<TickWindow>, f64) {
     let times = global
-        .tick_times
+        .ticking.tick_times
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let windows = WINDOWS
@@ -281,7 +281,7 @@ fn windows(global: &Global) -> (Vec<TickWindow>, f64) {
         .map(|(_, ticks)| times.window(*ticks).unwrap_or(EMPTY))
         .collect();
     drop(times);
-    (windows, f64::from(global.tick_rate().tick_rate()))
+    (windows, f64::from(global.ticking.tick_rate().tick_rate()))
 }
 
 const EMPTY: TickWindow = TickWindow {
@@ -405,10 +405,10 @@ fn on_server(
         let facts = ServerFacts {
             memory_limit: limits.memory,
             cores: limits.cpu,
-            plugins: server.global().plugins.list().len(),
+            plugins: server.global().plugin.plugins.list().len(),
             jvm: server
                 .global()
-                .plugins
+                .plugin.plugins
                 .plugins()
                 .iter()
                 .any(|id| id == crate::plugins::OPENBUKKIT_ID),
@@ -421,13 +421,13 @@ fn on_server(
                 .then(|| {
                     server
                         .global()
-                        .connections
+                        .edge.connections
                         .get()
                         .map(soulshale_net::Connections::memory)
                 })
                 .flatten(),
         };
-        let only_name = only.and_then(|w| server.global().dimensions.name(w).map(str::to_owned));
+        let only_name = only.and_then(|w| server.global().world.dimensions.name(w).map(str::to_owned));
         server.gather_worlds(
             move |w| (only.is_none_or(|o| o == w.id())).then(|| diagnostics::snapshot(w, detail)),
             move |snapshots| {
@@ -466,7 +466,7 @@ fn status(
 ) -> Vec<Component> {
     let (windows, rate) = windows(global);
     let process = soulshale_platform::limits::process();
-    let version = global.version.as_str();
+    let version = global.edge.version.as_str();
     let mut lines = vec![
         style::header(t("status", "Soulshale status", vec![])),
         field(
@@ -477,7 +477,7 @@ fn status(
         field(
             "status.uptime",
             "Uptime",
-            style::value(diagnostics::uptime(global.diagnostics.started.elapsed())),
+            style::value(diagnostics::uptime(global.diagnostics.stats.started.elapsed())),
         ),
     ];
     let mut tps = style::text(Component::text("TPS: "));
@@ -513,7 +513,7 @@ fn status(
         &memory,
     ));
     if let Some(cpu) = process.cpu_seconds {
-        let (percent, over) = global.diagnostics.cpu_percent(cpu);
+        let (percent, over) = global.diagnostics.stats.cpu_percent(cpu);
         let threads = process
             .threads
             .map_or_else(|| "?".to_owned(), |t| t.to_string());
@@ -537,8 +537,8 @@ fn status(
         "Players",
         style::value(format!(
             "{} / {}",
-            global.players.count(),
-            global.players.max_players()
+            global.roster.players.count(),
+            global.roster.players.max_players()
         )),
     ));
     let mut totals = (0, 0, 0);
@@ -609,7 +609,7 @@ fn status(
 /// The failed plugin world generators of `status` (#714).
 fn generator_failures(global: &Global) -> Vec<Component> {
     global
-        .plugins
+        .plugin.plugins
         .generator_failures()
         .into_iter()
         .map(|f| {
@@ -801,12 +801,12 @@ fn profile(
     let seconds = u32::try_from(seconds).unwrap_or(1).max(1);
     if !global
         .diagnostics
-        .profiler
+        .stats.profiler
         .start(source.clone(), Kind::Profile, seconds)
     {
         return Err(err("profile.running", "A profile is already running"));
     }
-    global.plugins.start_timings();
+    global.plugin.plugins.start_timings();
     source.send_system(
         global,
         style::text(t(
@@ -826,7 +826,7 @@ pub(crate) fn profile_finished(
     worlds: &[(String, WorldProfile)],
 ) {
     let report = crate::profiler::report(finished, worlds);
-    let text = crate::profiler::report_text(&report, &global.version);
+    let text = crate::profiler::report_text(&report, &global.edge.version);
     let name = format!(
         "profile-{}.txt",
         crate::session_recording::utc_name(soulshale_platform::time::wall())
@@ -1013,7 +1013,7 @@ fn replay(
     let args = parsed.args.string("args").cloned().unwrap_or_default();
     let who = match &source.kind {
         super::source::SourceKind::Player { uuid, .. } => global
-            .players
+            .roster.players
             .snapshot()
             .into_iter()
             .find(|p| p.uuid == Uuid(*uuid))
@@ -1101,7 +1101,7 @@ fn session(
 ) -> Result<i32, CommandError> {
     use crate::session_recording::Mark;
     global.handle.get().ok_or_else(not_running)?;
-    let recording = &global.session;
+    let recording = &global.diagnostics.session;
     let line = match mark {
         Some(note) => match recording.mark(note) {
             Mark::Marked(tick) => style::success(t(

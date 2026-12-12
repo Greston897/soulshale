@@ -27,7 +27,7 @@ impl ServerHost for Services {
             crate::client_views::plugin_disabled(&global, plugin);
             super::permission_grants::plugin_disabled(&global, plugin);
             super::structures::plugin_disabled(self, plugin);
-            if global.packs.plugin_recipes.remove_namespace(plugin) {
+            if global.systems.packs.plugin_recipes.remove_namespace(plugin) {
                 crate::plugin_recipes::changed(&global);
             }
         }
@@ -47,12 +47,12 @@ impl ServerHost for Services {
     fn is_operator(&self, player: u128) -> bool {
         self.global
             .upgrade()
-            .is_some_and(|g| g.access.op_level(player).is_some())
+            .is_some_and(|g| g.roster.access.op_level(player).is_some())
     }
 
     fn player_world(&self, player: u128) -> Option<u32> {
         let global = self.global.upgrade()?;
-        let players = global.players.snapshot();
+        let players = global.roster.players.snapshot();
         players
             .iter()
             .find(|p| p.uuid.0 == player)

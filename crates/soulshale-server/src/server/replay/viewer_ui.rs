@@ -17,11 +17,11 @@ use std::sync::Arc;
 impl Server {
     /// The viewers online (everyone but the recorded players).
     pub(super) fn ui_viewers(&self) -> Vec<PlayerEntry> {
-        let Some(guard) = &self.global.replay_guard else {
+        let Some(guard) = &self.global.diagnostics.replay_guard else {
             return Vec::new();
         };
         self.global
-            .players
+            .roster.players
             .snapshot()
             .into_iter()
             .filter(|p| guard.is_viewer(p.uuid.0))
@@ -30,13 +30,13 @@ impl Server {
 
     fn tell(&self, name: &str, lines: Vec<Component>) {
         for l in lines {
-            self.global.players.broadcast_system_to(l, |n| n == name);
+            self.global.roster.players.broadcast_system_to(l, |n| n == name);
         }
     }
 
     /// The viewers' part of a tick: their clicks, new viewers, following, the hotbars.
     pub(super) fn tick_viewers(&mut self) {
-        let Some(guard) = self.global.replay_guard.clone() else {
+        let Some(guard) = self.global.diagnostics.replay_guard.clone() else {
             return;
         };
         let actions = guard.take_actions();
@@ -186,9 +186,9 @@ impl Server {
         else {
             return false;
         };
-        let op = self.global.access.op_level(uuid);
+        let op = self.global.roster.access.op_level(uuid);
         self.global
-            .plugins
+            .plugin.plugins
             .permission_answer(uuid, node, op.is_some())
             .unwrap_or(op.unwrap_or(0) >= level)
     }
@@ -201,7 +201,7 @@ impl Server {
 
     /// The speed now (playing or paused).
     fn speed(&self) -> f32 {
-        self.global.tick_rate().tick_rate() / 20.0
+        self.global.ticking.tick_rate().tick_rate() / 20.0
     }
 
     /// A click with the control item `item`.
@@ -214,7 +214,7 @@ impl Server {
             State::Running(r) => Some((r.tick, r.ended)),
             _ => None,
         };
-        let frozen = self.global.tick_rate().is_frozen();
+        let frozen = self.global.ticking.tick_rate().is_frozen();
         match item.as_str() {
             PLAY | PAUSE => match running {
                 Some((_, true)) => self.viewer_command(viewer, "seek 0"),
@@ -261,7 +261,7 @@ impl Server {
     /// The hotbar of a viewer: the control items with the state in their names and lore.
     fn hotbar(&self, uuid: u128) -> Vec<ItemStack> {
         let rate = {
-            let r = self.global.tick_rate();
+            let r = self.global.ticking.tick_rate();
             (r.is_frozen(), r.is_sprinting(), r.tick_rate() / 20.0)
         };
         let (frozen, sprinting, speed) = rate;
@@ -379,7 +379,7 @@ impl Server {
         screen: Screen,
     ) {
         let uuid = viewer.uuid.0;
-        let guard = self.global.replay_guard.clone();
+        let guard = self.global.diagnostics.replay_guard.clone();
         self.run_in_world(
             viewer.world,
             Box::new(move |w: &mut crate::world::ServerWorld| {
@@ -817,7 +817,7 @@ impl Server {
             return;
         };
         let world = r.world;
-        let players = self.global.players.snapshot();
+        let players = self.global.roster.players.snapshot();
         let mut commands = Vec::new();
         let mut gone = Vec::new();
         for v in viewers {

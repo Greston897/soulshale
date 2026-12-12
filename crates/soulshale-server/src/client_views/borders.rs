@@ -62,7 +62,7 @@ pub(super) fn set(
     let sink = require(global, player)?;
     match border {
         Some(border) => {
-            sink.send(&border.packet(global.level.game_time()));
+            sink.send(&border.packet(global.world.level.game_time()));
             state.borders.insert(player, border);
         }
         None => {
@@ -77,20 +77,20 @@ pub(super) fn set(
 /// The player's own border to its client (after the world's border of a join or arrival).
 pub(super) fn send(state: &State, global: &Global, sink: &dyn PacketSink, player: u128) {
     if let Some(border) = state.borders.get(&player) {
-        sink.send(&border.packet(global.level.game_time()));
+        sink.send(&border.packet(global.world.level.game_time()));
     }
 }
 
 /// The border of the player's world to its client, from the world between its ticks.
 fn world_border_again(global: &Global, player: u128) {
-    let Some((world, _)) = global.players.presence(crate::player_list::Uuid(player)) else {
+    let Some((world, _)) = global.roster.players.presence(crate::player_list::Uuid(player)) else {
         return;
     };
     let Some(global_arc) = global.this.upgrade() else {
         return;
     };
     global.run_in_world(world, move |w| {
-        if global_arc.client_views.has_own_border(player) {
+        if global_arc.plugin.client_views.has_own_border(player) {
             return;
         }
         if let Some(sink) = super::sink_of(&global_arc, player) {

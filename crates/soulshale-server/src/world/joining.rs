@@ -169,7 +169,7 @@ impl ServerWorld {
     /// Places the waiting joins whose spawn chunks are full, once the advancements are not
     /// being read in the background: the world's thread waits for neither.
     pub(super) fn place_ready_spawns(&mut self, global: &Global) {
-        if self.spawn_waiting.is_empty() || !global.systems.advancements_ready() {
+        if self.spawn_waiting.is_empty() || !global.systems.game.advancements_ready() {
             return;
         }
         let radius = i32::from(PREPARE_CHUNK_RADIUS);
@@ -215,14 +215,14 @@ impl ServerWorld {
         let fresh = (arrival.saved.is_none() && arrival.spawn_at.is_none()).then(|| {
             let (spawn, _) = effective_spawn(&self.level, self.players.level.spawn);
             let radius = global
-                .level
+                .world.level
                 .rules()
                 .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
             soulshale_game::survival::respawn::find_spawn(
                 &mut self.level,
                 soulshale_base::BlockPos::containing(spawn.x, spawn.y, spawn.z),
                 radius,
-                crate::players::game_mode_by_id(global.level.default_game_type())
+                crate::players::game_mode_by_id(global.world.level.default_game_type())
                     == Some(soulshale_config::GameMode::Adventure),
             )
         });
@@ -243,7 +243,7 @@ impl ServerWorld {
         }
         let pearls = self.players.take_saved_pearls(uuid, saved_pearls.as_ref());
         self.load_pearls(global, pearls);
-        let plugins = global.plugins.clone();
+        let plugins = global.plugin.plugins.clone();
         if plugins.wants(soulshale_abi::events::event::PLAYER_JOIN) {
             let message = crate::players::joined_message(global, &name, uuid);
             let message = crate::plugins::player_message(global, message, |json| {
@@ -255,7 +255,7 @@ impl ServerWorld {
                 )
             });
             if let Some(message) = message.filter(|_| !back) {
-                global.players.broadcast_system(message, false, None);
+                global.roster.players.broadcast_system(message, false, None);
             }
         }
         // After the join listeners (they may move the player).

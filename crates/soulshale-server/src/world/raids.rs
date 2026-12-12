@@ -30,11 +30,11 @@ impl ServerWorld {
         soulshale_game::raid::start_pending_raids(
             &mut ents,
             global
-                .level
+                .world.level
                 .rules()
                 .bool(soulshale_game::survival::rules::Rule::RAIDS),
             &can_start,
-            global.level.difficulty(),
+            global.world.level.difficulty(),
         );
         self.level.entities = ents;
     }

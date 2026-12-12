@@ -14,7 +14,7 @@ use crate::player_list::Uuid;
 
 /// Whether a player (or address) is on an access list.
 pub(super) fn access_get(global: &Global, list: u32, player: u128, name: &str) -> Result<bool> {
-    let access = &global.access;
+    let access = &global.roster.access;
     match list {
         access_list::OPERATOR => Ok(access.op_level(player).is_some()),
         access_list::WHITELIST => Ok(access.is_whitelisted(player)),
@@ -34,7 +34,7 @@ pub(super) fn access_set(
     add: bool,
     reason: &str,
 ) -> Result<bool> {
-    let access = &global.access;
+    let access = &global.roster.access;
     let reason = (!reason.is_empty()).then(|| reason.to_owned());
     let changed = match (list, add) {
         (access_list::OPERATOR, op) => {
@@ -56,7 +56,7 @@ pub(super) fn access_set(
                 name: name.to_owned(),
                 ban: Ban::now("Server", reason),
             });
-            if let Some((sink, _)) = global.players.connection(Uuid(player)) {
+            if let Some((sink, _)) = global.roster.players.connection(Uuid(player)) {
                 sink.kick(Component::translatable(
                     "multiplayer.disconnect.banned",
                     vec![],
@@ -73,7 +73,7 @@ pub(super) fn access_set(
                 ip: name.to_owned(),
                 ban: Ban::now("Server", reason),
             });
-            for p in global.players.snapshot().iter().filter(|p| p.ip == name) {
+            for p in global.roster.players.snapshot().iter().filter(|p| p.ip == name) {
                 p.sink.kick(Component::translatable(
                     "multiplayer.disconnect.ip_banned",
                     vec![],
@@ -108,12 +108,12 @@ impl ServerGlobal for Services {
         let global = self.live()?;
         let (tick, nanos) = {
             let times = global
-                .tick_times
+                .ticking.tick_times
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             (times.ticks(), times.average_nanos())
         };
-        let tick_rate = f64::from(global.tick_rate().tick_rate());
+        let tick_rate = f64::from(global.ticking.tick_rate().tick_rate());
         #[allow(
             clippy::cast_precision_loss,
             reason = "nanoseconds per tick fit a double"
@@ -130,15 +130,15 @@ impl ServerGlobal for Services {
             mspt,
             tps,
             tick_rate,
-            online: u32::try_from(global.players.count()).unwrap_or(u32::MAX),
-            max_players: u32::try_from(global.players.max_players()).unwrap_or(u32::MAX),
+            online: u32::try_from(global.roster.players.count()).unwrap_or(u32::MAX),
+            max_players: u32::try_from(global.roster.players.max_players()).unwrap_or(u32::MAX),
         })
     }
 
     fn set_motd(&self, _caller: &Caller<'_>, motd: Text<'_>) -> Result<()> {
         *self
             .live()?
-            .motd
+            .edge.motd
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(component(motd));
         Ok(())
@@ -147,8 +147,8 @@ impl ServerGlobal for Services {
     fn broadcast(&self, _caller: &Caller<'_>, message: Text<'_>) -> Result<()> {
         let global = self.live()?;
         let content = component(message);
-        log::info!("{}", global.console_text(&content));
-        global.players.broadcast_system(content, false, None);
+        log::info!("{}", global.edge.console_text(&content));
+        global.roster.players.broadcast_system(content, false, None);
         Ok(())
     }
 
@@ -185,7 +185,7 @@ impl ServerGlobal for Services {
         out: &mut dyn FnMut(&AbiUuid),
     ) -> Result<()> {
         let global = self.live()?;
-        let access = &global.access;
+        let access = &global.roster.access;
         let players: Vec<u128> = match list {
             access_list::OPERATOR => access.ops().iter().map(|o| o.uuid.0).collect(),
             access_list::WHITELIST => access.whitelisted(),
@@ -205,7 +205,7 @@ impl ServerGlobal for Services {
 
     fn tick_state(&self, _caller: &Caller<'_>) -> Result<u32> {
         let global = self.live()?;
-        let rate = global.tick_rate();
+        let rate = global.ticking.tick_rate();
         let flag = |on: bool, bit: u32| if on { bit } else { 0 };
         Ok(flag(rate.is_frozen(), tick_flag::FROZEN)
             | flag(rate.is_sprinting(), tick_flag::SPRINTING)
@@ -214,14 +214,14 @@ impl ServerGlobal for Services {
 
     fn set_pause_allowed(&self, caller: &Caller<'_>, allowed: bool) -> Result<()> {
         self.live()?
-            .tick_rate()
+            .ticking.tick_rate()
             .set_pause_allowed(caller.id(), allowed);
         Ok(())
     }
 
     fn save_players(&self, _caller: &Caller<'_>) -> Result<()> {
         let global = self.live()?;
-        for index in global.dimensions.worlds().map(|w| w.0) {
+        for index in global.world.dimensions.worlds().map(|w| w.0) {
             global.run_in_world(crate::world::WorldId(index), |w| {
                 w.players.save_all(w.level());
             });
@@ -230,12 +230,12 @@ impl ServerGlobal for Services {
     }
 
     fn whitelist_enforced(&self, _caller: &Caller<'_>) -> Result<bool> {
-        Ok(self.live()?.access.enforce_whitelist())
+        Ok(self.live()?.roster.access.enforce_whitelist())
     }
 
     fn set_whitelist_enforced(&self, _caller: &Caller<'_>, enforced: bool) -> Result<()> {
         let global = self.live()?;
-        global.access.set_enforce_whitelist(enforced);
+        global.roster.access.set_enforce_whitelist(enforced);
         crate::commands::exec::kick_unlisted(&global);
         Ok(())
     }
@@ -243,7 +243,7 @@ impl ServerGlobal for Services {
     fn spawn_protection(&self, _caller: &Caller<'_>) -> Result<i32> {
         Ok(self
             .live()?
-            .spawn_protection
+            .world.spawn_protection
             .load(std::sync::atomic::Ordering::Relaxed))
     }
 
@@ -252,7 +252,7 @@ impl ServerGlobal for Services {
             return Err(Error::invalid("the radius is negative"));
         }
         self.live()?
-            .spawn_protection
+            .world.spawn_protection
             .store(radius, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
@@ -261,9 +261,9 @@ impl ServerGlobal for Services {
         let global = self.live()?;
         // `MinecraftServer.findRespawnDimension`: the respawn data's world when it is loaded.
         let world = global
-            .level
+            .world.level
             .spawn()
-            .and_then(|s| global.dimensions.world(&s.dimension))
+            .and_then(|s| global.world.dimensions.world(&s.dimension))
             .unwrap_or(crate::world::WorldId(0));
         super::owners::handle_of(&global, u32::from(world.0))
             .ok_or_else(|| Error::not_found("the world is not loaded"))
@@ -346,7 +346,7 @@ impl ServerGlobal for Services {
     fn tick_times(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&i64)) -> Result<()> {
         let samples = *self
             .live()?
-            .tick_times
+            .ticking.tick_times
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .samples();
@@ -358,7 +358,7 @@ impl ServerGlobal for Services {
 
     fn set_max_players(&self, _caller: &Caller<'_>, max: i32) -> Result<()> {
         let max = usize::try_from(max).map_err(|_| Error::invalid("the maximum is negative"))?;
-        self.live()?.players.set_max_players(max);
+        self.live()?.roster.players.set_max_players(max);
         Ok(())
     }
 
@@ -372,7 +372,7 @@ impl ServerGlobal for Services {
         let global = self.live()?;
         let id = super::owners::world_of(&global, world)
             .ok_or_else(|| Error::not_found("the world is not loaded"))?;
-        let dimension = global.dimensions.name_or_overworld(id).to_owned();
+        let dimension = global.world.dimensions.name_or_overworld(id).to_owned();
         let shared = std::sync::Arc::clone(&global);
         // The respawn data moves to the world's own spawn (`setRespawnData` with its position).
         global.run_in_world(id, move |w| {
@@ -396,7 +396,7 @@ impl ServerGlobal for Services {
 
     fn update_resources(&self, _caller: &Caller<'_>) -> Result<()> {
         let global = self.live()?;
-        let ids = global.packs.repository().selected().to_vec();
+        let ids = global.systems.packs.repository().selected().to_vec();
         let mut source = crate::commands::CommandSource::new(
             std::sync::Arc::clone(&global),
             crate::commands::SourceKind::Server,
@@ -417,11 +417,11 @@ impl ServerGlobal for Services {
     }
 
     fn next_entity_id(&self, _caller: &Caller<'_>) -> Result<i32> {
-        Ok(self.live()?.network_ids.next().0)
+        Ok(self.live()?.roster.network_ids.next().0)
     }
 
     fn frozen_ticks_to_run(&self, _caller: &Caller<'_>) -> Result<i32> {
-        let steps = self.live()?.tick_rate().frozen_ticks_to_run();
+        let steps = self.live()?.ticking.tick_rate().frozen_ticks_to_run();
         Ok(i32::try_from(steps).unwrap_or(i32::MAX))
     }
 }

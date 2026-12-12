@@ -46,7 +46,7 @@ pub(super) fn this_world(source: &CommandSource, env: &Env<'_>) -> Result<(), Co
 /// The game rule `max_block_modifications`.
 pub(super) fn max_block_modifications(env: &Env<'_>) -> i32 {
     Rule::by_name("max_block_modifications")
-        .map_or(32768, |rule| env.global.level.rules().get(rule))
+        .map_or(32768, |rule| env.global.world.level.rules().get(rule))
 }
 
 fn block_input<'a>(args: &'a Args, name: &str) -> Result<&'a BlockStateArg, CommandError> {
@@ -619,7 +619,7 @@ pub(super) fn fill_biome(
             Some(soulshale_command::ResourceOrTag::Tag(tag)) => {
                 env.global
                     .systems
-                    .in_tag("minecraft:worldgen/biome", tag, &b.name)
+                    .game.in_tag("minecraft:worldgen/biome", tag, &b.name)
             }
         })
         .collect();

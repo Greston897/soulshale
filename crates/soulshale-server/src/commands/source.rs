@@ -93,7 +93,7 @@ impl RconOutput {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.answered.load(Ordering::Acquire) {
             drop(text);
-            log::info!("RCON: {}", global.console_text(message));
+            log::info!("RCON: {}", global.edge.console_text(message));
         } else {
             // `RconConsoleSource.sendSystemMessage`: appended without a separator; the control
             // socket's answer has one message per line.
@@ -101,9 +101,9 @@ impl RconOutput {
                 text.push('\n');
             }
             if self.colors {
-                text.push_str(&global.console_text(message));
+                text.push_str(&global.edge.console_text(message));
             } else {
-                text.push_str(&global.english(message));
+                text.push_str(&global.edge.english(message));
             }
         }
     }
@@ -256,7 +256,7 @@ impl soulshale_command::Source for CommandSource {
 
     fn online_player_names(&self) -> Vec<String> {
         self.global
-            .players
+            .roster.players
             .snapshot()
             .into_iter()
             .map(|p| p.name)
@@ -266,8 +266,8 @@ impl soulshale_command::Source for CommandSource {
     fn has_permission_node(&self, node: &str) -> bool {
         match &self.kind {
             SourceKind::Player { uuid, .. } => {
-                let operator = self.global.access.op_level(*uuid).is_some();
-                self.global.plugins.has_permission(*uuid, node, operator)
+                let operator = self.global.roster.access.op_level(*uuid).is_some();
+                self.global.plugin.plugins.has_permission(*uuid, node, operator)
             }
             SourceKind::Console
             | SourceKind::Rcon(_)
@@ -279,8 +279,8 @@ impl soulshale_command::Source for CommandSource {
     fn permission_node_answer(&self, node: &str) -> Option<bool> {
         match &self.kind {
             SourceKind::Player { uuid, .. } => {
-                let operator = self.global.access.op_level(*uuid).is_some();
-                self.global.plugins.permission_answer(*uuid, node, operator)
+                let operator = self.global.roster.access.op_level(*uuid).is_some();
+                self.global.plugin.plugins.permission_answer(*uuid, node, operator)
             }
             SourceKind::Console
             | SourceKind::Rcon(_)
@@ -299,7 +299,7 @@ impl soulshale_command::Source for CommandSource {
         if provider.starts_with(soulshale_plugin_host::SUGGEST_PREFIX) {
             let input = builder.input().to_owned();
             let args = super::dispatch::plugin_args(None, self, args, &input).unwrap_or_default();
-            let list = self.global.plugins.suggest(
+            let list = self.global.plugin.plugins.suggest(
                 provider,
                 &self.plugin_sender(),
                 &args,
@@ -312,8 +312,8 @@ impl soulshale_command::Source for CommandSource {
             super::config_cmd::suggest(provider, &self.global, builder);
             return;
         }
-        let access = &self.global.access;
-        let online = self.global.players.snapshot();
+        let access = &self.global.roster.access;
+        let online = self.global.roster.players.snapshot();
         let names: Vec<String> = match provider {
             suggest::OP_CANDIDATES => online
                 .into_iter()
@@ -345,7 +345,7 @@ impl soulshale_command::Source for CommandSource {
                 names.extend(
                     self.global
                         .systems
-                        .scoreboard()
+                        .game.scoreboard()
                         .holders()
                         .filter(|h| !names.iter().any(|n| n == h))
                         .map(str::to_owned)
@@ -356,13 +356,13 @@ impl soulshale_command::Source for CommandSource {
             suggest::TRIGGER_OBJECTIVES => self
                 .global
                 .systems
-                .scoreboard()
+                .game.scoreboard()
                 .objectives()
                 .filter(|o| o.criteria == soulshale_game::scoreboard::CriteriaKind::Trigger)
                 .map(|o| o.name.clone())
                 .collect(),
             suggest::FUNCTIONS => {
-                let library = self.global.systems.functions();
+                let library = self.global.systems.game.functions();
                 let tags: Vec<String> = library.tag_names().map(|t| format!("#{t}")).collect();
                 let names: Vec<&str> = library.names().collect();
                 builder.suggest_resource_ids(names.iter().copied());
@@ -370,7 +370,7 @@ impl soulshale_command::Source for CommandSource {
                 return;
             }
             suggest::STORAGE => {
-                let ids: Vec<String> = self.global.systems.storage().keys().cloned().collect();
+                let ids: Vec<String> = self.global.systems.game.storage().keys().cloned().collect();
                 builder.suggest_resource_ids(ids.iter().map(String::as_str));
                 return;
             }
@@ -395,7 +395,7 @@ impl soulshale_command::Source for CommandSource {
         let Some(set) = ParamSet::by_name(context) else {
             return true;
         };
-        let game = self.game.clone().unwrap_or_else(|| self.global.game());
+        let game = self.game.clone().unwrap_or_else(|| self.global.world.game());
         let (id, json) = match value {
             InlineOrId::Id(id) => (Some(id.as_str()), None),
             InlineOrId::Inline(tag) => (None, Some(crate::world_setup::nbt_to_json(tag))),
@@ -414,7 +414,7 @@ impl soulshale_command::Source for CommandSource {
 
     fn resource_exists(&self, registry: &str, id: &str) -> bool {
         // The reloadable registries of the data packs.
-        let game = self.game.clone().unwrap_or_else(|| self.global.game());
+        let game = self.game.clone().unwrap_or_else(|| self.global.world.game());
         match registry {
             "minecraft:loot_table" => return game.loot.contains(id),
             "minecraft:predicate" => return game.loot.has_predicate(id),
@@ -427,7 +427,7 @@ impl soulshale_command::Source for CommandSource {
             }
             _ => {}
         }
-        match self.global.registries.get(registry) {
+        match self.global.world.registries.get(registry) {
             Some(entries) => entries.iter().any(|e| e == id),
             None => soulshale_data::registry::Registry::by_name(registry)
                 .is_none_or(|r| r.id(id).is_some()),
@@ -439,7 +439,7 @@ impl soulshale_command::Source for CommandSource {
             return self
                 .global
                 .systems
-                .functions()
+                .game.functions()
                 .tag_names()
                 .map(str::to_owned)
                 .collect();
@@ -461,7 +461,7 @@ impl soulshale_command::Source for CommandSource {
     fn objective_names(&self) -> Vec<String> {
         self.global
             .systems
-            .scoreboard()
+            .game.scoreboard()
             .objectives()
             .map(|o| o.name.clone())
             .collect()
@@ -470,7 +470,7 @@ impl soulshale_command::Source for CommandSource {
     fn team_names(&self) -> Vec<String> {
         self.global
             .systems
-            .scoreboard()
+            .game.scoreboard()
             .teams()
             .map(|t| t.name.clone())
             .collect()
@@ -481,7 +481,7 @@ impl soulshale_command::Source for CommandSource {
             let set = self.advancements();
             return set.iter().map(|(_, a)| a.id.clone()).collect();
         }
-        match self.global.registries.get(registry) {
+        match self.global.world.registries.get(registry) {
             Some(entries) => entries.clone(),
             None => soulshale_data::registry::Registry::by_name(registry)
                 .map(|r| r.entries.iter().map(|e| (*e).to_owned()).collect())
@@ -501,7 +501,7 @@ impl CommandSource {
     ) -> Option<Vec<String>> {
         use soulshale_command::Source as _;
         use soulshale_game::commands::suggest;
-        let access = &self.global.access;
+        let access = &self.global.roster.access;
         let names: Vec<String> = match provider {
             suggest::TRIGGERS => {
                 let Some(e) = &self.entity else {
@@ -512,7 +512,7 @@ impl CommandSource {
                 } else {
                     crate::player_list::Uuid(e.uuid).to_string()
                 };
-                let board = self.global.systems.scoreboard();
+                let board = self.global.systems.game.scoreboard();
                 board
                     .objectives()
                     .filter(|o| o.criteria == soulshale_game::scoreboard::CriteriaKind::Trigger)
@@ -523,7 +523,7 @@ impl CommandSource {
             suggest::RANDOM_SEQUENCES => self
                 .global
                 .systems
-                .random_sequences()
+                .game.random_sequences()
                 .ids()
                 .map(str::to_owned)
                 .collect(),
@@ -531,14 +531,14 @@ impl CommandSource {
             suggest::BANNED_IPS => access.ip_bans().into_iter().map(|b| b.ip).collect(),
             suggest::SCHEDULED | suggest::STOPWATCHES => {
                 let ids: Vec<String> = if provider == suggest::SCHEDULED {
-                    let queue = self.global.systems.scheduled();
+                    let queue = self.global.systems.game.scheduled();
                     queue
                         .ids()
                         .filter(|id| !id.starts_with('#'))
                         .map(str::to_owned)
                         .collect()
                 } else {
-                    let stopwatches = self.global.systems.stopwatches();
+                    let stopwatches = self.global.systems.game.stopwatches();
                     stopwatches.ids().map(str::to_owned).collect()
                 };
                 builder.suggest_resource_ids(ids.iter().map(String::as_str));
@@ -553,7 +553,7 @@ impl CommandSource {
                 return None;
             }
             suggest::SELECTED_PACKS | suggest::UNSELECTED_PACKS => {
-                let packs = &self.global.packs;
+                let packs = &self.global.systems.packs;
                 let repo = packs.repository();
                 if provider == suggest::SELECTED_PACKS {
                     repo.selected()
@@ -573,7 +573,7 @@ impl CommandSource {
                 }
             }
             suggest::ADVANCEMENT_CRITERIA => {
-                let set = self.global.systems.advancements();
+                let set = self.global.systems.game.advancements();
                 args.identifier("advancement")
                     .and_then(|id| set.get(set.index(id)?))
                     .map(|a| a.criteria.iter().map(|c| c.name.clone()).collect())
@@ -581,7 +581,7 @@ impl CommandSource {
             }
             suggest::LEARNABLE_RECIPES => {
                 // The book holds the recipes with displays: special recipes have none.
-                let game = self.game.clone().unwrap_or_else(|| self.global.game());
+                let game = self.game.clone().unwrap_or_else(|| self.global.world.game());
                 builder.suggest_resource_ids(game.recipes.book.recipe_ids());
                 return None;
             }
@@ -641,14 +641,14 @@ impl CommandSource {
     fn advancements(&self) -> Arc<soulshale_game::advancements::Advancements> {
         self.advancements
             .clone()
-            .unwrap_or_else(|| self.global.systems.advancements())
+            .unwrap_or_else(|| self.global.systems.game.advancements())
     }
 
     /// The registry tags commands parse against: a reload's new ones, else the server's.
     fn tags(&self) -> Arc<crate::systems::RegistryTags> {
         self.tags
             .clone()
-            .unwrap_or_else(|| self.global.systems.tags())
+            .unwrap_or_else(|| self.global.systems.game.tags())
     }
 
     /// `EntityAnchorArgument.Anchor.apply(source)`: the position, or the entity's eyes.
@@ -701,7 +701,7 @@ impl CommandSource {
             (None, _) => None,
         };
         player
-            .and_then(|uuid| global.players.chat_name(crate::player_list::Uuid(uuid)))
+            .and_then(|uuid| global.roster.players.chat_name(crate::player_list::Uuid(uuid)))
             .unwrap_or_else(|| self.display_name())
     }
 
@@ -734,7 +734,7 @@ impl CommandSource {
         match &self.kind {
             SourceKind::Player { uuid, sink, .. } => {
                 let accepts = global
-                    .players
+                    .roster.players
                     .connection(Uuid(*uuid))
                     .is_none_or(|(_, inbox)| {
                         inbox
@@ -755,7 +755,7 @@ impl CommandSource {
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .push(format!("msg {}", message.to_json_string())),
-                None => log::info!("System chat: {}", global.console_text(&message)),
+                None => log::info!("System chat: {}", global.edge.console_text(&message)),
             },
             SourceKind::Rcon(out) => out.push(global, &message),
             SourceKind::Server => {}
@@ -773,7 +773,7 @@ impl CommandSource {
     /// `CommandSource.acceptsSuccess`: players by `send_command_feedback`, command blocks
     /// that track their output by it too.
     fn accepts_success(&self, global: &Global) -> bool {
-        let feedback = || global.level.rules().bool(Rule::SEND_COMMAND_FEEDBACK);
+        let feedback = || global.world.level.rules().bool(Rule::SEND_COMMAND_FEEDBACK);
         match &self.kind {
             SourceKind::Player { .. } => feedback(),
             SourceKind::Console | SourceKind::Rcon(_) => true,
@@ -785,12 +785,12 @@ impl CommandSource {
     /// `CommandSource.shouldInformAdmins`.
     fn informs_admins(&self, global: &Global) -> bool {
         match &self.kind {
-            SourceKind::Console => global.broadcast_console_to_ops,
-            SourceKind::Rcon(_) => global.broadcast_rcon_to_ops,
+            SourceKind::Console => global.edge.broadcast_console_to_ops,
+            SourceKind::Rcon(_) => global.edge.broadcast_rcon_to_ops,
             SourceKind::Player { .. } => true,
             SourceKind::Server => false,
             SourceKind::CommandBlock(out) => {
-                out.track && global.level.rules().bool(Rule::COMMAND_BLOCK_OUTPUT)
+                out.track && global.world.level.rules().bool(Rule::COMMAND_BLOCK_OUTPUT)
             }
         }
     }
@@ -815,7 +815,7 @@ impl CommandSource {
                 .color(Color::Named(NamedColor::Gray))
                 .italic(true);
         let (feedback, log_admin) = {
-            let rules = global.level.rules();
+            let rules = global.world.level.rules();
             (
                 rules.bool(Rule::SEND_COMMAND_FEEDBACK),
                 rules.bool(Rule::LOG_ADMIN_COMMANDS),
@@ -823,8 +823,8 @@ impl CommandSource {
         };
         let own = self.receiver_uuid();
         if feedback {
-            for entry in global.players.snapshot() {
-                if Some(entry.uuid.0) != own && global.access.op_level(entry.uuid.0).is_some() {
+            for entry in global.roster.players.snapshot() {
+                if Some(entry.uuid.0) != own && global.roster.access.op_level(entry.uuid.0).is_some() {
                     let accepts = entry
                         .inbox
                         .lock()
@@ -840,7 +840,7 @@ impl CommandSource {
             }
         }
         if log_admin && !matches!(self.kind, SourceKind::Console) {
-            log::info!("System chat: {}", global.console_text(&broadcast));
+            log::info!("System chat: {}", global.edge.console_text(&broadcast));
         }
     }
 

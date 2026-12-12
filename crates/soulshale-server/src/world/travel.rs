@@ -53,7 +53,7 @@ const END_DIMENSION: &str = "minecraft:the_end";
 /// the nether environment (Bukkit's `getTypeKey() == LevelStem.NETHER`).
 fn is_nether(global: &Global, world: WorldId) -> bool {
     global
-        .dimensions
+        .world.dimensions
         .extra_environment(world)
         .map_or(world == NETHER, |e| e == Environment::Nether)
 }
@@ -429,7 +429,7 @@ impl ServerWorld {
             self.arrive(global, traveller);
             return;
         }
-        global.players.set_world(Uuid(traveller.uuid), target);
+        global.roster.players.set_world(Uuid(traveller.uuid), target);
         let traveller = match handed {
             Some(h) => h.give(traveller),
             None => Some(traveller),
@@ -453,7 +453,7 @@ impl ServerWorld {
         arrival: PearlArrival,
         from: (Vec3, f32),
     ) {
-        let state = &global.level;
+        let state = &global.world.level;
         let rules = state.rules().clone();
         let hooks = crate::plugins::Hooks::of(global, &self.dimension);
         let mut random = self.level.lend_random();

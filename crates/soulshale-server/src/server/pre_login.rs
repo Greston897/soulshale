@@ -80,7 +80,7 @@ impl Server {
         let max = self.config.server.security.max_joins_per_tick;
         let pre = self
             .global
-            .plugins
+            .plugin.plugins
             .wants(soulshale_abi::events::event::PLAYER_PRE_LOGIN);
         let mut verified = 0;
         while verified < max {
@@ -97,7 +97,7 @@ impl Server {
             };
             if pre && !from_threads {
                 if self.pre_logins.is_none() {
-                    self.pre_logins = PreLogins::start(&self.global.plugins);
+                    self.pre_logins = PreLogins::start(&self.global.plugin.plugins);
                 }
                 if let Some(p) = &self.pre_logins {
                     match p.to_check.send(check) {
@@ -124,13 +124,13 @@ impl Server {
         // A proxy admin is an operator while it plays (not saved in `ops.json`).
         let uuid = check.profile.id.0;
         let admin = check.proxy.is_some_and(|s| s.admin);
-        self.global.access.set_proxy_admin(uuid, admin);
+        self.global.roster.access.set_proxy_admin(uuid, admin);
         let connection = check.connection.clone();
         let ip = check.address.ip().to_string();
         let (reason, refusal) = self.can_player_login(uuid, &ip, check.memory);
         let decided = if self
             .global
-            .plugins
+            .plugin.plugins
             .wants(soulshale_abi::events::event::PLAYER_LOGIN)
         {
             let name = check.profile.name.clone();

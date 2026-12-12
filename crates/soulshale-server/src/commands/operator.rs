@@ -52,20 +52,20 @@ pub(crate) fn handle(
                     "Player {name} tried to change difficulty to {} without required permissions",
                     difficulty_display(difficulty)
                 );
-            } else if !global.level.difficulty_locked() {
+            } else if !global.world.level.difficulty_locked() {
                 // `MinecraftServer.setDifficulty(difficulty, false)`.
-                global.level.set_difficulty(difficulty);
+                global.world.level.set_difficulty(difficulty);
                 global
-                    .players
-                    .broadcast(&crate::survival::change_difficulty(&global.level), None);
+                    .roster.players
+                    .broadcast(&crate::survival::change_difficulty(&global.world.level), None);
             }
         }
         AdminRequest::LockDifficulty(locked) => {
             if gamemaster {
-                global.level.set_difficulty_locked(locked);
+                global.world.level.set_difficulty_locked(locked);
                 global
-                    .players
-                    .broadcast(&crate::survival::change_difficulty(&global.level), None);
+                    .roster.players
+                    .broadcast(&crate::survival::change_difficulty(&global.world.level), None);
             }
         }
         AdminRequest::ChangeGameMode(raw) => {
@@ -107,7 +107,7 @@ pub(crate) fn handle(
                 let Some(value) = deserialize(rule, &value) else {
                     continue;
                 };
-                global.level.rules_mut().set(rule, value);
+                global.world.level.rules_mut().set(rule, value);
                 super::survival::on_game_rule_changed(global, rule, value);
                 broadcast_to_operators(global, rule, value);
             }
@@ -119,7 +119,7 @@ pub(crate) fn handle(
                 );
                 return;
             }
-            let rules = global.level.rules().clone();
+            let rules = global.world.level.rules().clone();
             let values = RULES
                 .iter()
                 .enumerate()
@@ -171,7 +171,7 @@ pub(crate) fn handle(
         }
         AdminRequest::DebugSubscriptions(mask) => {
             global
-                .players
+                .roster.players
                 .set_debug_subscriptions(crate::player_list::Uuid(uuid), mask);
         }
         AdminRequest::CustomClick { id, payload } => custom_click(global, uuid, &id, &payload),
@@ -198,10 +198,10 @@ fn cookie_response(global: &Global, uuid: u128, key: String, value: Option<Vec<u
     };
     handle.run_global(move |server| {
         let global = server.global();
-        if global.plugins.cookie_response(uuid, &key, value.as_deref()) {
+        if global.plugin.plugins.cookie_response(uuid, &key, value.as_deref()) {
             return;
         }
-        if let Some((sink, _)) = global.players.connection(crate::player_list::Uuid(uuid)) {
+        if let Some((sink, _)) = global.roster.players.connection(crate::player_list::Uuid(uuid)) {
             sink.kick(Component::translatable(
                 "multiplayer.disconnect.unexpected_query_response",
                 vec![],
@@ -213,7 +213,7 @@ fn cookie_response(global: &Global, uuid: u128, key: String, value: Option<Vec<u
 /// A plugin message of the player `uuid`: the voice chat's, else for the plugins.
 fn plugin_message(global: &Global, uuid: u128, channel: &str, data: &[u8]) {
     if !crate::voice::plugin_message(global, uuid, channel, data) {
-        global.plugins.plugin_message(uuid, channel, data);
+        global.plugin.plugins.plugin_message(uuid, channel, data);
     }
 }
 
@@ -241,7 +241,7 @@ fn teleport_to_entity(level: &mut Level, global: &Global, id: EntityId, world: W
         return;
     }
     // UUIDs are unique: at most one other world has the entity.
-    for index in global.dimensions.worlds().map(|w| w.0) {
+    for index in global.world.dimensions.worlds().map(|w| w.0) {
         let other = WorldId(index);
         if other == world {
             continue;
@@ -294,8 +294,8 @@ fn broadcast_to_operators(global: &Global, rule: Rule, value: i32) {
             Arg::String(rule.serialize(value)),
         ],
     );
-    for entry in global.players.snapshot() {
-        if global.access.op_level(entry.uuid.0).is_none() {
+    for entry in global.roster.players.snapshot() {
+        if global.roster.access.op_level(entry.uuid.0).is_none() {
             continue;
         }
         let accepts = entry
@@ -335,7 +335,7 @@ fn short_mode_name(mode: GameMode) -> &'static str {
 
 /// A dialog's custom action to the plugins, its payload as SNBT.
 fn custom_click(global: &Global, uuid: u128, id: &str, payload: &[u8]) {
-    if !global.plugins.wants_custom_click() {
+    if !global.plugin.plugins.wants_custom_click() {
         return;
     }
     let payload =
@@ -344,5 +344,5 @@ fn custom_click(global: &Global, uuid: u128, id: &str, payload: &[u8]) {
             .flatten()
             .map(|tag| soulshale_nbt::snbt::to_string(&tag))
             .unwrap_or_default();
-    global.plugins.player_custom_click(uuid, id, &payload);
+    global.plugin.plugins.player_custom_click(uuid, id, &payload);
 }

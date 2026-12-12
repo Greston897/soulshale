@@ -872,7 +872,7 @@ impl Engine {
         let dir = env
             .global
             .systems
-            .level_dir
+            .game.level_dir
             .parent()
             .map_or_else(|| std::path::PathBuf::from("debug"), |p| p.join("debug"));
         let mut trace = String::new();

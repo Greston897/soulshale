@@ -131,10 +131,10 @@ fn countdown_text(seconds: u64, reason: &str) -> Component {
 
 fn announce(global: &Global, seconds: u64, reason: &str) {
     let line = countdown_text(seconds, reason);
-    log::info!("{}", global.console_text(&line));
-    global.players.broadcast_system(line.clone(), false, None);
+    log::info!("{}", global.edge.console_text(&line));
+    global.roster.players.broadcast_system(line.clone(), false, None);
     if seconds <= 10 {
-        global.players.broadcast_system(line, true, None);
+        global.roster.players.broadcast_system(line, true, None);
     }
 }
 
@@ -180,8 +180,8 @@ pub(crate) fn cancel(global: &Global) -> Option<Plan> {
     let line = Component::translatable_args("soulshale.restart.cancelled", vec![])
         .fallback("The restart was cancelled")
         .color(Color::Named(NamedColor::Green));
-    log::info!("{}", global.console_text(&line));
-    global.players.broadcast_system(line, false, None);
+    log::info!("{}", global.edge.console_text(&line));
+    global.roster.players.broadcast_system(line, false, None);
     Some(plan)
 }
 
@@ -246,7 +246,7 @@ pub(crate) fn tick(server: &mut Server, tick: u64) {
             let line = Component::translatable_args("soulshale.restart.now.kept", vec![])
                 .fallback("The server restarts now. You stay connected.")
                 .color(Color::Named(NamedColor::Gold));
-            global.players.broadcast_system(line, false, None);
+            global.roster.players.broadcast_system(line, false, None);
         } else if config.keep_players {
             log::info!(
                 "Restarting the server (exit code {code}); keeping the players connected needs \
@@ -292,7 +292,7 @@ fn check_schedule(server: &Server, global: &Global) {
         schedule(
             global,
             u64::try_from(until).unwrap_or(0),
-            &global.console_text(&reason),
+            &global.edge.console_text(&reason),
         );
     }
 }

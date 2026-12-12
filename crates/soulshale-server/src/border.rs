@@ -45,7 +45,7 @@ pub(crate) fn initialize(border: &WorldBorder) -> InitializeBorder {
 
 /// The tick state packets (`ClientboundTickingStatePacket.from`, `ClientboundTickingStepPacket.from`).
 pub(crate) fn ticking(global: &Global) -> (TickingState, TickingStep) {
-    let rate = global.tick_rate();
+    let rate = global.ticking.tick_rate();
     (
         TickingState {
             tick_rate: rate.tick_rate(),
@@ -74,7 +74,7 @@ pub(crate) fn broadcast_border(
     entities: &soulshale_game::entities::Entities,
     packet: &impl Packet,
 ) {
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     // Without own borders every player gets it: no lookup per player.
     let skip_own = views.any_own_border();
     broadcast_world(

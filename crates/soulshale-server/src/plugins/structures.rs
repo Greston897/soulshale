@@ -156,7 +156,7 @@ impl StructuresGlobal for Services {
     fn find(&self, caller: &Caller<'_>, key: &str) -> Result<u64> {
         let global = self.live()?;
         let template = global
-            .templates
+            .world.templates
             .get(valid_key(key)?)
             .map_err(|e| Error::new(soulshale_abi::status::ERROR, e.to_string()))?
             .ok_or_else(|| Error::not_found("no structure template of that key"))?;
@@ -180,11 +180,11 @@ impl StructuresGlobal for Services {
         let template = self.stacks().templates.get(template)?;
         let global = self.live()?;
         global
-            .templates
+            .world.templates
             .put(key, StructureTemplate::clone(&template));
         if flags & store_flag::SAVE != 0 {
             let saved = global
-                .templates
+                .world.templates
                 .save(key)
                 .map_err(|e| Error::new(soulshale_abi::status::ERROR, e.to_string()))?;
             if !saved {
@@ -203,10 +203,10 @@ impl StructuresGlobal for Services {
         }
         let key = valid_key(key)?;
         let global = self.live()?;
-        global.templates.remove(key);
+        global.world.templates.remove(key);
         if flags & forget_flag::DELETE != 0 {
             global
-                .templates
+                .world.templates
                 .delete(key)
                 .map_err(|e| Error::new(soulshale_abi::status::ERROR, e.to_string()))?;
         }

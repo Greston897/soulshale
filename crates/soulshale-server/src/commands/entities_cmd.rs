@@ -67,7 +67,7 @@ fn on_entity(
     f: impl FnOnce(&mut Entities, EntityId, &Global, &str) + Send + 'static,
 ) -> bool {
     let global = env.global;
-    let dimension = global.dimensions.name_or_overworld(target.world);
+    let dimension = global.world.dimensions.name_or_overworld(target.world);
     if let Some((level, id)) = env.target_level(target) {
         f(&mut level.entities, id, global, dimension);
         return true;
@@ -441,7 +441,7 @@ fn summon(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
 
 /// The dimension id of a world.
 pub(crate) fn dimension_of(global: &Global, world: crate::world::WorldId) -> &str {
-    global.dimensions.name_or_overworld(world)
+    global.world.dimensions.name_or_overworld(world)
 }
 
 /// The display name of the entity with this id (`getDisplayName`).
@@ -650,7 +650,7 @@ pub(crate) fn kill_any(
             soulshale_game::mob::boss::dragon::kill(ents, cx, id)
         });
     } else if level.entities.mob(id).is_some() {
-        let source = DamageSource::of(global.level.damage_types.generic_kill);
+        let source = DamageSource::of(global.world.level.damage_types.generic_kill);
         hurt_any(level, global, dimension, id, source, f32::MAX);
     } else if !WorldSurvival::with_entities(level, global, dimension, |_, ents, e, cx| {
         soulshale_game::mob::boss::dragon::crystal::kill_crystal(ents, e, cx, id)
@@ -668,7 +668,7 @@ pub(crate) fn on_level(
 ) {
     let global = env.global;
     if let Some(level) = env.level_of(world) {
-        let dimension = global.dimensions.name_or_overworld(world);
+        let dimension = global.world.dimensions.name_or_overworld(world);
         f(level, global, dimension);
         return;
     }
@@ -905,7 +905,7 @@ fn rotate(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
 fn damage(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32, CommandError> {
     let target = select::single(env, source, selector(args, "target")?)?;
     let amount = *args.float("amount").ok_or_else(|| missing("amount"))?;
-    let types = &env.global.level.damage_types;
+    let types = &env.global.world.level.damage_types;
     let kind = match args.identifier("damageType") {
         Some(id) => types.kind(id).ok_or_else(|| {
             CommandError::new(
@@ -951,7 +951,7 @@ fn damage(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
         own_blocked_by_item: false,
     };
     let hurt = if let Some(id) = target.entity {
-        let dimension = env.global.dimensions.name_or_overworld(target.world);
+        let dimension = env.global.world.dimensions.name_or_overworld(target.world);
         hurt_any(env.level, env.global, dimension, id, damage_source, amount)
     } else {
         // Entity ids of this world mean nothing in the target's world.

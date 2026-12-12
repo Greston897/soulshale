@@ -184,7 +184,7 @@ trait Owned {
 /// An online player's connection.
 fn sink_of(global: &Global, player: u128) -> Option<Arc<dyn PacketSink>> {
     global
-        .players
+        .roster.players
         .connection(Uuid(player))
         .map(|(sink, _)| sink)
 }
@@ -198,7 +198,7 @@ pub(crate) fn require(global: &Global, player: u128) -> Result<Arc<dyn PacketSin
 pub(crate) fn send_to(global: &Global, viewers: &HashSet<u128>, packets: &[Arc<SharedPacket>]) {
     if !viewers.is_empty() {
         global
-            .players
+            .roster.players
             .broadcast_all_to(packets, |p| viewers.contains(&p.0));
     }
 }
@@ -210,7 +210,7 @@ pub(crate) fn viewers(global: &Global, named: &[u128]) -> Result<Vec<u128>> {
         require(global, *one)?;
         return Ok(vec![*one]);
     }
-    let online: HashSet<u128> = global.players.uuids().into_iter().map(|u| u.0).collect();
+    let online: HashSet<u128> = global.roster.players.uuids().into_iter().map(|u| u.0).collect();
     Ok(named
         .iter()
         .copied()
@@ -221,7 +221,7 @@ pub(crate) fn viewers(global: &Global, named: &[u128]) -> Result<Vec<u128>> {
 /// `updateEntireScoreboard` of a joining player: its plugin's board when it sees one (after a
 /// reconfiguration), else the main scoreboard.
 pub(crate) fn send_scoreboard(global: &Global, sink: &dyn PacketSink, player: u128) {
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     if views.used() && boards::send_shown(&mut views.lock(), sink, player) {
         return;
     }
@@ -231,7 +231,7 @@ pub(crate) fn send_scoreboard(global: &Global, sink: &dyn PacketSink, player: u1
 /// A player joined (also after a reconfiguration), after the level info: its bars, tab list
 /// entries and listings, its own border; its fake entities spawn again with the next tick.
 pub(crate) fn joined(global: &Global, sink: &dyn PacketSink, player: u128) {
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     if !views.used() {
         return;
     }
@@ -246,7 +246,7 @@ pub(crate) fn joined(global: &Global, sink: &dyn PacketSink, player: u128) {
 /// entities and got the world's border): its own border again, its fake entities with the next
 /// tick.
 pub(crate) fn arrived(global: &Global, sink: &dyn PacketSink, player: u128) {
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     if !views.used() {
         return;
     }
@@ -258,7 +258,7 @@ pub(crate) fn arrived(global: &Global, sink: &dyn PacketSink, player: u128) {
 /// A player left the player list; `reconfigured`: it comes back after its configuration and
 /// keeps what it sees.
 pub(crate) fn left(global: &Global, player: u128, reconfigured: bool) {
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     if !views.used() {
         return;
     }
@@ -282,7 +282,7 @@ pub(crate) fn left(global: &Global, player: u128, reconfigured: bool) {
 /// The tick (after the worlds): fake entities spawn for viewers that came into their range and
 /// go for those that left it.
 pub(crate) fn tick(global: &Global) {
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     if !views.fakes.load(Ordering::Acquire) {
         return;
     }
@@ -291,7 +291,7 @@ pub(crate) fn tick(global: &Global) {
 
 /// A plugin was disabled: its bars, boards, fake entities and tab entries go from every viewer.
 pub(crate) fn plugin_disabled(global: &Global, plugin: &str) {
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     if !views.used() {
         return;
     }

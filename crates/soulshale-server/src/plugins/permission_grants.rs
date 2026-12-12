@@ -26,20 +26,20 @@ pub(super) fn grant(
     }
     let player = player.to_u128();
     if global
-        .players
+        .roster.players
         .connection(crate::player_list::Uuid(player))
         .is_none()
     {
         return Err(Error::not_found("the player is offline"));
     }
     let now = global
-        .tick_times
+        .ticking.tick_times
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .ticks();
     let until = (ticks > 0).then(|| now.saturating_add(u64::from(ticks)));
     let id = global
-        .plugins
+        .plugin.plugins
         .grant_permission(plugin, player, node, value, until);
     changed(
         global,
@@ -52,7 +52,7 @@ pub(super) fn grant(
 /// Ends a plugin's grant.
 pub(super) fn revoke(global: &Global, plugin: &str, grant: u64) -> Result<()> {
     let ended = global
-        .plugins
+        .plugin.plugins
         .revoke_permission(plugin, grant)
         .ok_or_else(|| Error::not_found("no such grant of the plugin"))?;
     changed(global, &[ended], permission_change::REVOKED);
@@ -61,7 +61,7 @@ pub(super) fn revoke(global: &Global, plugin: &str, grant: u64) -> Result<()> {
 
 /// The grants that ran out by server tick `tick` end (one atomic load while there are none).
 pub(crate) fn expire(global: &Global, tick: u64) {
-    let ended = global.plugins.expire_permissions(tick);
+    let ended = global.plugin.plugins.expire_permissions(tick);
     if !ended.is_empty() {
         changed(global, &ended, permission_change::EXPIRED);
     }
@@ -69,7 +69,7 @@ pub(crate) fn expire(global: &Global, tick: u64) {
 
 /// A disabled plugin's grants end.
 pub(super) fn plugin_disabled(global: &Global, plugin: &str) {
-    let ended = global.plugins.drop_plugin_grants(plugin);
+    let ended = global.plugin.plugins.drop_plugin_grants(plugin);
     if !ended.is_empty() {
         changed(global, &ended, permission_change::REVOKED);
     }
@@ -85,7 +85,7 @@ fn changed(global: &Global, ended: &[EndedGrant], change: u32) {
         crate::commands::permissions_changed(global, player);
     }
     if !global
-        .plugins
+        .plugin.plugins
         .wants(soulshale_abi::events::event::PERMISSIONS_CHANGED)
     {
         return;
@@ -98,7 +98,7 @@ fn changed(global: &Global, ended: &[EndedGrant], change: u32) {
         for (player, node) in &ended {
             server
                 .global()
-                .plugins
+                .plugin.plugins
                 .permissions_changed(*player, node, change);
         }
     });

@@ -223,9 +223,9 @@ impl Run {
 
 /// Whether the last ticks left room: their average below 80 % of the tick time.
 fn ticks_have_room(global: &Global) -> bool {
-    let budget_ms = 1000.0 / f64::from(global.tick_rate().tick_rate()).max(0.1);
+    let budget_ms = 1000.0 / f64::from(global.ticking.tick_rate().tick_rate()).max(0.1);
     global
-        .tick_times
+        .ticking.tick_times
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .window(20)
@@ -240,7 +240,7 @@ pub(crate) fn admit(world: &mut ServerWorld, global: &Global) {
     };
     let job = Arc::clone(&run.job);
     // A pregeneration keeps an empty server from pausing.
-    global.plugin_chunk_work.store(true, Ordering::Relaxed);
+    global.plugin.plugin_chunk_work.store(true, Ordering::Relaxed);
     if job.cancelled.load(Ordering::Relaxed) {
         for (_, _, ticket) in run.admitted.drain(..) {
             world.chunks_mut().remove_ticket(ticket);

@@ -124,7 +124,7 @@ impl Function {
                         .ok_or_else(|| Box::new(Component::text("server stopped")))
                         .and_then(|s| {
                             global
-                                .commands()
+                                .systems.commands()
                                 .parse_function_line(&command, s)
                                 .map_err(|e| {
                                     Box::new(Component::translatable_args(
@@ -219,7 +219,7 @@ fn compile_source(global: &Global) -> Option<CommandSource> {
     Some(CommandSource::new(
         global.arc()?,
         SourceKind::Server,
-        global.systems.function_level,
+        global.systems.game.function_level,
         WorldId(0),
         soulshale_base::Vec3::ZERO,
         (0.0, 0.0),
@@ -381,7 +381,7 @@ fn compile(
             }
             _ => {
                 let parsed = global
-                    .commands()
+                    .systems.commands()
                     .parse_function_line(&line, source)
                     .map_err(|e| {
                         format!(
@@ -618,7 +618,7 @@ pub(crate) fn resolve(
     let Some(GameValue::Function(f)) = args.game(name) else {
         return Err(CommandError::new("arguments.function.unknown", vec![]));
     };
-    let library = global.systems.functions();
+    let library = global.systems.game.functions();
     if f.tag {
         // `FunctionArgument.getFunctionTag` (26.4): an unknown tag fails.
         library.tag(&f.id).cloned().ok_or_else(|| {
@@ -692,7 +692,7 @@ pub(crate) fn game_loop_sender(global: &Global) -> Option<CommandSource> {
         SourceKind::Server,
         soulshale_game::commands::level::GAMEMASTERS,
         WorldId(0),
-        global.systems.spawn(),
+        global.systems.game.spawn(),
         (0.0, 0.0),
         None,
     );
@@ -704,8 +704,8 @@ pub(crate) fn game_loop_sender(global: &Global) -> Option<CommandSource> {
 /// `#minecraft:tick`, each in its own execution. Runs on the overworld before its tick.
 pub(crate) fn tick(env: &mut Env<'_>) {
     let global = env.global;
-    let library = global.systems.functions();
-    let load = global.systems.take_post_reload();
+    let library = global.systems.game.functions();
+    let load = global.systems.game.take_post_reload();
     let Some(sender) = game_loop_sender(global) else {
         return;
     };
@@ -735,7 +735,7 @@ pub(crate) fn run_function(function: &Function, sender: &CommandSource, env: &mu
 /// least one command runs even with `max_command_sequence_length` 0.
 pub(crate) fn new_engine(global: &Global) -> Engine {
     use soulshale_game::survival::rules::Rule;
-    let rules = global.level.rules();
+    let rules = global.world.level.rules();
     let get = |name: &str| Rule::by_name(name).map_or(65536, |r| rules.get(r));
     Engine::new(
         get("max_command_sequence_length").max(1),

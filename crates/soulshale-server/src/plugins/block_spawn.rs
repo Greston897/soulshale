@@ -131,7 +131,7 @@ pub(crate) fn spawn_of(
     let w = (world_ref, global);
     let world = u32::from(w.0.id().0);
     if let Some(own) = &w.0.players.own_spawn
-        && w.1.dimensions.folder(w.0.id()).is_none()
+        && w.1.world.dimensions.folder(w.0.id()).is_none()
     {
         return Location {
             world,
@@ -158,7 +158,7 @@ pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch:
         pos[1].floor() as i32,
         pos[2].floor() as i32,
     );
-    if w.1.dimensions.folder(id).is_some() {
+    if w.1.world.dimensions.folder(id).is_some() {
         w.0.players.level.spawn = (
             Vec3::new(
                 f64::from(block.x) + 0.5,
@@ -169,7 +169,7 @@ pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch:
         );
         return;
     }
-    let dimension = w.1.dimensions.name_or_overworld(id).to_owned();
+    let dimension = w.1.world.dimensions.name_or_overworld(id).to_owned();
     if id != WorldId(0) {
         let spawn = Spawn {
             dimension,
@@ -177,7 +177,7 @@ pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch:
             yaw,
             pitch,
         };
-        store_own_spawn(&w.0.data, w.1.extra_data, &spawn);
+        store_own_spawn(&w.0.data, w.1.world.extra_data, &spawn);
         w.0.players.own_spawn = Some(spawn);
         return;
     }

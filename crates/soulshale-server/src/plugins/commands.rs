@@ -20,7 +20,7 @@ impl CommandsGlobal for Services {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
         let player = player.to_u128();
         if global
-            .players
+            .roster.players
             .connection(crate::player_list::Uuid(player))
             .is_none()
         {
@@ -53,7 +53,7 @@ impl CommandsGlobal for Services {
         out: &mut dyn FnMut(&ServerCommand),
     ) -> Result<()> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
-        let commands = global.commands();
+        let commands = global.systems.commands();
         let root = commands
             .node(crate::commands::CommandDispatcher::ROOT)
             .ok_or_else(Error::wrong_phase)?;

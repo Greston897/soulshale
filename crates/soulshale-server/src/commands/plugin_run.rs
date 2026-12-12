@@ -80,15 +80,15 @@ pub(crate) fn run(
 /// Adds the command trees plugins registered since the last call and sends every player its
 /// tree again; under the tree's lock, so concurrent callers add each tree once.
 pub(crate) fn add_late_plugin_commands(global: &Global) {
-    if !global.plugins.late_commands_pending() {
+    if !global.plugin.plugins.late_commands_pending() {
         return;
     }
     {
         let mut tree = global
-            .commands
+            .systems.commands
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(late) = global.plugins.late_command_trees() else {
+        let Some(late) = global.plugin.plugins.late_command_trees() else {
             return;
         };
         let mut next = (**tree).clone();
@@ -99,7 +99,7 @@ pub(crate) fn add_late_plugin_commands(global: &Global) {
         );
         *tree = Arc::new(next);
     }
-    for player in global.players.snapshot() {
+    for player in global.roster.players.snapshot() {
         super::permissions_changed(global, player.uuid.0);
     }
 }
@@ -124,7 +124,7 @@ fn source(world: &ServerWorld, global: &Global, sender: Sender) -> Option<Comman
             SourceKind::Console,
             4,
             id,
-            global.systems.spawn(),
+            global.systems.game.spawn(),
             (0.0, 0.0),
             None,
         )),
@@ -165,7 +165,7 @@ fn run_as(world: &mut ServerWorld, global: &Global, source: &CommandSource, line
     if command.is_empty() {
         return outcome;
     }
-    let commands = global.commands();
+    let commands = global.systems.commands();
     let parsed = match commands.parse_command(command, source) {
         Ok(parsed) => parsed,
         Err(e) => {

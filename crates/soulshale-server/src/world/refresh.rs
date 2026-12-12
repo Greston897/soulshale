@@ -63,7 +63,7 @@ impl ServerWorld {
         }
         // `sendLevelInfo`: after a respawn (ours or a plugin's) the client needs its world again.
         join::send_spawn_position(sink.as_ref(), info);
-        sink.send(&crate::survival::change_difficulty(&global.level));
+        sink.send(&crate::survival::change_difficulty(&global.world.level));
         join::send_level_info(
             sink.as_ref(),
             info,
