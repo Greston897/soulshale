@@ -357,15 +357,6 @@ pub(super) fn attribute_names(c: &mut Compound) {
     }
 }
 
-/// `VillagerTradeFix` (`1451_7`) of a trade's item.
-pub(super) fn trade_pumpkin(c: &mut Compound) {
-    if let Some(Tag::String(id)) = c.get_mut("id")
-        && ensure_namespaced(id) == "minecraft:carved_pumpkin"
-    {
-        "minecraft:pumpkin".clone_into(id);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use soulshale_nbt::{Compound, List, Tag};

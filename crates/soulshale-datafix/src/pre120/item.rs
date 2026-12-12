@@ -20,36 +20,7 @@ use crate::{Ctx, compound_mut, get_str, list_mut};
 /// An item stack value (`ITEM_STACK`).
 pub(super) fn item(tag: &mut Tag, cx: Ctx) {
     if let Tag::Compound(c) = tag {
-        stack(c, cx, false);
-    }
-}
-
-/// An item stack of a villager trade (`buy`, `buyB`, `sell` of a `VILLAGER_TRADE`): the item's
-/// fixes with `VillagerTradeFix` (`1451_7`) among them, which turns the carved pumpkins the
-/// flattening made back into pumpkins.
-pub(super) fn trade_item(tag: &mut Tag, cx: Ctx) {
-    if let Tag::Compound(c) = tag {
-        stack(c, cx, true);
-    }
-}
-
-/// An item name outside of a stack (`ITEM_NAME`, e.g. the `sherds` of a decorated pot):
-/// namespaced like Vanilla's typed read does, and every `ItemRenameFix`.
-pub(super) fn item_name(name: &mut String, cx: Ctx) {
-    let mut first = true;
-    for key in steps(cx) {
-        if first {
-            namespace(name);
-            first = false;
-        }
-        let renames = if key >= 2679_0 {
-            crate::legacy::item_renames(key)
-        } else {
-            renames::renames(key)
-        };
-        if let Some(new) = renames::renamed(name, renames) {
-            new.clone_into(name);
-        }
+        stack(c, cx);
     }
 }
 
@@ -71,7 +42,7 @@ fn namespace(id: &mut String) {
 }
 
 /// An item stack compound: its own fixes of every step, then its nested objects.
-fn stack(c: &mut Compound, cx: Ctx, trade: bool) {
+fn stack(c: &mut Compound, cx: Ctx) {
     let mut entity_walked = false;
     let mut first = true;
     for key in steps(cx) {
@@ -88,9 +59,6 @@ fn stack(c: &mut Compound, cx: Ctx, trade: bool) {
             entity_walked = true;
         }
         step(c, key);
-        if trade && key == 1451_7 {
-            fixes::trade_pumpkin(c);
-        }
     }
     if !entity_walked {
         walk_entity(c, cx.child());
