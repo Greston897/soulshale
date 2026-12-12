@@ -26,6 +26,10 @@
 #   the proxy on 30010, with a chat announcement and rollback; log in /var/log/soulshale-autodeploy.log.
 #   Skips a round while a benchmark holds the lock of `soulshale-bench lock`. Manual deploys of a
 #   branch go to 30003-30099.
+# - Load isolation: test.slice (MemoryMax 7G, lowest CPU/IO weight) holds all test, bot, replay
+#   and measurement load; ad-hoc runs go through `soulshale-testrun`. 30100 and the free servers
+#   (soulshale.slice) are protected with MemoryMin/MemoryLow, login sessions are capped at 3G.
+#   Autodeploy restarts servers one after the other (settled, memory to spare) at :07 and :37.
 # - Soulshale 30030: chunk generation test server (own world, flight allowed, all server-side
 #   movement checks off so fast flying is never teleported back; drop-in chunk-test.conf).
 # - Soulshale 30040: plugin test server (#192; own world, profile paper, drop-in plugins.conf) with
@@ -2777,6 +2781,12 @@ Environment=SOULSHALE_BACKUP__KEEP=3
 ExecStartPre=
 MemoryMax=1536M
 MemorySwapMax=0
+# Protected from reclaim (its code and world pages stay in memory when the machine runs short;
+# the slices above it carry the same protection, see "load isolation") and the last one the
+# OOM killer picks.
+MemoryMin=1G
+MemoryLow=1536M
+OOMScoreAdjust=-600
 CPUQuota=150%
 CPUWeight=50
 IOWeight=50
@@ -3591,6 +3601,107 @@ case "${1:-}" in
 esac
 EOF
 
+echo "== load isolation (test.slice: test, bot, measurement and replay load never starves 30100 and the free servers)"
+# Without swap, anonymous memory is never reclaimed: when test load fills the machine, the kernel
+# can only drop file pages, i.e. the code of the running servers, and every server hangs at once
+# (12.12: arena, replays, measurement runs and an autodeploy round together, 30100 killed by its
+# watchdog). So:
+# - test.slice holds all test, bot, measurement, replay and arena work and ad-hoc runs
+#   (soulshale-testrun): hard MemoryMax, lowest CPU and IO weight. The bot arena runs in its
+#   child test-arena.slice (ARENA_SLICE in /etc/soulbot-arena.conf) and stops (not only freezes)
+#   when the machine or this slice runs short of memory (ARENA_YIELD_MIN_AVAILABLE_MIB).
+# - The public server 30100 (MemoryMin/Low in public.conf) and the free servers (soulshale.slice)
+#   are protected from reclaim; their parent slices carry the same protection, since a child's
+#   protection only counts as far as its parents have it (cgroup2 memory_recursiveprot).
+# - Login sessions (user.slice) are capped too: heavy work started by hand belongs into
+#   soulshale-testrun, not into an SSH session.
+# Sized for 16 GiB without swap: test load at most 7 GiB, sessions 3 GiB, the rest for the
+# servers. Existing units move into test.slice at their next restart.
+write_if_changed /etc/systemd/system/test.slice <<'EOF'
+[Unit]
+Description=Test, bot, measurement and replay load (capped; the public and free servers come first)
+Before=slices.target
+
+[Slice]
+MemoryHigh=6G
+MemoryMax=7G
+MemorySwapMax=0
+CPUWeight=10
+IOWeight=10
+EOF
+for unit in soulshale-replayer.service soulbot-watch-server.service soulbot-watch@.service; do
+    install -d "/etc/systemd/system/$unit.d"
+    write_if_changed "/etc/systemd/system/$unit.d/test-slice.conf" <<'EOF'
+[Service]
+Slice=test.slice
+EOF
+done
+install -d /etc/systemd/system/system.slice.d /etc/systemd/system/system-soulshale.slice.d \
+    /etc/systemd/system/soulshale.slice.d /etc/systemd/system/user.slice.d
+# The protection of 30100 (MemoryMin=1G, MemoryLow=1536M) has to be there on every level above it.
+for slice in system.slice system-soulshale.slice; do
+    write_if_changed "/etc/systemd/system/$slice.d/protect-public.conf" <<'EOF'
+[Slice]
+MemoryMin=1G
+MemoryLow=1536M
+EOF
+done
+# The free servers (soulshale-hosted@*, started by soulshale-agent).
+write_if_changed /etc/systemd/system/soulshale.slice.d/protect.conf <<'EOF'
+[Slice]
+MemoryMin=1G
+MemoryLow=3G
+EOF
+write_if_changed /etc/systemd/system/user.slice.d/cap.conf <<'EOF'
+[Slice]
+MemoryHigh=2560M
+MemoryMax=3G
+MemorySwapMax=0
+CPUWeight=20
+EOF
+# Ad-hoc runs (measurements, servers for a test, bots, replays): soulshale-testrun puts them into
+# test.slice with their own memory cap.
+write_if_changed /usr/local/bin/soulshale-testrun 755 <<'EOF'
+#!/usr/bin/env bash
+# Usage: soulshale-testrun [--name <name>] [--mem <size>] [--bg] [--] <command> [<args>...]
+# Runs a test, bot, measurement or replay command on this machine inside test.slice, the capped
+# slice for all test load (see "load isolation" in provision.sh), so it can never starve the
+# public server 30100 or the free servers. Every ad-hoc run on this machine goes through here.
+#   --name  unit name testrun-<name>-<time> (default: the command's name)
+#   --mem   hard memory cap of this run (default 2G, at most the slice's 7G; no swap)
+#   --bg    a transient service in the background instead of a scope in the foreground; its
+#           output goes to the journal (journalctl -u <unit>), stop it with systemctl stop <unit>
+# The run gets the lowest CPU and IO priority and is the first one the OOM killer picks.
+# Long-lived servers on 30000-30999 are unit files, not test runs.
+set -euo pipefail
+name= mem=2G bg=false
+while [ $# -gt 0 ]; do
+    case $1 in
+        --name) name=$2; shift 2 ;;
+        --mem) mem=$2; shift 2 ;;
+        --bg) bg=true; shift ;;
+        --) shift; break ;;
+        -h | --help) sed -n '2,12p' "$0"; exit 0 ;;
+        -*) echo "unknown option $1" >&2; exit 2 ;;
+        *) break ;;
+    esac
+done
+[ $# -gt 0 ] || { sed -n '2,12p' "$0" >&2; exit 2; }
+[ -n "$name" ] || name=$(basename "$1")
+name=$(printf '%s' "$name" | tr -c 'A-Za-z0-9_.-' '-')
+unit="testrun-$name-$(date +%s)"
+props=(--slice=test.slice -p MemoryMax="$mem" -p MemorySwapMax=0 -p CPUWeight=10 -p IOWeight=10)
+if $bg; then
+    systemd-run --unit="$unit" --collect --same-dir "${props[@]}" -p Nice=10 \
+        -p IOSchedulingClass=idle -p OOMScoreAdjust=900 -- "$@"
+    echo "started $unit.service (journalctl -u $unit, systemctl stop $unit)"
+else
+    exec systemd-run --scope --unit="$unit" --quiet "${props[@]}" -- \
+        nice -n 10 ionice -c 3 choom -n 900 -- "$@"
+fi
+EOF
+systemctl daemon-reload
+
 echo "== auto-deploy of dev (soulshale-autodeploy: 30001, 30002, 30030, 30040, 30100, 30101, proxy 30010)"
 # This machine compiles nothing (its CPUs belong to the servers): the CI workflow uploads the
 # binaries of every dev push (artifact testserver-bin), soulshale-autodeploy downloads them.
@@ -3678,12 +3789,23 @@ unit_warnings() {
         unit=$(ps -o unit= -p "$pid" 2> /dev/null | tr -d ' ')
         echo "$port ${unit:-?}"
     done | sort -u -k2,2 | while read -r port unit; do
-        case $unit in soulshale-hosted@*) continue ;; esac
+        case $unit in soulshale-hosted@* | testrun-*) continue ;; esac
         state=$(systemctl is-enabled "$unit" 2> /dev/null)
         case $state in
             enabled | indirect | alias) ;;
             *) echo "port $port: $unit is ${state:-not a unit file}, it would not start after a reboot" ;;
         esac
+    done
+    # Ad-hoc runs (systemd-run) belong into the capped test.slice (soulshale-testrun).
+    local f slice
+    for f in /run/systemd/transient/*.service /run/systemd/transient/*.scope; do
+        [ -e "$f" ] || continue
+        unit=${f##*/}
+        case $unit in session-*.scope) continue ;; esac
+        slice=$(systemctl show -p Slice --value "$unit" 2> /dev/null)
+        case $slice in test.slice | test-*.slice) continue ;; esac
+        systemctl is-active --quiet "$unit" || continue
+        echo "$unit runs outside test.slice ($slice): start ad-hoc runs with soulshale-testrun"
     done
 }
 
@@ -3933,9 +4055,24 @@ deploy_proxy() { # <binary>
     return 1
 }
 
+# Staggered restarts: the next server starts only after the previous one settled (spawn chunks,
+# its startup allocations) and the machine has memory to spare again, so a round never brings
+# up all servers at once next to the test load.
+settle() {
+    local avail
+    sleep 30
+    for _ in $(seq 24); do
+        avail=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+        [ "${avail:-0}" -ge 2048 ] && return 0
+        sleep 5
+    done
+    log "only ${avail} MiB available after waiting 2 min, deploying the next server anyway"
+}
+
 failed=
 done_ports=()
 for port in "${changed[@]}"; do
+    [ ${#done_ports[@]} -gt 0 ] && settle
     cp -p "/opt/soulshale/$port/soulshale" "$state/prev-$port" 2> /dev/null || rm -f "$state/prev-$port"
     done_ports+=("$port")
     [ "$port" = "$plugin_port" ] && install_plugins "$plugins_new"
@@ -3997,7 +4134,8 @@ write_if_changed /etc/systemd/system/soulshale-autodeploy.timer <<'EOF'
 [Unit]
 Description=Check for a new green dev every 30 minutes (soulshale-autodeploy)
 [Timer]
-OnCalendar=*:0/30
+# Off the full and half hour, where the hourly timers of this machine run.
+OnCalendar=*:07/30
 AccuracySec=10s
 [Install]
 WantedBy=timers.target
