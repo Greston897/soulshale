@@ -15,12 +15,22 @@ categories = ["os", "game-development"]
 # The system's random bytes (`random`).
 getrandom.workspace = true
 log.workspace = true
+# The socket types (`net`); on WASI the ones over the host's sockets (`--cfg tokio_unstable`).
+tokio = { workspace = true, features = ["net"] }
 
 [target.'cfg(unix)'.dependencies]
 # Thread priority, memory advice.
 libc.workspace = true
 # The limit of open files, process CPU time, huge pages, the clock tick of `/proc`.
 nix = { workspace = true, features = ["feature", "process", "resource", "time"] }
+
+[target.'cfg(any(unix, windows))'.dependencies]
+# The HTTP client (`http`).
+ureq.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# `TCP_NOTSENT_LOWAT` of connections.
+socket2.workspace = true
 
 [target.'cfg(target_os = "wasi")'.dependencies]
 # Positional file IO (`pread`, `pwrite` of the WASI C library).

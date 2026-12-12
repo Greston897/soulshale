@@ -158,16 +158,16 @@ fn check(
 }
 
 /// A client with short timeouts, HTTPS only.
-fn agent(read: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_send_request(Some(Duration::from_secs(10)))
-        .timeout_recv_response(Some(Duration::from_secs(15)))
-        .timeout_per_read(Some(read))
-        .https_only(test_releases().is_none())
-        .user_agent(concat!("Soulshale/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into()
+fn agent(read: Duration) -> soulshale_platform::http::Client {
+    soulshale_platform::http::Client::new(&soulshale_platform::http::Config {
+        connect: Some(Duration::from_secs(10)),
+        send: Some(Duration::from_secs(10)),
+        response: Some(Duration::from_secs(15)),
+        per_read: Some(read),
+        https_only: test_releases().is_none(),
+        user_agent: Some(concat!("Soulshale/", env!("CARGO_PKG_VERSION"))),
+        ..soulshale_platform::http::Config::default()
+    })
 }
 
 fn test_releases() -> Option<String> {
@@ -182,11 +182,7 @@ fn releases() -> Result<Vec<Release>, String> {
         .get(test_releases().as_deref().unwrap_or(RELEASES))
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| e.to_string())?
-        .into_body()
-        .into_with_config()
-        .limit(MAX_LIST)
-        .read_to_vec()
+        .and_then(|r| r.read_to_vec(MAX_LIST))
         .map_err(|e| e.to_string())?;
     let list: serde_json::Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
     let list = list.as_array().ok_or("the release list is no array")?;

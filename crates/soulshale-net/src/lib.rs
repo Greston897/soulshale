@@ -235,7 +235,7 @@ impl std::fmt::Debug for StreamAcceptor {
 
 impl StreamAcceptor {
     /// Serves `socket` as a connection of the player at `addr`.
-    pub fn accept(&self, socket: tokio::net::TcpStream, addr: SocketAddr) {
+    pub fn accept(&self, socket: soulshale_platform::net::TcpStream, addr: SocketAddr) {
         let _runtime = self.runtime.enter();
         serve(socket, addr, &self.shared);
     }
@@ -266,7 +266,7 @@ pub struct Network {
     accept: tokio::task::AbortHandle,
     /// A second descriptor of the listening socket, for [`Network::sleep_handover`].
     #[cfg(unix)]
-    listener: std::os::fd::OwnedFd,
+    listener: soulshale_platform::net::blocking::TcpListener,
 }
 
 /// The players a server took over from the previous process ([`Network::adopt`]) while it
@@ -316,15 +316,15 @@ impl Drop for Adoption {
 /// handed over (sleep mode): nothing of the connection has been read yet.
 #[derive(Debug)]
 pub struct Inherited {
-    pub listener: std::net::TcpListener,
-    pub connection: Option<std::net::TcpStream>,
+    pub listener: soulshale_platform::net::blocking::TcpListener,
+    pub connection: Option<soulshale_platform::net::blocking::TcpStream>,
 }
 
 /// What a sleeping server needs to answer the server list and to wake.
 #[derive(Debug)]
 pub struct SleepHandover {
     /// The listening socket; it stays open after [`Network::shutdown`].
-    pub listener: std::net::TcpListener,
+    pub listener: soulshale_platform::net::blocking::TcpListener,
     /// The server's protocol number.
     pub protocol: i32,
     /// The status JSON as it is now; `None` with `enable-status=false`.
@@ -435,22 +435,25 @@ impl Network {
             }) => {
                 listener.set_nonblocking(true)?;
                 let _context = runtime.enter();
-                (tokio::net::TcpListener::from_std(listener)?, connection)
+                (
+                    soulshale_platform::net::TcpListener::from_std(listener)?,
+                    connection,
+                )
             }
             None => (
-                runtime.block_on(tokio::net::TcpListener::bind(shared.config.bind))?,
+                runtime.block_on(soulshale_platform::net::listen(shared.config.bind))?,
                 None,
             ),
         };
         let local_addr = listener.local_addr()?;
         #[cfg(unix)]
-        let kept = std::os::fd::AsFd::as_fd(&listener).try_clone_to_owned()?;
+        let kept = soulshale_platform::net::duplicate_listener(&listener)?;
         if let Some(connection) = first {
             let shared = Arc::clone(&shared);
             runtime.spawn(async move {
                 let socket = connection
                     .set_nonblocking(true)
-                    .and_then(|()| tokio::net::TcpStream::from_std(connection));
+                    .and_then(|()| soulshale_platform::net::TcpStream::from_std(connection));
                 match socket.and_then(|socket| Ok((socket.peer_addr()?, socket))) {
                     Ok((addr, socket)) => serve(socket, addr, &shared),
                     Err(e) => log::warn!("The connection that woke the server is lost: {e}"),
@@ -606,11 +609,7 @@ impl Network {
     pub fn hand_over(&self, message: Component) -> handover::Package {
         self.accept.abort();
         #[cfg(unix)]
-        let listener = self
-            .listener
-            .try_clone()
-            .ok()
-            .map(std::net::TcpListener::from);
+        let listener = self.listener.try_clone().ok();
         #[cfg(not(unix))]
         let listener = None;
         let started = conn::unix_millis();
@@ -645,7 +644,7 @@ impl Network {
     pub fn sleep_handover(&self) -> std::io::Result<SleepHandover> {
         let config = &self.shared.config;
         Ok(SleepHandover {
-            listener: self.listener.try_clone()?.into(),
+            listener: self.listener.try_clone()?,
             protocol: soulshale_protocol::PROTOCOL_VERSION,
             status: config
                 .enable_status
@@ -671,23 +670,19 @@ impl Network {
 /// Limits the unsent bytes the kernel keeps for a connection before its writer waits
 /// (`TCP_NOTSENT_LOWAT`, Linux only): a slow link shows as a waiting writer (and held-back
 /// chunks) instead of seconds of data queued in the kernel in the order they were sent.
-#[cfg(target_os = "linux")]
-fn limit_unsent(socket: &tokio::net::TcpStream) {
-    if let Err(e) = socket2::SockRef::from(socket).set_tcp_notsent_lowat(128 * 1024) {
+fn limit_unsent(socket: &soulshale_platform::net::TcpStream) {
+    if let Err(e) = soulshale_platform::net::limit_unsent(socket, 128 * 1024) {
         log::debug!("TCP_NOTSENT_LOWAT: {e}");
     }
 }
 
-#[cfg(not(target_os = "linux"))]
-fn limit_unsent(_socket: &tokio::net::TcpStream) {}
-
 /// Sets up a TCP connection's socket and starts its writer; the read half and the sender.
 fn open_tcp(
     shared: &Arc<Shared>,
-    socket: tokio::net::TcpStream,
+    socket: soulshale_platform::net::TcpStream,
     addr: SocketAddr,
     slot: Arc<limits::Slot>,
-) -> (tokio::net::tcp::OwnedReadHalf, Outbound) {
+) -> (soulshale_platform::net::tcp::OwnedReadHalf, Outbound) {
     let _ = socket.set_nodelay(true);
     limit_unsent(&socket);
     let (read, write) = socket.into_split();
@@ -722,7 +717,7 @@ fn open_tcp(
     (read, out)
 }
 
-async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
+async fn accept_loop(listener: soulshale_platform::net::TcpListener, shared: Arc<Shared>) {
     loop {
         let (socket, addr) = match listener.accept().await {
             Ok(v) => v,
@@ -737,7 +732,7 @@ async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
 }
 
 /// Starts the tasks of an accepted connection. Runs on the network runtime.
-fn serve(socket: tokio::net::TcpStream, addr: SocketAddr, shared: &Arc<Shared>) {
+fn serve(socket: soulshale_platform::net::TcpStream, addr: SocketAddr, shared: &Arc<Shared>) {
     let Some(guard) = shared.limiter.admit(addr.ip()) else {
         // Over the total, pending, per-IP or throttle limit (SEC-18): close without
         // reading anything.
@@ -769,7 +764,10 @@ fn serve(socket: tokio::net::TcpStream, addr: SocketAddr, shared: &Arc<Shared>) 
 /// connection does: its second byte would be packet id 0x45 or 0x4f of the handshake (0x00) or
 /// of the legacy ping (0xfe). A client that sends nothing in time is left to the Minecraft
 /// timeouts.
-async fn starts_with_http(socket: &tokio::net::TcpStream, wait: std::time::Duration) -> bool {
+async fn starts_with_http(
+    socket: &soulshale_platform::net::TcpStream,
+    wait: std::time::Duration,
+) -> bool {
     let sniff = async {
         let mut head = [0u8; 2];
         loop {
@@ -804,10 +802,13 @@ mod tests {
             (b"PROXY TCP4 ", false),
         ];
         for (first, http) in cases {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let mut client = tokio::net::TcpStream::connect(listener.local_addr().unwrap())
+            let listener = soulshale_platform::net::TcpListener::bind("127.0.0.1:0")
                 .await
                 .unwrap();
+            let mut client =
+                soulshale_platform::net::TcpStream::connect(listener.local_addr().unwrap())
+                    .await
+                    .unwrap();
             let (server, _) = listener.accept().await.unwrap();
             client.write_all(first).await.unwrap();
             assert_eq!(

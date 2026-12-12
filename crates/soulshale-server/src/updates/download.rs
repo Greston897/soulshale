@@ -128,11 +128,7 @@ fn checksum(url: &str, name: &str) -> Result<String, String> {
     let sums = super::agent(Duration::from_secs(15))
         .get(url)
         .call()
-        .map_err(|e| format!("SHA256SUMS: {e}"))?
-        .into_body()
-        .into_with_config()
-        .limit(MAX_SUMS)
-        .read_to_string()
+        .and_then(|r| r.read_to_string(MAX_SUMS))
         .map_err(|e| format!("SHA256SUMS: {e}"))?;
     sums.lines()
         .filter_map(|line| line.split_once(char::is_whitespace))
@@ -152,10 +148,7 @@ fn download(url: &str, to: &Path) -> Result<String, String> {
         .get(url)
         .call()
         .map_err(|e| e.to_string())?
-        .into_body()
-        .into_with_config()
-        .limit(MAX_FILE)
-        .reader();
+        .into_reader(MAX_FILE);
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
     loop {

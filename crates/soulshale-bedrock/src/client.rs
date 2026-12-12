@@ -6,7 +6,7 @@ use soulshale_platform::time::Duration;
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 
-use tokio::net::UdpSocket;
+use soulshale_platform::net::UdpSocket;
 
 use crate::batch::{self, Codec};
 use crate::io::{self, Reader};
@@ -48,7 +48,7 @@ impl Client {
         gamertag: &str,
         version: &'static Version,
     ) -> Result<Self, String> {
-        let socket = UdpSocket::bind("0.0.0.0:0")
+        let socket = soulshale_platform::net::bind_udp(SocketAddr::from(([0, 0, 0, 0], 0)))
             .await
             .map_err(|e| e.to_string())?;
         let mtu: u16 = 1400;

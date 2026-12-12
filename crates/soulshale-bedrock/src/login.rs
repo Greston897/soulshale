@@ -123,20 +123,16 @@ impl TokenKeys {
 
     /// Fetches the keys from the authorization service (blocking).
     pub fn fetch(&self, timeout: Duration) -> Result<usize, String> {
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(timeout))
-            .build()
-            .new_agent();
+        let client = soulshale_platform::http::Client::new(&soulshale_platform::http::Config {
+            timeout: Some(timeout),
+            ..soulshale_platform::http::Config::default()
+        });
         let get = |url: &str| -> Result<Value, String> {
-            let body = agent
+            let body = client
                 .get(url)
                 .header("Accept", "application/json")
                 .call()
-                .map_err(|e| e.to_string())?
-                .body_mut()
-                .with_config()
-                .limit(1 << 20)
-                .read_to_string()
+                .and_then(|r| r.read_to_string(1 << 20))
                 .map_err(|e| e.to_string())?;
             serde_json::from_str(&body).map_err(|e| e.to_string())
         };

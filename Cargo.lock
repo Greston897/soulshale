@@ -1767,7 +1767,6 @@ dependencies = [
  "soulshale-server",
  "str0m",
  "tokio",
- "ureq",
 ]
 
 [[package]]
@@ -1846,7 +1845,6 @@ dependencies = [
  "sha2",
  "soulshale-data",
  "soulshale-platform",
- "ureq",
  "zip",
 ]
 
@@ -2001,7 +1999,6 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
- "socket2",
  "soulshale-base",
  "soulshale-data",
  "soulshale-datapack",
@@ -2011,7 +2008,6 @@ dependencies = [
  "soulshale-protocol",
  "tokio",
  "tokio-rustls",
- "ureq",
  "webpki-roots",
 ]
 
@@ -2031,6 +2027,9 @@ dependencies = [
  "log",
  "microbench",
  "nix 0.32.0",
+ "socket2",
+ "tokio",
+ "ureq",
  "windows-sys 0.61.2",
 ]
 
@@ -2131,7 +2130,6 @@ dependencies = [
  "soulshale-worldgen",
  "tar",
  "tokio",
- "ureq",
  "zip",
 ]
 
@@ -2152,7 +2150,6 @@ dependencies = [
  "soulshale-nbt",
  "soulshale-platform",
  "twox-hash",
- "ureq",
  "zip",
  "zstd",
 ]

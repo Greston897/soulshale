@@ -106,19 +106,11 @@ pub fn fetch_java(url: &str, slim: bool) -> Option<Skin> {
     if !url.starts_with(TEXTURE_HOST) {
         return None;
     }
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(5)))
-        .build()
-        .new_agent();
-    let png = agent
-        .get(url)
-        .call()
-        .ok()?
-        .body_mut()
-        .with_config()
-        .limit(64 << 10)
-        .read_to_vec()
-        .ok()?;
+    let client = soulshale_platform::http::Client::new(&soulshale_platform::http::Config {
+        timeout: Some(std::time::Duration::from_secs(5)),
+        ..soulshale_platform::http::Config::default()
+    });
+    let png = client.get(url).call().ok()?.read_to_vec(64 << 10).ok()?;
     Skin::from_java_png(&png, slim, url.rsplit('/').next().unwrap_or("java"))
 }
 

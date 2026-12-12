@@ -27,7 +27,7 @@ pub mod wire;
 )]
 mod tests;
 
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -186,7 +186,7 @@ impl Voice {
         mut settings: VoiceSettings,
         hooks: Arc<dyn VoiceHooks>,
     ) -> std::io::Result<Voice> {
-        let socket = UdpSocket::bind(settings.bind)?;
+        let socket = soulshale_platform::net::blocking::bind_udp(settings.bind)?;
         socket.set_read_timeout(Some(server::IDLE_WAIT))?;
         let port = socket.local_addr()?.port();
         if settings.announced_port == 0 {

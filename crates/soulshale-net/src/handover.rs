@@ -53,7 +53,7 @@ pub const SUPPORTED: bool = cfg!(target_os = "linux");
 /// One player's connection between two server processes.
 #[derive(Debug)]
 pub(crate) struct Handed {
-    pub(crate) stream: std::net::TcpStream,
+    pub(crate) stream: soulshale_platform::net::blocking::TcpStream,
     pub(crate) profile: GameProfile,
     /// The client's address (forwarded by a proxy, if any).
     pub(crate) address: SocketAddr,
@@ -99,15 +99,15 @@ impl Handed {
 /// wait in the sockets' buffers).
 #[derive(Debug)]
 pub struct BedrockSockets {
-    pub udp: std::net::UdpSocket,
+    pub udp: soulshale_platform::net::blocking::UdpSocket,
     /// `NetherNet` signaling (TCP on the same port).
-    pub signaling: Option<std::net::TcpListener>,
+    pub signaling: Option<soulshale_platform::net::blocking::TcpListener>,
 }
 
 /// The listening socket and the players' connections a server hands to its successor.
 #[derive(Debug, Default)]
 pub struct Package {
-    pub(crate) listener: Option<std::net::TcpListener>,
+    pub(crate) listener: Option<soulshale_platform::net::blocking::TcpListener>,
     pub(crate) connections: Vec<Handed>,
     pub(crate) bedrock: Option<BedrockSockets>,
     /// Unix milliseconds at which the old server stopped serving the players.
@@ -164,7 +164,7 @@ impl Package {
     }
 
     /// Takes the listening socket out (for [`crate::Network::start_inherited`]).
-    pub fn take_listener(&mut self) -> Option<std::net::TcpListener> {
+    pub fn take_listener(&mut self) -> Option<soulshale_platform::net::blocking::TcpListener> {
         self.listener.take()
     }
 
@@ -334,7 +334,7 @@ impl Package {
 #[cfg(target_os = "linux")]
 fn read_connection(
     r: &mut Reader<'_>,
-    stream: std::net::TcpStream,
+    stream: soulshale_platform::net::blocking::TcpStream,
     v1: bool,
 ) -> soulshale_protocol::Result<Handed> {
     use soulshale_protocol::Error;

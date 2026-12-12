@@ -334,7 +334,8 @@ pub(crate) fn start_query(
 /// The address of this host on its default route (`InetAddress.getLocalHost`); a UDP
 /// `connect` only selects the route, nothing is sent.
 fn local_ip() -> Option<String> {
-    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    let socket =
+        soulshale_platform::net::blocking::bind_udp(SocketAddr::from(([0, 0, 0, 0], 0))).ok()?;
     socket.connect("192.0.2.1:9").ok()?;
     Some(socket.local_addr().ok()?.ip().to_string())
 }

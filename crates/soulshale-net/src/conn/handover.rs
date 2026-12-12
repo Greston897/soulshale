@@ -99,7 +99,7 @@ pub(crate) fn adopt(shared: &Arc<Shared>, handed: Handed, started: u64) {
     } = handed;
     let socket = stream
         .set_nonblocking(true)
-        .and_then(|()| tokio::net::TcpStream::from_std(stream));
+        .and_then(|()| soulshale_platform::net::TcpStream::from_std(stream));
     let socket = match socket {
         Ok(socket) => socket,
         Err(e) => {

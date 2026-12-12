@@ -1,0 +1,32 @@
+use std::io;
+
+use super::Wasi;
+use crate::http::{Body, Config, Http, Request};
+
+/// WASI preview 1 opens no connections: no answer exists.
+#[derive(Debug)]
+pub enum NoResponse {}
+
+impl Http for Wasi {
+    type Client = ();
+    type Response = NoResponse;
+    type Reader = io::Empty;
+
+    fn client(_config: &Config) {}
+
+    fn send(_client: &(), _request: &Request<'_>, _body: Body<'_>) -> io::Result<NoResponse> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
+    fn status(response: &NoResponse) -> u16 {
+        match *response {}
+    }
+
+    fn header<'a>(response: &'a NoResponse, _name: &str) -> Option<&'a str> {
+        match *response {}
+    }
+
+    fn body(response: NoResponse, _limit: u64) -> io::Empty {
+        match response {}
+    }
+}

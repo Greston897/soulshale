@@ -110,6 +110,13 @@ builds for any target the layer has a backend for: `native` (Linux, macOS, Windo
   std offers only per system: positional reads and writes (`fs::read_exact_at`,
   `fs::write_all_at`), files and folders only the owner may read (`fs::owner_only`,
   `fs::restrict_dir`) and symbolic links (`fs::symlink`).
+- **Sockets and HTTP:** `soulshale_platform::net` has the socket types (tokio's; std's in
+  `net::blocking`). Sockets are opened only through `net::{listen, connect, bind_udp, lookup}`
+  and `net::blocking::bind_udp`, never through a type's own `bind` or `connect` (the check
+  forbids those), so a target that opens sockets its own way (the host's listener on WASI, a
+  relay stream in the browser) can serve them; `net::UDP` says whether the target has UDP.
+  HTTP requests go through `soulshale_platform::http::Client`, the small client API the core
+  needs, so a target brings its own client.
 - **The rule:** outside the platform crate, the program shells (`soulshale`, `soulshale-proxy`),
   the test harness, tools and tests, no code uses `std::fs`, `std::net`, `std::process`,
   `std::env`, `std::os`, `std::thread::{spawn, Builder, sleep, available_parallelism}`,

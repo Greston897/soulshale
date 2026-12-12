@@ -725,15 +725,15 @@ fn usable_java(home: &Path) -> bool {
         .is_none_or(|major| major >= JAVA)
 }
 
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(std::time::Duration::from_secs(30)))
-        .timeout_send_request(Some(std::time::Duration::from_secs(30)))
-        .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
-        .timeout_per_read(Some(std::time::Duration::from_secs(60)))
-        .https_only(true)
-        .build()
-        .into()
+fn agent() -> soulshale_platform::http::Client {
+    soulshale_platform::http::Client::new(&soulshale_platform::http::Config {
+        connect: Some(std::time::Duration::from_secs(30)),
+        send: Some(std::time::Duration::from_secs(30)),
+        response: Some(std::time::Duration::from_secs(60)),
+        per_read: Some(std::time::Duration::from_secs(60)),
+        https_only: true,
+        ..soulshale_platform::http::Config::default()
+    })
 }
 
 /// Downloads `url` (the download `what`, for the log) to `to` (through `<to>.part`); returns
@@ -747,14 +747,9 @@ fn download(url: &str, to: &Path, what: &str) -> Result<String> {
         );
         let response = agent().get(url).call().map_err(|e| format!("{url}: {e}"))?;
         let total = response
-            .headers()
-            .get("content-length")
-            .and_then(|v| v.to_str().ok()?.parse().ok());
-        let body = response
-            .into_body()
-            .into_with_config()
-            .limit(1 << 30)
-            .reader();
+            .header("content-length")
+            .and_then(|v| v.parse().ok());
+        let body = response.into_reader(1 << 30);
         let mut reader = soulshale_datapack::download::Progress::new(body, what, total);
         let mut hasher = Sha256::new();
         let mut buf = vec![0u8; 64 * 1024];

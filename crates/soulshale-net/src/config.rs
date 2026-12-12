@@ -178,9 +178,11 @@ pub struct NetConfig {
 }
 
 /// See [`NetConfig::http`]: an HTTP connection of the game port and its peer address.
-pub type HttpSender = tokio::sync::mpsc::Sender<(std::net::TcpStream, SocketAddr)>;
+pub type HttpSender =
+    tokio::sync::mpsc::Sender<(soulshale_platform::net::blocking::TcpStream, SocketAddr)>;
 /// The receiving end of [`HttpSender`].
-pub type HttpReceiver = tokio::sync::mpsc::Receiver<(std::net::TcpStream, SocketAddr)>;
+pub type HttpReceiver =
+    tokio::sync::mpsc::Receiver<(soulshale_platform::net::blocking::TcpStream, SocketAddr)>;
 
 /// See [`NetConfig::on_idle`].
 #[derive(Clone)]
