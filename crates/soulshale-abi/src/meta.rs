@@ -69,6 +69,11 @@ pub const HANDLE_KINDS: &[HandleKind] = &[
         none: None,
         release: ("soulshale.chunks", "release_capture"),
     },
+    HandleKind {
+        name: "structure-template",
+        none: None,
+        release: ("soulshale.structures", "release"),
+    },
 ];
 
 /// Every place a handle of a kind other than item stacks appears.
@@ -129,6 +134,44 @@ pub const HANDLE_SITES: &[HandleSite] = &[
         "soulshale.chunks",
         "release_capture",
         "capture",
+    )),
+    site("structure-template", "soulshale.structures", "load", RESULT),
+    site("structure-template", "soulshale.structures", "find", RESULT),
+    site(
+        "structure-template",
+        "soulshale.structures",
+        "capture",
+        RESULT,
+    ),
+    site(
+        "structure-template",
+        "soulshale.structures",
+        "save",
+        "template",
+    ),
+    site(
+        "structure-template",
+        "soulshale.structures",
+        "place",
+        "template",
+    ),
+    site(
+        "structure-template",
+        "soulshale.structures",
+        "info",
+        "template",
+    ),
+    site(
+        "structure-template",
+        "soulshale.structures",
+        "store",
+        "template",
+    ),
+    consumed(site(
+        "structure-template",
+        "soulshale.structures",
+        "release",
+        "template",
     )),
 ];
 
@@ -403,6 +446,20 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::SERVER_RESTART_CANCEL, "RestartEvent"),
     record(event::SERVER_BACKUP_START, "BackupEvent"),
     record(event::SERVER_BACKUP_FINISH, "BackupEvent"),
+    record(event::TAB_COMPLETE, "TabCompleteEvent"),
+    record(event::PLAYER_EDIT_BOOK, "EditBookEvent"),
+    record(event::PLAYER_HARVEST_BLOCK, "HarvestBlockEvent"),
+    record(event::PLAYER_ITEM_FRAME_CHANGE, "ItemFrameChangeEvent"),
+    record(event::COOKIE_RESPONSE, "CookieEvent"),
+    record(event::PERMISSIONS_CHANGED, "PermissionsEvent"),
+    record(event::ENTITIES_LOAD, "ChunkEntitiesEvent"),
+    record(event::ENTITIES_UNLOAD, "ChunkEntitiesEvent"),
+    record(event::SERVER_LIST_PING, "ServerListPingEvent"),
+    record(event::TICK_START, "TickEvent"),
+    record(event::TICK_END, "TickEvent"),
+    record(event::PLUGIN_ENABLE, "PluginStateEvent"),
+    record(event::PLUGIN_DISABLE, "PluginStateEvent"),
+    record(event::RESOURCES_RELOADED, "ReloadEvent"),
 ];
 
 const fn record(kind: u32, record: &'static str) -> EventRecord {

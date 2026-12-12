@@ -224,6 +224,7 @@ impl PluginHost {
             });
         }
         worlds.lend();
+        inner.plugin_state(&plugin, false);
         {
             let mut ctx = context::CallCtx::lifecycle(worlds, &plugin);
             log::info!("Disabling plugin {id} for a reload");
@@ -285,6 +286,8 @@ impl PluginHost {
                     crate::console::name(&id),
                     plugin.manifest.version
                 );
+                drop(ctx);
+                inner.plugin_state(&plugin, true);
                 Ok(())
             } else {
                 Err(format!("enabling it failed (status {enabled})"))

@@ -580,6 +580,21 @@ mod client {
     }
 }
 
+mod structures {
+    use super::*;
+    use soulshale_abi::structures::*;
+
+    #[allow(unused_variables, reason = "interfaces without context functions")]
+    pub(super) fn call(
+        root: &HostRoot,
+        plugin: PluginId,
+        ctx: Ctx,
+        out: &mut Vec<(&'static str, Status)>,
+    ) {
+        soulshale_abi::soulshale_structures!(call_all { root, plugin, ctx, out; });
+    }
+}
+
 mod worldgen {
     use super::*;
     use soulshale_abi::worldgen::*;
@@ -633,6 +648,7 @@ fn run(phase: &str, ctx: Ctx) {
     maps::call(root, plugin, ctx, &mut out);
     worldgen::call(root, plugin, ctx, &mut out);
     client::call(root, plugin, ctx, &mut out);
+    structures::call(root, plugin, ctx, &mut out);
     let mut results = RESULTS.lock().unwrap_or_else(PoisonError::into_inner);
     for (name, status) in &out {
         let _ = writeln!(results, "{phase} {name} {status}");

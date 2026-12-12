@@ -32,6 +32,14 @@ pub enum AdminRequest {
         /// The payload.
         payload: Vec<u8>,
     },
+    /// `cookie_response`: the client's answer to a cookie request (`None` without the cookie).
+    /// Plugins asked for it, else the server kicks like Vanilla's `handleCookieResponse`.
+    CookieResponse {
+        /// The cookie's key.
+        key: String,
+        /// Its value.
+        value: Option<Vec<u8>>,
+    },
     /// `custom_payload` on a channel outside the `minecraft` namespace, for plugins.
     PluginMessage {
         /// The channel.

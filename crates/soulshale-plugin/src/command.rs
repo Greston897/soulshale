@@ -304,6 +304,7 @@ pub(crate) fn register<P: Send + 'static, M: Mode<P>>(command: Command<P, M>) ->
         execute: execute::<P, M>,
         suggest: Some(suggest::<P, M>),
         user: user.user(),
+        flags: 0,
     };
     user.settle(raw::commands::add(&spec))
 }

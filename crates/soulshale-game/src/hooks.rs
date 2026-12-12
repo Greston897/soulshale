@@ -323,6 +323,8 @@ pub struct Event {
     pub item_out: Option<String>,
     /// Out: the text a handler put in place of `text`.
     pub text_out: Option<NewText>,
+    /// A list of entities (UUIDs), for the kinds about many.
+    pub entities: Vec<u128>,
 }
 
 impl Event {
