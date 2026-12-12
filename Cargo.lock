@@ -2171,6 +2171,8 @@ dependencies = [
  "soulshale-config",
  "soulshale-data",
  "soulshale-datapack",
+ "soulshale-nbt",
+ "soulshale-storage",
 ]
 
 [[package]]

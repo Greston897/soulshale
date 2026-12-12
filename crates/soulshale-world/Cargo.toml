@@ -23,6 +23,8 @@ soulshale-config.workspace = true
 workspace = true
 
 [dev-dependencies]
+soulshale-nbt.workspace = true
+soulshale-storage.workspace = true
 microbench.workspace = true
 
 [[bench]]

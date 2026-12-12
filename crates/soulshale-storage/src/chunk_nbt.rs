@@ -390,11 +390,12 @@ impl Codec {
             .into());
         }
         if version < i64::from(OLDEST_DATA_VERSION) {
-            return Err(invalid(format!(
-                "chunk {pos:?} has data version {version}; open the world once in Minecraft \
-                 {} first",
-                soulshale_data::version::VERSION_ID
-            ))
+            return Err(soulshale_chunk::store::TooOldRecord {
+                pos,
+                data_version: version,
+                oldest: OLDEST_DATA_VERSION,
+            }
+            .into_error()
             .into());
         }
         if upgrade && crate::datafix::is_old(version) {

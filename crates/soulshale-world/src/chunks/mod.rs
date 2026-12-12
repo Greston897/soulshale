@@ -50,6 +50,8 @@ mod order;
 mod promote;
 mod random_ticking;
 mod ready;
+#[cfg(test)]
+mod refused_tests;
 mod save;
 mod scheduled;
 mod settings;
@@ -91,7 +93,7 @@ use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
     ChunkCodec, ChunkGenerator, ChunkStore, Completion, CompletionTarget, Decoded, DimensionId,
     LightEngine, Neighbours, Priority, RecordKey, RecordMeta, StoreOp, StoreResult, Token,
-    WorldInfo,
+    TooOldRecord, WorldInfo,
 };
 use soulshale_chunk::{BlockStateId, ChunkStatus, ColdPacking, ProtoChunk, SectionSummary};
 
@@ -277,6 +279,9 @@ struct Holder {
     /// then its block entities, ticks and post-processing go live (#499). [`Chunks::promote`]
     /// runs then.
     unpromoted: bool,
+    /// The stored chunk is too old to upgrade ([`TooOldRecord`]): the holder keeps an empty
+    /// placeholder that takes no step and is never saved, so the record stays as it is.
+    refused: bool,
 }
 
 impl Holder {
@@ -350,9 +355,10 @@ impl Holder {
         }
     }
 
-    /// Whether anything is unsaved.
+    /// Whether anything is unsaved. A refused chunk never is: both save paths (rounds and
+    /// unloads) ask this first, so nothing is ever written over its record.
     fn unsaved(&self) -> bool {
-        self.dirty || self.entities_dirty || self.poi_dirty
+        !self.refused && (self.dirty || self.entities_dirty || self.poi_dirty)
     }
 }
 
@@ -616,6 +622,8 @@ pub struct Chunks {
     /// before left. Light updates do not count against the job budget of loading and
     /// generation.
     relighting: FxHashSet<ChunkPos>,
+    /// The chunks refused as too old to upgrade that were reported (once each).
+    refused: FxHashSet<ChunkPos>,
     /// Sections whose sky and block light changed, per full chunk.
     light_changes: FxHashMap<ChunkPos, LightChange>,
     /// The last [`LightChange::stamp`] given out.
@@ -820,6 +828,7 @@ impl Chunks {
             unload_candidates: FxHashSet::default(),
             relight: FxHashMap::default(),
             relighting: FxHashSet::default(),
+            refused: FxHashSet::default(),
             light_changes: FxHashMap::default(),
             light_stamp: 0,
             block_changes: Vec::new(),
@@ -1199,6 +1208,9 @@ impl Chunks {
         let Some(status) = holder.status() else {
             return self.start_load(pos);
         };
+        if holder.refused {
+            return Check::Done;
+        }
         let next = status.next().filter(|_| status < required);
         // The first check of a step adds every missing neighbour it needs, so they load
         // together; later checks stop at the first one not ready.

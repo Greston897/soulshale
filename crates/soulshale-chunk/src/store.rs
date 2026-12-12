@@ -341,8 +341,47 @@ impl<T> Decoded<T> {
     }
 }
 
+/// The error of a chunk record that a codec refuses because it is too old to upgrade (written
+/// by a Minecraft version before the oldest one the codec upgrades). Unlike an unreadable
+/// record, its chunk is never generated again and never saved over it: the world keeps it
+/// unloaded until the world is upgraded by a Minecraft version that can.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooOldRecord {
+    /// The record's chunk.
+    pub pos: ChunkPos,
+    /// The record's `DataVersion` (0 if missing).
+    pub data_version: i64,
+    /// The oldest data version the codec upgrades.
+    pub oldest: i32,
+}
+
+impl TooOldRecord {
+    /// The record's error, found again by [`TooOldRecord::of`].
+    pub fn into_error(self) -> io::Error {
+        io::Error::new(io::ErrorKind::Unsupported, self)
+    }
+
+    /// The refused record behind `error`, if it is one.
+    pub fn of(error: &io::Error) -> Option<&TooOldRecord> {
+        error.get_ref()?.downcast_ref()
+    }
+}
+
+impl std::fmt::Display for TooOldRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "chunk {}, {} has data version {}, older than {} (the oldest this server upgrades)",
+            self.pos.x, self.pos.z, self.data_version, self.oldest
+        )
+    }
+}
+
+impl std::error::Error for TooOldRecord {}
+
 /// Turns chunk records into chunks and back (one per world format). Runs on the compute pool;
 /// version upgrades live here: a decoded record says whether it was upgraded ([`Decoded`]).
+/// Records too old to upgrade fail with a [`TooOldRecord`] error.
 pub trait ChunkCodec: Send + Sync {
     /// Decodes a chunk record.
     fn decode(
