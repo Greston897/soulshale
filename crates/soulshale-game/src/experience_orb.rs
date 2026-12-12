@@ -107,7 +107,7 @@ pub fn icon(value: i32) -> i32 {
 thread_local! {
     /// The orbs' own random (`Entity.random`): the constructor's yaw and motion do not shift
     /// the level random.
-    pub(crate) static ORB_RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
+    static ORB_RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
 }
 
 /// Runs `f` with the random of entities that is not the level random (`Entity.random` of

@@ -1123,7 +1123,11 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #                                  "busy <owner>" while another run holds it, then "locked", and
 #                                  holds it until stdin closes (xtask bench and loadtest take it);
 #                                  stops the background work first (`yield`) and refuses the lock
-#                                  when it does not stop; starts it again afterwards (`resume`)
+#                                  when it does not stop; starts it again afterwards (`resume`);
+#                                  a waiting run is listed in /run/soulshale-bench.queue and its
+#                                  "busy" line names the runs that wait ahead of it
+#   queue                          the holder of the lock, whether the benchmark series is under
+#                                  way and the waiting runs in their order, one per line
 #   yield                          stops the units listed in /etc/soulshale-bench.yield (one per
 #                                  line: background work such as a Vanilla comparison worker that
 #                                  must not run during a benchmark) and /etc/soulshale-bench.yield.d/*
@@ -1638,6 +1642,23 @@ print(json.dumps({"chunks": n}))
 ' "$(dir_of "$target")"
         ;;
     lock)
+        # Every waiting run has an entry in the queue until it holds the lock, so `queue` and
+        # the "busy" line show who waits ahead instead of leaving the waiters guessing.
+        queue=/run/soulshale-bench.queue
+        mkdir -p "$queue"
+        entry="$queue/$(date +%s%N).$$"
+        echo "${target:-unknown} since $(date -u '+%Y-%m-%d %H:%M UTC')" > "$entry"
+        trap 'rm -f "$entry"' EXIT
+        ahead() {
+            local f list=
+            for f in "$queue"/*; do
+                [ "$f" = "$entry" ] && break
+                # An entry whose process is gone (killed before its trap ran) waits for nothing.
+                kill -0 "${f##*.}" 2> /dev/null || { rm -f "$f"; continue; }
+                list+="${list:+; }$(cat "$f" 2> /dev/null)"
+            done
+            [ -z "$list" ] || echo "; waiting ahead: $list"
+        }
         # While a run of the benchmark series is under way (soulshale-bench-auto), only its own
         # steps get the lock: everybody else waits until the run is done, so a run is never cut
         # up across nights or measured partly under other conditions.
@@ -1647,7 +1668,7 @@ print(json.dumps({"chunks": n}))
                 said=false
                 while pid=$(cat /run/soulshale-bench.series 2> /dev/null) && [ -n "$pid" ] \
                     && kill -0 "$pid" 2> /dev/null; do
-                    $said || echo "busy the benchmark series (soulshale-bench-auto status) until its run is done"
+                    $said || echo "busy the benchmark series (soulshale-bench-auto status) until its run is done$(ahead)"
                     said=true
                     sleep 20
                 done
@@ -1655,9 +1676,10 @@ print(json.dumps({"chunks": n}))
         esac
         exec 9>> /run/soulshale-bench.lock
         if ! flock -n 9; then
-            echo "busy $(cat /run/soulshale-bench.owner 2> /dev/null)"
+            echo "busy $(cat /run/soulshale-bench.owner 2> /dev/null)$(ahead)"
             flock 9
         fi
+        rm -f "$entry"
         # The background work gives way for the whole run and comes back once the lock is
         # released, also when the caller dies (ssh closes: SIGHUP).
         trap 'exec 9>&-; "$0" resume || true' EXIT
@@ -1670,6 +1692,20 @@ print(json.dumps({"chunks": n}))
         echo locked
         # The lock (fd 9) lives as long as this process: until the caller closes stdin.
         cat > /dev/null
+        ;;
+    queue)
+        if (flock -n 8) 8>> /run/soulshale-bench.lock; then
+            echo "free"
+        else
+            echo "held by $(cat /run/soulshale-bench.owner 2> /dev/null)"
+        fi
+        if pid=$(cat /run/soulshale-bench.series 2> /dev/null) && [ -n "$pid" ] \
+            && kill -0 "$pid" 2> /dev/null; then
+            echo "benchmark series under way (only its own steps get the lock until its run is done)"
+        fi
+        for f in /run/soulshale-bench.queue/*; do
+            [ -f "$f" ] && kill -0 "${f##*.}" 2> /dev/null && echo "waiting: $(cat "$f" 2> /dev/null)"
+        done
         ;;
     yield)
         for unit in $(yield_units); do

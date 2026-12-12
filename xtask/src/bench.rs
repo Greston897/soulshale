@@ -458,6 +458,10 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         ["nightly", rest @ ..] => nightly(root, rest),
         ["gate", rest @ ..] => gate::gate(root, rest),
         ["pins", rest @ ..] => pins::pins(root, rest),
+        ["locks"] => {
+            loadtest::lock_overview();
+            Ok(())
+        }
         _ => suite(root, args),
     }
 }

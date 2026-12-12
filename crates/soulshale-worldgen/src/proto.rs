@@ -666,7 +666,7 @@ impl ProtoChunk {
         old: BlockState,
         state: BlockState,
     ) -> bool {
-        const HEIGHTMAPS: facts::Flags = facts::AIR | facts::BLOCKS_MOTION | facts::FLUID;
+        const HEIGHTMAPS: u8 = facts::AIR | facts::BLOCKS_MOTION | facts::FLUID;
         let (old_flags, flags) = (facts::block_flags(old.0), facts::block_flags(state.0));
         let Some(dense) = &mut self.columns else {
             return false;
@@ -700,7 +700,7 @@ impl ProtoChunk {
         olds: &[BlockState],
         state: BlockState,
     ) -> bool {
-        const HEIGHTMAPS: facts::Flags = facts::AIR | facts::BLOCKS_MOTION | facts::FLUID;
+        const HEIGHTMAPS: u8 = facts::AIR | facts::BLOCKS_MOTION | facts::FLUID;
         let flags = facts::block_flags(state.0);
         let Some(dense) = &mut self.columns else {
             return false;

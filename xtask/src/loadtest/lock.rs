@@ -14,6 +14,10 @@ pub(crate) struct Lock(Option<Child>);
 /// run measures there without taking it again (it would wait for itself).
 pub(crate) const LOCK_HELD: &str = "SOULSHALE_BENCH_LOCK_HELD";
 
+/// Set to 1 to wait for the lock while the nightly benchmark series holds it (it keeps it for
+/// hours): without it a run gives up at once instead of waiting blindly.
+const WAIT_SERIES: &str = "SOULSHALE_BENCH_WAIT_SERIES";
+
 impl Lock {
     /// Waits for the lock; `owner` is shown to runs that wait for it.
     pub(crate) fn take(host: &str, owner: &str) -> Result<Self> {
@@ -35,6 +39,20 @@ impl Lock {
         let out = child.stdout.take().ok_or("no ssh output")?;
         for line in BufReader::new(out).lines().map_while(std::io::Result::ok) {
             if let Some(holder) = line.strip_prefix("busy") {
+                if holder.starts_with(" the benchmark series")
+                    && !std::env::var(WAIT_SERIES).is_ok_and(|v| v == "1")
+                {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!(
+                        "{host}: the nightly benchmark series holds the lock until its run is \
+                         done (it runs for hours between 22:00 and 07:00 Europe/Berlin). Measure \
+                         A/B pairs on the A/B machine ({}, `cargo xtask ab`), or set {WAIT_SERIES}=1 \
+                         to wait for the series; `cargo xtask bench locks` shows every machine's \
+                         lock and queue",
+                        crate::devenv::AB_HOST
+                    ));
+                }
                 println!("waiting for the lock on {host} (held by{holder})");
             } else if line == "locked" {
                 return Ok(Self(Some(child)));
@@ -52,5 +70,36 @@ impl Drop for Lock {
         drop(child.stdin.take());
         let _ = child.kill();
         let _ = child.wait();
+    }
+}
+
+/// `cargo xtask bench locks`: the benchmark lock of every benchmark machine at once: who holds
+/// it, whether the nightly series is under way and who waits, so a run can go where it does not
+/// have to wait.
+pub(crate) fn overview() {
+    // `queue` of `soulshale-bench`; machines provisioned before it existed show the holder only.
+    let script = "soulshale-bench queue 2> /dev/null || { (flock -n 8) 8>> /run/soulshale-bench.lock \
+                  && echo free || echo \"held by $(cat /run/soulshale-bench.owner 2> /dev/null)\"; }";
+    let asks: Vec<_> = crate::devenv::BENCH_MACHINES
+        .iter()
+        .map(|host| {
+            let child = Command::new("ssh")
+                .args(["-o", "ConnectTimeout=10", host, script])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn();
+            (host, child)
+        })
+        .collect();
+    for (host, child) in asks {
+        let text = match child.and_then(std::process::Child::wait_with_output) {
+            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
+            _ => "unreachable\n".to_owned(),
+        };
+        println!("{host}:");
+        for line in text.lines() {
+            println!("  {line}");
+        }
     }
 }

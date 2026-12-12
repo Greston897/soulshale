@@ -75,7 +75,7 @@ fn install_facts(packs: &LoadedPacks) {
         packs,
         "minecraft:blocks_motion_in_heightmap_no_leaves",
     );
-    let flags: Vec<facts::Flags> = (0..STATE_COUNT)
+    let flags: Vec<u8> = (0..STATE_COUNT)
         .map(|id| {
             let state = BlockState(id as u16);
             let mut f = 0;

@@ -566,14 +566,40 @@ jobs:
           path: dist/*.jar
           if-no-files-found: error
 
+  # One zip with every platform's binaries, from the archives above (Windows signed on a tag),
+  # packed next to the jars instead of after them: 7-Zip's strongest Deflate takes a few minutes.
+  # A dry run keeps it as the artifact all-platforms-zip to look at; publish releases it.
+  zip:
+    name: All platforms in one zip
+    needs: [build, package, sign]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.package.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: soulshale-*
+          path: dist
+          merge-multiple: true
+      - name: All platforms in one zip
+        run: |
+          zip="$(scripts/release/all-platforms.sh dist | tail -n 1)"
+          mkdir zip && mv "$zip" zip/
+          ls -l zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: all-platforms-zip
+          path: zip/*-all-platforms.zip
+          if-no-files-found: error
+
   publish:
     name: ${{ needs.meta.outputs.publish == 'true' && 'Publish the release' || 'Dry run (nothing published)' }}
-    needs: [meta, build, package, sign, jar]
-    # Only with every platform and the jars; also when sign was skipped (no tag), never when it
-    # failed. !failure() alone would let a timed-out (cancelled) build through.
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.package.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') && needs.jar.result == 'success' }}
+    needs: [meta, build, package, sign, jar, zip]
+    # Only with every platform, the jars and the zip; also when sign was skipped (no tag), never
+    # when it failed. !failure() alone would let a timed-out (cancelled) build through.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.package.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') && needs.jar.result == 'success' && needs.zip.result == 'success' }}
     runs-on: ubuntu-latest
-    # 7-Zip's strongest Deflate takes a few minutes for the all-platforms zip.
     timeout-minutes: 20
     permissions:
       contents: write
@@ -587,18 +613,12 @@ jobs:
           pattern: soulshale-*
           path: dist
           merge-multiple: true
-      # One zip with every platform's binaries, from the archives above (Windows signed on a tag).
-      - name: All platforms in one zip
-        run: |
-          scripts/release/all-platforms.sh dist
-          ls -l dist
-      # A dry run publishes nothing: the zip as a workflow artifact to look at.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: needs.meta.outputs.publish != 'true'
+      # The all-platforms zip of job zip, released with the rest.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: all-platforms-zip
-          path: dist/*-all-platforms.zip
-          if-no-files-found: error
+          path: dist
+      - run: ls -l dist
       - name: Checksums and notes
         env:
           VERSION: ${{ needs.meta.outputs.version }}

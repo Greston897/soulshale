@@ -39,15 +39,13 @@ use crate::global::Global;
 use crate::level::LevelState;
 
 mod deliver;
-mod lane;
 mod player_ticks;
 #[allow(
     unused_imports,
     reason = "re-exports the split-off items to the sibling modules"
 )]
 pub use deliver::*;
-pub(crate) use lane::RoundEffects;
-pub(crate) use player_ticks::{PlayerTicks, PlayerTicksOut, PortalRequests};
+pub(crate) use player_ticks::PortalRequests;
 
 /// Block access of a world's loaded chunks.
 pub(crate) struct WorldBlocks<'a>(pub(crate) &'a Chunks);
@@ -89,9 +87,8 @@ pub(crate) struct WorldSurvival {
     pub(crate) void_damage: soulshale_game::level::VoidDamage,
     /// `logicalHeight` of the dimension type.
     pub(crate) logical_height: i32,
-    /// The world's entity tracker (its `seen_by` are the receivers of tracking effects);
-    /// shared read-only with the lanes of an entity round.
-    pub(crate) tracker: Arc<dyn soulshale_world::tracking::EntityTracker>,
+    /// The world's entity tracker (its `seen_by` are the receivers of tracking effects).
+    pub(crate) tracker: Box<dyn soulshale_world::tracking::EntityTracker>,
     /// Tracking range of players in blocks.
     player_range: i32,
     /// Player rows by chunk, rebuilt when effects are delivered.
@@ -102,8 +99,8 @@ pub(crate) struct WorldSurvival {
     /// The players of a tick (reused).
     ticking: Vec<EntityId>,
     /// The players' walks through the blocks of their tick, worked out ahead on the tick
-    /// phase threads (by partition and player row; empty with one thread).
-    inside_ahead: Vec<Vec<soulshale_game::survival::blocks::InsideAhead>>,
+    /// phase threads (by player row; empty with one thread).
+    inside_ahead: Vec<soulshale_game::survival::blocks::InsideAhead>,
     /// The delivered packets per receiver.
     outgoing: Outgoing,
     /// Tracking effects of entities the tracker has not paired yet (added since it ran):
@@ -114,8 +111,6 @@ pub(crate) struct WorldSurvival {
     /// What holds a player's place while plugins see the world from its tick (kept while
     /// plugins listen to damage events).
     lend_spares: Option<player::LendSpares>,
-    /// What a runner of an entity round keeps aside ([`WorldSurvival::begin_round`]).
-    round: Option<Box<lane::SurvivalRound>>,
 }
 
 /// Receivers from which effects are delivered in parallel parts (fewer: on the tick thread).
@@ -197,7 +192,7 @@ impl Outgoing {
 
     /// Queues the current packet for the player `id`.
     fn send(&mut self, entities: &Entities, id: EntityId, packet: &Arc<SharedPacket>) {
-        if let Some(row) = entities.player_index(id) {
+        if let Some(row) = entities.player_row(id) {
             self.send_row(entities, row, packet);
         }
     }
@@ -214,7 +209,7 @@ impl Outgoing {
             _ => {
                 // Not framed: queue it on its own after what is batched for the player.
                 self.flush_row(entities, row);
-                if let Some(player) = entities.player_at_index(row) {
+                if let Some(player) = entities.player_at_row(row) {
                     player.connection.sink.send_shared(packet);
                 }
             }
@@ -229,7 +224,7 @@ impl Outgoing {
             return;
         }
         let frames = std::mem::take(batch);
-        if let Some(player) = entities.player_at_index(row) {
+        if let Some(player) = entities.player_at_row(row) {
             player
                 .connection
                 .sink
@@ -245,7 +240,7 @@ impl Outgoing {
                 continue;
             };
             let frames = std::mem::take(batch);
-            if let Some(player) = entities.player_at_index(row) {
+            if let Some(player) = entities.player_at_row(row) {
                 player
                     .connection
                     .sink
@@ -385,7 +380,7 @@ impl WorldSurvival {
             void_damage: soulshale_game::level::VoidDamage::default(),
             logical_height,
             player_range: tracker.range(soulshale_data::entity::ids::PLAYER).max(0),
-            tracker: Arc::from(tracker),
+            tracker,
             grid: FxHashMap::default(),
             receivers: Vec::new(),
             scratch: Vec::new(),
@@ -395,16 +390,7 @@ impl WorldSurvival {
             later: Vec::new(),
             compute: None,
             lend_spares: None,
-            round: None,
         }
-    }
-
-    /// The entity tracker, to run it: `None` only while lanes of an entity round share it,
-    /// which no caller sees.
-    pub(crate) fn tracker_mut(
-        &mut self,
-    ) -> Option<&mut (dyn soulshale_world::tracking::EntityTracker + 'static)> {
-        Arc::get_mut(&mut self.tracker)
     }
 
     /// The world's biomes, shared with the level.
@@ -584,8 +570,8 @@ impl WorldSurvival {
             self.lend_spares = spares;
         }
         if gone {
-            let (store, parts) = ents.split_parts();
-            for (id, data) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+            let (store, kinds) = ents.split_kinds();
+            for (id, data) in kinds.players.iter_mut() {
                 if !store.contains(id) {
                     data.connection.movement.moves.clear();
                 }

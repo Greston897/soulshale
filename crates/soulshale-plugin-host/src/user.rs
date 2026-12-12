@@ -51,12 +51,6 @@ impl UserData {
         Self::with(user, drop, Release::Contained(plugin.tag))
     }
 
-    /// No data and nothing to free, attributed to `tag`.
-    #[cfg(test)]
-    pub(crate) fn none(tag: &'static crash::Tag) -> Self {
-        Self::with(std::ptr::null_mut(), None, Release::Contained(tag))
-    }
-
     fn with(user: *mut c_void, drop: Option<abi::DropFn>, release: Release) -> Self {
         UserData {
             ptr: Shared(user),

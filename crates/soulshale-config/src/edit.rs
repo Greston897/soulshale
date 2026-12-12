@@ -478,6 +478,16 @@ pub fn reset_in_text(
     }
 }
 
+/// The file text without the key at `parts`, which no rule reads any more; `None` if the file
+/// does not set it.
+pub(crate) fn drop_in_text(text: &str, parts: &[String]) -> Result<Option<String>, String> {
+    let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    if lookup(&old, parts).is_none() {
+        return Ok(None);
+    }
+    remove(text, parts).map(Some)
+}
+
 /// The span of the value at `path` in the parsed document.
 fn value_span(text: &str, parts: &[String]) -> Option<std::ops::Range<usize>> {
     let doc = toml_edit::Document::parse(text).ok()?;

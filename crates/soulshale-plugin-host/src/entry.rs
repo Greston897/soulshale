@@ -58,12 +58,6 @@ impl Entry {
     pub(crate) fn named_log(&self) -> bool {
         self.flags & plugin_flag::NAMED_LOG != 0
     }
-
-    /// Whether the plugin's handlers may run in the zones of a tiled entity phase
-    /// ([`plugin_flag::REGION_SAFE`]).
-    pub(crate) fn region_safe(&self) -> bool {
-        self.flags & plugin_flag::REGION_SAFE != 0
-    }
 }
 
 extern "C" fn child_load(_root: *const abi::HostRoot, _plugin: abi::PluginId) -> Status {

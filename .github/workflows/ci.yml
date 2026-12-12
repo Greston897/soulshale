@@ -236,6 +236,7 @@ jobs:
           java-version: "25"
       - name: Light against the Vanilla worlds
         run: |
+          mkdir -p target/reference-worlds
           scripts/reference-worlds.sh target/reference-worlds generated > target/reference-worlds/env
           set -a; . target/reference-worlds/env; set +a
           cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --run-ignored only -E 'binary_id(soulshale-light::vanilla_world_light)'

@@ -40,8 +40,6 @@ pub mod fuzz;
 pub mod game_world;
 pub mod generate;
 pub mod golden;
-pub mod lane_identity;
-pub mod lane_transfers;
 pub mod packet_class;
 pub mod packet_stream;
 pub mod runner;
@@ -53,7 +51,6 @@ pub mod soak;
 pub mod stream_identity;
 pub mod trace;
 pub mod vanilla_cache;
-pub mod walk_events;
 pub mod world;
 
 /// Why `profile` cannot run parity, if it cannot: parity runs on the `vanilla` profile only
@@ -74,13 +71,6 @@ pub fn assert_vanilla_profile(profile: soulshale_config::Profile) {
     if let Err(e) = check_vanilla_profile(profile) {
         panic!("{e}");
     }
-}
-
-/// Whether scenario worlds keep their entities in cell partitions (tile mode's island mode,
-/// `SOULSHALE_ENTITY_ISLAND` set): the oracle of the entity partitions, whose worlds must
-/// behave exactly as with one partition.
-pub fn entity_island() -> bool {
-    std::env::var_os("SOULSHALE_ENTITY_ISLAND").is_some_and(|v| !v.is_empty())
 }
 
 /// The guard of every scenario world: panics when `SOULSHALE_PROFILE` selects another profile

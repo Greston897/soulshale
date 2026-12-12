@@ -6,7 +6,6 @@ detail:
 
 - [Server, configuration and tick loop](server-and-config.md)
 - [World access: reads, writes and chunk loads](world-access.md)
-- [Tile region mode](region-threading.md) and [entity lanes](entity-lanes.md)
 - [Worlds: formats, layouts, saving and backups](../worlds.md)
 - [Plugin development](../plugins.md)
 

@@ -123,7 +123,7 @@ pub fn test(
 
 /// The range of `Sensor`'s targeting conditions (see [`crate::mob::MobContext::sensor_range`]).
 fn sensor_range(t: &Tick<'_, '_>) -> f64 {
-    t.cx.sensor_range.get().unwrap_or(16.0)
+    t.cx.sensor_range.unwrap_or(16.0)
 }
 
 /// `Sensor.isEntityTargetable`: non combat, the sensors' range, invisibility ignored for the

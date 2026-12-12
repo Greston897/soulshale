@@ -38,37 +38,9 @@ impl LegacyRandom {
         self.seed
     }
 
-    /// A runner's copy of a shared stream that does not hold the stream yet
-    /// ([`crate::order`]): its first draw takes the stream in walk order.
-    #[must_use]
-    pub fn marked(stream: crate::order::Stream) -> Self {
-        LegacyRandom {
-            seed: crate::order::marker(stream),
-            gaussian: Gaussian::default(),
-        }
-    }
-
-    /// Whether this is a runner's copy of a shared stream that does not hold it
-    /// ([`Self::marked`]).
-    #[inline]
-    #[must_use]
-    pub fn is_marker(&self) -> bool {
-        self.seed > MASK
-    }
-
-    /// Takes the stream this marker stands for ([`crate::order::claim`]).
-    #[cold]
-    #[inline(never)]
-    fn claim(&mut self) {
-        *self = crate::order::claim(self.seed);
-    }
-
     /// `next(bits)`: the top `bits` bits of the next state, `bits` in `1..=32`.
     #[inline]
     pub fn next_bits(&mut self, bits: u32) -> i32 {
-        if self.is_marker() {
-            self.claim();
-        }
         self.seed = self.seed.wrapping_mul(MULTIPLIER).wrapping_add(INCREMENT) & MASK;
         jcast::l2i(self.seed >> (48 - bits))
     }
@@ -78,10 +50,6 @@ impl RandomSource for LegacyRandom {
     type Positional = LegacyPositionalFactory;
 
     fn set_seed(&mut self, seed: i64) {
-        // A shared stream is reseeded in walk order too.
-        if self.is_marker() {
-            self.claim();
-        }
         self.seed = (seed ^ MULTIPLIER) & MASK;
         self.gaussian.reset();
     }

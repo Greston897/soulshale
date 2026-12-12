@@ -50,9 +50,27 @@ fn tick_lodestone(
     dimension: &str,
     stack: &mut ItemStack,
 ) {
-    let Some(pos) = tracked_lodestone(stack, dimension) else {
+    let Some(value) = stack.component(ids::LODESTONE_TRACKER) else {
         return;
     };
+    let mut r = Reader::new(value);
+    let target = match r.u8() {
+        Ok(0) => None,
+        Ok(_) => {
+            let (Ok(dim), Ok(pos)) = (r.string(32767).map(str::to_owned), r.i64()) else {
+                return;
+            };
+            Some((dim, BlockPos::from_long(pos)))
+        }
+        Err(_) => return,
+    };
+    let tracked = r.u8().is_ok_and(|b| b != 0);
+    let Some((dim, pos)) = target else {
+        return;
+    };
+    if !tracked || dim != dimension {
+        return;
+    }
     let in_world = pos.y >= level.min_y()
         && pos.y < level.max_y()
         && (-30_000_000..30_000_000).contains(&pos.x)
@@ -68,32 +86,6 @@ fn tick_lodestone(
     if gone {
         stack.set_component(ids::LODESTONE_TRACKER, Box::new([0, 1]));
     }
-}
-
-/// The lodestone in `dimension` that the compass `stack` tracks, whose block its
-/// `LodestoneTracker.tick` reads ([`tick_lodestone`]); `None` for anything else.
-fn tracked_lodestone(stack: &ItemStack, dimension: &str) -> Option<BlockPos> {
-    let mut r = Reader::new(stack.component(ids::LODESTONE_TRACKER)?);
-    if r.u8().ok()? == 0 {
-        return None;
-    }
-    let dim = r.string(32767).ok()?;
-    let pos = BlockPos::from_long(r.i64().ok()?);
-    let tracked = r.u8().is_ok_and(|b| b != 0);
-    (tracked && dim == dimension).then_some(pos)
-}
-
-/// The lodestones whose blocks the mob's equipment tick reads ([`tick_mob_compasses`]):
-/// those its lodestone compasses track in `dimension`.
-pub fn mob_compass_targets<'a>(
-    m: &'a crate::mob::MobData,
-    dimension: &'a str,
-) -> impl Iterator<Item = BlockPos> + 'a {
-    m.equipment
-        .items
-        .iter()
-        .filter(|s| s.item == soulshale_data::item::ids::COMPASS.0 && !s.is_empty())
-        .filter_map(move |s| tracked_lodestone(s, dimension))
 }
 
 /// `EntityEquipment.tick` of a mob: `CompassItem.inventoryTick` of the lodestone compasses
