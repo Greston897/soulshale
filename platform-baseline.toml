@@ -4,4 +4,3 @@
 # gain any; after removing some, lower its entry here in the same change, never raise it. A core
 # crate not named here has none: for it the ban is hard. The rule is in CONTRIBUTING.md.
 
-"crates/soulshale-plugin-host" = { paths = 130, crates = ["libc", "libloading", "windows-sys"] }
