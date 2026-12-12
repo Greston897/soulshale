@@ -1,0 +1,3 @@
+tick = 178
+cause = "bulk mob in water (gen_mobs_water_*): the path's next node is one later than Vanilla's after the WATER_BORDER start node, likely the same reference gap as fuzz_bee_water_path (FlowingFluid.getShape caches one shape per fluid state for the whole JVM); not analysed yet"
+owner = "gameplay-developer #1167"

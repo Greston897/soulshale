@@ -387,7 +387,7 @@ final class ScenarioEntities {
       java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
   /**
-   * Keeps a client player out of the chunk tickets like the other scenario players, while its
+   * Keeps a scenario player out of the chunk tickets, while its
    * moves still update its section ({@code ChunkMap.move} removes it from its last chunk's
    * players, which must exist): undoes what a move added before the tickets are processed.
    */
@@ -1044,7 +1044,12 @@ final class ScenarioEntities {
                   (Long) field(c, p.connection, "keepAliveChallenge")));
         }
       } else {
+        // Like a client: its last chunk keeps its set, so its death (`ChunkMap.removeEntity`)
+        // or a move to another chunk removes it from a set that exists, and a move does not
+        // leave it in the chunk tickets.
+        untrack(p);
         p.doTick();
+        untrack(p);
       }
     }
   }

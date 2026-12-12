@@ -1,0 +1,3 @@
+tick = 1
+cause = "gen_mobs_water_happy_ghast: in Vanilla a happy ghast in water floats up from tick 1 (motion y 0.032), in Soulshale it stays put; not analysed yet"
+owner = "gameplay-developer #1167"
