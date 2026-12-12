@@ -75,6 +75,11 @@ impl Connection {
                     let main = play.inventory.selected_item().clone();
                     let off = play.inventory.offhand.clone();
                     play.inventory.swap_hands();
+                    // The item uses queued before see the hands unswapped.
+                    let slot = play.inventory.selected;
+                    for action in &mut self.entity_actions {
+                        action.hands_swapped(slot);
+                    }
                     // `setItemInHand` of the offhand, then of the main hand: each runs
                     // `onEquipItem` (a shield put into the offhand plays its equip sound,
                     // seeded by the player's random).
@@ -100,7 +105,13 @@ impl Connection {
             }
             DigAction::ReleaseUseItem => {
                 if self.entity_actions.len() < 16 {
-                    self.entity_actions.push(EntityAction::ReleaseUseItem);
+                    let a = &play.actor;
+                    self.entity_actions.push(EntityAction::ReleaseUseItem {
+                        held: super::HeldAt::new(play.inventory.selected),
+                        known_movement: self.movement.known_movement,
+                        pos: a.pos,
+                        rot: (a.y_rot, a.x_rot),
+                    });
                 }
             }
             // `ServerPlayer.cancelUsingItem`: stops using without the release effect.
