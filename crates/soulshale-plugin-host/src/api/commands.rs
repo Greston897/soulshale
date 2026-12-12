@@ -69,6 +69,10 @@ impl CommandsHost for HostCall<'_> {
             self.inner, player, node, operator,
         ))
     }
+
+    fn remove(&self, name: &str) -> Result<bool> {
+        Ok(self.inner.commands.remove(self.plugin.local, name))
+    }
 }
 
 /// Unused: keeps the status module named for the definition's documentation.

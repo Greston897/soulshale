@@ -786,3 +786,32 @@ pub mod client {
 
     soulshale_abi::soulshale_client!(crate::raw::generate::sdk_interface { client; });
 }
+
+pub mod structures {
+    //! `soulshale.structures` ([`soulshale_abi::structures`]).
+
+    #[allow(
+        unused_imports,
+        clippy::wildcard_imports,
+        reason = "the definition names some of them"
+    )]
+    use soulshale_abi::structures::*;
+    #[allow(
+        unused_imports,
+        clippy::wildcard_imports,
+        reason = "the documentation of the definition links to them"
+    )]
+    use soulshale_abi::*;
+    #[allow(
+        unused_imports,
+        clippy::wildcard_imports,
+        reason = "the definition names some of them"
+    )]
+    use soulshale_abi::{
+        Aabb, BlockBox, BlockPos, BlockState, Bool, Bytes, Ctx, DataValue, Each, In, InOut,
+        ItemStack, Items, ItemsMut, Key, Location, Opt, Owner, PluginId, Ptr, Str, Text, Uuid,
+        Value, Vec3, WorldHandle,
+    };
+
+    soulshale_abi::soulshale_structures!(crate::raw::generate::sdk_interface { structures; });
+}

@@ -36,6 +36,8 @@ pub(crate) struct Stacks {
     next_shard: AtomicUsize,
     /// The containers of plugin menus (`inventories.create_container`).
     pub(crate) containers: super::inventories::Containers,
+    /// The structure templates plugins hold (`structures.load`, `capture`, `find`).
+    pub(crate) templates: super::structures::Templates,
 }
 
 #[derive(Debug, Default)]
@@ -56,6 +58,7 @@ impl Default for Stacks {
             shards: std::array::from_fn(|_| CheckedMutex::new("items.shard", Shard::default())),
             next_shard: AtomicUsize::new(0),
             containers: super::inventories::Containers::default(),
+            templates: super::structures::Templates::default(),
         }
     }
 }

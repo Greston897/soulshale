@@ -755,6 +755,17 @@ pub fn hurt_frame(
         if crate::mob::combat::plugin_damage(Some(level), ents, env, id, source, amount).is_none() {
             return false;
         }
+        let remove = soulshale_abi::events::item_frame_action::REMOVE;
+        let Some(dropped) = frame_change_event(ents, env, source.cause, id, remove, &f.item) else {
+            return false;
+        };
+        if let Some(DecorData::Frame(f)) = ents.decor(id).map(|d| &d.data)
+            && dropped != f.item
+        {
+            let old = f.item.clone();
+            remove_framed_map(level, ents, id, &old);
+            set_frame_item(ents, id, &dropped);
+        }
         let kind = ents.store.get(id).map_or(ids::ITEM_FRAME, |e| e.kind());
         drop_frame_item(level, ents, env, cx, id, source.cause, false);
         game_event(
@@ -768,6 +779,54 @@ pub fn hurt_frame(
         return true;
     }
     super::hurt_attached(level, ents, env, cx, id, source, amount)
+}
+
+/// Paper's `PlayerItemFrameChangeEvent` (`PLAYER_ITEM_FRAME_CHANGE`) before `player` puts
+/// `item` into frame `id`, takes it out or turns it (`action` one of
+/// `soulshale_abi::events::item_frame_action`); fired for players only. `None` when a plugin
+/// cancelled it, else the item to put in or drop (`item` or the one stack a plugin put in its
+/// place; turning keeps the item).
+fn frame_change_event(
+    ents: &Entities,
+    env: &Env<'_>,
+    player: Option<EntityId>,
+    id: EntityId,
+    action: u32,
+    item: &ItemStack,
+) -> Option<ItemStack> {
+    let kind = soulshale_abi::events::event::PLAYER_ITEM_FRAME_CHANGE;
+    let Some(player) = player.filter(|&p| ents.player(p).is_some()) else {
+        return Some(item.clone());
+    };
+    let Some(hooks) = ents.hooks_for(kind) else {
+        return Some(item.clone());
+    };
+    let uuid = |id| ents.store.get(id).map_or(0, |e| e.uuid());
+    let mut ev = crate::hooks::Event {
+        player: uuid(player),
+        entity: uuid(id),
+        cause: action,
+        item: crate::hooks::item_snbt(item),
+        ..crate::hooks::Event::new(kind)
+    };
+    let world = crate::hooks::HookWorld {
+        level: env.hook_world.level,
+        entities: Some(ents),
+        player: None,
+        attributes: None,
+    };
+    hooks.event(world, &mut ev);
+    if ev.cancelled {
+        return None;
+    }
+    if action == soulshale_abi::events::item_frame_action::ROTATE {
+        return Some(item.clone());
+    }
+    let out = ev.item_out.as_deref().and_then(crate::hooks::parse_items);
+    Some(match out {
+        Some(mut list) => list.pop().map_or(ItemStack::EMPTY, |s| s.with_count(1)),
+        None => item.clone(),
+    })
 }
 
 /// `ItemFrame.interact`: puts the held item in, or turns the framed item.
@@ -802,7 +861,11 @@ pub fn interact_frame(
             // `InteractionResult.FAIL`.
             return Interaction::Consume;
         }
-        set_item(ents, env, cx, id, &held);
+        let place = soulshale_abi::events::item_frame_action::PLACE;
+        let Some(put) = frame_change_event(ents, env, Some(player), id, place, &held) else {
+            return Interaction::Consume;
+        };
+        set_item(ents, env, cx, id, &put);
         game_event(
             cx,
             ents,
@@ -812,6 +875,11 @@ pub fn interact_frame(
         );
         crate::mob::animal::use_item(ents, player, hand);
         return Interaction::Success;
+    }
+    let rotate = soulshale_abi::events::item_frame_action::ROTATE;
+    let framed = f.item.clone();
+    if frame_change_event(ents, env, Some(player), id, rotate, &framed).is_none() {
+        return Interaction::Consume;
     }
     super::play_sound(ents, env, id, &frame_sound(kind, "rotate_item"), 1.0, 1.0);
     if let Some(DecorData::Frame(f)) = ents.decor_mut(id).map(|d| &mut d.data) {

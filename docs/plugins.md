@@ -103,6 +103,14 @@ library in `native/<target-triple>/` (one per platform, e.g.
 | `provides` | no | Slots the plugin may fill, e.g. `chunk-generator`. |
 | `description`, `authors`, `website` | no | Shown by `/version <plugin>` (`authors` is a list of names). |
 
+### Plugin data packs
+
+A package with `pack.mcmeta` at its root is a data pack too: its `data/` folder (functions,
+loot tables, recipes, advancements, structures, tags, ...) loads as the data pack
+`plugin/<id>` while the plugin is loaded. Like a new pack of the world's `datapacks` folder it
+is enabled at its first start and can be turned off with `/datapack disable "plugin/<id>"`;
+`/datapack list` shows it. Removing the plugin removes the pack at the next start.
+
 ## Development and operation
 
 - **Reload while developing:** with `plugins.development = true`, the console command

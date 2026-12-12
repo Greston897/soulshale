@@ -26,9 +26,9 @@ use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::common::{ServerLink as WireLink, ServerLinkLabel};
 use soulshale_protocol::packets::play::clientbound::{
     Animate, BlockDestruction, BlockEntityData, BossBarFlags, ChatCompletionsAction, ClearTitles,
-    CustomChatCompletions, EntityEvent, GameEvent, GameMode, HurtAnimation, LevelEvent,
-    LookAtEntity, MapDecoration, MapItemData, MapPatch, PlayerLookAt, RemoveMobEffect, ServerLinks,
-    SetCamera, SetExperience, SetHealth, StoreCookie, TakeItemEntity, UpdateMobEffect,
+    CookieRequest, CustomChatCompletions, EntityEvent, GameEvent, GameMode, HurtAnimation,
+    LevelEvent, LookAtEntity, MapDecoration, MapItemData, MapPatch, PlayerLookAt, RemoveMobEffect,
+    ServerLinks, SetCamera, SetExperience, SetHealth, StoreCookie, TakeItemEntity, UpdateMobEffect,
 };
 use soulshale_protocol::types::{BlockPos as WirePos, Identifier, Property, RawBytes};
 
@@ -1057,6 +1057,19 @@ impl ClientGlobal for Services {
             key,
             payload: RawBytes(value.to_vec()),
         });
+        Ok(())
+    }
+
+    fn request_cookie(&self, _caller: &Caller<'_>, player: AbiUuid, key: &str) -> Result<()> {
+        let key =
+            Identifier::new(key).map_err(|_| Error::invalid("the key is no resource location"))?;
+        let uuid = player.to_u128();
+        let sink = self.sink_of(uuid)?;
+        let global = self.live()?;
+        if !global.plugins.cookie_requested(uuid, &key.to_string()) {
+            return Err(Error::invalid("too many cookie requests are open"));
+        }
+        sink.send(&CookieRequest { key });
         Ok(())
     }
 

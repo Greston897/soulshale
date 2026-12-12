@@ -45,6 +45,7 @@ pub mod scheduler;
 pub mod scoreboard;
 pub mod server;
 pub mod slots;
+pub mod structures;
 pub mod worldgen;
 pub mod worlds;
 
@@ -70,6 +71,7 @@ pub use recipes::{RecipesGlobal, RecipesRead, RecipesWrite};
 pub use scheduler::SchedulerGlobal;
 pub use scoreboard::ScoreboardGlobal;
 pub use server::ServerGlobal;
+pub use structures::{StructuresGlobal, StructuresRead, StructuresWrite};
 pub use worldgen::{StructureDecision, StructureHook, StructurePart, StructureTransformers};
 pub use worlds::{WorldsGlobal, WorldsRead, WorldsWrite};
 
@@ -261,20 +263,28 @@ super_traits! {
     Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal,
         ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
         MapsGlobal, NetworkGlobal, PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal,
-        ServerGlobal, WorldsGlobal, WorldHandles
+        ServerGlobal, StructuresGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {
     /// The `[read]` functions of every interface, answered by a world (or a read-only view of
     /// it while it ticks).
     WorldRead: Owned, AdvancementsRead, AiRead, BlocksRead, BossBarsRead, ChunksRead, EntitiesRead, InventoriesRead,
-        LootRead, PlayersRead, RaidsRead, RecipesRead, WorldsRead
+        LootRead, PlayersRead, RaidsRead, RecipesRead, StructuresRead, WorldsRead
 }
 
 super_traits! {
     /// Every owner-bound function, answered by a world its owner lends for a callback.
     World: WorldRead, AiWrite, BlocksWrite, BossBarsWrite, ChunksWrite, EntitiesWrite, InventoriesWrite,
-        CommandsWrite, PlayersWrite, RaidsWrite, RecipesWrite, WorldsWrite
+        CommandsWrite, PlayersWrite, RaidsWrite, RecipesWrite, StructuresWrite, WorldsWrite
+}
+
+/// The id of the plugin whose owner-bound call runs on this thread (the caller of a
+/// `[read]` or `[write]` function, which gets no [`Caller`]); `None` outside such a call.
+pub fn calling_plugin_id() -> Option<String> {
+    let id = crate::context::calling_plugin()?;
+    let (_, plugin) = crate::Inner::resolve(id)?;
+    Some(plugin.id().to_owned())
 }
 
 /// A call of a `[host]` function: the host and the calling plugin.

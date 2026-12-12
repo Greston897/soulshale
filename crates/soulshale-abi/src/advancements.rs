@@ -17,6 +17,18 @@ decl! {
         }
     }
     structs {
+        /// A toast to show ([`Advancements::toast`]). Since 1.2.
+        pub struct ToastSpec {
+            /// Size of this record in bytes.
+            pub size: u32,
+            /// The icon (the host copies the stack).
+            pub icon: ItemStack,
+            /// The title.
+            pub title: Text,
+            /// One of [`advancement_frame`]: the toast's frame and its header (advancement
+            /// made, goal reached, challenge complete).
+            pub frame: u32,
+        }
         /// How an advancement shows in the advancement screen.
         pub struct AdvancementDisplay {
             /// The title as JSON text.
@@ -84,7 +96,7 @@ decl! {
 
 interface! {
     /// The advancements of the data packs and the progress of players.
-    pub interface Advancements = "soulshale.advancements" (1, 1), export soulshale_advancements {
+    pub interface Advancements = "soulshale.advancements" (1, 2), export soulshale_advancements {
         /// The ids of all advancements.
         fn list(plugin: PluginId) -> Each<Str> [global];
         /// An advancement (one element); [`status::NOT_FOUND`] for an unknown id.
@@ -99,6 +111,10 @@ interface! {
         /// Since 1.1. Removes an advancement `load` added (false for others and unknown ids);
         /// its children leave the tree with it.
         fn remove(plugin: PluginId, key: Str) -> Bool [global];
+        /// Since 1.2. Shows the player a toast as a completed advancement shows it, without an
+        /// advancement: an icon, a title and the frame; nothing is saved and no message goes
+        /// to the chat.
+        fn toast(plugin: PluginId, player: Uuid, spec: In<ToastSpec>) [global];
     }
 }
 

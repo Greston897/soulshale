@@ -14,10 +14,12 @@ use crate::{Inner, PluginHost};
 
 pub(crate) mod bus;
 mod game;
+mod server_events;
 
 use bus::record;
 pub(crate) use bus::{Events, Slot};
 pub use game::GameEvent;
+pub use server_events::PingStatus;
 
 fn uuid(v: Option<u128>) -> abi::Uuid {
     v.map_or(abi::Uuid::NIL, abi::Uuid::from_u128)

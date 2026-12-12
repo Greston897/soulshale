@@ -27,6 +27,9 @@ pub(crate) fn permission_answer(
 /// node it does not decide falls back to the node of the old name, `vanillite.command.<sub>`
 /// (#480), so existing permission setups keep working.
 pub(crate) fn provider_answer(inner: &Inner, player: u128, node: &str) -> Option<bool> {
+    if let Some(granted) = inner.grants.answer(player, node) {
+        return Some(granted);
+    }
     provider_answer_exact(inner, player, node).or_else(|| {
         let sub = node.strip_prefix("soulshale.command.")?;
         provider_answer_exact(inner, player, &format!("vanillite.command.{sub}"))
@@ -90,5 +93,122 @@ pub(crate) fn registered_default(inner: &Inner, node: &str, operator: bool) -> O
         abi::commands::permission_default::FALSE => Some(false),
         abi::commands::permission_default::NOT_OP => Some(!operator),
         _ => Some(operator),
+    }
+}
+
+/// A permission a plugin granted or denied a player (`commands.grant`).
+#[derive(Debug, Clone)]
+struct Grant {
+    id: u64,
+    plugin: String,
+    player: u128,
+    node: String,
+    value: bool,
+    /// The server tick it runs out at; `None`: until revoked.
+    until: Option<u64>,
+}
+
+/// The plugins' grants: answered before the permission provider. Without grants a check costs
+/// one atomic load.
+#[derive(Debug)]
+pub(crate) struct Grants {
+    any: std::sync::atomic::AtomicBool,
+    next: std::sync::atomic::AtomicU64,
+    list: crate::lockcheck::CheckedRwLock<Vec<Grant>>,
+}
+
+/// A grant that ended: the player and the node.
+pub type EndedGrant = (u128, String);
+
+impl Default for Grants {
+    fn default() -> Self {
+        Grants {
+            any: std::sync::atomic::AtomicBool::new(false),
+            next: std::sync::atomic::AtomicU64::new(1),
+            list: crate::lockcheck::CheckedRwLock::new("host.grants", Vec::new()),
+        }
+    }
+}
+
+impl Grants {
+    /// The newest grant's answer for a node of a player.
+    pub(crate) fn answer(&self, player: u128, node: &str) -> Option<bool> {
+        use std::sync::atomic::Ordering;
+        if !self.any.load(Ordering::Acquire) {
+            return None;
+        }
+        let list = self.list.read().unwrap_or_else(PoisonError::into_inner);
+        list.iter()
+            .rev()
+            .find(|g| g.player == player && g.node == node)
+            .map(|g| g.value)
+    }
+
+    fn changed(&self, list: &[Grant]) {
+        self.any
+            .store(!list.is_empty(), std::sync::atomic::Ordering::Release);
+    }
+
+    /// Adds a grant; its handle.
+    pub(crate) fn add(
+        &self,
+        plugin: &str,
+        player: u128,
+        node: &str,
+        value: bool,
+        until: Option<u64>,
+    ) -> u64 {
+        let id = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut list = self.list.write().unwrap_or_else(PoisonError::into_inner);
+        list.push(Grant {
+            id,
+            plugin: plugin.to_owned(),
+            player,
+            node: node.to_owned(),
+            value,
+            until,
+        });
+        self.changed(&list);
+        id
+    }
+
+    /// Removes the grants `keep` refuses; what they granted.
+    fn remove_where(&self, mut drop: impl FnMut(&Grant) -> bool) -> Vec<EndedGrant> {
+        if !self.any.load(std::sync::atomic::Ordering::Acquire) {
+            return Vec::new();
+        }
+        let mut list = self.list.write().unwrap_or_else(PoisonError::into_inner);
+        let mut ended = Vec::new();
+        list.retain(|g| {
+            let gone = drop(g);
+            if gone {
+                ended.push((g.player, g.node.clone()));
+            }
+            !gone
+        });
+        self.changed(&list);
+        ended
+    }
+
+    /// Removes a plugin's grant by its handle.
+    pub(crate) fn revoke(&self, plugin: &str, id: u64) -> Option<EndedGrant> {
+        self.remove_where(|g| g.id == id && g.plugin == plugin)
+            .into_iter()
+            .next()
+    }
+
+    /// Removes the grants that run out at or before `tick`.
+    pub(crate) fn expire(&self, tick: u64) -> Vec<EndedGrant> {
+        self.remove_where(|g| g.until.is_some_and(|t| t <= tick))
+    }
+
+    /// Removes a plugin's grants.
+    pub(crate) fn drop_plugin(&self, plugin: &str) -> Vec<EndedGrant> {
+        self.remove_where(|g| g.plugin == plugin)
+    }
+
+    /// Removes a player's grants (it left).
+    pub(crate) fn drop_player(&self, player: u128) {
+        self.remove_where(|g| g.player == player);
     }
 }

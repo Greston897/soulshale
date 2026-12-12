@@ -1,4 +1,4 @@
-abi 1.3
+abi 1.4
 type CommandFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,invocation:*constCommandInvocation,result:*muti32,)->Status
 type SuggestFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constSuggestRequest,sink:*constListSink<Str>,)->Status
 const node::LITERAL: u32 = 0
@@ -34,6 +34,7 @@ const sender::ENTITY: u32 = 3
 const permission::DENY: u32 = 0
 const permission::ALLOW: u32 = 1
 const permission::UNDEFINED: u32 = 2
+const command_flag::ASYNC_SUGGEST: u32 = 1
 const permission_default::FALSE: u32 = 0
 const permission_default::TRUE: u32 = 1
 const permission_default::OP: u32 = 2
@@ -51,12 +52,13 @@ struct CommandNode size=88 align=8
   permission: Str @64
   executes: u32 @80
   suggests: u32 @84
-struct CommandSpec size=48 align=8
+struct CommandSpec size=56 align=8
   size: u32 @0
   nodes: Items<CommandNode> @8
   execute: CommandFn @24
   suggest: Option<SuggestFn> @32
   user: *mutc_void @40
+  flags: u32 @48
 struct Sender size=56 align=8
   size: u32 @0
   kind: u32 @4
@@ -96,7 +98,7 @@ struct SuggestRequest size=48 align=8
   sender: *constSender @8
   remaining: Str @16
   args: Items<CommandArg> @32
-struct Commands size=64 align=8
+struct Commands size=88 align=8
   add(plugin:PluginId,spec:In<CommandSpec>) [host] @8
   run_console(plugin:PluginId,line:Str) [global] @16
   update(plugin:PluginId,player:Uuid) [global] @24
@@ -104,3 +106,6 @@ struct Commands size=64 align=8
   has_permission(plugin:PluginId,player:Uuid,node:Str)->Bool [host] @40
   run(ctx:Ctx,world:WorldHandle,sender:In<Sender>,line:Str)->CommandResult [write(world)] @48
   server_commands(plugin:PluginId)->Each<ServerCommand> [global] @56
+  grant(plugin:PluginId,player:Uuid,node:Str,value:Bool,ticks:u32)->u64 [global] @64
+  revoke(plugin:PluginId,grant:u64) [global] @72
+  remove(plugin:PluginId,name:Str)->Bool [host] @80

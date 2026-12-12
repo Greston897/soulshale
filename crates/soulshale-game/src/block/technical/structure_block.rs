@@ -321,6 +321,7 @@ impl StructureBlock {
             integrity: self.integrity,
             seed: self.seed,
             strict: self.strict,
+            palette: None,
         }
     }
 }

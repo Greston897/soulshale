@@ -5,6 +5,24 @@ use crate::prelude::*;
 decl! {
     types {}
     consts {
+        /// What a player does with an item frame ([`ItemFrameChangeEvent::action`]). Since 1.30.
+        pub mod item_frame_action: u32 {
+            /// Puts an item into the empty frame.
+            PLACE = 0,
+            /// Takes the item out (hits the frame).
+            REMOVE = 1,
+            /// Turns the item.
+            ROTATE = 2,
+        }
+        /// How a player's permission changed ([`PermissionsEvent::change`]). Since 1.30.
+        pub mod permission_change: u32 {
+            /// A plugin granted or denied it (`commands.grant`).
+            GRANTED = 0,
+            /// A plugin revoked its grant (`commands.revoke`).
+            REVOKED = 1,
+            /// The grant ran out.
+            EXPIRED = 2,
+        }
         /// What a player does with a bucket ([`BucketEvent::action`]). Since 1.3.
         pub mod bucket_action: u32 {
             /// Empties it: places its fluid or releases its mob.
@@ -552,6 +570,99 @@ decl! {
             pub advancement: Str,
             /// The criterion's name.
             pub criterion: Str,
+        }
+        /// `TAB_COMPLETE`. Since 1.30.
+        pub struct TabCompleteEvent {
+            /// Header; cancellable: the player gets no suggestions.
+            pub header: EventHeader,
+            /// The player.
+            pub player: Uuid,
+            /// The whole line as typed, with its `/` for a command.
+            pub line: Str,
+            /// Where in `line` (a byte offset) the range starts that the suggestions replace;
+            /// changeable.
+            pub start: u32,
+            /// The suggestions of the server's command tree (with those of the plugins'
+            /// providers), as plain text.
+            pub suggestions: Items<Str>,
+            /// Replaces the suggestions: a JSON array of strings or of
+            /// `{"text": ..., "tooltip": <text component>}`.
+            pub suggestions_out: *const TextOut,
+        }
+        /// `PLAYER_EDIT_BOOK`. Since 1.30.
+        pub struct EditBookEvent {
+            /// Header; cancellable: the book stays as it was.
+            pub header: EventHeader,
+            /// The player.
+            pub player: Uuid,
+            /// The inventory slot of the book (0 to 8 the hotbar, 40 the off hand).
+            pub slot: u32,
+            /// The book before.
+            pub previous: ItemStack,
+            /// The book as it will be (a written book when signing).
+            pub book: ItemStack,
+            /// Whether the player signs it; changeable (false: it stays a writable book with
+            /// the new pages).
+            pub signing: Bool,
+            /// Replaces the new book (one stack: its pages and title count; its item type is
+            /// kept).
+            pub book_out: *const ItemsOut,
+        }
+        /// `PLAYER_HARVEST_BLOCK`. Since 1.30.
+        pub struct HarvestBlockEvent {
+            /// Header; cancellable: nothing is harvested.
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// The player.
+            pub player: Uuid,
+            /// The block harvested (a sweet berry bush, cave vines with glow berries).
+            pub pos: BlockPos,
+            /// The hand used, one of [`hand`].
+            pub hand: u32,
+            /// What the player harvests.
+            pub drops: Items<ItemStack>,
+            /// Replaces what is harvested.
+            pub drops_out: *const ItemsOut,
+        }
+        /// `PLAYER_ITEM_FRAME_CHANGE`. Since 1.30.
+        pub struct ItemFrameChangeEvent {
+            /// Header; cancellable: the frame stays as it is.
+            pub header: EventHeader,
+            /// The player.
+            pub player: Uuid,
+            /// The item frame.
+            pub frame: Uuid,
+            /// One of [`item_frame_action`].
+            pub action: u32,
+            /// The item put in, taken out or turned.
+            pub item: ItemStack,
+            /// Replaces the item put in ([`item_frame_action::PLACE`]; one stack).
+            pub item_out: *const ItemsOut,
+        }
+        /// `COOKIE_RESPONSE`. Since 1.30.
+        pub struct CookieEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The player.
+            pub player: Uuid,
+            /// The cookie's key, e.g. `myplugin:session`.
+            pub key: Str,
+            /// Whether the client has the cookie.
+            pub present: Bool,
+            /// Its value (empty when not present).
+            pub value: Bytes,
+        }
+        /// `PERMISSIONS_CHANGED`. Since 1.30.
+        pub struct PermissionsEvent {
+            /// Header (not cancellable).
+            pub header: EventHeader,
+            /// The player.
+            pub player: Uuid,
+            /// The node that changed.
+            pub node: Str,
+            /// One of [`permission_change`].
+            pub change: u32,
         }
     }
 }
