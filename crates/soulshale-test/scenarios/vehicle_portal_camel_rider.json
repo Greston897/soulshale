@@ -1,5 +1,5 @@
 {
-  "description": "A player steering a saddled camel into a nether portal while it still stands up after its spawn (vehicles family): the camel's riding height follows its pose time, which the nether must read on the overworld's game time when the camel arrives in the same tick.",
+  "description": "A player steering a saddled camel into a nether portal while it still stands up after its spawn (vehicles family): the camel's riding height follows its pose time, which the nether must read on the overworld's game time when the camel arrives in the same tick. Standing up there lifts the rider into the ceiling: every suffocation hurt sends the rider its own motion, which riding (rideTick) keeps at zero.",
   "tier": "fast",
   "dimensions": true,
   "client_view": true,
@@ -22,7 +22,7 @@
       12
     ]
   ],
-  "ticks": 16,
+  "ticks": 54,
   "setup": [
     {
       "op": "fill",
