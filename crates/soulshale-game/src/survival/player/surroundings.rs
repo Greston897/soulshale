@@ -283,14 +283,20 @@ fn step_on_floor(
     }
 }
 
-/// `PowderSnowBlock.entityInside` of the powder snow block at the height `snow_y`: the
-/// snowflakes of a player whose client reports a horizontal movement (`getKnownMovement`),
+/// `PowderSnowBlock.entityInside` of each powder snow block touched, at the heights `snow_ys`:
+/// the snowflakes of a player whose client reports a horizontal movement (`getKnownMovement`),
 /// with the level random.
 #[inline]
-fn snowflakes(player: &mut PlayerData, env: &mut Env<'_>, pos: Vec3, snow_y: i32) {
-    // `PowderSnowBlock.entityInside`: the snowflakes of a player whose client reports a
-    // horizontal movement (`getKnownMovement`), with the level random.
+fn snowflakes(player: &mut PlayerData, env: &mut Env<'_>, pos: Vec3, snow_ys: &[i32]) {
     let moved = player.connection.movement.known_movement;
+    for &snow_y in snow_ys {
+        snowflake(player, env, pos, moved, snow_y);
+    }
+}
+
+/// The snowflake of one powder snow block at the height `snow_y` ([`snowflakes`]).
+#[inline]
+fn snowflake(player: &mut PlayerData, env: &mut Env<'_>, pos: Vec3, moved: Vec3, snow_y: i32) {
     if (moved.x != 0.0 || moved.z != 0.0) && env.random.next_boolean() {
         let r = &mut *env.random;
         let vx = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
@@ -562,17 +568,14 @@ pub(super) fn apply_block_effects(
         honey_slide(entity, player, env, block, state);
     }
     // `Player.makeStuckInBlock`: the fall so far does not count, unless flying.
-    let feet_in_snow = inside.powder_snow.is_some() && stuck_in.feet_in_snow;
     if let Some(stuck) = stuck
         && !player.survival.flying
     {
         crate::advancements::tracking::reset_fall_distance(player);
         player.connection.movement.stuck = stuck;
     }
-    if feet_in_snow {
-        for y in snow_ys {
-            snowflakes(player, env, pos, y);
-        }
+    if inside.powder_snow.is_some() && stuck_in.feet_in_snow {
+        snowflakes(player, env, pos, &snow_ys);
     }
     // The `entityInside` effects that act at once.
     if inside.cactus {

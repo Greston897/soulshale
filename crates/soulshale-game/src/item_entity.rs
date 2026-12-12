@@ -474,7 +474,7 @@ fn splash_effects(level: &mut crate::level::Level, id: EntityId, splash: Splash)
 /// Tells the world what fire, lava and water did to the item entity `id` ([`Burn`]): the
 /// splashes, the `ENTITY_DAMAGE` game events, the burn and extinguish sounds, and for a
 /// destroyed item the contents it leaves (`Item.onDestroyed`) and its removal.
-pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: Burn) {
+pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) {
     let Some(e) = level.entities.store.get(id) else {
         return;
     };
