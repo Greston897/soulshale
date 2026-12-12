@@ -2053,6 +2053,7 @@ dependencies = [
  "arc-swap",
  "log",
  "microbench",
+ "rustc-hash",
  "sha2",
  "soulshale-abi",
  "soulshale-nbt",
