@@ -1106,9 +1106,9 @@ pub(crate) fn run_rcon_command(
         let Some((out, reply)) = take(&in_thread) else {
             return;
         };
-        let deadline = std::time::Instant::now() + RCON_WAIT;
-        while Arc::strong_count(&out) > 1 && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(10));
+        let deadline = soulshale_platform::time::now() + RCON_WAIT;
+        while Arc::strong_count(&out) > 1 && soulshale_platform::time::now() < deadline {
+            soulshale_platform::thread::sleep(std::time::Duration::from_millis(10));
         }
         let mut text = out.answer();
         if Arc::strong_count(&out) > 1 {

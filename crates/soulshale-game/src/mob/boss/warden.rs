@@ -168,8 +168,8 @@ pub fn register_goals(m: &mut MobData) {
     m.nav.can_float = true;
     // `AngerManagement.conversionDelay`: from `RandomSource.createThreadLocalInstance()`, not
     // the warden's random.
-    let seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let seed = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as i64);
     let delay = soulshale_base::random::LegacyRandom::new(seed).next_int_bounded(3);
     ai::make_brain(m);

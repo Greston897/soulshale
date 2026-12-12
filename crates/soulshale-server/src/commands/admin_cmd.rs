@@ -2,9 +2,9 @@
 //! `restart`, `backup` (with `backup save`), `pregen` and `dump`. What changes the server runs on the
 //! global owner and answers a moment later; what only reads costs nothing while nobody asks.
 
+use soulshale_platform::time::{Duration, SystemTime};
 use std::fmt::Write as _;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
 
 use soulshale_command::error::CommandError;
 use soulshale_command::{Parsed, Source as _};
@@ -466,7 +466,7 @@ fn maintenance_cmd(
 }
 
 pub(super) fn age_text(at: SystemTime) -> String {
-    let secs = SystemTime::now()
+    let secs = soulshale_platform::time::wall()
         .duration_since(at)
         .map_or(0, |d| d.as_secs());
     format!("{} ago", readable_duration(secs))

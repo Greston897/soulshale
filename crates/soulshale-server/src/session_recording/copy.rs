@@ -25,10 +25,10 @@ pub(super) fn is_own_format(world_dir: &Path) -> bool {
 /// Converts the own-format snapshot in `own` to Anvil and renames it to `target`; on a failure
 /// the snapshot is removed (the recording cannot be replayed then).
 pub(super) fn to_anvil(info: &WorldInfo, own: &Path, target: &Path, upgrades: &Arc<Upgrades>) {
-    let started = std::time::Instant::now();
+    let started = soulshale_platform::time::now();
     let settings = ConvertSettings {
         // Next to the running server: half of the cores at most.
-        threads: std::thread::available_parallelism().map_or(1, |n| n.get() / 2),
+        threads: soulshale_platform::thread::cores().map_or(1, |n| n.get() / 2),
         anvil_compression: Compression::Deflate,
         level: 3,
         backup: None,

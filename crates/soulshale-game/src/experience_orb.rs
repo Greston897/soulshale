@@ -122,8 +122,8 @@ pub fn seed_entity_random(seed: i64) {
 }
 
 fn seed() -> i64 {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos());
     i64::from(nanos) ^ 0x2545_F491
 }

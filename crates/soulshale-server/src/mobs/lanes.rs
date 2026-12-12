@@ -20,10 +20,10 @@ mod boundary;
 mod plan;
 mod reach;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_base::order::{DONE, Runner, Sequencer};
 use soulshale_game::entities::Entities;
@@ -535,7 +535,7 @@ impl WorldMobs {
             return false;
         }
         self.lanes.escape_backoff = self.lanes.escape_backoff.saturating_sub(1);
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         let ran = self
             .plan_round(level, run.hooks, PhaseKind::Walk)
             .is_some_and(|plan| {
@@ -571,7 +571,7 @@ impl WorldMobs {
                 self.players_in_lanes(level, survival, global, dimension, portals, &c)
             })
         {
-            let started = Instant::now();
+            let started = soulshale_platform::time::now();
             survival.do_tick(level, &mut self.cx, global, dimension, portals);
             if self.lanes.enabled {
                 self.lanes.payoff[PhaseKind::Players as usize]
@@ -595,7 +595,7 @@ impl WorldMobs {
             return false;
         }
         let hooks = crate::plugins::Hooks::of(global, dimension);
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         let Some(plan) = self.plan_round(level, &hooks, PhaseKind::Players) else {
             return false;
         };

@@ -371,8 +371,8 @@ impl LevelData {
         });
         data.insert("spawn", spawn.to_nbt());
         data.insert("Time", self.game_time);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
         data.insert("LastPlayed", now);
         data.insert("LevelName", self.level_name.as_str());

@@ -1,6 +1,8 @@
 //! Threads: how they start and how the system schedules them.
 
 use std::io;
+use std::num::NonZeroUsize;
+use std::time::Duration;
 
 use crate::Current;
 
@@ -41,8 +43,10 @@ pub trait Threads {
     fn set_class(class: ThreadClass) -> io::Result<()>;
     /// The calling thread's nice value (0 where it cannot be read).
     fn nice() -> i32;
-    /// The CPUs the process can run threads on at once (at least 1).
-    fn cores() -> usize;
+    /// The CPUs the process can run threads on at once, where the system tells.
+    fn cores() -> Option<NonZeroUsize>;
+    /// Blocks the calling thread for at least `duration`.
+    fn sleep(duration: Duration);
 }
 
 /// Whether [`set_class`] changes anything on this target.
@@ -69,8 +73,14 @@ pub fn nice() -> i32 {
     <Current as Threads>::nice()
 }
 
-/// The CPUs the process can run threads on at once (at least 1).
+/// The CPUs the process can run threads on at once, where the system tells.
 #[inline]
-pub fn cores() -> usize {
+pub fn cores() -> Option<NonZeroUsize> {
     <Current as Threads>::cores()
+}
+
+/// Blocks the calling thread for at least `duration`.
+#[inline]
+pub fn sleep(duration: Duration) {
+    <Current as Threads>::sleep(duration);
 }

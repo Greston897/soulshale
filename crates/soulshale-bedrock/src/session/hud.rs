@@ -2,7 +2,7 @@
 //! particle wall near the player, as Bedrock has no border), `stop_sound`, `hurt_animation` and
 //! `transfer`.
 
-use std::time::{Duration, Instant};
+use soulshale_platform::time::{Duration, Instant};
 
 use rustc_hash::FxHashMap;
 use soulshale_protocol::codec::{Decode, Reader as JReader};
@@ -54,11 +54,11 @@ impl Default for Border {
             center: [0.0; 2],
             from: 59_999_968.0,
             to: 59_999_968.0,
-            lerp_start: Instant::now(),
+            lerp_start: soulshale_platform::time::now(),
             lerp: Duration::ZERO,
             warning_blocks: 5.0,
             absolute_max: 29_999_984.0,
-            drawn: Instant::now(),
+            drawn: soulshale_platform::time::now(),
         }
     }
 }
@@ -76,7 +76,7 @@ impl Border {
     fn set_lerp(&mut self, from: f64, to: f64, millis: i64) {
         self.from = from;
         self.to = to;
-        self.lerp_start = Instant::now();
+        self.lerp_start = soulshale_platform::time::now();
         self.lerp = Duration::from_millis(u64::try_from(millis).unwrap_or(0));
     }
 
@@ -263,7 +263,11 @@ impl Session {
     /// The border collision of a Bedrock move (Bedrock has no border): the position the player
     /// stops at when the move from `from` to `to` would cross it.
     pub(super) fn border_stop(&self, from: [f64; 3], to: [f64; 3]) -> Option<[f64; 3]> {
-        clamp_move(self.border.bounds(Instant::now()), from, to)
+        clamp_move(
+            self.border.bounds(soulshale_platform::time::now()),
+            from,
+            to,
+        )
     }
 
     /// The wall near the player, five times a second.
@@ -271,7 +275,7 @@ impl Session {
         let Some(pos) = self.world.as_ref().map(|w| w.pos) else {
             return;
         };
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         if now.saturating_duration_since(self.border.drawn) < WALL_EVERY {
             return;
         }
@@ -396,7 +400,7 @@ mod tests {
             to: 20.0,
             ..Border::default()
         };
-        let bounds = b.bounds(Instant::now());
+        let bounds = b.bounds(soulshale_platform::time::now());
         assert_eq!(bounds, [-10.0, -10.0, 10.0, 10.0]);
         let got = &wall(bounds, 5.0, [0.0, 64.0, 0.0]);
         assert!(got.is_empty(), "{got:?}");

@@ -9,9 +9,9 @@
 //! development reload the library is not replaced: the plugin starts anew in the same one.
 
 use crate::lockcheck::CheckedMutex;
+use soulshale_platform::time::{Duration, Instant};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_abi::{self as abi, Status, status};
 
@@ -219,7 +219,7 @@ impl PluginHost {
             }
             *running = Some(Running {
                 plugin: Arc::clone(&plugin),
-                started: Instant::now(),
+                started: soulshale_platform::time::now(),
                 status: None,
             });
         }

@@ -15,12 +15,12 @@
 )]
 
 use soulshale_base::jcast;
+use soulshale_platform::time::UNIX_EPOCH;
 use std::fs::{self, File, OpenOptions};
 use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use soulshale_base::ChunkPos;
 use soulshale_chunk::store::RecordMeta;
@@ -470,7 +470,7 @@ impl RegionFile {
 
     /// Points the header entry of `index` to `offset`; the old sectors wait for the next sync.
     fn set_entry(&mut self, index: usize, offset: u32) -> io::Result<()> {
-        let now = SystemTime::now()
+        let now = soulshale_platform::time::wall()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as u32);
         if self.ordered {

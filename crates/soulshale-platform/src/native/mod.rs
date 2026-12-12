@@ -1,6 +1,7 @@
 //! The native backend: Linux, macOS and Windows, through std and the system's C library.
 
 mod limits;
+mod random;
 mod thread;
 mod time;
 

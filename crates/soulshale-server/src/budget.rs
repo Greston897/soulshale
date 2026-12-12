@@ -27,9 +27,9 @@
     reason = "statistics, timings and test data: counts and durations stay far below 2^52 and the target ranges"
 )]
 
+use soulshale_platform::time::{Duration, Instant};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_platform as platform;
 use soulshale_platform::thread::ThreadClass;
@@ -189,7 +189,7 @@ pub struct Limits {
 impl Limits {
     /// The configured limits (`performance.budget`), detected where they are 0.
     pub fn detect(cpu: f64, memory_mib: u32) -> Self {
-        let cores = platform::thread::cores() as f64;
+        let cores = platform::thread::cores().map_or(1, usize::from) as f64;
         let allowed = platform::limits::allowed_cpus().map_or(cores, |n| n as f64);
         let (cpu, cpu_source) = if cpu > 0.0 {
             (cpu, "performance.budget.cpu")
@@ -319,10 +319,13 @@ impl Budget {
             limits,
             in_tick: AtomicBool::new(false),
             tick_start: AtomicU64::new(0),
-            epoch: Instant::now(),
+            epoch: soulshale_platform::time::now(),
             blocked: AtomicUsize::new(0),
             tick_nanos: AtomicU64::new(0),
-            period: Mutex::new((Instant::now(), platform::limits::process_cpu())),
+            period: Mutex::new((
+                soulshale_platform::time::now(),
+                platform::limits::process_cpu(),
+            )),
             wake: OnceLock::new(),
             release: OnceLock::new(),
             thread_release: OnceLock::new(),
@@ -541,7 +544,7 @@ impl Budget {
             return None;
         }
         // Keep the process below its quota in this period, with the tick's reserve.
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let cpu = platform::limits::process_cpu();
         let mut period = self.period.lock().unwrap_or_else(PoisonError::into_inner);
         let elapsed = now.duration_since(period.0);
@@ -613,7 +616,7 @@ impl Budget {
 /// approximately (on hosts with many CPUs tens of MiB too high), the cgroup's exactly.
 pub(crate) fn held_memory() -> Option<u64> {
     platform::limits::limited_memory().or_else(|| {
-        let process = crate::diagnostics::process();
+        let process = soulshale_platform::limits::process();
         process.owned.or(process.rss)
     })
 }

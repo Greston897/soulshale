@@ -6,10 +6,10 @@
 //! The core score is cached in `cache/hardware.toml` (the best of the first [`RUNS`]
 //! measurements) and measured again when the CPU, the cores or the CPU limit change.
 
+use soulshale_platform::time::Duration;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use soulshale_config::{Config, HardwareClass, Profile, toml};
 
@@ -347,7 +347,7 @@ fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
     {
         return (score, "cached".to_owned());
     }
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let measured = calibrate();
     let took = started.elapsed();
     let score = old.map_or(measured, |old| old.max(measured));
@@ -366,7 +366,7 @@ fn cached_score(dir: &Path, limits: &Limits) -> (u32, String) {
 /// What identifies the hardware: CPU model, architecture, cores and CPU limit.
 fn fingerprint(limits: &Limits) -> String {
     let model = soulshale_platform::limits::cpu_model().unwrap_or_default();
-    let cores = soulshale_platform::thread::cores();
+    let cores = soulshale_platform::thread::cores().map_or(1, usize::from);
     format!(
         "{WORKLOAD} {} {model} {cores} {:.2}",
         std::env::consts::ARCH,
@@ -380,7 +380,7 @@ fn fingerprint(limits: &Limits) -> String {
 fn physical_budget() -> Option<u64> {
     let total = soulshale_platform::limits::total_memory()?;
     let available = soulshale_platform::limits::available_memory()?;
-    let own = soulshale_platform::limits::resident_memory().unwrap_or(0);
+    let own = soulshale_platform::limits::process().rss.unwrap_or(0);
     let budget = (available + own).min(total).saturating_sub(total / 8);
     (budget > 0).then_some(budget)
 }
@@ -396,11 +396,11 @@ fn calibrate() -> u32 {
     for (i, p) in (0..=u8::MAX).cycle().zip(perm.iter_mut()) {
         *p = i.wrapping_mul(151) ^ (i >> 3);
     }
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     let mut best = u128::MAX;
     let mut seed = 1u64;
     for batch in 0..=MAX_BATCHES {
-        let start = Instant::now();
+        let start = soulshale_platform::time::now();
         for _ in 0..BATCH_UNITS {
             seed = std::hint::black_box(unit(&perm, &buffer, seed));
         }

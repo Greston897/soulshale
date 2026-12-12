@@ -9,11 +9,11 @@
 //! `pregen.idle` (off by default) pregenerates the overworld around its spawn while nobody is
 //! online and pauses it while someone is.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
 
 use soulshale_base::ChunkPos;
 use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
@@ -316,7 +316,7 @@ impl Jobs {
         pending.push(Pending {
             who,
             spec,
-            at: Instant::now(),
+            at: soulshale_platform::time::now(),
         });
     }
 
@@ -463,7 +463,7 @@ impl Spec {
 fn max_in_flight(setting: soulshale_config::AutoOr<u32>) -> usize {
     match setting.get() {
         Some(n) => usize::try_from(n).unwrap_or(64),
-        None => std::thread::available_parallelism()
+        None => soulshale_platform::thread::cores()
             .map_or(64, |n| n.get().saturating_mul(16))
             .clamp(64, 1024),
     }
@@ -501,7 +501,7 @@ pub(crate) fn start(
         resume_at: AtomicU64::new(spec.resume_at),
         paused: AtomicBool::new(spec.paused),
         cancelled: AtomicBool::new(false),
-        started: (Instant::now(), done),
+        started: (soulshale_platform::time::now(), done),
         max_in_flight: max_in_flight(server.config().server.pregen.max_chunks_in_flight),
         idle: spec.idle,
         disk: OnceLock::new(),

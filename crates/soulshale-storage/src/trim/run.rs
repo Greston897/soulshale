@@ -66,7 +66,7 @@ pub trait Guard {
             if !control.paused.load(Ordering::Relaxed) {
                 return true;
             }
-            std::thread::sleep(Duration::from_millis(200));
+            soulshale_platform::thread::sleep(Duration::from_millis(200));
         }
     }
 

@@ -203,7 +203,7 @@ impl StructureTemplateManager {
                 .filter(|id| cache.get(*id).is_none_or(|e| e.template.is_none()))
                 .collect()
         };
-        let threads = std::thread::available_parallelism()
+        let threads = soulshale_platform::thread::cores()
             .map_or(1, std::num::NonZeroUsize::get)
             .min(todo.len())
             .min(16);

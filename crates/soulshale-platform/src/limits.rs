@@ -6,6 +6,23 @@ use std::time::Duration;
 
 use crate::Current;
 
+/// What the system tells about the process; `None` what it does not tell.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ProcessStats {
+    /// Resident memory in bytes (the working set on Windows).
+    pub rss: Option<u64>,
+    /// Resident memory the process holds itself in bytes (Linux: `RssAnon` + `RssShmem`): the
+    /// resident memory without the pages of the program and library files, which the system
+    /// drops and reads again when memory runs short instead of counting them against a limit.
+    pub owned: Option<u64>,
+    /// Peak resident memory in bytes.
+    pub peak: Option<u64>,
+    /// Threads of the process.
+    pub threads: Option<u64>,
+    /// User and system CPU time in seconds.
+    pub cpu_seconds: Option<f64>,
+}
+
 /// The limits and measurements of a backend. `None` (or a neutral value) where the target
 /// does not know.
 pub trait Limits {
@@ -25,8 +42,11 @@ pub trait Limits {
     fn total_memory() -> Option<u64>;
     /// The memory the machine has available now (free and droppable) in bytes.
     fn available_memory() -> Option<u64>;
-    /// The resident memory of the process in bytes.
-    fn resident_memory() -> Option<u64>;
+    /// The figures of the process.
+    fn process() -> ProcessStats;
+    /// Resident memory in transparent huge pages in bytes. Walks the process's page tables:
+    /// only on demand.
+    fn huge_page_memory() -> Option<u64>;
     /// The CPU model's name.
     fn cpu_model() -> Option<String>;
     /// Share of the CPU time the hypervisor took since boot (0 on bare metal).
@@ -78,9 +98,14 @@ pub fn available_memory() -> Option<u64> {
     <Current as Limits>::available_memory()
 }
 
-/// See [`Limits::resident_memory`].
-pub fn resident_memory() -> Option<u64> {
-    <Current as Limits>::resident_memory()
+/// See [`Limits::process`].
+pub fn process() -> ProcessStats {
+    <Current as Limits>::process()
+}
+
+/// See [`Limits::huge_page_memory`].
+pub fn huge_page_memory() -> Option<u64> {
+    <Current as Limits>::huge_page_memory()
 }
 
 /// See [`Limits::cpu_model`].

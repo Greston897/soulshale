@@ -320,7 +320,7 @@ fn compact_json(text: &str) -> String {
 fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
-    let threads = std::thread::available_parallelism()
+    let threads = soulshale_platform::thread::cores()
         .map_or(1, std::num::NonZeroUsize::get)
         .min(items.len())
         .min(16);

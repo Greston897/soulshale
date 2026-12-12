@@ -1,7 +1,7 @@
 //! The phases of [`ServerWorld::tick`], split off to keep it readable; they run in this order.
 
+use soulshale_platform::time::Instant;
 use std::sync::Arc;
-use std::time::Instant;
 
 use soulshale_game::level::tiles::{Phases, TileRun};
 use soulshale_game::survival::rules::{Difficulty, Rule};
@@ -34,7 +34,7 @@ impl ServerWorld {
         if self.profiling || self.level.timings.is_some() {
             self.begin_profile_tick();
         }
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         self.players
             .recording
             .packs_applied(ctx.global.packs.applied());

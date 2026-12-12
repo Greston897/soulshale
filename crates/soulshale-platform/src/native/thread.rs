@@ -1,4 +1,6 @@
 use std::io;
+use std::num::NonZeroUsize;
+use std::time::Duration;
 
 use super::Native;
 use crate::thread::{STACK, ThreadClass, Threads};
@@ -45,8 +47,13 @@ impl Threads for Native {
     }
 
     #[inline]
-    fn cores() -> usize {
-        std::thread::available_parallelism().map_or(1, usize::from)
+    fn cores() -> Option<NonZeroUsize> {
+        std::thread::available_parallelism().ok()
+    }
+
+    #[inline]
+    fn sleep(duration: Duration) {
+        std::thread::sleep(duration);
     }
 }
 

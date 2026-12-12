@@ -455,8 +455,8 @@ fn long_in(root: &Compound, compound: &str, key: &str) -> i64 {
 
 /// The time now in milliseconds since the Unix epoch (`System.currentTimeMillis`).
 pub fn now_millis() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 

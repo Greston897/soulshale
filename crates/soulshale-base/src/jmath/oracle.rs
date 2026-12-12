@@ -6,11 +6,11 @@
 //! (`SoulshaleMath.java`) instead. The helper starts on the first question, answers over its
 //! stdin/stdout and stops again after a minute without questions; answers are cached.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::{Duration, Instant};
 
 use rustc_hash::FxHashMap;
 
@@ -215,7 +215,7 @@ impl MathOracle for JavaMath {
         if state.failed {
             return None;
         }
-        state.last_use = Some(Instant::now());
+        state.last_use = Some(soulshale_platform::time::now());
         match self.ask(&mut state, &keys) {
             Ok(answers) => {
                 if state.cache.len() + keys.len() > CACHE {
@@ -243,7 +243,7 @@ impl MathOracle for JavaMath {
 /// Stops the helper once it had no question for [`IDLE`]; ends with it.
 fn stop_when_idle(state: &Weak<Mutex<State>>) {
     loop {
-        std::thread::sleep(IDLE / 4);
+        soulshale_platform::thread::sleep(IDLE / 4);
         let Some(state) = state.upgrade() else {
             return;
         };
@@ -260,8 +260,8 @@ fn stop_when_idle(state: &Weak<Mutex<State>>) {
 
 /// A new directory only this process uses, for the helper's class file.
 fn private_dir() -> std::io::Result<PathBuf> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.subsec_nanos());
     let dir =
         std::env::temp_dir().join(format!("soulshale-math-{}-{nanos:09}", std::process::id()));

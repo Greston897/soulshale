@@ -13,7 +13,7 @@
 //! inventory mirror. Bedrock requests on these slots become Java clicks in the open menu
 //! ([`super::inventory`]).
 
-use std::time::{Duration, Instant};
+use soulshale_platform::time::Duration;
 
 use soulshale_protocol::codec::Reader as JReader;
 use soulshale_protocol::item::ItemStack;
@@ -245,7 +245,7 @@ fn stack_label(stack: &ItemStack) -> String {
 impl Session {
     /// Remembers what the player used: a menu opening next opens at it.
     pub(super) fn note_use(&mut self, used: Used) {
-        self.used = Some((used, Instant::now()));
+        self.used = Some((used, soulshale_platform::time::now()));
     }
 
     /// `open_screen` of a menu other than a merchant's: opens it on Bedrock.

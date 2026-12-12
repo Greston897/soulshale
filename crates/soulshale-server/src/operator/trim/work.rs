@@ -104,7 +104,7 @@ impl Guard for Online {
             if !control.paused.load(Ordering::Relaxed) && ticks_have_room(&self.global) {
                 return true;
             }
-            std::thread::sleep(Duration::from_millis(100));
+            soulshale_platform::thread::sleep(Duration::from_millis(100));
         }
     }
 

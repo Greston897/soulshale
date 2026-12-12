@@ -18,6 +18,7 @@ log.workspace = true
 soulshale-chunk.workspace = true
 soulshale-datapack.workspace = true
 soulshale-config.workspace = true
+soulshale-platform.workspace = true
 
 [lints]
 workspace = true

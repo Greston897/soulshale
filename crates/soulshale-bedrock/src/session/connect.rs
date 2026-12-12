@@ -4,13 +4,13 @@ use super::{EYE, JavaState, Link, Phase, Session, vehicle};
 use crate::login::{self, field};
 use crate::packets::{self as bp, id, input, status};
 use crate::skin::Skin;
+use soulshale_platform::time::Duration;
 use soulshale_protocol::packets::common::ClientInfo;
 use soulshale_protocol::packets::handshake::{Intent, Intention};
 use soulshale_protocol::packets::login::Hello;
 use soulshale_protocol::packets::play::serverbound as psb;
 use soulshale_protocol::types::{GameProfile, Uuid};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 /// Logins of one player per [`JOIN_WINDOW`] at most.
 const JOINS_PER_WINDOW: u8 = 5;
@@ -128,7 +128,7 @@ impl Session {
     /// Counts a login of `uuid`: at most [`JOINS_PER_WINDOW`] per [`JOIN_WINDOW`] (every join
     /// sends the player's skin, up to 1 MiB, to every Bedrock player).
     fn join_allowed(&self, uuid: u128) -> bool {
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         let Ok(mut joins) = self.shared.joins.lock() else {
             return true;
         };

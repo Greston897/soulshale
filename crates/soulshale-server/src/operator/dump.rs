@@ -3,10 +3,10 @@
 //! configuration files with every secret (passwords, secrets, tokens, keys) replaced by
 //! `<redacted>`, and the end of the log with IP addresses masked. Nothing is uploaded.
 
+use soulshale_platform::time::UNIX_EPOCH;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
@@ -125,7 +125,7 @@ fn facts(server: &Server) -> Facts {
     let _ = writeln!(
         s,
         "Available parallelism: {}",
-        std::thread::available_parallelism().map_or(0, std::num::NonZero::get)
+        soulshale_platform::thread::cores().map_or(0, std::num::NonZero::get)
     );
     {
         let times = global
@@ -267,7 +267,7 @@ pub(crate) fn create(server: &Server, then: impl FnOnce(Result<PathBuf, String>)
 
 fn write(facts: &Facts) -> Result<PathBuf, String> {
     let dir = &facts.dir;
-    let now = SystemTime::now()
+    let now = soulshale_platform::time::wall()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let (y, mo, d, h, mi, s) = soulshale_base::date::utc(now);

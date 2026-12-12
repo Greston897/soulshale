@@ -3,12 +3,12 @@
 //! ring of packed atomics: one store per packet, no allocation, written by the connection's
 //! writer and read when the connection ends.
 
+use soulshale_platform::time::Instant;
 use soulshale_protocol::State;
 use soulshale_protocol::codec::Reader;
 use soulshale_protocol::ids;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
-use std::time::Instant;
 
 /// Entries kept (a power of two).
 const SLOTS: usize = 128;
@@ -35,7 +35,7 @@ pub(crate) struct SentLog {
 impl SentLog {
     pub(crate) fn new() -> Self {
         Self {
-            start: Instant::now(),
+            start: soulshale_platform::time::now(),
             state: AtomicU8::new(state_tag(State::Handshake)),
             next: AtomicUsize::new(0),
             slots: std::array::from_fn(|_| AtomicU64::new(0)),

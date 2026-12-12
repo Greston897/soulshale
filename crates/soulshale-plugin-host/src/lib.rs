@@ -702,8 +702,8 @@ impl PluginHost {
             .iter()
             .map(|p| (p.manifest.id.as_str(), p.sha256.as_str()))
             .collect();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let crashed = crash::review(dir, &installed, now, host.inner.settings.skip_crashed);
         let file = dir.join(crash::CRASH_FILE);

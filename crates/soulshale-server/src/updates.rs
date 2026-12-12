@@ -6,10 +6,10 @@
 mod download;
 mod version;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_config::UpdateRules;
 
@@ -67,7 +67,7 @@ impl Updates {
                     .auto_update
                     .store(rules.auto_update, Ordering::Relaxed);
                 self.running = Some(Running {
-                    next: Instant::now() + FIRST_CHECK,
+                    next: soulshale_platform::time::now() + FIRST_CHECK,
                     shared: Arc::new(shared),
                 });
             }
@@ -80,7 +80,7 @@ impl Updates {
         let Some(running) = &mut self.running else {
             return;
         };
-        let now = Instant::now();
+        let now = soulshale_platform::time::now();
         if now < running.next || running.shared.busy.load(Ordering::Acquire) {
             return;
         }

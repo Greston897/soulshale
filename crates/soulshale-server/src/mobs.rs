@@ -289,8 +289,8 @@ impl WorldMobs {
         data.register(Arc::clone(&store) as _);
         // `RandomSource.create()`: seeded from the clock (parity runs: the parity seed).
         let seed = soulshale_game::mob::parity_shuffle_seed().unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            soulshale_platform::time::wall()
+                .duration_since(soulshale_platform::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos() as i64)
         });
         self.traders = Some(TraderSpawner::new(trader, seed));
@@ -847,7 +847,7 @@ impl WorldMobs {
         };
         let compute = run.survival.compute.clone();
         if !compute.is_some_and(|c| self.walk_in_lanes(level, &mut run, &c)) {
-            let started = std::time::Instant::now();
+            let started = soulshale_platform::time::now();
             let mut units = 0;
             let mut ents = std::mem::take(&mut level.entities);
             let roots = |ents: &Entities| {

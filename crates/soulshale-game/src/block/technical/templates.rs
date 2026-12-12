@@ -52,8 +52,8 @@ pub fn random_seed(seed: i64) -> i64 {
     if seed != 0 {
         return seed;
     }
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0))
 }
 

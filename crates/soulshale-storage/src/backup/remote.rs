@@ -7,13 +7,13 @@
 //! upload goes on where it stopped. Failed requests are retried with growing pauses; a sync that
 //! still fails is done again after the next backup. Credentials never appear in messages.
 
+use soulshale_platform::time::{Duration, UNIX_EPOCH};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
@@ -402,9 +402,9 @@ impl<'a> Client<'a> {
                 "Backup upload: {error}; trying again in {} s",
                 pause.as_secs()
             );
-            let until = std::time::Instant::now() + pause;
-            while std::time::Instant::now() < until && !self.stop.load(Ordering::Relaxed) {
-                std::thread::sleep(Duration::from_millis(100));
+            let until = soulshale_platform::time::now() + pause;
+            while soulshale_platform::time::now() < until && !self.stop.load(Ordering::Relaxed) {
+                soulshale_platform::thread::sleep(Duration::from_millis(100));
             }
             pause *= 2;
             attempt += 1;
@@ -439,7 +439,7 @@ impl<'a> Client<'a> {
         } else {
             format!("{}://{}{path}?{canonical_query}", self.scheme, self.host)
         };
-        let now = SystemTime::now()
+        let now = soulshale_platform::time::wall()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let date = amz_date(now);

@@ -297,8 +297,8 @@ impl OpenFile {
                 // A damaged own-format file (#167): it is kept aside for recovery and a new
                 // one takes the writes, so the region's chunks are saved again.
                 Err(e) if create && e.kind() == io::ErrorKind::InvalidData => {
-                    let millis = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
+                    let millis = soulshale_platform::time::wall()
+                        .duration_since(soulshale_platform::time::UNIX_EPOCH)
                         .map_or(0, |d| d.as_millis());
                     let aside = crate::files::with_suffix(path, &format!(".damaged-{millis}"));
                     std::fs::rename(path, &aside)?;

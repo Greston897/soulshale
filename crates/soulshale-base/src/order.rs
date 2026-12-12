@@ -293,7 +293,7 @@ pub fn set_shake(seed: Option<u64>) {
 fn shake(position: u64) {
     if let Some(seed) = SHAKE.get() {
         let mixed = (seed ^ position).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        std::thread::sleep(std::time::Duration::from_micros(mixed >> 56));
+        soulshale_platform::thread::sleep(std::time::Duration::from_micros(mixed >> 56));
     }
 }
 

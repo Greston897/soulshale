@@ -20,7 +20,6 @@ soulshale-datapack.workspace = true
 soulshale-multiversion.workspace = true
 soulshale-nbt.workspace = true
 soulshale-platform.workspace = true
-getrandom.workspace = true
 log.workspace = true
 rsa.workspace = true
 serde_json.workspace = true

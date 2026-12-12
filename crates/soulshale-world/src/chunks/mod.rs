@@ -79,12 +79,12 @@ use light_change::note_light;
 use order::{NOT_URGENT, job_priority, urgency};
 pub use ready::ReadyChanges;
 pub use settings::{ChunkSettings, SaveSettings};
+use soulshale_platform::time::Duration;
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};

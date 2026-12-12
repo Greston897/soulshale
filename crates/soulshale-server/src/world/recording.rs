@@ -18,7 +18,7 @@ impl ServerWorld {
     /// A checkpoint of the running session recording (#392): the chunks within the view
     /// distance of the recorded `players`, taken now and written in the background.
     pub(super) fn checkpoint_session_recording(&mut self, global: &Global, players: &[EntityId]) {
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         let radius = self.players.view_distance();
         let mut chunks = Vec::new();
         for &id in players {

@@ -599,7 +599,7 @@ fn export(source: &CommandSource, dir: &Path, level: &str, wanted: &str, compres
             vec![name(entry.display())],
         )),
     );
-    let started = std::time::Instant::now();
+    let started = soulshale_platform::time::now();
     let line = match storage::export(&entry.path, &out, compression) {
         Ok(len) => style::success(t(
             "backup.export.done",

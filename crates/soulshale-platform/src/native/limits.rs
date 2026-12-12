@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use super::Native;
-use crate::limits::Limits;
+use crate::limits::{Limits, ProcessStats};
 
 #[cfg(target_os = "linux")]
 mod cgroup;
 #[cfg(target_os = "linux")]
 mod proc;
+mod process;
 
 impl Limits for Native {
     #[cfg(target_os = "linux")]
@@ -119,9 +120,14 @@ impl Limits for Native {
     }
 
     #[inline]
-    fn resident_memory() -> Option<u64> {
+    fn process() -> ProcessStats {
+        process::process()
+    }
+
+    #[inline]
+    fn huge_page_memory() -> Option<u64> {
         #[cfg(target_os = "linux")]
-        return proc::resident();
+        return process::huge_page_memory();
         #[cfg(not(target_os = "linux"))]
         None
     }

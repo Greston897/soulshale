@@ -11,7 +11,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use std::time::Instant;
+use soulshale_platform::time::Instant;
 
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_command::error::CommandError;
@@ -78,7 +78,7 @@ pub(super) fn locate(
 ) -> Result<i32, CommandError> {
     this_world(source, env)?;
     let origin = source_block(source);
-    let started = Instant::now();
+    let started = soulshale_platform::time::now();
     match op {
         LocateOp::Structure => {
             let arg = resource_or_tag(args, "structure")?;
@@ -766,8 +766,8 @@ fn place_template(
     }
     // `StructureBlockEntity.createRandom(seed)`: the time for seed 0.
     let seed = if seed == 0 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0))
     } else {
         i64::from(seed)

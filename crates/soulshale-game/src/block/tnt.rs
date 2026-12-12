@@ -264,8 +264,8 @@ fn unique_seed() -> i64 {
             |u| u.wrapping_mul(1_181_783_497_276_652_981),
         )
         .wrapping_mul(1_181_783_497_276_652_981);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     unique ^ nanos as i64 ^ 0x5DEE_CE66
 }

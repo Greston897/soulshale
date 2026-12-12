@@ -193,7 +193,7 @@ fn status(server: &Server) -> Vec<Component> {
             lines.push(field("tunnel.relay", "Relay", relay));
         }
         TunnelState::Retrying { error, at } => {
-            let left = at.saturating_duration_since(std::time::Instant::now());
+            let left = at.saturating_duration_since(soulshale_platform::time::now());
             lines.push(field(
                 "tunnel.state",
                 "State",

@@ -222,7 +222,7 @@ pub struct Connection {
     /// chat is accepted unsigned even when the server enforces secure chat.
     pub is_virtual: bool,
     /// The last action of the player (`lastActionTime`, for `player-idle-timeout`).
-    pub last_action: std::time::Instant,
+    pub last_action: soulshale_platform::time::Instant,
     /// The packets handled since the session recording (`debug.session-recording`) last took
     /// them; `None` while the player is not recorded.
     pub recorded: Option<Vec<ServerboundPlay>>,
@@ -300,7 +300,7 @@ impl Connection {
             vehicle: VehicleInput::default(),
             play: Digging::new(),
             guard: InteractionGuard::default(),
-            last_action: std::time::Instant::now(),
+            last_action: soulshale_platform::time::now(),
             is_virtual,
             recorded: None,
             presence: Arc::default(),
@@ -461,7 +461,7 @@ impl Connection {
         self.handle_packet(packet, state, ctx, chat, play)?;
         // `handlePlayerKnownMovement`: a move of more than `sqrt(1e-5)` blocks.
         if acts || state.body.pos.distance_to_sqr(pos_before) > 1.0e-5 {
-            self.last_action = std::time::Instant::now();
+            self.last_action = soulshale_platform::time::now();
         }
         Ok(())
     }

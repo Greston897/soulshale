@@ -13,10 +13,10 @@ pub(crate) mod restart;
 pub(crate) mod schedule;
 pub(crate) mod trim;
 
+use soulshale_platform::time::{Duration, SystemTime};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
 
 /// The file of the state that survives restarts, in the server folder.
 pub(crate) const STATE_FILE: &str = "soulshale-state.json";
@@ -204,10 +204,10 @@ impl Backups {
     pub(crate) fn upload(&self, result: Option<Result<String, String>>) {
         let mut state = lock(&self.state);
         match result {
-            None => state.uploading_since = Some(SystemTime::now()),
+            None => state.uploading_since = Some(soulshale_platform::time::wall()),
             Some(result) => {
                 state.uploading_since = None;
-                state.last_upload = Some((SystemTime::now(), result));
+                state.last_upload = Some((soulshale_platform::time::wall(), result));
             }
         }
     }
@@ -229,7 +229,7 @@ impl Backups {
 
     /// A backup started.
     pub(crate) fn started(&self) {
-        lock(&self.state).running_since = Some(SystemTime::now());
+        lock(&self.state).running_since = Some(soulshale_platform::time::wall());
     }
 
     /// A backup ended (or could not start): its waiters hear the result.
@@ -255,7 +255,7 @@ pub(crate) fn backup_finished(
 ) {
     let path = archive.as_ref().ok().map(|p| p.display().to_string());
     global.operator.backups.finished(&BackupResult {
-        at: SystemTime::now(),
+        at: soulshale_platform::time::wall(),
         archive,
         took,
     });

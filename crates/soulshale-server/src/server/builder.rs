@@ -193,7 +193,7 @@ impl ServerBuilder {
     /// Loads the configuration, starts the threads and creates the worlds.
     pub fn start(self) -> Result<Server, StartError> {
         crash::install_hook();
-        let started = Instant::now();
+        let started = soulshale_platform::time::now();
         let mut phases = crate::startup::StartupPhases::new();
         crate::startup::log_starting(&self.version);
         let dir = self.dir;
@@ -1343,7 +1343,7 @@ impl Server {
             extra_locks: soulshale_base::hash::FxHashMap::default(),
             preparing: soulshale_base::hash::FxHashMap::default(),
             world_gen: parts.world_gen,
-            next_backup: Instant::now(),
+            next_backup: soulshale_platform::time::now(),
             backup: None,
             io: parts.io,
             _session_lock: parts.session_lock,

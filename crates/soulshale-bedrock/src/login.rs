@@ -8,9 +8,9 @@
 //! chain is verified (SEC-02).
 
 use p384::elliptic_curve::Generate;
+use soulshale_platform::time::{Duration, Instant, UNIX_EPOCH};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -103,7 +103,7 @@ impl TokenKeys {
             *g = map;
         }
         if let Ok(mut g) = self.fetched.write() {
-            *g = Some(Instant::now());
+            *g = Some(soulshale_platform::time::now());
         }
         n
     }
@@ -155,7 +155,7 @@ impl TokenKeys {
 
 /// Seconds since the Unix epoch.
 pub fn now_secs() -> u64 {
-    SystemTime::now()
+    soulshale_platform::time::wall()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
 }

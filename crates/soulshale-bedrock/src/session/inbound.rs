@@ -5,9 +5,9 @@ use crate::batch;
 use crate::login;
 use crate::packets::{self as bp, id, input, status};
 use crate::version::Version;
+use soulshale_platform::time::{Duration, Instant};
 use soulshale_protocol::packets::play::serverbound as psb;
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
 
 /// Plain bytes a client may send before its login beyond the largest batch (the network
 /// settings request and the handshake).
@@ -198,7 +198,9 @@ impl Session {
             (Phase::Playing, id::RESPAWN) => self.bedrock_respawn(body)?,
             (Phase::Playing, id::BLOCK_PICK_REQUEST) => self.pick_block(body)?,
             (Phase::Playing, id::MAP_INFO_REQUEST) => self.map_info_request(body)?,
-            (Phase::Playing, id::BOOK_EDIT) => self.book_edit(body, Instant::now())?,
+            (Phase::Playing, id::BOOK_EDIT) => {
+                self.book_edit(body, soulshale_platform::time::now())?;
+            }
             (Phase::Playing, id::BLOCK_ACTOR_DATA) => self.sign_edited(body)?,
             (Phase::Playing, id::LECTERN_UPDATE) => self.lectern_update(body)?,
             (Phase::Playing, id::SHOW_CREDITS) => self.credits_done(body)?,

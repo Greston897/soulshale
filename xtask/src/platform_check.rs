@@ -203,8 +203,22 @@ fn forbidden_crates(package: &Value) -> BTreeSet<String> {
     crates
 }
 
+/// Lists the files of the core crate in `dir` with their operating-system paths
+/// (`cargo xtask platform-check --where <crate dir>`).
+pub fn show(root: &Path, dir: &str) -> Result<()> {
+    for (file, n) in file_paths(root, dir.trim_end_matches('/'))? {
+        println!("{n:5}  {file}");
+    }
+    Ok(())
+}
+
 /// The forbidden paths in the tracked non-test sources under `<dir>/src`.
 fn count_paths(root: &Path, dir: &str) -> Result<usize> {
+    Ok(file_paths(root, dir)?.iter().map(|(_, n)| n).sum())
+}
+
+/// The tracked non-test sources under `<dir>/src` that have forbidden paths, and how many.
+fn file_paths(root: &Path, dir: &str) -> Result<Vec<(String, usize)>> {
     let out = Command::new("git")
         .current_dir(root)
         .args(["ls-files", "-z", "--", &format!("{dir}/src/*.rs")])
@@ -213,7 +227,7 @@ fn count_paths(root: &Path, dir: &str) -> Result<usize> {
     if !out.status.success() {
         return Err(format!("git ls-files: {}", out.status));
     }
-    let mut n = 0;
+    let mut found = Vec::new();
     for file in out.stdout.split(|b| *b == 0).filter(|f| !f.is_empty()) {
         let file = String::from_utf8_lossy(file).into_owned();
         if is_test_file(&file) {
@@ -223,9 +237,12 @@ fn count_paths(root: &Path, dir: &str) -> Result<usize> {
         let Ok(text) = std::fs::read_to_string(root.join(&file)) else {
             continue;
         };
-        n += paths_in(&text).map_err(|e| format!("{file}: {e}"))?;
+        let n = paths_in(&text).map_err(|e| format!("{file}: {e}"))?;
+        if n > 0 {
+            found.push((file, n));
+        }
     }
-    Ok(n)
+    Ok(found)
 }
 
 /// Test modules in files of their own, and the programs of a crate (`src/bin/`).

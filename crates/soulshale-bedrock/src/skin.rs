@@ -75,7 +75,7 @@ const TEXTURE_HOST: &str = "https://textures.minecraft.net/texture/";
 pub(crate) enum JavaSkin {
     Loading,
     /// The load failed at this time.
-    Failed(std::time::Instant),
+    Failed(soulshale_platform::time::Instant),
     Loaded(std::sync::Arc<Skin>),
 }
 

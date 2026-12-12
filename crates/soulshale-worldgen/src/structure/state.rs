@@ -131,7 +131,7 @@ impl<'g> StructureState<'g> {
             self.find_ring_biome(rings, x, z, &mut random)
                 .unwrap_or(ChunkPos::new(x, z))
         };
-        let threads = std::thread::available_parallelism()
+        let threads = soulshale_platform::thread::cores()
             .map_or(1, std::num::NonZeroUsize::get)
             .min(searches.len());
         if threads <= 1 && !background {

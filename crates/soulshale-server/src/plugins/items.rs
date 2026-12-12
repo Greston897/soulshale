@@ -519,8 +519,8 @@ impl ItemsGlobal for Services {
     ) -> Result<Handle> {
         let mut item = self.stacks.get(stack)?;
         // `hurtAndBreak` draws from the level's random; any random gives Vanilla's odds.
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let seed = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
             .map_or(0, |d| {
                 i64::from(d.subsec_nanos()) ^ i64::try_from(d.as_secs()).unwrap_or(0)
             });

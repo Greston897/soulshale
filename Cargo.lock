@@ -1796,6 +1796,7 @@ name = "soulshale-config"
 version = "0.1.0-beta.29"
 dependencies = [
  "log",
+ "soulshale-platform",
  "toml",
  "toml_edit",
 ]
@@ -1838,6 +1839,7 @@ dependencies = [
  "sha2",
  "soulshale-data",
  "soulshale-nbt",
+ "soulshale-platform",
  "ureq",
  "zip",
 ]
@@ -1916,7 +1918,6 @@ dependencies = [
 name = "soulshale-game"
 version = "0.1.0-beta.29"
 dependencies = [
- "getrandom 0.4.3",
  "log",
  "rsa",
  "serde_json",
@@ -1930,6 +1931,7 @@ dependencies = [
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-nbt",
+ "soulshale-platform",
  "soulshale-protocol",
  "soulshale-world",
  "soulshale-worldgen",
@@ -1985,7 +1987,6 @@ name = "soulshale-net"
 version = "0.1.0-beta.29"
 dependencies = [
  "env_logger",
- "getrandom 0.4.3",
  "libc",
  "log",
  "nix 0.32.0",
@@ -2020,8 +2021,10 @@ dependencies = [
 name = "soulshale-platform"
 version = "0.1.0-beta.29"
 dependencies = [
+ "getrandom 0.4.3",
  "libc",
  "log",
+ "microbench",
  "nix 0.32.0",
  "windows-sys 0.61.2",
 ]
@@ -2062,6 +2065,7 @@ dependencies = [
  "soulshale-data",
  "soulshale-macros",
  "soulshale-nbt",
+ "soulshale-platform",
 ]
 
 [[package]]
@@ -2096,7 +2100,6 @@ version = "0.1.0-beta.29"
 dependencies = [
  "flate2",
  "jiff",
- "libc",
  "log",
  "lzma-rs",
  "nix 0.32.0",
@@ -2124,7 +2127,6 @@ dependencies = [
  "tar",
  "tokio",
  "ureq",
- "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -2189,6 +2191,7 @@ dependencies = [
  "soulshale-config",
  "soulshale-data",
  "soulshale-datapack",
+ "soulshale-platform",
 ]
 
 [[package]]

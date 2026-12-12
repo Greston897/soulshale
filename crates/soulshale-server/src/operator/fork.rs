@@ -13,12 +13,12 @@
 //! Visitors of a creative fork play in creative there; the game mode they had before is kept
 //! in [`VISITORS_FILE`] and given back when they arrive in or join another world.
 
+use soulshale_platform::time::SystemTime;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::SystemTime;
 
 use soulshale_config::GameMode;
 
@@ -87,7 +87,7 @@ impl ForkInfo {
 
 /// Unix seconds now.
 pub(crate) fn now() -> u64 {
-    SystemTime::now()
+    soulshale_platform::time::wall()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
 }

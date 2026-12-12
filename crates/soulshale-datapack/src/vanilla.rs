@@ -53,7 +53,7 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     std::fs::create_dir_all(&root).map_err(io_err(&root))?;
 
     let tmp = root.join(format!("{SERVER_JAR_SHA1}.{unique}.tmp"));
-    let started = std::time::Instant::now();
+    let started = soulshale_platform::time::now();
     log::info!(
         "Unpacking the Vanilla data of Minecraft {VERSION_ID} into {} (first start only) ...",
         root.display()
@@ -106,7 +106,7 @@ fn with_retries<T>(mut f: impl FnMut() -> Result<T, Error>) -> Result<T, Error> 
                 log::warn!(
                     "Downloading the Minecraft server jar failed ({e}); trying again in {wait} s"
                 );
-                std::thread::sleep(std::time::Duration::from_secs(wait));
+                soulshale_platform::thread::sleep(std::time::Duration::from_secs(wait));
             }
             other => return other,
         }
@@ -134,7 +134,7 @@ fn wanted(name: &str) -> bool {
 
 /// Threads that write the pack's files.
 fn extract_threads() -> usize {
-    std::thread::available_parallelism()
+    soulshale_platform::thread::cores()
         .map_or(EXTRACT_THREADS, std::num::NonZeroUsize::get)
         .clamp(EXTRACT_THREADS, 4 * EXTRACT_THREADS)
 }

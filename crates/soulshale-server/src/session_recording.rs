@@ -658,7 +658,7 @@ impl SessionRecording {
         let codec = soulshale_storage::AnvilCodec::new(info, Compression::Deflate);
         let thread =
             soulshale_platform::thread::named("session-checkpoint".to_owned()).spawn(move || {
-                let started = std::time::Instant::now();
+                let started = soulshale_platform::time::now();
                 let tmp = root.join(format!("{tick}.tmp"));
                 match write_checkpoint(&codec, chunks, &tmp.join("world")) {
                     Ok((count, bytes)) => {
@@ -723,7 +723,7 @@ impl SessionRecording {
         let Some(root) = self.dir.clone() else {
             return;
         };
-        let started = std::time::Instant::now();
+        let started = soulshale_platform::time::now();
         match Session::create(&root, info, start, &self.server) {
             Ok((session, converting)) => {
                 if converting.is_some() {
@@ -1031,7 +1031,7 @@ impl Session {
         server: &str,
     ) -> Result<(Session, Option<std::thread::JoinHandle<()>>), String> {
         let world_dir = &info.dir;
-        let dir = root.join(utc_name(std::time::SystemTime::now()));
+        let dir = root.join(utc_name(soulshale_platform::time::wall()));
         // The tick waits for the copy only; a world in the own format is converted afterwards.
         let own_format = is_own_format(world_dir);
         let world = dir.join(if own_format { "world-own" } else { "world" });
@@ -1418,9 +1418,9 @@ fn json_f64(v: f64) -> String {
 }
 
 /// `YYYY-MM-DD_HH-MM-SS` in UTC.
-pub(crate) fn utc_name(time: std::time::SystemTime) -> String {
+pub(crate) fn utc_name(time: soulshale_platform::time::SystemTime) -> String {
     let secs = time
-        .duration_since(std::time::UNIX_EPOCH)
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
     let rest = secs % 86_400;

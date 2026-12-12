@@ -27,12 +27,6 @@ pub(super) fn meminfo(field: &str) -> Option<u64> {
     kib(&info, field)
 }
 
-/// `VmRSS` of `/proc/self/status` in bytes.
-pub(super) fn resident() -> Option<u64> {
-    let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    kib(&status, "VmRSS:")
-}
-
 /// The value of a `<field> <n> kB` line in bytes.
 fn kib(text: &str, field: &str) -> Option<u64> {
     let kib: u64 = text

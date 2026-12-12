@@ -1,6 +1,7 @@
 //! Startup, the tick loop (a port of Vanilla's `MinecraftServer.runServer`), world threads,
 //! global phases, autosave, config reload and shutdown.
 use soulshale_base::jcast;
+use soulshale_platform::time::{Duration, Instant};
 use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::Write as _;
@@ -10,7 +11,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 use std::{fmt, io};
 
 use soulshale_chunk::slots::{
@@ -1004,7 +1004,8 @@ impl Server {
         if self.ticks_until_autosave <= 0 {
             self.autosave();
         }
-        if self.config.server.backup.interval.get().is_some() && Instant::now() >= self.next_backup
+        if self.config.server.backup.interval.get().is_some()
+            && soulshale_platform::time::now() >= self.next_backup
         {
             self.next_backup = self.backup_due_after();
             self.start_backup(None);

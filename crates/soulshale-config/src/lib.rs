@@ -731,8 +731,8 @@ fn keep_damaged_properties(
     if replaced.is_empty() && !garbage && text_ok {
         return;
     }
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let secs = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let name = path.file_name().map_or_else(
         || "server.properties".to_owned(),

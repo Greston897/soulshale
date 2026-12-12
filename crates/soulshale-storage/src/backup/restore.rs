@@ -228,8 +228,8 @@ pub fn export(backup: &Path, out: &Path, level: u8) -> io::Result<u64> {
     let result = (|| {
         let mut zip = ZipWriter::new(io::BufWriter::new(File::create(&tmp)?));
         for file in &manifest.files {
-            let modified =
-                std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_nanos(file.modified));
+            let modified = soulshale_platform::time::UNIX_EPOCH
+                .checked_add(std::time::Duration::from_nanos(file.modified));
             let options = super::zip_options(level, file.size, modified);
             zip.start_file(file.path.as_str(), options)
                 .map_err(io::Error::other)?;

@@ -3,9 +3,11 @@
 //! files; it sets no limits the process could read, and threads have no scheduling classes.
 
 use std::io;
+use std::num::NonZeroUsize;
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::limits::Limits;
+use crate::limits::{Limits, ProcessStats};
+use crate::random::Random;
 use crate::thread::{STACK, ThreadClass, Threads};
 use crate::time::Clock;
 
@@ -48,8 +50,13 @@ impl Threads for Wasi {
     }
 
     #[inline]
-    fn cores() -> usize {
-        std::thread::available_parallelism().map_or(1, usize::from)
+    fn cores() -> Option<NonZeroUsize> {
+        std::thread::available_parallelism().ok()
+    }
+
+    #[inline]
+    fn sleep(duration: Duration) {
+        std::thread::sleep(duration);
     }
 }
 
@@ -90,7 +97,12 @@ impl Limits for Wasi {
     }
 
     #[inline]
-    fn resident_memory() -> Option<u64> {
+    fn process() -> ProcessStats {
+        ProcessStats::default()
+    }
+
+    #[inline]
+    fn huge_page_memory() -> Option<u64> {
         None
     }
 
@@ -119,4 +131,8 @@ impl Limits for Wasi {
 
     #[inline]
     fn set_huge_pages_off(_off: bool) {}
+}
+
+impl Random for Wasi {
+    type Rng = getrandom::SysRng;
 }

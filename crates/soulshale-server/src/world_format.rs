@@ -5,8 +5,8 @@
 //! the format it was found in, Anvil for every imported Vanilla, Paper or Spigot world, unless
 //! `storage.convert-world` converts it before it loads.
 
+use soulshale_platform::time::UNIX_EPOCH;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use soulshale_chunk::slots::WorldInfo;
 use soulshale_config::{Config, RegionFileCompression};
@@ -168,7 +168,7 @@ pub(crate) fn new_world_seed(level_dir: &Path, level_seed: &str) -> i64 {
 /// The conversion settings of the configuration.
 pub(crate) fn convert_settings(config: &Config, dir: &Path, threads: usize) -> ConvertSettings {
     let backup = config.server.storage.keep_converted_files.then(|| {
-        let now = SystemTime::now()
+        let now = soulshale_platform::time::wall()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         dir.join("world-format-backup").join(now.to_string())
@@ -272,7 +272,7 @@ pub(crate) fn open_offline(dir: &Path) -> Result<Offline, StartError> {
 }
 
 fn threads() -> usize {
-    std::thread::available_parallelism().map_or(1, usize::from)
+    soulshale_platform::thread::cores().map_or(1, usize::from)
 }
 
 /// `soulshale convert`: converts the world of the server folder `dir` into `to` (default:

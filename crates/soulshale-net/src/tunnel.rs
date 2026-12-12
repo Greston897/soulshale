@@ -13,11 +13,11 @@
 
 mod select;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
@@ -235,7 +235,7 @@ impl Task {
         let mut attempt: u32 = 0;
         loop {
             self.set(TunnelState::Connecting { attempt });
-            let started = Instant::now();
+            let started = soulshale_platform::time::now();
             let end = tokio::select! {
                 end = self.session() => end,
                 _ = stop.changed() => return,
@@ -260,9 +260,9 @@ impl Task {
             );
             self.set(TunnelState::Retrying {
                 error,
-                at: Instant::now()
+                at: soulshale_platform::time::now()
                     .checked_add(wait)
-                    .unwrap_or_else(Instant::now),
+                    .unwrap_or_else(soulshale_platform::time::now),
             });
             tokio::select! {
                 () = tokio::time::sleep(wait) => {}
@@ -350,7 +350,7 @@ impl Task {
             name,
             address,
             max_players,
-            since: Instant::now(),
+            since: soulshale_platform::time::now(),
             relay: relay.label(),
         });
         self.online(tls, addr).await

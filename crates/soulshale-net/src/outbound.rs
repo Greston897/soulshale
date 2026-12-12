@@ -886,7 +886,7 @@ fn timed_frame(
     auto: &mut AutoLevel,
     level: i32,
 ) -> Vec<u8> {
-    let started = std::time::Instant::now();
+    let started = soulshale_platform::time::now();
     let mut f = Vec::new();
     let _ = encode_frame(body, threshold, codec, &mut f);
     auto.compressed(level, body.len(), f.len(), started.elapsed());
@@ -939,17 +939,17 @@ const MIN_WINDOW_BYTES: usize = 16 * 1024;
 /// When a writer has to be done once its connection is closed ([`CLOSE_GRACE`]).
 struct Closing {
     closed: Arc<AtomicBool>,
-    deadline: Option<std::time::Instant>,
+    deadline: Option<soulshale_platform::time::Instant>,
 }
 
 impl Closing {
     /// The time left before the writer gives up: `None` while the connection is open.
     fn left(&mut self) -> Option<Duration> {
         if self.deadline.is_none() && self.closed.load(Ordering::Relaxed) {
-            self.deadline = std::time::Instant::now().checked_add(CLOSE_GRACE);
+            self.deadline = soulshale_platform::time::now().checked_add(CLOSE_GRACE);
         }
         self.deadline
-            .map(|d| d.saturating_duration_since(std::time::Instant::now()))
+            .map(|d| d.saturating_duration_since(soulshale_platform::time::now()))
     }
 }
 
@@ -962,7 +962,7 @@ async fn write_bounded<W: tokio::io::AsyncWrite + Unpin>(
     timeout: Duration,
     closing: &mut Closing,
 ) -> std::io::Result<()> {
-    let mut window = std::time::Instant::now();
+    let mut window = soulshale_platform::time::now();
     let mut window_bytes = 0usize;
     while !data.is_empty() {
         let wait = match closing.left() {
@@ -982,7 +982,7 @@ async fn write_bounded<W: tokio::io::AsyncWrite + Unpin>(
             if window_bytes < MIN_WINDOW_BYTES {
                 return Err(std::io::ErrorKind::TimedOut.into());
             }
-            window = std::time::Instant::now();
+            window = soulshale_platform::time::now();
             window_bytes = 0;
         }
     }
@@ -1099,7 +1099,7 @@ pub(crate) async fn tcp_writer(
             if done < wire.buf.len() {
                 // The link is slower than what was sent: the senders hold back meanwhile.
                 congested.store(true, Ordering::Relaxed);
-                let started = std::time::Instant::now();
+                let started = soulshale_platform::time::now();
                 let written = write_bounded(
                     &mut socket,
                     wire.buf.get(done..).unwrap_or_default(),

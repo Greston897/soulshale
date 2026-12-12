@@ -8,11 +8,11 @@
 //! file, synced and renamed, so it is complete or absent. A damaged batch is refused as a
 //! whole.
 
+use soulshale_platform::time::UNIX_EPOCH;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use soulshale_base::ChunkPos;
 use soulshale_chunk::store::{RecordMeta, Stream};
@@ -156,7 +156,7 @@ pub struct RunDir {
 
 /// Seconds since the Unix epoch.
 pub(crate) fn now_secs() -> u64 {
-    SystemTime::now()
+    soulshale_platform::time::wall()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
 }

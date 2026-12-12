@@ -14,11 +14,11 @@ mod work;
 
 pub(crate) use work::free_space;
 
+use soulshale_platform::time::{Duration, Instant};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
 use soulshale_base::hash::FxHashMap;
 use soulshale_protocol::text::{Arg, ClickEvent, Component, style};
@@ -318,7 +318,7 @@ pub(crate) fn start_scan(
                     Planned {
                         plan,
                         settings,
-                        at: Instant::now(),
+                        at: soulshale_platform::time::now(),
                     },
                 );
             }
@@ -807,8 +807,8 @@ fn expire(root: PathBuf, dimensions: Vec<String>, keep_days: u32) {
     if keep_days == 0 {
         return;
     }
-    let cutoff = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let cutoff = soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
         .saturating_sub(u64::from(keep_days) * 86_400);
     let task = move || {
@@ -888,14 +888,14 @@ pub(crate) fn stop(global: &Global) {
     for job in &jobs {
         job.control.stop.store(true, Ordering::Relaxed);
     }
-    let until = Instant::now() + Duration::from_secs(60);
+    let until = soulshale_platform::time::now() + Duration::from_secs(60);
     for job in jobs {
         let handle = lock(&job.thread).take();
         let Some(handle) = handle else {
             continue;
         };
-        while !handle.is_finished() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(20));
+        while !handle.is_finished() && soulshale_platform::time::now() < until {
+            soulshale_platform::thread::sleep(Duration::from_millis(20));
         }
         if handle.is_finished() {
             let _ = handle.join();

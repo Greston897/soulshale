@@ -3,10 +3,10 @@
 //! `<name>.fork-tmp/`, which then replaces `<name>/` and opens as an extra world. Forks found
 //! in the server folder load at the start.
 
+use soulshale_platform::time::{Duration, Instant};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
 
 use soulshale_storage::level_dat::{GeneratorRecord, LevelData, Spawn};
 
@@ -167,7 +167,7 @@ impl Server {
                     creative,
                 },
                 source: place,
-                started: Instant::now(),
+                started: soulshale_platform::time::now(),
                 reset: false,
             });
         match job {
@@ -216,7 +216,7 @@ impl Server {
                 ..old
             },
             source: place,
-            started: Instant::now(),
+            started: soulshale_platform::time::now(),
             reset: true,
         };
         Ok((source, job))
