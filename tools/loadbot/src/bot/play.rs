@@ -341,7 +341,7 @@ pub(super) async fn tick_moves(
         // An idle Vanilla client still sends its position every 20 ticks (the position reminder
         // of `LocalPlayer.sendPosition`); the server checks on that move which entities the
         // player sees, so idle bots near each other get paired as real players do.
-        if st.ticks % POSITION_REMINDER_TICKS == 0 {
+        if st.ticks.is_multiple_of(POSITION_REMINDER_TICKS) {
             conn.queue(&MovePlayerPos {
                 x: *x,
                 y: *y,
