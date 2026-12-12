@@ -16,12 +16,17 @@ soulshale-chunk.workspace = true
 soulshale-data.workspace = true
 
 [dev-dependencies]
+microbench.workspace = true
 # Reads Vanilla worlds and the light goldens.
 serde_json.workspace = true
 soulshale-nbt.workspace = true
 soulshale-storage.workspace = true
 # The chunk runtime, for light across generation steps.
 soulshale-world.workspace = true
+
+[[bench]]
+name = "light"
+harness = false
 
 [lints]
 workspace = true
