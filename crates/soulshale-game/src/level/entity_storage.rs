@@ -1181,7 +1181,7 @@ fn create_entity_in(
             .and_then(crate::mob::nbt::tag_component);
         data.fall_distance =
             crate::mob::entity_nbt::get_double(&nbt, "fall_distance").unwrap_or(0.0);
-        ents.spawn_with(new, |part, id| part.items.push(id, data))
+        ents.spawn_with(new, |kinds, id| kinds.items.push(id, data))
     } else if kind == ids::FALLING_BLOCK {
         let state = nbt
             .get("BlockState")

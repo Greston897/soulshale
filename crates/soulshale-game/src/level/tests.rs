@@ -1213,13 +1213,7 @@ fn tnt_cannon_bench() {
         tick(&mut level);
         times.push(started.elapsed().as_secs_f64() * 1000.0);
     }
-    for v in level
-        .entities
-        .store
-        .parts()
-        .iter()
-        .flat_map(|p| &p.columns().velocity)
-    {
+    for v in &level.entities.store.columns().velocity {
         moved += v.length_sqr();
     }
     println!("tnt cannon: tick times {times:.2?} ms, velocity² sum {moved:.3}");

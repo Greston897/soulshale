@@ -32,7 +32,7 @@ impl ChunkTracker {
         let Some(row) = input.entities.row(id) else {
             return;
         };
-        let core = input.entities.core;
+        let core = input.entities.columns();
         let i = index(id);
         if self.tracked.len() <= i as usize {
             self.tracked.resize_with(i as usize + 1, || None);

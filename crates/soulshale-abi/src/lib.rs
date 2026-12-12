@@ -341,11 +341,9 @@ decl! {
             /// (plugin hosts whose plugins expect a main thread). Logged and measured.
             EXCLUSIVE_LIFECYCLE = 1,
             /// Every handler of the plugin may run on several threads at once, each for one
-            /// lane of a world's entity walk (`performance.region-threading.entity-lanes`): it
-            /// reads and changes only what its event names, and changes anything else through
-            /// tasks. The walk runs in lanes only while every plugin subscribed to an event
-            /// kind that can fire in it (`meta::EVENT_RECORDS`, `walk`) has this flag; hosts
-            /// that predate it ignore it.
+            /// region of a world: it reads and changes only what its event names, and changes
+            /// anything else through tasks. A declaration for hosts that tick parts of a world
+            /// in parallel; a host that ticks each world on one thread ignores it.
             REGION_SAFE = 2,
             /// Since ABI 1.2. The plugin may be called on several threads at once
             /// (`threading = "concurrent"` in `plugin.toml`, which hosts that read no manifest

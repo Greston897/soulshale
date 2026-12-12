@@ -128,8 +128,6 @@ pub struct ServerWorld {
     lent: Arc<crate::commands::LentLevels>,
     /// The tracker's result of the last tick.
     entity_updates: TrackerOutput,
-    /// The gathered entity rows the tracker reads while the world has several partitions.
-    flat_rows: soulshale_world::entity::FlatScratch,
     /// Buffers of the batched sending of `entity_updates`.
     fan_out: FanOut,
     /// Overload protection of the tracker.
@@ -341,7 +339,6 @@ impl ServerWorld {
             level,
             lent: Arc::default(),
             entity_updates: TrackerOutput::default(),
-            flat_rows: soulshale_world::entity::FlatScratch::default(),
             fan_out: FanOut::default(),
             overload: Overload::default(),
             regulator: overload::Regulator::default(),
@@ -1018,9 +1015,7 @@ impl ServerWorld {
         self.level.chunks.release_memory(keep_generator);
         self.packets.release_memory();
         self.level.entities.shrink_to_fit();
-        if let Some(tracker) = self.survival.tracker_mut() {
-            tracker.release_memory();
-        }
+        self.survival.tracker.release_memory();
         self.entity_updates.release_memory();
         self.memory_released = !keep_generator;
     }

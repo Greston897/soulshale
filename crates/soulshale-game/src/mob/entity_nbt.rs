@@ -188,10 +188,10 @@ pub fn load_base(ents: &mut Entities, id: EntityId, tag: &Compound, complete: bo
     if complete || cooldown.is_some() {
         let cooldown = cooldown.unwrap_or(0);
         if cooldown > 0 {
-            if let Some(part) = ents.part_of_mut(id) {
-                part.portals.entry(id).or_default().cooldown = cooldown;
+            if let Some(kinds) = ents.kinds_of_mut(id) {
+                kinds.portals.entry(id).or_default().cooldown = cooldown;
             }
-        } else if let Some(p) = ents.part_of_mut(id).and_then(|p| p.portals.get_mut(&id)) {
+        } else if let Some(p) = ents.kinds_of_mut(id).and_then(|p| p.portals.get_mut(&id)) {
             p.cooldown = 0;
         }
     }
@@ -244,7 +244,7 @@ pub fn save_base(ents: &Entities, id: EntityId, out: &mut Compound) {
         }
     }
     let cooldown = ents
-        .part_of(id)
+        .kinds_of(id)
         .and_then(|p| p.portals.get(&id))
         .map_or(0, |p| p.cooldown);
     out.insert("PortalCooldown", cooldown);

@@ -292,7 +292,7 @@ impl ServerWorld {
                 // Command block minecarts.
                 let global = ctx.global;
                 let lent = Arc::clone(&self.lent);
-                // The walk pairs what it adds at its end, the same with lanes or without.
+                // What the walk adds pairs after it (`Entities::pause_pairing`).
                 self.level.entities.pause_pairing(true);
                 lent.with(ctx.other_levels(), || self.tick_entities(global));
                 self.level.entities.pause_pairing(false);
@@ -361,9 +361,9 @@ impl ServerWorld {
         // `applyEffectsFromBlocks` in the players' `aiStep`: Vanilla ticks the players in the
         // connection tick after the level tick, on the new game time.
         self.players_inside_blocks(ctx.compute);
-        self.mobs.player_ticks(
+        self.survival.do_tick(
             &mut self.level,
-            &mut self.survival,
+            self.mobs.cx_mut(),
             ctx.global,
             &self.dimension,
             &mut portals,

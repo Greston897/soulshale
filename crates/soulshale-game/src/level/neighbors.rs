@@ -108,11 +108,6 @@ pub struct NeighborUpdater {
 }
 
 impl NeighborUpdater {
-    /// The most chained updates (`maxChainedNeighborUpdates`).
-    pub(super) fn max_chained(&self) -> i32 {
-        self.max_chained
-    }
-
     pub(super) fn new(max_chained: i32) -> NeighborUpdater {
         NeighborUpdater {
             max_chained,

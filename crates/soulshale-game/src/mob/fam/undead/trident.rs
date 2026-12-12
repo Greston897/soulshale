@@ -730,7 +730,7 @@ mod tests {
             Rotation::default(),
             d,
         );
-        let row = level.entities.player_slot(player);
+        let row = level.entities.player_row(player);
         let mut players = level.entities.lend_players();
         let data = row.and_then(|r| players.get_mut(r)).expect("player data");
         level.entities.elsewhere = crate::presence::Elsewhere(Some(std::sync::Arc::new(Away)));

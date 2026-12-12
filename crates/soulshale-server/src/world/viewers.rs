@@ -16,8 +16,8 @@ impl ServerWorld {
     pub(super) fn collect_viewers(&mut self) {
         self.viewers.clear();
         self.moved_viewers.clear();
-        let (store, parts) = self.level.entities.split_parts();
-        for (entity, player) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+        let (store, kinds) = self.level.entities.split_kinds();
+        for (entity, player) in kinds.players.iter_mut() {
             // What `ServerPlayer.broadcastToPlayer` reads of the player.
             if let Some(mut e) = store.get_mut(entity) {
                 let spectator = player.game_mode == GameMode::Spectator;
@@ -116,7 +116,7 @@ impl ServerWorld {
         self.collect_viewers();
         let entities = &self.level.entities;
         let input = TrackerInput {
-            entities: entities.store.flat_rows(&mut self.flat_rows),
+            entities: &entities.store,
             viewers: &self.viewers,
             chunk_pending: &|player, chunk| WorldPlayers::chunk_pending(entities, player, chunk),
             moved_viewers: &self.moved_viewers,
@@ -125,10 +125,9 @@ impl ServerWorld {
             threads: compute.phase_threads(),
             fork: &|n, job| compute.for_each(n, job),
         };
-        if let Some(tracker) = self.survival.tracker_mut() {
-            adopt(tracker, &input, &adopted, &mut self.entity_updates);
-            tracker.update(&input, &mut self.entity_updates);
-        }
+        let tracker = &mut *self.survival.tracker;
+        adopt(tracker, &input, &adopted, &mut self.entity_updates);
+        tracker.update(&input, &mut self.entity_updates);
         self.level.entities.store.clear_changes();
         self.send_tracked(compute, global);
         self.survival.deliver_later(&mut self.level, global);
@@ -146,7 +145,7 @@ impl ServerWorld {
         self.entity_updates.clear();
         let entities = &self.level.entities;
         let input = TrackerInput {
-            entities: entities.store.flat_rows(&mut self.flat_rows),
+            entities: &entities.store,
             viewers: &self.viewers,
             chunk_pending: &|player, chunk| WorldPlayers::chunk_pending(entities, player, chunk),
             moved_viewers: &[],
@@ -155,9 +154,9 @@ impl ServerWorld {
             threads: compute.phase_threads(),
             fork: &|n, job| compute.for_each(n, job),
         };
-        if let Some(tracker) = self.survival.tracker_mut() {
-            tracker.send_changes(&input, &mut self.entity_updates);
-        }
+        self.survival
+            .tracker
+            .send_changes(&input, &mut self.entity_updates);
         self.level.entities.store.clear_sync_flags();
         self.fan_out.attributes = self.players.take_due_attributes(
             &mut self.level.entities,
@@ -203,7 +202,7 @@ impl ServerWorld {
                     .is_none_or(|p| !p.survival.removed)
             });
             let input = TrackerInput {
-                entities: entities.store.flat_rows(&mut self.flat_rows),
+                entities: &entities.store,
                 viewers: &self.viewers,
                 chunk_pending: &|player, chunk| {
                     WorldPlayers::chunk_pending(entities, player, chunk)
@@ -214,10 +213,9 @@ impl ServerWorld {
                 threads: compute.phase_threads(),
                 fork: &|n, job| compute.for_each(n, job),
             };
-            if let Some(tracker) = self.survival.tracker_mut() {
-                adopt(tracker, &input, &adopted, &mut self.entity_updates);
-                tracker.pair_changes(&input, &mut self.entity_updates);
-            }
+            let tracker = &mut *self.survival.tracker;
+            adopt(tracker, &input, &adopted, &mut self.entity_updates);
+            tracker.pair_changes(&input, &mut self.entity_updates);
             self.level.entities.store.clear_changes();
             self.send_tracked(compute, global);
         }

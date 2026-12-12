@@ -44,9 +44,9 @@ impl WorldPlayers {
             &self.structures,
         );
         let entities = &mut level.entities;
-        let (store, parts) = entities.split_parts();
+        let (store, kinds) = entities.split_kinds();
         let mut floating = Vec::new();
-        for (id, player) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+        for (id, player) in kinds.players.iter_mut() {
             if let Some(entity) = store.get(id) {
                 let body = Body {
                     pos: entity.pos(),

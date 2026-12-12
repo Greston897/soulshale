@@ -61,7 +61,7 @@ impl HeightmapKind {
 
     /// Whether a block with these flags counts for this heightmap (`isOpaque` predicate).
     #[inline]
-    pub const fn matches(self, flags: facts::Flags) -> bool {
+    pub const fn matches(self, flags: u8) -> bool {
         match self {
             Self::WorldSurfaceWg | Self::WorldSurface => flags & facts::AIR == 0,
             Self::OceanFloorWg | Self::OceanFloor => flags & facts::BLOCKS_MOTION != 0,

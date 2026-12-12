@@ -44,11 +44,6 @@ impl TickOrder {
         self.list.len()
     }
 
-    /// The slots, holes included.
-    pub(super) fn into_slots(self) -> Vec<Option<EntityId>> {
-        self.list
-    }
-
     /// Closes all holes and reports the new slot of every moved id.
     pub(super) fn compact(&mut self, mut moved: impl FnMut(EntityId, u32)) {
         if self.holes == 0 {
@@ -82,16 +77,11 @@ impl TickCursor {
     }
 
     pub(super) fn next(&mut self, order: &TickOrder) -> Option<EntityId> {
-        self.next_slot(order).map(|(_, id)| id)
-    }
-
-    /// The next entity with its slot.
-    pub(super) fn next_slot(&mut self, order: &TickOrder) -> Option<(u32, EntityId)> {
         while self.next < self.end {
-            let slot = self.next;
+            let entry = order.list.get(self.next).copied().flatten();
             self.next += 1;
-            if let Some(id) = order.list.get(slot).copied().flatten() {
-                return Some((u32::try_from(slot).unwrap_or(u32::MAX), id));
+            if entry.is_some() {
+                return entry;
             }
         }
         None

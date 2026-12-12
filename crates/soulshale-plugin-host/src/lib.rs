@@ -36,7 +36,6 @@ mod permissions;
 mod pins;
 mod registry;
 mod restart;
-mod round;
 mod scheduler;
 mod serial_lock;
 mod server;
@@ -70,7 +69,6 @@ pub use packets::{
     Around, PacketInterest, PacketProtocol, PacketStage, Peer, Protocol, Verdict, packet_id,
 };
 pub use restart::{MANAGER_SERVICE, ManagerRequest, ManagerTable, RestartDone, manager_op};
-pub use round::{OnEscape, RoundThread};
 pub use scheduler::{ChunkRequest, ChunkRequestDone};
 use serial_lock::SerialLock;
 pub use server::ServerHost;
@@ -576,11 +574,6 @@ impl Inner {
             return None;
         }
         Some((inner, plugin))
-    }
-
-    /// Whether plugin `local` is region-safe ([`abi::plugin_flag::REGION_SAFE`]).
-    pub(crate) fn region_safe(&self, local: u32) -> bool {
-        self.plugin(local).is_some_and(|p| p.info.region_safe())
     }
 
     pub(crate) fn plugin(&self, local: u32) -> Option<Arc<Plugin>> {
@@ -1186,16 +1179,6 @@ impl PluginHost {
             new.sha256
         );
         Ok(())
-    }
-
-    /// Whether a world's entity walk and players' ticks may run in lanes
-    /// (`performance.region-threading.entity-lanes`): every plugin subscribed to an event kind
-    /// that can fire in them ([`abi::meta::fires_in_walk`]) is region-safe
-    /// ([`abi::plugin_flag::REGION_SAFE`]); otherwise they run serially. Read once per phase.
-    pub fn region_safe(&self) -> bool {
-        self.inner
-            .events
-            .walk_subscribers(|plugin| self.inner.region_safe(plugin))
     }
 
     /// Whether any plugin listens to an event kind ([`abi::events::event`]); hook points check

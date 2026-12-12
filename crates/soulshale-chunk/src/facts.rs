@@ -11,42 +11,36 @@ pub type BlockStateId = u16;
 /// Biome id in the server's biome registry (dynamic, fixed after the registries are loaded).
 pub type BiomeId = u16;
 
-/// The flags of a block state.
-pub type Flags = u16;
-
 /// `BlockState.isAir()`.
-pub const AIR: Flags = 1 << 0;
+pub const AIR: u8 = 1 << 0;
 /// `BlockState.isRandomlyTicking()`.
-pub const RANDOM_TICKING: Flags = 1 << 1;
+pub const RANDOM_TICKING: u8 = 1 << 1;
 /// The state's fluid state is not empty.
-pub const FLUID: Flags = 1 << 2;
+pub const FLUID: u8 = 1 << 2;
 /// The state's fluid state is randomly ticking.
-pub const FLUID_RANDOM_TICKING: Flags = 1 << 3;
+pub const FLUID_RANDOM_TICKING: u8 = 1 << 3;
 /// The collision shape is neither empty nor a full cube, or depends on context.
-pub const SPECIAL_COLLISION: Flags = 1 << 4;
+pub const SPECIAL_COLLISION: u8 = 1 << 4;
 /// The block is in the `blocks_motion_in_heightmap` tag.
-pub const BLOCKS_MOTION: Flags = 1 << 5;
+pub const BLOCKS_MOTION: u8 = 1 << 5;
 /// The block is in the `blocks_motion_in_heightmap_no_leaves` tag.
-pub const BLOCKS_MOTION_NO_LEAVES: Flags = 1 << 6;
+pub const BLOCKS_MOTION_NO_LEAVES: u8 = 1 << 6;
 /// `BlockState.isRedstoneConductor()`.
-pub const CONDUCTOR: Flags = 1 << 7;
-/// What an entity does to the block can reach beyond it at once (redstone components, rails,
-/// tripwires, portals, TNT): entity lanes keep such sections in the main lane.
-pub const INTERACTIVE: Flags = 1 << 8;
+pub const CONDUCTOR: u8 = 1 << 7;
 
 /// Tables handed to [`install`].
 #[derive(Debug, Clone, Copy)]
 pub struct Tables {
-    /// The flags of every block state, indexed by [`BlockStateId`]. Its length is the size of the
+    /// One flag byte per block state, indexed by [`BlockStateId`]. Its length is the size of the
     /// global block state palette.
-    pub block_flags: &'static [Flags],
+    pub block_flags: &'static [u8],
     /// Number of entries in the biome registry.
     pub biome_count: u32,
 }
 
 #[derive(Debug)]
 struct Installed {
-    block_flags: &'static [Flags],
+    block_flags: &'static [u8],
     block_bits: u8,
     biome_count: u32,
     biome_bits: u8,
@@ -86,9 +80,9 @@ fn installed() -> &'static Installed {
         .expect("soulshale_chunk::facts::install must be called at startup")
 }
 
-/// The flags of a block state; unknown ids have no flags.
+/// Flag byte of a block state; unknown ids have no flags.
 #[inline]
-pub fn block_flags(state: BlockStateId) -> Flags {
+pub fn block_flags(state: BlockStateId) -> u8 {
     installed()
         .block_flags
         .get(usize::from(state))
@@ -132,7 +126,7 @@ pub fn install_vanilla(
     use soulshale_data::block::BlockState;
     use soulshale_data::block::{BLOCKS, STATE_COUNT, flags};
 
-    let mut in_tag: Vec<Flags> = vec![0; BLOCKS.len()];
+    let mut in_tag = vec![0u8; BLOCKS.len()];
     for (ids, flag) in [
         (motion_blocking, BLOCKS_MOTION),
         (motion_blocking_no_leaves, BLOCKS_MOTION_NO_LEAVES),
@@ -143,7 +137,7 @@ pub fn install_vanilla(
             }
         }
     }
-    let table: Vec<Flags> = (0..STATE_COUNT)
+    let table: Vec<u8> = (0..STATE_COUNT)
         .map(|index| {
             let state = BlockState(u16::try_from(index).unwrap_or(u16::MAX));
             let mut value = in_tag[usize::from(state.block().0)];
@@ -155,9 +149,6 @@ pub fn install_vanilla(
             }
             if state.has(flags::REDSTONE_CONDUCTOR) {
                 value |= CONDUCTOR;
-            }
-            if interactive(state) {
-                value |= INTERACTIVE;
             }
             let fluid = state.fluid_state();
             if !fluid.is_empty() {
@@ -180,38 +171,6 @@ pub fn install_vanilla(
         block_flags: Box::leak(table.into_boxed_slice()),
         biome_count,
     })
-}
-
-/// Block state properties whose change reacts to power or entities and passes it on.
-const REACTIVE_PROPERTIES: [&str; 6] = [
-    "powered",
-    "power",
-    "triggered",
-    "enabled",
-    "attached",
-    "disarmed",
-];
-
-/// Blocks that move entities far or remove themselves in a chain at once, without a property
-/// that says so.
-const REACTIVE_BLOCKS: [&str; 4] = [
-    "minecraft:nether_portal",
-    "minecraft:end_portal",
-    "minecraft:end_gateway",
-    "minecraft:tnt",
-];
-
-/// [`INTERACTIVE`]: signal sources, blocks with a reactive property and the reactive blocks.
-/// A comparator input (a container, a beehive, a composter) is none: its change only notifies
-/// the comparators up to two blocks away (`updateNeighbourForOutputSignal`), which schedule a
-/// tick and are interactive themselves.
-fn interactive(state: soulshale_data::block::BlockState) -> bool {
-    use soulshale_data::block::flags;
-    state.has(flags::SIGNAL_SOURCE)
-        || state
-            .properties()
-            .any(|(name, _)| REACTIVE_PROPERTIES.contains(&name))
-        || REACTIVE_BLOCKS.contains(&state.block().name())
 }
 
 /// `Mth.ceillog2`: bits needed for `count` distinct values (0 for 0 or 1).

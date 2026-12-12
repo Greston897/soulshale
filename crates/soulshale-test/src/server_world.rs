@@ -41,7 +41,6 @@ use crate::trace::{EntityObs, TickObs};
 use crate::world::{Execution, ScenarioWorld, SectionRead};
 
 mod folder;
-mod lanes;
 
 use folder::{install_datapack, install_level, server_dir};
 
@@ -197,8 +196,6 @@ impl ChunkStoreProvider for MemoryStores {
 /// The server of a scenario across dimensions.
 pub struct ServerWorld {
     server: Server,
-    /// The entity walks run in lane rounds ([`ServerWorld::with_lanes`]).
-    lanes: bool,
     spec: WorldSpec,
     dir: PathBuf,
     /// The world block ops and observations work in.
@@ -283,6 +280,11 @@ impl ServerWorld {
         Self::with_scheduler(spec, Box::new(soulshale_server::InlineScheduler))
     }
 
+    /// [`crate::world::WorldFactory`] of scenarios across dimensions.
+    pub fn factory(spec: &WorldSpec, _execution: Execution) -> Box<dyn ScenarioWorld> {
+        Box::new(Self::new(spec).unwrap_or_else(|e| panic!("{e}")))
+    }
+
     /// [`ServerWorld::new`] with the server's jobs on `scheduler` instead of inline (the
     /// stream-identity check runs the tick phases on threads).
     pub fn with_scheduler(
@@ -363,7 +365,6 @@ impl ServerWorld {
         }
         let selected = world_id(&server, &spec.dimension)?;
         let mut world = Self {
-            lanes: false,
             server,
             spec: spec.clone(),
             dir,
@@ -391,17 +392,6 @@ impl ServerWorld {
         world
             .server
             .command(&format!("difficulty {}", spec.difficulty));
-        if crate::entity_island() {
-            let worlds: Vec<WorldId> = world.server.global().dimensions.worlds().collect();
-            for id in worlds {
-                world
-                    .server
-                    .world(id)
-                    .level_mut()
-                    .entities
-                    .set_partitioned(true);
-            }
-        }
         let overworld = world_id(&world.server, OVERWORLD)?;
         let predecorated = if spec.snapshot.is_some() && world.selected == overworld {
             crate::snapshot::predecorate(world.server.world(overworld).level_mut(), &spec.forced)?
@@ -556,20 +546,6 @@ impl ServerWorld {
                     break;
                 }
             }
-        }
-    }
-
-    /// Replaces the plugin hooks of every world ([`Level::set_hooks`]).
-    pub(crate) fn set_game_hooks(
-        &mut self,
-        hooks: &Arc<dyn soulshale_game::hooks::GameHooks + Send>,
-    ) {
-        let worlds: Vec<WorldId> = self.server.global().dimensions.worlds().collect();
-        for id in worlds {
-            self.server
-                .world(id)
-                .level_mut()
-                .set_hooks(Arc::clone(hooks));
         }
     }
 
@@ -746,11 +722,9 @@ impl ServerWorld {
     fn network_id_of(&self, uuid: u128) -> Option<i32> {
         self.server.global().dimensions.worlds().find_map(|id| {
             let store = &self.server.world_ref(id).level().entities.store;
-            store.parts().iter().find_map(|p| {
-                let columns = p.columns();
-                let row = columns.uuid.iter().position(|&u| u == uuid)?;
-                columns.network_id.get(row).map(|n| n.0)
-            })
+            let columns = store.columns();
+            let row = columns.uuid.iter().position(|&u| u == uuid)?;
+            columns.network_id.get(row).map(|n| n.0)
         })
     }
 
@@ -898,9 +872,6 @@ impl ScenarioWorld for ServerWorld {
         self.settle_chunks();
         self.queued = false;
         self.server.step();
-        if self.lanes {
-            self.assert_no_escapes();
-        }
     }
 
     fn block_entities(&self, min: BlockPos, max: BlockPos, out: &mut Vec<String>) {
@@ -955,8 +926,7 @@ impl ScenarioWorld for ServerWorld {
             .dimensions
             .name_or_overworld(self.selected);
         let ents = &level.entities;
-        let mut scratch = soulshale_world::entity::FlatScratch::default();
-        let core = ents.store.flat_rows(&mut scratch).core;
+        let core = ents.store.columns();
         let name_of = |id: EntityId| ents.store.get(id).and_then(|e| self.name_of(e.uuid()));
         for row in 0..core.id.len() {
             let pos = core.pos[row];

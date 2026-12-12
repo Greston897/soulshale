@@ -16,7 +16,6 @@ serde_json.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 toml.workspace = true
-soulshale-abi.workspace = true
 soulshale-base.workspace = true
 soulshale-chunk.workspace = true
 soulshale-config.workspace = true

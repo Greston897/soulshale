@@ -748,8 +748,8 @@ impl SessionRecording {
             return;
         };
         session.leaves(entities);
-        let (store, parts) = entities.split_parts();
-        for (id, player) in parts.iter_mut().flat_map(|p| p.players.iter_mut()) {
+        let (store, kinds) = entities.split_kinds();
+        for (id, player) in kinds.players.iter_mut() {
             if session.players.iter().any(|p| p.0 == id) {
                 continue;
             }

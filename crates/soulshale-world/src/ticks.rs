@@ -11,9 +11,6 @@
 //! block ticks and a fluid id for fluid ticks.
 
 mod java;
-mod lane;
-
-pub use lane::NextTickOps;
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, VecDeque};
@@ -268,9 +265,6 @@ pub struct LevelTicks {
     to_run: VecDeque<ScheduledTick>,
     /// `toRunThisTickSet`, built on demand.
     to_run_set: FxHashSet<(u16, BlockPos)>,
-    /// While a lane round runs: the changes of `next_tick` in their order, applied at its end
-    /// in walk order ([`Self::end_round`]).
-    round: Option<NextTickOps>,
 }
 
 impl LevelTicks {
@@ -313,8 +307,6 @@ impl LevelTicks {
         // the room (several MiB around one player, #313).
         container.queue.reserve_exact(pending.len());
         let first = -i64::try_from(pending.len()).unwrap_or(i64::MAX);
-        // Each new first tick moves the container's next tick; the last one stands.
-        let mut next = None;
         for (sub_tick, tick) in (first..).zip(&pending) {
             let tick = ScheduledTick {
                 kind: tick.kind,
@@ -329,11 +321,8 @@ impl LevelTicks {
             };
             container.queue.push(Reverse(queued));
             if container.peek() == Some(tick) {
-                next = Some(tick.trigger);
+                self.next_tick.put(chunk.as_long(), tick.trigger);
             }
-        }
-        if let Some(trigger) = next {
-            self.put_next(chunk.as_long(), trigger);
         }
         true
     }
@@ -348,7 +337,7 @@ impl LevelTicks {
     /// Removes the container of a chunk that unloads and returns its ticks relative to
     /// `game_time`.
     pub fn remove_container(&mut self, chunk: ChunkPos, game_time: i64) -> Vec<SavedTick> {
-        self.remove_next(chunk.as_long());
+        self.next_tick.remove(chunk.as_long());
         self.containers
             .remove(&chunk)
             .map(|c| c.pack(game_time))
@@ -375,7 +364,7 @@ impl LevelTicks {
         }
         // `chunkScheduleUpdater`: the new tick is the container's next one.
         if container.peek() == Some(tick) {
-            self.put_next(chunk.as_long(), tick.trigger);
+            self.next_tick.put(chunk.as_long(), tick.trigger);
         }
         true
     }
@@ -431,8 +420,12 @@ impl LevelTicks {
                 }
                 changed.push(chunk);
                 match container.peek() {
-                    Some(next) => self.put_next(chunk.as_long(), next.trigger),
-                    None => self.remove_next(chunk.as_long()),
+                    Some(next) => {
+                        self.next_tick.put(chunk.as_long(), next.trigger);
+                    }
+                    None => {
+                        self.next_tick.remove(chunk.as_long());
+                    }
                 }
             }
         }

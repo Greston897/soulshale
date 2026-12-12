@@ -3,7 +3,6 @@
 //! ([`PhaseRun`]).
 
 use soulshale_base::BlockPos;
-use soulshale_base::order::{Ordered, Stream};
 use soulshale_data::entity::ids;
 use soulshale_game::entities::{Entities, is_mob_kind};
 use soulshale_game::level::Level;
@@ -34,66 +33,10 @@ pub(super) struct PhaseRun<'a> {
     pub(super) in_end: bool,
     /// Whether the activation range is on (`performance.activation-range`).
     pub(super) activation: bool,
-    /// What `max-tnt-per-tick` still allows this tick, in walk order.
-    pub(super) tnt_left: Option<TntLeft>,
+    /// What `max-tnt-per-tick` still allows this tick.
+    pub(super) tnt_left: Option<u32>,
     /// `/soulshale profile`: the time of each entity by type and chunk.
     pub(super) profile: Option<crate::profiler::EntityProfile>,
-}
-
-/// What `max-tnt-per-tick` still allows, a state of the walk order.
-pub(super) type TntLeft = Ordered<u32, { Stream::TntLeft as u8 }>;
-
-/// What every runner of a lane round shares of a [`PhaseRun`] (read only).
-#[derive(Clone, Copy)]
-pub(super) struct Shared<'a> {
-    global: &'a Global,
-    state: &'a crate::level::LevelState,
-    dimension: &'a str,
-    rules: &'a GameRules,
-    hooks: &'a crate::plugins::Hooks<'a>,
-    items: ItemTick,
-    in_end: bool,
-    activation: bool,
-}
-
-impl<'a> PhaseRun<'a> {
-    /// What a lane's run shares with this one.
-    pub(super) fn shared(&self) -> Shared<'a> {
-        Shared {
-            global: self.global,
-            state: self.state,
-            dimension: self.dimension,
-            rules: self.rules,
-            hooks: self.hooks,
-            items: self.items,
-            in_end: self.in_end,
-            activation: self.activation,
-        }
-    }
-}
-
-impl<'a> Shared<'a> {
-    /// A lane's run over its own survival state.
-    pub(super) fn run(
-        self,
-        survival: &'a mut WorldSurvival,
-        tnt_left: Option<TntLeft>,
-        profile: Option<crate::profiler::EntityProfile>,
-    ) -> PhaseRun<'a> {
-        PhaseRun {
-            survival,
-            global: self.global,
-            state: self.state,
-            dimension: self.dimension,
-            rules: self.rules,
-            hooks: self.hooks,
-            items: self.items,
-            in_end: self.in_end,
-            activation: self.activation,
-            tnt_left,
-            profile,
-        }
-    }
 }
 
 impl WorldMobs {
@@ -195,7 +138,6 @@ impl WorldMobs {
             if kind == ids::TNT
                 && let Some(left) = tnt_left.as_mut()
             {
-                let left = left.get_mut();
                 if *left == 0 {
                     return;
                 }

@@ -22,9 +22,7 @@ pub mod explosion;
 pub mod forced;
 pub mod game_event;
 mod generation;
-mod lane;
 pub mod live;
-pub use lane::LanePlan;
 pub mod locate;
 pub mod mob_env;
 mod neighbors;
@@ -429,8 +427,6 @@ pub struct Level {
         Option<crate::poi::PoiType>,
         Option<crate::poi::PoiType>,
     )>,
-    /// What a runner of a lane round keeps aside ([`Level::begin_lanes`]).
-    round: Option<Box<lane::LevelRound>>,
 }
 
 // Read-only phases share the level between threads (tile region mode, `tiles`).
@@ -563,7 +559,6 @@ impl Level {
             loot_access: None,
             hooks: None,
             poi_changes: Vec::new(),
-            round: None,
         };
         level.entities.poi = crate::poi::PoiManager::new_live();
         // Chunks that are visible already queue their entities for the end of the first tick.
@@ -855,12 +850,10 @@ impl Level {
         self.random_sequences = sequences;
     }
 
-    /// The server's random sequences. In a lane round they are drawn in walk order
-    /// ([`soulshale_base::order::turn`]).
+    /// The server's random sequences.
     pub fn random_sequences(
         &self,
     ) -> &Arc<std::sync::Mutex<crate::random_sequences::RandomSequences>> {
-        soulshale_base::order::turn();
         &self.random_sequences
     }
 
@@ -1327,10 +1320,9 @@ impl BlockLevel for Level {
         Level::block(self, pos)
     }
 
-    /// While reads are pure, a read only stamps its chunk ([`Chunks::note_reads`]); lanes keep
-    /// their reads (a read of another lane's chunk escapes).
+    /// While reads are pure, a read only stamps its chunk ([`Chunks::note_reads`]).
     fn skip_neighbour_reads(&self, pos: BlockPos) -> bool {
-        if self.round.is_some() || !self.chunks.reads_are_pure() {
+        if !self.chunks.reads_are_pure() {
             return false;
         }
         let neighbours = soulshale_base::Direction::ALL.map(|direction| pos.relative(direction));

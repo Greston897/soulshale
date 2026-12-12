@@ -14,11 +14,8 @@
 //! Mutations go through [`EntityMut`] so that the bounding box, the section index and the
 //! dirty flags stay consistent with the columns.
 
-mod cells;
 mod dense;
-mod lane;
 mod locator;
-mod row_order;
 mod sections;
 mod store;
 mod tick_order;
@@ -28,11 +25,9 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use soulshale_base::{Aabb, BlockPos, SectionPos, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
 
-pub use cells::pair_mut;
 pub use dense::Dense;
-pub use row_order::RowOrder;
 pub use sections::{EntityClass, KindSet, SectionIndex};
-pub use store::{CELL_SHIFT, CorePart, EntityStore, FlatRows, FlatScratch, Loc};
+pub use store::{EntityStore, Loc};
 pub use tick_order::TickCursor;
 
 soulshale_base::define_slot_key!(
@@ -56,17 +51,14 @@ impl NetworkIds {
         NetworkIds(AtomicI32::new(0))
     }
 
-    /// The next id (`incrementAndGet`, wrapping like Java). In a lane round the ids go out in
-    /// walk order ([`soulshale_base::order::turn`]).
+    /// The next id (`incrementAndGet`, wrapping like Java).
     pub fn next(&self) -> NetworkId {
-        soulshale_base::order::turn();
         NetworkId(self.0.fetch_add(1, Ordering::Relaxed).wrapping_add(1))
     }
 
     /// The first of `count` consecutive ids (an entity with parts: the ender dragon's parts are
     /// numbered after it on the client).
     pub fn next_block(&self, count: i32) -> NetworkId {
-        soulshale_base::order::turn();
         NetworkId(self.0.fetch_add(count, Ordering::Relaxed).wrapping_add(1))
     }
 }
@@ -380,90 +372,6 @@ impl CoreColumns {
         self.id.len()
     }
 
-    fn clear(&mut self) {
-        self.id.clear();
-        self.network_id.clear();
-        self.uuid.clear();
-        self.kind.clear();
-        self.kind_row.clear();
-        self.pos.clear();
-        self.old_pos.clear();
-        self.velocity.clear();
-        self.rot.clear();
-        self.dims.clear();
-        self.aabb.clear();
-        self.flags.clear();
-        self.pose.clear();
-        self.section.clear();
-        self.section_slot.clear();
-        self.tick_seq.clear();
-    }
-
-    /// Appends row `row` of `other` (no-op for a row out of range).
-    fn push_row_of(&mut self, other: &CoreColumns, row: usize) {
-        if row >= other.len() {
-            return;
-        }
-        self.id.push(other.id[row]);
-        self.network_id.push(other.network_id[row]);
-        self.uuid.push(other.uuid[row]);
-        self.kind.push(other.kind[row]);
-        self.kind_row.push(other.kind_row[row]);
-        self.pos.push(other.pos[row]);
-        self.old_pos.push(other.old_pos[row]);
-        self.velocity.push(other.velocity[row]);
-        self.rot.push(other.rot[row]);
-        self.dims.push(other.dims[row]);
-        self.aabb.push(other.aabb[row]);
-        self.flags.push(other.flags[row]);
-        self.pose.push(other.pose[row]);
-        self.section.push(other.section[row]);
-        self.section_slot.push(other.section_slot[row]);
-        self.tick_seq.push(other.tick_seq[row]);
-    }
-
-    /// Sets row `row` to row `from` of `other`, all but the kind row (the kind data of the
-    /// two may live in different kind stores).
-    pub(super) fn set_row_of(&mut self, row: usize, other: &CoreColumns, from: usize) {
-        if row >= self.len() || from >= other.len() {
-            return;
-        }
-        // Every column, so that a new one needs a decision here.
-        let CoreColumns {
-            id,
-            network_id,
-            uuid,
-            kind,
-            kind_row: _,
-            pos,
-            old_pos,
-            velocity,
-            rot,
-            dims,
-            aabb,
-            flags,
-            pose,
-            section,
-            section_slot,
-            tick_seq,
-        } = self;
-        id[row] = other.id[from];
-        network_id[row] = other.network_id[from];
-        uuid[row] = other.uuid[from];
-        kind[row] = other.kind[from];
-        pos[row] = other.pos[from];
-        old_pos[row] = other.old_pos[from];
-        velocity[row] = other.velocity[from];
-        rot[row] = other.rot[from];
-        dims[row] = other.dims[from];
-        aabb[row] = other.aabb[from];
-        flags[row] = other.flags[from];
-        pose[row] = other.pose[from];
-        section[row] = other.section[from];
-        section_slot[row] = other.section_slot[from];
-        tick_seq[row] = other.tick_seq[from];
-    }
-
     /// Whether there are no rows.
     #[inline]
     pub fn is_empty(&self) -> bool {
@@ -506,7 +414,7 @@ impl NewEntity {
 }
 
 /// An entity that left the store: what its kind store and the tracker still need.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Removed {
     /// The (now stale) id.
     pub id: EntityId,
@@ -516,8 +424,6 @@ pub struct Removed {
     pub kind: EntityTypeId,
     /// Its row in the kind store; the caller removes that row.
     pub kind_row: u32,
-    /// Where it was when it left.
-    pub pos: Vec3,
 }
 
 /// An entity that entered or left the level (Vanilla's `ServerLevel.EntityCallbacks`
@@ -636,17 +542,10 @@ impl EntityRef<'_> {
 #[derive(Debug)]
 pub struct EntityMut<'a> {
     store: &'a mut EntityStore,
-    part: usize,
     row: usize,
 }
 
 impl EntityMut<'_> {
-    /// The partition the entity lives in.
-    #[inline]
-    pub fn part(&self) -> usize {
-        self.part
-    }
-
     /// Exchanges the store this entity lives in with `other`, to lend the whole store to a
     /// reader for a moment (a plugin hook in the middle of the entity's tick). Swap back
     /// before the entity is used again.
@@ -656,14 +555,14 @@ impl EntityMut<'_> {
 
     #[inline]
     fn core(&mut self) -> &mut CoreColumns {
-        &mut self.store.parts[self.part].core
+        &mut self.store.core
     }
 
     /// Read access.
     #[inline]
     pub fn as_ref(&self) -> EntityRef<'_> {
         EntityRef {
-            core: &self.store.parts[self.part].core,
+            core: &self.store.core,
             row: self.row,
         }
     }
@@ -672,13 +571,7 @@ impl EntityMut<'_> {
     /// section index.
     pub fn set_pos(&mut self, pos: Vec3) {
         let row = self.row;
-        let core = &mut self.store.parts[self.part].core;
-        // A round logs the moves of players for the receivers of its deliveries.
-        if core.kind[row] == soulshale_data::entity::ids::PLAYER && self.store.round.is_some() {
-            let (id, from) = (core.id[row], core.pos[row]);
-            self.store.player_moves(id, from);
-        }
-        let core = &mut self.store.parts[self.part].core;
+        let core = &mut self.store.core;
         core.pos[row] = pos;
         let aabb = core.dims[row].bounding_box(pos);
         core.aabb[row] = aabb;
@@ -691,11 +584,10 @@ impl EntityMut<'_> {
         } else {
             core.section[row] = section;
             let kind = core.kind[row];
-            self.store.check_move(cells::cell_of(section));
             let class = class_of(kind);
             self.store.sections.remove(old, class, id);
             let slot = self.store.sections.insert(section, class, kind, id, aabb);
-            self.store.parts[self.part].core.section_slot[row] = slot;
+            self.store.core.section_slot[row] = slot;
             // `onMove`: ticking follows the status of the new section.
             let ticking = &self.store.ticking_chunks;
             let was = ticking.contains(&(old.x, old.z));
@@ -733,7 +625,7 @@ impl EntityMut<'_> {
     /// Sets the bounding box size (`refreshDimensions`) and recomputes the box.
     pub fn set_dims(&mut self, dims: Dimensions) {
         let row = self.row;
-        let core = &mut self.store.parts[self.part].core;
+        let core = &mut self.store.core;
         core.dims[row] = dims;
         let aabb = dims.bounding_box(core.pos[row]);
         core.aabb[row] = aabb;
@@ -748,7 +640,7 @@ impl EntityMut<'_> {
     #[inline]
     pub fn set_aabb(&mut self, aabb: Aabb) {
         let row = self.row;
-        let core = &mut self.store.parts[self.part].core;
+        let core = &mut self.store.core;
         core.aabb[row] = aabb;
         let (section, id) = (core.section[row], core.id[row]);
         let slot = &mut core.section_slot[row];
