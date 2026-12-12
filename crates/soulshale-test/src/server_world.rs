@@ -40,7 +40,7 @@ mod folder;
 mod lanes;
 mod stores;
 
-use folder::{install_datapack, install_level, server_dir};
+use folder::{install_datapack, install_level, install_snapshot_data, server_dir};
 use stores::{MemoryStores, PackDimensions, ScenarioGenerators};
 
 const NETHER: &str = "minecraft:the_nether";
@@ -202,6 +202,7 @@ impl ServerWorld {
         if let Some(level) = &spec.level {
             install_level(level, &dir.join("world"))?;
         }
+        install_snapshot_data(spec, &dir.join("world"))?;
         let mut builder = ServerBuilder::new(&dir);
         builder
             .vanilla_pack(soulshale_server::VanillaPack::Download)
@@ -326,6 +327,13 @@ impl ServerWorld {
         world.settle(spec, &areas)?;
         // The warm-up ran the custom spawners; they start fresh like the recorder's.
         world.server.world(overworld).fresh_custom_spawners();
+        // The dragon fight scans for players 20 ticks after the warm-up, like the recorder's.
+        if spec.dimensions {
+            let worlds: Vec<WorldId> = world.server.global().dimensions.worlds().collect();
+            for id in worlds {
+                world.server.world(id).fresh_dragon_fight();
+            }
+        }
         // The scenario starts at game time 0 like the recorder's.
         world.server.set_game_time(0);
         // The recorder's weather (`ScenarioRecorder.timeAndDifficulty`), after the warm-up.

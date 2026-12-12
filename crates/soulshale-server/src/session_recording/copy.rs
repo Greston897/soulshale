@@ -70,6 +70,27 @@ pub(super) fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Copies the folder `from` with its subfolders to `to` (links are left out); a missing
+/// `from` copies nothing.
+pub(super) fn copy_tree_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    let entries = match std::fs::read_dir(from) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    std::fs::create_dir_all(to)?;
+    for entry in entries {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            copy_tree_all(&entry.path(), &to.join(entry.file_name()))?;
+        } else if kind.is_file() {
+            std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Copies the packs of the world's folder among `packs` into `to` (`<nnn>-<file name>`, in
 /// load order) and returns the `datapacks` entry of `meta.json` (a pack that cannot be copied
 /// has its `error` there).

@@ -118,6 +118,11 @@ impl SavedDataStore {
         });
     }
 
+    /// Waits until every write queued before this call is done.
+    pub fn flush(&self) {
+        self.writer.flush();
+    }
+
     /// Queues the writes of every registered system whose data changed.
     pub fn save(&self) {
         let registered = self

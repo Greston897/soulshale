@@ -18,6 +18,8 @@ impl ServerWorld {
         let overworld = self.dimension() == "minecraft:overworld";
         if let Some(target) = duties.snapshot {
             self.save(true, false);
+            // The saved data is written in the background: the copy needs it on disk.
+            self.data.flush();
             let start = overworld.then(|| self.session_start(global));
             global
                 .session
