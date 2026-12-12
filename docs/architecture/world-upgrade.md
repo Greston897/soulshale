@@ -43,7 +43,7 @@ no fix changes such data before the fix that reads it, which is checked per fix.
 | Module (`soulshale-datafix/src/pre120/`) | Contents |
 |---|---|
 | `mod.rs` | Entry points, the version steps (`STEPS`), `Refusal`. |
-| `chunk.rs` | Chunk record steps: proto chunks (1466), statuses (1905, 1911, 2970+), heightmaps (1484), biomes to 3D (2202) and to paletted sections (2832), bit storage alignment (2527), height and below-zero retrogen (2832), the field renames out of `Level` (2842), tick lists (2833), structures (1492, 2970s), light (1958, 3441), blending (3088, 3441). |
+| `chunk.rs` | Chunk record steps: proto chunks (1466), heightmaps (1484), statuses (1905, 1911, 3450), light (1961, 3077, 3451), biomes to 3D (2202) and to paletted sections (2832), bit storage alignment (2527), height and below-zero retrogen (2832), tick lists (2841), the field renames out of `Level` (2842), structures (1488, 1492, 1920, 2211, 2701, 2970), blending (3108); POI sections (`poi.rs`: 1946, 2209, 2218, 3097). |
 | `flatten.rs` | The 1.13 flattening of chunk sections (1451): numeric block ids with metadata to block state palettes, including the states Vanilla took from block entities (beds, banners, flower pots, note blocks, skulls, doors, double plants, chests, redstone). Uses the extracted `BlockStateData` table. |
 | `block.rs` | Block states and block names: renames of every version step, state flattening of named states (falling blocks, endermen, minecart display blocks, structure templates), leaves distance (1496), wall properties (2502), redstone wire connections (2529). |
 | `block_entity.rs` | Block entities: ids, trapped chests (1624), keep packed (1500), jukebox records, banners, beds, custom names to components (1458), signs, jigsaws, UUIDs (2514), spawners (2831), sign sides (3439), and their nested items and entities. |
@@ -51,7 +51,8 @@ no fix changes such data before the fix that reads it, which is checked per fix.
 | `item.rs` | Item stacks: the item flattening (1451, ids with damage values to flattened ids, extracted tables), enchantment names (1494), map ids (1451), spawn eggs, lore and names to components (1458, 1803), UUIDs (2514), renames of every step, and nested block entities, entities and items. |
 | `text.rs` | Text of 1.12 to 1.19: plain strings to JSON components, sign lines, book pages. |
 | `level.rs` | `level.dat` (`Data`): generator options (1506), world generation settings (2550+), UUIDs, dimension ids; refuses customized worlds like Vanilla. |
-| `saved_data.rs`, `poi.rs` | Saved data (`data/*.dat`: maps, raids, scoreboard, structure features) and POI sections (1953, 2202+). |
+| `saved_data.rs` | Saved data (`data/*.dat`: maps, raids, scoreboard, structure features). |
+| `structures.rs` | `LegacyStructureFileFix` (the file fix of 1493): worlds before 1.13 kept their structures in `data/<Structure>.dat`; they move into the chunks of their starts and the chunks around them. |
 
 Large tables Vanilla keeps in its fixer classes (`BlockStateData`, the item flattening maps,
 `ItemIdFix`, `EntityBlockStateFix`) are not copied into the repository: the extractor reads
@@ -92,9 +93,10 @@ flowchart TD
   the cores the server may use.
 - **What is upgraded.** Region, entity (1.17+) and POI (1.14+) files of every dimension
   folder, `level.dat` (to its 1.20 form, the rest is done by `world_fix`), player data
-  (`playerdata/`) and saved data (`data/*.dat`). Other files are copied unchanged. Statistics,
-  advancements and the `villages.dat`-style structure files of 1.12 are not upgraded (Vanilla
-  drops the latter too).
+  (`playerdata/`) and saved data (`data/*.dat`); for worlds before 1.13 the structures of the
+  legacy structure files move into the chunks first, like Vanilla's file fix of 1493 (villages
+  are dropped there, as in Vanilla). Other files are copied unchanged. Statistics and
+  advancements are not upgraded.
 
 The driver writes a 1.20 world: every record leaves it at data version 3463 and is upgraded
 further like any 1.20 world. For the codec check, a copy of each chunk is carried through the
