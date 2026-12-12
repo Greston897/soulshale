@@ -45,7 +45,11 @@ impl Chunks {
     pub fn request_unload(&mut self, pos: ChunkPos, save: bool) -> bool {
         let at = self.tick + 2;
         let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
-            return true;
+            return self
+                .system
+                .as_mut()
+                .and_then(|system| system.request_unload(pos, save, at))
+                .unwrap_or(true);
         };
         if holder.level <= MAX_LEVEL {
             return false;
@@ -69,7 +73,7 @@ impl Chunks {
     /// (after a fast flight about as much memory as the loaded chunks hold); the copies fill
     /// pages together and the old pages go back to the system.
     pub(super) fn trim_when_idle(&mut self) {
-        if self.in_flight > 0 {
+        if self.system.as_ref().is_some_and(|s| s.in_flight > 0) {
             self.idle.last_busy = self.tick;
             self.idle.trimmed = false;
             return;
@@ -88,13 +92,19 @@ impl Chunks {
                         })
                         .map(|(pos, _)| *pos),
                 );
+                if let Some(system) = &self.system {
+                    system.dense(&mut self.idle.pack);
+                }
             }
             self.idle.trimmed = true;
             self.slots.generator.trim_idle();
             self.slots.light.release_memory();
-            if self.idle.queue.is_empty() && self.idle.unloaded >= self.holders.len().max(1) {
+            if self.idle.queue.is_empty() && self.idle.unloaded >= self.loaded().max(1) {
                 self.idle.unloaded = 0;
                 self.idle.queue.extend(self.holders.keys().copied());
+                if let Some(system) = &self.system {
+                    self.idle.queue.extend(system.positions());
+                }
             }
         }
         self.pack_some();
@@ -112,19 +122,10 @@ impl Chunks {
         }
         let at = self.idle.pack.len().saturating_sub(PACK_PER_TICK);
         let batch: Vec<ChunkPos> = self.idle.pack.drain(at..).collect();
-        let holders = self.holders.map_mut();
         for pos in batch {
-            let Some(holder) = holders.get_mut(&pos) else {
-                continue;
-            };
-            if holder.busy {
-                continue;
-            }
-            if let Slot::Live(chunk) = &mut holder.chunk
-                && let Some(chunk) = Arc::get_mut(chunk)
-            {
+            self.with_unshared(pos, |chunk| {
                 chunk.chunk.pack_blocks();
-            }
+            });
         }
         if self.idle.pack.is_empty() {
             self.slots.generator.trim_idle();
@@ -139,19 +140,22 @@ impl Chunks {
         }
         let at = self.idle.queue.len().saturating_sub(COMPACT_PER_TICK);
         let batch: Vec<ChunkPos> = self.idle.queue.drain(at..).collect();
-        let holders = self.holders.map_mut();
         for pos in batch {
-            let Some(holder) = holders.get_mut(&pos) else {
-                continue;
-            };
-            if holder.busy {
-                continue;
-            }
+            self.with_unshared(pos, |chunk| chunk.chunk.compact());
+        }
+    }
+
+    /// Runs `f` on the chunk at `pos` if it is unpacked and nothing else holds it (no job,
+    /// no snapshot).
+    fn with_unshared(&mut self, pos: ChunkPos, f: impl FnOnce(&mut soulshale_chunk::ProtoChunk)) {
+        if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
             if let Slot::Live(chunk) = &mut holder.chunk
                 && let Some(chunk) = Arc::get_mut(chunk)
             {
-                chunk.chunk.compact();
+                f(chunk);
             }
+        } else if let Some(system) = &mut self.system {
+            system.with_unshared(pos, f);
         }
     }
 }

@@ -10,13 +10,7 @@ impl Chunks {
     /// not full or a job works on it.
     pub fn checkpoint(&self, pos: ChunkPos) -> Option<CheckpointChunk> {
         let holder = self.holders.get(&pos)?;
-        if holder.busy {
-            return None;
-        }
-        let chunk = holder
-            .chunk
-            .as_ref()
-            .filter(|c| c.status == ChunkStatus::Full)?;
+        let chunk = holder.chunk.as_ref()?;
         Some(CheckpointChunk {
             chunk: Arc::clone(chunk),
             block_ticks: self.block_ticks.pack(pos, self.game_time),
@@ -51,9 +45,12 @@ impl Chunks {
         // A chunk loaded again took the kept snapshot and is saved from its holder.
         let mut retry = std::mem::take(&mut self.unsaved_unloaded);
         retry.retain(|s| {
-            self.holders
-                .get(&s.chunk.pos)
-                .is_none_or(|h| matches!(h.chunk, Slot::Empty))
+            let pos = s.chunk.pos;
+            !self.holders.contains_key(&pos)
+                && self
+                    .system
+                    .as_ref()
+                    .is_none_or(|system| system.status(pos).is_none())
         });
         self.save_chunks(&retry, false);
     }
@@ -68,6 +65,10 @@ impl Chunks {
     /// but at least the minimum per tick; seals and commits the round once every chunk is
     /// captured and submitted. Saves of unloaded chunks are committed every commit interval.
     pub fn autosave_step(&mut self, budget: Duration) {
+        self.with_system(|system, world| world.autosave_step_with(budget, system));
+    }
+
+    fn autosave_step_with(&mut self, budget: Duration, system: &mut system::ChunkSystem) {
         if self.round.is_some() && self.slots.store.backlog() <= self.settings.save.max_backlog {
             let started = soulshale_platform::time::now();
             let budget = budget.min(self.settings.save.tick_budget);
@@ -77,7 +78,7 @@ impl Chunks {
             let (mut captured, mut visited) = (0usize, 0usize);
             while let Some(pos) = self.round.as_mut().and_then(|r| r.pending.pop_front()) {
                 visited += 1;
-                if let Some(chunk) = self.capture(pos) {
+                if let Some(chunk) = self.capture(pos, system) {
                     batch.push(chunk);
                     captured += 1;
                     // Jobs are queued as they fill, so the budget covers queueing them too.
@@ -134,8 +135,9 @@ impl Chunks {
         self.holders.map_mut().shrink_to_fit();
         self.tickets.shrink_to_fit();
         self.generation_tickets.shrink_to_fit();
-        self.waiters.shrink_to_fit();
-        self.loads.shrink_to_fit();
+        if let Some(system) = &mut self.system {
+            system.shrink_to_fit();
+        }
         self.changed.shrink_to_fit();
         self.unload_candidates.shrink_to_fit();
         self.light_changes.shrink_to_fit();
@@ -168,7 +170,7 @@ impl Chunks {
             return;
         }
         // Jobs that write chunks finish first, so no changed chunk is busy.
-        self.wait_until(|chunks| chunks.in_flight == 0 && chunks.relighting.is_empty());
+        self.wait_until(|_, system| system.in_flight == 0 && system.relighting.is_empty());
         // Relights applied while waiting changed chunks too.
         self.start_save_round(None);
         let pending: Vec<ChunkPos> = self
@@ -177,12 +179,14 @@ impl Chunks {
             .map(|r| r.pending.drain(..).collect())
             .unwrap_or_default();
         let mut captured = Vec::with_capacity(pending.len());
-        for pos in pending {
-            captured.extend(self.capture(pos));
-        }
+        self.with_system(|system, world| {
+            for pos in pending {
+                captured.extend(world.capture(pos, system));
+            }
+        });
         self.save_chunks(&captured, true);
         // Every encode job submits its records first, so the commit covers them.
-        self.wait_until(|chunks| chunks.encode_jobs == 0);
+        self.wait_until(|chunks, _| chunks.encode_jobs == 0);
         let waiters = self.round.take().map(|r| r.waiters).unwrap_or_default();
         self.commit(waiters);
         let round = self.commits;
@@ -193,28 +197,30 @@ impl Chunks {
                 let _ = tx.send(());
             }),
         ));
-        self.wait_until(|_| rx.try_recv().is_ok());
+        self.wait_until(|_, _| rx.try_recv().is_ok());
     }
 
     /// Applies results until `done` holds (blocking; flush and shutdown only).
-    pub(super) fn wait_until(&mut self, mut done: impl FnMut(&Self) -> bool) {
+    pub(super) fn wait_until(&mut self, mut done: impl FnMut(&Self, &system::ChunkSystem) -> bool) {
         self.slots.executor.blocked(true);
-        loop {
-            self.drain_done();
-            if done(self) {
-                break;
+        self.with_system(|system, world| {
+            loop {
+                world.drain_done(system);
+                if done(world, system) {
+                    break;
+                }
+                match world
+                    .done_rx
+                    .get_mut()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .recv_timeout(Duration::from_millis(1))
+                {
+                    Ok(job) => world.apply_done(job, system),
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
             }
-            match self
-                .done_rx
-                .get_mut()
-                .unwrap_or_else(PoisonError::into_inner)
-                .recv_timeout(Duration::from_millis(1))
-            {
-                Ok(job) => self.apply_done(job),
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-        }
+        });
         self.slots.executor.blocked(false);
     }
 

@@ -1,0 +1,470 @@
+//! Applying the system's finished jobs and store results: loads, generation steps, light
+//! steps and light updates.
+
+use std::io;
+use std::sync::Arc;
+use std::time::Duration;
+
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_chunk::light::ChunkLight;
+use soulshale_chunk::slots::{Decoded, RecordMeta, StoreResult};
+use soulshale_chunk::{ChunkStatus, ProtoChunk};
+
+use super::{ChunkSystem, LivePort};
+use crate::chunks::order::{NOT_URGENT, job_priority, urgency};
+use crate::chunks::{LoadedRecords, MAX_LEVEL, finished, guard};
+
+/// A load waiting for the store: the chunk and the entities record.
+#[derive(Default)]
+pub(in crate::chunks) struct PendingLoad {
+    pub(in crate::chunks) pos: ChunkPos,
+    pub(super) chunk: Option<StoreResult>,
+    pub(super) entities: Option<StoreResult>,
+    pub(super) poi: Option<StoreResult>,
+}
+
+/// A finished job of the system.
+pub(in crate::chunks) enum SystemDone {
+    /// A chunk was read (`None`: never saved) with its stored entities and POI (`None`: no
+    /// record); records the codec upgraded are saved again ([`Decoded::upgraded`]).
+    Loaded(
+        ChunkPos,
+        io::Result<Option<Decoded<Box<ProtoChunk>>>>,
+        LoadedRecords,
+    ),
+    Stepped {
+        status: ChunkStatus,
+        targets: Vec<ProtoChunk>,
+        written: Vec<Arc<ProtoChunk>>,
+        /// The blocks of written chunks at `InitializeLight` or later whose change can change
+        /// light, found on the worker that wrote them.
+        relight: Vec<(ChunkPos, Vec<BlockPos>)>,
+        /// What went into the sections of finished chunks ([`finished`]).
+        patches: Vec<finished::Patch>,
+    },
+    /// A light step: the chunks with only the light it computed (no stored light), so light
+    /// that changed while it ran does not come back.
+    Lit {
+        targets: Vec<ProtoChunk>,
+        neighbours: Vec<Arc<ProtoChunk>>,
+    },
+    /// A generation step that was not needed any more when it started: nothing changed.
+    Skipped {
+        target: ChunkPos,
+        written: Vec<ChunkPos>,
+    },
+    /// A light update: the changed blocks per chunk, the chunks it read and the new light.
+    Relit {
+        changes: Vec<(ChunkPos, Vec<BlockPos>)>,
+        read: Vec<Arc<ProtoChunk>>,
+        light: Vec<(ChunkPos, ChunkLight)>,
+        /// How long the light took to compute.
+        took: Duration,
+    },
+}
+
+impl ChunkSystem {
+    /// Installs a store result of a load of the system ([`ChunkSystem::owns`]).
+    pub(in crate::chunks) fn apply_load_result(
+        &mut self,
+        token: soulshale_chunk::slots::Token,
+        index: usize,
+        result: StoreResult,
+        port: &mut impl LivePort,
+    ) {
+        let Some(load) = self.loads.get_mut(&token) else {
+            return;
+        };
+        match index {
+            0 => load.chunk = Some(result),
+            1 => load.entities = Some(result),
+            _ => load.poi = Some(result),
+        }
+        if load.chunk.is_none() || load.entities.is_none() || load.poi.is_none() {
+            return;
+        }
+        let Some(PendingLoad {
+            pos,
+            chunk: Some(chunk),
+            entities: Some(entities),
+            poi: Some(poi),
+        }) = self.loads.remove(&token)
+        else {
+            return;
+        };
+        if let Some(holder) = self.protos.get_mut(&pos) {
+            holder.loading = None;
+        }
+        if matches!(chunk, StoreResult::Cancelled)
+            || matches!(entities, StoreResult::Cancelled)
+            || matches!(poi, StoreResult::Cancelled)
+        {
+            self.in_flight -= 1;
+            if let Some(holder) = self.protos.get_mut(&pos) {
+                holder.busy = false;
+            }
+            self.wake(pos, port);
+            return;
+        }
+        let needs_decode = matches!(chunk, StoreResult::Record(..))
+            || matches!(entities, StoreResult::Record(..))
+            || matches!(poi, StoreResult::Record(..));
+        if !needs_decode {
+            let chunk = load_result(chunk).map(|_| None);
+            let entities = load_result(entities).map(|_| None);
+            let poi = load_result(poi).map(|_| None);
+            self.apply_done(SystemDone::Loaded(pos, chunk, (entities, poi)), port);
+            return;
+        }
+        let codec = Arc::clone(&self.slots.codec);
+        let tx = self.done_tx.clone();
+        let priority =
+            self.protos
+                .get(&pos)
+                .map_or(job_priority(MAX_LEVEL + NOT_URGENT, MAX_LEVEL, 0), |h| {
+                    let reach = ChunkStatus::Empty.reach();
+                    job_priority(urgency(h.level, reach, h.urgent), h.level, h.rank)
+                });
+        self.slots.executor.spawn(
+            priority,
+            Box::new(move || {
+                let chunk = load_result(chunk).and_then(|record| {
+                    guard::decode(pos, || {
+                        record
+                            .map(|(meta, bytes)| {
+                                codec
+                                    .decode(pos, &meta, &bytes)
+                                    .map(|chunk| chunk.map(Box::new))
+                            })
+                            .transpose()
+                    })
+                });
+                let entities = load_result(entities).and_then(|record| {
+                    guard::decode(pos, || {
+                        record
+                            .map(|(meta, bytes)| codec.decode_entities(pos, &meta, &bytes))
+                            .transpose()
+                    })
+                });
+                let poi = load_result(poi).and_then(|record| {
+                    guard::decode(pos, || {
+                        record
+                            .map(|(meta, bytes)| codec.decode_poi(pos, &meta, &bytes))
+                            .transpose()
+                    })
+                });
+                tx.send(SystemDone::Loaded(pos, chunk, (entities, poi)));
+            }),
+        );
+    }
+
+    /// A finished load: the chunk (or a new one) goes into its holder with its stored entities;
+    /// a full one goes to the world. What the codec upgraded from an older version is marked
+    /// unsaved, so the next save writes it once in the current version (Vanilla saves every
+    /// upgraded record).
+    pub(super) fn apply_loaded(
+        &mut self,
+        pos: ChunkPos,
+        result: io::Result<Option<Decoded<Box<ProtoChunk>>>>,
+        (entities, poi): LoadedRecords,
+        port: &mut impl LivePort,
+    ) {
+        let mut upgraded = false;
+        let mut chunk = match result {
+            Ok(Some(chunk)) => {
+                upgraded = chunk.upgraded;
+                *chunk.value
+            }
+            Ok(None) => self.slots.generator.new_chunk(pos),
+            Err(e) => {
+                log::error!(
+                    "Couldn't load chunk {}, {} in {}: {e}; generating it again",
+                    pos.x,
+                    pos.z,
+                    self.info.dimension
+                );
+                self.slots.generator.new_chunk(pos)
+            }
+        };
+        let mut entities_upgraded = false;
+        let entities_stored = match entities {
+            Ok(Some(entities)) => {
+                entities_upgraded = entities.upgraded;
+                chunk.entities = entities.value;
+                true
+            }
+            Ok(None) => false,
+            Err(e) => {
+                log::error!(
+                    "Couldn't load the entities of chunk {}, {} in {}: {e}",
+                    pos.x,
+                    pos.z,
+                    self.info.dimension
+                );
+                false
+            }
+        };
+        let mut poi_upgraded = false;
+        match poi {
+            Ok(poi) => {
+                let poi = poi.unwrap_or_default();
+                poi_upgraded = poi.upgraded;
+                chunk.poi = poi.value;
+            }
+            Err(e) => log::error!(
+                "Couldn't load the POI of chunk {}, {} in {}: {e}",
+                pos.x,
+                pos.z,
+                self.info.dimension
+            ),
+        }
+        let mut dirty = upgraded || chunk.status == ChunkStatus::Empty;
+        // Stored light that is not trusted is computed again (Vanilla: `isLightOn`): the
+        // chunk runs the light steps again, the holder keeps its stored status.
+        let mut relit_from = None;
+        let retrogen = chunk.biome_retrogen;
+        // So does a chunk whose biomes per block wait for the noise biomes around it (stored
+        // before 26.4): the light step, which has them, zooms its biomes.
+        if chunk.status > ChunkStatus::Features && (!chunk.light_on || chunk.biome_retrogen) {
+            relit_from = Some(chunk.status);
+            chunk.status = ChunkStatus::Features;
+            dirty = true;
+        }
+        let lit = chunk.status >= ChunkStatus::InitializeLight;
+        if lit && self.info.has_sky_light {
+            chunk.chunk.light_mut().reset_sky_sources();
+        }
+        let full = chunk.status == ChunkStatus::Full;
+        let Some(holder) = self.protos.get_mut(&pos) else {
+            return;
+        };
+        holder.chunk = Some(Arc::new(chunk));
+        holder.busy = false;
+        holder.saved.entities_stored = entities_stored;
+        holder.relit_from = relit_from;
+        holder.retrogen = retrogen;
+        if dirty {
+            holder.touch(pos, port);
+        }
+        if entities_upgraded {
+            holder.touch_entities(pos, port);
+        }
+        if poi_upgraded {
+            holder.touch_poi(pos, port);
+        }
+        if full {
+            self.hand_over(pos, port);
+        }
+        if lit {
+            self.restore_kept_light(pos, port);
+        }
+        self.wake(pos, port);
+    }
+
+    /// Applies a finished job.
+    pub(in crate::chunks) fn apply_done(&mut self, done: SystemDone, port: &mut impl LivePort) {
+        match done {
+            SystemDone::Loaded(pos, Ok(Some(chunk)), entities)
+                if self.between_ticks
+                    && chunk.value.status == ChunkStatus::Full
+                    && chunk.value.light_on
+                    && !chunk.value.biome_retrogen =>
+            {
+                // The job is done; the chunk stays busy until it goes live.
+                self.in_flight -= 1;
+                self.loaded_between_ticks.push((pos, chunk, entities));
+                self.due_new.push(pos);
+            }
+            SystemDone::Loaded(pos, result, entities) => {
+                self.in_flight -= 1;
+                self.apply_loaded(pos, result, entities, port);
+            }
+            SystemDone::Stepped {
+                status,
+                targets,
+                written,
+                relight,
+                patches,
+            } => {
+                self.in_flight -= 1;
+                self.patch_finished(patches, port);
+                for mut target in targets {
+                    target.status = status;
+                    let pos = target.pos;
+                    self.put_back(pos, Arc::new(target), port);
+                    if let Some(holder) = self.protos.get_mut(&pos) {
+                        holder.busy = false;
+                        holder.unneeded = None;
+                    }
+                    self.wake(pos, port);
+                }
+                for mut chunk in written {
+                    let pos = chunk.pos;
+                    if chunk.status >= ChunkStatus::InitializeLight {
+                        self.keep_light(&mut chunk);
+                    }
+                    self.put_back(pos, chunk, port);
+                    if let Some(holder) = self.protos.get_mut(&pos) {
+                        holder.busy = false;
+                    }
+                    self.wake(pos, port);
+                }
+                let queue = port.relight_queue();
+                for (pos, blocks) in relight {
+                    queue.entry(pos).or_default().extend(blocks);
+                }
+            }
+            SystemDone::Lit {
+                targets,
+                neighbours,
+            } => {
+                self.in_flight -= 1;
+                for target in &targets {
+                    let pos = target.pos;
+                    if let Some(holder) = self.protos.get_mut(&pos)
+                        && let Some(current) = holder.chunk.as_mut()
+                    {
+                        let current = Arc::make_mut(current);
+                        let light = current.chunk.light_mut();
+                        light.merge_max(target.chunk.light());
+                        // The chunk keeps the layers the step found from the whole area
+                        // around it.
+                        light.adopt_layers(target.chunk.light(), true);
+                        current.chunk.adopt_packed_blocks(&target.chunk);
+                        current.light_on = true;
+                        if current.biome_retrogen && !target.biome_retrogen {
+                            for (index, section) in target.chunk.biome_sections().iter().enumerate()
+                            {
+                                *current.chunk.biomes_mut(index) = section.biomes().clone();
+                            }
+                            current.biome_retrogen = false;
+                            current.noise_biomes.clone_from(&target.noise_biomes);
+                        }
+                        current.status = ChunkStatus::Light;
+                        holder.busy = false;
+                        holder.touch(pos, port);
+                    }
+                    self.wake(pos, port);
+                }
+                for neighbour in &neighbours {
+                    self.merge_light(neighbour, port);
+                }
+                self.dead.other.push(Box::new(targets));
+                for neighbour in neighbours {
+                    self.dead.chunk(neighbour);
+                }
+            }
+            SystemDone::Skipped { target, written } => {
+                self.in_flight -= 1;
+                for pos in std::iter::once(target).chain(written) {
+                    if let Some(holder) = self.protos.get_mut(&pos) {
+                        holder.busy = false;
+                        if pos == target {
+                            holder.unneeded = None;
+                        }
+                    }
+                    self.wake(pos, port);
+                }
+            }
+            SystemDone::Relit {
+                changes,
+                read,
+                light,
+                took,
+            } => {
+                self.relighting.clear();
+                self.relights.time += took;
+                self.apply_relit(changes, read, light, port);
+                self.start_relights(port);
+            }
+        }
+    }
+
+    /// Puts a chunk a job wrote back into its holder.
+    fn put_back(&mut self, pos: ChunkPos, chunk: Arc<ProtoChunk>, port: &mut impl LivePort) {
+        if let Some(holder) = self.protos.get_mut(&pos) {
+            if let Some(old) = holder.chunk.replace(chunk) {
+                self.dead.chunk(old);
+            }
+            holder.touch(pos, port);
+        }
+    }
+
+    /// Light a neighbour's light step brought into a chunk: merged by maximum.
+    fn merge_light(&mut self, from: &ProtoChunk, port: &mut impl LivePort) {
+        let pos = from.pos;
+        let Some(holder) = self.protos.get_mut(&pos) else {
+            port.merge_light(from);
+            return;
+        };
+        let Some(current) = holder.chunk.as_mut() else {
+            return;
+        };
+        let light = Arc::make_mut(current).chunk.light_mut();
+        light.merge_max(from.chunk.light());
+        // Layers the blocks of the chunk lit next to it added (a copy from before the
+        // neighbour's own light step keeps the layers it started with).
+        if from.light_on {
+            light.adopt_layers(from.chunk.light(), false);
+        }
+        holder.touch(pos, port);
+    }
+
+    /// A chunk at `InitializeLight` or later that a neighbour's features wrote blocks into
+    /// keeps the light merged into it meanwhile; the blocks whose change can change light
+    /// (found by the job, [`finished::light_changes`]) get their light updated like any block
+    /// change.
+    fn keep_light(&self, chunk: &mut Arc<ProtoChunk>) {
+        if let Some(old) = self
+            .protos
+            .get(&chunk.pos)
+            .and_then(|holder| holder.chunk.as_ref())
+        {
+            Arc::make_mut(chunk)
+                .chunk
+                .light_mut()
+                .clone_from(old.chunk.light());
+        }
+    }
+
+    /// Blocks a features job wrote into finished chunks: below full (lit again from a stored
+    /// full chunk) they go in here, into full chunks through the world.
+    fn patch_finished(&mut self, patches: Vec<finished::Patch>, port: &mut impl LivePort) {
+        for (pos, blocks) in patches {
+            let Some(holder) = self.protos.get_mut(&pos) else {
+                port.patch((pos, blocks));
+                continue;
+            };
+            if holder.busy {
+                continue;
+            }
+            let Some(chunk) = holder.chunk.as_mut() else {
+                continue;
+            };
+            let mut relight = Vec::new();
+            if finished::apply_patch(
+                &mut Arc::make_mut(chunk).chunk,
+                blocks,
+                &*self.slots.light,
+                &mut relight,
+            ) {
+                holder.touch(pos, port);
+            }
+            if !relight.is_empty() {
+                port.relight_queue().entry(pos).or_default().extend(relight);
+            }
+        }
+    }
+}
+
+/// A store result of a load: the record, `None` if it is missing.
+fn load_result(result: StoreResult) -> io::Result<Option<(RecordMeta, Arc<[u8]>)>> {
+    match result {
+        StoreResult::Record(meta, bytes) => Ok(Some((meta, bytes))),
+        StoreResult::Missing => Ok(None),
+        StoreResult::Failed(e) => Err(e),
+        StoreResult::Meta(_) | StoreResult::Done | StoreResult::Cancelled => {
+            Err(io::Error::other("unexpected store result for a load"))
+        }
+    }
+}

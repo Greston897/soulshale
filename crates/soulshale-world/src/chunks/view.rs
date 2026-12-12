@@ -93,7 +93,7 @@ impl<'a> ChunkView<'a> {
     /// Whether the chunk is loaded as a full chunk.
     #[inline]
     pub fn is_full(&self, pos: ChunkPos) -> bool {
-        self.holders.get(&pos).is_some_and(Holder::is_full)
+        self.holders.contains_key(&pos)
     }
 }
 

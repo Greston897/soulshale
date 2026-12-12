@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use soulshale_base::ChunkPos;
 
-use super::{ChunkStatus, Chunks, FULL_LEVEL};
+use super::{Chunks, FULL_LEVEL};
 
 impl Chunks {
     /// Makes a chunk that just became full live: its stored ticks move into the world's tick
@@ -26,9 +26,6 @@ impl Chunks {
         else {
             return;
         };
-        if chunk.status != ChunkStatus::Full {
-            return;
-        }
         let chunk = Arc::make_mut(chunk);
         self.visibility_check.push(pos);
         let blocks = std::mem::take(&mut chunk.block_ticks);
@@ -77,7 +74,7 @@ impl Chunks {
     /// have their stored ticks join the queues at the current game time, before the next tick
     /// runs them (#774). Loading and generation wait for the next [`Chunks::tick`].
     pub fn apply_tickets_between_ticks(&mut self) {
-        self.apply_level_changes();
+        self.with_system(|system, world| world.apply_level_changes(system));
         self.start_ticking();
         self.check_visibility();
     }

@@ -153,9 +153,7 @@ impl Holders {
     /// `incrementInhabitedTime` of a full chunk without moving the epoch, like
     /// [`Holders::touch`]: the time is no block data.
     pub(super) fn add_inhabited(&mut self, chunk: ChunkPos) {
-        if let Some(holder) = self.map.get_mut(&chunk)
-            && holder.is_full()
-        {
+        if let Some(holder) = self.map.get_mut(&chunk) {
             holder.inhabited = holder.inhabited.saturating_add(1);
         }
     }
@@ -282,7 +280,6 @@ impl Holders {
     fn stamp_chunk_slow(&self, chunk: ChunkPos, slot: usize, accessible_only: bool) {
         if let Some(holder) = self.map.get(&chunk)
             && (holder.accessible || !accessible_only)
-            && holder.is_full()
             && holder.level <= FULL_LEVEL
         {
             self.stamp(holder);
@@ -298,10 +295,7 @@ impl Holders {
         section_y: i32,
     ) -> Option<(&Section, bool)> {
         let holder = self.map.get(&chunk)?;
-        let proto = holder
-            .chunk
-            .as_ref()
-            .filter(|c| c.status == ChunkStatus::Full)?;
+        let proto = holder.chunk.as_ref()?;
         let index = usize::try_from(section_y - proto.chunk.min_section()).ok()?;
         let section: &Section = proto.chunk.sections().get(index)?;
         let loaded_now = holder.level <= FULL_LEVEL;
@@ -351,10 +345,8 @@ impl super::Chunks {
 
     /// Calls `f` with every full chunk's position (Bukkit's `World.getLoadedChunks`).
     pub fn for_each_full(&self, f: &mut dyn FnMut(ChunkPos)) {
-        for (&pos, holder) in &self.holders.map {
-            if holder.is_full() {
-                f(pos);
-            }
+        for &pos in self.holders.map.keys() {
+            f(pos);
         }
     }
 }

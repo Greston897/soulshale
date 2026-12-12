@@ -7,7 +7,7 @@ use soulshale_base::ChunkPos;
 use soulshale_chunk::slots::{Priority, RecordKey, StoreOp, Token};
 use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
-use super::{Chunks, Done, MAX_LEVEL, NOT_URGENT, Slot, Snapshot, job_priority};
+use super::{Chunks, Done, MAX_LEVEL, NOT_URGENT, Snapshot, job_priority, system};
 
 impl Chunks {
     /// What is not on disk yet: chunks changed since the last save round started, chunks of
@@ -79,8 +79,7 @@ impl Chunks {
             let store = Arc::clone(&self.slots.store);
             let tx = self.done_tx.clone();
             let inbox = self.inbox_tx.clone();
-            self.next_token += 1;
-            let token = Token(self.next_token);
+            let token = Token(self.tokens.fetch_add(1, Ordering::Relaxed) + 1);
             self.encode_jobs += 1;
             self.round_jobs += usize::from(round);
             self.slots.executor.spawn(
@@ -184,12 +183,10 @@ impl Chunks {
     /// good one, so the change must not be forgotten. A loaded chunk is marked unsaved again; the
     /// snapshot of an unloaded one stays the version loads take and is saved again with the
     /// next save round.
-    pub(super) fn keep_failed(&mut self, failed: Vec<Snapshot>) {
+    pub(super) fn keep_failed(&mut self, failed: Vec<Snapshot>, system: &mut system::ChunkSystem) {
         for snapshot in failed {
             let pos = snapshot.chunk.pos;
-            if let Some(holder) = self.holders.map_mut().get_mut(&pos)
-                && !matches!(holder.chunk, Slot::Empty)
-            {
+            if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                 if snapshot.blocks {
                     holder.touch(pos, &mut self.changed);
                 }
@@ -201,6 +198,9 @@ impl Chunks {
                 }
                 continue;
             }
+            if system.keep_failed(&snapshot, self) {
+                continue;
+            }
             self.encoding
                 .entry(pos)
                 .or_insert_with(|| (Arc::clone(&snapshot.chunk), Arc::default()));
@@ -210,17 +210,24 @@ impl Chunks {
 
     /// Takes the snapshot of a changed chunk for saving; `None` if it is unchanged or a job
     /// works on it (it is then saved in the next round).
-    pub(super) fn capture(&mut self, pos: ChunkPos) -> Option<Snapshot> {
-        let holder = self.holders.map_mut().get_mut(&pos)?;
+    pub(super) fn capture(
+        &mut self,
+        pos: ChunkPos,
+        system: &mut system::ChunkSystem,
+    ) -> Option<Snapshot> {
+        let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
+            let mut requeue = false;
+            let snapshot = system.capture(pos, &mut requeue);
+            if requeue {
+                self.changed.push(pos);
+            }
+            return snapshot;
+        };
         if !holder.unsaved() {
             return None;
         }
-        if holder.busy {
-            self.changed.push(pos);
-            return None;
-        }
         let chunk = holder.chunk.as_mut()?;
-        // Storage sees packed blocks only: a chunk saved during its generation stays packed.
+        // Storage sees packed blocks only.
         if chunk.chunk.is_dense() {
             Arc::make_mut(chunk).chunk.pack_blocks();
         }
@@ -231,7 +238,7 @@ impl Chunks {
             holder.entities_stored = !chunk.entities.is_empty();
         }
         let poi = std::mem::take(&mut holder.poi_dirty);
-        if blocks && chunk.status == ChunkStatus::Full {
+        if blocks {
             let chunk = Arc::make_mut(chunk);
             chunk.inhabited_time = chunk
                 .inhabited_time
@@ -240,10 +247,8 @@ impl Chunks {
             chunk.fluid_ticks = self.fluid_ticks.pack(pos, self.game_time);
             chunk.last_update = self.game_time;
         }
-        let mut chunk = Arc::clone(chunk);
-        keep_stored_status(&mut chunk, holder.relit_from);
         Some(Snapshot {
-            chunk,
+            chunk: Arc::clone(chunk),
             blocks,
             entities,
             poi,
