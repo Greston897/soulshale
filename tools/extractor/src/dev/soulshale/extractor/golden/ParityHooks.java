@@ -1,11 +1,14 @@
 // Copyright Hannes Thöne. Licensed under the Apache License, Version 2.0.
 package dev.soulshale.extractor.golden;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.core.Holder;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -52,6 +55,7 @@ public final class ParityHooks {
   private static Long next;
   private static final ThreadLocal<Long> LOAD_SEED = new ThreadLocal<>();
   private static boolean deferLoads;
+  private static boolean pinLoads;
   private static boolean flushing;
   private static final List<DeferredLoad> deferred = new ArrayList<>();
 
@@ -167,6 +171,7 @@ public final class ParityHooks {
     stream = null;
     seedLoads = false;
     next = null;
+    pinLoads = false;
   }
 
   /**
@@ -216,6 +221,116 @@ public final class ParityHooks {
     deferLoads = defer;
   }
 
+  /**
+   * While the scenario ticks: holds back every chunk entity load until the server goes idle
+   * after the tick ({@link #runPinnedEntityLoads}), or lets them through again (and runs the held
+   * back ones).
+   *
+   * <p>Vanilla asks for a chunk's entities when the chunk becomes accessible, reads them on its
+   * IO worker and deserializes them on the server's task queue; the next entity management adds
+   * them. When that happens depends on the IO timing: a chunk a tick loads (a liquid that reads
+   * the chunk beside it, a player's new chunks) has its entities from the next tick on, or from a
+   * later one. Pinned, they always come with the next tick, as on a server whose IO keeps up.
+   */
+  public static void pinEntityLoads(boolean pin) {
+    synchronized (ParityHooks.class) {
+      pinLoads = pin;
+    }
+    if (!pin) {
+      loadHeldBack();
+    }
+  }
+
+  /**
+   * Called by {@link ParityServer#step} once the tick and the tasks after it ran: with pinned
+   * loads (outside a settle), deserializes the entities of the held back loads into the entity
+   * managers' inboxes, which the next tick adds.
+   */
+  public static void runPinnedEntityLoads() {
+    synchronized (ParityHooks.class) {
+      if (!pinLoads || deferLoads) {
+        return;
+      }
+    }
+    loadHeldBack();
+  }
+
+  /**
+   * Runs the held back entity loads on this thread, the server thread, in chunk order, and hands
+   * each chunk's entities to the manager's inbox.
+   *
+   * <p>{@code EntityStorage.loadEntities} reads the chunk on the IO worker and deserializes its
+   * entities on the server's own task queue (its {@code entityDeserializerQueue} runs on the
+   * server), so waiting for its future here would wait for this thread. The read still runs on
+   * the IO worker; the deserialization (the method that turns the read tag into the chunk's
+   * entities, found by its parameters) runs here, on the thread
+   * where Vanilla runs it too. Outside the lock: the IO worker and the entity hooks take it.
+   */
+  private static void loadHeldBack() {
+    List<DeferredLoad> loads;
+    synchronized (ParityHooks.class) {
+      if (deferred.isEmpty()) {
+        return;
+      }
+      loads = new ArrayList<>(deferred);
+      deferred.clear();
+    }
+    loads.sort(
+        Comparator.comparingInt((DeferredLoad l) -> l.pos().x()).thenComparingInt(l -> l.pos().z()));
+    for (DeferredLoad load : loads) {
+      try {
+        load.future().complete(loadNow(load.storage(), load.pos()));
+      } catch (ReflectiveOperationException | java.util.concurrent.TimeoutException e) {
+        throw new IllegalStateException("pinned entity load of " + load.pos() + ": " + e, e);
+      } catch (java.util.concurrent.ExecutionException e) {
+        // As Vanilla's failed load: the manager reports it and marks the chunk failed.
+        load.future().completeExceptionally(e.getCause());
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("pinned entity load interrupted", e);
+      }
+    }
+  }
+
+  /** {@code EntityStorage.loadEntities(pos)} with the deserialization on this thread. */
+  private static Object loadNow(EntityStorage storage, ChunkPos pos)
+      throws ReflectiveOperationException,
+          InterruptedException,
+          java.util.concurrent.ExecutionException,
+          java.util.concurrent.TimeoutException {
+    Field emptyChunks = EntityStorage.class.getDeclaredField("emptyChunks");
+    emptyChunks.setAccessible(true);
+    if (((it.unimi.dsi.fastutil.longs.LongSet) emptyChunks.get(storage)).contains(pos.pack())) {
+      Method empty = EntityStorage.class.getDeclaredMethod("emptyChunk", ChunkPos.class);
+      empty.setAccessible(true);
+      return empty.invoke(null, pos);
+    }
+    Field regions = EntityStorage.class.getDeclaredField("simpleRegionStorage");
+    regions.setAccessible(true);
+    Object tag =
+        ((net.minecraft.world.level.chunk.storage.SimpleRegionStorage) regions.get(storage))
+            .read(pos)
+            .get(60, TimeUnit.SECONDS);
+    Method deserialize = null;
+    for (Method m : EntityStorage.class.getDeclaredMethods()) {
+      Class<?>[] params = m.getParameterTypes();
+      if (params.length == 2
+          && params[0] == ChunkPos.class
+          && params[1] == java.util.Optional.class) {
+        deserialize = m;
+      }
+    }
+    if (deserialize == null) {
+      throw new NoSuchMethodException("EntityStorage: no (ChunkPos, Optional) deserializer");
+    }
+    deserialize.setAccessible(true);
+    try {
+      return deserialize.invoke(storage, pos, tag);
+    } catch (java.lang.reflect.InvocationTargetException e) {
+      throw new java.util.concurrent.ExecutionException(e.getCause());
+    }
+  }
+
   /** Whether entity loads wait for {@link #flushEntityLoads}. */
   public static synchronized boolean hasDeferredEntityLoads() {
     return !deferred.isEmpty();
@@ -236,7 +351,7 @@ public final class ParityHooks {
    * load is held back and its future returned, otherwise {@code null} (the load runs).
    */
   public static synchronized CompletableFuture<Object> deferEntityLoad(Object storage, Object pos) {
-    if (!deferLoads || flushing) {
+    if ((!deferLoads && !pinLoads) || flushing) {
       return null;
     }
     CompletableFuture<Object> future = new CompletableFuture<>();
