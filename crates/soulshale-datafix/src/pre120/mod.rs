@@ -23,8 +23,11 @@ mod item;
 mod level;
 mod poi;
 mod saved_data;
+mod structures;
 mod tables;
 mod text;
+
+pub use structures::LegacyStructures;
 
 use std::fmt;
 
