@@ -12,8 +12,6 @@ use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::LightEngine;
 use soulshale_chunk::{BlockStateId, ProtoChunk};
 
-use super::Chunks;
-
 /// Blocks a job wrote into a finished chunk: position, the state it replaced, the new state.
 pub(super) type Patch = (ChunkPos, Vec<(BlockPos, BlockStateId, BlockStateId)>);
 
@@ -113,42 +111,31 @@ pub(super) fn patches(before: &[Arc<ProtoChunk>], after: &[Arc<ProtoChunk>]) -> 
         .collect()
 }
 
-impl Chunks {
-    /// Writes what a job wrote into finished chunks, like Vanilla's section writes: heightmaps
-    /// and light follow, clients get no block update. A block changed since the job read it
-    /// keeps its change, and a chunk a job works on gets nothing: no block is placed over
-    /// another that was changed meanwhile.
-    pub(super) fn patch_finished(&mut self, patches: Vec<Patch>) {
-        for (pos, blocks) in patches {
-            let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
-                continue;
-            };
-            if holder.busy {
-                continue;
-            }
-            let Some(chunk) = holder.chunk.as_mut() else {
-                continue;
-            };
-            let chunk = &mut Arc::make_mut(chunk).chunk;
-            let mut any = false;
-            for (block, old, new) in blocks {
-                let (x, z) = (
-                    (block.x & 15).cast_unsigned(),
-                    (block.z & 15).cast_unsigned(),
-                );
-                if chunk.block(x, block.y, z) != Some(old) {
-                    continue;
-                }
-                if chunk.set_block(x, block.y, z, new).is_some() {
-                    any = true;
-                    if self.slots.light.changes_light(old, new) {
-                        self.relight.entry(pos).or_default().push(block);
-                    }
-                }
-            }
-            if any {
-                holder.touch(pos, &mut self.changed);
+/// Writes what a job wrote into a finished chunk, like Vanilla's section writes: heightmaps
+/// and light follow, clients get no block update. A block changed since the job read it keeps
+/// its change: no block is placed over another that was changed meanwhile. The blocks whose
+/// change can change light go into `relight`; returns whether any block changed.
+pub(super) fn apply_patch(
+    chunk: &mut soulshale_chunk::Chunk,
+    blocks: Vec<(BlockPos, BlockStateId, BlockStateId)>,
+    light: &dyn LightEngine,
+    relight: &mut Vec<BlockPos>,
+) -> bool {
+    let mut any = false;
+    for (block, old, new) in blocks {
+        let (x, z) = (
+            (block.x & 15).cast_unsigned(),
+            (block.z & 15).cast_unsigned(),
+        );
+        if chunk.block(x, block.y, z) != Some(old) {
+            continue;
+        }
+        if chunk.set_block(x, block.y, z, new).is_some() {
+            any = true;
+            if light.changes_light(old, new) {
+                relight.push(block);
             }
         }
     }
+    any
 }

@@ -90,7 +90,14 @@ fn chunks_older_than_1_20_are_never_generated_or_saved() {
     let mut chunks = Chunks::new(info, ChunkSettings::default(), slots);
     let ticket = chunks.add_ticket(pos, FULL_LEVEL);
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !chunks.holders.get(&pos).is_some_and(|h| h.refused) {
+    let refused = |chunks: &Chunks| {
+        chunks
+            .system
+            .as_ref()
+            .and_then(|s| s.protos.get(&pos))
+            .is_some_and(|h| h.refused)
+    };
+    while !refused(&chunks) {
         assert!(Instant::now() < deadline, "the old chunk was not refused");
         chunks.tick();
         std::thread::sleep(Duration::from_millis(1));
@@ -99,20 +106,28 @@ fn chunks_older_than_1_20_are_never_generated_or_saved() {
         chunks.tick();
     }
     // It takes no step: not generated, not full.
-    let holder = chunks.holders.get(&pos).expect("holder");
-    assert_eq!(holder.status(), Some(ChunkStatus::Empty));
+    let status = chunks.system.as_ref().and_then(|s| s.status(pos));
+    assert_eq!(status, Some(ChunkStatus::Empty));
     assert!(!chunks.is_loaded_full(pos));
 
     // Even marked changed, neither a save round nor its unload writes it.
-    let holder = chunks.holders.map_mut().get_mut(&pos).expect("holder");
-    holder.dirty = true;
-    holder.entities_dirty = true;
-    holder.poi_dirty = true;
+    let holder = chunks
+        .system
+        .as_mut()
+        .and_then(|s| s.protos.get_mut(&pos))
+        .expect("holder");
+    holder.saved.dirty = true;
+    holder.saved.entities_dirty = true;
+    holder.saved.poi_dirty = true;
     chunks.changed.push(pos);
     chunks.save_all(true);
     chunks.remove_ticket(ticket);
     let deadline = Instant::now() + Duration::from_secs(20);
-    while chunks.holders.get(&pos).is_some() {
+    while chunks
+        .system
+        .as_ref()
+        .is_some_and(|s| s.protos.contains_key(&pos))
+    {
         assert!(
             Instant::now() < deadline,
             "the refused chunk did not unload"

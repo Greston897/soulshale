@@ -54,7 +54,7 @@ impl Chunks {
         };
         let min_z = chunks.iter().map(|c| c.z).min().unwrap_or(0);
         let max_z = chunks.iter().map(|c| c.z).max().unwrap_or(0);
-        let is_full = |pos: ChunkPos| self.holders.get(&pos).is_some_and(Holder::is_full);
+        let is_full = |pos: ChunkPos| self.holders.contains_key(&pos);
         // The box around the chunks and their neighbours; fullness per cell: 0 not looked up
         // yet, 1 full, 2 not full.
         let width = usize::try_from(i64::from(max_x) - i64::from(min_x) + 3).unwrap_or(usize::MAX);
@@ -72,11 +72,10 @@ impl Chunks {
             let Some(holder) = self.holders.get(&pos) else {
                 continue;
             };
-            let here = holder.is_full();
             if let Some(slot) = full.get_mut(cell(pos)) {
-                *slot = if here { 1 } else { 2 };
+                *slot = 1;
             }
-            if !here || !own(pos, holder) {
+            if !own(pos, holder) {
                 continue;
             }
             let neighbours_full = (-1..=1).all(|dz| {

@@ -98,7 +98,7 @@ fn steps_beyond_the_new_requirement_are_skipped() {
     for _ in 0..20_000 {
         pool.run(3);
         chunks.tick();
-        if let Some(holder) = chunks.holders.get(&pos)
+        if let Some(holder) = chunks.system.as_ref().and_then(|s| s.protos.get(&pos))
             && holder.busy
             && holder.planned > ring
             && holder.unneeded.is_some()
@@ -112,16 +112,17 @@ fn steps_beyond_the_new_requirement_are_skipped() {
     chunks.add_ticket(ChunkPos::new(pos.x + 1, pos.z), 33);
     chunks.remove_ticket(ticket);
     chunks.tick();
-    let holder = chunks.holders.get(&pos).expect("kept");
+    let holder = chunks
+        .system
+        .as_ref()
+        .and_then(|s| s.protos.get(&pos))
+        .expect("kept");
     assert_eq!(super::required_status(holder.level), ring);
     let unneeded = holder.unneeded.as_ref().expect("in flight");
     assert!(unneeded.load(std::sync::atomic::Ordering::Relaxed));
     pool.run(usize::MAX);
     chunks.tick();
-    let status = chunks
-        .holders
-        .get(&pos)
-        .and_then(crate::chunks::Holder::status);
+    let status = chunks.system.as_ref().and_then(|s| s.status(pos));
     assert!(status < Some(step), "{status:?} {step:?}");
 }
 

@@ -10,7 +10,7 @@
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use soulshale_base::ChunkPos;
-use soulshale_chunk::{ChunkStatus, ColdPacking, ProtoChunk};
+use soulshale_chunk::{ColdPacking, ProtoChunk};
 
 /// The chunks unpacked since the runtime last looked.
 #[derive(Clone, Debug, Default)]
@@ -102,12 +102,6 @@ impl Slot {
         }
     }
 
-    /// [`Slot::as_ref`] as `&ProtoChunk`.
-    #[inline]
-    pub(super) fn as_deref(&self) -> Option<&ProtoChunk> {
-        self.as_ref().map(|chunk| &**chunk)
-    }
-
     /// Takes the chunk out (a cold one unpacked).
     pub(super) fn take(&mut self) -> Option<Arc<ProtoChunk>> {
         self.thaw();
@@ -117,30 +111,10 @@ impl Slot {
         }
     }
 
-    #[inline]
-    pub(super) fn is_some(&self) -> bool {
-        !matches!(self, Slot::Empty)
-    }
-
-    #[inline]
-    pub(super) fn is_none(&self) -> bool {
-        matches!(self, Slot::Empty)
-    }
-
     /// Whether the chunk is packed.
     #[inline]
     pub(super) fn is_cold(&self) -> bool {
         matches!(self, Slot::Cold(_))
-    }
-
-    /// The generation status, without unpacking.
-    #[inline]
-    pub(super) fn status(&self) -> Option<ChunkStatus> {
-        match self {
-            Slot::Live(chunk) => Some(chunk.status),
-            Slot::Empty => None,
-            Slot::Cold(cold) => Some(cold.shell.status),
-        }
     }
 
     /// The chunk for reading anything but its blocks, light and heightmaps (its biomes too),

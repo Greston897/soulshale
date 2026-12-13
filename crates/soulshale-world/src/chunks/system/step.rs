@@ -1,23 +1,36 @@
 //! Starting a generation step for a chunk.
 
-#[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
-use super::*;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-impl Chunks {
-    pub(super) fn run_step(&mut self, pos: ChunkPos, next: ChunkStatus, radius: i32, write: i32) {
+use soulshale_base::ChunkPos;
+use soulshale_chunk::slots::Neighbours;
+use soulshale_chunk::{ChunkStatus, ProtoChunk};
+
+use super::{ChunkSystem, LivePort, SystemDone};
+use crate::chunks::order::{job_priority, urgency};
+use crate::chunks::{DoneSender, finished, guard};
+
+impl ChunkSystem {
+    pub(super) fn run_step(
+        &mut self,
+        pos: ChunkPos,
+        next: ChunkStatus,
+        radius: i32,
+        write: i32,
+        port: &mut impl LivePort,
+    ) {
         match next {
             ChunkStatus::Spawn | ChunkStatus::Full => {
-                self.finish_step(pos, next);
+                self.finish_step(pos, next, port);
                 return;
             }
             _ => {}
         }
-        let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
+        let Some(holder) = self.protos.get_mut(&pos) else {
             return;
         };
-        let level = holder.level;
-        let rank = holder.rank;
-        let urgent = holder.urgent;
+        let (level, rank, urgent) = (holder.level, holder.rank, holder.urgent);
         // The holder keeps the current version for readers; the job works on a copy
         // (sections are shared until written).
         let Some(target) = holder.chunk.as_deref().cloned() else {
@@ -29,20 +42,20 @@ impl Chunks {
         let zoom_seed = target
             .biome_retrogen
             .then(|| soulshale_chunk::biome_zoom::obfuscate_seed(self.info.seed));
-        let (neighbours, mut written, finished) = self.step_neighbours(pos, radius, write);
+        let (neighbours, mut written, finished) = self.step_neighbours(pos, radius, write, port);
         self.in_flight += 1;
         let tx = self.done_tx.clone();
         let priority = job_priority(urgency(level, next.reach(), urgent), level, rank);
         // Set once nobody needs the step any more: it is skipped if it did not start.
         let unneeded = Arc::new(AtomicBool::new(false));
-        if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
+        if let Some(holder) = self.protos.get_mut(&pos) {
             holder.unneeded = Some(Arc::clone(&unneeded));
         }
         let skip = move |tx: &DoneSender, written: &mut Vec<ChunkPos>| {
             let skip = unneeded.load(Ordering::Relaxed);
             if skip {
                 let written = std::mem::take(written);
-                tx.send(Done::Skipped {
+                tx.send(SystemDone::Skipped {
                     target: pos,
                     written,
                 });
@@ -60,7 +73,7 @@ impl Chunks {
                         }
                         let mut targets = vec![target];
                         guard::run(pos, next, || light.initialize_light(&mut targets));
-                        tx.send(Done::Stepped {
+                        tx.send(SystemDone::Stepped {
                             status: next,
                             targets,
                             written: Vec::new(),
@@ -98,7 +111,7 @@ impl Chunks {
                         for target in &mut targets {
                             target.chunk.pack_blocks();
                         }
-                        tx.send(Done::Lit {
+                        tx.send(SystemDone::Lit {
                             targets,
                             neighbours,
                         });
@@ -128,7 +141,7 @@ impl Chunks {
                             .collect();
                         guard::generate(&*generator, pos, next, &mut targets, &mut neighbours);
                         if generator.failed() {
-                            tx.send(Done::Skipped {
+                            tx.send(SystemDone::Skipped {
                                 target: pos,
                                 written,
                             });
@@ -149,7 +162,7 @@ impl Chunks {
                             .into_iter()
                             .filter(|n| written.contains(&n.pos))
                             .collect();
-                        tx.send(Done::Stepped {
+                        tx.send(SystemDone::Stepped {
                             status: next,
                             targets,
                             written,
@@ -162,10 +175,12 @@ impl Chunks {
         }
     }
 
-    /// The last steps (spawn, full): they run on the world thread, without a job.
+    /// The last steps (spawn, full): they run on the world thread, without a job. A chunk that
+    /// became full goes to the world.
     #[inline]
-    fn finish_step(&mut self, pos: ChunkPos, next: ChunkStatus) {
-        if let Some(holder) = self.holders.map_mut().get_mut(&pos)
+    fn finish_step(&mut self, pos: ChunkPos, next: ChunkStatus, port: &mut impl LivePort) {
+        let mut full = false;
+        if let Some(holder) = self.protos.get_mut(&pos)
             && let Some(chunk) = holder.chunk.as_mut()
         {
             let chunk = Arc::make_mut(chunk);
@@ -184,50 +199,58 @@ impl Chunks {
                 }
                 chunk.chunk.pack_blocks();
                 if !stored {
-                    self.generated_full.push(pos);
+                    port.generated_full(pos);
                 }
                 holder.relit_from = None;
                 holder.retrogen = false;
+                full = true;
             }
-            holder.sync_full(pos, &mut self.ready);
-            holder.touch(pos, &mut self.changed);
+            holder.touch(pos, port);
             if next == ChunkStatus::Spawn && !stored && self.slots.generator.spawns_original_mobs()
             {
-                self.generated.push(pos);
+                port.generated(pos);
             }
         }
-        if next == ChunkStatus::Full {
-            self.drop_retrogen_noise(pos);
+        if full {
+            self.hand_over(pos, port);
         }
-        self.promote(pos);
-        self.wake(pos);
+        if next == ChunkStatus::Full {
+            self.drop_retrogen_noise(pos, port);
+        }
+        self.wake(pos, port);
     }
 
     /// Drops the noise biomes that `pos` and the full chunks around it kept for their
     /// neighbours' retrogen ([`ProtoChunk::retrogen_noise_biomes`]) once no loaded neighbour
-    /// waits for it any more.
-    fn drop_retrogen_noise(&mut self, pos: ChunkPos) {
-        let map = self.holders.map_mut();
+    /// waits for it any more. Only chunks below full wait (a full chunk has its biomes).
+    fn drop_retrogen_noise(&mut self, pos: ChunkPos, port: &mut impl LivePort) {
         let around = |at: ChunkPos| {
             (-1..=1).flat_map(move |dz| (-1..=1).map(move |dx| ChunkPos::new(at.x + dx, at.z + dz)))
         };
         for at in around(pos) {
-            let keeps = map
-                .get(&at)
-                .and_then(|h| h.chunk.as_ref())
-                .is_some_and(|c| c.retrogen_noise_biomes.is_some());
+            let keeps = match self.protos.get(&at) {
+                Some(holder) => holder
+                    .chunk
+                    .as_ref()
+                    .is_some_and(|c| c.retrogen_noise_biomes.is_some()),
+                None => port
+                    .snapshot(at)
+                    .is_some_and(|c| c.retrogen_noise_biomes.is_some()),
+            };
             let waits = |other: ChunkPos| {
                 other != at
-                    && map
+                    && self
+                        .protos
                         .get(&other)
                         .and_then(|h| h.chunk.as_ref())
                         .is_some_and(|c| c.biome_retrogen)
             };
-            if keeps
-                && !around(at).any(waits)
-                && let Some(chunk) = map.get_mut(&at).and_then(|h| h.chunk.as_mut())
-            {
-                Arc::make_mut(chunk).retrogen_noise_biomes = None;
+            if !keeps || around(at).any(waits) {
+                continue;
+            }
+            match self.protos.get_mut(&at).and_then(|h| h.chunk.as_mut()) {
+                Some(chunk) => Arc::make_mut(chunk).retrogen_noise_biomes = None,
+                None => port.drop_retrogen_noise(at),
             }
         }
     }
@@ -240,6 +263,7 @@ impl Chunks {
         pos: ChunkPos,
         radius: i32,
         write: i32,
+        port: &impl LivePort,
     ) -> (Vec<Arc<ProtoChunk>>, Vec<ChunkPos>, Vec<Arc<ProtoChunk>>) {
         let side = usize::try_from(2 * radius + 1).unwrap_or(0);
         let mut neighbours = Vec::with_capacity((side * side).saturating_sub(1));
@@ -250,18 +274,25 @@ impl Chunks {
                     continue;
                 }
                 let other = ChunkPos::new(pos.x + dx, pos.z + dz);
-                let Some(holder) = self.holders.map_mut().get_mut(&other) else {
+                let in_write = dx.abs() <= write && dz.abs() <= write;
+                let Some(holder) = self.protos.get_mut(&other) else {
+                    // A full chunk of the world: read-only for generation, as in Vanilla
+                    // (`ImposterProtoChunk`, #774).
+                    if let Some(chunk) = port.snapshot(other) {
+                        if in_write {
+                            finished.push(Arc::clone(&chunk));
+                        }
+                        neighbours.push(chunk);
+                    }
                     continue;
                 };
                 let Some(chunk) = holder.chunk.as_ref() else {
                     continue;
                 };
-                // A finished chunk (stored or promoted as full) is read-only for generation, as
-                // in Vanilla (`ImposterProtoChunk`, #774); one lit again keeps its stored status
-                // for the generator. One with biome retrogen is a proto chunk until it is full.
+                // One lit again keeps its stored status for the generator and is finished like
+                // a full chunk. One with biome retrogen is a proto chunk until it is full.
                 let relit_full = holder.relit_from == Some(ChunkStatus::Full) && !holder.retrogen;
-                let is_finished = chunk.status == ChunkStatus::Full || relit_full;
-                if !is_finished && dx.abs() <= write && dz.abs() <= write {
+                if !relit_full && in_write {
                     holder.busy = true;
                     written.push(other);
                 }
@@ -272,7 +303,7 @@ impl Chunks {
                 } else {
                     Arc::clone(chunk)
                 };
-                if is_finished && dx.abs() <= write && dz.abs() <= write {
+                if relit_full && in_write {
                     finished.push(Arc::clone(&chunk));
                 }
                 neighbours.push(chunk);
