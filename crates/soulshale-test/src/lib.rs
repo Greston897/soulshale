@@ -51,6 +51,7 @@ pub mod soak;
 pub mod stream_identity;
 pub mod trace;
 pub mod vanilla_cache;
+mod watchdog;
 pub mod world;
 
 /// Why `profile` cannot run parity, if it cannot: parity runs on the `vanilla` profile only

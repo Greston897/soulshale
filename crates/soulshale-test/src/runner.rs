@@ -85,6 +85,7 @@ pub fn stream(
         return Ok(trace);
     }
     for tick in 1..=scenario.ticks {
+        crate::watchdog::tick(tick);
         for (i, spec) in scenario.entities.iter().enumerate() {
             if spec.join == Some(tick) {
                 world.join(spec, i)?;
@@ -486,8 +487,11 @@ fn keep_verify_traces(name: &str, serial: &Trace, parallel: &Trace) -> String {
 
 /// Runs a scenario in verify mode and compares it with its golden (or blesses it).
 pub fn check(scenario: &Scenario, factory: WorldFactory) -> Result<(), String> {
+    crate::watchdog::run("serial");
     let serial = record(scenario, factory, Execution::Serial)?;
+    crate::watchdog::run("parallel");
     let parallel = record(scenario, factory, Execution::Parallel)?;
+    crate::watchdog::run("compare");
     let diff = serial.diff(&parallel, DIFF_LIMIT);
     if !diff.is_empty() {
         return Err(format!(
@@ -669,21 +673,48 @@ fn check_where(tier: Tier, factory: WorldFactory, skip: &[&str]) -> Vec<String> 
         .map(str::to_owned);
     // Scenarios are independent: run them on all cores, report in name order.
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let limit = match crate::watchdog::limit(tier) {
+        Ok(l) => l,
+        Err(e) => return vec![e],
+    };
+    // One watchdog slot per worker and one for the data pack scenarios run here.
+    let slots = threads.min(todo.len()) + 1;
+    crate::watchdog::Watchdog::guard(limit, slots, |watchdog| {
+        run_all(&todo, &alone, test.as_deref(), threads, factory, watchdog)
+    })
+}
+
+/// Runs `todo` on `threads` workers and the data pack scenarios `alone` (in processes of
+/// their own when the test is named `test`); returns one message per failing scenario, in
+/// name order.
+fn run_all(
+    todo: &[&Scenario],
+    alone: &[&Scenario],
+    test: Option<&str>,
+    threads: usize,
+    factory: WorldFactory,
+    watchdog: Option<&crate::watchdog::Watchdog>,
+) -> Vec<String> {
     let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = threads.min(todo.len());
     let (mut results, alone_failed) = std::thread::scope(|scope| {
-        let alone_run = test.as_deref().filter(|_| !alone.is_empty()).map(|t| {
-            let alone = &alone;
-            scope.spawn(move || check_alone(alone, t, threads))
-        });
-        let workers: Vec<_> = (0..threads.min(todo.len()))
-            .map(|_| {
-                scope.spawn(|| {
+        let alone_run = test
+            .filter(|_| !alone.is_empty())
+            .map(|t| scope.spawn(move || check_alone(alone, t, threads)));
+        let workers: Vec<_> = (0..workers)
+            .map(|w| {
+                let next = &next;
+                scope.spawn(move || {
+                    if let Some(watchdog) = watchdog {
+                        watchdog.enter(w);
+                    }
                     let mut failed = Vec::new();
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some(s) = todo.get(i) else {
                             return failed;
                         };
+                        let _running = crate::watchdog::begin(&s.name);
                         if let Err(e) = check(s, factory) {
                             failed.push((i, format!("{}: {e}", s.name)));
                         }
@@ -702,9 +733,15 @@ fn check_where(tier: Tier, factory: WorldFactory, skip: &[&str]) -> Vec<String> 
     // Here, one after the other, when this process is one of `check_alone`'s (or the test has
     // no name to run it by).
     let alone_failed = alone_failed.unwrap_or_else(|| {
+        if let Some(watchdog) = watchdog {
+            watchdog.enter(workers);
+        }
         alone
             .iter()
-            .filter_map(|s| check(s, factory).err().map(|e| format!("{}: {e}", s.name)))
+            .filter_map(|s| {
+                let _running = crate::watchdog::begin(&s.name);
+                check(s, factory).err().map(|e| format!("{}: {e}", s.name))
+            })
             .collect()
     });
     for (i, f) in alone_failed.into_iter().enumerate() {
