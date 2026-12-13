@@ -4,7 +4,8 @@ name: Release
 # tag v<version>+mc<minecraft version> (e.g. v0.1.0-beta.1+mc26.4; docs/development.md,
 # "Releases"). Pre-release versions become GitHub pre-releases. A manual run is a dry run: it
 # builds and uploads the archives as workflow artifacts and publishes nothing. The Docker Hub
-# image and the proxy image are built from the same Linux binaries (job docker; pushed on a tag). On a tag, soulshale.exe is code-signed before the
+# image and the proxy image are built from the same Linux binaries (job docker, as OCI archives;
+# pushed by job publish on a tag). On a tag, soulshale.exe is code-signed before the
 # release is published (in the zip and as the bare soulshale-<version>-mc<mc>-windows-x86_64.exe;
 # every platform also gets its bare binary next to its archive) when the release-signing environment holds the signing secrets
 # (docs/development.md, "Signing the Windows build"); without them it is published unsigned.
@@ -16,7 +17,10 @@ name: Release
 # jar per platform, soulshale-<version>-mc<mc>-<os>-<arch>.jar).
 #
 # Only a pushed v* tag publishes, signs or pushes (meta's output `publish`); a manual run is a dry
-# run on any ref, also on a tag. Tag builds restore no caches: what they publish is built only
+# run on any ref, also on a tag. Everything public (Docker tags, attestations and signatures, the
+# release) happens in the last job, publish, which runs only after every platform was built,
+# packed and signed and the jars, the zip and both images were made: a run that fails before
+# leaves nothing public, and a re-run of its failed jobs publishes the same files and images. Tag builds restore no caches: what they publish is built only
 # from the tagged source and the pinned downloads. A push to dev that changes this workflow or
 # the release scripts (also an action bump) runs it as a dry run too, so a broken release path
 # shows before the next release (scripts/nightly-status.sh reports a red one).
@@ -58,6 +62,7 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       name: ${{ steps.meta.outputs.name }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
+      docker_tags: ${{ steps.meta.outputs.docker_tags }}
       # Whether this run publishes: a pushed v* tag, never a manual run.
       publish: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     steps:
@@ -303,12 +308,14 @@ jobs:
 
   # The Docker Hub images (linux/amd64, linux/arm64) from the Linux binaries of `build`
   # (Dockerfile, BINARY=prebuilt): the server image <user>/soulshale and the proxy image
-  # <user>/soulshale-proxy (target proxy), with the same tags, checked like docker.yml's dry run. Pushed on a tag when the
-  # repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are set; a manual run only checks.
-  # Docker tags cannot hold the `+` of v<version>+mc<minecraft>, so scripts/release/meta.sh
-  # computes them (docs/development.md, "Releases").
+  # <user>/soulshale-proxy (target proxy), with the same tags, checked like docker.yml's dry run.
+  # This job pushes nothing: it keeps both platforms of an image as one OCI archive (artifact
+  # docker-<image>), and job publish pushes it byte for byte once everything else is made
+  # (scripts/release/docker-publish.sh). Docker tags cannot hold the `+` of
+  # v<version>+mc<minecraft>, so scripts/release/meta.sh computes them (docs/development.md,
+  # "Releases").
   docker:
-    name: ${{ needs.meta.outputs.publish == 'true' && 'Docker image' || 'Docker image (nothing pushed)' }} ${{ matrix.image }}
+    name: Docker image ${{ matrix.image }}
     needs: [meta, build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -318,17 +325,10 @@ jobs:
         image: [server, proxy]
     # The Docker Hub secrets belong to the docker-hub environment; a manual run needs none.
     environment: ${{ needs.meta.outputs.publish == 'true' && 'docker-hub' || '' }}
-    permissions:
-      contents: read
-      # Keyless cosign signature of the pushed image.
-      id-token: write
     env:
-      PUSH: ${{ needs.meta.outputs.publish == 'true' && secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+      LOGIN: ${{ needs.meta.outputs.publish == 'true' && secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
       IMAGE_NAME: ${{ matrix.image == 'proxy' && 'soulshale-proxy' || 'soulshale' }}
     steps:
-      - name: Docker Hub secrets
-        if: needs.meta.outputs.publish == 'true' && env.PUSH != 'true'
-        run: echo "::notice::DOCKERHUB_USERNAME or DOCKERHUB_TOKEN is not set; the image is built and checked but not pushed."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -363,51 +363,21 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Before the first build: the base images are then pulled under the account's own limits.
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: env.PUSH == 'true'
+        if: env.LOGIN == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - id: release
-        if: env.PUSH == 'true'
+      # The version tag names the archive's image and sets its version label; job publish
+      # pushes it under every tag.
+      - id: version
         env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          scripts/release/meta.sh "$TAG" > "$RUNNER_TEMP/release"
-          {
-            echo 'tags<<EOF'
-            sed -n 's/^docker_tags=//p' "$RUNNER_TEMP/release" | tr ',' '\n' | sed 's/^/type=raw,value=/'
-            echo EOF
-          } >> "$GITHUB_OUTPUT"
-          sed -n 's/^docker_tags=//p' "$RUNNER_TEMP/release" | tr ',' ' ' | sed 's/^/list=/' >> "$GITHUB_OUTPUT"
-      # The first tag is the release's immutable version tag: a published one is never pushed
-      # again (as in docker.yml).
-      - name: The version tag is not published yet
-        if: env.PUSH == 'true'
-        env:
-          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
-          TAGS: ${{ steps.release.outputs.list }}
-        run: |
-          read -r version _ <<< "$TAGS"
-          # Asked again after an answer that is neither the image nor "not found" (a network or
-          # registry hiccup).
-          for wait in 10 30 60 0; do
-            if out="$(docker buildx imagetools inspect "$IMAGE:$version" 2>&1)"; then
-              echo "::error::$IMAGE:$version is already published and stays as it is."
-              exit 1
-            fi
-            grep -qi 'not found' <<< "$out" && exit 0
-            echo "$out"
-            [[ "$wait" == 0 ]] || { echo "trying again in $wait s"; sleep "$wait"; }
-          done
-          echo "::error::could not check $IMAGE:$version"
-          exit 1
+          TAGS: ${{ needs.meta.outputs.docker_tags }}
+        run: echo "tag=${TAGS%%,*}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.PUSH == 'true' && secrets.DOCKERHUB_USERNAME || 'soulshale' }}/${{ env.IMAGE_NAME }}
-          tags: |
-            ${{ steps.release.outputs.tags }}
-            type=sha,format=short,enable=${{ env.PUSH != 'true' }}
+          images: ${{ env.IMAGE_NAME }}
+          tags: type=raw,value=${{ steps.version.outputs.tag }}
           flavor: latest=false
       # The amd64 image, loaded to look inside.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -420,33 +390,37 @@ jobs:
           tags: ${{ env.IMAGE_NAME }}:check
       - name: Check the image
         run: scripts/docker/check-image.sh "$IMAGE_NAME:check" "${{ matrix.image }}"
-      # Both platforms; a manual run builds them without pushing.
-      - id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      # Both platforms in one OCI archive (the layers come from the build above's cache).
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           build-args: BINARY=prebuilt
           target: ${{ matrix.image == 'proxy' && 'proxy' || '' }}
-          push: ${{ env.PUSH == 'true' }}
+          outputs: type=oci,dest=image/${{ env.IMAGE_NAME }}.tar
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        if: env.PUSH == 'true'
-      # Keyless (GitHub OIDC): `cosign verify` checks it against this workflow.
-      - name: Sign the image
-        if: env.PUSH == 'true'
+      # Early news of a version tag that is already on Docker Hub (publish checks it again
+      # before it pushes anything).
+      - name: skopeo
+        if: env.LOGIN == 'true'
+        run: command -v skopeo || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+      - name: The version tag is not published yet
+        if: env.LOGIN == 'true'
         env:
-          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
-          DIGEST: ${{ steps.push.outputs.digest }}
-        # Tried again on failure: the image is pushed by now, so a re-run of the job would stop at
-        # "already published" and leave it unsigned.
-        run: |
-          for wait in 15 45 120 0; do
-            cosign sign --yes "$IMAGE@$DIGEST" && exit 0
-            [[ "$wait" == 0 ]] || { echo "trying again in $wait s"; sleep "$wait"; }
-          done
-          exit 1
+          REPOSITORY: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
+          TAGS: ${{ needs.meta.outputs.docker_tags }}
+        run: scripts/release/docker-publish.sh check "image/$IMAGE_NAME.tar" "$REPOSITORY" "$TAGS"
+      - run: |
+          ls -l image
+          echo "image index: $(scripts/release/docker-publish.sh digest "image/$IMAGE_NAME.tar")"
+      # The layers are compressed already.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-${{ matrix.image }}
+          path: image/${{ env.IMAGE_NAME }}.tar
+          compression-level: 0
+          if-no-files-found: error
 
   # Signs soulshale.exe in the Windows archive (and puts the signed one in place of the bare
   # executable asset) with the Certum cloud certificate (SimplySign
@@ -607,19 +581,30 @@ jobs:
           path: zip/*-all-platforms.zip
           if-no-files-found: error
 
+  # The only job that makes anything public, in this order: it checks that neither image's
+  # version tag nor the release is published yet, attests and signs the files, pushes both
+  # images (scripts/release/docker-publish.sh) and signs them, and creates the release last.
+  # Every step before the pushes fails without a trace; a step that fails after them is finished
+  # by re-running the failed job, which finds its own images on the version tags and pushes the
+  # same again. A dry run pushes the images to a registry of its own on the runner instead.
   publish:
     name: ${{ needs.meta.outputs.publish == 'true' && 'Publish the release' || 'Dry run (nothing published)' }}
-    needs: [meta, build, package, sign, jar, zip]
-    # Only with every platform, the jars and the zip; also when sign was skipped (no tag), never
-    # when it failed. !failure() alone would let a timed-out (cancelled) build through.
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.package.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') && needs.jar.result == 'success' && needs.zip.result == 'success' }}
+    needs: [meta, build, package, sign, jar, zip, docker]
+    # Only with every platform, the jars, the zip and both images; also when sign was skipped (no
+    # tag), never when it failed. !failure() alone would let a timed-out (cancelled) build through.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.package.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') && needs.jar.result == 'success' && needs.zip.result == 'success' && needs.docker.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    # The Docker Hub secrets belong to the docker-hub environment; a dry run needs none.
+    environment: ${{ needs.meta.outputs.publish == 'true' && 'docker-hub' || '' }}
     permissions:
       contents: write
-      # Build provenance attestations and the keyless signature of SHA256SUMS.
+      # Build provenance attestations and the keyless signatures of SHA256SUMS and the images.
       id-token: write
       attestations: write
+    env:
+      PUSH: ${{ needs.meta.outputs.publish == 'true' && secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+      DOCKER_TAGS: ${{ needs.meta.outputs.docker_tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -632,7 +617,64 @@ jobs:
         with:
           name: all-platforms-zip
           path: dist
-      - run: ls -l dist
+      # The images of job docker (image/soulshale.tar, image/soulshale-proxy.tar).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: docker-*
+          path: image
+          merge-multiple: true
+      - run: ls -l dist image
+      - name: Docker Hub secrets
+        if: needs.meta.outputs.publish == 'true' && env.PUSH != 'true'
+        run: echo "::notice::DOCKERHUB_USERNAME or DOCKERHUB_TOKEN is not set; the images are not pushed."
+      - name: skopeo
+        run: command -v skopeo || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+      # Docker Hub on a tag; a dry run's own registry on the runner otherwise. Nothing when a
+      # tag has no Docker Hub secrets.
+      - id: registry
+        env:
+          PUBLISH: ${{ needs.meta.outputs.publish }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          if [[ "$PUSH" == true ]]; then
+            echo "prefix=docker.io/$DOCKERHUB_USERNAME" >> "$GITHUB_OUTPUT"
+          elif [[ "$PUBLISH" != true ]]; then
+            docker run -d --name registry -p 5000:5000 registry:3@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
+            for _ in $(seq 30); do curl -fs http://localhost:5000/v2/ >/dev/null && break; sleep 1; done
+            echo "prefix=localhost:5000/dry-run" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUSH == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: skopeo login
+        if: env.PUSH == 'true'
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: skopeo login docker.io --username "$DOCKERHUB_USERNAME" --password-stdin <<< "$DOCKERHUB_TOKEN"
+      # Before anything goes out: both version tags are free (or hold this run's images, pushed
+      # by an earlier attempt of this job) and the release is not published.
+      - name: Nothing of this version is published yet
+        env:
+          PREFIX: ${{ steps.registry.outputs.prefix }}
+          PUBLISH: ${{ needs.meta.outputs.publish }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          if [[ -n "$PREFIX" ]]; then
+            for name in soulshale soulshale-proxy; do
+              scripts/release/docker-publish.sh check "image/$name.tar" "$PREFIX/$name" "$DOCKER_TAGS"
+            done
+          fi
+          if [[ "$PUBLISH" == true ]]; then
+            draft="$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || true)"
+            if [[ "$draft" == false ]]; then
+              echo "::error::The release $TAG is already published and stays as it is."
+              exit 1
+            fi
+          fi
       - name: Checksums and notes
         env:
           VERSION: ${{ needs.meta.outputs.version }}
@@ -686,6 +728,30 @@ jobs:
             [[ "$wait" == 0 ]] || { echo "trying again in $wait s"; sleep "$wait"; }
           done
           exit 1
+      # Both images, each version tag first; the channel tags follow.
+      - name: Push the images
+        if: steps.registry.outputs.prefix != ''
+        env:
+          PREFIX: ${{ steps.registry.outputs.prefix }}
+        run: |
+          for name in soulshale soulshale-proxy; do
+            scripts/release/docker-publish.sh push "image/$name.tar" "$PREFIX/$name" "$DOCKER_TAGS"
+          done
+      # Keyless (GitHub OIDC): `cosign verify` checks it against this workflow. A failure is
+      # tried again here; a re-run of the job pushes the same images and signs them then.
+      - name: Sign the images
+        if: env.PUSH == 'true'
+        env:
+          PREFIX: ${{ steps.registry.outputs.prefix }}
+        run: |
+          for name in soulshale soulshale-proxy; do
+            digest="$(scripts/release/docker-publish.sh digest "image/$name.tar")"
+            for wait in 15 45 120 0; do
+              cosign sign --yes "$PREFIX/$name@$digest" && break
+              [[ "$wait" == 0 ]] && exit 1
+              echo "trying again in $wait s"; sleep "$wait"
+            done
+          done
       - name: Create the GitHub release
         if: needs.meta.outputs.publish == 'true'
         env:
@@ -699,7 +765,9 @@ jobs:
           [[ "$PRERELEASE" == true ]] && flags+=(--prerelease) || flags+=(--latest)
           # gh uploads the files to a draft and publishes it last. After a failure (an upload that
           # broke off) the draft is deleted and the whole release is made again; a release that
-          # did get published is complete.
+          # did get published is complete. A draft left by an earlier attempt goes first.
+          [[ "$(gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null || true)" == true ]] \
+            && gh release delete "$TAG" --yes
           for wait in 20 60 180 0; do
             gh release create "$TAG" dist/* "${flags[@]}" --verify-tag \
                 --title "Soulshale $VERSION for Minecraft $MC" \
