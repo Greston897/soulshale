@@ -206,6 +206,30 @@ fn status(server: &Server) -> Vec<Component> {
             lines.push(field("tunnel.relay", "Relay", relay));
             lines.push(style::item(style::value(error)));
         }
+        TunnelState::Captcha { link, message } => {
+            lines.push(field(
+                "tunnel.state",
+                "State",
+                style::rated("waiting for the captcha", Rating::Fair)
+                    .append(Component::text(" "))
+                    .append(off),
+            ));
+            lines.push(field("tunnel.relay", "Relay", relay));
+            if link.is_empty() {
+                lines.push(style::item(style::value(message)));
+            } else {
+                lines.push(style::text(t(
+                    "tunnel.captcha",
+                    "Confirm once in a browser that a person runs this server; it connects by itself afterwards:",
+                    vec![],
+                )));
+                lines.push(style::item(
+                    style::name(link.clone())
+                        .hover(HoverEvent::ShowText(Component::text("Click to open")))
+                        .click(ClickEvent::OpenUrl(link)),
+                ));
+            }
+        }
         TunnelState::Refused { code, message } => {
             lines.push(field(
                 "tunnel.state",
