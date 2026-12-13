@@ -583,8 +583,13 @@ public final class ScenarioRecorder {
           ParityHooks.seedLoads();
         }
         // `setChunkForced` loads the chunk at once (`getChunk`), which already promotes chunks
-        // and asks for their entities: those loads wait for the settle's flush too.
+        // and asks for their entities: those loads and the chunks' start of ticking wait for the
+        // settle's flushes too. A chunk that started ticking here would unpack its stored ticks
+        // in the order the workers finish, and that insertion order decides how
+        // `LevelTicks.nextTickForContainer` iterates, so which chunk's ticks run first among
+        // ticks of the same sub-tick order.
         ParityHooks.deferEntityLoads(true);
+        ParityHooks.deferTicking(orderedTicking);
         // Missing chunks of the overworld come from the normal generator (Soulshale's scenario
         // world decorates them in this order too); the Nether and the End are flat.
         if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
@@ -628,6 +633,7 @@ public final class ScenarioRecorder {
             // Like the region of a snapshot: without game ticks.
             Area loading = new Area(w.min, w.max);
             ParityHooks.deferEntityLoads(true);
+            ParityHooks.deferTicking(orderedTicking);
             for (int cx = loading.minX; cx <= loading.maxX; cx++) {
               for (int cz = loading.minZ; cz <= loading.maxZ; cz++) {
                 viewLevel.setChunkForced(cx, cz, true);
@@ -815,6 +821,7 @@ public final class ScenarioRecorder {
             acted = true;
             String op = action.get("op").getAsString();
             if (op.equals("force") || op.equals("unforce")) {
+              ParityHooks.deferTicking(orderedTicking);
               for (JsonElement c : action.getAsJsonArray("chunks")) {
                 JsonArray xz = c.getAsJsonArray();
                 area.add(xz.get(0).getAsInt(), xz.get(1).getAsInt());
