@@ -111,7 +111,7 @@ fn profile_of_the_file_wins_over_keep_and_is_reported() {
 
 #[test]
 fn rules_report_only_replaced_file_values() {
-    let toml = "profile = \"paper\"\n\
+    let toml = "profile = \"balanced\"\n\
                 [performance.budget]\ncpu = 2.0\n\
                 [exploits]\ntnt-duplication = true\n\
                 [worlds.\"minecraft:the_nether\".exploits]\ncarpet-duplication = true\n";

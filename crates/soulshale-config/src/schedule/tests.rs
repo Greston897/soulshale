@@ -156,7 +156,7 @@ fn invalid_tasks_are_errors() {
 
 #[test]
 fn edits_keep_comments() {
-    let text = "# my server\nprofile = \"paper\" # keep\n";
+    let text = "# my server\nprofile = \"balanced\" # keep\n";
     let added = add_task_in_text(
         text,
         &NewTask {
