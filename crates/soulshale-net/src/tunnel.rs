@@ -141,7 +141,7 @@ impl Tunnel {
         let state = Arc::new(Mutex::new(TunnelState::Connecting { attempt: 0 }));
         let joins = Arc::new(AtomicU64::new(0));
         let (stop, stopped) = watch::channel(false);
-        let ticket = std::env::var(TICKET_ENV)
+        let ticket = soulshale_platform::env::var(TICKET_ENV)
             .ok()
             .filter(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit()));
         let pass = load_pass(&settings.dir, &settings.relay, unix_now());
@@ -225,12 +225,13 @@ fn unix_now() -> u64 {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut s, b| {
+    bytes.iter().fold(
+        String::with_capacity(bytes.len().saturating_mul(2)),
+        |mut s, b| {
             let _ = std::fmt::Write::write_fmt(&mut s, format_args!("{b:02x}"));
             s
-        })
+        },
+    )
 }
 
 /// The stored pass for `relay` when it is still valid at `now`.
