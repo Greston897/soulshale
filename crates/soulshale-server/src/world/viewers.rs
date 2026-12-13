@@ -245,6 +245,7 @@ impl ServerWorld {
         WorldPlayers::send_entity_updates(
             &self.level.entities,
             &self.entity_updates,
+            &*self.survival.tracker,
             compute,
             &mut self.fan_out,
             &global.plugin.packet_tap,
