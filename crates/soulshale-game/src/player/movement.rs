@@ -1240,8 +1240,8 @@ pub fn checked_place(place: &crate::hooks::Place) -> Option<(Vec3, f32, f32)> {
     ))
 }
 
-/// Bukkit's `PlayerTeleportEvent` (`soulshale_abi::events::event::PLAYER_TELEPORT`) of the player
-/// `id` going to `to`, `cause` from `soulshale_abi::events::teleport_cause`: `None` when a plugin
+/// Bukkit's `PlayerTeleportEvent` (`crate::hooks::EventKind::PlayerTeleport`) of the player
+/// `id` going to `to`, `cause` from `crate::hooks::codes::teleport_cause`: `None` when a plugin
 /// cancelled it, else the destination: a handler's checked and clamped ([`checked_place`];
 /// `world` set for another world, which only callers that can move players between worlds
 /// honour). Without hooks or a listener `to` comes back at once. Handlers read `world` (the
@@ -1253,7 +1253,7 @@ pub fn teleport_event(
     cause: u32,
     to: crate::hooks::Place,
 ) -> Option<crate::hooks::Place> {
-    let kind = soulshale_abi::events::event::PLAYER_TELEPORT;
+    let kind = crate::hooks::EventKind::PlayerTeleport;
     let Some(hooks) = hooks.filter(|h| h.wants(kind)) else {
         return Some(to);
     };

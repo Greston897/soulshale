@@ -1707,6 +1707,7 @@ dependencies = [
  "flate2",
  "libc",
  "log",
+ "microbench",
  "mimalloc",
  "nix 0.32.0",
  "rustyline",
@@ -1736,7 +1737,6 @@ dependencies = [
  "libm",
  "log",
  "md-5",
- "nix 0.32.0",
  "pxfm",
  "rustc-hash",
  "soulshale-platform",
@@ -1767,6 +1767,13 @@ dependencies = [
  "soulshale-server",
  "str0m",
  "tokio",
+]
+
+[[package]]
+name = "soulshale-bench-plugin"
+version = "0.1.0-beta.29"
+dependencies = [
+ "soulshale-plugin",
 ]
 
 [[package]]
@@ -1927,7 +1934,6 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
- "soulshale-abi",
  "soulshale-base",
  "soulshale-chunk",
  "soulshale-command",
@@ -1946,6 +1952,7 @@ dependencies = [
 name = "soulshale-light"
 version = "0.1.0-beta.29"
 dependencies = [
+ "microbench",
  "serde_json",
  "soulshale-base",
  "soulshale-chunk",
@@ -1983,6 +1990,7 @@ dependencies = [
 name = "soulshale-nbt"
 version = "0.1.0-beta.29"
 dependencies = [
+ "microbench",
  "soulshale-base",
 ]
 
@@ -1991,15 +1999,12 @@ name = "soulshale-net"
 version = "0.1.0-beta.29"
 dependencies = [
  "env_logger",
- "libc",
  "log",
- "nix 0.32.0",
  "ring",
  "rsa",
  "serde_json",
  "sha1",
  "sha2",
- "soulshale-base",
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-multiversion",
@@ -2024,6 +2029,7 @@ version = "0.1.0-beta.29"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
+ "libloading",
  "log",
  "microbench",
  "nix 0.32.0",
@@ -2045,15 +2051,14 @@ name = "soulshale-plugin-host"
 version = "0.1.0-beta.29"
 dependencies = [
  "arc-swap",
- "libc",
- "libloading",
  "log",
+ "microbench",
+ "rustc-hash",
  "sha2",
  "soulshale-abi",
  "soulshale-nbt",
  "soulshale-platform",
  "toml",
- "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -2063,6 +2068,7 @@ version = "0.1.0-beta.29"
 dependencies = [
  "aes 0.8.4",
  "libdeflater",
+ "microbench",
  "ring",
  "serde_json",
  "soulshale-base",
@@ -2141,6 +2147,7 @@ dependencies = [
  "libdeflater",
  "log",
  "lz4_flex",
+ "microbench",
  "serde_json",
  "sha2",
  "soulshale-base",
@@ -2149,6 +2156,7 @@ dependencies = [
  "soulshale-datafix",
  "soulshale-nbt",
  "soulshale-platform",
+ "toml",
  "twox-hash",
  "zip",
  "zstd",
@@ -2158,6 +2166,7 @@ dependencies = [
 name = "soulshale-test"
 version = "0.1.0-beta.29"
 dependencies = [
+ "microbench",
  "mimalloc",
  "serde",
  "serde_json",
@@ -2182,6 +2191,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-web"
+version = "0.1.0-beta.29"
+dependencies = [
+ "log",
+ "soulshale-platform",
+ "soulshale-server",
+]
+
+[[package]]
 name = "soulshale-world"
 version = "0.1.0-beta.29"
 dependencies = [
@@ -2192,7 +2210,9 @@ dependencies = [
  "soulshale-chunk",
  "soulshale-config",
  "soulshale-data",
+ "soulshale-nbt",
  "soulshale-platform",
+ "soulshale-storage",
 ]
 
 [[package]]
@@ -2202,6 +2222,7 @@ dependencies = [
  "bytemuck",
  "libdeflater",
  "log",
+ "microbench",
  "rustc-hash",
  "serde_json",
  "soulshale-base",

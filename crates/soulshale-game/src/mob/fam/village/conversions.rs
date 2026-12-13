@@ -70,7 +70,7 @@ pub fn zombify(t: &mut Tick<'_, '_>) -> Option<EntityId> {
         Kind::ZombieVillager,
         true,
         true,
-        soulshale_abi::events::transform_reason::INFECTION,
+        crate::hooks::codes::transform_reason::INFECTION,
         |z| {
             crate::mob::fam::undead::zombies::set_villager_data(
                 z,
@@ -113,7 +113,7 @@ pub(super) fn struck_by_lightning(t: &mut Tick<'_, '_>) -> bool {
         Kind::Witch,
         false,
         false,
-        soulshale_abi::events::transform_reason::LIGHTNING,
+        crate::hooks::codes::transform_reason::LIGHTNING,
         |w| {
             crate::mob::spawn::finalize(
                 level,

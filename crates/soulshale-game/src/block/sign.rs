@@ -575,14 +575,14 @@ fn write_text(level: &mut Level, pos: BlockPos, player: u128, front: bool, lines
     for line in &mut plain {
         writing.cut_sign_line(line);
     }
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::SIGN_CHANGE) {
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::SignChange) {
         let mut ev = crate::hooks::Event {
             player,
             pos,
             state: Some(level.block(pos)),
             flags: u32::from(front),
             text: serde_json::to_string(&plain).unwrap_or_default(),
-            ..crate::hooks::Event::new(soulshale_abi::events::event::SIGN_CHANGE)
+            ..crate::hooks::Event::new(crate::hooks::EventKind::SignChange)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {

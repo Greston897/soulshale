@@ -337,7 +337,7 @@ pub fn level_event(cx: &mut crate::mob::MobContext, event: i32, pos: BlockPos, d
 /// `Mob.convertTo(type, ConversionParams.single(mob, keepEquipment, preserveCanPickUpLoot))`:
 /// replaces the ticking mob by a new mob of `kind` at the same place with its equipment,
 /// effects, age, name and flags. The old mob is removed; returns the new one. `reason` is the
-/// plugins' `soulshale_abi::events::transform_reason`; `None` when a plugin cancelled the conversion
+/// plugins' `crate::hooks::codes::transform_reason`; `None` when a plugin cancelled the conversion
 /// (the old mob stays).
 pub fn convert_to(
     t: &mut Tick<'_, '_>,
@@ -372,11 +372,7 @@ pub fn convert_to(
     }
     let id = crate::mob::spawn(t.ents, t.level.network_ids(), uuid, pos, rot, new);
     let old_uuid = t.core().uuid();
-    if !t.spawned(
-        id,
-        soulshale_abi::events::spawn_reason::CONVERSION,
-        old_uuid,
-    ) {
+    if !t.spawned(id, crate::hooks::codes::spawn_reason::CONVERSION, old_uuid) {
         return None;
     }
     if let Some(mut e) = t.ents.store.get_mut(id) {
@@ -429,7 +425,7 @@ pub fn spawn_extras(
         } else {
             super::SpawnReason::Jockey
         };
-        ents.spawned(Some(level), other, reason.abi(), parent);
+        ents.spawned(Some(level), other, reason.code(), parent);
     }
 }
 

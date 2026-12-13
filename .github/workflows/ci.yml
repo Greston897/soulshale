@@ -221,6 +221,10 @@ jobs:
           tool: cargo-nextest
       - name: Tests
         run: cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --no-tests=warn
+      # The micro benchmarks (`[[bench]]` targets on tools/microbench) run every routine once, so
+      # they keep compiling and working; the same flags as the tests, so nothing builds twice.
+      - name: Micro benchmarks (smoke run)
+        run: cargo test --bench '*' --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked
       # The light engine against the light the pinned Vanilla server stored in four worlds of one
       # seed (ignored by default; the nightly runs it too). The worlds come from the cache and are
       # generated from Mojang's server jar only when the version or the script changed.
@@ -295,6 +299,9 @@ jobs:
         run: >-
           cargo nextest run -p soulshale-game -p soulshale-world --all-features --locked --profile ci
           --no-tests=warn --partition slice:${{ matrix.slice }}/2
+      - name: Micro benchmarks (smoke run)
+        if: matrix.slice == 1
+        run: cargo test --bench '*' -p soulshale-game -p soulshale-world --all-features --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -364,6 +371,11 @@ jobs:
         run: >-
           cargo nextest run -p soulshale-test --all-features --locked --profile ci --no-tests=warn
           --config 'profile.dev.package.soulshale-world.opt-level=1' -E '${{ matrix.filter }}'
+      - name: Micro benchmarks (smoke run)
+        if: matrix.shard == 1
+        run: >-
+          cargo test --bench '*' -p soulshale-test --all-features --locked
+          --config 'profile.dev.package.soulshale-world.opt-level=1'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -424,8 +436,8 @@ jobs:
           cargo check --locked --target wasm32-wasip2 -p soulshale-plugin -p soulshale-conformance
 
   # The core builds for other targets than the Linux it is tested on (CONTRIBUTING.md, Platform
-  # layer): WebAssembly with WASI threads for the crates that do so far (the list grows with the
-  # platform layer until it is the whole core) and Windows (MSVC) for the workspace, checked on
+  # layer): WebAssembly with WASI threads for every library crate of the server and Windows (MSVC)
+  # for the workspace, checked on
   # Linux with the Windows SDK cargo-xwin fetches. Compiled only, nothing linked or run, beside
   # the tests.
   portability:
@@ -436,20 +448,23 @@ jobs:
       WASI_SDK: wasi-sdk-34.0-x86_64-linux
       XWIN_ACCEPT_LICENSE: "1"
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      # llvm-tools has the llvm-ar that cargo-xwin names as the Windows archiver; rustup keeps it
+      # off PATH, so its directory goes onto PATH for the later steps.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.rustup/toolchains/1.*
             ~/.rustup/update-hashes/1.*
           key: rustup-portability-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: |
-          rustup toolchain install --profile minimal
+          rustup toolchain install --profile minimal --component llvm-tools
           rustup target add wasm32-wasip1-threads x86_64-pc-windows-msvc
+          echo "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin" >> "$GITHUB_PATH"
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
       # vanilla-data before this one starts.
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
@@ -457,31 +472,44 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-xwin
       # The C compilers of the two targets: the WASI SDK (clang with the WASI sysroot, for
-      # libdeflate, zstd and ring) and the Windows CRT and SDK headers of cargo-xwin.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      # libdeflate, zstd and ring) and the Windows CRT and SDK headers of cargo-xwin (minutes to
+      # download). Fetched and saved before the checks run, so a failing check keeps them.
+      - id: sdks
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/wasi-sdk
             ~/.cache/cargo-xwin
           key: portability-sdks-${{ env.WASI_SDK }}-xwin-v1
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - name: SDKs
+        if: steps.sdks.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/wasi-sdk
+          curl -fsSL --retry 5 "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/$WASI_SDK.tar.gz" | tar -xz -C ~/.cache/wasi-sdk
+          cargo xwin env --target x86_64-pc-windows-msvc > /dev/null
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.sdks.outputs.cache-hit != 'true'
         with:
-          tool: cargo-xwin
+          path: |
+            ~/.cache/wasi-sdk
+            ~/.cache/cargo-xwin
+          key: portability-sdks-${{ env.WASI_SDK }}-xwin-v1
       - name: wasm32-wasip1-threads
         run: |
           sdk=~/.cache/wasi-sdk/$WASI_SDK
-          if [ ! -d "$sdk" ]; then
-            mkdir -p ~/.cache/wasi-sdk
-            curl -fsSL --retry 5 "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/$WASI_SDK.tar.gz" | tar -xz -C ~/.cache/wasi-sdk
-          fi
           export CC_wasm32_wasip1_threads=$sdk/bin/clang AR_wasm32_wasip1_threads=$sdk/bin/llvm-ar
           export CFLAGS_wasm32_wasip1_threads="--sysroot=$sdk/share/wasi-sysroot -pthread"
           cargo check --locked --target wasm32-wasip1-threads \
             -p soulshale-platform -p soulshale-base -p soulshale-nbt -p soulshale-data \
             -p soulshale-chunk -p soulshale-protocol -p soulshale-config -p soulshale-datapack \
             -p soulshale-command -p soulshale-light -p soulshale-world -p soulshale-multiversion \
-            -p soulshale-storage -p soulshale-worldgen -p soulshale-game
+            -p soulshale-storage -p soulshale-worldgen -p soulshale-game -p soulshale-datafix \
+            -p soulshale-abi -p soulshale-plugin -p soulshale-plugin-host -p soulshale-net \
+            -p soulshale-bedrock -p soulshale-server
       # clang-cl takes an MSVC version older than the one libdeflate requires unless told; the
       # proxy's library does not build for Windows yet (its player handover is Unix-only).
       - name: Windows (x86_64-pc-windows-msvc)
@@ -544,6 +572,9 @@ jobs:
         run: >-
           cargo nextest run -p soulshale-worldgen --all-features --locked --profile ci --no-tests=warn
           -E '${{ matrix.filter }}'
+      - name: Micro benchmarks (smoke run)
+        if: matrix.part == 'rest'
+        run: cargo test --bench '*' -p soulshale-worldgen --all-features --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -592,16 +623,18 @@ jobs:
       # example plugins. The server build spends most of its time in a few large crates that
       # keep one core busy; these builds use the idle cores at the lowest CPU priority (through
       # their own sccache server, whose compilers inherit it) instead of running after it. Own
-      # target folder, so neither cargo waits for the other's lock; unchanged crates come from
-      # sccache. The step "Side builds" below waits for them and shows their log.
+      # target folder (target/side), so neither cargo waits for the other's lock; rust-cache
+      # keeps its third-party crates (with their C builds) like those of target/release-fast,
+      # and unchanged workspace crates come from sccache. The step "Side builds" below waits for
+      # them and shows their log.
       - name: Side builds (start)
         env:
           TESTSERVER: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
         run: |
           side="$RUNNER_TEMP/side"
           mkdir -p "$side"
-          echo "SIDE_TARGET=$side/target" >> "$GITHUB_ENV"
-          export CARGO_TARGET_DIR="$side/target" SCCACHE_SERVER_PORT=4227
+          echo "SIDE_TARGET=$GITHUB_WORKSPACE/target/side" >> "$GITHUB_ENV"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/side" SCCACHE_SERVER_PORT=4227
           nice -n 19 sccache --start-server
           (
             set +e

@@ -12,6 +12,11 @@
 //! nightly series' machine never delays the series: it starts only with [`MIN_WINDOW`] left
 //! before the night (`soulshale-bench free-until`), and when its runs so far say it would not
 //! end in time it gives the machine up and starts again on the next free one.
+//!
+//! A pair may wait hours for a lock, and `target` directories count as rebuildable (a disk
+//! cleanup may delete them meanwhile): right after the builds, `ab` copies both server binaries
+//! and itself into a run directory outside any `target` directory ([`RunDir`]), runs only from
+//! there and deletes it when the pair ends.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -89,10 +94,19 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         Command::new("date").args(["-u", "+%Y%m%dT%H%M%SZ"]),
     )?);
     let [ra, rb] = o.rules.clone();
+    let mut sides = [side(root, "A", a, ra)?, side(root, "B", b, rb)?];
+    let run_dir = RunDir::create(root)?;
+    let exe = std::env::current_exe().map_err(|e| format!("xtask: {e}"))?;
+    let xtask = run_dir.stage(&exe, "xtask")?;
+    for s in &mut sides {
+        s.binary = run_dir.stage(&s.binary, &format!("{}-soulshale", s.label))?;
+    }
+    println!("== run directory: {}", run_dir.dir.display());
     let pair = Pair {
         kind,
         inner,
-        sides: [side(root, "A", a, ra)?, side(root, "B", b, rb)?],
+        sides,
+        xtask,
     };
     let owner = format!("xtask ab {a} vs {b} from {}", root.display());
     let mut need = MIN_WINDOW;
@@ -119,6 +133,13 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let md = summary(&host, &hw, &pair.sides, kind, &runs, &stop);
     crate::write(&out_dir.join("summary.md"), &md)?;
     println!("{md}\nwrote {}", out_dir.join("summary.md").display());
+    if metric_names(kind, &runs).is_empty() {
+        return Err(format!(
+            "ab: no run produced a result (none of them wrote a new result directory under {}): \
+             the summary has no values",
+            results_dir(root, kind).display()
+        ));
+    }
     if after["cpu_model"] == hw["cpu_model"] {
         Ok(())
     } else {
@@ -134,6 +155,8 @@ struct Pair<'a> {
     kind: &'static str,
     inner: &'a [&'a str],
     sides: [Side; 2],
+    /// The copy of this xtask in the run directory that runs the inner command.
+    xtask: PathBuf,
 }
 
 /// A pair measured to its end on one machine.
@@ -181,7 +204,7 @@ fn measure_pair(root: &Path, host: &str, pair: &Pair, o: &Options) -> Result<Out
             let s = &pair.sides[i];
             println!("== round {}: {} ({}) on {host}", round + 1, s.label, s.name);
             let start = Instant::now();
-            let result = measure(root, host, pair.kind, pair.inner, s)?;
+            let result = measure(root, host, pair, s)?;
             longest = longest.max(start.elapsed());
             runs.push(Run { side: i, result });
         }
@@ -557,14 +580,29 @@ fn set_executable(file: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Runs the inner command once with `binary` as the Soulshale server, under the lock `ab`
-/// holds, and returns its result (`soulshale.json` of a load test, `results.json` of a suite).
-fn measure(root: &Path, host: &str, kind: &str, inner: &[&str], side: &Side) -> Result<Value> {
-    let binary = &side.binary;
-    let results = crate::target_dir(root).join(kind);
+/// Where the inner command writes its result directories: `loadtest` and `bench` write under
+/// `<root>/target`, whatever `CARGO_TARGET_DIR` says.
+fn results_dir(root: &Path, kind: &str) -> PathBuf {
+    root.join("target").join(kind)
+}
+
+/// Runs the inner command once with the side's binary as the Soulshale server, under the lock
+/// `ab` holds, and returns its result (`soulshale.json` of a load test, `results.json` of a
+/// suite).
+fn measure(root: &Path, host: &str, pair: &Pair, side: &Side) -> Result<Value> {
+    let (kind, inner, binary) = (pair.kind, pair.inner, &side.binary);
+    for file in [&pair.xtask, binary] {
+        if !file.is_file() {
+            return Err(format!(
+                "ab: {} is gone from the run directory (deleted while the pair ran): no result \
+                 for this pair",
+                file.display()
+            ));
+        }
+    }
+    let results = results_dir(root, kind);
     let before = newest(&results);
-    let exe = std::env::current_exe().map_err(|e| format!("xtask: {e}"))?;
-    let mut cmd = Command::new(exe);
+    let mut cmd = Command::new(&pair.xtask);
     cmd.current_dir(root)
         .env("SOULSHALE_BENCH_HOST", host)
         .env(loadtest::LOCK_HELD, host)
@@ -601,18 +639,78 @@ fn measure(root: &Path, host: &str, kind: &str, inner: &[&str], side: &Side) -> 
     if let Err(e) = crate::devenv::run(&mut cmd) {
         println!("   run failed: {e}");
     }
-    let dir = newest(&results).filter(|d| Some(d) != before.as_ref());
-    let file = dir.map(|d| {
-        d.join(if kind == "loadtest" {
-            "soulshale.json"
-        } else {
-            "results.json"
-        })
-    });
-    Ok(file
-        .and_then(|f| crate::read(&f).ok())
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(Value::Null))
+    let name = if kind == "loadtest" {
+        "soulshale.json"
+    } else {
+        "results.json"
+    };
+    let Some(dir) = newest(&results).filter(|d| Some(d) != before.as_ref()) else {
+        println!(
+            "   no result: no new result directory in {}",
+            results.display()
+        );
+        return Ok(Value::Null);
+    };
+    match crate::read_json(&dir.join(name)) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            println!("   no result: {e}");
+            Ok(Value::Null)
+        }
+    }
+}
+
+/// The run directory of a pair: copies of the xtask binary and of both server binaries, outside
+/// any `target` directory, so a cleanup of `target` directories during the hours a pair may
+/// wait for its lock takes nothing it needs. Under `SOULSHALE_AB_RUNS` (default
+/// `<root>/.scratch/ab-runs`), named `<time>-<pid>`; deleted when the pair ends, also on an
+/// error. Directories of pairs whose process is gone (killed) are deleted by the next pair.
+struct RunDir {
+    dir: PathBuf,
+}
+
+impl RunDir {
+    fn create(root: &Path) -> Result<Self> {
+        let base = std::env::var_os("SOULSHALE_AB_RUNS")
+            .map_or_else(|| root.join(".scratch/ab-runs"), PathBuf::from);
+        if base.components().any(|c| c.as_os_str() == "target") {
+            return Err(format!(
+                "ab: the run directory {} must not be inside a `target` directory \
+                 (SOULSHALE_AB_RUNS)",
+                base.display()
+            ));
+        }
+        for old in std::fs::read_dir(&base).into_iter().flatten().flatten() {
+            let path = old.path();
+            let pid = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .and_then(|n| n.rsplit_once('-'))
+                .and_then(|(_, pid)| pid.parse::<u32>().ok());
+            if pid.is_some_and(|p| !Path::new(&format!("/proc/{p}")).exists()) {
+                let _ = std::fs::remove_dir_all(&path);
+            }
+        }
+        let stamp = command_output(Command::new("date").args(["-u", "+%Y%m%dT%H%M%SZ"]))?;
+        let dir = base.join(format!("{stamp}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        Ok(Self { dir })
+    }
+
+    /// Copies `file` into the run directory as `name` (executable) and returns the copy.
+    fn stage(&self, file: &Path, name: &str) -> Result<PathBuf> {
+        let dest = self.dir.join(name);
+        std::fs::copy(file, &dest)
+            .map_err(|e| format!("{} -> {}: {e}", file.display(), dest.display()))?;
+        set_executable(&dest)?;
+        Ok(dest)
+    }
+}
+
+impl Drop for RunDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
 }
 
 /// The newest result directory (they are named by UTC time).
@@ -636,16 +734,36 @@ fn machine_line(host: &str, hw: &Value) -> String {
     )
 }
 
+/// The suffix of compared shares (percent of a count) that may sit near zero, where a relative
+/// interval says nothing: they stay out of the stopping rule.
+const SHARE: &str = "(% share)";
+
 /// The compared numbers of one run: name, value.
 fn metrics(kind: &str, result: &Value) -> Vec<(String, Option<f64>)> {
     let mut out = Vec::new();
     if kind == "loadtest" {
         for s in result["steps"].as_array().into_iter().flatten() {
-            let n = &s["target"];
-            out.push((format!("{n} players: MSPT p50"), s["mspt"]["p50"].as_f64()));
-            out.push((format!("{n} players: MSPT p95"), s["mspt"]["p95"].as_f64()));
+            // Steps with the same players but other movements are told apart by the movement.
+            let n = match s["movement"].as_str() {
+                Some(m) if !m.is_empty() => format!("{} players {m}", s["target"]),
+                _ => format!("{} players", s["target"]),
+            };
+            out.push((format!("{n}: MSPT p50"), s["mspt"]["p50"].as_f64()));
+            out.push((format!("{n}: MSPT p95"), s["mspt"]["p95"].as_f64()));
             let chunks = s["bots"]["chunks_per_s"].as_f64();
-            out.push((format!("{n} players: chunks/s"), chunks));
+            out.push((format!("{n}: chunks/s"), chunks));
+            out.push((format!("{n}: RSS MiB"), s["server"]["rss_mib"].as_f64()));
+            let full_view = s["bots"]["full_view_ms_p95"].as_f64();
+            out.push((format!("{n}: full view ms p95"), full_view));
+            // Shares near zero: shown, but outside the stopping rule (see `widest_interval`).
+            let work = &s["server"]["chunk_work"];
+            for (label, value) in [
+                ("near chunks missing", &s["bots"]["near_missing_percent"]),
+                ("chunk work wasted", &work["wasted_percent"]),
+                ("chunks reloaded", &work["reloaded_percent"]),
+            ] {
+                out.push((format!("{n}: {label} {SHARE}"), value.as_f64()));
+            }
         }
         out.push(("steal %".into(), result["load"]["steal_percent"].as_f64()));
     } else {
@@ -733,11 +851,12 @@ fn metric_names(kind: &str, runs: &[Run]) -> Vec<String> {
 }
 
 /// The widest 95 % interval (± percent) over the compared metrics (not steal, which is the
-/// machine's) and its metric; `None` while one of them has no interval yet.
+/// machine's, nor the shares near zero) and its metric; `None` while one of them has no interval
+/// yet.
 fn widest_interval(kind: &str, runs: &[Run]) -> Option<(f64, String)> {
     let mut widest: Option<(f64, String)> = None;
     for name in metric_names(kind, runs) {
-        if name.contains("steal") {
+        if name.contains("steal") || name.ends_with(SHARE) {
             continue;
         }
         let (_, w) = interval(&values(kind, runs, 0, &name), &values(kind, runs, 1, &name))?;

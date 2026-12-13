@@ -3,7 +3,10 @@
 # (nothing of them is in the repository), and prints the environment for those tests:
 # - SOULSHALE_DATAFIX_REFERENCE (soulshale-storage datafix_tests::matches_vanilla_force_upgrade):
 #   for every old release in OLD_RELEASES, a world that release generated (`original/`) and the
-#   pinned server's `--forceUpgrade` of a copy without its chunk tickets (`run/world/`);
+#   pinned server's `--forceUpgrade` of a copy without its chunk tickets (`run/world/`). Releases
+#   before 1.20 move the spawn to 0, 0 and get the fixtures of `scripts/reference-worlds/`
+#   (signs, books, banners, beds, containers, items, entities, nether and end from 1.14 on);
+#   `<release>-debug` is that release's debug world (every block state);
 # - SOULSHALE_COMPARE_* (soulshale-worldgen vanilla_world_compare) and SOULSHALE_LIGHT_*
 #   (soulshale-light vanilla_world_light): four worlds the pinned server generated from the same
 #   seed, with the compared area and one ring around it fully generated and never ticked. Vanilla
@@ -18,9 +21,10 @@ cd "$(dirname "$0")/.."
 mkdir -p "${1:-target/reference-worlds}"
 out=$(cd "${1:-target/reference-worlds}" && pwd -P)
 
-# Old releases from the oldest the data fixers read (1.20, OLDEST_DATA_VERSION) on: before the
-# item components (1.20.5), before text components in NBT (1.21.5), and the last 1.21.
-OLD_RELEASES=(1.20.4 1.21.4 1.21.10)
+# Old releases: the last of every version from 1.12 to 1.19 (upgraded by the server itself,
+# `storage.upgrade-old-worlds`) and from 1.20 on (OLDEST_DATA_VERSION) one before the item
+# components (1.20.5), one before text components in NBT (1.21.5), and the last 1.21.
+OLD_RELEASES=(1.12.2 1.12.2-debug 1.13.2 1.14.4 1.15.2 1.16.5 1.17.1 1.18.2 1.19.4 1.20.4 1.21.4 1.21.10)
 [ "${2:-}" = generated ] && OLD_RELEASES=()
 SEED=20261211
 # Chunks compared by the worldgen and light tests; away from the spawn, which ticks before the
@@ -88,7 +92,7 @@ run_server() {
         wait_log "$log" 1500 "Done (" $pid
         if [ -n "$commands" ]; then printf '%s\n' "$commands" >&7; fi
         echo "save-all flush" >&7
-        wait_log "$log" 600 "Saved the game" $pid
+        wait_log "$log" 600 "${SAVED_TEXT:-Saved the game}" $pid
         echo "stop" >&7
     } || rc=1
     exec 7>&-
@@ -116,24 +120,47 @@ forceload() {
     done
 }
 
+# The fixtures of a release before 1.20 (empty from 1.20 on).
+fixtures() {
+    case $1 in
+    1.12*) cat scripts/reference-worlds/fixtures-1.12.txt ;;
+    1.1[3-9]*) cat scripts/reference-worlds/fixtures-1.13.txt ;;
+    esac
+}
+
 datafix=()
-for release in "${OLD_RELEASES[@]}"; do
-    dir=$out/datafix/$release
+for entry in "${OLD_RELEASES[@]}"; do
+    release=${entry%-debug}
+    dir=$out/datafix/$entry
     datafix+=("$dir")
     [ -f "$dir/done" ] && continue
     rm -rf "$dir"
     fetch_jar "$out/jars/$pinned_id" "$pinned_url" "$pinned_sha1"
     read -r url sha1 < <(release_jar "$release")
     fetch_jar "$out/jars/$release" "$url" "$sha1"
-    echo "reference worlds: $release generates a world" >&2
+    echo "reference worlds: $release generates a world ($entry)" >&2
     mkdir -p "$dir/old"
     properties >"$dir/old/server.properties"
-    run_server "$out/jars/$release" "$dir/old" "$(forceload -4 -4 3 3)"
+    # 1.12 confirms a save with another text.
+    case $release in 1.12*) SAVED_TEXT="Saved the world" ;; *) SAVED_TEXT="Saved the game" ;; esac
+    if [ "$entry" != "$release" ]; then
+        echo "level-type=debug_all_block_states" >>"$dir/old/server.properties"
+        run_server "$out/jars/$release" "$dir/old" ""
+    elif [ -n "$(fixtures "$release")" ]; then
+        # The spawn (whose chunks stay loaded before 1.14) moves to the fixtures first.
+        run_server "$out/jars/$release" "$dir/old" "setworldspawn 0 80 0
+$(forceload -4 -4 3 3)"
+        run_server "$out/jars/$release" "$dir/old" "$(fixtures "$release")"
+    else
+        run_server "$out/jars/$release" "$dir/old" "$(forceload -4 -4 3 3)"
+    fi
+    SAVED_TEXT="Saved the game"
     cp -a "$dir/old/world" "$dir/original"
     mkdir -p "$dir/run"
     cp -a "$dir/old/world" "$dir/run/world"
-    # Without the chunk tickets the pinned server saves no chunk again at runtime.
-    rm -f "$dir/run/world/data/chunks.dat"
+    # Without the chunk tickets (of every dimension) the pinned server saves no chunk again at
+    # runtime.
+    rm -f "$dir"/run/world/data/chunks.dat "$dir"/run/world/DIM*/data/chunks.dat
     properties >"$dir/run/server.properties"
     echo "reference worlds: $pinned_id upgrades the $release world (--forceUpgrade)" >&2
     run_server "$out/jars/$pinned_id" "$dir/run" "" --forceUpgrade

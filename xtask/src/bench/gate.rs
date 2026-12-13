@@ -23,7 +23,13 @@ struct Limits {
     scenario_regression: toml::Table,
     /// Errors that are normal: `<scenario>/<server>@<hardware profile>`.
     known_errors: Vec<String>,
+    /// Chunk delivery of Soulshale's servers in [`CHUNK_SCENARIOS`]: per step metric (a path
+    /// into the step, dots between the keys), how far it may rise beyond the band.
+    chunk_slack: Vec<(String, f64)>,
 }
+
+/// The scenarios whose steps the chunk delivery gate checks ([`chunk_steps`]).
+const CHUNK_SCENARIOS: [&str; 2] = ["flight", "paths"];
 
 /// A threshold of the file: a float or a (small) integer.
 fn number(v: &toml::Value) -> Option<f64> {
@@ -65,6 +71,13 @@ fn limits(root: &Path) -> Result<Limits> {
             .into_iter()
             .flatten()
             .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        chunk_slack: table
+            .get("chunk_delivery_slack")
+            .and_then(toml::Value::as_table)
+            .into_iter()
+            .flatten()
+            .filter_map(|(k, v)| Some((k.clone(), number(v)?)))
             .collect(),
     })
 }
@@ -280,6 +293,9 @@ fn result(
     if failed_bots(r) > 0 && failed_bots(old) == 0 && status != "failed" {
         findings.push(format!("{at}: {} bot logins failed", failed_bots(r)));
     }
+    if CHUNK_SCENARIOS.contains(&name) && server.starts_with("soulshale") {
+        chunk_steps(limits, &at, r, old, findings);
+    }
     let new = r["headline"].as_f64();
     let base = old["headline"]
         .as_f64()
@@ -312,6 +328,40 @@ fn result(
             }
         }
         _ => {}
+    }
+}
+
+/// Chunk delivery of every step the published result measured too (same players and movement):
+/// each metric of [`Limits::chunk_slack`] may rise by the band plus its slack (the values are
+/// small shares and times near zero, where the band alone would flag noise). Lower is better
+/// for all of them: holes, full view, wasted sends, work for nothing, reloads.
+fn chunk_steps(limits: &Limits, at: &str, r: &Value, old: &Value, findings: &mut Vec<String>) {
+    let band = limits.band(at.split('/').next().unwrap_or_default());
+    let steps = |r: &Value| r["steps"].as_array().cloned().unwrap_or_default();
+    let get = |step: &Value, path: &str| -> Option<f64> {
+        path.split('.').try_fold(step, |v, k| Some(&v[k]))?.as_f64()
+    };
+    for new_step in steps(r) {
+        let Some(old_step) = steps(old)
+            .into_iter()
+            .find(|s| s["target"] == new_step["target"] && s["movement"] == new_step["movement"])
+        else {
+            continue;
+        };
+        for (path, slack) in &limits.chunk_slack {
+            let (Some(was), Some(now)) = (get(&old_step, path), get(&new_step, path)) else {
+                continue;
+            };
+            let limit = was * (1.0 + band / 100.0) + slack;
+            if now > limit {
+                findings.push(format!(
+                    "{at}: {path} at {} players ({}) {was} -> {now} (limit {limit:.2}: band \
+                     ±{band} % plus {slack})",
+                    new_step["target"],
+                    new_step["movement"].as_str().unwrap_or("?"),
+                ));
+            }
+        }
     }
 }
 

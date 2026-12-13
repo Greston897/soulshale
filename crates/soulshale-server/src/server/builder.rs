@@ -14,6 +14,7 @@ pub struct ServerBuilder {
     chunk_storage: Slot<dyn ChunkStoreProvider>,
     chunk_generator: Slot<dyn ChunkGeneratorProvider>,
     light_engine: Slot<dyn LightEngineProvider>,
+    player_data: Slot<dyn PlayerDataStoreProvider>,
     vanilla_pack: VanillaPack,
     network: bool,
     version: String,
@@ -32,6 +33,8 @@ pub struct ServerBuilder {
     inherited: Option<soulshale_net::Inherited>,
     /// [`ServerBuilder::adopt`].
     handed: Option<soulshale_net::handover::Package>,
+    /// [`ServerBuilder::host`].
+    host: crate::Host,
 }
 
 /// A wrapper around the provider that fills the `chunk-generator` slot.
@@ -55,6 +58,7 @@ impl ServerBuilder {
             chunk_storage: Slot::new("chunk-storage"),
             chunk_generator: Slot::new("chunk-generator"),
             light_engine: Slot::new("light-engine"),
+            player_data: Slot::new("player-data"),
             vanilla_pack: VanillaPack::default(),
             network: true,
             harness: false,
@@ -66,6 +70,7 @@ impl ServerBuilder {
             plugins: None,
             inherited: None,
             handed: None,
+            host: crate::Host::default(),
             version: format!(
                 "Soulshale {} (Minecraft {})",
                 env!("CARGO_PKG_VERSION"),
@@ -125,6 +130,13 @@ impl ServerBuilder {
     /// the server binary adds its commit.
     pub fn version(&mut self, version: impl Into<String>) -> &mut Self {
         self.version = version.into();
+        self
+    }
+
+    /// What the program around the server lets it do with the process (default: embedded, see
+    /// [`crate::Host`]); the server binary passes [`crate::Host::this_program`].
+    pub fn host(&mut self, host: crate::Host) -> &mut Self {
+        self.host = host;
         self
     }
 
@@ -190,6 +202,15 @@ impl ServerBuilder {
         Ok(self)
     }
 
+    /// Fills the `player-data` slot with an embedded implementation.
+    pub fn player_data(
+        &mut self,
+        provider: Box<dyn PlayerDataStoreProvider>,
+    ) -> Result<&mut Self, SlotError> {
+        self.player_data.fill(provider, Origin::Embedded)?;
+        Ok(self)
+    }
+
     /// Loads the configuration, starts the threads and creates the worlds.
     pub fn start(self) -> Result<Server, StartError> {
         crash::install_hook();
@@ -222,12 +243,10 @@ impl ServerBuilder {
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
         let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
-        // Worlds saved before 26.1 get Vanilla's file fixes before anything of them is read.
-        let fixed = soulshale_storage::world_fix::fix_world(&dir, &level_name);
-        crate::worlds::log_world_fix(&level_name, fixed)?;
+        crate::worlds::upgrade_old_world(&dir, &level_name, &config)?;
         let layout = crate::world_format::layout(&config);
         let writer = FileWriter::start().map_err(|e| StartError::io(&level_dir, &e))?;
-        let player_store = PlayerDataStore::new(&level_dir).with_writer(writer.clone());
+        let player_store = player_data(self.player_data, &plugins, &config, &level_dir, &writer)?;
         phases.lap("lock");
         let env = StartEnv {
             config: &config,
@@ -300,6 +319,7 @@ impl ServerBuilder {
             packet_tap,
             harness: self.harness,
             version: &self.version,
+            host: &self.host,
             level_setup: &level_setup,
             spawn_table: spawn_table.as_ref(),
         };
@@ -395,6 +415,42 @@ fn entity_tracker(slot: Slot<dyn EntityTrackerProvider>) -> Box<dyn EntityTracke
         .unwrap_or_else(|| (Box::new(ChunkTrackerProvider), Origin::BuiltIn));
     log_slot("entity-tracker", &origin);
     tracker_provider
+}
+
+/// Fills the `player-data` slot (embedded, a plugin's or the built-in files) and opens the
+/// store of the server's players.
+fn player_data(
+    slot: Slot<dyn PlayerDataStoreProvider>,
+    plugins: &soulshale_plugin_host::PluginHost,
+    config: &Config,
+    level_dir: &std::path::Path,
+    writer: &FileWriter,
+) -> Result<PlayerDataStore, StartError> {
+    let plugin = crate::plugins::player_data::take(plugins);
+    let (provider, origin): (Box<dyn PlayerDataStoreProvider>, Origin) = match (slot.take(), plugin)
+    {
+        (Some((_, existing)), Some((id, _))) => {
+            return Err(StartError::Slot(SlotError {
+                slot: "player-data",
+                existing,
+                rejected: Origin::Plugin(id),
+            }));
+        }
+        (Some(embedded), None) => embedded,
+        (None, Some((id, provider))) => (provider, Origin::Plugin(id)),
+        (None, None) => (Box::new(PlayerFilesProvider), Origin::BuiltIn),
+    };
+    log_slot("player-data", &origin);
+    let world = PlayerDataWorld {
+        level_name: &config.properties.level_name,
+        level_dir,
+    };
+    let records = provider
+        .open(&world)
+        .map_err(|e| StartError::Io(format!("cannot open the player data ({origin}): {e}")))?;
+    Ok(PlayerDataStore::new(records)
+        .with_writer(writer.clone())
+        .with_play_time_keys(crate::world_format::play_time_keys(config)))
 }
 
 /// Loads the configuration and the hardware budget, and checks the EULA.
@@ -891,6 +947,7 @@ struct GlobalParts<'a> {
     packet_tap: Arc<soulshale_protocol::tap::PacketTap>,
     harness: bool,
     version: &'a str,
+    host: &'a crate::Host,
     level_setup: &'a crate::level::LevelSetup,
     spawn_table: Option<&'a Arc<soulshale_game::mob::spawn::SpawnTable>>,
 }
@@ -980,6 +1037,7 @@ fn new_global(
         tick_times: std::sync::Mutex::new(crate::tick_rate::TickTimes::default()),
         diagnostics: crate::diagnostics::Diagnostics::new(),
         force_game_mode: config.properties.force_gamemode,
+        extra_data: config.server.storage.extra_data,
         language: {
             let language = Arc::new(parts.language);
             soulshale_game::player::language::install_language(Arc::clone(&language));
@@ -1006,6 +1064,7 @@ fn new_global(
             config,
         ),
         version: parts.version.to_owned(),
+        host: parts.host.clone(),
         motd: std::sync::Mutex::new(motd),
         server_data: std::sync::RwLock::new(crate::admin::server_data(
             soulshale_protocol::text::Component::text(config.properties.motd.clone()),
@@ -1176,6 +1235,7 @@ fn create_worlds(
         extra_gens: slots.extra_gens,
         writer: env.writer.clone(),
         random_sequences: parts.random_sequences,
+        fluid_shapes: Arc::default(),
         spawn_table: parts.spawn_table,
         seed,
         format: world_format,

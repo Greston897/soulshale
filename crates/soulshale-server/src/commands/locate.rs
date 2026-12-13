@@ -127,7 +127,7 @@ pub(super) fn locate(
                         find_unexplored: false,
                     };
                     search_with_event(
-                        level.hooks_for(soulshale_abi::events::event::STRUCTURES_LOCATE),
+                        level.hooks_for(soulshale_game::hooks::EventKind::StructuresLocate),
                         HookWorld::of(level),
                         &terrain,
                         search,
@@ -635,7 +635,7 @@ pub(crate) fn plugin_locate(
         find_unexplored: skip_known,
     };
     search_with_event(
-        level.hooks_for(soulshale_abi::events::event::STRUCTURES_LOCATE),
+        level.hooks_for(soulshale_game::hooks::EventKind::StructuresLocate),
         HookWorld::of(level),
         &terrain,
         search,

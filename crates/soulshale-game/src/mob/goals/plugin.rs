@@ -1,4 +1,4 @@
-//! Plugin goals (`soulshale_abi::GoalSpec`): goals a plugin adds to one mob. The mob's goal or
+//! Plugin goals ([`PluginGoal`]): goals a plugin adds to one mob. The mob's goal or
 //! target selector runs them after its Vanilla goals, as Paper appends custom goals to
 //! `GoalSelector.availableGoals`: with the same priorities, `Goal.Flag` locks and
 //! `canUse`/`canContinueToUse`/`start`/`stop`/`tick` calls. A plugin goal's tick says what
@@ -10,9 +10,8 @@
 //! emptiness check per selector tick. They are dropped (freeing the plugin's data) when the
 //! mob is removed or unloaded ([`crate::entities::Entities::despawn`]).
 
-use soulshale_abi::{
-    ai::goal_action, ai::goal_clear, ai::goal_flag, events::event, events::target_reason,
-};
+use crate::hooks::EventKind;
+use crate::hooks::codes::{goal_action, goal_clear, goal_flag, target_reason};
 use soulshale_base::Vec3;
 use std::sync::Arc;
 
@@ -209,7 +208,7 @@ pub fn remove(t: &mut Tick<'_, '_>, id: u64) -> bool {
         if let Some(view) = view(t) {
             slot.goal.stop(t, &view);
         }
-        let hooks = t.level.hooks_for(event::ENTITY_TARGET);
+        let hooks = t.level.hooks_for(EventKind::EntityTarget);
         stopped(
             hooks.as_deref(),
             t.ents,
@@ -433,7 +432,7 @@ pub(super) fn stop(t: &mut Tick<'_, '_>, which: Which, j: usize) {
     if !t.exists() {
         return;
     }
-    let hooks = t.level.hooks_for(event::ENTITY_TARGET);
+    let hooks = t.level.hooks_for(EventKind::EntityTarget);
     stopped(hooks.as_deref(), t.ents, t.id, which, flags);
 }
 
@@ -512,7 +511,7 @@ fn act(t: &mut Tick<'_, '_>, action: &GoalAction) {
             }
         };
         if target != target_of(t.ents.mob(t.id)) {
-            let hooks = t.level.hooks_for(event::ENTITY_TARGET);
+            let hooks = t.level.hooks_for(EventKind::EntityTarget);
             change_target(
                 hooks.as_deref(),
                 t.ents,
@@ -571,7 +570,7 @@ pub fn valid_target(ents: &Entities, mob: EntityId, target: EntityId) -> bool {
         .is_some_and(|m| m.is_alive() && crate::decoration::stand::attackable(m))
 }
 
-/// `Mob.setTarget` with the plugins' target event ([`event::ENTITY_TARGET`], `reason` from
+/// `Mob.setTarget` with the plugins' target event ([`EventKind::EntityTarget`], `reason` from
 /// `target_reason`): brain mobs take it as their attack target memory. Returns `false` when a
 /// plugin cancelled it (the mob keeps its target) or `mob` is no mob. `hooks` are the level's
 /// hooks for the event, if a plugin listens.
@@ -599,7 +598,7 @@ pub fn change_target(
             other,
             other_type,
             cause: reason,
-            ..crate::hooks::Event::new(event::ENTITY_TARGET)
+            ..crate::hooks::Event::new(EventKind::EntityTarget)
         };
         hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
         if ev.cancelled {
@@ -621,7 +620,7 @@ pub fn change_target(
     true
 }
 
-/// The plugin goal flags as `Goal.Flag` bits: the ABI's `goal_flag` has the same bits.
+/// The plugin goal flags ([`goal_flag`]) are `Goal.Flag` bits.
 const _: () = assert!(
     goal_flag::MOVE == 1 && goal_flag::LOOK == 2 && goal_flag::JUMP == 4 && goal_flag::TARGET == 8
 );

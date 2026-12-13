@@ -16,10 +16,10 @@ pub(super) fn player_entity_event(
     target: EntityId,
     interact: Option<(Hand, Vec3)>,
 ) -> bool {
-    use soulshale_abi::events::event;
+    use soulshale_game::hooks::EventKind;
     let kind = match interact {
-        Some(_) => event::PLAYER_INTERACT_ENTITY,
-        None => event::PLAYER_ATTACK_ENTITY,
+        Some(_) => EventKind::PlayerInteractEntity,
+        None => EventKind::PlayerAttackEntity,
     };
     if !hooks.wants(kind) {
         return false;
@@ -57,7 +57,7 @@ pub(super) fn unknown_entity_event(
     player: EntityId,
     action: &EntityAction,
 ) {
-    let kind = soulshale_abi::events::event::PLAYER_USE_UNKNOWN_ENTITY;
+    let kind = soulshale_game::hooks::EventKind::PlayerUseUnknownEntity;
     let (network_id, attack, hand, point) = match action {
         EntityAction::Attack { entity, .. } => (*entity, true, Hand::MainHand, Vec3::ZERO),
         EntityAction::Interact {

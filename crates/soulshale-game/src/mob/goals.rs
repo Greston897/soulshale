@@ -1040,14 +1040,14 @@ pub(super) fn set_aggressive(t: &mut Tick<'_, '_>, on: bool) {
 /// `Mob.setTarget` without a known reason (forgetting it: `FORGET`).
 pub(crate) fn set_target(t: &mut Tick<'_, '_>, target: Option<EntityId>) {
     let reason = if target.is_none() {
-        soulshale_abi::events::target_reason::FORGET
+        crate::hooks::codes::target_reason::FORGET
     } else {
-        soulshale_abi::events::target_reason::UNKNOWN
+        crate::hooks::codes::target_reason::UNKNOWN
     };
     set_target_why(t, target, reason);
 }
 
-/// `Mob.setTarget` for a reason of `soulshale_abi::events::target_reason`; a plugin may cancel the
+/// `Mob.setTarget` for a reason of `crate::hooks::codes::target_reason`; a plugin may cancel the
 /// change (the mob keeps its target). Returns whether the target is `target` now.
 pub(crate) fn set_target_why(t: &mut Tick<'_, '_>, target: Option<EntityId>, reason: u32) -> bool {
     // `Creeper.setTarget`: a goat is never taken as a target (no event either).
@@ -1089,7 +1089,7 @@ pub(crate) fn enderman_set_target(t: &mut Tick<'_, '_>, target: Option<EntityId>
     }
 }
 
-/// The plugins' target event (`soulshale_abi::events::event::ENTITY_TARGET`) of the mob `id` about
+/// The plugins' target event (`crate::hooks::EventKind::EntityTarget`) of the mob `id` about
 /// to change its target from `old` to `new` for `reason`: whether it may. Without listeners
 /// (or without a change) one branch.
 pub(crate) fn target_event(
@@ -1102,7 +1102,7 @@ pub(crate) fn target_event(
     if old == new {
         return true;
     }
-    let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_TARGET) else {
+    let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityTarget) else {
         return true;
     };
     let Some(e) = ents.store.get(id) else {
@@ -1119,7 +1119,7 @@ pub(crate) fn target_event(
             .as_ref()
             .map_or_else(String::new, |t| t.kind().name().to_owned()),
         cause: reason,
-        ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_TARGET)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::EntityTarget)
     };
     hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
     !ev.cancelled
@@ -1128,9 +1128,9 @@ pub(crate) fn target_event(
 /// `NearestAttackableTargetGoal`'s reason: the closest player or the closest other entity.
 pub(crate) fn closest_reason(t: &Tick<'_, '_>, found: Option<EntityId>) -> u32 {
     if found.is_some_and(|f| t.ents.player(f).is_some()) {
-        soulshale_abi::events::target_reason::CLOSEST_PLAYER
+        crate::hooks::codes::target_reason::CLOSEST_PLAYER
     } else {
-        soulshale_abi::events::target_reason::CLOSEST_ENTITY
+        crate::hooks::codes::target_reason::CLOSEST_ENTITY
     }
 }
 

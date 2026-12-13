@@ -117,8 +117,14 @@ builds for any target the layer has a backend for: `native` (Linux, macOS, Windo
   relay stream in the browser) can serve them; `net::UDP` says whether the target has UDP.
   HTTP requests go through `soulshale_platform::http::Client`, the small client API the core
   needs, so a target brings its own client.
-- **The rule:** outside the platform crate, the program shells (`soulshale`, `soulshale-proxy`),
-  the test harness, tools and tests, no code uses `std::fs`, `std::net`, `std::process`,
+- **Process and environment:** `soulshale_platform::env` (variables, `env::temp_dir`) and
+  `soulshale_platform::process` (`process::id`, `process::program`, starting programs, the
+  handover across `exec` with `process::HANDOVER`). Native plugins load through
+  `soulshale_platform::dylib::Library` (`dylib::DYNAMIC`), and a fatal fault runs the report
+  registered with `soulshale_platform::fault::on_fatal`.
+- **The rule:** outside the platform crate, the program shells (`soulshale`, `soulshale-proxy`,
+  `soulshale-web`), the test harness, tools and tests, no code uses `std::fs`, `std::net`,
+  `std::process`,
   `std::env`, `std::os`, `std::thread::{spawn, Builder, sleep, available_parallelism}`,
   `std::time::{Instant::now, SystemTime::now}` or the crates `libc`, `nix`, `windows-sys`,
   `libloading`, `getrandom`, `socket2`, `ureq`, `ctrlc` and tokio's `net`, `fs`, `signal`,
@@ -127,11 +133,10 @@ builds for any target the layer has a backend for: `native` (Linux, macOS, Windo
   target cannot do is a capability of its backend (a `const` such as `thread::CLASSES`, or an
   `io::ErrorKind::Unsupported` error on cold paths); the feature depending on it switches itself
   off with a clear message. No `cfg(target_os)` in the core.
-- **The check:** `cargo xtask lints` counts the operating-system paths and crates of each core
-  crate against `platform-baseline.toml`, a ratchet like the unsafe one: a crate may not gain
-  any, one that lost some records its lower count in the same change, and a crate the file does
-  not name has none. CI builds the core for `wasm32-wasip1-threads` and Windows as well (job
-  Portability).
+- **The check:** `cargo xtask lints` fails for any core crate that uses an operating-system path
+  or depends on an operating-system crate (`cargo xtask platform-check --where <crate dir>`
+  lists the files). CI builds the whole core for `wasm32-wasip1-threads` and Windows as well
+  (job Portability).
 
 ## Provenance
 

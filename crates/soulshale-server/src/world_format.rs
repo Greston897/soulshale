@@ -32,6 +32,16 @@ pub(crate) fn layout(config: &Config) -> WorldLayout {
     }
 }
 
+/// The keys the play times are written in (`storage.extra-data`).
+pub(crate) fn play_time_keys(config: &Config) -> soulshale_storage::player_data::PlayTimeKeys {
+    use soulshale_storage::player_data::PlayTimeKeys;
+    match config.server.storage.extra_data {
+        soulshale_config::ExtraData::Soulshale => PlayTimeKeys::Own,
+        soulshale_config::ExtraData::Spigot => PlayTimeKeys::Spigot,
+        soulshale_config::ExtraData::Paper => PlayTimeKeys::Paper,
+    }
+}
+
 /// The compression of chunks written to Anvil (`region-file-compression`).
 pub(crate) fn anvil_compression(config: &Config) -> Compression {
     match config.properties.region_file_compression {

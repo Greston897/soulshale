@@ -48,6 +48,8 @@ conflicts:
 | `cargo xtask egg --check` | The two Pterodactyl eggs and `docs/configuration.md` match the configuration schema (`cargo xtask egg` regenerates them). |
 | `cargo xtask dev [--release] [-- <args>]` | Build and run the server in `./run`. |
 | `cargo xtask regen` | After a merge: rewrite generated files (egg, configuration reference). |
+| `cargo bench -p <crate> --bench <name> [-- <filter>]` | Measure micro benchmarks (see [Micro benchmarks](#micro-benchmarks)); `cargo test --bench '*' -p <crate>` runs each once. |
+| `cargo xtask microbench ab <A> <B> [<filter>] [-p <crate>]... [--host soulshale-bench2]` | A/B comparison of the micro benchmarks of two revisions (`.` = this checkout). |
 | `cargo xtask callgrind -p <crate> --test <name> [--base <rev>] [--set K=V]... [-- <args>]` | Instruction counts of one test binary at a base commit (default `origin/dev`) and in this checkout, totals and the functions that changed most. The base stays built in `target/callgrind/base`, so repeated comparisons only rebuild what changed. |
 
 ## Vanilla data
@@ -209,6 +211,64 @@ disconnect reason; `list` marks the first incident of a signature `new`, so know
 out from new ones. Bundles are kept 60 days, at most 300. `cargo xtask testserver status` shows
 the last five. On the test server itself: `soulshale-incidents list|show <id>`, and
 `soulshale-incidents scan <since> [<until>]` collects a past time range after the fact.
+
+## Micro benchmarks
+
+A change outside the hot paths proves that it costs no performance with a micro benchmark of
+what it touches (a full load test is only needed on the hot paths themselves). The micro
+benchmarks are `[[bench]]` targets with `harness = false` on `tools/microbench` (no criterion:
+see [Build profiles](#build-profiles)):
+
+| Bench (package) | What |
+|---|---|
+| `tick` (soulshale-test) | One server tick of typical scenes in the scenario server: `mobs_mixed_1000` (mob AI, movement, collision), `items_500` (item physics), `animals_200` and `animals_200_players_8` (the difference is mostly the entity tracker), `hoppers_busy`, `hoppers_idle`, `redstone_dust_toggle` (block updates, power), `repeaters_toggle` (scheduled ticks), `random_ticks_farm` |
+| `chunk` (soulshale-chunk) | Section block reads and writes per palette, chunk packet encoding |
+| `tickets` (soulshale-world) | Chunk ticket levels of a moving player |
+| `light` (soulshale-light) | Recomputing a 3 × 3 chunk area, updates after one and after 40 block changes |
+| `worldgen` (soulshale-worldgen) | Noise biomes of a 3 × 3 area, terrain without and with carvers (the difference is the carver step) |
+| `storage` (soulshale-storage) | Chunk decode and encode (Vanilla's golden chunk), zlib and LZ4, region file record writes and reads |
+| `nbt` (soulshale-nbt) | Binary NBT read and write (file and network), SNBT parsing and printing |
+| `packets` (soulshale-protocol) | Framing movement packets (plain, compressed, encrypted), decoding incoming movement, zlib |
+| `dispatch` (soulshale-plugin-host) | Plugin event dispatch through the C ABI: no-op handler, handler with one upcall, 100 events |
+| `alloc` (soulshale) | Allocation patterns with the release allocator (`--all-features`): small objects, buffer growth, string trees, frees on another thread |
+| `platform` (microbench) | Clocks, thread spawn and park/unpark, atomics and mutex, positioned file IO and `sync_data` |
+
+`cargo bench -p <crate> --bench <name> [-- <filter>]` measures: every benchmark warms up,
+calibrates its iterations per sample and prints min, median and max time per iteration
+(`MICROBENCH_MEASURE_MS`, default 3000, sets the measuring time). `cargo test --bench '*'`
+runs every routine once; CI does that for every bench, so they keep compiling and working.
+Under `cargo xtask callgrind -p <crate> --bench <name> -- <filter>`, `--set
+MICROBENCH_SMOKE_ITERS=N --set MICROBENCH_SMOKE_ITERS=2N` gives the instructions of N iterations
+without the setup. The `tick`, `worldgen` benches need the Vanilla data pack
+(`$SOULSHALE_CACHE`, extracted on first use).
+
+A new benchmark: realistic inputs (Vanilla data, typical sizes), named `<area>/<what>`, a few
+seconds at most, expensive setup inside the `bench_function` closure (a filter then skips it),
+and an entry in the table above.
+
+### Comparing two revisions
+
+`cargo xtask microbench ab <A> <B> [<filter>] [-p <crate>]... [--rounds n] [--host <host>]`
+builds both revisions (`.` is this checkout with its uncommitted changes) with `release-fast`
+and all features, each in its own worktree `target/microbench/a` or `b` whose target directory
+stays warm (`-p` builds only those packages: much faster). It then runs the benchmarks 6 rounds
+per side (`--rounds`), interleaved per bench binary in the order A B, B A, ..., 0.5 s each
+(`--measure-ms`), and prints (and writes `target/microbench/runs/<time>/summary.md`) one row
+per benchmark:
+
+| Column | Meaning |
+|---|---|
+| A, B | Median of the side's round medians (time per iteration) |
+| change | B against A |
+| noise | Robust spread of a side's round medians: 1.4826 × their median absolute deviation, in percent of the median (the larger side); one disturbed round does not move it |
+| verdict | **faster** / **SLOWER** when a rank test (Mann-Whitney U, two-sided, p < 1 %) separates the rounds of the two sides and the change is larger than the noise; `~` otherwise; `only A`/`only B` for benchmarks one side lacks |
+
+Where to run it: `--host soulshale-bench2` (the A/B machine: 4 dedicated cores, idle, under its
+benchmark lock; the binaries are copied there, the Vanilla data downloads there once) for
+changes of a few percent; without `--host` on the shared development machine only for changes
+far larger than the noise column shows (it is often heavily loaded). A **SLOWER** row on bench2
+is a regression to fix or to explain; noise over 5 % means the benchmark or the machine was
+not quiet: run it again with a filter.
 
 ## Benchmarks
 

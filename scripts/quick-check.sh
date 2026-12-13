@@ -211,8 +211,8 @@ step() {
         echo "   (not run: the deadline has passed)"
     fi
 }
-# The unsafe-code and platform ratchets first: seconds, and a check failure even when a later
-# step is stopped at the deadline (both also run inside `lints`, which comes last).
+# The unsafe-code ratchet and the platform check first: seconds, and a check failure even when
+# a later step is stopped at the deadline (both also run inside `lints`, which comes last).
 step cargo xtask unsafe-count
 step cargo xtask platform-check
 # The checks that need no build run beside the others, their output comes last (#400).

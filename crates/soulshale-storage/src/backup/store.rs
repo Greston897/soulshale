@@ -399,7 +399,7 @@ fn store_object(dir: &Path, hash: &str, content: &mut impl Read, level: u8) -> i
     } else {
         format!("{hash}.zst")
     };
-    let tmp = folder.join(format!("{name}.{}.tmp", std::process::id()));
+    let tmp = folder.join(format!("{name}.{}.tmp", soulshale_platform::process::id()));
     let result = (|| {
         let mut out = File::create(&tmp)?;
         if level == 0 {

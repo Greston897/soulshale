@@ -11,6 +11,7 @@ use super::ReadWorld;
 use crate::world::WorldId;
 use soulshale_abi::status;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_config::ExtraData;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_plugin_host::Location;
 use soulshale_storage::level_dat::Spawn;
@@ -28,11 +29,11 @@ pub(super) fn block_entity_nbt(w: &impl ReadWorld, [x, y, z]: [i32; 3]) -> Resul
 
 /// `/data merge block`.
 pub(super) fn merge_block_entity_nbt(
-    w: &mut PluginWorld<'_>,
+    w: &mut impl super::LevelWrite,
     [x, y, z]: [i32; 3],
     nbt: &Compound,
 ) -> Result<()> {
-    merge_into(w.0.level_mut(), BlockPos::new(x, y, z), nbt)
+    merge_into(w.level_mut()?, BlockPos::new(x, y, z), nbt)
 }
 
 /// [`merge_block_entity_nbt`] on the level.
@@ -61,36 +62,48 @@ pub(super) fn merge_into(
 /// Paper's data of a dimension's own settings; it holds the plugin-set spawn of the default
 /// world's Nether and End.
 const LEVEL_OVERRIDES: &str = "paper:level_overrides";
+/// Soulshale's own place of that spawn (`storage.extra-data` other than `paper`): Vanilla and
+/// Spigot keep none.
+const OWN_SPAWN: &str = "soulshale:own_spawn";
 
-/// The own spawn a plugin stored for a dimension in [`LEVEL_OVERRIDES`].
-pub(crate) fn own_spawn(data: &SavedDataStore) -> Option<Spawn> {
-    match data.read(LEVEL_OVERRIDES) {
-        Ok(found) => found.and_then(|d| match d.get("spawn") {
-            Some(Tag::Compound(spawn)) => Some(Spawn::from_nbt(spawn)),
-            _ => None,
-        }),
-        Err(e) => {
-            log::error!("Cannot read {LEVEL_OVERRIDES}: {e}");
-            None
-        }
+/// The saved data holding the own spawn with `keys`, then the other one (a world played with
+/// other keys before).
+fn spawn_files(keys: ExtraData) -> [&'static str; 2] {
+    match keys {
+        ExtraData::Paper => [LEVEL_OVERRIDES, OWN_SPAWN],
+        ExtraData::Soulshale | ExtraData::Spigot => [OWN_SPAWN, LEVEL_OVERRIDES],
     }
 }
 
-/// Writes `spawn` into the dimension's [`LEVEL_OVERRIDES`], keeping its other entries.
-fn store_own_spawn(data: &SavedDataStore, spawn: &Spawn) {
-    let mut overrides = data
-        .read(LEVEL_OVERRIDES)
-        .ok()
-        .flatten()
-        .unwrap_or_default();
+/// The own spawn a plugin stored for a dimension, from the place `keys` says, else the other.
+pub(crate) fn own_spawn(data: &SavedDataStore, keys: ExtraData) -> Option<Spawn> {
+    spawn_files(keys)
+        .into_iter()
+        .find_map(|file| match data.read(file) {
+            Ok(found) => found.and_then(|d| match d.get("spawn") {
+                Some(Tag::Compound(spawn)) => Some(Spawn::from_nbt(spawn)),
+                _ => None,
+            }),
+            Err(e) => {
+                log::error!("Cannot read {file}: {e}");
+                None
+            }
+        })
+}
+
+/// Writes `spawn` into the place `keys` says, keeping the file's other entries.
+fn store_own_spawn(data: &SavedDataStore, keys: ExtraData, spawn: &Spawn) {
+    let [file, _] = spawn_files(keys);
+    let mut overrides = data.read(file).ok().flatten().unwrap_or_default();
     overrides.insert("spawn", spawn.to_nbt());
-    data.write(LEVEL_OVERRIDES, overrides);
+    data.write(file, overrides);
 }
 
 /// Stores a new own spawn of the Nether or End (its first start, as Paper's initial spawn of
 /// each dimension).
 pub(crate) fn init_own_spawn(
     world: &mut crate::world::ServerWorld,
+    keys: ExtraData,
     dimension: String,
     pos: BlockPos,
 ) {
@@ -100,7 +113,7 @@ pub(crate) fn init_own_spawn(
         yaw: 0.0,
         pitch: 0.0,
     };
-    store_own_spawn(&world.data, &spawn);
+    store_own_spawn(&world.data, keys, &spawn);
     world.players.own_spawn = Some(spawn);
 }
 
@@ -137,7 +150,7 @@ pub(crate) fn spawn_of(
 }
 
 /// Sets the world's spawn: an extra world's own; the Nether's or End's own, kept in its
-/// [`LEVEL_OVERRIDES`] like Paper; else the server's (`/setworldspawn`).
+/// [`LEVEL_OVERRIDES`] like Paper (or Soulshale's own place, `storage.extra-data`); else the server's (`/setworldspawn`).
 pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch: f32) {
     let id = w.0.id();
     let block = BlockPos::new(
@@ -164,7 +177,7 @@ pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch:
             yaw,
             pitch,
         };
-        store_own_spawn(&w.0.data, &spawn);
+        store_own_spawn(&w.0.data, w.1.extra_data, &spawn);
         w.0.players.own_spawn = Some(spawn);
         return;
     }
@@ -233,19 +246,30 @@ mod tests {
         let data = SavedDataStore::new(&dir, writer.clone());
         data.write(LEVEL_OVERRIDES, Compound::new().with("other", 1));
         writer.flush();
-        assert_eq!(own_spawn(&data), None);
+        assert_eq!(own_spawn(&data, ExtraData::Paper), None);
         let spawn = Spawn {
             dimension: "minecraft:the_nether".to_owned(),
             pos: [22, 33, 0],
             yaw: 90.0,
             pitch: 0.0,
         };
-        store_own_spawn(&data, &spawn);
+        store_own_spawn(&data, ExtraData::Paper, &spawn);
         writer.flush();
         let again = SavedDataStore::new(&dir, writer.clone());
-        assert_eq!(own_spawn(&again), Some(spawn));
+        assert_eq!(own_spawn(&again, ExtraData::Paper), Some(spawn.clone()));
         let overrides = again.read(LEVEL_OVERRIDES).expect("read").expect("file");
         assert_eq!(overrides.get("other"), Some(&Tag::Int(1)));
+        // Without Paper's keys the spawn kept by Paper is still read; a new one goes into the
+        // own place and wins from then on.
+        assert_eq!(own_spawn(&again, ExtraData::Soulshale), Some(spawn.clone()));
+        let moved = Spawn {
+            pos: [1, 2, 3],
+            ..spawn.clone()
+        };
+        store_own_spawn(&again, ExtraData::Soulshale, &moved);
+        writer.flush();
+        assert_eq!(own_spawn(&again, ExtraData::Soulshale), Some(moved));
+        assert_eq!(own_spawn(&again, ExtraData::Paper), Some(spawn));
         let _ = soulshale_platform::fs::remove_dir_all(&dir);
     }
 }

@@ -38,9 +38,10 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
             }
             let dimension = global.dimensions.name_or_overworld(id).to_owned();
             let has_ceiling = global.dimensions.facts(id).is_some_and(|f| f.has_ceiling);
+            let keys = global.extra_data;
             searches.push(scope.spawn(move || {
                 let pos = world.search_dimension_spawn(has_ceiling);
-                crate::plugins::block_spawn::init_own_spawn(world, dimension.clone(), pos);
+                crate::plugins::block_spawn::init_own_spawn(world, keys, dimension.clone(), pos);
                 (dimension, pos)
             }));
         }
@@ -88,7 +89,7 @@ pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {
 
 /// Opens the tick log named by `SOULSHALE_TICK_LOG` (relative to the working directory), if set.
 pub(super) fn open_tick_log() -> Option<std::io::BufWriter<soulshale_platform::fs::File>> {
-    let path = std::env::var_os("SOULSHALE_TICK_LOG")?;
+    let path = soulshale_platform::env::var_os("SOULSHALE_TICK_LOG")?;
     match soulshale_platform::fs::File::create(&path) {
         Ok(file) => Some(std::io::BufWriter::new(file)),
         Err(e) => {
@@ -149,7 +150,7 @@ pub(crate) fn lock_world(level_dir: &Path) -> Result<File, StartError> {
         .write(true)
         .open(&path)
         .map_err(|e| StartError::io(&path, &e))?;
-    match file.try_lock() {
+    match fs::try_lock(&file) {
         Ok(()) => {}
         Err(fs::TryLockError::WouldBlock) => return Err(StartError::WorldInUse(path)),
         Err(fs::TryLockError::Error(e)) => return Err(StartError::io(&path, &e)),

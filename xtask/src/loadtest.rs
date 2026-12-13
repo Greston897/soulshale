@@ -42,6 +42,7 @@ use target_run::{prepare_and_ramp, run_settings, stop_target};
 
 mod bots;
 mod charts;
+mod chunk_work;
 mod load;
 mod lock;
 mod mspt;
@@ -777,6 +778,12 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
     for ((&n, spec), rate) in o.steps.iter().zip(&o.movements).zip(&o.rates) {
         if spec != movement {
             movement = spec;
+            // Hops are `/tp` commands of the bots: they must be op.
+            if spec.starts_with("hop:")
+                && !matches!(session.target, Target::Velocity | Target::SoulshaleProxy)
+            {
+                crate::bench::commands(&session.host, session.target, &["op @a".to_owned()])?;
+            }
             session.bot(&format!("movement {spec}"))?;
         }
         if let Some((per_s, logins)) = rate {
@@ -788,9 +795,14 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
         let ramp_end = session.now();
         std::thread::sleep(o.settle);
         let hold_start = session.now();
+        let work_start = chunk_work::now(&session.host, session.target);
         std::thread::sleep(o.hold);
         let hold_end = session.now();
+        let work_end = chunk_work::now(&session.host, session.target);
         let mut step = session.window(n, ramp_start, hold_start, hold_end)?;
+        if let (Some(a), Some(b)) = (work_start, work_end) {
+            step["server"]["chunk_work"] = chunk_work::step(&a, &b);
+        }
         step["command"] = command_latency(&session.host, session.target);
         step["movement"] = json!(spec);
         step["ramp_s"] = round(Some(ramp_end - ramp_start));
@@ -1026,6 +1038,7 @@ fn aggregate(
     let full_view = samples("full_view_ms", ramp_start);
     let chunk_wait = samples("chunk_ms", from);
     let near_wait = samples("near_chunk_ms", from);
+    let hop_wait = samples("hop_ms", from);
     let rtt = samples("rtt_ms", from);
     let last = reports.last().map(|r| r.1.clone()).unwrap_or_default();
     // Peak and mean of the bots online in the window (a crashing server drops them all).
@@ -1117,11 +1130,35 @@ fn aggregate(
                 let checked = delta("near_checked");
                 (checked > 0).then(|| delta("near_missing") as f64 * 100.0 / checked as f64)
             }),
+            // Wasted sends the client sees: chunks sent twice, chunks forgotten within a second
+            // of their arrival, and far chunks that came before a missing near one; shares of
+            // the chunks received.
+            "chunks_duplicate_percent": share(delta("chunks_duplicate"), delta("chunks")),
+            "chunks_short_lived_percent": share(delta("chunks_short_lived"), delta("chunks")),
+            "chunks_out_of_order_percent": share(delta("chunks_out_of_order"), delta("chunks")),
+            // Chunks that were of use: neither sent twice nor gone again within a second.
+            "useful_chunks_per_s": round(bot_rate("chunks", false).map(|rate| {
+                let received = delta("chunks");
+                let wasted = delta("chunks_duplicate") + delta("chunks_short_lived");
+                if received == 0 {
+                    rate
+                } else {
+                    rate * received.saturating_sub(wasted) as f64 / received as f64
+                }
+            })),
+            // From a hop (a teleport) until every chunk within 2 of the bot arrived.
+            "hop_ms_p50": round(pct(&hop_wait, 50.0)),
+            "hop_ms_p95": round(pct(&hop_wait, 95.0)),
             "failed": field("failed"),
             "disconnected": field("disconnected"),
         },
         "errors": errors,
     })
+}
+
+/// `part` in percent of `all`; `None` when `all` is 0.
+fn share(part: u64, all: u64) -> Value {
+    round((all > 0).then(|| part as f64 * 100.0 / all as f64))
 }
 
 pub(crate) fn mean(v: &[f64]) -> Option<f64> {

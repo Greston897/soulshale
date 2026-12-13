@@ -63,7 +63,7 @@ impl Connection {
                     && !super::super::player_event(
                         play.hooks,
                         play.hook_world(),
-                        soulshale_abi::events::event::PLAYER_SWAP_HANDS,
+                        crate::hooks::EventKind::PlayerSwapHands,
                         play.actor.uuid,
                         |e| {
                             e.item = crate::hooks::item_snbt(play.inventory.selected_item());
@@ -75,6 +75,11 @@ impl Connection {
                     let main = play.inventory.selected_item().clone();
                     let off = play.inventory.offhand.clone();
                     play.inventory.swap_hands();
+                    // The item uses queued before see the hands unswapped.
+                    let slot = play.inventory.selected;
+                    for action in &mut self.entity_actions {
+                        action.hands_swapped(slot);
+                    }
                     // `setItemInHand` of the offhand, then of the main hand: each runs
                     // `onEquipItem` (a shield put into the offhand plays its equip sound,
                     // seeded by the player's random).
@@ -100,7 +105,13 @@ impl Connection {
             }
             DigAction::ReleaseUseItem => {
                 if self.entity_actions.len() < 16 {
-                    self.entity_actions.push(EntityAction::ReleaseUseItem);
+                    let a = &play.actor;
+                    self.entity_actions.push(EntityAction::ReleaseUseItem {
+                        held: super::HeldAt::new(play.inventory.selected),
+                        known_movement: self.movement.known_movement,
+                        pos: a.pos,
+                        rot: (a.y_rot, a.x_rot),
+                    });
                 }
             }
             // `ServerPlayer.cancelUsingItem`: stops using without the release effect.
@@ -187,7 +198,19 @@ impl Connection {
                     return;
                 }
                 // Plugins may cancel the click: nothing changes, the client is corrected.
+                let writes = view.level.plugin_writes();
                 if !view.click_events(hooks, actor.uuid, p.slot, p.button, p.input) {
+                    crate::menu::send_all(view, sink);
+                    return;
+                }
+                // Their handlers may have changed the world under the click (the menu's
+                // block entity replaced or gone, its contents dropped): the click runs only on
+                // a menu that is still valid, else it is skipped and the client corrected (the
+                // menu closes with the next `stillValid`). The click itself reads the slots
+                // live, never a copy from before the event.
+                if !view.still_valid_after(writes, actor.entity, &in_range, &|b| {
+                    actor.within_entity_range(b, 4.0)
+                }) {
                     crate::menu::send_all(view, sink);
                     return;
                 }

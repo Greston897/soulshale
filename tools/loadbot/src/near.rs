@@ -2,7 +2,7 @@
 //! [`NEAR_LAG`] of the bot's chunk (a square) until it arrived, 0 for a chunk that was there
 //! already. Not for the chunks around the first position (the join).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -20,7 +20,7 @@ impl NearWait {
     pub fn moved(
         &mut self,
         center: (i32, i32),
-        loaded: &HashSet<(i32, i32)>,
+        loaded: &HashMap<(i32, i32), Instant>,
         out: &Mutex<Vec<f64>>,
     ) {
         let Some(old) = self.center.replace(center) else {
@@ -41,7 +41,7 @@ impl NearWait {
                 if near(old, p) {
                     continue;
                 }
-                if loaded.contains(&p) {
+                if loaded.contains_key(&p) {
                     there += 1;
                 } else {
                     self.wanted.entry(p).or_insert(now);

@@ -571,6 +571,28 @@ fn status(
             style::number(totals.2 as u64)
         )],
     ));
+    let mut waste = soulshale_world::chunks::ChunkWaste::default();
+    for w in worlds {
+        waste.add(w.waste);
+    }
+    if waste.made_full > 0 {
+        lines.push(lines_hover(
+            style::text(t(
+                "status.chunk_waste",
+                "Chunk work since start: %s made full, %s skipped or cancelled, %s finished unneeded, %s unloaded before full, %s full unloaded unsent, %s loaded again within %s s",
+                vec![
+                    count(waste.made_full),
+                    count(waste.steps_skipped + waste.loads_cancelled),
+                    count(waste.done_unneeded),
+                    count(waste.unloaded_unfinished),
+                    count(waste.unloaded_unsent),
+                    count(waste.reloaded),
+                    value((soulshale_world::chunks::RELOAD_WINDOW_TICKS / 20).to_string()),
+                ],
+            )),
+            &["Work done for chunks no player got or needed any more; /soulshale profile shows it for a time window".to_owned()],
+        ));
+    }
     lines.push(style::run(
         field(
             "status.plugins",
@@ -946,6 +968,22 @@ fn profile_lines(report: &Report, file: Option<&Path>) -> Vec<Component> {
             ],
         )));
     }
+    let w = &report.waste;
+    if w.made_full > 0 || w.steps_skipped + w.loads_cancelled + w.unloaded_unfinished > 0 {
+        lines.push(style::text(t(
+            "profile.chunk_waste",
+            "Chunk work for nothing: %s skipped or cancelled, %s finished unneeded, %s unloaded before full, %s full unloaded unsent, %s loaded again within %s s (of %s made full)",
+            vec![
+                count(w.steps_skipped + w.loads_cancelled),
+                count(w.done_unneeded),
+                count(w.unloaded_unfinished),
+                count(w.unloaded_unsent),
+                count(w.reloaded),
+                value((soulshale_world::chunks::RELOAD_WINDOW_TICKS / 20).to_string()),
+                count(w.made_full),
+            ],
+        )));
+    }
     if let Some(path) = file {
         let shown = path.display().to_string();
         let file_name = path
@@ -1195,6 +1233,7 @@ mod tests {
             block_entities: 2,
             ticking_block_entities: 1,
             players: 1,
+            waste: soulshale_world::chunks::ChunkWaste::default(),
             memory: Some(diagnostics::WorldMemory {
                 chunks: 1 << 20,
                 entities: 1024,
@@ -1390,6 +1429,7 @@ mod tests {
             }],
             sync_loads: (0, Duration::ZERO),
             relights: soulshale_world::chunks::Relights::default(),
+            waste: soulshale_world::chunks::ChunkWaste::default(),
         };
         let lines: Vec<String> = profile_lines(&report, Some(Path::new("profiles/p.txt")))
             .iter()

@@ -7,10 +7,8 @@
 //! `tests/`, benches, examples, build scripts) is not scanned. Its dependencies may not include
 //! the operating-system crates ([`FORBIDDEN_CRATES`], tokio with an OS feature).
 //!
-//! It is a ratchet like the unsafe one: `platform-baseline.toml` holds what each crate still
-//! has. A crate may not gain any; one that lost some records its lower count in the same
-//! change, and a crate the file does not name has none: for it the ban is hard. The platform
-//! crate itself, the program shells ([`EXEMPT`]), the developers' tools and tests are free.
+//! The ban is hard: a core crate has none. The platform crate itself, the program shells
+//! ([`EXEMPT`]), the developers' tools and tests are free.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -22,16 +20,14 @@ use syn::visit::Visit;
 
 use crate::Result;
 
-/// The baseline file, relative to the repository root.
-const BASELINE: &str = "platform-baseline.toml";
-
 /// The crates that may reach the operating system: the platform layer, the program shells
 /// (they are the process), the test harness, the code generator and the proc macros (both run
 /// at build time).
-const EXEMPT: [&str; 6] = [
+const EXEMPT: [&str; 7] = [
     "soulshale-platform",
     "soulshale",
     "soulshale-proxy",
+    "soulshale-web",
     "soulshale-test",
     "soulshale-datagen",
     "soulshale-macros",
@@ -109,54 +105,38 @@ const FORBIDDEN_CRATES: [&str; 9] = [
 /// Features of tokio that reach the operating system.
 const TOKIO_OS_FEATURES: [&str; 5] = ["net", "fs", "signal", "process", "full"];
 
-/// What a crate still has: paths and dependencies.
+/// What a crate reaches of the system: paths and dependencies.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 struct Found {
     paths: usize,
     crates: BTreeSet<String>,
 }
 
-/// Holds every core crate against the baseline.
+/// Fails for every core crate that reaches the operating system.
 pub fn check(root: &Path) -> Result<()> {
     let found = scan(root)?;
-    let text =
-        std::fs::read_to_string(root.join(BASELINE)).map_err(|e| format!("{BASELINE}: {e}"))?;
-    let baseline = parse(&text)?;
+    if found.is_empty() {
+        println!("lints: the core reaches the operating system only through soulshale-platform");
+        return Ok(());
+    }
     let mut problems = Vec::new();
-    let names: BTreeSet<&String> = found.keys().chain(baseline.keys()).collect();
-    for name in names {
-        let have = found.get(name).cloned().unwrap_or_default();
-        let allowed = baseline.get(name).cloned().unwrap_or_default();
-        if have.paths > allowed.paths {
+    for (name, have) in &found {
+        if have.paths > 0 {
             problems.push(format!(
-                "{name}: {} operating-system paths, at most {}: use soulshale_platform (the \
-                 rule is in CONTRIBUTING.md, Platform layer)",
-                have.paths, allowed.paths
-            ));
-        } else if have.paths < allowed.paths {
-            problems.push(format!(
-                "{name}: {} operating-system paths, {BASELINE} still allows {}: lower it to {}",
-                have.paths, allowed.paths, have.paths
+                "{name}: {} operating-system paths (`cargo xtask platform-check --where {name}` \
+                 lists them): use soulshale_platform",
+                have.paths
             ));
         }
-        for extra in have.crates.difference(&allowed.crates) {
+        for extra in &have.crates {
             problems.push(format!(
                 "{name}: depends on {extra}: reach the system through soulshale_platform"
             ));
         }
-        for gone in allowed.crates.difference(&have.crates) {
-            problems.push(format!(
-                "{name}: no longer depends on {gone}: remove it from {BASELINE}"
-            ));
-        }
-    }
-    if problems.is_empty() {
-        let paths: usize = found.values().map(|f| f.paths).sum();
-        println!("lints: platform access as recorded ({paths} paths left in the core)");
-        return Ok(());
     }
     Err(format!(
-        "lints: platform access changed:\n  {}",
+        "lints: the core reaches the operating system (the rule is in CONTRIBUTING.md, Platform \
+         layer):\n  {}",
         problems.join("\n  ")
     ))
 }
@@ -519,36 +499,6 @@ fn item_attrs(item: &syn::Item) -> &[syn::Attribute] {
         syn::Item::Use(i) => &i.attrs,
         _ => &[],
     }
-}
-
-/// `"<crate dir>" = <paths>` or `= { paths = <n>, crates = [...] }` entries.
-fn parse(text: &str) -> Result<BTreeMap<String, Found>> {
-    let table: toml::Table = text.parse().map_err(|e| format!("{BASELINE}: {e}"))?;
-    let bad =
-        |krate: &str| format!("{BASELINE}: {krate}: expected {{ paths = <n>, crates = [..] }}");
-    table
-        .into_iter()
-        .map(|(krate, entry)| {
-            let entry = entry.as_table().ok_or_else(|| bad(&krate))?;
-            let paths = match entry.get("paths") {
-                None => 0,
-                Some(n) => n
-                    .as_integer()
-                    .and_then(|n| usize::try_from(n).ok())
-                    .ok_or_else(|| bad(&krate))?,
-            };
-            let crates = match entry.get("crates") {
-                None => BTreeSet::new(),
-                Some(list) => list
-                    .as_array()
-                    .ok_or_else(|| bad(&krate))?
-                    .iter()
-                    .map(|c| c.as_str().map(str::to_owned).ok_or_else(|| bad(&krate)))
-                    .collect::<Result<_>>()?,
-            };
-            Ok((krate, Found { paths, crates }))
-        })
-        .collect()
 }
 
 #[cfg(test)]

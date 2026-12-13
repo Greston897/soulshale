@@ -86,7 +86,7 @@ pub fn move_vehicle(
     let eps = f64::from(1.0e-5_f32);
     if ((moved.x - delta.x).abs() >= eps || (moved.z - delta.z).abs() >= eps)
         && (ents.boat(vehicle).is_some() || ents.minecart(vehicle).is_some())
-        && let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::VEHICLE_BLOCK_COLLISION)
+        && let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::VehicleBlockCollision)
     {
         crate::minecart::hooks::block_collision(
             &*hooks,

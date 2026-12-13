@@ -26,7 +26,7 @@ pub const INFO: u8 = 2;
 
 /// The dump directory from [`ENV`], if set.
 pub fn dir_from_env() -> Option<PathBuf> {
-    std::env::var_os(ENV)
+    soulshale_platform::env::var_os(ENV)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
 }

@@ -34,6 +34,8 @@ const MAX_LIST: u64 = 8 << 20;
 #[derive(Debug, Default)]
 pub(crate) struct Updates {
     running: Option<Running>,
+    /// The program an update replaces ([`crate::Host`]).
+    host: Arc<crate::Host>,
 }
 
 #[derive(Debug)]
@@ -53,6 +55,14 @@ struct Shared {
 }
 
 impl Updates {
+    /// The check of a server whose host is `host`.
+    pub(crate) fn new(host: crate::Host) -> Self {
+        Self {
+            running: None,
+            host: Arc::new(host),
+        }
+    }
+
     /// Starts or stops the check for the current rules.
     pub(crate) fn apply(&mut self, rules: &UpdateRules) {
         match (&self.running, rules.check) {
@@ -87,9 +97,10 @@ impl Updates {
         running.next = now + INTERVAL;
         running.shared.busy.store(true, Ordering::Release);
         let shared = Arc::clone(&running.shared);
+        let host = Arc::clone(&self.host);
         let spawned =
             soulshale_platform::thread::named("Update check".to_owned()).spawn(move || {
-                run(&shared);
+                run(&shared, &host);
                 shared.busy.store(false, Ordering::Release);
             });
         if let Err(e) = spawned {
@@ -100,7 +111,7 @@ impl Updates {
 }
 
 /// One check.
-fn run(shared: &Shared) {
+fn run(shared: &Shared, host: &crate::Host) {
     let running = Version::parse(env!("CARGO_PKG_VERSION"));
     let minecraft = Minecraft::parse(soulshale_data::version::VERSION_ID);
     let (Some(running), Some(minecraft)) = (running, minecraft) else {
@@ -111,6 +122,7 @@ fn run(shared: &Shared) {
     match releases() {
         Ok(releases) => {
             let mut told = shared.told.lock().unwrap_or_else(PoisonError::into_inner);
+            let auto_update = auto_update.then_some(host);
             check(&releases, &running, &minecraft, &mut told, auto_update);
         }
         Err(e) => log::debug!("Update check failed: {e}"),
@@ -118,13 +130,13 @@ fn run(shared: &Shared) {
 }
 
 /// Tells about each newer release once; downloads one for the same Minecraft version when
-/// `auto_update`.
+/// `auto_update` names the host.
 fn check(
     releases: &[Release],
     running: &Version,
     minecraft: &Minecraft,
     told: &mut HashSet<String>,
-    auto_update: bool,
+    auto_update: Option<&crate::Host>,
 ) {
     let this = env!("CARGO_PKG_VERSION");
     let (same, other) = version::newer(releases, running, minecraft);
@@ -138,8 +150,8 @@ fn check(
                 release.url,
             );
         }
-        if auto_update {
-            download::update(release);
+        if let Some(host) = auto_update {
+            download::update(release, host.program.as_deref(), host.hands_over());
         }
     }
     if let Some(release) = other
@@ -171,7 +183,7 @@ fn agent(read: Duration) -> soulshale_platform::http::Client {
 }
 
 fn test_releases() -> Option<String> {
-    std::env::var(TEST_RELEASES)
+    soulshale_platform::env::var(TEST_RELEASES)
         .ok()
         .filter(|url| !url.is_empty())
 }

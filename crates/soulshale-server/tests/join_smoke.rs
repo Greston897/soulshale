@@ -854,9 +854,9 @@ fn players_travel_to_the_end_and_back_through_the_credits() {
 
 /// A player data file Vanilla 26.3 wrote (`bot00000` riding a pig, with tags, an earlier game
 /// mode, ender items, equipment, attributes, effects, a respawn point and a waypoint colour)
-/// is loaded and saved again without losing or adding a key (besides the play times Bukkit
-/// servers keep in `bukkit` and `Paper`); what the player did not change keeps its value, and
-/// the player rides the pig again.
+/// is loaded and saved again without losing or adding a key (besides the play times kept in
+/// `soulshale`, or in `bukkit` and `Paper` as Bukkit servers do); what the player did not change
+/// keeps its value, and the player rides the pig again.
 #[test]
 fn vanilla_player_data_round_trips() {
     use soulshale_nbt::Tag;
@@ -901,7 +901,7 @@ fn vanilla_player_data_round_trips() {
         let mut k: Vec<String> = c
             .iter()
             .map(|(k, _)| k.to_owned())
-            .filter(|k| k != "bukkit" && k != "Paper")
+            .filter(|k| k != "bukkit" && k != "Paper" && k != "soulshale")
             .collect();
         k.sort();
         k

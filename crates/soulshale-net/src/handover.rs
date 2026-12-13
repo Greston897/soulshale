@@ -48,7 +48,7 @@ const MAX_CONNECTIONS: usize = 1 << 20;
 const MAX_PENDING: usize = 8 << 20;
 
 /// Whether this platform can hand connections over.
-pub const SUPPORTED: bool = cfg!(target_os = "linux");
+pub const SUPPORTED: bool = soulshale_platform::process::HANDOVER;
 
 /// One player's connection between two server processes.
 #[derive(Debug)]
@@ -188,8 +188,7 @@ impl Package {
     /// process starts clean. Returns only if the exec failed; the package is lost then.
     #[cfg(target_os = "linux")]
     pub fn exec(self, program: &std::path::Path, args: &[std::ffi::OsString]) -> std::io::Error {
-        use std::os::fd::AsRawFd;
-        use std::os::unix::process::CommandExt;
+        use soulshale_platform::process::AsRawFd;
         let mut keep: Vec<i32> = Vec::with_capacity(self.connections.len().saturating_add(2));
         keep.extend(self.listener.as_ref().map(AsRawFd::as_raw_fd));
         keep.extend(self.connections.iter().map(|c| c.stream.as_raw_fd()));
@@ -197,18 +196,14 @@ impl Package {
             keep.push(b.udp.as_raw_fd());
             keep.extend(b.signaling.as_ref().map(AsRawFd::as_raw_fd));
         }
-        let memfd = match memory_file(&self.encode()) {
+        let memfd = match soulshale_platform::process::memory_file(&self.encode()) {
             Ok(fd) => fd,
             Err(e) => return e,
         };
         keep.push(memfd.as_raw_fd());
-        if let Err(e) = close_on_exec_except(&keep) {
-            return e;
-        }
-        let err = std::process::Command::new(program)
-            .args(args)
-            .env(ENV, memfd.as_raw_fd().to_string())
-            .exec();
+        let mut command = soulshale_platform::process::Command::new(program);
+        command.args(args).env(ENV, memfd.as_raw_fd().to_string());
+        let err = soulshale_platform::process::exec_keeping(&mut command, &keep);
         // Still here: the descriptors stay with this process, which ends.
         drop(memfd);
         err
@@ -223,7 +218,7 @@ impl Package {
     /// `Err` when there was one that cannot be read (its connections are closed).
     #[cfg(target_os = "linux")]
     pub fn inherited(
-        inheritance: &soulshale_base::inherit::Inheritance,
+        inheritance: &soulshale_platform::process::inherit::Inheritance,
     ) -> Option<Result<Self, String>> {
         use std::io::Read;
         let value = inheritance.take_var(ENV)?;
@@ -241,14 +236,14 @@ impl Package {
 
     #[cfg(all(unix, not(target_os = "linux")))]
     pub fn inherited(
-        _inheritance: &soulshale_base::inherit::Inheritance,
+        _inheritance: &soulshale_platform::process::inherit::Inheritance,
     ) -> Option<Result<Self, String>> {
         None
     }
 
     #[cfg(target_os = "linux")]
     fn encode(&self) -> Vec<u8> {
-        use std::os::fd::AsRawFd;
+        use soulshale_platform::process::AsRawFd;
         let mut out = MAGIC.to_vec();
         let listener = self.listener.as_ref().map_or(-1, AsRawFd::as_raw_fd);
         out.extend_from_slice(&listener.to_be_bytes());
@@ -290,7 +285,7 @@ impl Package {
     #[cfg(target_os = "linux")]
     fn decode(
         data: &[u8],
-        mut take: impl FnMut(i32) -> Option<std::os::fd::OwnedFd>,
+        mut take: impl FnMut(i32) -> Option<soulshale_platform::process::OwnedFd>,
     ) -> Result<Self, String> {
         let mut r = Reader::new(data);
         let bad = |e: soulshale_protocol::Error| format!("invalid handover: {e}");
@@ -385,48 +380,6 @@ fn read_connection(
     })
 }
 
-/// A memory-only file (`memfd`) with `data`, read from the start.
-#[cfg(target_os = "linux")]
-fn memory_file(data: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
-    use std::io::{Seek, Write};
-    let fd =
-        nix::sys::memfd::memfd_create(c"soulshale-handover", nix::sys::memfd::MFdFlags::empty())?;
-    let mut file = soulshale_platform::fs::File::from(fd);
-    file.write_all(data)?;
-    file.rewind()?;
-    Ok(file.into())
-}
-
-/// Marks every open descriptor above standard error close-on-exec except `keep`, which lose
-/// the mark.
-#[cfg(target_os = "linux")]
-fn close_on_exec_except(keep: &[i32]) -> std::io::Result<()> {
-    let open: Vec<i32> = soulshale_platform::fs::read_dir("/proc/self/fd")?
-        .filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
-        .collect();
-    for fd in open.into_iter().filter(|fd| *fd > 2) {
-        let flag = if keep.contains(&fd) {
-            0
-        } else {
-            libc::FD_CLOEXEC
-        };
-        // SAFETY: fcntl only changes the descriptor flag; a descriptor closed meanwhile (the
-        // directory listing's own) makes it fail harmlessly.
-        unsafe { libc::fcntl(fd, libc::F_SETFD, flag) };
-    }
-    Ok(())
-}
-
-/// The program file this process runs. After the file was replaced (`mv`), Linux names the
-/// running one `<path> (deleted)`: the path is the same.
-pub fn program() -> Option<PathBuf> {
-    let path = std::env::current_exe().ok()?;
-    match path.to_str().and_then(|p| p.strip_suffix(" (deleted)")) {
-        Some(p) => Some(PathBuf::from(p)),
-        None => Some(path),
-    }
-}
-
 /// `<program>.new`: where an update waits for the next restart.
 pub fn new_program(program: &Path) -> PathBuf {
     let mut new = program.as_os_str().to_owned();
@@ -448,11 +401,7 @@ pub fn keep_access(like: &Path, file: &Path) {
         return;
     };
     let _ = soulshale_platform::fs::set_permissions(file, meta.permissions());
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt as _;
-        let _ = std::os::unix::fs::chown(file, Some(meta.uid()), Some(meta.gid()));
-    }
+    soulshale_platform::fs::copy_owner(&meta, file);
 }
 
 /// A new program checked for an update.
@@ -470,9 +419,9 @@ pub fn check(new: &Path) -> Result<Checked, String> {
     if !new.is_file() {
         return Err(format!("{} does not exist", new.display()));
     }
-    let output = std::process::Command::new(new)
+    let output = soulshale_platform::process::Command::new(new)
         .arg("version")
-        .stdin(std::process::Stdio::null())
+        .stdin(soulshale_platform::process::Stdio::null())
         .output()
         .map_err(|e| format!("{} cannot be started: {e}", new.display()))?;
     if !output.status.success() {
@@ -489,10 +438,10 @@ pub fn check(new: &Path) -> Result<Checked, String> {
         .chars()
         .take(200)
         .collect();
-    let takes_players = std::process::Command::new(new)
+    let takes_players = soulshale_platform::process::Command::new(new)
         .arg("handover-format")
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stdin(soulshale_platform::process::Stdio::null())
+        .stderr(soulshale_platform::process::Stdio::null())
         .output()
         .ok()
         .filter(|o| o.status.success())

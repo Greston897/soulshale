@@ -659,6 +659,7 @@ impl ServerWorld {
                     connection.sink.flush();
                 }
             }
+            self.packets.mark_sent(&mut self.level.chunks);
         }
         self.due_between.clear();
         self.waiting_players.clear();
@@ -740,6 +741,7 @@ impl ServerWorld {
             (&self.level.chunks, &self.level.block_entities),
             ctx.compute,
         );
+        self.packets.mark_sent(&mut self.level.chunks);
         lap!(self, ChunkSending);
         self.tick_player_ticks(ctx);
         self.players
@@ -1042,12 +1044,12 @@ impl ServerWorld {
         if !skip_chunks {
             if let Some(hooks) = self
                 .level
-                .hooks_for(soulshale_abi::events::event::WORLD_SAVE)
+                .hooks_for(soulshale_game::hooks::EventKind::WorldSave)
             {
                 hooks.event(
                     soulshale_game::hooks::HookWorld::NONE,
                     &mut soulshale_game::hooks::Event::new(
-                        soulshale_abi::events::event::WORLD_SAVE,
+                        soulshale_game::hooks::EventKind::WorldSave,
                     ),
                 );
             }
@@ -1075,6 +1077,10 @@ pub struct TickContext<'a> {
     pub world: WorldId,
     /// The server tick count.
     pub tick: u64,
+    /// The game time when the server tick began, before the overworld advances it: the
+    /// players' packets of every world run on it, as Vanilla handles them between ticks. The
+    /// other worlds' levels already run on the advanced time while the overworld ticks.
+    pub packet_time: i64,
     /// Whether game elements run this tick (`false` while frozen).
     pub runs_normally: bool,
     /// When the tick should end (clock nanoseconds); autosave uses the time left.
@@ -1105,9 +1111,14 @@ impl fmt::Debug for TickContext<'_> {
 }
 
 impl<'a> TickContext<'a> {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the tick's parameters as the server sends them"
+    )]
     pub(crate) fn new(
         world: WorldId,
         tick: u64,
+        packet_time: i64,
         runs_normally: bool,
         deadline: u64,
         compute: &'a Compute,
@@ -1117,6 +1128,7 @@ impl<'a> TickContext<'a> {
         TickContext {
             world,
             tick,
+            packet_time,
             runs_normally,
             deadline,
             compute,

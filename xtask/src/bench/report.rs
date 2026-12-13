@@ -385,12 +385,35 @@ fn details(name: &str, sc: &Value) -> String {
             &[
                 "Server",
                 "save-all flush s",
+                "Chunks the save wrote",
+                "Chunks written / save s",
                 "Chunks on disk after",
-                "Chunks on disk / save s",
+                "Whole view after stopping s",
                 "Chunks/s to the bots while flying",
                 "MSPT p95 while flying",
             ],
             save_rows(sc, &servers),
+        ),
+        "paths" => table(
+            &[
+                "Server",
+                "Movement",
+                "Players",
+                "Holes near players %",
+                "Full view p95 ms",
+                "Chunk wait p50 / p95 ms",
+                "Hop p50 / p95 ms",
+                "Chunks missed %",
+                "Sent twice %",
+                "Gone within 1 s %",
+                "Out of order %",
+                "Chunks/s per bot",
+                "Server CPU ms per useful chunk",
+                "Work for nothing % / reloaded % (Soulshale)",
+                "MSPT p95",
+                "Teleports",
+            ],
+            paths_rows(sc, &servers),
         ),
         _ if sc["results"]
             .as_object()
@@ -553,8 +576,10 @@ fn save_rows(sc: &Value, servers: &[&str]) -> Vec<Vec<String>> {
             vec![
                 format!("{}{}", display(id), status(r)),
                 num(&r["save_s"]),
+                num(&r["chunks_written"]),
+                num(&r["chunks_written_per_save_s"]),
                 num(&r["chunks_on_disk"]),
-                num(&r["chunks_on_disk_per_save_s"]),
+                num(&r["settle_s"]),
                 num(&r["flight_chunks_per_s"]),
                 num(&r["flight_mspt_p95"]),
             ]
@@ -608,6 +633,60 @@ fn step_rows(sc: &Value, servers: &[&str]) -> Vec<Vec<String>> {
                         ),
                         num(&st["chunks_missed_percent"]),
                         num(&st["near_missing_percent"]),
+                        num(&st["teleports"]),
+                    ]
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The rows of the movement pattern table: one per step of each server.
+fn paths_rows(sc: &Value, servers: &[&str]) -> Vec<Vec<String>> {
+    servers
+        .iter()
+        .flat_map(|id| {
+            let r = &sc["results"][*id];
+            let steps = r["steps"].as_array().cloned().unwrap_or_default();
+            if steps.is_empty() {
+                let mut row = vec![format!("{}{}", display(id), status(r))];
+                row.extend(std::iter::repeat_n("–".to_owned(), 15));
+                return vec![row];
+            }
+            steps
+                .iter()
+                .map(|st| {
+                    let work = &st["chunk_work"];
+                    vec![
+                        format!("{}{}", display(id), status(r)),
+                        st["movement"]
+                            .as_str()
+                            .map_or("–".to_owned(), |m| format!("`{m}`")),
+                        format!("{} / {}", st["players"], st["target"]),
+                        num(&st["near_missing_percent"]),
+                        num(&st["full_view_ms_p95"]),
+                        format!(
+                            "{} / {}",
+                            num(&st["chunk_ms_p50"]),
+                            num(&st["chunk_ms_p95"])
+                        ),
+                        format!("{} / {}", num(&st["hop_ms_p50"]), num(&st["hop_ms_p95"])),
+                        num(&st["chunks_missed_percent"]),
+                        num(&st["chunks_duplicate_percent"]),
+                        num(&st["chunks_short_lived_percent"]),
+                        num(&st["chunks_out_of_order_percent"]),
+                        num(&st["chunks_per_s_per_bot"]),
+                        num(&st["cpu_ms_per_useful_chunk"]),
+                        if work.is_object() {
+                            format!(
+                                "{} / {}",
+                                num(&work["wasted_percent"]),
+                                num(&work["reloaded_percent"])
+                            )
+                        } else {
+                            "–".to_owned()
+                        },
+                        num(&st["mspt"]["p95"]),
                         num(&st["teleports"]),
                     ]
                 })

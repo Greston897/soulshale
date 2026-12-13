@@ -34,7 +34,8 @@ fn main() -> ExitCode {
     #[cfg(unix)]
     // SAFETY: the first thing `main` does: no other thread runs, and nothing owns an inherited
     // descriptor yet. It is dropped before the proxy starts its threads.
-    let Some(inheritance) = (unsafe { soulshale_base::inherit::Inheritance::new() }) else {
+    let Some(inheritance) = (unsafe { soulshale_platform::process::inherit::Inheritance::new() })
+    else {
         return ExitCode::FAILURE;
     };
     let mut dir = PathBuf::from(".");

@@ -34,7 +34,7 @@ pub(super) fn dismount_to(
     let mut target = target;
     if ents.player(passenger).is_some()
         && target != e.pos()
-        && hooks.wants(soulshale_abi::events::event::PLAYER_TELEPORT)
+        && hooks.wants(crate::hooks::EventKind::PlayerTeleport)
     {
         let to = crate::hooks::Place::looking(target, rot.y_rot, rot.x_rot);
         let world = crate::hooks::HookWorld {
@@ -47,7 +47,7 @@ pub(super) fn dismount_to(
             Some(hooks),
             world,
             passenger,
-            soulshale_abi::events::teleport_cause::DISMOUNT,
+            crate::hooks::codes::teleport_cause::DISMOUNT,
             to,
         ) else {
             return;

@@ -38,24 +38,24 @@ pub(super) fn process() -> ProcessStats {
 
 #[cfg(target_os = "macos")]
 pub(super) fn process() -> ProcessStats {
-    // SAFETY: both are plain C structs for which all zero bytes are valid.
-    let (mut task, mut usage): (libc::proc_taskinfo, libc::rusage) =
-        unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
     let size = libc::c_int::try_from(std::mem::size_of::<libc::proc_taskinfo>()).unwrap_or(0);
-    // SAFETY: `task` is a writable buffer of `size` bytes for the `PROC_PIDTASKINFO` record.
-    let read = unsafe {
-        libc::proc_pidinfo(
+    // SAFETY: both are plain C structs for which all zero bytes are valid; `task` is a writable
+    // buffer of `size` bytes for the `PROC_PIDTASKINFO` record and `usage` a writable rusage.
+    let (task, read, usage, used) = unsafe {
+        let (mut task, mut usage): (libc::proc_taskinfo, libc::rusage) =
+            (std::mem::zeroed(), std::mem::zeroed());
+        let read = libc::proc_pidinfo(
             libc::getpid(),
             libc::PROC_PIDTASKINFO,
             0,
             (&raw mut task).cast(),
             size,
-        )
+        );
+        let used = libc::getrusage(libc::RUSAGE_SELF, &raw mut usage);
+        (task, read, usage, used)
     };
     let task = (size > 0 && read == size).then_some(task);
-    // SAFETY: `usage` is a valid, writable rusage.
-    let usage =
-        (unsafe { libc::getrusage(libc::RUSAGE_SELF, &raw mut usage) } == 0).then_some(usage);
+    let usage = (used == 0).then_some(usage);
     let seconds = |t: libc::timeval| t.tv_sec as f64 + f64::from(t.tv_usec) / 1e6;
     ProcessStats {
         rss: task.map(|t| t.pti_resident_size).filter(|&r| r > 0),
@@ -78,14 +78,15 @@ pub(super) fn process() -> ProcessStats {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
     let size = u32::try_from(std::mem::size_of::<PROCESS_MEMORY_COUNTERS>()).unwrap_or(0);
-    // SAFETY: a plain C struct for which all zero bytes are valid.
-    let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
-    counters.cb = size;
-    // SAFETY: the pseudo handle of the own process needs no closing; `counters` is writable
-    // and `size` bytes long.
-    let memory = (unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &raw mut counters, size) }
-        != 0)
-        .then_some(counters);
+    // SAFETY: a plain C struct for which all zero bytes are valid; the pseudo handle of the
+    // own process needs no closing; `counters` is writable and `size` bytes long.
+    let (counters, ok) = unsafe {
+        let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        counters.cb = size;
+        let ok = GetProcessMemoryInfo(GetCurrentProcess(), &raw mut counters, size);
+        (counters, ok)
+    };
+    let memory = (ok != 0).then_some(counters);
     let empty = FILETIME {
         dwLowDateTime: 0,
         dwHighDateTime: 0,

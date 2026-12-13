@@ -130,12 +130,12 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         return;
     }
     // Bukkit's `BlockDispenseEvent`: a cancelled dispense does nothing.
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::BLOCK_DISPENSE) {
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockDispense) {
         let mut ev = crate::hooks::Event {
             pos,
             state: Some(state),
             item: crate::hooks::item_snbt(&stack),
-            ..crate::hooks::Event::new(soulshale_abi::events::event::BLOCK_DISPENSE)
+            ..crate::hooks::Event::new(crate::hooks::EventKind::BlockDispense)
         };
         hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
         if ev.cancelled {
@@ -166,10 +166,19 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
             f64::from(front.y) + 0.5,
             f64::from(front.z) + 0.5,
         );
-        match ContainerRef::at_point(level, centre) {
-            Some(into) if !super::hopper::move_allowed(level, container, into, &stack, None) => {
-                stack
-            }
+        let target = ContainerRef::at_point(level, centre);
+        let writes = level.plugin_writes();
+        let allowed = target
+            .is_none_or(|into| super::hopper::move_allowed(level, container, into, &stack, None));
+        // Plugins that wrote the world during the event: the slot keeps what they left there,
+        // no stale copy goes back.
+        if let Some(into) = target
+            && !super::hopper::unchanged_by_plugins(level, writes, (container, slot, &stack), into)
+        {
+            return;
+        }
+        match target {
+            Some(_) if !allowed => stack,
             // `DropperBlock.dispenseFrom`: one item into the container in front (if not cancelled).
             Some(into) => {
                 let rest = super::hopper::add_item(
@@ -599,7 +608,7 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
     );
     crate::vehicle::apply_stack_entity_data(ents, id, &stack, false);
     if crate::minecart::hooks::created_in(level, id)
-        && level.spawned(id, soulshale_abi::events::spawn_reason::DISPENSER, 0)
+        && level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0)
     {
         stack.shrink(1);
     }

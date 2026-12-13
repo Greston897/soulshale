@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use super::ReadWorld;
-use soulshale_abi::{self as abi, events::event, status};
+use soulshale_abi::{self as abi, status};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_game::entities::Entities;
 use soulshale_game::hooks::{GoalAction, GoalMob, HookWorld, PluginGoal as GamePluginGoal};
@@ -63,7 +63,7 @@ pub(super) fn set_mob_target(
     if plugin::target_of(level.entities.mob(id)) == target {
         return Ok(());
     }
-    let hooks = level.hooks_for(event::ENTITY_TARGET);
+    let hooks = level.hooks_for(soulshale_game::hooks::EventKind::EntityTarget);
     if plugin::change_target(
         hooks.as_deref(),
         &mut level.entities,
@@ -506,7 +506,9 @@ pub(super) fn set_target_in_goal(
         if plugin::target_of(t.ents.mob(t.id)) == target {
             return Ok(());
         }
-        let hooks = t.level.hooks_for(event::ENTITY_TARGET);
+        let hooks = t
+            .level
+            .hooks_for(soulshale_game::hooks::EventKind::EntityTarget);
         if plugin::change_target(
             hooks.as_deref(),
             t.ents,

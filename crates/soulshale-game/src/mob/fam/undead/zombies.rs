@@ -927,11 +927,7 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
         };
         let id = crate::mob::spawn(h.ents, h.level.network_ids(), uuid, at, rot, new);
         let parent = h.ents.store.get(h.target).map_or(0, |e| e.uuid());
-        if !h.spawned(
-            id,
-            soulshale_abi::events::spawn_reason::REINFORCEMENT,
-            parent,
-        ) {
+        if !h.spawned(id, crate::hooks::codes::spawn_reason::REINFORCEMENT, parent) {
             break;
         }
         super::spawn_extras(

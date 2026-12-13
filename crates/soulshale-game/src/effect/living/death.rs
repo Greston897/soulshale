@@ -70,7 +70,7 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                         },
                         slime,
                     );
-                    level.spawned(slime_id, soulshale_abi::events::spawn_reason::TRIGGERED, 0);
+                    level.spawned(slime_id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
                 }
             }
             MobEffect::WEAVING => {

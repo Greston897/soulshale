@@ -9,9 +9,10 @@ use crate::global::Global;
 use crate::world::WorldId;
 
 /// Answers the latest tab completion request of each player of this world, once per tick
-/// (`ServerCommandSuggestionsProvider`). While a plugin listens to `TAB_COMPLETE` or has
-/// suggestion providers that may wait (`ASYNC_SUGGEST`), the answers are made on a plugin
-/// thread, off the tick.
+/// (`ServerCommandSuggestionsProvider`). The suggestions are found on the tick, so providers
+/// run on the world's owner; a plugin's `TAB_COMPLETE` handlers then see them on a plugin
+/// thread, off the tick. While a plugin has suggestion providers that may wait
+/// (`ASYNC_SUGGEST`), the whole answer is made off the tick.
 pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world: WorldId) {
     let pending: Vec<(EntityId, i32, String)> = entities
         .all_players_mut()
@@ -26,31 +27,43 @@ pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world
     if pending.is_empty() {
         return;
     }
-    let background = global.plugins.async_suggestions()
-        || global
-            .plugins
-            .wants(soulshale_abi::events::event::TAB_COMPLETE);
+    let waits = global.plugins.async_suggestions();
+    let event = global
+        .plugins
+        .wants(soulshale_abi::events::event::TAB_COMPLETE);
     for (id, request, line) in pending {
         let Some(source) = player_source(entities, global, id, world) else {
             continue;
         };
-        if background && let Some(owned) = global.arc() {
+        if (waits || event)
+            && let Some(owned) = global.arc()
+        {
+            let found = (!waits).then(|| global.commands().suggest(&line, &source));
             // Dropped unanswered only while the server stops.
-            let job = move || answer_suggestion(&owned, &source, request, &line);
+            let job = move || {
+                let found = found.unwrap_or_else(|| owned.commands().suggest(&line, &source));
+                answer_suggestion(&owned, &source, request, &line, found);
+            };
             global.plugins.run_in_background(Box::new(job));
             continue;
         }
-        answer_suggestion(global, &source, request, &line);
+        let found = global.commands().suggest(&line, &source);
+        answer_suggestion(global, &source, request, &line, found);
     }
 }
 
-/// The suggestions of one request of a player, after `TAB_COMPLETE`.
-fn answer_suggestion(global: &Global, source: &CommandSource, request: i32, line: &str) {
+/// Sends the suggestions `found` for one request of a player, after `TAB_COMPLETE`.
+fn answer_suggestion(
+    global: &Global,
+    source: &CommandSource,
+    request: i32,
+    line: &str,
+    mut suggestions: soulshale_command::Suggestions,
+) {
     let SourceKind::Player { sink, uuid, .. } = &source.kind else {
         return;
     };
     let max = global.commands().limits().max_suggestions;
-    let mut suggestions = global.commands().suggest(line, source);
     let texts: Vec<&str> = suggestions
         .list
         .iter()

@@ -392,7 +392,7 @@ pub fn use_on(
         item: stack,
     };
     if !level.place_event(crate::gameplay_actions::action::HANGING_PLACE, id, &placing)
-        || !level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0)
+        || !level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0)
     {
         return Placed::Fail;
     }
@@ -755,7 +755,7 @@ pub fn hurt_frame(
         if crate::mob::combat::plugin_damage(Some(level), ents, env, id, source, amount).is_none() {
             return false;
         }
-        let remove = soulshale_abi::events::item_frame_action::REMOVE;
+        let remove = crate::hooks::codes::item_frame_action::REMOVE;
         let Some(dropped) = frame_change_event(ents, env, source.cause, id, remove, &f.item) else {
             return false;
         };
@@ -783,7 +783,7 @@ pub fn hurt_frame(
 
 /// Paper's `PlayerItemFrameChangeEvent` (`PLAYER_ITEM_FRAME_CHANGE`) before `player` puts
 /// `item` into frame `id`, takes it out or turns it (`action` one of
-/// `soulshale_abi::events::item_frame_action`); fired for players only. `None` when a plugin
+/// `crate::hooks::codes::item_frame_action`); fired for players only. `None` when a plugin
 /// cancelled it, else the item to put in or drop (`item` or the one stack a plugin put in its
 /// place; turning keeps the item).
 fn frame_change_event(
@@ -794,8 +794,11 @@ fn frame_change_event(
     action: u32,
     item: &ItemStack,
 ) -> Option<ItemStack> {
-    let kind = soulshale_abi::events::event::PLAYER_ITEM_FRAME_CHANGE;
-    let Some(player) = player.filter(|&p| ents.player(p).is_some()) else {
+    let kind = crate::hooks::EventKind::PlayerItemFrameChange;
+    // The entity's type, not the player rows: the clicking player's data is lent out of the
+    // entities while its packets are handled.
+    let Some(player) = player.filter(|&p| ents.store.loc(p).is_some_and(|l| l.kind == ids::PLAYER))
+    else {
         return Some(item.clone());
     };
     let Some(hooks) = ents.hooks_for(kind) else {
@@ -819,7 +822,7 @@ fn frame_change_event(
     if ev.cancelled {
         return None;
     }
-    if action == soulshale_abi::events::item_frame_action::ROTATE {
+    if action == crate::hooks::codes::item_frame_action::ROTATE {
         return Some(item.clone());
     }
     let out = ev.item_out.as_deref().and_then(crate::hooks::parse_items);
@@ -861,7 +864,7 @@ pub fn interact_frame(
             // `InteractionResult.FAIL`.
             return Interaction::Consume;
         }
-        let place = soulshale_abi::events::item_frame_action::PLACE;
+        let place = crate::hooks::codes::item_frame_action::PLACE;
         let Some(put) = frame_change_event(ents, env, Some(player), id, place, &held) else {
             return Interaction::Consume;
         };
@@ -876,7 +879,7 @@ pub fn interact_frame(
         crate::mob::animal::use_item(ents, player, hand);
         return Interaction::Success;
     }
-    let rotate = soulshale_abi::events::item_frame_action::ROTATE;
+    let rotate = crate::hooks::codes::item_frame_action::ROTATE;
     let framed = f.item.clone();
     if frame_change_event(ents, env, Some(player), id, rotate, &framed).is_none() {
         return Interaction::Consume;

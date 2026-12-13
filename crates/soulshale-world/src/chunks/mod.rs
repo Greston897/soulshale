@@ -50,6 +50,8 @@ mod order;
 mod promote;
 mod random_ticking;
 mod ready;
+#[cfg(test)]
+mod refused_tests;
 mod save;
 mod scheduled;
 mod settings;
@@ -58,9 +60,11 @@ mod spawn_counter;
 #[cfg(test)]
 mod step_tests;
 mod view;
+mod waste;
 use soulshale_base::jcast;
 pub use view::ChunkView;
 use view::full_blocks_in;
+pub use waste::{ChunkWaste, RELOAD_WINDOW_TICKS};
 mod access;
 mod checkpoint;
 mod completion;
@@ -91,7 +95,7 @@ use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
     ChunkCodec, ChunkGenerator, ChunkStore, Completion, CompletionTarget, Decoded, DimensionId,
     LightEngine, Neighbours, Priority, RecordKey, RecordMeta, StoreOp, StoreResult, Token,
-    WorldInfo,
+    TooOldRecord, WorldInfo,
 };
 use soulshale_chunk::{BlockStateId, ChunkStatus, ColdPacking, ProtoChunk, SectionSummary};
 
@@ -219,6 +223,11 @@ struct Holder {
     entities_dirty: bool,
     /// The chunk has an entities record in the store (an empty list deletes it).
     entities_stored: bool,
+    /// The stored entities were upgraded by the data fixers when the chunk loaded. Like
+    /// Vanilla, which reads an entities record only once its chunk is visible, the upgraded
+    /// record is written once the game writes the chunk's entities back
+    /// ([`Chunks::set_stored_entities`]), not for a chunk whose entities never load.
+    entities_upgraded: bool,
     /// The POI changed since the last save; set through [`Holder::touch_poi`].
     poi_dirty: bool,
     /// The load request while the chunk is read.
@@ -277,6 +286,11 @@ struct Holder {
     /// then its block entities, ticks and post-processing go live (#499). [`Chunks::promote`]
     /// runs then.
     unpromoted: bool,
+    /// The stored chunk is too old to upgrade ([`TooOldRecord`]): the holder keeps an empty
+    /// placeholder that takes no step and is never saved, so the record stays as it is.
+    refused: bool,
+    /// A player was sent the chunk since it was loaded ([`Chunks::note_sent`]).
+    sent: bool,
 }
 
 impl Holder {
@@ -350,9 +364,10 @@ impl Holder {
         }
     }
 
-    /// Whether anything is unsaved.
+    /// Whether anything is unsaved. A refused chunk never is: both save paths (rounds and
+    /// unloads) ask this first, so nothing is ever written over its record.
     fn unsaved(&self) -> bool {
-        self.dirty || self.entities_dirty || self.poi_dirty
+        !self.refused && (self.dirty || self.entities_dirty || self.poi_dirty)
     }
 }
 
@@ -616,6 +631,8 @@ pub struct Chunks {
     /// before left. Light updates do not count against the job budget of loading and
     /// generation.
     relighting: FxHashSet<ChunkPos>,
+    /// The chunks refused as too old to upgrade that were reported (once each).
+    refused: FxHashSet<ChunkPos>,
     /// Sections whose sky and block light changed, per full chunk.
     light_changes: FxHashMap<ChunkPos, LightChange>,
     /// The last [`LightChange::stamp`] given out.
@@ -680,6 +697,10 @@ pub struct Chunks {
     sync_loads: SyncLoads,
     /// Light updates after block changes ([`Chunks::relights`]).
     relights: Relights,
+    /// Chunk work done for nothing ([`Chunks::waste`]).
+    waste: ChunkWaste,
+    /// Chunks unloaded lately, to count those loaded again soon ([`ChunkWaste::reloaded`]).
+    recent_unloads: waste::RecentUnloads,
     /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
     off_tick: bool,
     /// Synchronous loads now come before the entity manager of the current or next tick
@@ -829,6 +850,7 @@ impl Chunks {
             unload_candidates: FxHashSet::default(),
             relight: FxHashMap::default(),
             relighting: FxHashSet::default(),
+            refused: FxHashSet::default(),
             light_changes: FxHashMap::default(),
             light_stamp: 0,
             block_changes: Vec::new(),
@@ -861,6 +883,8 @@ impl Chunks {
             unread: AtomicUsize::new(0),
             sync_loads: SyncLoads::default(),
             relights: Relights::default(),
+            waste: ChunkWaste::default(),
+            recent_unloads: waste::RecentUnloads::default(),
             off_tick: false,
             sync_loads_in_tick: false,
             cold_queue: VecDeque::new(),
@@ -1082,6 +1106,7 @@ impl Chunks {
         // What changed since the last tick ended (tasks between ticks).
         self.start_relights();
         self.unload();
+        self.recent_unloads.expire(self.tick);
         self.check_visibility(false);
         self.note_cooled();
         self.run_cold();
@@ -1214,6 +1239,9 @@ impl Chunks {
         let Some(status) = holder.status() else {
             return self.start_load(pos);
         };
+        if holder.refused {
+            return Check::Done;
+        }
         let next = status.next().filter(|_| status < required);
         // The first check of a step adds every missing neighbour it needs, so they load
         // together; later checks stop at the first one not ready.
@@ -1362,6 +1390,9 @@ impl Chunks {
         let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
             return Check::Done;
         };
+        if self.recent_unloads.take(self.tick, pos) {
+            self.waste.reloaded += 1;
+        }
         if let Some(encoding) = self.encoding.get(&pos) {
             // A save being encoded answers the load.
             holder.chunk = Slot::Live(Arc::clone(&encoding.0));

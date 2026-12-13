@@ -118,17 +118,15 @@ fn snow_golem_melts(level: &crate::level::Level, pos: BlockPos) -> bool {
 /// `ENTITY_BLOCK_FORM` (Bukkit's `EntityBlockFormEvent`) for a snow golem's snow at `pos`.
 fn snow_form_allowed(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let level: &crate::level::Level = t.level;
-    crate::block::hook_events::passes(
-        level,
-        soulshale_abi::events::event::ENTITY_BLOCK_FORM,
-        || crate::hooks::Event {
+    crate::block::hook_events::passes(level, crate::hooks::EventKind::EntityBlockForm, |base| {
+        crate::hooks::Event {
             pos,
             key: crate::block::hook_events::state_text(level.block(pos)),
             state: Some(ids::SNOW.default_state()),
             entity: t.ents.store.get(t.id).map_or(0, |e| e.uuid()),
-            ..crate::hooks::Event::default()
-        },
-    )
+            ..base
+        }
+    })
 }
 
 /// `SnowGolem.aiStep`: one fire damage per tick where snow golems melt (hot biomes, the
@@ -449,7 +447,7 @@ pub(super) fn start(t: &mut Tick<'_, '_>, g: &mut Goal) {
             crate::mob::goals::set_target_why(
                 t,
                 *candidate,
-                soulshale_abi::events::target_reason::DEFEND_VILLAGE,
+                crate::hooks::codes::target_reason::DEFEND_VILLAGE,
             );
             state.target_mob = *candidate;
             state.unseen_ticks = 0;

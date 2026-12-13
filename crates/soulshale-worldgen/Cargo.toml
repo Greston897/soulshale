@@ -38,14 +38,21 @@ wide.workspace = true
 rustc-hash.workspace = true
 serde_json.workspace = true
 soulshale-base.workspace = true
+# The environment switches of the included modules (`noise::lanes`).
+soulshale-platform.workspace = true
 bytemuck.workspace = true
 wide.workspace = true
 
 [dev-dependencies]
+microbench.workspace = true
 # Reads Vanilla worlds in the comparison test.
 soulshale-storage.workspace = true
 # Generates chunks through the chunk runtime in the runtime generation test.
 soulshale-world.workspace = true
+
+[[bench]]
+name = "worldgen"
+harness = false
 
 [lints]
 workspace = true

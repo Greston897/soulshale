@@ -83,10 +83,10 @@ impl StructureStart {
         self.references() < 1
     }
 
-    /// `createTag(context, chunkPos)` of a valid start: `id`, `ChunkX`, `ChunkZ`, `references`
-    /// and the pieces (`Children`) with their `createTag` (`id`, `BB`, `O`, `GD` and the
+    /// `createTag(context, chunkPos)` of a valid start: `ChunkX`, `ChunkZ`, `references` and the
+    /// pieces (`Children`) with their `createTag` (`id`, `BB`, `O`, `GD` and the
     /// piece's own fields).
-    pub fn create_tag(&self, registry: &StructureRegistry) -> Compound {
+    pub fn create_tag(&self) -> Compound {
         let children: Vec<Tag> = self
             .pieces()
             .iter()
@@ -119,7 +119,6 @@ impl StructureStart {
             })
             .collect();
         Compound::new()
-            .with("id", registry.structure(self.structure).name.as_str())
             .with("ChunkX", self.chunk_pos.x)
             .with("ChunkZ", self.chunk_pos.z)
             .with("references", self.references())

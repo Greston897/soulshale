@@ -1,18 +1,29 @@
-//! Player data files: `<world>/players/data/<uuid>.dat` (26.x layout), gzip-compressed named NBT in Vanilla's
-//! layout, so worlds stay interchangeable with Vanilla.
+//! Player data: what the server keeps of each player between its sessions, in Vanilla's
+//! layout (a named NBT compound per player, plus the statistics and advancements JSON).
 //!
-//! The server writes what it keeps of a player from its live state; fields it does not handle
-//! are kept from the existing file when it is saved again.
+//! Two layers with one owner each:
+//! - the **`player-data` slot** ([`PlayerDataStoreProvider`], [`PlayerRecordStore`]): where the
+//!   records live. It only reads and writes whole records per UUID. Built in:
+//!   [`PlayerFiles`], the files `<world>/players/data/<uuid>.dat` (26.x layout), gzip-compressed,
+//!   so worlds stay interchangeable with Vanilla; a host or fork fills the slot with a database
+//!   or a network-wide store (`ServerBuilder::player_data`, or a plugin's provider);
+//! - the **service** [`PlayerDataStore`]: everything the server needs on top, the same for
+//!   every store: the upgrade of old data, read-modify-write changes that keep the fields this
+//!   server does not handle, the write queue (writes never run on a tick thread; a read waits
+//!   for the queued writes of its player), the guards of joining players and the play times.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_nbt::{Compound, List, Tag};
 
-use crate::files;
 use crate::writer::FileWriter;
+
+mod files;
+
+pub use files::{PlayerFiles, PlayerFilesProvider};
 
 /// The persisted state of one player.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,7 +55,7 @@ impl Default for PlayerData {
     }
 }
 
-/// The JSON files Vanilla keeps per player next to the data files.
+/// The JSON records Vanilla keeps per player next to its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JsonFile {
     /// `players/stats/<uuid>.json` (`ServerStatsCounter`).
@@ -53,20 +64,95 @@ pub enum JsonFile {
     Advancements,
 }
 
-impl JsonFile {
-    fn dir(self) -> &'static str {
-        match self {
-            JsonFile::Stats => "stats",
-            JsonFile::Advancements => "advancements",
-        }
+/// The world whose players a store keeps: one per server (`level-name`; the extra worlds share
+/// it, as Vanilla's players are the server's, not a dimension's).
+#[derive(Clone, Copy, Debug)]
+pub struct PlayerDataWorld<'a> {
+    /// `level-name`.
+    pub level_name: &'a str,
+    /// The world's folder.
+    pub level_dir: &'a Path,
+}
+
+/// The `player-data` slot: opens the store of the server's players, once at startup.
+pub trait PlayerDataStoreProvider: Send + Sync {
+    /// The store of the players of `world`. An error stops the start.
+    fn open(&self, world: &PlayerDataWorld<'_>) -> io::Result<Arc<dyn PlayerRecordStore>>;
+}
+
+/// The records of the players of one server, whole records per UUID. Blocking and
+/// thread-safe:
+/// - writes come one after another, in the order the server made them, from its storage writer
+///   thread, never from a tick; a slow store delays the queue, not the game;
+/// - reads come from any thread, also while a write runs: the joining player's read on the
+///   server thread where Vanilla reads (`PlayerList.placeNewPlayer`), the reload of a player,
+///   plugins asking for offline players, and the read of a change on the writer thread. The
+///   service has waited for the queued writes of that player first, so a read sees every
+///   write made before it. A store that answers slowly (a network) makes joins wait: it
+///   answers from a cache or fast;
+/// - `Ok(None)` is "the player has no such record"; every failure is an `Err`, never a
+///   `None`: a join whose read fails is refused, and nothing is written over the record.
+///   A record that exists but cannot be decoded is reported as [`DamagedRecord`] once the
+///   store has kept a copy of it: such a player starts anew like in Vanilla, and its next save
+///   replaces the record.
+pub trait PlayerRecordStore: Send + Sync {
+    /// A player's data compound as stored, in any data version (the service upgrades it).
+    fn read_data(&self, uuid: u128) -> io::Result<Option<Compound>>;
+    /// Replaces a player's data compound (in the current version).
+    fn write_data(&self, uuid: u128, data: &Compound) -> io::Result<()>;
+    /// A player's JSON record. Text that is no valid JSON is returned as it is: the game
+    /// starts such statistics or advancements anew (the store keeps a copy first).
+    fn read_json(&self, kind: JsonFile, uuid: u128) -> io::Result<Option<String>>;
+    /// Replaces a player's JSON record.
+    fn write_json(&self, kind: JsonFile, uuid: u128, text: &str) -> io::Result<()>;
+    /// The players with a data record (for plugins listing offline players).
+    fn known(&self) -> io::Result<Vec<u128>>;
+    /// The server stops: called once after the last write is done. Default: nothing.
+    fn close(&self) {}
+}
+
+/// The error of a record that exists but cannot be decoded, of which its store has kept a copy
+/// (writing over it loses nothing). Found again in an [`io::Error`] by [`DamagedRecord::is`].
+#[derive(Debug)]
+pub struct DamagedRecord(pub String);
+
+impl std::fmt::Display for DamagedRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
     }
 }
 
-/// Player data files of one world. With a [`FileWriter`], [`update`](Self::update) writes in
-/// the background; a load of a player with queued writes waits for them.
-#[derive(Clone, Debug)]
+impl std::error::Error for DamagedRecord {}
+
+impl DamagedRecord {
+    /// The record's error.
+    pub fn into_error(self) -> io::Error {
+        io::Error::new(io::ErrorKind::InvalidData, self)
+    }
+
+    /// Whether `error` is a [`DamagedRecord`].
+    pub fn is(error: &io::Error) -> bool {
+        matches!(error.get_ref(), Some(e) if e.is::<DamagedRecord>())
+    }
+}
+
+/// What a joining player reads ([`PlayerDataStore::load_join`]).
+#[derive(Clone, Debug, Default)]
+pub struct JoinRecords {
+    /// Its data; `None` for a new player (or one whose damaged data was set aside).
+    pub data: Option<PlayerData>,
+    /// Its statistics JSON.
+    pub stats: Option<String>,
+    /// Its advancements JSON.
+    pub advancements: Option<String>,
+}
+
+/// The player data service of one server: the records of the `player-data` slot with the
+/// server's rules on top (see the module). With a [`FileWriter`], changes are written in the
+/// background; a read of a player with queued writes waits for them.
+#[derive(Clone)]
 pub struct PlayerDataStore {
-    dir: PathBuf,
+    records: Arc<dyn PlayerRecordStore>,
     writer: Option<FileWriter>,
     /// Queued writes per player.
     pending: Arc<Mutex<FxHashMap<u128, u32>>>,
@@ -76,6 +162,21 @@ pub struct PlayerDataStore {
     /// The play times and names of the online players ([`joined`](Self::joined)), written
     /// with each change of their files.
     online: Arc<Mutex<FxHashMap<u128, (PlayTimes, String)>>>,
+    /// Whose keys the play times are written in.
+    keys: PlayTimeKeys,
+    /// Players whose join could not read their records ([`load_join`](Self::load_join)):
+    /// nothing is written for them until a join reads them or they leave, so what the store
+    /// still holds is never replaced by the state of a player that started without it.
+    unreadable: Arc<Mutex<FxHashSet<u128>>>,
+}
+
+impl std::fmt::Debug for PlayerDataStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PlayerDataStore")
+            .field("background", &self.writer.is_some())
+            .field("keys", &self.keys)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Marks a player as joining until dropped ([`PlayerDataStore::joining`]).
@@ -95,15 +196,29 @@ impl Drop for Joining {
 }
 
 impl PlayerDataStore {
-    /// The store in `<level_dir>/players/data`; writes run on the calling thread.
-    pub fn new(level_dir: &Path) -> PlayerDataStore {
+    /// The service over `records`; writes run on the calling thread.
+    pub fn new(records: Arc<dyn PlayerRecordStore>) -> PlayerDataStore {
         PlayerDataStore {
-            dir: level_dir.join("players").join("data"),
+            records,
             writer: None,
             pending: Arc::default(),
             joining: Arc::default(),
             online: Arc::default(),
+            keys: PlayTimeKeys::default(),
+            unreadable: Arc::default(),
         }
+    }
+
+    /// The service over the built-in files of the world in `level_dir`.
+    pub fn files(level_dir: &Path) -> PlayerDataStore {
+        PlayerDataStore::new(Arc::new(PlayerFiles::new(level_dir)))
+    }
+
+    /// Writes the play times in `keys` from now on.
+    #[must_use]
+    pub fn with_play_time_keys(mut self, keys: PlayTimeKeys) -> PlayerDataStore {
+        self.keys = keys;
+        self
     }
 
     /// Writes through `writer` from now on.
@@ -113,13 +228,8 @@ impl PlayerDataStore {
         self
     }
 
-    fn path(&self, uuid: u128) -> PathBuf {
-        self.dir.join(format!("{}.dat", uuid_string(uuid)))
-    }
-
-    /// Loads a player's data (from `<uuid>.dat_old` if `<uuid>.dat` is missing or damaged,
-    /// like Vanilla). `Ok(None)` if the player has none; a damaged file is an error.
-    pub fn load(&self, uuid: u128) -> io::Result<Option<PlayerData>> {
+    /// Waits for the queued writes of `uuid`, so a read sees them.
+    fn wait_for_writes(&self, uuid: u128) {
         let queued = self
             .pending
             .lock()
@@ -128,27 +238,71 @@ impl PlayerDataStore {
         if queued && let Some(writer) = &self.writer {
             writer.flush();
         }
-        Ok(files::read_gzip_nbt_or_old(&self.path(uuid))?.map(PlayerData::from_nbt))
     }
 
-    /// Saves a player's data like Vanilla: atomically, the previous file kept as
-    /// `<uuid>.dat_old`.
-    pub fn save(&self, uuid: u128, data: &PlayerData) -> io::Result<()> {
-        files::write_gzip_nbt(&self.path(uuid), &data.to_nbt(), true)
+    /// Loads a player's data, upgraded to the current version. `Ok(None)` if the player has
+    /// none; a damaged record is an error.
+    pub fn load(&self, uuid: u128) -> io::Result<Option<PlayerData>> {
+        self.wait_for_writes(uuid);
+        Ok(self.records.read_data(uuid)?.map(PlayerData::from_nbt))
     }
 
-    /// Changes a player's file: reads it (keeping the fields this server does not handle),
-    /// applies `change` and writes it, in the background when the store has a writer.
-    pub fn update(&self, uuid: u128, change: impl FnOnce(&mut PlayerData) + Send + 'static) {
-        let online = self.lock_online().get(&uuid).cloned();
-        let change = move |data: &mut PlayerData| {
-            change(data);
-            if let Some((times, name)) = online {
-                data.write_play_times(&times, &name, now_millis());
-            }
+    /// Reads what a joining player needs (`PlayerList.placeNewPlayer`, `getPlayerStats`,
+    /// `getPlayerAdvancements`). Damaged data ([`DamagedRecord`], a copy kept) reads as none,
+    /// so the player starts anew like in Vanilla. Any other failure is an error: the join must
+    /// be refused, and nothing is written for the player until a later join reads it.
+    pub fn load_join(&self, uuid: u128) -> io::Result<JoinRecords> {
+        let read = || -> io::Result<JoinRecords> {
+            let data = match self.load(uuid) {
+                Ok(data) => data,
+                Err(e) if DamagedRecord::is(&e) => {
+                    log::error!(
+                        "The data of player {} is damaged (a copy is kept); it starts anew: {e}",
+                        uuid_string(uuid)
+                    );
+                    None
+                }
+                Err(e) => return Err(e),
+            };
+            Ok(JoinRecords {
+                data,
+                stats: self.records.read_json(JsonFile::Stats, uuid)?,
+                advancements: self.records.read_json(JsonFile::Advancements, uuid)?,
+            })
         };
+        let records = read();
+        let mut unreadable = self
+            .unreadable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if records.is_ok() {
+            unreadable.remove(&uuid);
+        } else {
+            unreadable.insert(uuid);
+        }
+        records
+    }
+
+    /// Whether writes of `uuid` are held back ([`load_join`](Self::load_join)); logs it.
+    fn writes_refused(&self, uuid: u128, what: &str) -> bool {
+        let refused = self
+            .unreadable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&uuid);
+        if refused {
+            log::error!(
+                "The {what} of player {} is not saved: its records could not be read at its join",
+                uuid_string(uuid)
+            );
+        }
+        refused
+    }
+
+    /// Queues `job` as a write of `uuid`, or runs it now without a writer.
+    fn queue(&self, uuid: u128, job: impl FnOnce() + Send + 'static) {
         let Some(writer) = &self.writer else {
-            self.apply(uuid, change);
+            job();
             return;
         };
         *self
@@ -157,13 +311,10 @@ impl PlayerDataStore {
             .unwrap_or_else(PoisonError::into_inner)
             .entry(uuid)
             .or_default() += 1;
-        let store = PlayerDataStore {
-            writer: None,
-            ..self.clone()
-        };
+        let pending = Arc::clone(&self.pending);
         writer.submit(move || {
-            store.apply(uuid, change);
-            let mut pending = store.pending.lock().unwrap_or_else(PoisonError::into_inner);
+            job();
+            let mut pending = pending.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(n) = pending.get_mut(&uuid) {
                 *n -= 1;
                 if *n == 0 {
@@ -173,12 +324,30 @@ impl PlayerDataStore {
         });
     }
 
+    /// Changes a player's data: reads it (keeping the fields this server does not handle),
+    /// applies `change` and writes it, in the background when the service has a writer.
+    pub fn update(&self, uuid: u128, change: impl FnOnce(&mut PlayerData) + Send + 'static) {
+        if self.writes_refused(uuid, "data") {
+            return;
+        }
+        let online = self.lock_online().get(&uuid).cloned();
+        let keys = self.keys;
+        let change = move |data: &mut PlayerData| {
+            change(data);
+            if let Some((times, name)) = online {
+                data.write_play_times(keys, &times, &name, now_millis());
+            }
+        };
+        let records = Arc::clone(&self.records);
+        self.queue(uuid, move || apply(records.as_ref(), uuid, change));
+    }
+
     fn lock_online(&self) -> std::sync::MutexGuard<'_, FxHashMap<u128, (PlayTimes, String)>> {
         self.online.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// A player joins with its saved data: from now until [`left`](Self::left) every change
-    /// of its file writes its play times (Bukkit's and Paper's keys) with it.
+    /// of its file writes its play times (in the store's [`PlayTimeKeys`]) with it.
     pub fn joined(&self, uuid: u128, saved: Option<&PlayerData>, name: &str) {
         let times = PlayTimes::at_join(saved, now_millis());
         self.lock_online().insert(uuid, (times, name.to_owned()));
@@ -187,6 +356,10 @@ impl PlayerDataStore {
     /// A player left (after its last save was queued).
     pub fn left(&self, uuid: u128) {
         self.lock_online().remove(&uuid);
+        self.unreadable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&uuid);
     }
 
     /// When a player played: an online one's times of its join (seen now), else what its
@@ -201,36 +374,9 @@ impl PlayerDataStore {
         Ok(self.load(uuid)?.as_ref().map(PlayTimes::saved))
     }
 
-    /// The players with a data file (`<uuid>.dat`, or only `<uuid>.dat_old`), from the folder
-    /// listing alone; none when the folder does not exist yet.
+    /// The players with saved data.
     pub fn known(&self) -> io::Result<Vec<u128>> {
-        let entries = match soulshale_platform::fs::read_dir(&self.dir) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e),
-        };
-        let mut out = Vec::new();
-        for entry in entries {
-            let name = entry?.file_name();
-            let Some(name) = name.to_str() else {
-                continue;
-            };
-            let Some(stem) = name
-                .strip_suffix(".dat")
-                .or_else(|| name.strip_suffix(".dat_old"))
-            else {
-                continue;
-            };
-            if stem.len() == 36
-                && let Ok(uuid) = u128::from_str_radix(&stem.replace('-', ""), 16)
-                && uuid_string(uuid) == stem
-            {
-                out.push(uuid);
-            }
-        }
-        out.sort_unstable();
-        out.dedup();
-        Ok(out)
+        self.records.known()
     }
 
     /// A player's data as its file holds it, in the current format (upgraded like
@@ -280,86 +426,60 @@ impl PlayerDataStore {
         true
     }
 
-    fn json_path(&self, kind: JsonFile, uuid: u128) -> PathBuf {
-        let players = self.dir.parent().unwrap_or(&self.dir);
-        players
-            .join(kind.dir())
-            .join(format!("{}.json", uuid_string(uuid)))
-    }
-
-    /// Reads a player's JSON file, after its queued writes; `Ok(None)` if it has none.
+    /// Reads a player's JSON record, after its queued writes; `Ok(None)` if it has none.
     pub fn load_json(&self, kind: JsonFile, uuid: u128) -> io::Result<Option<String>> {
-        let queued = self
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains_key(&uuid);
-        if queued && let Some(writer) = &self.writer {
-            writer.flush();
-        }
-        let path = self.json_path(kind, uuid);
-        let bytes = match files::read_limited(&path, files::MAX_FILE) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e),
-        };
-        // The game starts a damaged file anew and saves over it: keep a copy first.
-        if serde_json::from_slice::<serde_json::Value>(&bytes).is_err() {
-            files::keep_damaged(&path, &bytes);
-        }
-        String::from_utf8(bytes)
-            .map(Some)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+        self.wait_for_writes(uuid);
+        self.records.read_json(kind, uuid)
     }
 
-    /// Writes a player's JSON file, in the background when the store has a writer.
+    /// Writes a player's JSON record, in the background when the service has a writer.
     pub fn save_json(&self, kind: JsonFile, uuid: u128, text: String) {
-        let path = self.json_path(kind, uuid);
-        let write = move || {
-            if let Err(e) = files::write_atomic(&path, text.as_bytes(), false) {
-                log::error!("Couldn't save {}: {e}", path.display());
-            }
-        };
-        let Some(writer) = &self.writer else {
-            write();
+        if self.writes_refused(uuid, "statistics or advancements") {
             return;
-        };
-        *self
-            .pending
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(uuid)
-            .or_default() += 1;
-        let pending = Arc::clone(&self.pending);
-        writer.submit(move || {
-            write();
-            let mut pending = pending.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(n) = pending.get_mut(&uuid) {
-                *n -= 1;
-                if *n == 0 {
-                    pending.remove(&uuid);
-                }
+        }
+        let records = Arc::clone(&self.records);
+        self.queue(uuid, move || {
+            if let Err(e) = records.write_json(kind, uuid, &text) {
+                log::error!(
+                    "Couldn't save {kind:?} of player {}: {e}",
+                    uuid_string(uuid)
+                );
             }
         });
     }
 
-    fn apply(&self, uuid: u128, change: impl FnOnce(&mut PlayerData)) {
-        let path = self.path(uuid);
-        let mut data = match files::read_gzip_nbt_or_old(&path) {
-            Ok(root) => root.map(PlayerData::from_nbt).unwrap_or_default(),
-            Err(e) => {
-                // A change must not replace a file that could not be read with empty data.
-                log::error!(
-                    "Player data {} cannot be read, the change is not saved: {e}",
-                    path.display()
-                );
-                return;
-            }
-        };
-        change(&mut data);
-        if let Err(e) = self.save(uuid, &data) {
-            log::error!("Failed to save player data {}: {e}", path.display());
+    /// The server stops: waits for the queued writes, then closes the store. Called once, after
+    /// the players and worlds are saved.
+    pub fn close(&self) {
+        if let Some(writer) = &self.writer {
+            writer.flush();
         }
+        self.records.close();
+    }
+}
+
+/// Reads a player's data (keeping the fields this server does not handle), applies `change`
+/// and writes it. Data that cannot be read is not replaced; damaged data whose copy the store
+/// kept is.
+fn apply(records: &dyn PlayerRecordStore, uuid: u128, change: impl FnOnce(&mut PlayerData)) {
+    let mut data = match records.read_data(uuid) {
+        Ok(root) => root.map(PlayerData::from_nbt).unwrap_or_default(),
+        Err(e) if DamagedRecord::is(&e) => PlayerData::default(),
+        Err(e) => {
+            // A change must not replace data that could not be read with empty data.
+            log::error!(
+                "The data of player {} cannot be read, the change is not saved: {e}",
+                uuid_string(uuid)
+            );
+            return;
+        }
+    };
+    change(&mut data);
+    if let Err(e) = records.write_data(uuid, &data.to_nbt()) {
+        log::error!(
+            "Failed to save the data of player {}: {e}",
+            uuid_string(uuid)
+        );
     }
 }
 
@@ -457,7 +577,8 @@ impl PlayerData {
 
 /// When a player played, in milliseconds since the Unix epoch (0: unknown). Vanilla keeps none
 /// of it; Bukkit servers keep it in the player's file as `bukkit.firstPlayed`, `lastPlayed`
-/// and Paper's `Paper.LastLogin`, `LastSeen`, which this server reads and writes the same way.
+/// and Paper's `Paper.LastLogin`, `LastSeen`; this server writes the keys [`PlayTimeKeys`]
+/// says and reads all of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlayTimes {
     /// The server had data of the player before its current (or last) join.
@@ -472,10 +593,25 @@ pub struct PlayTimes {
     pub last_seen: i64,
 }
 
+/// Whose keys of a player's file hold its play times (`storage.extra-data`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlayTimeKeys {
+    /// Soulshale's own compound `soulshale`: the file holds nothing Vanilla does not write
+    /// besides it.
+    Own,
+    /// Spigot's compound `bukkit`.
+    Spigot,
+    /// Spigot's `bukkit` and Paper's `Paper`.
+    #[default]
+    Paper,
+}
+
 /// Bukkit's compound in a player's file.
 const BUKKIT: &str = "bukkit";
 /// Paper's compound in a player's file.
 const PAPER: &str = "Paper";
+/// Soulshale's own compound in a player's file.
+const OWN: &str = "soulshale";
 
 fn long_in(root: &Compound, compound: &str, key: &str) -> i64 {
     root.get(compound)
@@ -493,22 +629,28 @@ pub fn now_millis() -> i64 {
 }
 
 impl PlayTimes {
-    /// What a player's saved data says (an offline player); `last_seen` falls back to
-    /// `last_played` as Paper's does.
+    /// What a player's saved data says (an offline player), from all keys that may hold it
+    /// (a world played with other [`PlayTimeKeys`] before): the earliest first join, the latest
+    /// of the others; `last_seen` is at least `last_played` as Paper's.
     pub fn saved(data: &PlayerData) -> PlayTimes {
         let other = &data.other;
-        let last_played = long_in(other, BUKKIT, "lastPlayed");
-        let last_seen = long_in(other, PAPER, "LastSeen");
+        let first = |a: i64, b: i64| match (a, b) {
+            (0, x) | (x, 0) => x,
+            (a, b) => a.min(b),
+        };
+        let last_played =
+            long_in(other, BUKKIT, "lastPlayed").max(long_in(other, OWN, "last_played"));
         PlayTimes {
             played_before: true,
-            first_played: long_in(other, BUKKIT, "firstPlayed"),
+            first_played: first(
+                long_in(other, BUKKIT, "firstPlayed"),
+                long_in(other, OWN, "first_played"),
+            ),
             last_played,
-            last_login: long_in(other, PAPER, "LastLogin"),
-            last_seen: if last_seen == 0 {
-                last_played
-            } else {
-                last_seen
-            },
+            last_login: long_in(other, PAPER, "LastLogin").max(long_in(other, OWN, "last_login")),
+            last_seen: long_in(other, PAPER, "LastSeen")
+                .max(long_in(other, OWN, "last_seen"))
+                .max(last_played),
         }
     }
 
@@ -526,22 +668,39 @@ impl PlayTimes {
 }
 
 impl PlayerData {
-    /// Writes the play times of an online player saved `now` as Bukkit and Paper do
-    /// (`CraftPlayer.setExtraData`), keeping the other keys of their compounds.
-    fn write_play_times(&mut self, times: &PlayTimes, name: &str, now: i64) {
-        let mut compound = |key: &str| match self.other.remove(key) {
-            Some(Tag::Compound(c)) => c,
-            _ => Compound::new(),
+    /// Writes the play times of an online player saved `now` into `keys`: Spigot's and
+    /// Paper's as they do (`CraftPlayer.setExtraData`), keeping the other keys of their
+    /// compounds. Compounds of the other [`PlayTimeKeys`] stay as they are.
+    fn write_play_times(&mut self, keys: PlayTimeKeys, times: &PlayTimes, name: &str, now: i64) {
+        let mut update = |key: &str, fill: &dyn Fn(&mut Compound)| {
+            let mut compound = match self.other.remove(key) {
+                Some(Tag::Compound(c)) => c,
+                _ => Compound::new(),
+            };
+            fill(&mut compound);
+            self.other.insert(key, Tag::Compound(compound));
         };
-        let mut bukkit = compound(BUKKIT);
-        let mut paper = compound(PAPER);
-        bukkit.insert("firstPlayed", times.first_played);
-        bukkit.insert("lastPlayed", now);
-        bukkit.insert("lastKnownName", name);
-        paper.insert("LastLogin", times.last_login);
-        paper.insert("LastSeen", now);
-        self.other.insert(BUKKIT, Tag::Compound(bukkit));
-        self.other.insert(PAPER, Tag::Compound(paper));
+        if keys == PlayTimeKeys::Own {
+            update(OWN, &|own| {
+                own.insert("first_played", times.first_played);
+                own.insert("last_played", now);
+                own.insert("last_login", times.last_login);
+                own.insert("last_seen", now);
+                own.insert("last_known_name", name);
+            });
+            return;
+        }
+        update(BUKKIT, &|bukkit| {
+            bukkit.insert("firstPlayed", times.first_played);
+            bukkit.insert("lastPlayed", now);
+            bukkit.insert("lastKnownName", name);
+        });
+        if keys == PlayTimeKeys::Paper {
+            update(PAPER, &|paper| {
+                paper.insert("LastLogin", times.last_login);
+                paper.insert("LastSeen", now);
+            });
+        }
     }
 }
 
@@ -559,7 +718,7 @@ mod tests {
         let times = PlayTimes::at_join(Some(&data), 500);
         assert!(times.played_before);
         assert_eq!((times.first_played, times.last_login), (100, 500));
-        data.write_play_times(&times, "Steve", 900);
+        data.write_play_times(PlayTimeKeys::Paper, &times, "Steve", 900);
         let data = PlayerData::from_nbt(data.to_nbt());
         let saved = PlayTimes::saved(&data);
         assert_eq!(
@@ -582,10 +741,60 @@ mod tests {
         assert_eq!(new.first_played, 700);
     }
 
+    /// Own keys leave a Vanilla file without Bukkit's and Paper's compounds; times kept in
+    /// Paper's keys before are still read and the earliest first join wins.
+    #[test]
+    fn play_times_in_own_keys() {
+        let mut data = PlayerData::default();
+        let mut bukkit = Compound::new();
+        bukkit.insert("firstPlayed", 100_i64);
+        bukkit.insert("lastPlayed", 300_i64);
+        data.other.insert("bukkit", Tag::Compound(bukkit));
+        let times = PlayTimes::at_join(Some(&data), 500);
+        data.write_play_times(PlayTimeKeys::Own, &times, "Steve", 900);
+        let data = PlayerData::from_nbt(data.to_nbt());
+        let saved = PlayTimes::saved(&data);
+        assert_eq!(
+            (
+                saved.first_played,
+                saved.last_played,
+                saved.last_login,
+                saved.last_seen
+            ),
+            (100, 900, 500, 900)
+        );
+        assert!(data.other.get("Paper").is_none());
+        let bukkit = data.other.get("bukkit").and_then(Tag::as_compound).unwrap();
+        assert_eq!(bukkit.get("lastPlayed").and_then(Tag::as_i64), Some(300));
+        let mut fresh = PlayerData::default();
+        fresh.write_play_times(
+            PlayTimeKeys::Own,
+            &PlayTimes::at_join(None, 700),
+            "Alex",
+            800,
+        );
+        assert_eq!(
+            fresh.other.iter().map(|(k, _)| k).collect::<Vec<_>>(),
+            vec!["soulshale"],
+            "nothing but the own compound"
+        );
+        let mut spigot = PlayerData::default();
+        spigot.write_play_times(
+            PlayTimeKeys::Spigot,
+            &PlayTimes::at_join(None, 700),
+            "Alex",
+            800,
+        );
+        assert_eq!(
+            spigot.other.iter().map(|(k, _)| k).collect::<Vec<_>>(),
+            vec!["bukkit"]
+        );
+    }
+
     #[test]
     fn json_files_next_to_the_data() {
         let dir = std::env::temp_dir().join(format!("soulshale-players-{}", std::process::id()));
-        let store = PlayerDataStore::new(&dir).with_writer(FileWriter::start().unwrap());
+        let store = PlayerDataStore::files(&dir).with_writer(FileWriter::start().unwrap());
         assert_eq!(store.load_json(JsonFile::Stats, 7).unwrap(), None);
         store.save_json(JsonFile::Stats, 7, "{}".to_owned());
         assert_eq!(

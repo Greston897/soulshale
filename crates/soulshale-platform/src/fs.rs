@@ -28,6 +28,12 @@ pub trait Files {
     fn readable_by_everyone(metadata: &Metadata) -> bool;
     /// Makes `link` a symbolic link to `original`, which is a folder if `dir`.
     fn symlink(original: &Path, link: &Path, dir: bool) -> io::Result<()>;
+    /// Gives `file` the owner of `like`, where the target has owners and allows it.
+    fn copy_owner(like: &Metadata, file: &Path);
+    /// Bytes free on the disk of the existing path `path`, where the target tells.
+    fn free_space(path: &Path) -> Option<u64>;
+    /// Takes the exclusive lock of `file` for this process without waiting.
+    fn try_lock(file: &File) -> Result<(), TryLockError>;
 }
 
 /// Fills `buf` from `file` at `offset`, without moving a shared cursor (several threads may
@@ -63,4 +69,26 @@ pub fn readable_by_everyone(metadata: &Metadata) -> bool {
 /// two kinds apart). Fails with [`io::ErrorKind::Unsupported`] where the target has none.
 pub fn symlink(original: &Path, link: &Path, dir: bool) -> io::Result<()> {
     <Current as Files>::symlink(original, link, dir)
+}
+
+/// Gives `file` the owner (user and group) of the file of `like`, where the target has owners
+/// and the process may (an update keeps the program's owner). Does nothing otherwise.
+pub fn copy_owner(like: &Metadata, file: &Path) {
+    <Current as Files>::copy_owner(like, file);
+}
+
+/// Takes the exclusive lock of `file` for this process without waiting (`session.lock`). Where
+/// the target has no file locks, the host gives the folder to one server and this succeeds.
+pub fn try_lock(file: &File) -> Result<(), TryLockError> {
+    <Current as Files>::try_lock(file)
+}
+
+/// Bytes free on the disk of `path` (or of its nearest existing parent); `None` where the
+/// target does not tell.
+pub fn free_space(path: &Path) -> Option<u64> {
+    let mut existing = path;
+    while !existing.exists() {
+        existing = existing.parent()?;
+    }
+    <Current as Files>::free_space(existing)
 }

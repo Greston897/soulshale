@@ -28,6 +28,7 @@ pub mod eula;
 mod generator_choice;
 mod global;
 mod hardware;
+mod host;
 mod level;
 mod mobs;
 mod net;
@@ -75,6 +76,7 @@ pub use commands::{console_suggestions, install_command_runner, run_command_on_l
 pub use compute::{Compute, ComputePool, InlineScheduler, Job, Scheduler, Scope};
 pub use dimensions::Dimensions;
 pub use global::Global;
+pub use host::Host;
 pub use level::{load_block_facts, load_damage_types};
 pub use mobs::{player_entity_action, player_vehicle_input};
 pub use net::VanillaPack;

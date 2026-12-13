@@ -1,6 +1,7 @@
 name: Nightly
 
 # Bulk parity tests (ignored tests: chunk goldens by seed, large scenario runs), release build,
+# repeated smoke runs of the web shell,
 # fuzzing, random parity scenarios against Vanilla, the Minecraft version check and cargo-deny
 # (new RustSec advisories also between pushes). Runs on dev
 # once a night and on demand.
@@ -117,7 +118,7 @@ jobs:
           path: |
             target/reference-worlds/datafix
             target/reference-worlds/generated
-          key: reference-worlds-${{ hashFiles('data/vanilla/version.toml', 'scripts/reference-worlds.sh') }}
+          key: reference-worlds-${{ hashFiles('data/vanilla/version.toml', 'scripts/reference-worlds.sh', 'scripts/reference-worlds/**') }}
       - name: Vanilla reference worlds
         run: scripts/reference-worlds.sh >> "$GITHUB_ENV"
       - name: All tests including ignored ones
@@ -144,6 +145,36 @@ jobs:
           save-if: false
       - run: cargo build --release --locked -p soulshale
       - run: ls -l target/release/soulshale
+
+  # The web shell (the server in a browser tab) under the runner's Node: five starts and stops,
+  # each with a fresh world, so a crash that comes only now and then (its threads share one
+  # growing memory) turns the night red instead of slipping through one lucky run.
+  web-smoke:
+    name: Web shell smoke runs
+    runs-on: ubuntu-latest
+    env:
+      WASI_SDK: wasi-sdk-34.0-x86_64-linux
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+      - run: |
+          rustup toolchain install --profile minimal
+          rustup target add wasm32-wasip1-threads
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
+          restore-keys: vanilla-data-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - name: WASI SDK
+        run: |
+          mkdir -p ~/.cache/wasi-sdk
+          curl -fsSL --retry 5 "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/$WASI_SDK.tar.gz" | tar -xz -C ~/.cache/wasi-sdk
+          echo "WASI_SDK_PATH=$HOME/.cache/wasi-sdk/$WASI_SDK" >> "$GITHUB_ENV"
+      - run: cargo xtask web --smoke "$RUNNER_TEMP/web-server" --runs 5
 
   fuzz:
     name: Fuzzing

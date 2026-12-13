@@ -40,20 +40,8 @@ impl ServerWorld {
         if self.level.settings.spawn_protection != protection {
             self.level.settings.spawn_protection = protection;
         }
-        self.handle_player_packets(ctx);
-        if let Some(before) = positions {
-            let moves: Vec<(u128, [f64; 3], [f64; 3])> = self
-                .player_positions()
-                .into_iter()
-                .filter_map(|(uuid, to)| {
-                    let (_, from) = before.iter().find(|(u, _)| *u == uuid)?;
-                    (*from != to).then_some((uuid, *from, to))
-                })
-                .collect();
-            lap!(self, NetworkIn);
-            plugins.players_moved(&mut crate::plugins::PluginWorld(self, ctx.global), &moves);
-            lap!(self, Plugins);
-        }
+        self.handle_player_packets(ctx, false);
+        self.players_moved(ctx, positions);
         lap!(self, NetworkIn);
         crate::plugins::chunks::report_saved(self, ctx.global);
         plugins.run_world_tasks(&mut crate::plugins::PluginWorld(self, ctx.global), ctx.tick);
@@ -61,9 +49,33 @@ impl ServerWorld {
         started
     }
 
+    /// The plugins' `PLAYERS_MOVED` of the players that moved since `before`.
+    fn players_moved(&mut self, ctx: &TickContext<'_>, before: Option<Vec<(u128, [f64; 3])>>) {
+        let Some(before) = before else {
+            return;
+        };
+        let moves: Vec<(u128, [f64; 3], [f64; 3])> = self
+            .player_positions()
+            .into_iter()
+            .filter_map(|(uuid, to)| {
+                let (_, from) = before.iter().find(|(u, _)| *u == uuid)?;
+                (*from != to).then_some((uuid, *from, to))
+            })
+            .collect();
+        lap!(self, NetworkIn);
+        let plugins = ctx.global.plugins.clone();
+        plugins.players_moved(&mut crate::plugins::PluginWorld(self, ctx.global), &moves);
+        lap!(self, Plugins);
+    }
+
     /// The players' queued packets through their handlers, with what the handlers change of
-    /// the world at once (part of [`ServerWorld::tick_network_in`]).
-    fn handle_player_packets(&mut self, ctx: &mut TickContext<'_>) {
+    /// the world at once (part of [`ServerWorld::tick_network_in`]). `resume`: only the
+    /// packets that waited for the players' entity actions.
+    fn handle_player_packets(&mut self, ctx: &mut TickContext<'_>, resume: bool) {
+        // Vanilla handles every world's packets between ticks: on the time before the overworld
+        // advances it, also where the overworld's tick already moved this level onto the new
+        // time (`TickContext::other_levels`).
+        self.level.set_game_time(ctx.packet_time);
         self.players.handle_packets(
             &mut self.level,
             &self.rules,
@@ -74,6 +86,7 @@ impl ServerWorld {
                 tracker: &*self.survival.tracker,
             },
             ctx.compute,
+            resume,
         );
         self.pair_added(ctx.global);
         self.move_tickets_after_packets(ctx.global);
@@ -87,8 +100,28 @@ impl ServerWorld {
     }
 
     /// What the handled packets left for the world: the moves, the entity actions and the
-    /// respawns (part of [`ServerWorld::tick_level_state`]).
+    /// respawns (part of [`ServerWorld::tick_level_state`]). Packets that waited for the
+    /// entity actions (an inventory change after a queued item use) follow in the same tick,
+    /// as Vanilla handles each packet in order, with what they leave in turn.
     fn apply_player_actions(&mut self, ctx: &mut TickContext<'_>) {
+        self.apply_player_actions_once(ctx);
+        for _ in 0..soulshale_game::player::connection::RESUME_ROUNDS {
+            if !self.players.waiting() {
+                break;
+            }
+            let positions = ctx
+                .global
+                .plugins
+                .wants(soulshale_abi::events::event::PLAYERS_MOVED)
+                .then(|| self.player_positions());
+            self.handle_player_packets(ctx, true);
+            self.players_moved(ctx, positions);
+            self.apply_player_actions_once(ctx);
+        }
+    }
+
+    /// [`ServerWorld::apply_player_actions`] of the packets handled so far.
+    fn apply_player_actions_once(&mut self, ctx: &mut TickContext<'_>) {
         self.survival
             .moves(&mut self.level, ctx.global, &self.dimension);
         self.post_player_game_events();
@@ -112,7 +145,7 @@ impl ServerWorld {
     /// next tick finds their queues empty.
     #[cfg(feature = "test-support")]
     pub(crate) fn handle_packets_between_ticks(&mut self, ctx: &mut TickContext<'_>) {
-        self.handle_player_packets(ctx);
+        self.handle_player_packets(ctx, false);
         self.apply_player_actions(ctx);
     }
 

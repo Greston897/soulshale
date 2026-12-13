@@ -58,7 +58,10 @@ fn create_temp(path: &Path) -> io::Result<(PathBuf, File)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let tmp = with_suffix(path, &format!(".{}-{n}.tmp", std::process::id()));
+        let tmp = with_suffix(
+            path,
+            &format!(".{}-{n}.tmp", soulshale_platform::process::id()),
+        );
         match OpenOptions::new().write(true).create_new(true).open(&tmp) {
             Ok(file) => return Ok((tmp, file)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
@@ -108,24 +111,30 @@ pub fn write_gzip_nbt(path: &Path, root: &Compound, keep_old: bool) -> io::Resul
 
 /// Copies a file that cannot be read to `<name>.corrupted-<hash of its bytes>` next to it
 /// (once per content), so a later save over it loses nothing (#167). Vanilla does the same for
-/// player files only (`<uuid>_corrupted_<time>.dat`).
-pub fn keep_damaged(path: &Path, bytes: &[u8]) {
+/// player files only (`<uuid>_corrupted_<time>.dat`). Whether the copy exists now.
+pub fn keep_damaged(path: &Path, bytes: &[u8]) -> bool {
     let hash = twox_hash::XxHash3_64::oneshot(bytes);
     let copy = with_suffix(path, &format!(".corrupted-{hash:016x}"));
     if copy.exists() {
-        return;
+        return true;
     }
     match write_atomic(&copy, bytes, false) {
-        Ok(()) => log::warn!(
-            "{} is damaged; a copy is kept as {}",
-            path.display(),
-            copy.display()
-        ),
-        Err(e) => log::error!(
-            "{} is damaged and couldn't be copied to {}: {e}",
-            path.display(),
-            copy.display()
-        ),
+        Ok(()) => {
+            log::warn!(
+                "{} is damaged; a copy is kept as {}",
+                path.display(),
+                copy.display()
+            );
+            true
+        }
+        Err(e) => {
+            log::error!(
+                "{} is damaged and couldn't be copied to {}: {e}",
+                path.display(),
+                copy.display()
+            );
+            false
+        }
     }
 }
 
@@ -156,7 +165,18 @@ pub fn read_gzip_nbt(path: &Path) -> io::Result<Option<Compound>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
     };
-    let root = Compression::Gzip.decompress(&bytes).and_then(|raw| {
+    match decode_gzip_nbt(path, &bytes) {
+        Ok(root) => Ok(Some(root)),
+        Err(e) => {
+            keep_damaged(path, &bytes);
+            Err(e)
+        }
+    }
+}
+
+/// Decodes the bytes of a gzip-compressed named NBT file read from `path`.
+pub fn decode_gzip_nbt(path: &Path, bytes: &[u8]) -> io::Result<Compound> {
+    Compression::Gzip.decompress(bytes).and_then(|raw| {
         soulshale_nbt::read::read_named(&mut raw.as_slice(), &mut Budget::record(raw.len()))
             .map_err(|e| {
                 io::Error::new(
@@ -164,14 +184,7 @@ pub fn read_gzip_nbt(path: &Path) -> io::Result<Option<Compound>> {
                     format!("{}: {e:?}", path.display()),
                 )
             })
-    });
-    match root {
-        Ok(root) => Ok(Some(root)),
-        Err(e) => {
-            keep_damaged(path, &bytes);
-            Err(e)
-        }
-    }
+    })
 }
 
 /// Reads `path` like [`read_gzip_nbt`], falling back to `<path>_old` when `path` is missing or
@@ -204,7 +217,10 @@ mod tests {
 
     #[test]
     fn atomic_write_keeps_old_and_falls_back() {
-        let dir = std::env::temp_dir().join(format!("soulshale-files-{}", std::process::id()));
+        let dir = soulshale_platform::env::temp_dir().join(format!(
+            "soulshale-files-{}",
+            soulshale_platform::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         let path = dir.join("level.dat");
         let one = Compound::new().with("n", 1);

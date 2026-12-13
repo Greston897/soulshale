@@ -6,7 +6,8 @@
 # deleted or replaced meanwhile, or the output shows a file in the target directory or the data
 # cache missing ("No such file or directory"), the failure is reported as an infrastructure
 # failure, and once the deletion has ended the command runs once more: only that second result
-# counts, so nothing is checked less.
+# counts, so nothing is checked less. The same holds when the machine ran out of memory: a compile
+# the kernel kept killing after scripts/rustc-retry.sh repeated it ("rustc-retry: gave up").
 #
 #   infra-retry.sh <cmd> [args...]
 #
@@ -41,6 +42,10 @@ reason() {
     done
     if [ "${now[3]}" -gt "${before[3]}" ]; then
         echo "checkout: $((now[3] - before[3])) tracked files of the checkout were deleted during the run"
+        return
+    fi
+    if grep -q 'rustc-retry: gave up' "$log"; then
+        echo "the machine ran out of memory: a compile was killed by signal 9 in every attempt"
         return
     fi
     # A file missing below the target directory or the data cache: the folder is being deleted
@@ -87,7 +92,7 @@ checkout:*)
     ;;
 esac
 echo "!! INFRASTRUCTURE FAILURE, not a check failure: $why ($*)"
-echo "!! waiting for the deletion to end, then running it once more"
+echo "!! waiting for it to end, then running it once more"
 settle
 run "$@"
 [ "$rc" = 0 ] && { echo "!! the repeated run passed"; exit 0; }

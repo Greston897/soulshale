@@ -40,7 +40,11 @@
 //! x", never a thread: today a world owns its blocks and entities; regions of a world may own
 //! them later without an ABI change. A context is valid only during its callback; a stale one
 //! is refused with [`status::WRONG_PHASE`]. `[read]` functions also answer in read-only contexts
-//! (events fired while the world is ticking). The [`owner::GLOBAL`] owner owns no world; only the
+//! (events fired while the world is ticking). Inside the handlers of `PLAYER_INTERACT`,
+//! `INVENTORY_CLICK`, `INVENTORY_DRAG`, `CRAFT_ITEM` (a container's menu) and
+//! `INVENTORY_MOVE_ITEM` the event's world lends its level: block, block entity and block
+//! container writes apply at once there, and the action after the event runs on them; other
+//! writes and other in-tick events answer [`status::WRONG_OWNER`]. The [`owner::GLOBAL`] owner owns no world; only the
 //! explicit [`owner::EXCLUSIVE`] owner owns every world (no world ticks while it runs).
 //!
 //! # Values

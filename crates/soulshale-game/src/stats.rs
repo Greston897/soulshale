@@ -262,7 +262,7 @@ impl StatEvents {
         world: crate::hooks::HookWorld<'_>,
         player: u128,
     ) {
-        use soulshale_abi::events::event;
+        use crate::hooks::EventKind;
         for (&(stat, change), &(old, new)) in
             self.changes.iter().zip(&self.steps).skip(self.keep.len())
         {
@@ -278,7 +278,7 @@ impl StatEvents {
                 key: stat.name(),
                 value: new.saturating_sub(back),
                 extra: old.saturating_sub(back),
-                ..crate::hooks::Event::new(event::PLAYER_STATISTIC)
+                ..crate::hooks::Event::new(EventKind::PlayerStatistic)
             };
             hooks.event(world, &mut ev);
             if ev.cancelled {
@@ -340,7 +340,7 @@ impl StatsCounter {
     /// [`StatsCounter::take_score_changes`], which fires them no more. `None` while no plugin
     /// listens.
     pub fn prepare_new(&mut self, hooks: &dyn crate::hooks::GameHooks) -> Option<StatEvents> {
-        if !hooks.wants(soulshale_abi::events::event::PLAYER_STATISTIC) {
+        if !hooks.wants(crate::hooks::EventKind::PlayerStatistic) {
             self.fired = self.scores.len();
             return None;
         }
@@ -368,7 +368,7 @@ impl StatsCounter {
     ) -> Option<StatEvents> {
         // The changes [`StatsCounter::prepare_new`] fired already lead the list.
         let fired = std::mem::take(&mut self.taken_fired).min(changes.len());
-        if fired == changes.len() || !hooks.wants(soulshale_abi::events::event::PLAYER_STATISTIC) {
+        if fired == changes.len() || !hooks.wants(crate::hooks::EventKind::PlayerStatistic) {
             return None;
         }
         Some(self.prepare(changes.split_off(fired)))

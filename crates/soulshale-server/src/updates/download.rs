@@ -21,19 +21,23 @@ const MAX_SUMS: u64 = 1 << 20;
 /// The builds a Linux release archive holds next to `soulshale`.
 const SIBLINGS: [&str; 2] = ["soulshale-gnu", "soulshale-x86-64-v3"];
 
-/// Downloads `release` unless it already waits as `<program>.new`.
-pub(super) fn update(release: &Release) {
-    let Some(program) = handover::program() else {
-        log::warn!("Cannot update automatically: the server program's path is unknown");
+/// Downloads `release` unless it already waits as `<program>.new` (`program`: the host's, see
+/// [`crate::Host::program`]).
+pub(super) fn update(release: &Release, program: Option<&Path>, hands_over: bool) {
+    let Some(program) = program else {
+        log::warn!(
+            "Cannot update automatically: the server program's path is unknown (or the \
+             server is embedded)"
+        );
         return;
     };
-    let new = handover::new_program(&program);
+    let new = handover::new_program(program);
     if waiting(&new, release) {
         return;
     }
-    match fetch(release, &program) {
+    match fetch(release, program) {
         Ok(()) => {
-            let when = if handover::SUPPORTED {
+            let when = if hands_over {
                 "on the next restart, or now with /soulshale restart update"
             } else {
                 "on the next start"

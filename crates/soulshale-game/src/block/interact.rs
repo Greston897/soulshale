@@ -106,7 +106,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
         rot,
         golem,
     );
-    level.spawned(id, soulshale_abi::events::spawn_reason::TRIGGERED, 0);
+    level.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
 }
 
 /// The plant of a flower pot (`FlowerPotBlock.potted`), `None` for the empty pot.
@@ -222,19 +222,19 @@ pub(super) fn shear_block_event(
     stack: &ItemStack,
     drops: Vec<ItemStack>,
 ) -> Option<Vec<ItemStack>> {
-    let Some(ev) = super::hook_events::fire(
-        level,
-        soulshale_abi::events::event::PLAYER_SHEAR_BLOCK,
-        || crate::hooks::Event {
-            pos,
-            state: Some(state),
-            player: super::hook_events::uuid(level, Some(ctx.player)),
-            other_item: crate::hooks::item_snbt(stack),
-            item: crate::hooks::items_snbt(&drops),
-            cause: u32::from(!ctx.main_hand),
-            ..crate::hooks::Event::default()
-        },
-    ) else {
+    let Some(ev) =
+        super::hook_events::fire(level, crate::hooks::EventKind::PlayerShearBlock, |base| {
+            crate::hooks::Event {
+                pos,
+                state: Some(state),
+                player: super::hook_events::uuid(level, Some(ctx.player)),
+                other_item: crate::hooks::item_snbt(stack),
+                item: crate::hooks::items_snbt(&drops),
+                cause: u32::from(!ctx.main_hand),
+                ..base
+            }
+        })
+    else {
         return Some(drops);
     };
     if ev.cancelled {
@@ -315,20 +315,30 @@ fn harvest_event(
     pos: BlockPos,
     drops: Vec<ItemStack>,
 ) -> Option<Vec<ItemStack>> {
-    if source.is_none_or(|id| level.entities.player(id).is_none()) {
+    // Only players: the clicking player's data is lent out of the level while its packets are
+    // handled, so the entity's type tells, not the player rows.
+    let is_player = |id| {
+        level
+            .entities
+            .store
+            .loc(id)
+            .is_some_and(|l| l.kind == soulshale_data::entity::ids::PLAYER)
+    };
+    let player = super::hook_events::uuid(level, source);
+    if player == 0 || !source.is_some_and(is_player) {
         return Some(drops);
     }
-    let Some(ev) = super::hook_events::fire(
-        level,
-        soulshale_abi::events::event::PLAYER_HARVEST_BLOCK,
-        || crate::hooks::Event {
-            pos,
-            player: super::hook_events::uuid(level, source),
-            item: crate::hooks::items_snbt(&drops),
-            cause: hand,
-            ..crate::hooks::Event::default()
-        },
-    ) else {
+    let Some(ev) =
+        super::hook_events::fire(level, crate::hooks::EventKind::PlayerHarvestBlock, |base| {
+            crate::hooks::Event {
+                pos,
+                player,
+                item: crate::hooks::items_snbt(&drops),
+                cause: hand,
+                ..base
+            }
+        })
+    else {
         return Some(drops);
     };
     if ev.cancelled {

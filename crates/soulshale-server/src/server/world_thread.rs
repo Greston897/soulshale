@@ -6,12 +6,32 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 
-use super::{ServerMsg, StartError, WorldMsg, crash, lent};
+use super::{ServerMsg, StartError, crash, lent};
 use crate::budget::Budget;
 use crate::compute::Compute;
 use crate::global::Global;
 use crate::watchdog::Heartbeat;
-use crate::world::{ServerWorld, TickContext};
+use crate::world::{ServerWorld, TickContext, WorldTask};
+
+/// What the server sends a world thread.
+pub(super) enum WorldMsg {
+    Tick {
+        tick: u64,
+        /// The game time when the tick began ([`TickContext::packet_time`]).
+        packet_time: i64,
+        runs_normally: bool,
+        /// When the tick should end (clock nanoseconds).
+        deadline: u64,
+    },
+    Task(WorldTask),
+    /// Lends the world to the server thread for global plugin callbacks and waits until it is
+    /// given back ([`lent`]).
+    Lend(Sender<lent::LentWorld>),
+    /// Saves (chunks only with `save`) and ends the thread.
+    Stop {
+        save: bool,
+    },
+}
 
 pub(super) struct WorldThread {
     pub(super) sender: Sender<WorldMsg>,
@@ -98,6 +118,7 @@ fn world_loop(
         match msg {
             WorldMsg::Tick {
                 tick,
+                packet_time,
                 runs_normally,
                 deadline,
             } => {
@@ -105,6 +126,7 @@ fn world_loop(
                 let mut ctx = TickContext::new(
                     world.id(),
                     tick,
+                    packet_time,
                     runs_normally,
                     deadline,
                     compute,

@@ -79,6 +79,7 @@ impl Chunks {
                     || matches!(entities, StoreResult::Cancelled)
                     || matches!(poi, StoreResult::Cancelled)
                 {
+                    self.waste.loads_cancelled += 1;
                     self.in_flight -= 1;
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                         holder.busy = false;
@@ -167,6 +168,12 @@ impl Chunks {
         result: io::Result<Option<Decoded<Box<ProtoChunk>>>>,
         (entities, poi): LoadedRecords,
     ) {
+        if let Err(e) = &result
+            && let Some(&old) = TooOldRecord::of(e)
+        {
+            self.refuse(pos, old);
+            return;
+        }
         let mut upgraded = false;
         let mut chunk = match result {
             Ok(Some(chunk)) => {
@@ -242,9 +249,7 @@ impl Chunks {
             if dirty {
                 holder.touch(pos, &mut self.changed);
             }
-            if entities_upgraded {
-                holder.touch_entities(pos, &mut self.changed);
-            }
+            holder.entities_upgraded = entities_upgraded;
             if poi_upgraded {
                 holder.touch_poi(pos, &mut self.changed);
             }
@@ -256,10 +261,51 @@ impl Chunks {
         }
     }
 
+    /// A stored chunk too old to upgrade: it is never generated again and never saved over its
+    /// record (its entities and POI records are not taken either). The holder keeps an empty
+    /// placeholder that takes no step ([`Holder::refused`]), so the chunk stays unloaded for
+    /// players and the chunks next to it that still need generating wait, like they do while
+    /// the generator failed.
+    #[cold]
+    fn refuse(&mut self, pos: ChunkPos, old: TooOldRecord) {
+        if self.refused.insert(pos) {
+            log::error!(
+                "Chunk {}, {} of the world {} ({}) was last saved by a Minecraft version older \
+                 than 1.20 (data version {}); this server upgrades chunks from 1.20 on. The \
+                 chunk stays unloaded and is neither generated again nor saved. Stop the \
+                 server, open the world once with Vanilla {} (`java -jar server.jar \
+                 --forceUpgrade`) and start again.",
+                pos.x,
+                pos.z,
+                self.info.dir.display(),
+                self.info.dimension,
+                old.data_version,
+                soulshale_data::version::VERSION_ID
+            );
+        }
+        let chunk = self.slots.generator.new_chunk(pos);
+        if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
+            holder.chunk = Slot::Live(Arc::new(chunk));
+            holder.sync_full(pos, &mut self.ready);
+            holder.busy = false;
+            holder.refused = true;
+            self.wake(pos);
+        }
+    }
+
+    /// A job of `pos` finished: counted as done for nothing when no ticket needs the chunk any
+    /// more.
+    fn count_unneeded(&mut self, pos: ChunkPos) {
+        if self.holders.get(&pos).is_none_or(|h| h.level > MAX_LEVEL) {
+            self.waste.done_unneeded += 1;
+        }
+    }
+
     pub(super) fn apply_done(&mut self, done: Done) {
         match done {
             Done::Loaded(pos, result, entities) => {
                 self.in_flight -= 1;
+                self.count_unneeded(pos);
                 self.apply_loaded(pos, result, entities);
             }
             Done::Stepped {
@@ -274,6 +320,7 @@ impl Chunks {
                 for mut target in targets {
                     target.status = status;
                     let pos = target.pos;
+                    self.count_unneeded(pos);
                     self.put_back(pos, Arc::new(target));
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                         holder.busy = false;
@@ -303,6 +350,7 @@ impl Chunks {
                 self.in_flight -= 1;
                 for target in &targets {
                     let pos = target.pos;
+                    self.count_unneeded(pos);
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos)
                         && let Some(current) = holder.chunk.as_mut()
                     {
@@ -339,6 +387,7 @@ impl Chunks {
             }
             Done::Skipped { target, written } => {
                 self.in_flight -= 1;
+                self.waste.steps_skipped += 1;
                 for pos in std::iter::once(target).chain(written) {
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                         holder.busy = false;

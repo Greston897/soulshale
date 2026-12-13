@@ -87,7 +87,7 @@ pub(super) fn initial_client_options(
     client: &ClientInformation,
 ) {
     let hooks = crate::plugins::Hooks::of(global, dimension);
-    if hooks.wants(soulshale_abi::events::event::PLAYER_CLIENT_OPTIONS) {
+    if hooks.wants(soulshale_game::hooks::EventKind::PlayerClientOptions) {
         let mut ev = soulshale_game::player::client_options_event(player, client);
         hooks.event(&mut ev);
     }

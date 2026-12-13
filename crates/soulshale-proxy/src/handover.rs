@@ -230,7 +230,7 @@ pub struct Inherited {
 impl Inherited {
     /// Takes over the file descriptors named in [`ENV`], if a predecessor started this process.
     #[cfg(unix)]
-    pub fn take(inheritance: &soulshale_base::inherit::Inheritance) -> Self {
+    pub fn take(inheritance: &soulshale_platform::process::inherit::Inheritance) -> Self {
         use std::os::fd::RawFd;
         let mut inherited = Self::default();
         let Some(spec) = inheritance.take_var(ENV) else {

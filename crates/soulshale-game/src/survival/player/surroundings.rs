@@ -156,11 +156,7 @@ pub(super) fn enter_portals(
     let (uuid, at) = (entity.as_ref().uuid(), entity.as_ref().pos());
     // The world lent with the events ([`event_world`]).
     let inside = crate::gameplay_actions::kind_of(crate::gameplay_actions::action::INSIDE_BLOCK);
-    if env.hooks.wants(inside)
-        || env
-            .hooks
-            .wants(soulshale_abi::events::event::ENTITY_PORTAL_ENTER)
-    {
+    if env.hooks.wants(inside) || env.hooks.wants(crate::hooks::EventKind::EntityPortalEnter) {
         event_world(env, entity, player, |hooks, world| {
             crate::portal::entered(hooks, world, uuid, at, &mut portals);
         });

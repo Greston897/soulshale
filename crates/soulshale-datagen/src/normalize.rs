@@ -132,6 +132,7 @@ pub fn run(
         &out.join("entity_data.json"),
         &crate::keep::compact_entity_data(&read_json(&extracted.join("entity_data.json"))?)?,
     )?;
+    datafix(&read_json(&extracted.join("datafix.json"))?, out)?;
     write(
         &out.join("dynamic_registries.json"),
         &pretty(&read_json(&extracted.join("registries.json"))?),
@@ -355,6 +356,36 @@ fn blocks(report: &Value, extracted: &Value, registries: &Value, out: &Path) -> 
         &out.join("collision_grids.json"),
         &lines(&as_array(&extracted["collision_grids"])?),
     )?;
+    Ok(())
+}
+
+/// The tables of Vanilla's fixer classes (`DataFixTables` of the extractor) in `datafix/`, one
+/// file per table: arrays indexed by id stay in order, maps become `[key, value]` lines sorted by
+/// key.
+fn datafix(extracted: &Value, out: &Path) -> Result<()> {
+    let dir = out.join("datafix");
+    for key in ["block_states", "block_state_by_id", "block_defaults"] {
+        write(
+            &dir.join(format!("{key}.json")),
+            &lines(&as_array(&extracted[key])?),
+        )?;
+    }
+    let mut old = as_array(&extracted["id_by_old"])?;
+    old.sort_by_cached_key(Value::to_string);
+    write(&dir.join("id_by_old.json"), &lines(&old))?;
+    for key in ["id_by_old_name", "item_flattening", "entity_block_ids"] {
+        let mut pairs: Vec<Value> = obj(&extracted[key])?
+            .iter()
+            .map(|(k, v)| json!([k, v]))
+            .collect();
+        pairs.sort_by_cached_key(|p| p[0].as_str().unwrap_or_default().to_owned());
+        write(&dir.join(format!("{key}.json")), &lines(&pairs))?;
+    }
+    for key in ["item_flattening_ids", "damage_ids"] {
+        let mut names = as_array(&extracted[key])?;
+        names.sort_by_cached_key(|n| n.as_str().unwrap_or_default().to_owned());
+        write(&dir.join(format!("{key}.json")), &lines(&names))?;
+    }
     Ok(())
 }
 
