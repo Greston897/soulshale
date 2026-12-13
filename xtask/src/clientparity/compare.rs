@@ -31,9 +31,32 @@ pub(super) fn all(
     out
 }
 
+/// Play packets about other entities and batched block changes. Whether and how often a
+/// session gets them depends on the mobs that spawned (randomly, per server) and on the tick an
+/// action lands in, so they are not compared.
+const TIMING: &[&str] = &[
+    "minecraft:add_entity",
+    "minecraft:block_update",
+    "minecraft:entity_event",
+    "minecraft:entity_position_sync",
+    "minecraft:move_entity_pos",
+    "minecraft:move_entity_pos_rot",
+    "minecraft:move_entity_rot",
+    "minecraft:remove_entities",
+    "minecraft:rotate_head",
+    "minecraft:section_blocks_update",
+    "minecraft:set_entity_data",
+    "minecraft:set_entity_motion",
+    "minecraft:set_equipment",
+    "minecraft:take_item_entity",
+    "minecraft:teleport_entity",
+    "minecraft:update_attributes",
+];
+
 /// Packet kinds that only one side sent: per state, and in play over the whole session (the
 /// steps are timed by sleeps, so a packet can fall into the next step on one side). In play
-/// also a kind one side sent at least four times as often (and ten times or more).
+/// also a kind one side sent at least four times as often (and ten times or more),
+/// except the [`TIMING`] kinds.
 fn packet_kinds(v: &Leg, s: &Leg, out: &mut Vec<Difference>) {
     type Kinds = BTreeMap<&'static str, BTreeMap<String, BTreeMap<String, usize>>>;
     let kinds = |l: &Leg| {
@@ -61,8 +84,9 @@ fn packet_kinds(v: &Leg, s: &Leg, out: &mut Vec<Difference>) {
     for state in states {
         let a = kv.get(*state).unwrap_or(&empty);
         let b = ks.get(*state).unwrap_or(&empty);
+        let timing = |name: &str| *state == "play" && TIMING.contains(&name);
         for (name, by_step) in a {
-            if !b.contains_key(name) {
+            if !b.contains_key(name) && !timing(name) {
                 out.push(Difference {
                     key: format!("{state}: missing {name}"),
                     detail: format!(
@@ -73,6 +97,9 @@ fn packet_kinds(v: &Leg, s: &Leg, out: &mut Vec<Difference>) {
             }
         }
         for (name, by_step) in b {
+            if timing(name) {
+                continue;
+            }
             let Some(theirs) = a.get(name) else {
                 out.push(Difference {
                     key: format!("{state}: extra {name}"),
