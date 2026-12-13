@@ -1,7 +1,7 @@
 {
-  "description": "The paper profile (#799) on mob_zombie_chase in the server world, where `performance.mobs.parallel-pathfinding` defers the path searches to the path phase: verify mode compares one tick thread with four, so the paths and when the zombie gets them must not depend on the number of threads (#1075). A zombie at night chases a survival player around the end of a wall in a closed stone arena.",
+  "description": "The balanced profile (#799) on mob_zombie_chase in the server world, where `performance.mobs.parallel-pathfinding` defers the path searches to the path phase: verify mode compares one tick thread with four, so the paths and when the zombie gets them must not depend on the number of threads (#1075). A zombie at night chases a survival player around the end of a wall in a closed stone arena.",
   "tier": "fast",
-  "profile": "paper",
+  "profile": "balanced",
   "dimensions": true,
   "time": 18000,
   "region": [

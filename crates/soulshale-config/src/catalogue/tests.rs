@@ -3,8 +3,7 @@ use crate::rule::{AntiXrayMode, GeneratorEngine};
 use crate::{Profile, RuleSet};
 
 /// Only `performance` (and `crowd`, which builds on it) gives up the tick-exact redstone
-/// wire: `paper` and `spigot` follow their servers' defaults, `technical` needs Vanilla's
-/// update order.
+/// wire: `balanced` and `spigot` keep Vanilla's update order.
 #[test]
 fn redstone_wire_by_profile() {
     for profile in Profile::ALL {
@@ -59,19 +58,19 @@ fn plugin_generators_are_parsed_and_checked() {
     assert_eq!(farm.extra_worlds[0].generator, "bukkit:Iris:x");
 }
 
-/// `performance` builds on `paper`: a rule without a `performance` value takes the `paper`
+/// `performance` builds on `balanced`: a rule without a `performance` value takes the `balanced`
 /// value, then the `vanilla` one; its own values win.
 #[test]
 fn performance_falls_back_to_paper() {
-    let (vanilla, paper, performance) = (
+    let (vanilla, balanced, performance) = (
         WorldRules::for_profile(Profile::Vanilla),
-        WorldRules::for_profile(Profile::Paper),
+        WorldRules::for_profile(Profile::Balanced),
         WorldRules::for_profile(Profile::Performance),
     );
-    // Only `paper` sets these.
+    // Only `balanced` sets these.
     assert!(vanilla.exploits.tnt_duplication);
-    assert!(!paper.exploits.tnt_duplication);
-    assert_eq!(performance.exploits, paper.exploits);
+    assert!(!balanced.exploits.tnt_duplication);
+    assert_eq!(performance.exploits, balanced.exploits);
     assert_eq!(performance.anti_xray.engine_mode, AntiXrayMode::Disabled);
     assert!(
         ServerRules::for_profile(Profile::Performance)
@@ -84,23 +83,18 @@ fn performance_falls_back_to_paper() {
         vanilla.spawning.creature_interval
     );
     // `performance` sets its own.
-    assert_eq!(paper.spawning.monster_cap, VanillaOr::Vanilla);
+    assert_eq!(balanced.spawning.monster_cap, VanillaOr::Vanilla);
     assert_eq!(performance.spawning.monster_cap, VanillaOr::Value(50));
-    assert!(paper.region_threading.enabled && performance.region_threading.enabled);
+    assert!(balanced.region_threading.enabled && performance.region_threading.enabled);
     assert!(!vanilla.region_threading.enabled);
     assert!(
         !WorldRules::for_profile(Profile::Spigot)
             .region_threading
             .enabled
     );
-    assert!(
-        !WorldRules::for_profile(Profile::Technical)
-            .region_threading
-            .enabled
-    );
-    // `crowd` builds on `performance`, so on `paper` as well.
+    // `crowd` builds on `performance`, so on `balanced` as well.
     let crowd = WorldRules::for_profile(Profile::Crowd);
-    assert_eq!(crowd.exploits, paper.exploits);
+    assert_eq!(crowd.exploits, balanced.exploits);
     assert_eq!(crowd.spawning, performance.spawning);
     assert_eq!(crowd.distances, performance.distances);
 }
@@ -108,7 +102,7 @@ fn performance_falls_back_to_paper() {
 /// The spawn intervals and the simulation distance deviate only in `performance`.
 #[test]
 fn spawn_intervals_and_simulation_distance_by_profile() {
-    for profile in [Profile::Vanilla, Profile::Paper] {
+    for profile in [Profile::Vanilla, Profile::Balanced] {
         let rules = WorldRules::for_profile(profile);
         let s = &rules.spawning;
         assert_eq!(
@@ -132,24 +126,30 @@ fn spawn_intervals_and_simulation_distance_by_profile() {
     assert_eq!(rules.distances.simulation_distance, VanillaOr::Value(8));
 }
 
-/// `paper` runs the overload regulator with its farm-safe steps only (#799): no slower spawn
+/// `balanced` runs the overload regulator with its farm-safe steps only (#799): no slower spawn
 /// rounds, no paused wake-ups, no lower simulation distance; `performance` keeps all steps and
 /// `vanilla` has no regulator.
 #[test]
-fn paper_overload_steps_are_farm_safe() {
-    let (vanilla, paper, performance) = (
+fn balanced_overload_steps_are_farm_safe() {
+    let (vanilla, balanced, performance) = (
         WorldRules::for_profile(Profile::Vanilla),
-        WorldRules::for_profile(Profile::Paper),
+        WorldRules::for_profile(Profile::Balanced),
         WorldRules::for_profile(Profile::Performance),
     );
     assert_eq!(vanilla.overload.tick_millis, DisabledOr::Disabled);
     assert_eq!(vanilla.overload.memory_percent, DisabledOr::Disabled);
-    assert_eq!(paper.overload.tick_millis, DisabledOr::Value(45));
-    assert_eq!(paper.overload.memory_percent, DisabledOr::Value(85));
-    assert_eq!(paper.tracking.overload_tick_millis, DisabledOr::Value(45));
-    assert_eq!(paper.overload.spawn_interval_scale, 1);
-    assert!(!paper.overload.pause_wake_ups);
-    assert_eq!(paper.overload.min_simulation_distance, DisabledOr::Disabled);
+    assert_eq!(balanced.overload.tick_millis, DisabledOr::Value(45));
+    assert_eq!(balanced.overload.memory_percent, DisabledOr::Value(85));
+    assert_eq!(
+        balanced.tracking.overload_tick_millis,
+        DisabledOr::Value(45)
+    );
+    assert_eq!(balanced.overload.spawn_interval_scale, 1);
+    assert!(!balanced.overload.pause_wake_ups);
+    assert_eq!(
+        balanced.overload.min_simulation_distance,
+        DisabledOr::Disabled
+    );
     assert_eq!(performance.overload.spawn_interval_scale, 4);
     assert!(performance.overload.pause_wake_ups);
     assert_eq!(
@@ -184,15 +184,14 @@ fn removed_keys_still_load() {
     );
 }
 
-/// The locator bar updates a moving player's dot every 5 ticks in `paper` and `performance`
+/// The locator bar updates a moving player's dot every 5 ticks in `balanced` and `performance`
 /// (its work grows with players²), every tick in `vanilla` and every 10 in `crowd`.
 #[test]
 fn locator_bar_interval_by_profile() {
     let interval = |profile| WorldRules::for_profile(profile).crowd.waypoint_interval;
     assert_eq!(interval(Profile::Vanilla), 1);
-    assert_eq!(interval(Profile::Technical), 1);
     assert_eq!(interval(Profile::Spigot), 1);
-    assert_eq!(interval(Profile::Paper), 5);
+    assert_eq!(interval(Profile::Balanced), 5);
     assert_eq!(interval(Profile::Performance), 5);
     assert_eq!(interval(Profile::Crowd), 10);
 }

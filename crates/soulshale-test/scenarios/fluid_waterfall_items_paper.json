@@ -1,7 +1,7 @@
 {
-  "description": "The paper profile (#799) on fluid_waterfall_items: A waterfall from a source on a pillar falls fifteen blocks as falling water, spreads at the bottom and dries up from the top when the source goes; an item and an experience orb fall through it, and items, an experience orb and primed TNT in a water stream are carried along (EntityFluidInteraction).",
+  "description": "The balanced profile (#799) on fluid_waterfall_items: A waterfall from a source on a pillar falls fifteen blocks as falling water, spreads at the bottom and dries up from the top when the source goes; an item and an experience orb fall through it, and items, an experience orb and primed TNT in a water stream are carried along (EntityFluidInteraction).",
   "tier": "fast",
-  "profile": "paper",
+  "profile": "balanced",
   "world": {
     "seed": 225,
     "layers": [

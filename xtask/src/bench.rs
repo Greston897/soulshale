@@ -1119,7 +1119,7 @@ fn environment(ctx: &Ctx) -> Value {
         "settings": "seed -578941029922802438, normal world, peaceful, view distance 10, simulation distance 10, offline mode, pause-when-empty off, a new world per scenario",
         "servers": {
             "soulshale": format!("Soulshale dev {}, release-fast build, rule profile vanilla (game behaviour like Vanilla)", ctx.versions.get("soulshale").map_or("", String::as_str)),
-            "soulshale-paper": "the same Soulshale build with the rule profile paper (Paper's default optimisations as rules: activation range, spawning and the like)",
+            "soulshale-paper": "the same Soulshale build with the rule profile balanced (faster than Vanilla without changes players notice: activation range, spawning and the like)",
             "paper": format!("{}, default configuration (Paper's own optimisations on), Java 25, -Xms1G -Xmx6G", paper_build(ctx)),
             "vanilla": format!("Mojang's server.jar {}, Java 25, -Xms1G -Xmx6G", ctx.jars.get("vanilla").and_then(|j| j["version"].as_str()).or_else(|| ctx.versions.get("vanilla").map(String::as_str)).unwrap_or("(version not recorded)")),
             "velocity": "Velocity 4.3.1 build 45, Java 25, -Xms512M -Xmx2G, modern forwarding",

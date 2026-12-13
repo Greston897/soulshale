@@ -3,6 +3,16 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Other
+
+- The default profile `paper` is now called `balanced`: faster than Vanilla without changing
+  anything players notice. Its values stay the same. The profile `technical` was removed (it had
+  Vanilla's values). A `soulshale.toml` with `profile = "paper"` or `"technical"` is rewritten
+  to `"balanced"` or `"vanilla"` on the next start; `SOULSHALE_PROFILE` still accepts the old
+  names with a warning.
+
 ## 0.1.0-beta.31
 
 Version 0.1.0-beta.30 was skipped: its release build stopped before publishing.

@@ -32,7 +32,7 @@
 #   Autodeploy restarts servers one after the other (settled, memory to spare) at :07 and :37.
 # - Soulshale 30030: chunk generation test server (own world, flight allowed, all server-side
 #   movement checks off so fast flying is never teleported back; drop-in chunk-test.conf).
-# - Soulshale 30040: plugin test server (#192; own world, profile paper, drop-in plugins.conf) with
+# - Soulshale 30040: plugin test server (#192; own world, profile balanced, drop-in plugins.conf) with
 #   the native example plugins and the Open Bukkit Layer (the release pinned in
 #   openbukkit.txt), both updated by soulshale-autodeploy. Plugins are
 #   added and removed with `soulshale-plugin 30040 add|remove|list`. No other instance has the layer.
@@ -461,8 +461,8 @@ Group=soulshale
 WorkingDirectory=/opt/soulshale/%i
 ExecStartPre=-/usr/local/bin/testserver-creative soulshale /opt/soulshale/%i
 ExecStart=/opt/soulshale/%i/soulshale
-# The rule profile is explicit, not the binary's default (paper, #319); an instance's drop-in
-# overrides it (30040: paper; the bench start: its profile argument).
+# The rule profile is explicit, not the binary's default (balanced, #319); an instance's drop-in
+# overrides it (30040: balanced; the bench start: its profile argument).
 Environment=SOULSHALE_PROFILE=vanilla
 # Console commands: `soulshale-console <port> <command>` writes into this FIFO.
 Sockets=soulshale-console@%i.socket
@@ -2991,7 +2991,7 @@ def message():
     except OSError:
         updated = "?"
     env = show("Environment")
-    profile = (re.findall(r"SOULSHALE_PROFILE=(\S+)", env) or ["paper"])[-1]
+    profile = (re.findall(r"SOULSHALE_PROFILE=(\S+)", env) or ["balanced"])[-1]
     cpu = "CPU"
     for line in open("/proc/cpuinfo"):
         if line.startswith("model name"):
@@ -3242,12 +3242,12 @@ for dir in /opt/soulshale/30[0-9][0-9][0-9]; do
 done
 
 echo "== plugin test server (Soulshale 30040: native example plugins and the Open Bukkit Layer, #192)"
-# Profile paper; the layer's JVM (libjvm of JDK 25) runs inside the server process. Only this
+# Profile balanced; the layer's JVM (libjvm of JDK 25) runs inside the server process. Only this
 # instance has plugins/openbukkit: every other instance stays without JVM.
 install -d /etc/systemd/system/soulshale@30040.service.d
 write_if_changed /etc/systemd/system/soulshale@30040.service.d/plugins.conf <<'EOF'
 [Service]
-Environment=SOULSHALE_PROFILE=paper
+Environment=SOULSHALE_PROFILE=balanced
 Environment=JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64
 # Room for the JVM next to the server.
 MemoryMax=4G

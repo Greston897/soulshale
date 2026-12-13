@@ -93,8 +93,11 @@ fn profile_of_the_file_wins_over_keep_and_is_reported() {
     assert_eq!(config.profile, Profile::Vanilla);
     assert_eq!(report, Vec::new());
 
-    let (config, report) = build("profile = \"vanilla\"\n", &[("SOULSHALE_PROFILE", "paper")]);
-    assert_eq!(config.profile, Profile::Paper);
+    let (config, report) = build(
+        "profile = \"vanilla\"\n",
+        &[("SOULSHALE_PROFILE", "balanced")],
+    );
+    assert_eq!(config.profile, Profile::Balanced);
     assert_eq!(report.len(), 1);
     assert_eq!(
         (
@@ -145,4 +148,44 @@ fn rules_report_only_replaced_file_values() {
             ),
         ]
     );
+}
+
+#[test]
+fn retired_profile_names_still_select_their_replacement() {
+    for (old, new) in [
+        ("paper", Profile::Balanced),
+        ("technical", Profile::Vanilla),
+    ] {
+        let (config, _) = build("", &[("SOULSHALE_PROFILE", old)]);
+        assert_eq!(config.profile, new, "SOULSHALE_PROFILE={old}");
+        let (config, _) = build(&format!("profile = \"{old}\"\n"), &[]);
+        assert_eq!(config.profile, new, "profile = {old:?}");
+    }
+    assert!(
+        Config::build(
+            ServerProperties::default(),
+            "profile = \"folia\"\n".parse().unwrap(),
+            &EnvOverrides::default()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn retired_profile_in_the_file_is_rewritten_once() {
+    for (old, new) in [("paper", "balanced"), ("technical", "vanilla")] {
+        let dir = std::env::temp_dir().join(format!(
+            "soulshale-retired-profile-{old}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(crate::SOULSHALE_FILE);
+        std::fs::write(&file, format!("# mine\nprofile = \"{old}\" # chosen\n")).unwrap();
+        let config = Config::load(&dir).unwrap();
+        assert_eq!(config.profile.name(), new);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(text, format!("# mine\nprofile = \"{new}\" # chosen\n"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

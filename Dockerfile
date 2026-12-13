@@ -202,7 +202,7 @@ EXPOSE 25565/tcp
 # Every key of soulshale.toml and server.properties can be set as SOULSHALE_<KEY>, e.g.
 # SOULSHALE_SERVER_PORT, SOULSHALE_MOTD, SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS.
 # SOULSHALE_EULA=true accepts the Minecraft EULA. An empty variable is ignored.
-# The default profile is paper; SOULSHALE_PROFILE=vanilla gives the most exact Vanilla behaviour.
+# The default profile is balanced; SOULSHALE_PROFILE=vanilla gives the most exact Vanilla behaviour.
 # Pterodactyl: the egg deploy/pterodactyl/egg-soulshale.json (STARTUP, /home/container).
 ENV SOULSHALE_LOG=info
 # The first start downloads the Vanilla jar and generates the spawn area.

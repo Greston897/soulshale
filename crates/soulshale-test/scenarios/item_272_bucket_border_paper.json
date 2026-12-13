@@ -1,7 +1,7 @@
 {
-  "description": "The paper profile (#799) on item_272_bucket_border: Level.mayInteract (#272, I1-12): with the world border 6 wide around the origin, a water bucket aimed at the ground outside it places no water, one aimed inside does.",
+  "description": "The balanced profile (#799) on item_272_bucket_border: Level.mayInteract (#272, I1-12): with the world border 6 wide around the origin, a water bucket aimed at the ground outside it places no water, one aimed inside does.",
   "tier": "fast",
-  "profile": "paper",
+  "profile": "balanced",
   "player_state": true,
   "rules": {
     "spawn_monsters": "false"

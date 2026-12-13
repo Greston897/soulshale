@@ -1,7 +1,7 @@
 {
-  "description": "The paper profile (#799) on item_272_item_merge_age: ItemEntity.tick (#272, I5-43): mergeWithNeighbours runs before age++ and the lifetime check, so an item at age 5999 that takes in a younger neighbour on the merge tick survives with the younger age instead of despawning.",
+  "description": "The balanced profile (#799) on item_272_item_merge_age: ItemEntity.tick (#272, I5-43): mergeWithNeighbours runs before age++ and the lifetime check, so an item at age 5999 that takes in a younger neighbour on the merge tick survives with the younger age instead of despawning.",
   "tier": "fast",
-  "profile": "paper",
+  "profile": "balanced",
   "rules": {
     "spawn_monsters": "false"
   },

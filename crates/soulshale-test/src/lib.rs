@@ -55,7 +55,7 @@ mod watchdog;
 pub mod world;
 
 /// Why `profile` cannot run parity, if it cannot: parity runs on the `vanilla` profile only
-/// (#319; the default is `paper`).
+/// (#319; the default is `balanced`).
 pub fn check_vanilla_profile(profile: soulshale_config::Profile) -> Result<(), String> {
     if profile == soulshale_config::Profile::Vanilla {
         return Ok(());
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     #[should_panic(expected = "parity needs \"vanilla\"")]
-    fn paper_fails_loudly() {
-        super::assert_vanilla_profile(Profile::Paper);
+    fn balanced_fails_loudly() {
+        super::assert_vanilla_profile(Profile::Balanced);
     }
 }

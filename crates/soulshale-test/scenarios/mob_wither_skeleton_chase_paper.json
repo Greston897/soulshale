@@ -1,5 +1,5 @@
 {
-  "description": "The paper profile (#799) on mob_wither_skeleton_chase: A wither skeleton with its stone sword at night targets a survival player standing out of reach on a pillar.",
+  "description": "The balanced profile (#799) on mob_wither_skeleton_chase: A wither skeleton with its stone sword at night targets a survival player standing out of reach on a pillar.",
   "time": 18000,
   "region": [
     [
@@ -107,6 +107,6 @@
       "seed": 11
     }
   ],
-  "profile": "paper",
+  "profile": "balanced",
   "tier": "fast"
 }

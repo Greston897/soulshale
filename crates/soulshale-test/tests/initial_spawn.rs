@@ -1,7 +1,7 @@
 //! The spawn a new world searches (`MinecraftServer.setInitialSpawn`, #554) for `level-seed=1`.
 //! The column it picks lies under trees of neighbouring chunks, so the height depends on the
 //! order in which chunks are decorated: Vanilla 26.3 itself wrote Y 78, 78, 78, 74 and 70 in
-//! five runs. The search decorates in Vanilla's order in every profile (the `paper` profile
+//! five runs. The search decorates in Vanilla's order in every profile (the `balanced` profile
 //! otherwise decorates in its own order), which gives Vanilla's most frequent result.
 
 #![allow(
@@ -75,8 +75,8 @@ fn vanilla_profile_spawn_is_vanillas() {
 }
 
 #[test]
-fn paper_profile_spawn_is_vanillas() {
-    assert_eq!(initial_spawn("paper"), VANILLA_SEED_1);
+fn balanced_profile_spawn_is_vanillas() {
+    assert_eq!(initial_spawn("balanced"), VANILLA_SEED_1);
 }
 
 /// The `#minecraft:load` functions of a data pack run after the spawn of a new world is ready
