@@ -1,9 +1,9 @@
 //! The thread of a world in parallel mode: ticks on command, runs the world's tasks in between,
 //! and keeps a world whose tick panicked until the stop saves it.
 
+use soulshale_platform::thread::mailbox::{self, Receiver, Sender};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 
 use super::{ServerMsg, StartError, crash, lent};
@@ -26,7 +26,7 @@ pub(super) enum WorldMsg {
     Task(WorldTask),
     /// Lends the world to the server thread for global plugin callbacks and waits until it is
     /// given back ([`lent`]).
-    Lend(Sender<lent::LentWorld>),
+    Lend(std::sync::mpsc::Sender<lent::LentWorld>),
     /// Saves (chunks only with `save`) and ends the thread.
     Stop {
         save: bool,
@@ -47,7 +47,7 @@ pub(super) fn spawn_world_thread(
     server: Sender<ServerMsg>,
     heartbeat: Arc<Heartbeat>,
 ) -> Result<WorldThread, StartError> {
-    let (sender, receiver) = mpsc::channel::<WorldMsg>();
+    let (sender, receiver) = mailbox::channel::<WorldMsg>();
     let wake = sender.clone();
     world.set_chunk_waker(Arc::new(move || {
         let _ = wake.send(WorldMsg::Task(Box::new(ServerWorld::pump_chunks)));
