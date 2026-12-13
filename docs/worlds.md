@@ -310,7 +310,7 @@ covers and how much disk space they take (see [Commands](commands.md)):
 Players who explore leave behind many chunks they only flew or rode past. The first-party
 plugin `soulshale-trim` (`/trim`) removes such chunks to save disk space; when someone comes
 back, they are generated again from the world seed, the same as before. It is not part of the
-server: put its package (`<release>-trim.vlp` of a release) into `plugins/`. The plugin never
+server: put its package (`<release>-trim.soul` of a release) into `plugins/`. The plugin never
 touches a world file itself: it asks the server (plugin interface `soulshale.trim`), which
 judges, stores and removes the chunks. A chunk is only removed when its stored data shows
 nothing of players:

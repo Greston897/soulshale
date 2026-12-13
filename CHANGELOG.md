@@ -3,6 +3,14 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Important
+
+- Native plugin packages now have the file extension `.soul` instead of `.vlp`. The server loads
+  only `.soul` files from `plugins/`: rename an installed `<name>.vlp` to `<name>.soul` (or
+  download the package of the new release). Plugin folders with `plugin.toml` load as before.
+
 ## 0.1.0-beta.32
 
 ### Important

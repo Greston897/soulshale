@@ -3106,8 +3106,8 @@ if [ -e /etc/systemd/system/soulshale-footer@.timer ] || [ -e /usr/local/bin/sou
 fi
 
 echo "== public server plugins (Soulshale 30100: voice chat and tab-list numbers)"
-# The packages soulshale-<version>-mc<mc>-<name>.vlp of the release public_plugins_release
-# (tag v<version>+mc<mc>) as plugins/soulshale-<name>.vlp of 30100: the voice chat for the Simple
+# The packages soulshale-<version>-mc<mc>-<name>.soul of the release public_plugins_release
+# (tag v<version>+mc<mc>) as plugins/soulshale-<name>.soul of 30100: the voice chat for the Simple
 # Voice Chat mod (docs/voice.md; UDP on the game port 30100, forwarded like TCP) and live RAM and
 # CPU in the tab-list footer (docs/tablist.md). Neither makes a plugin intervention, so the
 # recorded sessions stay comparable with Vanilla. The plugin ABI is stable, so a released
@@ -3136,9 +3136,9 @@ if [ -n "$public_plugins_release" ]; then
     tmp=$(mktemp -d)
     if curl -fsSL --retry 3 --max-time 120 -o "$tmp/SHA256SUMS" "$rel_url/SHA256SUMS"; then
         for name in "${public_plugins[@]}"; do
-            file=$rel_name-$name.vlp
+            file=$rel_name-$name.soul
             sum=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
-            dst=/opt/soulshale/30100/plugins/soulshale-$name.vlp
+            dst=/opt/soulshale/30100/plugins/soulshale-$name.soul
             if [ -n "$sum" ] && [ -f "$dst" ] && [ "$(sha256sum "$dst" | cut -d' ' -f1)" = "$sum" ]; then
                 continue
             fi
@@ -3221,8 +3221,8 @@ write_if_changed /usr/local/bin/soulshale-plugin 755 <<'EOF'
 # local path or an http(s) URL of
 # - a Bukkit/Paper plugin (.jar with plugin.yml or paper-plugin.yml): plugins/<name>.jar, loaded by
 #   the Open Bukkit Layer (plugins/openbukkit, only on 30040),
-# - a native Soulshale plugin: a package file (.vlp) or a directory with plugin.toml and the
-#   library: plugins/<id>.vlp or plugins/<id>/ (an existing config.toml is kept).
+# - a native Soulshale plugin: a package file (.soul) or a directory with plugin.toml and the
+#   library: plugins/<id>.soul or plugins/<id>/ (an existing config.toml is kept).
 # `remove` takes a name of `list` and moves the plugin (with its data) to plugins/.removed/<time>/.
 # Both restart the instance after a 10 s chat warning unless --no-restart is given.
 # The example plugins on 30040 belong to soulshale-autodeploy: a removed one comes back with the
@@ -3250,17 +3250,17 @@ restart_instance() { # <reason>
     echo "restarted soulshale@$port"
 }
 
-# Prints "jar <name>" or "vlp <id>" for a plugin file, from its manifest.
+# Prints "jar <name>" or "soul <id>" for a plugin file, from its manifest.
 inspect() {
     python3 -I - "$1" <<'PY'
 import re, sys, tomllib, zipfile
 try:
     z = zipfile.ZipFile(sys.argv[1])
 except zipfile.BadZipFile:
-    sys.exit("not a .jar or .vlp file")
+    sys.exit("not a .jar or .soul file")
 names = set(z.namelist())
 if "plugin.toml" in names:
-    print("vlp", tomllib.loads(z.read("plugin.toml").decode())["id"])
+    print("soul", tomllib.loads(z.read("plugin.toml").decode())["id"])
 else:
     for m in ("paper-plugin.yml", "plugin.yml"):
         if m in names:
@@ -3280,8 +3280,8 @@ case "${1:-}" in
             name=${p##*/}
             if [ -f "$p/plugin.toml" ]; then
                 printf '%-24s native  %s\n' "$name" "$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$p/plugin.toml")"
-            elif [[ "$name" == *.vlp ]]; then
-                printf '%-24s native  (package file)\n' "${name%.vlp}"
+            elif [[ "$name" == *.soul ]]; then
+                printf '%-24s native  (package file)\n' "${name%.soul}"
             elif [[ "$name" == *.jar ]]; then
                 printf '%-24s bukkit\n' "${name%.jar}"
             fi
@@ -3318,7 +3318,7 @@ case "${1:-}" in
         name=${2:?usage: soulshale-plugin <port> remove <name>}
         [[ "$name" =~ ^[A-Za-z0-9_.-]+$ && "$name" != .* ]] || { echo "bad name $name" >&2; exit 2; }
         found=()
-        for p in "$dir/$name.jar" "$dir/$name.vlp" "$dir/$name"; do
+        for p in "$dir/$name.jar" "$dir/$name.soul" "$dir/$name"; do
             [ -e "$p" ] && found+=("$p")
         done
         [ ${#found[@]} -gt 0 ] || { echo "no plugin $name in $dir" >&2; exit 1; }

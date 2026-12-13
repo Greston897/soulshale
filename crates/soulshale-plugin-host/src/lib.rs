@@ -786,7 +786,7 @@ impl PluginHost {
     }
 
     /// The loaded packages that are data packs too (`pack.mcmeta` at their root): plugin id
-    /// and package (directory or `.vlp` file). The server enables them as `plugin/<id>`.
+    /// and package (directory or `.soul` file). The server enables them as `plugin/<id>`.
     pub fn data_packs(&self) -> Vec<(String, PathBuf)> {
         self.inner
             .data_packs
