@@ -27,7 +27,7 @@ use crate::Result;
 
 /// The versions of a default run: a representative set of the older ones (#462) and the
 /// server's own as the baseline.
-const DEFAULT_VERSIONS: &[&str] = &[
+pub(crate) const DEFAULT_VERSIONS: &[&str] = &[
     "1.20.1", "1.20.2", "1.20.4", "1.20.6", "1.21.1", "1.21.4", "1.21.5", "1.21.8", "26.1.2",
     "26.2", "26.3", "26.4",
 ];
@@ -160,24 +160,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         None => PathBuf::from("java"),
     };
 
-    let binary = if let Some(b) = &o.binary {
-        b.clone()
-    } else {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-        crate::devenv::run(Command::new(&cargo).current_dir(root).args([
-            "build",
-            "--locked",
-            "--profile",
-            &o.profile,
-            "-p",
-            "soulshale",
-        ]))?;
-        crate::target_dir(root).join(&o.profile).join("soulshale")
-    };
-    let binary =
-        std::fs::canonicalize(&binary).map_err(|e| format!("{}: {e}", binary.display()))?;
-
-    let server = Server::start(&binary, &work.join("server"), o.port)?;
+    let binary = soulshale_binary(root, o.binary.as_deref(), &o.profile)?;
+    let server = Server::start(&binary, &work.join("server"), o.port, "")?;
     let queue = Mutex::new(clients.iter().enumerate().collect::<Vec<_>>());
     let results = Mutex::new(Vec::new());
     std::thread::scope(|s| {
@@ -186,7 +170,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
                 loop {
                     let next = queue.lock().map(|mut q| q.pop()).ok().flatten();
                     let Some((index, client)) = next else { break };
-                    let r = run_client(&server, &java, &work, client, index);
+                    let r = run_client(&server, &java, &work, client, index, server.port, &|_| {});
                     println!("client {}: {}", client.version, summary(&r));
                     if let Ok(mut all) = results.lock() {
                         all.push(r);
@@ -204,14 +188,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             .unwrap_or(usize::MAX)
     });
     for r in &mut results {
-        r.server_lines = server_log
-            .lines()
-            .filter(|l| {
-                l.contains(&r.name) && (l.contains("/WARN]") || l.contains("/ERROR]"))
-                    || l.contains("multiversion:") && l.contains(&format!("for {}:", r.version))
-            })
-            .map(str::to_owned)
-            .collect();
+        r.server_lines = server_lines(&server_log, r);
     }
 
     let report = markdown(&results);
@@ -237,19 +214,55 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
+/// The server's warnings and errors about the client of `r`, and the multi-version layer's
+/// lines about its version (dropped packets).
+pub(crate) fn server_lines(server_log: &str, r: &VersionResult) -> Vec<String> {
+    server_log
+        .lines()
+        .filter(|l| {
+            l.contains(&r.name) && (l.contains("/WARN]") || l.contains("/ERROR]"))
+                || l.contains("multiversion:") && l.contains(&format!("for {}:", r.version))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The Soulshale binary: `binary` if given, else built from this checkout with `profile`.
+pub(crate) fn soulshale_binary(
+    root: &Path,
+    binary: Option<&Path>,
+    profile: &str,
+) -> Result<PathBuf> {
+    let binary = if let Some(b) = binary {
+        b.to_owned()
+    } else {
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+        crate::devenv::run(Command::new(&cargo).current_dir(root).args([
+            "build",
+            "--locked",
+            "--profile",
+            profile,
+            "-p",
+            "soulshale",
+        ]))?;
+        crate::target_dir(root).join(profile).join("soulshale")
+    };
+    std::fs::canonicalize(&binary).map_err(|e| format!("{}: {e}", binary.display()))
+}
+
 /// A downloaded client.
 #[derive(Debug)]
-struct Client {
-    version: String,
+pub(crate) struct Client {
+    pub(crate) version: String,
     main_class: String,
     classpath: Vec<PathBuf>,
     assets: PathBuf,
     asset_index: String,
-    java_major: u64,
+    pub(crate) java_major: u64,
 }
 
 /// Downloads what `version` needs to start into `cache` (each file once, SHA-1 checked).
-fn prepare(cache: &Path, manifest: &Value, version: &str) -> Result<Client> {
+pub(crate) fn prepare(cache: &Path, manifest: &Value, version: &str) -> Result<Client> {
     let url = manifest["versions"]
         .as_array()
         .and_then(|vs| vs.iter().find(|v| v["id"].as_str() == Some(version)))
@@ -345,7 +358,7 @@ fn allowed(rules: &Value) -> bool {
 }
 
 /// Downloads `url` to `to` unless it is there (and matches `sha1`).
-fn fetch(url: &str, to: &Path, sha1: Option<&str>) -> Result<()> {
+pub(crate) fn fetch(url: &str, to: &Path, sha1: Option<&str>) -> Result<()> {
     if to.exists() && sha1.is_none_or(|s| vanilla::sha1_file(to).is_ok_and(|h| h == s)) {
         return Ok(());
     }
@@ -364,16 +377,26 @@ fn fetch(url: &str, to: &Path, sha1: Option<&str>) -> Result<()> {
 
 /// The local server: offline mode, RCON on `port + 1`.
 #[derive(Debug)]
-struct Server {
+pub(crate) struct Server {
     child: Mutex<Child>,
     log: PathBuf,
-    port: u16,
+    pub(crate) port: u16,
     rcon_port: u16,
     password: String,
 }
 
 impl Server {
-    fn start(binary: &Path, dir: &Path, port: u16) -> Result<Self> {
+    /// Starts Soulshale; `extra` is appended to the generated `server.properties`.
+    pub(crate) fn start(binary: &Path, dir: &Path, port: u16, extra: &str) -> Result<Self> {
+        let mut cmd = Command::new(binary);
+        cmd.env("SOULSHALE_PLUGINS__OPENBUKKIT__AUTO_SETUP", "false")
+            // Packets the multi-version layer drops are logged at debug level.
+            .env("SOULSHALE_LOG", "debug");
+        Self::launch(cmd, dir, port, extra)
+    }
+
+    /// Starts `cmd` in `dir` as the server (Soulshale or a Vanilla jar).
+    pub(crate) fn launch(mut cmd: Command, dir: &Path, port: u16, extra: &str) -> Result<Self> {
         if dir.exists() {
             vanilla::remove_dir(dir)?;
         }
@@ -390,7 +413,8 @@ impl Server {
             "online-mode=false\nserver-ip=127.0.0.1\nserver-port={port}\nenable-rcon=true\n\
              rcon.port={rcon_port}\nrcon.password={password}\nlevel-seed=462\ngamemode=survival\n\
              difficulty=peaceful\nspawn-protection=0\nmax-players=50\nview-distance=4\n\
-             simulation-distance=4\nallow-flight=true\nenable-query=false\nenable-status=true\n"
+             simulation-distance=4\nallow-flight=true\nenable-query=false\nenable-status=true\n\
+             {extra}"
         );
         let write = |name: &str, text: &str| {
             std::fs::write(dir.join(name), text).map_err(|e| format!("{}: {e}", dir.display()))
@@ -400,16 +424,13 @@ impl Server {
         let log = dir.join("server.log");
         let out = std::fs::File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
         let err = out.try_clone().map_err(|e| e.to_string())?;
-        let child = Command::new(binary)
+        let child = cmd
             .current_dir(dir)
-            .env("SOULSHALE_PLUGINS__OPENBUKKIT__AUTO_SETUP", "false")
-            // Packets the multi-version layer drops are logged at debug level.
-            .env("SOULSHALE_LOG", "debug")
             .stdin(Stdio::null())
             .stdout(out)
             .stderr(err)
             .spawn()
-            .map_err(|e| format!("{}: {e}", binary.display()))?;
+            .map_err(|e| format!("{}: {e}", cmd.get_program().display()))?;
         let server = Self {
             child: Mutex::new(child),
             log,
@@ -447,7 +468,7 @@ impl Server {
     }
 
     /// Stops the server (`stop`, killed after 30 s) and returns its log.
-    fn stop(&self) -> String {
+    pub(crate) fn stop(&self) -> String {
         if let Ok(mut r) = self.rcon() {
             let _ = r.cmd("stop");
         }
@@ -523,17 +544,17 @@ impl Rcon {
 
 /// The outcome of one version.
 #[derive(Debug)]
-struct VersionResult {
-    version: String,
+pub(crate) struct VersionResult {
+    pub(crate) version: String,
     name: String,
-    steps: Vec<(&'static str, std::result::Result<String, String>)>,
-    client_errors: Vec<String>,
-    client_warnings: Vec<String>,
-    server_lines: Vec<String>,
+    pub(crate) steps: Vec<(&'static str, std::result::Result<String, String>)>,
+    pub(crate) client_errors: Vec<String>,
+    pub(crate) client_warnings: Vec<String>,
+    pub(crate) server_lines: Vec<String>,
 }
 
 /// The steps in the order they run (the table's columns).
-const STEPS: &[&str] = &[
+pub(crate) const STEPS: &[&str] = &[
     "join",
     "walk",
     "break",
@@ -621,20 +642,23 @@ fn markdown(results: &[VersionResult]) -> String {
     s
 }
 
-fn tail(text: &str, lines: usize) -> String {
+pub(crate) fn tail(text: &str, lines: usize) -> String {
     let all: Vec<&str> = text.lines().collect();
     all.get(all.len().saturating_sub(lines)..)
         .unwrap_or_default()
         .join("\n")
 }
 
-/// Runs one client through all steps.
-fn run_client(
+/// Runs one client through all steps, joining on `join_port` (the server's or a relay's);
+/// `on_step` hears the name of each step before it runs.
+pub(crate) fn run_client(
     server: &Server,
     java: &Path,
     work: &Path,
     client: &Client,
     index: usize,
+    join_port: u16,
+    on_step: &dyn Fn(&str),
 ) -> VersionResult {
     let name = format!("rc{}", client.version.replace('.', "_"));
     let mut result = VersionResult {
@@ -646,7 +670,8 @@ fn run_client(
         server_lines: Vec::new(),
     };
     let dir = work.join("clients").join(&client.version);
-    let mut session = match Session::start(server, java, &dir, client, &name, index) {
+    on_step("join");
+    let mut session = match Session::start(server, java, &dir, client, &name, (index, join_port)) {
         Ok(s) => s,
         Err(e) => {
             result.steps.push(("join", Err(e)));
@@ -654,6 +679,7 @@ fn run_client(
         }
     };
     for step in STEPS {
+        on_step(step);
         let r = session.step(step);
         session.screenshot(&format!(
             "{:02}-{}",
@@ -704,7 +730,7 @@ impl Session {
         dir: &Path,
         client: &Client,
         name: &str,
-        index: usize,
+        (index, join_port): (usize, u16),
     ) -> Result<Self> {
         if dir.exists() {
             vanilla::remove_dir(dir)?;
@@ -756,7 +782,7 @@ impl Session {
                 "--height",
                 &HEIGHT.to_string(),
                 "--quickPlayMultiplayer",
-                &format!("127.0.0.1:{}", server.port),
+                &format!("127.0.0.1:{join_port}"),
             ])
             .stdin(Stdio::null())
             .stdout(out)
@@ -1002,32 +1028,29 @@ impl Session {
         let (x, n) = (self.x, self.name.clone());
         let y = PLATFORM_Y;
         // A platform high above the terrain: stone under dirt, air above, room for the portal.
+        // It is built in force-loaded chunks before the player comes, so the player never falls
+        // (a void world has nothing to land on).
         self.setup(&[
             format!("op {n}"),
             format!("gamemode survival {n}"),
             format!("clear {n}"),
-            format!("tp {n} {x}.5 {y} 0.5"),
+            format!("forceload add {} -10 {} 4", x - 3, x + 3),
         ])?;
-        // The chunks around the platform load after the teleport.
+        let platform = [
+            format!("fill {} {} -10 {} {} 4 stone", x - 3, y - 2, x + 3, y - 2),
+            format!("fill {} {} -10 {} {} 4 dirt", x - 3, y - 1, x + 3, y - 1),
+            format!("fill {} {y} -10 {} {} 4 air", x - 3, x + 3, y + 4),
+        ];
         let start = Instant::now();
         while self
-            .rcon(&format!(
-                "fill {} {} -10 {} {} 4 stone",
-                x - 3,
-                y - 2,
-                x + 3,
-                y - 2
-            ))?
+            .rcon(platform.first().map_or("", String::as_str))?
             .contains("not loaded")
             && start.elapsed() < Duration::from_secs(60)
         {
             sleep_ms(1000);
         }
-        self.setup(&[
-            format!("fill {} {} -10 {} {} 4 stone", x - 3, y - 2, x + 3, y - 2),
-            format!("fill {} {} -10 {} {} 4 dirt", x - 3, y - 1, x + 3, y - 1),
-            format!("fill {} {y} -10 {} {} 4 air", x - 3, x + 3, y + 4),
-        ])?;
+        self.setup(&platform)?;
+        self.setup(&[format!("tp {n} {x}.5 {y} 0.5")])?;
         sleep_ms(4000);
         self.screenshot("joined");
         Ok(format!("online after {joined} s"))
@@ -1359,7 +1382,7 @@ fn listed(list: &str, name: &str) -> bool {
         .is_some_and(|(_, names)| names.split(',').any(|n| n.trim() == name))
 }
 
-fn sleep_ms(ms: u64) {
+pub(crate) fn sleep_ms(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
 
