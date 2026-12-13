@@ -2144,7 +2144,7 @@ write_if_changed /usr/local/bin/soulshale-bench-auto 755 <<'EOF'
 #   that commit (release-fast, nice, idle IO) in /opt/soulshale-bench-auto/src and then works
 #   through its steps: the scenarios of its sections (`cargo xtask bench list`) on every server
 #   one by one, the 1c1g section's scenarios under the 1c1g profile (#222), the load test
-#   (`cargo xtask loadtest --steps 1000,2000,5000`). Scenarios that scatter on this VM (spread, weak) run 3 times each, the
+#   (`cargo xtask loadtest --steps 1000,2000,2500`: the load bots reach no more). Scenarios that scatter on this VM (spread, weak) run 3 times each, the
 #   median counts (`bench --repeat`, #436). Everything holds the shared benchmark lock (`soulshale-bench lock`): a
 #   build or step starts only when the lock is free. While a tick works on a run it reserves
 #   the bench (/run/soulshale-bench.series): `soulshale-bench lock` lets only the series' own
@@ -2171,7 +2171,7 @@ keep_days=365
 suite_days=30
 # 40 GiB, at most 40 % of the disk (the mini-PC has 49 GB).
 target_max_kib=$(df -k --output=size / | tail -n 1 | awk '{ m = 40 * 1024 * 1024; s = int($1 * 0.4); print (s < m ? s : m) }')
-loadtest_steps=1000,2000,5000
+loadtest_steps=1000,2000,2500
 # Weak hardware (#222): these scenarios again under the 1c1g profile, kept apart from the rest.
 weak_limits=1c1g
 weak_scenarios=" startup dense flight farm redstone "

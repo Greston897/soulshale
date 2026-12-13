@@ -1,12 +1,11 @@
 //! The movement patterns of real players: zigzag, circling, back and forth, elytra glides,
 //! hops (server teleports) and looking around ([`Movement`]'s pattern modes).
 
-use std::collections::HashMap;
 use std::f64::consts::TAU;
 use std::time::{Duration, Instant};
 
 use super::{NEAR, Rng, climb};
-use crate::{Metrics, Movement};
+use crate::{ChunkMap, Metrics, Movement};
 
 /// Zigzag: the angle left and right of the heading, in degrees.
 const ZIGZAG_ANGLE: f64 = 45.0;
@@ -183,7 +182,7 @@ impl Pattern {
     /// hop goes to `hop_ms`.
     pub(super) fn hop_arrived(
         &mut self,
-        loaded: &HashMap<(i32, i32), Instant>,
+        loaded: &ChunkMap<Instant>,
         center: (i32, i32),
         metrics: &Metrics,
     ) {

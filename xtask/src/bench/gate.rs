@@ -4,6 +4,7 @@
 use super::{BASE_RUNS, Better, RESULTS, SCENARIOS, baseline, comparison_base, metrics_of};
 use super::{noise_floor, unreliable};
 use crate::Result;
+use crate::loadtest;
 use serde_json::Value;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -218,10 +219,14 @@ fn check(
             }
             continue;
         };
+        let bots = (
+            run["hardware"]["bots"]["cpus"].as_f64(),
+            baseline["hardware"]["bots"]["cpus"].as_f64(),
+        );
         for server in scenario.servers {
             let old = &baseline["scenarios"][name]["results"][*server];
             match results.get(*server) {
-                Some(r) => result(limits, name, server, r, old, &mut findings),
+                Some(r) => result(limits, name, server, (r, old), bots, &mut findings),
                 None => findings.push(format!("{name}/{server}: not measured")),
             }
         }
@@ -246,13 +251,14 @@ fn unchecked_profile(server: &str, old: &Value) -> bool {
     }
 }
 
-/// The findings of one server's result in one scenario.
+/// The findings of one server's result in one scenario (`r` against the published `old`;
+/// `bots`: the load bots' CPUs of both runs).
 fn result(
     limits: &Limits,
     name: &str,
     server: &str,
-    r: &Value,
-    old: &Value,
+    (r, old): (&Value, &Value),
+    bots: (Option<f64>, Option<f64>),
     findings: &mut Vec<String>,
 ) {
     let at = format!("{name}/{server}");
@@ -300,6 +306,17 @@ fn result(
     if CHUNK_SCENARIOS.contains(&name) && server.starts_with("soulshale") {
         chunk_steps(limits, &at, r, old, findings);
     }
+    // Steps that measured the load bots are never compared; said loudly so that a missing
+    // comparison cannot pass unnoticed.
+    for step in r["steps"].as_array().into_iter().flatten() {
+        if let Some(why) = loadtest::step_invalid(step, bots.0) {
+            println!(
+                "gate: WARNING {at}: step {} players is no measurement of the server and not \
+                 compared: {why}",
+                step["target"]
+            );
+        }
+    }
     let new = r["headline"].as_f64();
     let base = old["headline"]
         .as_f64()
@@ -313,7 +330,7 @@ fn result(
         // a small change of the MSPT at the step next to the limit moves it by a whole step
         // (+100 % or more), so the band applies to the MSPT p95 of every step both runs measured.
         (_, Some(_)) if capacity(name) => {
-            for (target, old, new) in common_steps(old, r) {
+            for (target, old, new) in common_steps(old, r, bots) {
                 let change = (new - old) / old.abs() * 100.0;
                 if change.abs() > band {
                     findings.push(format!(
@@ -376,11 +393,16 @@ fn capacity(name: &str) -> bool {
         .any(|s| s.name == name && s.headline.1 == "players")
 }
 
-/// The MSPT p95 of the ramp steps both results measured: (players, published, new).
-fn common_steps(old: &Value, new: &Value) -> Vec<(u64, f64, f64)> {
-    let p95 = |r: &Value, target: u64| {
+/// The MSPT p95 of the ramp steps both results measured validly ([`loadtest::step_invalid`],
+/// `bots`: the load bots' CPUs of the new and the published run): (players, published, new).
+fn common_steps(
+    old: &Value,
+    new: &Value,
+    bots: (Option<f64>, Option<f64>),
+) -> Vec<(u64, f64, f64)> {
+    let p95 = |r: &Value, target: u64, cpus: Option<f64>| {
         r["steps"].as_array()?.iter().find_map(|s| {
-            (s["target"].as_u64() == Some(target))
+            (s["target"].as_u64() == Some(target) && loadtest::step_invalid(s, cpus).is_none())
                 .then(|| s["mspt"]["p95"].as_f64())
                 .flatten()
         })
@@ -390,7 +412,7 @@ fn common_steps(old: &Value, new: &Value) -> Vec<(u64, f64, f64)> {
         .into_iter()
         .flatten()
         .filter_map(|s| s["target"].as_u64())
-        .filter_map(|t| Some((t, p95(old, t)?, p95(new, t)?)))
+        .filter_map(|t| Some((t, p95(old, t, bots.1)?, p95(new, t, bots.0)?)))
         .filter(|(_, old, _)| *old != 0.0)
         .collect()
 }

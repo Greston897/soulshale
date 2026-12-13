@@ -39,6 +39,7 @@ use crate::Result;
 pub(crate) use load::{load_sample, load_window};
 pub(crate) use lock::{LOCK_HELD, Lock, overview as lock_overview};
 use target_run::{prepare_and_ramp, run_settings, stop_target};
+pub(crate) use validity::{BOTS_SATURATED_PERCENT, max_players_under, step_invalid};
 
 mod bots;
 mod charts;
@@ -47,6 +48,7 @@ mod load;
 mod lock;
 mod mspt;
 mod target_run;
+mod validity;
 #[allow(
     unused_imports,
     reason = "re-exports the split-off items to the sibling modules"
@@ -368,7 +370,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             "hardware": hw,
             "limits": limits.clone().unwrap_or_default(),
             "load": load,
-            "max_players_under_50ms": max_players_under(&steps, 50.0),
+            "max_players_under_50ms": max_players_under(&steps, 50.0, hw["bots"]["cpus"].as_f64()),
             "steps": steps,
         });
         if load["unreliable"] == true {
@@ -1180,15 +1182,6 @@ pub(crate) fn show(v: &Value) -> String {
         .map_or_else(|| "-".to_owned(), |v| format!("{v}"))
 }
 
-pub(crate) fn max_players_under(steps: &[Value], ms: f64) -> u64 {
-    steps
-        .iter()
-        .filter(|s| s["mspt"]["p95"].as_f64().is_some_and(|p| p < ms))
-        .filter_map(|s| s["players"].as_u64())
-        .max()
-        .unwrap_or(0)
-}
-
 /// Whether the bots joined: the first step (`first` players) must be reached, else the run
 /// measured nothing comparable (protocol mismatch, refused logins, a crashed load bot).
 fn first_step_joined(steps: &[Value], first: u64) -> Result<()> {
@@ -1294,7 +1287,16 @@ fn gate(host: &str, run: &Value, planned: &[(u64, String)]) -> Result<Vec<String
     }
     let mut problems = steps_lost(run, history, planned);
     let empty = Vec::new();
+    let bot_cpus = run["hardware"]["bots"]["cpus"].as_f64();
     for step in run["steps"].as_array().unwrap_or(&empty) {
+        // A step that measured the load bots is no result of the server: not compared, said.
+        if let Some(why) = step_invalid(step, bot_cpus) {
+            println!(
+                "   WARNING {server} at {} players: not compared, it measured the load bots: {why}",
+                step["target"]
+            );
+            continue;
+        }
         for (what, path) in [
             ("MSPT p95", ["mspt", "p95"]),
             ("RSS per player", ["server", "rss_per_player_kib"]),
@@ -1306,6 +1308,7 @@ fn gate(host: &str, run: &Value, planned: &[(u64, String)]) -> Result<Vec<String
                 .iter()
                 .flat_map(|h| h["steps"].as_array().cloned().unwrap_or_default())
                 .filter(|s| s["target"] == step["target"] && movement(s) == movement(step))
+                .filter(|s| step_invalid(s, bot_cpus).is_none())
                 .filter_map(|s| s[path[0]][path[1]].as_f64())
                 .collect();
             past.sort_by(f64::total_cmp);

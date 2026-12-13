@@ -610,7 +610,13 @@ fn step_rows(sc: &Value, servers: &[&str]) -> Vec<Vec<String>> {
                         });
                     vec![
                         format!("{}{}", display(id), status(r)),
-                        format!("{} / {}", st["players"], st["target"]),
+                        match st["invalid"].as_str() {
+                            Some(why) => format!(
+                                "{} / {} ⚠ not a server measurement: {why}",
+                                st["players"], st["target"]
+                            ),
+                            None => format!("{} / {}", st["players"], st["target"]),
+                        },
                         num(&st["mspt"]["p50"]),
                         num(&st["mspt"]["p95"]),
                         num(&st["mspt"]["p99"]),
