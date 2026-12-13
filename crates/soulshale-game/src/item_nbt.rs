@@ -229,6 +229,29 @@ mod tests {
     }
 
     #[test]
+    fn ids_without_namespace_read_as_minecraft() {
+        let diamond = soulshale_data::registry::ITEM
+            .id("minecraft:diamond")
+            .unwrap();
+        for id in ["diamond", ":diamond", "minecraft:diamond"] {
+            let mut c = Compound::new();
+            c.insert("id", id);
+            c.insert("count", 2);
+            let stack = stack_from_nbt(&c);
+            assert_eq!((stack.item, stack.count), (diamond, 2), "{id}");
+        }
+        let mut c = Compound::new();
+        c.insert("id", "other:diamond");
+        assert!(stack_from_nbt(&c).is_empty());
+        assert_eq!(
+            soulshale_data::block::BlockId::by_name("stone"),
+            soulshale_data::block::BlockId::by_name("minecraft:stone")
+        );
+        assert!(soulshale_data::entity::EntityTypeId::by_name("zombie").is_some());
+        assert!(crate::effect::attribute::Attribute::by_name("armor").is_some());
+    }
+
+    #[test]
     fn stack_round_trips_in_vanilla_form() {
         let mut stack = ItemStack::new(1, 5);
         stack.set_component(ids::CUSTOM_NAME, text("Hello"));

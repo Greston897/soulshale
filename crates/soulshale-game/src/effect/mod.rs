@@ -129,7 +129,10 @@ impl MobEffect {
 
     /// The effect of a registry name (`minecraft:speed` or `speed`).
     pub fn by_name(name: &str) -> Option<MobEffect> {
-        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        let name = match soulshale_data::registry::split_identifier(name) {
+            ("minecraft", path) => path,
+            _ => return None,
+        };
         EFFECTS
             .iter()
             .position(|e| e.name == name)
