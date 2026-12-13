@@ -159,6 +159,15 @@ impl Tx {
 
     /// Writes everything queued; fails if the peer does not read within `timeout` (SEC-17).
     pub(crate) async fn flush(&mut self, timeout: Duration) -> std::io::Result<()> {
+        // Packets the multi-version layer holds for the end of a batch.
+        if let Some(adapter) = self.adapter.as_mut() {
+            adapter.flush();
+            while let Some(t) = adapter.pending() {
+                self.encoder
+                    .body(t, &mut self.out)
+                    .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+            }
+        }
         if self.out.is_empty() {
             return Ok(());
         }

@@ -25,8 +25,8 @@ owner = "edge developer (by design)"
 [[difference]]
 versions = ["*"]
 key = "play: count minecraft:update_recipes"
-cause = "Clients before 1.21.2 learn recipes only from update_recipes; the layer emulates the newer recipe book by resending the recipe list when unlocked recipes change. Works, costs bandwidth per unlock."
-owner = "edge developer (by design; could batch unlocks per tick)"
+cause = "Clients before 1.21.2 learn recipes only from update_recipes; the layer emulates the newer recipe book by resending the recipe list when unlocked recipes change, once per write batch (tick) for all unlocks in it."
+owner = "edge developer (by design)"
 
 [[difference]]
 versions = ["*"]
@@ -36,8 +36,8 @@ owner = "edge developer (by design)"
 
 # --- Vanilla changed it since that version: the layer forwards the current version's tags ---
 # Older clients get the current server's tags translated to their ids, so their prediction
-# follows the rules the server enforces. Tags Vanilla renamed or removed since then are not
-# recreated under the old name.
+# follows the rules the server enforces. Tags Vanilla renamed or removed since then are
+# recreated under the old name (the renamed tag's members, else the old version's own).
 
 [[difference]]
 versions = ["*"]
@@ -56,18 +56,6 @@ versions = ["*"]
 key = "tags *: tags only Soulshale sent"
 cause = "Tags the current version added; an older client never reads them by name."
 owner = "edge developer (by design)"
-
-[[difference]]
-versions = ["*"]
-key = "tags *: tags the current version removed or renamed"
-cause = "Vanilla renamed or removed these tags since that version (e.g. freeze_immune_entity_types, *_placeable to supports_*, biome effects that became environment attributes). The layer does not recreate them under the old name, so the older client's own uses of them (client-side placement and effect prediction) see an empty tag. Open: a rename table per version step."
-owner = "edge developer (open)"
-
-[[difference]]
-versions = ["26.1.2", "26.2", "26.3"]
-key = "tags minecraft:fluid: members the current version lacks"
-cause = "The current version merged flowing_water/flowing_lava into water/lava; the layer expands every tag holding water to both, which also adds flowing_water to the few source-only tags (bubble_column_can_occupy, supports_frogspawn, supports_lily_pad). Affects only lily pad and frogspawn placement prediction on flowing water; the server rejects it."
-owner = "edge developer (open, minor)"
 
 [[difference]]
 versions = ["1.20.1"]

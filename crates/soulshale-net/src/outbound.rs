@@ -473,6 +473,11 @@ impl OutReceiver {
         }
     }
 
+    /// Whether nothing is queued.
+    fn is_empty(&self) -> bool {
+        self.rx.is_empty()
+    }
+
     pub(crate) fn try_recv(&mut self) -> Result<Out, mpsc::error::TryRecvError> {
         loop {
             let queued = self.rx.try_recv()?;
@@ -740,6 +745,20 @@ fn untranslatable(
 }
 
 impl Wire {
+    /// Frames what the adapter held back for the end of a batch ([`ClientboundHalf::flush`]).
+    /// Returns false when the connection is to close.
+    fn flush_adapter(&mut self) -> bool {
+        let Some(a) = self.adapter.as_mut() else {
+            return true;
+        };
+        a.flush();
+        let mut open = true;
+        while let Some(t) = a.pending() {
+            open &= self.encoder.body(t, &mut self.buf).is_ok() || self.degrade;
+        }
+        open
+    }
+
     /// Heap bytes of the send buffer and the framer's scratch buffers.
     fn heap_bytes(&self) -> usize {
         self.buf
@@ -1087,6 +1106,10 @@ pub(crate) async fn tcp_writer(
                 more = true;
             }
         }
+        // Packets the multi-version layer holds for the end of a batch (one tick).
+        if !wire.flush_adapter() {
+            break;
+        }
         if !wire.buf.is_empty() {
             let done = match socket.try_write(&wire.buf) {
                 Ok(n) => n,
@@ -1245,6 +1268,21 @@ pub(crate) async fn virtual_writer(
                 break 'messages;
             }
             for body in more {
+                if tx.send(body).await.is_err() {
+                    return;
+                }
+            }
+        }
+        // Nothing more queued: the end of a batch, for what the adapter holds back.
+        if rx.is_empty()
+            && let Some(a) = adapter.as_mut()
+        {
+            a.flush();
+            let mut held = Vec::new();
+            while let Some(t) = a.pending() {
+                held.push(t.to_vec());
+            }
+            for body in held {
                 if tx.send(body).await.is_err() {
                     return;
                 }

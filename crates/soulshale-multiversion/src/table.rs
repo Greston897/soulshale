@@ -130,8 +130,34 @@ pub struct Tables {
     pub old_static_synchronized: &'static [(&'static str, &'static [&'static str])],
     pub old_string_parser: i32,
     pub old_intentionally_empty: i32,
+    /// Tags of the older version the newer one lacks, recreated for its client.
+    pub old_tags: &'static [OldTag],
+    /// Older entries merged into a newer one that a tag of the older version does not hold:
+    /// (registry, tag, older ids).
+    pub merge_excluded: &'static [(&'static str, &'static str, &'static [u16])],
     /// What only the steps below 1.20.5 use.
     pub legacy: Option<&'static Legacy>,
+}
+
+/// A tag of the older version that the newer one lacks (Vanilla renamed or removed it): the
+/// step sends it to the older client, which still uses it by name (placement and effect
+/// prediction).
+#[derive(Debug)]
+pub struct OldTag {
+    pub registry: &'static str,
+    pub name: &'static str,
+    pub source: OldTagSource,
+}
+
+/// Where the members of an [`OldTag`] come from.
+#[derive(Debug)]
+pub enum OldTagSource {
+    /// The newer tag with the same built-in members (a rename): what the server sends for it.
+    Alias(&'static str),
+    /// The older version's built-in members, as older ids of a static registry.
+    Ids(&'static [u16]),
+    /// The older version's built-in members by name (a synchronised registry).
+    Names(&'static [&'static str]),
 }
 
 /// Tables of a step below 1.20.5 (see `crate::legacy`): names the older version writes where

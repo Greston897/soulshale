@@ -6,6 +6,7 @@
 //! - `entities.json`: every entity type with its category and size;
 //! - `synchronized.json`: the entries of every synchronised data-driven registry in the
 //!   version's built-in data pack (what a client of that version knows by name);
+//! - `tags.json`: the built-in tags of every registry with their members resolved ([`tags`]);
 //! - `registry_data.json` (versions before 1.20.5, which know no data packs on the network):
 //!   the data of those entries, which the server must send them.
 
@@ -57,6 +58,7 @@ pub fn keep(x: &Extracted, out: &Path) -> Result<()> {
         &out.join("synchronized.json"),
         &synchronized(&x.inner_jar, &dynamic)?,
     )?;
+    write(&out.join("tags.json"), &tags(&x.inner_jar)?)?;
     let packets = read_json(&out.join("packets.json"))?;
     let known_packs = packets["configuration"]["clientbound"]
         .as_array()
@@ -139,6 +141,110 @@ fn registry_data(inner_jar: &Path, dynamic: &Value) -> Result<String> {
         ));
     }
     Ok(format!("{{\n{}\n}}\n", lines.join(",\n")))
+}
+
+/// The built-in tags of the inner jar's data pack, `{registry: {tag: [members]}}` (one line per
+/// registry), nested tags resolved, members sorted. Tag folders before 1.21 are plural.
+pub fn tags(inner_jar: &Path) -> Result<String> {
+    use std::io::Read as _;
+    let file =
+        std::fs::File::open(inner_jar).map_err(|e| format!("{}: {e}", inner_jar.display()))?;
+    let mut zip =
+        zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", inner_jar.display()))?;
+    let names: Vec<String> = zip
+        .file_names()
+        .filter_map(|n| n.ok().map(std::borrow::Cow::into_owned))
+        .collect();
+    // Registry → tag → its values as written (`#` for nested tags).
+    let mut raw: BTreeMap<String, BTreeMap<String, Vec<String>>> = BTreeMap::new();
+    for name in names {
+        let Some(rest) = name
+            .strip_prefix("data/minecraft/tags/")
+            .and_then(|r| r.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        let (first, tail) = rest
+            .split_once('/')
+            .ok_or_else(|| format!("{name}: no tag"))?;
+        let (registry, tag) = match first {
+            "worldgen" => tail
+                .split_once('/')
+                .map_or((first.to_owned(), tail), |(r, t)| {
+                    (format!("worldgen/{r}"), t)
+                }),
+            "blocks" => ("block".to_owned(), tail),
+            "items" => ("item".to_owned(), tail),
+            "fluids" => ("fluid".to_owned(), tail),
+            "entity_types" => ("entity_type".to_owned(), tail),
+            "game_events" => ("game_event".to_owned(), tail),
+            _ => (first.to_owned(), tail),
+        };
+        let mut text = String::new();
+        zip.by_name(&name)
+            .map_err(|e| format!("{name}: {e}"))?
+            .read_to_string(&mut text)
+            .map_err(|e| format!("{name}: {e}"))?;
+        let v: Value = serde_json::from_str(&text).map_err(|e| format!("{name}: {e}"))?;
+        let values = v["values"]
+            .as_array()
+            .ok_or_else(|| format!("{name}: no values"))?
+            .iter()
+            .filter_map(|e| e.as_str().or_else(|| e["id"].as_str()))
+            .map(namespaced)
+            .collect();
+        raw.entry(format!("minecraft:{registry}"))
+            .or_default()
+            .insert(format!("minecraft:{tag}"), values);
+    }
+    let mut lines = Vec::new();
+    for (registry, tags) in &raw {
+        let body: Vec<String> = tags
+            .keys()
+            .map(|tag| {
+                let mut members = BTreeSet::new();
+                resolve(tags, tag, &mut members, 0);
+                let members: Vec<Value> = members.into_iter().map(Value::from).collect();
+                format!("{}:{}", Value::from(tag.as_str()), Value::Array(members))
+            })
+            .collect();
+        lines.push(format!(
+            "{}:{{\n{}\n}}",
+            Value::from(registry.as_str()),
+            body.join(",\n")
+        ));
+    }
+    Ok(format!("{{\n{}\n}}\n", lines.join(",\n")))
+}
+
+/// `#`-prefixed or plain value with the `minecraft` namespace if it has none.
+fn namespaced(value: &str) -> String {
+    let (hash, id) = value.strip_prefix('#').map_or(("", value), |id| ("#", id));
+    if id.contains(':') {
+        format!("{hash}{id}")
+    } else {
+        format!("{hash}minecraft:{id}")
+    }
+}
+
+/// Adds the members of `tag` (nested tags resolved; cycles end at a fixed depth) to `out`.
+fn resolve(
+    tags: &BTreeMap<String, Vec<String>>,
+    tag: &str,
+    out: &mut BTreeSet<String>,
+    depth: usize,
+) {
+    if depth > 32 {
+        return;
+    }
+    for value in tags.get(tag).into_iter().flatten() {
+        match value.strip_prefix('#') {
+            Some(nested) => resolve(tags, nested, out, depth.saturating_add(1)),
+            None => {
+                out.insert(value.clone());
+            }
+        }
+    }
 }
 
 fn pretty(v: &Value) -> Result<String> {

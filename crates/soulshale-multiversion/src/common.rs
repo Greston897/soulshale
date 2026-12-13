@@ -9,7 +9,7 @@ use crate::Result;
 use crate::chunk::{self, Kind};
 use crate::io;
 use crate::step::V1_21_2;
-use crate::table::{Remap, Tables, similar};
+use crate::table::{OldTag, OldTagSource, Remap, Tables, similar};
 use soulshale_protocol::Error;
 use soulshale_protocol::codec::{Reader, write_str, write_varint};
 
@@ -21,6 +21,8 @@ pub(crate) struct Dynamic {
     /// Per newer entry: the older version lacks it and `to_old` holds a stand-in.
     pub fallback: Vec<bool>,
     pub old_len: usize,
+    /// The older version's entries by older index.
+    pub names: Vec<String>,
 }
 
 /// The synchronised registries one connection was sent (one step's view).
@@ -148,12 +150,14 @@ impl Registries {
         io::write_len(out, kept_names.len());
         out.extend_from_slice(&entries);
         let old_len = kept_names.len();
+        let names = kept_names.iter().map(|n| (*n).to_owned()).collect();
         self.dynamic.retain(|d| d.registry != registry);
         self.dynamic.push(Dynamic {
             registry,
             to_old,
             fallback,
             old_len,
+            names,
         });
         Ok(true)
     }
@@ -186,6 +190,8 @@ impl Registries {
         let mut item_tags = std::collections::HashMap::new();
         let mut body = Vec::new();
         let mut kept = 0usize;
+        // Registries the packet held (and the client knows).
+        let mut seen = Vec::new();
         for _ in 0..n {
             let registry = r.string(io::MAX_STRING)?.to_owned();
             let remap = (t.remap)(&registry);
@@ -205,15 +211,28 @@ impl Registries {
             let tags = io::len(r, 1 << 16, 2)?;
             // A tag of a newer entry also holds the older entries merged into it.
             let merged: Vec<(i32, i32)> = remap.map(|m| m.merged().collect()).unwrap_or_default();
+            // Tags of the older version the newer one lacks, and which of them came anyway.
+            let old_tags: Vec<&OldTag> = t
+                .old_tags
+                .iter()
+                .filter(|o| o.registry == registry)
+                .collect();
+            let mut present = vec![false; old_tags.len()];
+            let mut aliased: Vec<(&str, Vec<i32>)> = Vec::new();
             let mut list = Vec::new();
-            let mut added = 0;
-            let mut swords = None;
-            let mut has_sword = false;
             for _ in 0..tags {
                 let name = r.string(io::MAX_STRING)?;
                 write_str(&mut list, name);
-                let is_swords = name == "minecraft:swords";
-                has_sword |= name == SWORD_TAG;
+                if let Some(i) = old_tags.iter().position(|o| o.name == name)
+                    && let Some(p) = present.get_mut(i)
+                {
+                    *p = true;
+                }
+                let excluded = t
+                    .merge_excluded
+                    .iter()
+                    .find(|(r, n, _)| *r == registry && *n == name)
+                    .map_or(&[][..], |e| e.2);
                 let ids = io::len(r, 1 << 20, 1)?;
                 let mut mapped = Vec::with_capacity(ids);
                 let mut newer = Vec::new();
@@ -240,7 +259,14 @@ impl Registries {
                         && (by_name.is_some() || !is_fallback(remap, dynamic, id))
                     {
                         mapped.push(old);
-                        mapped.extend(merged.iter().filter(|(n, _)| *n == id).map(|(_, o)| *o));
+                        mapped.extend(
+                            merged
+                                .iter()
+                                .filter(|(n, o)| {
+                                    *n == id && !excluded.iter().any(|&e| i32::from(e) == *o)
+                                })
+                                .map(|(_, o)| *o),
+                        );
                     }
                 }
                 if keep_items && registry == "minecraft:item" {
@@ -250,32 +276,44 @@ impl Registries {
                 for &id in &mapped {
                     write_varint(&mut list, id);
                 }
-                if is_swords {
-                    swords = Some(mapped);
+                for o in old_tags
+                    .iter()
+                    .filter(|o| matches!(o.source, OldTagSource::Alias(a) if a == name))
+                {
+                    aliased.push((o.name, mapped.clone()));
                 }
             }
-            // `enchantable/sword` (`#swords`) gave way to `enchantable/sweeping` and
-            // `enchantable/melee_weapon` in 1.21.11; the built-in enchantments of 1.21.2 to
-            // 1.21.10 still name it, and those clients fail on a missing tag.
-            if registry == "minecraft:item"
-                && t.protocol < V1_21_11
-                && t.next_protocol >= V1_21_11
-                && !has_sword
-                && let Some(ids) = swords
-            {
-                write_str(&mut list, SWORD_TAG);
-                io::write_len(&mut list, ids.len());
-                for id in ids {
-                    write_varint(&mut list, id);
-                }
-                added = 1;
-            }
+            let missing = old_tags.iter().zip(&present).filter(|(_, p)| !**p);
+            let added = write_old_tags(missing.map(|(o, _)| *o), &aliased, dynamic, &mut list);
             if known {
                 write_str(&mut body, &registry);
                 io::write_len(&mut body, tags.saturating_add(added));
                 body.extend_from_slice(&list);
                 kept = kept.saturating_add(1);
+                seen.push(registry);
             }
+        }
+        // Registries whose tags the newer version dropped entirely (`cat_variant`'s spawn tags
+        // before 1.21.5) but the older client knows.
+        for (i, o) in t.old_tags.iter().enumerate() {
+            let first = t.old_tags.iter().position(|p| p.registry == o.registry) == Some(i);
+            if !first
+                || seen.iter().any(|r| r == o.registry)
+                || !(t.static_registries.contains(&o.registry) || self.get(o.registry).is_some())
+            {
+                continue;
+            }
+            let mut list = Vec::new();
+            let added = write_old_tags(
+                t.old_tags.iter().filter(|p| p.registry == o.registry),
+                &[],
+                self.get(o.registry),
+                &mut list,
+            );
+            write_str(&mut body, o.registry);
+            io::write_len(&mut body, added);
+            body.extend_from_slice(&list);
+            kept = kept.saturating_add(1);
         }
         io::write_len(out, kept);
         out.extend_from_slice(&body);
@@ -283,10 +321,42 @@ impl Registries {
     }
 }
 
-/// 1.21.11 (protocol).
-const V1_21_11: i32 = 774;
-/// The item tag the enchantments of versions before 1.21.11 name for swords.
-const SWORD_TAG: &str = "minecraft:enchantable/sword";
+/// Writes the older version's tags `old` the packet lacked: an alias with what the packet held
+/// under the newer name (`aliased`), else the built-in members. Returns how many.
+fn write_old_tags<'a>(
+    old: impl Iterator<Item = &'a OldTag>,
+    aliased: &[(&str, Vec<i32>)],
+    dynamic: Option<&Dynamic>,
+    list: &mut Vec<u8>,
+) -> usize {
+    let mut added = 0usize;
+    for o in old {
+        let ids: Vec<i32> = match o.source {
+            OldTagSource::Alias(_) => aliased
+                .iter()
+                .find(|(n, _)| *n == o.name)
+                .map(|(_, ids)| ids.clone())
+                .unwrap_or_default(),
+            OldTagSource::Ids(ids) => ids.iter().map(|&i| i32::from(i)).collect(),
+            OldTagSource::Names(names) => dynamic
+                .map(|d| {
+                    names
+                        .iter()
+                        .filter_map(|n| d.names.iter().position(|k| k == n))
+                        .filter_map(|i| i32::try_from(i).ok())
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
+        write_str(list, o.name);
+        io::write_len(list, ids.len());
+        for id in ids {
+            write_varint(list, id);
+        }
+        added = added.saturating_add(1);
+    }
+    added
+}
 
 /// Whether `id` (newer) only maps to a fallback in the older version.
 pub(crate) fn is_fallback(remap: Option<&Remap>, dynamic: Option<&Dynamic>, id: i32) -> bool {

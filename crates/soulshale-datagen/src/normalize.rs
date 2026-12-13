@@ -148,6 +148,8 @@ pub fn run(
             &lines(&as_array(&read_json(&src)?["biomes"])?),
         )?;
     }
+    // The multi-version layer compares the newest step's tags with these.
+    write(&out.join("tags.json"), &crate::keep::tags(inner_jar)?)?;
     worldgen_pack(inner_jar, &out.join(WORLDGEN_PACK))
 }
 

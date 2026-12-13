@@ -13,7 +13,7 @@
 
 use serde_json::Value;
 use soulshale_multiversion::{Accepted, ClientboundHalf, ServerboundHalf, State};
-use soulshale_protocol::codec::{Encode, write_str, write_varint};
+use soulshale_protocol::codec::{Encode, Reader, write_str, write_varint};
 use soulshale_protocol::frame::encode_body;
 use soulshale_protocol::packets::play::clientbound::{
     EntityPositionSync, MoveEntityPos, MoveEntityRot, PlayerPosition, PositionMoveRotation,
@@ -124,6 +124,44 @@ fn sb(half: &mut ServerboundHalf, body: &[u8]) -> Option<Vec<u8>> {
     half.translate(body)
         .expect("translates")
         .map(<[u8]>::to_vec)
+}
+
+/// Tags of `update_tags` by registry: (registry, [(tag, ids)]).
+type TagsByRegistry<'a> = [(&'a str, &'a [(&'a str, &'a [i32])])];
+
+/// An `update_tags` packet.
+fn tags_body(id: i32, registries: &TagsByRegistry<'_>) -> Vec<u8> {
+    let mut b = varint(i32::try_from(registries.len()).unwrap());
+    for (registry, tags) in registries {
+        write_str(&mut b, registry);
+        b.extend(varint(i32::try_from(tags.len()).unwrap()));
+        for (tag, values) in *tags {
+            write_str(&mut b, tag);
+            b.extend(varint(i32::try_from(values.len()).unwrap()));
+            for v in *values {
+                b.extend(varint(*v));
+            }
+        }
+    }
+    body(id, &b)
+}
+
+/// The tags of an `update_tags` packet (id `id`): (registry, tag, ids).
+fn read_tags(packet: &[u8], id: i32) -> Vec<(String, String, Vec<i32>)> {
+    let mut r = Reader::new(packet);
+    assert_eq!(r.varint().unwrap(), id);
+    let mut got = Vec::new();
+    for _ in 0..r.varint().unwrap() {
+        let registry = r.string(256).unwrap().to_owned();
+        for _ in 0..r.varint().unwrap() {
+            let tag = r.string(256).unwrap().to_owned();
+            let values: Vec<i32> = (0..r.varint().unwrap())
+                .map(|_| r.varint().unwrap())
+                .collect();
+            got.push((registry.clone(), tag, values));
+        }
+    }
+    got
 }
 
 fn varint(v: i32) -> Vec<u8> {
@@ -549,40 +587,63 @@ fn configuration() {
         ),
         None
     );
-    let tags = |id: i32, entries: &[(&str, &str, &[i32])]| {
-        let mut b = varint(i32::try_from(entries.len()).unwrap());
-        for (registry, tag, values) in entries {
-            write_str(&mut b, registry);
-            b.extend(varint(1));
-            write_str(&mut b, tag);
-            b.extend(varint(i32::try_from(values.len()).unwrap()));
-            for v in *values {
-                b.extend(varint(*v));
-            }
-        }
-        body(id, &b)
-    };
     let planks_new = [
         ids.new_id("minecraft:block", "oak_planks"),
         ids.new_id("minecraft:block", "poplar_planks"),
     ];
     let planks_old = [ids.old_id("minecraft:block", "oak_planks")];
-    let new = tags(
+    let dirt_new = [ids.new_id("minecraft:block", "dirt")];
+    let new = tags_body(
         cfg_new("update_tags"),
         &[
-            ("minecraft:block", "minecraft:planks", &planks_new),
-            ("minecraft:worldgen/biome", "minecraft:is_forest", &[1, 2]),
-            ("minecraft:block_transformer", "minecraft:all", &[0]),
+            (
+                "minecraft:block",
+                &[
+                    ("minecraft:planks", &planks_new),
+                    ("minecraft:convertible_to_mud", &dirt_new),
+                ],
+            ),
+            (
+                "minecraft:worldgen/biome",
+                &[("minecraft:is_forest", &[1, 2])],
+            ),
+            ("minecraft:block_transformer", &[("minecraft:all", &[0])]),
         ],
     );
-    let want = tags(
-        cfg_old("update_tags"),
-        &[
-            ("minecraft:block", "minecraft:planks", &planks_old),
-            ("minecraft:worldgen/biome", "minecraft:is_forest", &[1]),
-        ],
+    let out = cb(&mut c, &new).unwrap();
+    let got = read_tags(&out, cfg_old("update_tags"));
+    let get = |registry: &str, tag: &str| {
+        got.iter()
+            .find(|(r, t, _)| r == registry && t == tag)
+            .map(|(_, _, v)| v.clone())
+    };
+    let dirt_old = vec![ids.old_id("minecraft:block", "dirt")];
+    assert_eq!(
+        get("minecraft:block", "minecraft:planks"),
+        Some(planks_old.to_vec())
     );
-    assert_eq!(cb(&mut c, &new), Some(want));
+    assert_eq!(
+        get("minecraft:block", "minecraft:convertible_to_mud"),
+        Some(dirt_old.clone())
+    );
+    // Renamed since 26.2: the older name holds what the server sends under the newer one.
+    assert_eq!(
+        get("minecraft:block", "minecraft:convertable_to_mud"),
+        Some(dirt_old)
+    );
+    // Removed since 26.2: 26.2's own members.
+    assert!(
+        get("minecraft:block", "minecraft:overworld_carver_replaceables")
+            .is_some_and(|v| !v.is_empty())
+    );
+    assert_eq!(
+        get("minecraft:worldgen/biome", "minecraft:is_forest"),
+        Some(vec![1])
+    );
+    assert!(
+        got.iter()
+            .all(|(r, _, _)| r != "minecraft:block_transformer")
+    );
 
     // Post effects do not exist in 26.2.
     assert_eq!(cb(&mut c, &body(cfg_new("post_effects"), &[0])), None);
