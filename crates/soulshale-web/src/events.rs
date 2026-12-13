@@ -51,6 +51,10 @@ fn encode(event: &ServerEvent) -> Option<Value> {
             flushed,
         } => json!({"event": "saved", "generation": generation, "flushed": flushed}),
         ServerEvent::Stopping => json!({"event": "stopping"}),
+        ServerEvent::StorageFull { unwritten, message } => {
+            json!({"event": "storage-full", "unwritten": unwritten, "message": message})
+        }
+        ServerEvent::StorageRecovered => json!({"event": "storage-ok"}),
         _ => return None,
     })
 }
