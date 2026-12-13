@@ -682,6 +682,9 @@ pub struct Chunks {
     relights: Relights,
     /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
     off_tick: bool,
+    /// Synchronous loads now come before the entity manager of the current or next tick
+    /// ([`Chunks::set_sync_loads_in_tick`]).
+    sync_loads_in_tick: bool,
     /// Chunks that may be packed from a tick on (#298), in tick order.
     cold_queue: VecDeque<(u64, ChunkPos)>,
     /// The cold chunks unpacked since the last tick.
@@ -743,6 +746,12 @@ pub struct VisibilityChange {
     pub old: Visibility,
     /// Now.
     pub new: Visibility,
+    /// It happened in a synchronous load (`getChunk` on the server thread) before a tick's
+    /// entity manager ran, in the tick or in the tasks before it
+    /// ([`Chunks::set_sync_loads_in_tick`]), not in the chunk system's own work between ticks:
+    /// Vanilla's entity deserialization for it runs on the server's task queue after that tick,
+    /// so the entity manager of the tick after adds them.
+    pub in_tick: bool,
 }
 
 /// A save round: chunks changed before it started, captured from the ticks' remaining time.
@@ -853,6 +862,7 @@ impl Chunks {
             sync_loads: SyncLoads::default(),
             relights: Relights::default(),
             off_tick: false,
+            sync_loads_in_tick: false,
             cold_queue: VecDeque::new(),
             thaw_log: ThawLog::default(),
         }
@@ -933,7 +943,7 @@ impl Chunks {
         if self.promoted.len() == before {
             return false;
         }
-        self.check_visibility();
+        self.check_visibility(false);
         true
     }
 
@@ -1072,7 +1082,7 @@ impl Chunks {
         // What changed since the last tick ended (tasks between ticks).
         self.start_relights();
         self.unload();
-        self.check_visibility();
+        self.check_visibility(false);
         self.note_cooled();
         self.run_cold();
         self.trim_when_idle();
@@ -1095,8 +1105,9 @@ impl Chunks {
             .map_or(Visibility::Hidden, |h| visibility_of_level(h.level))
     }
 
-    /// Records the visibility changes of the chunks touched this tick, in touch order.
-    fn check_visibility(&mut self) {
+    /// Records the visibility changes of the chunks touched this tick, in touch order
+    /// ([`VisibilityChange::in_tick`]).
+    fn check_visibility(&mut self, in_tick: bool) {
         let check = std::mem::take(&mut self.visibility_check);
         for &pos in &check {
             let new = self.current_visibility(pos);
@@ -1110,8 +1121,12 @@ impl Chunks {
                 holder.accessible = new != Visibility::Hidden;
             }
             if old != new {
-                self.visibility_changes
-                    .push(VisibilityChange { pos, old, new });
+                self.visibility_changes.push(VisibilityChange {
+                    pos,
+                    old,
+                    new,
+                    in_tick,
+                });
             }
             self.note_cold(pos);
         }

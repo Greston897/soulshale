@@ -344,9 +344,13 @@ pub struct Level {
     chunk_scratch: Vec<ChunkPos>,
     /// Scratch list of the visibility changes.
     visibility_scratch: Vec<soulshale_world::chunks::VisibilityChange>,
-    /// Chunks that became visible and load their entities in [`Level::tick_entity_manager`]
+    /// Chunks whose entities the next [`Level::tick_entity_manager`] adds
     /// (`PersistentEntitySectionManager.loadingInbox`).
     pending_entity_loads: Vec<ChunkPos>,
+    /// Chunks that became visible in a synchronous load during this tick: Vanilla deserializes
+    /// their entities on the server's task queue after the tick, so they join
+    /// [`Level::pending_entity_loads`] once this tick's entity manager ran.
+    entity_loads_next_tick: Vec<ChunkPos>,
     /// The stored data live entities were loaded from: written back with their modelled
     /// fields replaced, so stored fields the game does not model are kept.
     entity_nbt: FxHashMap<EntityId, soulshale_nbt::Compound>,
@@ -525,6 +529,7 @@ impl Level {
             chunk_scratch: Vec::new(),
             visibility_scratch: Vec::new(),
             pending_entity_loads: Vec::new(),
+            entity_loads_next_tick: Vec::new(),
             entity_nbt: FxHashMap::default(),
             parked_entities: FxHashMap::default(),
             entity_chunks: FxHashSet::default(),

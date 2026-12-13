@@ -168,6 +168,15 @@ impl Chunks {
         self.off_tick = off_tick;
     }
 
+    /// Whether synchronous loads from now on count as in the coming or current tick before its
+    /// entity manager ran ([`VisibilityChange::in_tick`]): set at the end of the world tick
+    /// ([`Chunks::end_tick`]; the server's tasks between ticks belong to the next tick, whose
+    /// end the entity deserialization waits for), cleared when the entity manager ran. Loads
+    /// after the entity manager in the same tick are added by the next tick's.
+    pub fn set_sync_loads_in_tick(&mut self, in_tick: bool) {
+        self.sync_loads_in_tick = in_tick;
+    }
+
     #[cold]
     pub(super) fn load_blocking(&mut self, pos: ChunkPos) {
         // A new ticket counts as read (its ticks left start at 1).
@@ -177,7 +186,7 @@ impl Chunks {
             let id = self.insert_ticket(pos, FULL_LEVEL);
             self.unknown.insert(pos, (id, AtomicBool::new(true)));
         }
-        if !self.run_blocking(|c| c.is_full_at(pos)) {
+        if !self.run_blocking(true, |c| c.is_full_at(pos)) {
             log::error!(
                 "Couldn't load chunk {}, {} in {} synchronously",
                 pos.x,
@@ -188,9 +197,11 @@ impl Chunks {
     }
 
     /// Runs the chunk runtime on this thread until `done` (false if nothing can make progress
-    /// any more), then applies the visibility changes.
+    /// any more), then applies the visibility changes. `get_chunk`: Vanilla's synchronous
+    /// `getChunk` on the server thread, whose changes count as in the tick while
+    /// [`Chunks::set_sync_loads_in_tick`] says so ([`VisibilityChange::in_tick`]).
     #[cold]
-    pub(super) fn run_blocking(&mut self, done: impl Fn(&Self) -> bool) -> bool {
+    pub(super) fn run_blocking(&mut self, get_chunk: bool, done: impl Fn(&Self) -> bool) -> bool {
         // What waits for the next tick is wanted now.
         for (at, chunk, entities) in std::mem::take(&mut self.loaded_between_ticks) {
             self.apply_loaded(at, Ok(Some(chunk)), entities);
@@ -235,7 +246,7 @@ impl Chunks {
         if tell {
             self.slots.executor.blocked(false);
         }
-        self.check_visibility();
+        self.check_visibility(get_chunk && self.sync_loads_in_tick && !self.off_tick);
         done
     }
 }
