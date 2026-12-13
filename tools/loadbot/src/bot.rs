@@ -3,7 +3,7 @@
 //!
 //! Incoming packets are framed and counted; only the few a client must answer are decoded.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -34,6 +34,7 @@ use tokio::sync::{OwnedSemaphorePermit, watch};
 use crate::{Cheat, Config, Metrics, Movement};
 
 mod io;
+mod pattern;
 mod play;
 
 use io::Inflater;
@@ -276,11 +277,11 @@ impl Bot {
         // The next server teleport sets home (after a respawn).
         let home_reset = false;
         let yaw: f64 = self.rng.next_f64() * 360.0;
-        let movement = *self.movement.borrow_and_update();
+        let movement = self.movement.borrow_and_update().for_bot(self.index);
         let next_turn = turn_deadline(movement);
         // Spread: the point this bot flies to (picked when the mode starts).
         let goal: Option<(f64, f64)> = None;
-        let loaded: HashSet<(i32, i32)> = HashSet::new();
+        let loaded: HashMap<(i32, i32), Instant> = HashMap::new();
         // The ground of the chunks the random walk can reach: bots walk on the terrain
         // instead of into it, which the server would answer with a setback.
         let ground: HashMap<(i32, i32), Ground> = HashMap::new();
@@ -344,8 +345,10 @@ impl Bot {
             dead,
             cheat,
             teleported,
+            pattern: pattern::Pattern::new(yaw, movement, &mut self.rng),
         };
         let mut bot = BotRefs {
+            index: self.index,
             name: &self.name,
             rng: &mut self.rng,
             config: &self.config,

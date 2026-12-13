@@ -60,9 +60,11 @@ mod spawn_counter;
 #[cfg(test)]
 mod step_tests;
 mod view;
+mod waste;
 use soulshale_base::jcast;
 pub use view::ChunkView;
 use view::full_blocks_in;
+pub use waste::{ChunkWaste, RELOAD_WINDOW_TICKS};
 mod access;
 mod checkpoint;
 mod completion;
@@ -287,6 +289,8 @@ struct Holder {
     /// The stored chunk is too old to upgrade ([`TooOldRecord`]): the holder keeps an empty
     /// placeholder that takes no step and is never saved, so the record stays as it is.
     refused: bool,
+    /// A player was sent the chunk since it was loaded ([`Chunks::note_sent`]).
+    sent: bool,
 }
 
 impl Holder {
@@ -693,6 +697,10 @@ pub struct Chunks {
     sync_loads: SyncLoads,
     /// Light updates after block changes ([`Chunks::relights`]).
     relights: Relights,
+    /// Chunk work done for nothing ([`Chunks::waste`]).
+    waste: ChunkWaste,
+    /// Chunks unloaded lately, to count those loaded again soon ([`ChunkWaste::reloaded`]).
+    recent_unloads: waste::RecentUnloads,
     /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
     off_tick: bool,
     /// Chunks that may be packed from a tick on (#298), in tick order.
@@ -866,6 +874,8 @@ impl Chunks {
             unread: AtomicUsize::new(0),
             sync_loads: SyncLoads::default(),
             relights: Relights::default(),
+            waste: ChunkWaste::default(),
+            recent_unloads: waste::RecentUnloads::default(),
             off_tick: false,
             cold_queue: VecDeque::new(),
             thaw_log: ThawLog::default(),
@@ -1086,6 +1096,7 @@ impl Chunks {
         // What changed since the last tick ended (tasks between ticks).
         self.start_relights();
         self.unload();
+        self.recent_unloads.expire(self.tick);
         self.check_visibility();
         self.note_cooled();
         self.run_cold();
@@ -1364,6 +1375,9 @@ impl Chunks {
         let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
             return Check::Done;
         };
+        if self.recent_unloads.take(self.tick, pos) {
+            self.waste.reloaded += 1;
+        }
         if let Some(encoding) = self.encoding.get(&pos) {
             // A save being encoded answers the load.
             holder.chunk = Slot::Live(Arc::clone(&encoding.0));

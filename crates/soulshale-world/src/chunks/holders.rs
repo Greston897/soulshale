@@ -150,6 +150,14 @@ impl Holders {
         }
     }
 
+    /// Marks the chunk sent to a player ([`Holder::sent`]) without moving the epoch, like
+    /// [`Holders::touch`]: the mark is no block data.
+    pub(super) fn mark_sent(&mut self, chunk: ChunkPos) {
+        if let Some(holder) = self.map.get_mut(&chunk) {
+            holder.sent = true;
+        }
+    }
+
     /// `incrementInhabitedTime` of a full chunk without moving the epoch, like
     /// [`Holders::touch`]: the time is no block data.
     pub(super) fn add_inhabited(&mut self, chunk: ChunkPos) {

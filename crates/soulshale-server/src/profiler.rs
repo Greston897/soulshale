@@ -26,7 +26,7 @@ use soulshale_data::entity::EntityTypeId;
 use soulshale_game::level::timings::{BlockCost, BlockTimings};
 use soulshale_game::mob::spawn::Category;
 use soulshale_plugin_host::PluginTime;
-use soulshale_world::chunks::Relights;
+use soulshale_world::chunks::{ChunkWaste, Relights};
 
 use crate::commands::CommandSource;
 
@@ -175,6 +175,9 @@ pub(crate) struct WorldProfile {
     pub(crate) entities: EntityProfile,
     /// Block entities, scheduled ticks and block events.
     pub(crate) blocks: BlockTimings,
+    /// Chunk work done for nothing when the profile started, and during it.
+    pub(crate) waste_at_start: ChunkWaste,
+    pub(crate) waste: ChunkWaste,
 }
 
 impl WorldProfile {
@@ -189,6 +192,8 @@ impl WorldProfile {
             relights: Relights::default(),
             entities: EntityProfile::default(),
             blocks: BlockTimings::default(),
+            waste_at_start: ChunkWaste::default(),
+            waste: ChunkWaste::default(),
         }
     }
 
@@ -405,6 +410,8 @@ pub(crate) struct Report {
     pub(crate) sync_loads: (u64, Duration),
     /// Light updates after block changes, all worlds.
     pub(crate) relights: Relights,
+    /// Chunk work done for nothing, all worlds.
+    pub(crate) waste: ChunkWaste,
 }
 
 /// Rows of the report's top lists.
@@ -448,6 +455,7 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
     let mut chunks = Vec::new();
     let mut sync_loads = (0, Duration::ZERO);
     let mut relights = Relights::default();
+    let mut waste = ChunkWaste::default();
     let mut random_ticks: FxHashMap<&str, (Duration, u64)> = FxHashMap::default();
     let mut spawning = [(Duration::ZERO, 0); 7];
     for (dimension, world) in worlds {
@@ -498,6 +506,7 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         relights.computed += world.relights.computed;
         relights.discarded += world.relights.discarded;
         relights.time += world.relights.time;
+        waste.add(world.waste);
     }
     let by_time = |a: &Row, b: &Row| b.millis_per_tick.total_cmp(&a.millis_per_tick);
     phases.sort_by(by_time);
@@ -547,6 +556,7 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         spawning,
         sync_loads,
         relights,
+        waste,
     }
 }
 
@@ -582,6 +592,19 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
         report.relights.computed,
         report.relights.time.as_millis(),
         report.relights.discarded
+    );
+    let w = &report.waste;
+    let _ = writeln!(
+        out,
+        "Chunk work for nothing (of {} chunks made full): {} steps skipped and {} loads cancelled before they ran, {} jobs finished for chunks nobody needed any more, {} chunks unloaded before full, {} full chunks unloaded unsent, {} chunks loaded again within {} s of their unload",
+        w.made_full,
+        w.steps_skipped,
+        w.loads_cancelled,
+        w.done_unneeded,
+        w.unloaded_unfinished,
+        w.unloaded_unsent,
+        w.reloaded,
+        soulshale_world::chunks::RELOAD_WINDOW_TICKS / 20,
     );
     for (title, rows) in [
         ("Tick phases", &report.phases),

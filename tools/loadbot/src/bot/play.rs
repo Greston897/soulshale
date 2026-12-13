@@ -1,7 +1,7 @@
 //! The play loop's state and its steps: the packets the bot answers, the tick's moves and the
 //! latency probes.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,8 @@ use crate::{Config, Metrics, Movement};
 
 /// The parts of the bot the play loop uses besides its connection.
 pub(super) struct BotRefs<'a> {
+    /// The bot's index (`mix` picks its movement by it).
+    pub(super) index: u64,
     pub(super) name: &'a str,
     pub(super) rng: &'a mut Rng,
     pub(super) config: &'a Config,
@@ -45,7 +47,8 @@ pub(super) struct PlayState {
     pub(super) next_turn: Option<tokio::time::Instant>,
     /// Spread: the point this bot flies to (picked when the mode starts).
     pub(super) goal: Option<(f64, f64)>,
-    pub(super) loaded: HashSet<(i32, i32)>,
+    /// The chunks the bot has, with the time each arrived.
+    pub(super) loaded: HashMap<(i32, i32), Instant>,
     /// The ground of the chunks the random walk can reach.
     pub(super) ground: HashMap<(i32, i32), Ground>,
     /// Full view: every chunk within the view distance (a circle) has arrived.
@@ -74,6 +77,8 @@ pub(super) struct PlayState {
     pub(super) cheat: Option<CheatState>,
     /// Setbacks: teleports after the first one.
     pub(super) teleported: bool,
+    /// The pattern modes' state (zigzag, circle, glide, hop, ...).
+    pub(super) pattern: super::pattern::Pattern,
 }
 
 /// Answers one packet `action` of the server.
@@ -101,7 +106,15 @@ pub(super) async fn handle_action(
             desired_chunks_per_tick: 64.0,
         })?,
         Action::Forget(cx, cz) => {
-            st.loaded.remove(&(cx, cz));
+            if st
+                .loaded
+                .remove(&(cx, cz))
+                .is_some_and(|at| at.elapsed() < crate::SHORT_LIVED)
+            {
+                bot.metrics
+                    .chunks_short_lived
+                    .fetch_add(1, Ordering::Relaxed);
+            }
             st.ground.remove(&(cx, cz));
             bot.metrics.chunks_forgotten.fetch_add(1, Ordering::Relaxed);
         }
@@ -125,7 +138,12 @@ pub(super) async fn handle_action(
                 v.push(since.elapsed().as_secs_f64() * 1e3);
             }
             st.near_wait.arrived((cx, cz), &bot.metrics.near_chunk_ms);
-            st.loaded.insert((cx, cz));
+            if joined && let Some((x, _, z)) = *pos {
+                count_order(st, bot, (x, z), (cx, cz));
+            }
+            if st.loaded.insert((cx, cz), Instant::now()).is_some() {
+                bot.metrics.chunks_duplicate.fetch_add(1, Ordering::Relaxed);
+            }
             bot.metrics.chunks.fetch_add(1, Ordering::Relaxed);
         }
         Action::Pong(sent) => {
@@ -204,6 +222,29 @@ pub(super) async fn handle_action(
     Ok(())
 }
 
+/// Counts chunk `arrived` as out of order when a chunk within [`crate::ORDER_NEAR`] of the bot
+/// at `(x, z)` is missing and at least [`crate::ORDER_SLACK`] chunks nearer than it.
+fn count_order(st: &PlayState, bot: &BotRefs<'_>, (x, z): (f64, f64), arrived: (i32, i32)) {
+    let (bx, bz) = (x / 16.0, z / 16.0);
+    let distance = |c: (i32, i32)| (f64::from(c.0) + 0.5 - bx).hypot(f64::from(c.1) + 0.5 - bz);
+    let (cx, cz) = (bx.floor() as i32, bz.floor() as i32);
+    let near = crate::ORDER_NEAR;
+    let mut nearest_missing = f64::INFINITY;
+    for dz in -near..=near {
+        for dx in -near..=near {
+            let c = (cx + dx, cz + dz);
+            if c != arrived && !st.loaded.contains_key(&c) {
+                nearest_missing = nearest_missing.min(distance(c));
+            }
+        }
+    }
+    if distance(arrived) - nearest_missing >= crate::ORDER_SLACK {
+        bot.metrics
+            .chunks_out_of_order
+            .fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// A teleport by the server: accepted, counted as a setback after the first one; it sets home
 /// at the first position and after a respawn.
 #[inline]
@@ -239,7 +280,7 @@ fn teleport(
         y_rot: rel(relative::Y_ROT, st.yaw, f64::from(c.y_rot)) as f32,
         x_rot: c.x_rot,
     })?;
-    let own = st.cheat.as_mut().is_some_and(CheatState::teleported);
+    let own = st.cheat.as_mut().is_some_and(CheatState::teleported) || st.pattern.teleported();
     if st.teleported && !own {
         bot.metrics.setbacks.fetch_add(1, Ordering::Relaxed);
     }
@@ -247,7 +288,7 @@ fn teleport(
     if pos.is_none() || st.home_reset {
         st.home = (p.0, p.2);
         st.home_reset = false;
-    } else if joined {
+    } else if joined && !own {
         bot.metrics.teleports.fetch_add(1, Ordering::Relaxed);
     }
     *pos = Some(p);
@@ -278,6 +319,10 @@ pub(super) fn after_read(
         bot.metrics.online.fetch_add(1, Ordering::Relaxed);
         conn.queue(&PlayerLoaded)?;
     }
+    if *joined && let Some((x, _, z)) = pos {
+        let center = ((x / 16.0).floor() as i32, (z / 16.0).floor() as i32);
+        st.pattern.hop_arrived(&st.loaded, center, bot.metrics);
+    }
     if *joined
         && !st.full_view
         && let Some((x, _, z)) = pos
@@ -285,7 +330,7 @@ pub(super) fn after_read(
         let (cx, cz) = ((x / 16.0).floor() as i32, (z / 16.0).floor() as i32);
         st.full_view = (-st.view..=st.view).all(|dz| {
             (-st.view..=st.view).all(|dx| {
-                dx * dx + dz * dz > st.view * st.view || st.loaded.contains(&(cx + dx, cz + dz))
+                dx * dx + dz * dz > st.view * st.view || st.loaded.contains_key(&(cx + dx, cz + dz))
             })
         });
         if st.full_view
@@ -316,6 +361,7 @@ pub(super) async fn tick_moves(
     update_wanted(st, bot, center);
     st.near_wait
         .moved(center, &st.loaded, &bot.metrics.near_chunk_ms);
+    st.pattern.hop_arrived(&st.loaded, center, bot.metrics);
     movement_changed(st, bot, tick, (*x, *z));
     let speed = speed(st, bot, conn, (&mut *x, &mut *y, &mut *z))?;
     if bot.say.has_changed().unwrap_or(false) {
@@ -356,6 +402,9 @@ pub(super) async fn tick_moves(
         conn.flush().await?;
         return Ok(());
     }
+    if let Some(command) = st.pattern.take_command() {
+        crate::control::say(conn, &command, &mut st.sequence, st.screen)?;
+    }
     let rad = st.yaw.to_radians();
     step_position(st, bot, (x, y, z), speed, rad);
     conn.queue(&MovePlayerPosRot {
@@ -363,7 +412,7 @@ pub(super) async fn tick_moves(
         y: *y,
         z: *z,
         y_rot: (st.yaw.rem_euclid(360.0)) as f32,
-        x_rot: 0.0,
+        x_rot: st.pattern.pitch(),
         flags: MoveFlags {
             on_ground: matches!(st.movement, Movement::Random | Movement::Survival),
             horizontal_collision: false,
@@ -405,7 +454,7 @@ fn update_wanted(st: &mut PlayState, bot: &BotRefs<'_>, center: (i32, i32)) {
             for dx in -st.view..=st.view {
                 let p = (center.0 + dx, center.1 + dz);
                 if inside(center, p)
-                    && !st.loaded.contains(&p)
+                    && !st.loaded.contains_key(&p)
                     && st.wanted_center.is_none_or(|old| !inside(old, p))
                 {
                     st.wanted.entry(p).or_insert(now);
@@ -428,15 +477,16 @@ fn movement_changed(
     (x, z): (f64, f64),
 ) {
     if bot.movement.has_changed().unwrap_or(false) {
-        let was_straight = matches!(st.movement, Movement::Straight { .. });
-        st.movement = *bot.movement.borrow_and_update();
+        let was_flying = st.movement.flies();
+        st.movement = bot.movement.borrow_and_update().for_bot(bot.index);
         st.next_turn = turn_deadline(st.movement);
         st.home = (x, z);
-        // Straight flight after straight flight keeps its direction, so it goes on
-        // into new terrain whatever other random draws came before (#442).
-        if !(was_straight && matches!(st.movement, Movement::Straight { .. })) {
+        // Flight after flight keeps its direction, so it goes on into new terrain whatever
+        // other random draws came before (#442).
+        if !(was_flying && st.movement.flies()) {
             st.yaw = bot.rng.next_f64() * 360.0;
         }
+        st.pattern.restart(st.yaw, st.movement, bot.rng);
         st.goal = None;
         st.cheat = None;
         if !tracks_entities(st.movement) {
@@ -457,6 +507,12 @@ fn speed(
     conn: &mut Conn,
     (x, y, z): (&mut f64, &mut f64, &mut f64),
 ) -> BotResult<f64> {
+    if let Some(speed) = st
+        .pattern
+        .step(st.movement, bot.rng, st.home, &mut st.yaw, (x, y, z))
+    {
+        return Ok(speed);
+    }
     Ok(match st.movement {
         Movement::Still | Movement::Cheat(_) => 0.0,
         Movement::Spread { radius } => {
@@ -482,6 +538,13 @@ fn speed(
             }
             WALK_SPEED
         }
+        Movement::Zigzag { .. }
+        | Movement::Circle { .. }
+        | Movement::BackForth { .. }
+        | Movement::Glide
+        | Movement::Hop { .. }
+        | Movement::Look
+        | Movement::Mix => 0.0,
         Movement::Straight { speed, turn } => {
             if let Some(at) = st.next_turn
                 && tokio::time::Instant::now() >= at
@@ -619,15 +682,11 @@ fn step_position(
         } else {
             *y = new.min(*y + CLIMB_STEP);
         }
-    } else if matches!(
-        st.movement,
-        Movement::Straight { .. } | Movement::Spread { .. }
-    ) && speed > 0.0
-    {
+    } else if st.movement.flies() && speed > 0.0 {
         // Like the game client, which does not move in chunks it does not
         // have: the bot waits at the edge of its chunks.
         let chunk = ((*x / 16.0).floor() as i32, (*z / 16.0).floor() as i32);
-        if st.loaded.contains(&chunk) {
+        if st.loaded.contains_key(&chunk) {
             let cm = (*x - old_x).hypot(*z - old_z) * 100.0;
             bot.metrics.flown_cm.fetch_add(cm as u64, Ordering::Relaxed);
         } else {
@@ -661,7 +720,7 @@ pub(super) fn probe(
         let mut missing = 0;
         for dz in -NEAR..=NEAR {
             for dx in -NEAR..=NEAR {
-                missing += u64::from(!st.loaded.contains(&(cx + dx, cz + dz)));
+                missing += u64::from(!st.loaded.contains_key(&(cx + dx, cz + dz)));
             }
         }
         bot.metrics
@@ -675,7 +734,7 @@ pub(super) fn probe(
             for dx in -st.view..=st.view {
                 if dx * dx + dz * dz <= st.view * st.view {
                     checked += 1;
-                    missing += u64::from(!st.loaded.contains(&(cx + dx, cz + dz)));
+                    missing += u64::from(!st.loaded.contains_key(&(cx + dx, cz + dz)));
                 }
             }
         }
