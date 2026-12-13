@@ -221,7 +221,7 @@ pub fn player_slot_get(inventory: &PlayerInventory, slot: EntitySlot) -> ItemSta
     let stack = match slot {
         EntitySlot::Inventory(i) => Some(inventory.get(i)),
         EntitySlot::EnderChest(i) => inventory.ender_chest.get(i),
-        EntitySlot::Cursor => Some(&inventory.menu.carried),
+        EntitySlot::Cursor => Some(inventory.carried()),
         EntitySlot::Craft(i) => inventory.craft.get(i),
         EntitySlot::ItemEntity
         | EntitySlot::Equipment(_)
@@ -253,7 +253,7 @@ pub fn player_slot_set(
         }
         EntitySlot::Inventory(i) => inventory.get_mut(i),
         EntitySlot::EnderChest(i) => inventory.ender_chest.get_mut(i),
-        EntitySlot::Cursor => Some(&mut inventory.menu.carried),
+        EntitySlot::Cursor => Some(inventory.carried_mut()),
         EntitySlot::Craft(i) => inventory.craft.get_mut(i),
         EntitySlot::ItemEntity
         | EntitySlot::Equipment(_)

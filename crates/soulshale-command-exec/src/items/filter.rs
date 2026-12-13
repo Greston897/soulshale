@@ -428,7 +428,7 @@ fn clear_player(
         }
     }
     inventory.craft.iter_mut().for_each(&mut take);
-    take(&mut inventory.menu.carried);
+    take(inventory.carried_mut());
     if !counting {
         sync_inventory(entities, id);
     }
