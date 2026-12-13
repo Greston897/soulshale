@@ -1063,10 +1063,7 @@ impl Server {
             }
         }
         if self.events.on() && self.tick_count.is_multiple_of(20) {
-            let names = self.global.roster.players.snapshot();
-            let names = names.into_iter().map(|p| p.name).collect();
-            let max = self.global.roster.players.max_players();
-            self.players_seen.update(&self.events, names, max);
+            self.tell_status();
         }
         // Player list maintenance (latency updates, idle kicks) comes with players.
         self.ticks_until_autosave -= 1;
@@ -1417,6 +1414,7 @@ pub(crate) mod fork;
 #[path = "server/idle.rs"]
 mod idle;
 mod shutdown;
+mod status;
 #[cfg(feature = "test-support")]
 use builder::GeneratorWrap;
 pub use builder::ServerBuilder;

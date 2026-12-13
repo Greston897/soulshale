@@ -37,6 +37,13 @@ pub(crate) fn host_event(_json: &str) -> bool {
     false
 }
 
+/// The size of the linear memory in bytes ([`crate::embed::memory_size`]).
+pub(crate) fn memory_size() -> Option<u64> {
+    u64::try_from(core::arch::wasm32::memory_size(0))
+        .ok()?
+        .checked_mul(65536)
+}
+
 /// The WASI backend.
 #[derive(Clone, Copy, Debug)]
 pub struct Wasi;

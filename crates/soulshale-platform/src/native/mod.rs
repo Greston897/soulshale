@@ -21,3 +21,8 @@ pub struct Native;
 pub(crate) fn host_event(_json: &str) -> bool {
     false
 }
+
+/// Native processes have no linear memory ([`crate::embed::memory_size`]).
+pub(crate) fn memory_size() -> Option<u64> {
+    None
+}

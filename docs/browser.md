@@ -54,8 +54,15 @@ Vanilla data from Mojang like everywhere else.
   `tunnel {state, address, message}` (`state`: `connecting`, `online`, `reconnecting`,
   `captcha`, `offline`), `captcha {url}`, `players {online, max, names}` (on changes, checked
   once a second), `saved {generation, flushed}` (every world saved; `flushed`: on disk, as
-  after `save-all flush`), `stopping`, and `stopped {code}` (the shell ended, also after a
-  failed start). Unknown fields and events are to be ignored: more come.
+  after `save-all flush`), `stats {…}` (below), `stopping`, and `stopped {code}` (the shell
+  ended, also after a failed start). Unknown fields and events are to be ignored: more come.
+- **Stats.** Every 20 ticks (a second at the normal tick rate) while the server ticks, nothing
+  while it is paused: `tps` (over those ticks, at most the tick rate), `mspt` and `msptMax`
+  (mean and longest tick in ms), `ticks` (the ms of each of those ticks, oldest first, for a
+  curve), `chunks` and `entities` (loaded in all worlds), `players`, `maxPlayers`,
+  `memoryUsed` (bytes of the wasm memory; it only grows, so it is what reaches the limit) and
+  `memoryLimit` (bytes, the runtime's `SOULSHALE_WEB_MEMORY_LIMIT`; `null` without it). The
+  numbers are those the server measures anyway; without an event sink nothing is built.
 - **Settings.** `startServer({args: ['settings', 'get']})` prints one JSON object on standard
   output and exits 0: `level-name`, `level-seed`, `gamemode`, `difficulty`, `view-distance`,
   `simulation-distance`, `max-players`, `white-list`, `enforce-whitelist`, `motd` (booleans and
