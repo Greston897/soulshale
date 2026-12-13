@@ -40,6 +40,8 @@ pub(super) enum Used {
     Pass,
     /// `FAIL`.
     Fail,
+    /// `FAIL` because a plugin cancelled the use the client already predicted.
+    Cancelled,
     /// `SUCCESS` (or `CONSUME`): the use happened.
     Success,
     /// `SUCCESS_SERVER`: the use happened; the player sees its own swing.

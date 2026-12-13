@@ -105,7 +105,7 @@ pub(super) fn bucket(
         };
         match event.fire(level, &stack, result) {
             Some(r) => result = r,
-            None => return Used::Fail,
+            None => return Used::Cancelled,
         }
     }
     let emptied = if let Content::Mob(kind) = content
@@ -159,7 +159,7 @@ pub(super) fn bucket(
             };
             match event.fire(level, &stack, ItemStack::new(filled.0, 1)) {
                 Some(r) => taken = Some(r),
-                None => return Used::Fail,
+                None => return Used::Cancelled,
             }
         }
         if let Some(taken) = taken

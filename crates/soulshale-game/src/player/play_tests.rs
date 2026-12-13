@@ -534,3 +534,125 @@ fn cancelled_left_click_keeps_the_block() {
         );
     }
 }
+
+/// Plugin hooks that cancel every block placement or every interaction.
+struct Deny {
+    place: bool,
+    interact: bool,
+}
+
+impl crate::hooks::GameHooks for Deny {
+    fn wants(&self, kind: crate::hooks::EventKind) -> bool {
+        self.interact && kind == crate::hooks::EventKind::PlayerInteract
+    }
+
+    fn block_place(
+        &self,
+        _: crate::hooks::HookWorld<'_>,
+        _: u128,
+        _: BlockPos,
+        _: BlockState,
+        _: &crate::hooks::BlockPlaced<'_>,
+    ) -> bool {
+        !self.place
+    }
+
+    fn player_interact(
+        &self,
+        _: crate::hooks::HookWorld<'_>,
+        _: u128,
+        _: u32,
+        _: u32,
+        _: &ItemStack,
+        _: Option<crate::hooks::InteractBlock>,
+    ) -> bool {
+        !self.interact
+    }
+}
+
+fn spawn_protected(_: BlockPos) -> bool {
+    true
+}
+
+/// How many `container_set_content` packets the player got.
+fn inventory_resends(sink: &Sink) -> usize {
+    use soulshale_protocol::Packet as _;
+    let id = soulshale_protocol::packets::play::clientbound::ContainerSetContent::ID;
+    sink.0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|body| soulshale_protocol::codec::Reader::new(body).varint().ok() == Some(id))
+        .count()
+}
+
+/// A denied placement the client predicted keeps the stack. Spawn protection sends only the
+/// two block updates, like Vanilla 26.4 (no slot update: the client shows the predicted stack
+/// until the next sync); a placement or use a plugin cancelled sends the inventory again so
+/// the client does not keep the predicted stack.
+#[test]
+fn denied_placements_keep_the_stack() {
+    let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 2);
+    let above = BlockPos::new(1, 0, 0);
+    let cases = [
+        (
+            "spawn protection",
+            Deny {
+                place: false,
+                interact: false,
+            },
+            true,
+            0,
+        ),
+        (
+            "BlockPlaceEvent",
+            Deny {
+                place: true,
+                interact: false,
+            },
+            false,
+            1,
+        ),
+        (
+            "PlayerInteractEvent",
+            Deny {
+                place: false,
+                interact: true,
+            },
+            false,
+            1,
+        ),
+    ];
+    for (what, hooks, protected, resends) in cases {
+        let mut level = TestLevel::default();
+        let sink = Sink::default();
+        let mut digging = Digging::new();
+        let inventory = with_hooks(
+            &mut level,
+            GameMode::Survival,
+            stone.clone(),
+            &hooks,
+            |ctx| {
+                if protected {
+                    ctx.spawn_protected = &spawn_protected;
+                }
+                digging.use_item_on(ctx, &use_on(FLOOR, 1.0), &sink);
+            },
+        );
+        assert!(level.block(above).is_air(), "{what}");
+        assert_eq!(inventory.items[0].count, 2, "{what}");
+        assert_eq!(inventory_resends(&sink), resends, "{what}");
+    }
+    // `PlayerInteractEvent` `RIGHT_CLICK_AIR` cancelled: the caller sends the inventory again.
+    let hooks = Deny {
+        place: false,
+        interact: true,
+    };
+    let mut level = TestLevel::default();
+    let mut digging = Digging::new();
+    with_hooks(&mut level, GameMode::Survival, stone, &hooks, |ctx| {
+        assert!(digging.use_item(ctx, Hand::MainHand, 4, 0.0, 90.0));
+    });
+    assert!(digging.take_plugin_denied());
+    assert!(!digging.take_plugin_denied());
+}

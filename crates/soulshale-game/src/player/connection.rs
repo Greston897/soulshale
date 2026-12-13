@@ -879,12 +879,14 @@ impl Connection {
                         .play
                         .use_item(play, p.hand, p.sequence, p.y_rot, p.x_rot);
                     // `ServerPlayerGameMode.useItem`: a use that changed the held stack sends
-                    // the whole inventory menu (`sendAllDataToRemote`).
+                    // the whole inventory menu (`sendAllDataToRemote`); so does a use a plugin
+                    // cancelled after the client predicted it.
+                    let denied = self.play.take_plugin_denied();
                     let after = match p.hand {
                         Hand::MainHand => play.inventory.selected_item(),
                         Hand::OffHand => &play.inventory.offhand,
                     };
-                    if handled && !crate::item::matches(&before, after) {
+                    if handled && (denied || !crate::item::matches(&before, after)) {
                         play.inventory.send_all(self.sink.as_ref());
                     }
                     if !handled && self.entity_actions.len() < 16 {
