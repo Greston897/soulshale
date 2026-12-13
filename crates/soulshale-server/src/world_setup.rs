@@ -10,22 +10,20 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use soulshale_chunk::slots::{ChunkGenerator, ChunkGeneratorProvider, FlatGenerator, WorldInfo};
 use soulshale_datapack::LoadedPacks;
-use soulshale_world::chunks::Executor;
 use soulshale_worldgen::settings::NoiseGeneratorSettings;
 use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
-use crate::compute::Compute;
-
 mod debug_generator;
+mod executor;
 mod flat_settings;
 mod spawn_table;
 use crate::server::StartError;
 use debug_generator::DebugGenerator;
+pub(crate) use executor::ComputeExecutor;
 use soulshale_command_exec::nbt_json::json_to_nbt;
 pub(crate) use soulshale_command_exec::nbt_json::nbt_to_json;
 pub use spawn_table::spawn_table;
@@ -703,121 +701,6 @@ pub(crate) fn world_info(
         default_biome,
         air: soulshale_data::block::BlockState::AIR.0,
     })
-}
-
-/// The compute pool as the chunk runtime's executor: background jobs by priority, with the
-/// budget told when a world waits for them. Jobs queued while a world waits can also be run by
-/// the waiting thread ([`Executor::help`]). With `plugin` the jobs run plugin code (a world of a
-/// plugin generator, [`Compute::spawn_plugin`]).
-#[derive(Debug)]
-pub(crate) struct ComputeExecutor {
-    compute: Compute,
-    budget: Arc<crate::budget::Budget>,
-    plugin: bool,
-    waited: WaitedJobs,
-}
-
-impl ComputeExecutor {
-    pub(crate) fn new(compute: Compute, budget: Arc<crate::budget::Budget>, plugin: bool) -> Self {
-        ComputeExecutor {
-            compute,
-            budget,
-            plugin,
-            waited: WaitedJobs::default(),
-        }
-    }
-
-    /// Queues `job` on the pool: on its plugin threads with `plugin`.
-    fn queue(&self, priority: u32, job: impl FnOnce() + Send + 'static) {
-        if self.plugin {
-            self.compute.spawn_plugin(priority, job);
-        } else {
-            self.compute.spawn_background(priority, job);
-        }
-    }
-}
-
-/// A queued job that either a worker or a waiting thread takes, never both.
-type JobSlot = Arc<Mutex<Option<crate::compute::Job>>>;
-
-/// The jobs queued while at least one world waits for jobs (a synchronous chunk load): the
-/// compute workers run at a lower priority and, on a busy machine, may not get a core for a
-/// while, so the waiting thread takes the next one itself instead of idling.
-#[derive(Default)]
-struct WaitedJobs {
-    /// Threads waiting now.
-    waiting: AtomicUsize,
-    /// By priority (lower first), then age.
-    queue: Mutex<Vec<(u32, JobSlot)>>,
-}
-
-impl std::fmt::Debug for WaitedJobs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WaitedJobs")
-            .field("waiting", &self.waiting.load(Ordering::Relaxed))
-            .finish_non_exhaustive()
-    }
-}
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-impl Executor for ComputeExecutor {
-    fn spawn(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
-        if self.waited.waiting.load(Ordering::Acquire) == 0 {
-            self.queue(priority, job);
-            return;
-        }
-        // The spawner's game data, for whichever thread runs it.
-        let game = soulshale_game::player::play::bound_game_data();
-        let job: crate::compute::Job = Box::new(move || {
-            let _game = soulshale_game::player::play::bind_game_data(game);
-            job();
-        });
-        let slot: JobSlot = Arc::new(Mutex::new(Some(job)));
-        lock(&self.waited.queue).push((priority, Arc::clone(&slot)));
-        self.queue(priority, move || {
-            let job = lock(&slot).take();
-            if let Some(job) = job {
-                job();
-            }
-        });
-    }
-
-    fn blocked(&self, blocked: bool) {
-        if blocked {
-            self.waited.waiting.fetch_add(1, Ordering::AcqRel);
-        } else if self.waited.waiting.fetch_sub(1, Ordering::AcqRel) == 1 {
-            // Nobody waits: the workers run what is left.
-            lock(&self.waited.queue).clear();
-        }
-        self.budget.set_blocked(blocked);
-    }
-
-    fn help(&self) -> bool {
-        loop {
-            let slot = {
-                let mut queue = lock(&self.waited.queue);
-                let Some(next) = queue
-                    .iter()
-                    .enumerate()
-                    .min_by_key(|(_, (priority, _))| *priority)
-                    .map(|(i, _)| i)
-                else {
-                    return false;
-                };
-                queue.remove(next).1
-            };
-            let job = lock(&slot).take();
-            if let Some(job) = job {
-                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
-                    log::error!("A chunk job panicked; the job was dropped");
-                }
-                return true;
-            }
-        }
-    }
 }
 
 /// `Entity.isInClouds` of a dimension type: its `visual/cloud_height` (default 192.33) where

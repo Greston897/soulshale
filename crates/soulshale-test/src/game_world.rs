@@ -348,6 +348,11 @@ fn command_server() -> &'static (Arc<soulshale_server::Global>, Arc<soulshale_se
         builder
             .vanilla_pack(soulshale_server::VanillaPack::Download)
             .network(false);
+        // Its jobs (the spawn chunks of its start, those of commands) run inline like the
+        // scenario servers': no pool beside the scenario threads.
+        builder
+            .scheduler(Box::new(soulshale_server::InlineScheduler))
+            .expect("inline scheduler before the start");
         let server = builder.start().expect("scenario server starts");
         crate::assert_vanilla_profile(server.config().profile);
         let global = server.global().arc().expect("server global");

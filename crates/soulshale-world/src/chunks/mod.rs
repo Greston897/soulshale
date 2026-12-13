@@ -130,8 +130,9 @@ pub trait Executor: Send + Sync {
     /// load): an executor that holds background work back during ticks must run it now.
     fn blocked(&self, _blocked: bool) {}
 
-    /// Runs one job queued while an owner waits ([`Executor::blocked`]) on the calling (waiting)
-    /// thread, if a worker has not taken it yet; `false` when there is none.
+    /// Runs one queued job that no worker has started yet on the calling thread, which waits
+    /// for jobs ([`Executor::blocked`]): a waiting owner never depends on workers of a lower
+    /// priority getting a core. `false` when there is none.
     fn help(&self) -> bool {
         false
     }
