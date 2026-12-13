@@ -113,6 +113,7 @@ impl Server {
     pub fn handle_packets_now(&mut self) {
         // As the next tick would handle them.
         let tick = self.tick_count + 1;
+        let packet_time = self.global.level.game_time();
         let runs_normally = self.global.tick_rate().runs_normally();
         let deadline = self.next_tick;
         let Worlds::Sequential(worlds) = &mut self.worlds else {
@@ -129,6 +130,7 @@ impl Server {
             let mut ctx = TickContext::new(
                 world.id(),
                 tick,
+                packet_time,
                 runs_normally,
                 deadline,
                 &self.compute,

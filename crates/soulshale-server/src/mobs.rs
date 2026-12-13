@@ -495,6 +495,9 @@ impl WorldMobs {
                 &names,
                 &teams,
             );
+            // The actions of the packets run on the packets' time (the level's, see
+            // `TickContext::packet_time`), not on the time the overworld advanced meanwhile.
+            env.game_time = level.game_time();
             let level: &Level = level;
             // Plugins read the level's blocks in the events of these actions (getting on and
             // off vehicles); the entities are lent to the actions.

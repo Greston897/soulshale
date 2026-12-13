@@ -563,6 +563,9 @@ impl WorldSurvival {
                     &teams,
                 );
                 env.lend = Some(&mut lend);
+                // The moves run on their packets' time (the level's, see
+                // `TickContext::packet_time`).
+                env.game_time = world.game_time();
                 for &id in &ids {
                     gone |= player::with_player(&mut env, id, player::apply_moves).is_none();
                 }

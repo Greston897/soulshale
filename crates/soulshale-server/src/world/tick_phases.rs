@@ -72,6 +72,10 @@ impl ServerWorld {
     /// the world at once (part of [`ServerWorld::tick_network_in`]). `resume`: only the
     /// packets that waited for the players' entity actions.
     fn handle_player_packets(&mut self, ctx: &mut TickContext<'_>, resume: bool) {
+        // Vanilla handles every world's packets between ticks: on the time before the overworld
+        // advances it, also where the overworld's tick already moved this level onto the new
+        // time (`TickContext::other_levels`).
+        self.level.set_game_time(ctx.packet_time);
         self.players.handle_packets(
             &mut self.level,
             &self.rules,
