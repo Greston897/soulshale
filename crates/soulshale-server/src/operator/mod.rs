@@ -1,15 +1,13 @@
-//! The operator tools of `/soulshale`: maintenance mode, restarts with a countdown, backups on
-//! request, chunk pregeneration and bug report dumps. Maintenance mode survives restarts in
-//! [`STATE_FILE`] in the server folder. While nobody uses
-//! them they cost one flag test per tick (a pending restart) and per login (maintenance).
+//! The operator tools of `/soulshale`: restarts with a countdown, backups on request, chunk
+//! pregeneration and bug report dumps. While nobody uses them they cost one flag test per tick
+//! (a pending restart).
 
 pub(crate) mod dump;
 pub(crate) mod events;
-pub(crate) mod fork;
 pub(crate) mod generator_notices;
-pub(crate) mod maintenance;
 pub(crate) mod pregen;
 pub(crate) mod restart;
+pub(crate) mod retired;
 pub(crate) mod schedule;
 pub(crate) mod trim;
 
@@ -17,9 +15,6 @@ use soulshale_platform::time::{Duration, SystemTime};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-
-/// The file of the state that survives restarts, in the server folder.
-pub(crate) const STATE_FILE: &str = "soulshale-state.json";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -30,112 +25,40 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct OperatorState {
     /// The server folder.
     dir: PathBuf,
-    /// Maintenance mode with its reason (empty for none), `None` while off.
-    maintenance: Mutex<Option<String>>,
-    /// Maintenance mode is on: the login check reads only this.
-    maintenance_on: AtomicBool,
     /// The restart countdown.
     pub(crate) restart: restart::Restarts,
     /// The backups made on request and their results.
     pub(crate) backups: Backups,
     /// The running chunk pregenerations.
     pub(crate) pregen: pregen::Jobs,
-    /// The forks of worlds (#717).
-    pub(crate) forks: fork::Forks,
     /// The scheduled tasks (`[schedule]`, #716).
     pub(crate) schedule: schedule::Scheduler,
     /// What the players were told about failed plugin world generators.
     pub(crate) generator_notices: generator_notices::Notices,
     /// Trims of barely visited chunks (#715).
     pub(crate) trim: trim::Trims,
+    /// What removed tools (maintenance mode, forks of worlds) left in the server folder.
+    pub(crate) retired: retired::Retired,
 }
 
 impl OperatorState {
-    /// Reads the state of `dir`; an unreadable file is logged and treated as empty.
-    pub(crate) fn load(dir: &Path) -> OperatorState {
-        let state = OperatorState {
+    /// The state of the server folder `dir`, whose configured extra worlds are `extra_worlds`.
+    pub(crate) fn load(dir: &Path, extra_worlds: &[&str]) -> OperatorState {
+        OperatorState {
             dir: dir.to_owned(),
-            maintenance: Mutex::new(None),
-            maintenance_on: AtomicBool::new(false),
             restart: restart::Restarts::default(),
             backups: Backups::default(),
             pregen: pregen::Jobs::default(),
-            forks: fork::Forks::load(dir),
             schedule: schedule::Scheduler::default(),
             generator_notices: generator_notices::Notices::default(),
             trim: trim::Trims::default(),
-        };
-        let path = dir.join(STATE_FILE);
-        let text = match soulshale_platform::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return state,
-            Err(e) => {
-                log::warn!("Cannot read {}: {e}", path.display());
-                return state;
-            }
-        };
-        let value: serde_json::Value = match serde_json::from_str(&text) {
-            Ok(value) => value,
-            Err(e) => {
-                log::warn!("Ignoring the unreadable {}: {e}", path.display());
-                return state;
-            }
-        };
-        if let Some(m) = value.get("maintenance").and_then(|m| m.as_object()) {
-            let reason = m
-                .get("reason")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-            *lock(&state.maintenance) = Some(reason.to_owned());
-            state.maintenance_on.store(true, Ordering::Relaxed);
+            retired: retired::Retired::load(dir, extra_worlds),
         }
-        state
     }
 
     /// The server folder.
     pub(crate) fn dir(&self) -> &Path {
         &self.dir
-    }
-
-    /// Whether maintenance mode is on.
-    pub(crate) fn maintenance_on(&self) -> bool {
-        self.maintenance_on.load(Ordering::Relaxed)
-    }
-
-    /// Maintenance mode's reason (empty for none), `None` while off.
-    pub(crate) fn maintenance(&self) -> Option<String> {
-        lock(&self.maintenance).clone()
-    }
-
-    pub(crate) fn set_maintenance_state(&self, reason: Option<String>) {
-        self.maintenance_on
-            .store(reason.is_some(), Ordering::Relaxed);
-        *lock(&self.maintenance) = reason;
-    }
-
-    /// Writes the state file (temporary file and rename); without maintenance mode the file
-    /// goes.
-    pub(crate) fn save(&self) {
-        let path = self.dir.join(STATE_FILE);
-        let maintenance = self.maintenance();
-        if maintenance.is_none() {
-            if let Err(e) = soulshale_platform::fs::remove_file(&path)
-                && e.kind() != std::io::ErrorKind::NotFound
-            {
-                log::warn!("Cannot remove {}: {e}", path.display());
-            }
-            return;
-        }
-        let value = serde_json::json!({
-            "maintenance": maintenance.map(|reason| serde_json::json!({ "reason": reason })),
-        });
-        let text = serde_json::to_string_pretty(&value).unwrap_or_default();
-        let tmp = self.dir.join(format!("{STATE_FILE}.tmp"));
-        let written = soulshale_platform::fs::write(&tmp, text)
-            .and_then(|()| soulshale_platform::fs::rename(&tmp, &path));
-        if let Err(e) = written {
-            log::warn!("Cannot write {}: {e}", path.display());
-        }
     }
 }
 

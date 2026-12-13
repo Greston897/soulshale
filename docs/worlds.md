@@ -273,40 +273,6 @@ covers and how much disk space they take (see [Commands](commands.md)):
 - Plugins that pregenerate (Chunky through the Paper layer, native plugins through the plugin
   API) keep working as before.
 
-## Forks: test copies of a world
-
-`/soulshale fork <world> [<name>]` copies a running world into a separate world to try builds,
-redstone or plugins without risk, and `/soulshale fork delete <name>` removes it again (see
-[Commands](commands.md)):
-
-```text
-/soulshale fork minecraft:overworld redstone-test
-/soulshale fork tp redstone-test
-/soulshale fork reset redstone-test
-/soulshale fork delete redstone-test
-```
-
-- The source is saved in its normal save round, so the server does not stall, and then copied
-  on a background thread; players can keep playing in it. Region files are copied while no
-  chunk is written into them, so every chunk in the fork is complete. On file systems with
-  copy-on-write (Btrfs, XFS, ZFS) the copy shares the data blocks with the source: it is
-  nearly instant and takes no extra space until either world changes. Elsewhere the files are
-  copied in full.
-- Nothing is written into the source world. The fork is an extra world in its own folder
-  `<name>/` next to the default world, with the source's seed, generator and spawn, so chunks
-  generated in the fork match the source. One dimension is copied per fork (the overworld,
-  the nether, the end or an extra world).
-- The fork is marked by the file `soulshale-fork.json` in its folder. Only folders with it can
-  be reset or deleted with the command; the default world and the worlds of `[extra-worlds]`
-  never can. Forks load again at the next start.
-- **Players and inventories:** players keep their inventory, experience and advancements in a
-  fork (they are the same players), but the world is a separate copy: blocks, chests and
-  entities changed there stay there. Items taken out of a fork's chests come back with the
-  player. With `creative` (`/soulshale fork <world> <name> creative`) visitors play in creative
-  mode inside the fork; the game mode they had before comes back when they arrive in or join
-  any other world (kept in `soulshale-forks.json` across restarts).
-- Backups leave forks out (`backup.skip-forks = true`).
-
 ## Trimming barely visited chunks
 
 Players who explore leave behind many chunks they only flew or rode past. `/soulshale trim`

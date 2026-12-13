@@ -46,7 +46,7 @@ const fn sub(
 }
 
 /// Every subcommand of [`SoulshaleOp::SUBCOMMANDS`]; a list line stays within the chat width.
-const SUBS: [Sub; 26] = [
+const SUBS: [Sub; 23] = [
     sub("version", "", &[""], "Server version"),
     sub("status", "", &[""], "TPS, tick times, memory"),
     sub("memory", "", &[""], "Memory use"),
@@ -94,12 +94,6 @@ const SUBS: [Sub; 26] = [
         "Session recording",
     ),
     sub(
-        "tablist",
-        "<targets> set|clear",
-        &["<targets> set <header> <footer>", "<targets> clear"],
-        "Tab list",
-    ),
-    sub(
         "plugins",
         "[<action>]",
         &[
@@ -114,12 +108,6 @@ const SUBS: [Sub; 26] = [
     sub("players", "[<page>]", &["[<page>]"], "Online players"),
     sub("ping", "[<player>]", &["[<player>]"], "Latency"),
     sub("worlds", "", &[""], "Loaded worlds"),
-    sub(
-        "maintenance",
-        "[<action>]",
-        &["", "on [<reason>]", "kick [<reason>]", "off"],
-        "Maintenance mode",
-    ),
     sub(
         "restart",
         "[<seconds>]",
@@ -194,18 +182,6 @@ const SUBS: [Sub; 26] = [
         "[<action>]",
         &["[status]", "on", "off", "name [<name>]"],
         "No port forwarding",
-    ),
-    sub(
-        "fork",
-        "[<action>]",
-        &[
-            "[list]",
-            "<world> [<name>] [creative]",
-            "tp <name>",
-            "reset <name>",
-            "delete <name>",
-        ],
-        "Test copies of worlds",
     ),
     sub("voice", "[status]", &["[status]"], "Voice chat"),
 ];
@@ -375,10 +351,10 @@ mod tests {
     fn help_pages_and_usage() {
         let lines = help_page(&all(), 1);
         let text: Vec<String> = lines.iter().map(english).collect();
-        assert_eq!(text[0], "--- Soulshale commands (1/4) ---");
+        assert_eq!(text[0], "--- Soulshale commands (1/3) ---");
         assert_eq!(text[1], "/soulshale version - Server version");
-        assert_eq!(text[9], "« Page 1/4 »");
-        assert_eq!(help_page(&all(), 7).len(), 4);
+        assert_eq!(text[9], "« Page 1/3 »");
+        assert_eq!(help_page(&all(), 7).len(), 9);
         let hint: Vec<String> = usage_hint(&all(), "soul debug")
             .iter()
             .map(english)

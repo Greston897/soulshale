@@ -1,5 +1,5 @@
-//! Event records of the server's operator tools: maintenance mode, restarts, backups and chunk
-//! pregeneration (`/soulshale`).
+//! Event records of the server's operator tools: restarts, backups and chunk pregeneration
+//! (`/soulshale`).
 
 use crate::prelude::*;
 
@@ -15,7 +15,7 @@ decl! {
         }
     }
     structs {
-        /// Since 1.9. `SERVER_MAINTENANCE`.
+        /// Since 1.9. `SERVER_MAINTENANCE`, which never fires (no maintenance mode any more).
         pub struct MaintenanceEvent {
             /// Header; cancellable: the mode stays as it is.
             pub header: EventHeader,

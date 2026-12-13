@@ -52,14 +52,8 @@ impl WorldPlayers {
         state: &join::LevelPackets,
     ) {
         let mut arrival = arrival;
-        // Creative forks (#717): creative inside, the game mode from before back outside.
-        if let Some(mode) = crate::operator::fork::visitor_mode(
-            global,
-            frame,
-            world,
-            arrival.uuid,
-            arrival.game_mode,
-        ) {
+        // Visitors of the former creative forks get their game mode from before back.
+        if let Some(mode) = frame.operator.retired.take_game_mode(arrival.uuid) {
             arrival.game_mode = mode;
         }
         let mut survival = arrival

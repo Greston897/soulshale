@@ -257,27 +257,6 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, options: super::
                         .executes(run(SoulshaleOp::Debug)),
                     ),
                 ))
-                .then(guarded(
-                    SoulshaleOp::TabListSet,
-                    literal("tablist").then(
-                        argument(
-                            "targets",
-                            ArgumentType::Entity {
-                                single: false,
-                                players_only: true,
-                            },
-                        )
-                        .then(literal("clear").executes(run(SoulshaleOp::TabListClear)))
-                        .then(
-                            literal("set").then(
-                                argument("header", ArgumentType::Component).then(
-                                    argument("footer", ArgumentType::Component)
-                                        .executes(run(SoulshaleOp::TabListSet)),
-                                ),
-                            ),
-                        ),
-                    ),
-                ))
                 .then(guarded(SoulshaleOp::Plugins, plugins_node())),
         );
         if options.session {
@@ -400,8 +379,8 @@ fn one_player() -> ArgumentType {
     }
 }
 
-/// The operator subcommands: `players`, `ping`, `worlds`, `maintenance`, `restart`, `backup`,
-/// `pregen`, `dump` and `tunnel`.
+/// The operator subcommands: `players`, `ping`, `worlds`, `restart`, `backup`, `pregen`, `dump`,
+/// `tunnel` and `voice`.
 fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
     let run = CommandId::Soulshale;
     let status = |name: &str, op: SoulshaleOp| literal(name).executes(run(op));
@@ -417,16 +396,6 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
     .then(guarded(
         SoulshaleOp::Worlds,
         status("worlds", SoulshaleOp::Worlds),
-    ))
-    .then(guarded(
-        SoulshaleOp::Maintenance,
-        status("maintenance", SoulshaleOp::Maintenance)
-            .then(status("on", SoulshaleOp::MaintenanceOn).then(reason(SoulshaleOp::MaintenanceOn)))
-            .then(
-                status("kick", SoulshaleOp::MaintenanceKick)
-                    .then(reason(SoulshaleOp::MaintenanceKick)),
-            )
-            .then(status("off", SoulshaleOp::MaintenanceOff)),
     ))
     .then(guarded(
         SoulshaleOp::Restart,
@@ -483,53 +452,10 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
                 ),
             ),
     ))
-    .then(guarded(SoulshaleOp::ForkList, fork_node()))
     .then(guarded(
         SoulshaleOp::Voice,
         status("voice", SoulshaleOp::Voice).then(status("status", SoulshaleOp::Voice)),
     ))
-}
-
-/// `soulshale fork [list | <world> [<name>] [creative] | tp <name> | reset <name> [confirm] |
-/// delete <name> [confirm]]` (#717).
-fn fork_node() -> Builder<CommandId> {
-    let run = CommandId::Soulshale;
-    let fork = || {
-        argument("name", ArgumentType::String(StringKind::SingleWord))
-            .suggests(suggest::SOULSHALE_FORKS)
-    };
-    let creative = || literal("creative").executes(run(SoulshaleOp::ForkCreative));
-    let confirmed = |name: &str, op: SoulshaleOp, confirm: SoulshaleOp| {
-        literal(name).then(
-            fork()
-                .executes(run(op))
-                .then(literal("confirm").executes(run(confirm))),
-        )
-    };
-    literal("fork")
-        .executes(run(SoulshaleOp::ForkList))
-        .then(literal("list").executes(run(SoulshaleOp::ForkList)))
-        .then(literal("tp").then(fork().executes(run(SoulshaleOp::ForkTp))))
-        .then(confirmed(
-            "reset",
-            SoulshaleOp::ForkReset,
-            SoulshaleOp::ForkResetConfirm,
-        ))
-        .then(confirmed(
-            "delete",
-            SoulshaleOp::ForkDelete,
-            SoulshaleOp::ForkDeleteConfirm,
-        ))
-        .then(
-            argument("world", ArgumentType::Dimension)
-                .executes(run(SoulshaleOp::Fork))
-                .then(creative())
-                .then(
-                    argument("name", ArgumentType::String(StringKind::SingleWord))
-                        .executes(run(SoulshaleOp::Fork))
-                        .then(creative()),
-                ),
-        )
 }
 
 /// The subcommands of `soulshale schedule` (#716).

@@ -201,7 +201,7 @@ impl ServerWorld {
             self.place_back(traveller);
             return None;
         }
-        self.arrival_data(global, frame, &mut traveller, keep_all);
+        self.arrival_data(global, &mut traveller, keep_all);
         let data = &mut traveller.data;
         // A respawn position that is gone (`NO_RESPAWN_BLOCK_AVAILABLE`): cleared, the world
         // spawn stands in.
@@ -408,16 +408,9 @@ impl ServerWorld {
         anchor
     }
 
-    /// `teleport(TeleportTransition)`'s dimension change triggers, a respawn's `restoreFrom`
-    /// and the creative fork's game mode: the traveller's data before it is placed.
-    fn arrival_data(
-        &self,
-        global: &Global,
-        frame: &std::sync::Arc<crate::frame::Frame>,
-        traveller: &mut Traveller,
-        keep_all: Option<bool>,
-    ) {
-        let traveller_uuid = traveller.uuid;
+    /// `teleport(TeleportTransition)`'s dimension change triggers and a respawn's `restoreFrom`:
+    /// the traveller's data before it is placed.
+    fn arrival_data(&self, global: &Global, traveller: &mut Traveller, keep_all: Option<bool>) {
         let rules = global.world.level.rules();
         let data = &mut traveller.data;
         // `teleport(TeleportTransition)`: `enteredNetherPosition` and
@@ -468,20 +461,6 @@ impl ServerWorld {
             }
         }
         drop(rules);
-        // Creative forks (#717): creative inside, the game mode from before back outside.
-        if traveller.from != self.id
-            && let Some(mode) = crate::operator::fork::visitor_mode(
-                global,
-                frame,
-                self.id,
-                traveller_uuid,
-                data.game_mode,
-            )
-        {
-            data.previous_game_mode = Some(data.game_mode);
-            data.game_mode = mode;
-            data.survival.update_abilities(mode);
-        }
     }
 
     /// The packets of the new client player (`PlayerList.respawn`) or of the dimension change

@@ -1236,8 +1236,8 @@ impl EventKind for BedrockFormResponse {
     type Event<'a> = FormResponseEvent<'a>;
 }
 
-///  Since 1.9. Maintenance mode is about to turn on or off
-///  (`MaintenanceEvent`); cancellable. Runs on the global owner.
+///  Since 1.9. Never fires: the server has no maintenance mode any more
+///  (`MaintenanceEvent`).
 #[derive(Debug)]
 pub enum ServerMaintenance {}
 

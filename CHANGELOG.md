@@ -12,6 +12,11 @@ version shows its section.
   Vanilla's values). A `soulshale.toml` with `profile = "paper"` or `"technical"` is rewritten
   to `"balanced"` or `"vanilla"` on the next start; `SOULSHALE_PROFILE` still accepts the old
   names with a warning.
+- `/soulshale tablist`, `/soulshale maintenance` and `/soulshale fork` were removed; plugins
+  provide these. Their settings (`maintenance.*`, `backup.skip-forks`) are dropped from
+  `soulshale.toml` on the next start. A server that was in maintenance mode logs a warning and
+  lets everyone join. Fork folders stay untouched but no longer load (the log names them); a
+  player who was inside a fork joins at the spawn with their own inventory.
 
 ## 0.1.0-beta.31
 

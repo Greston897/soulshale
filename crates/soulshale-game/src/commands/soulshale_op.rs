@@ -50,10 +50,6 @@ pub enum SoulshaleOp {
     Session,
     /// `soulshale session mark [<note>]`.
     SessionMark,
-    /// `soulshale tablist <targets> set <header> <footer>`: the player list header and footer.
-    TabListSet,
-    /// `soulshale tablist <targets> clear`.
-    TabListClear,
     /// `soulshale plugins [list]`: the plugins with their state and version.
     Plugins,
     /// `soulshale plugins reload [<plugin>]`: every hosted (Java) plugin, or one.
@@ -65,14 +61,6 @@ pub enum SoulshaleOp {
     /// `soulshale plugins load [<file>]`: a plugin jar added while the server runs (none: the
     /// jars to choose from).
     PluginsLoad,
-    /// `soulshale maintenance`: whether maintenance mode is on.
-    Maintenance,
-    /// `soulshale maintenance on [<reason>]`.
-    MaintenanceOn,
-    /// `soulshale maintenance kick [<reason>]`: on, and players without bypass are kicked.
-    MaintenanceKick,
-    /// `soulshale maintenance off`.
-    MaintenanceOff,
     /// `soulshale restart [<seconds> [<reason>]]`: a restart after a countdown.
     Restart,
     /// `soulshale restart cancel`.
@@ -144,22 +132,6 @@ pub enum SoulshaleOp {
     TunnelOff,
     /// `soulshale tunnel name [<name>]`: an own tunnel name, or the default one.
     TunnelName,
-    /// `soulshale fork <world> [<name>]`: copies a world into a new fork (#717).
-    Fork,
-    /// `soulshale fork <world> [<name>] creative`: a fork whose visitors play in creative.
-    ForkCreative,
-    /// `soulshale fork [list]`: the forks.
-    ForkList,
-    /// `soulshale fork tp <name>`: the sender to the fork's spawn.
-    ForkTp,
-    /// `soulshale fork reset <name>`: asks for `confirm`.
-    ForkReset,
-    /// `soulshale fork reset <name> confirm`: copies the source again.
-    ForkResetConfirm,
-    /// `soulshale fork delete <name>`: asks for `confirm`.
-    ForkDelete,
-    /// `soulshale fork delete <name> confirm`.
-    ForkDeleteConfirm,
     /// `soulshale voice [status]`: the built-in voice chat and its players.
     Voice,
 }
@@ -167,7 +139,7 @@ pub enum SoulshaleOp {
 impl SoulshaleOp {
     /// Whether running it may change a world, a player or the simulation's settings in a way a
     /// session replay on Vanilla cannot follow (the session recording marks it). Not:
-    /// information, measurements, client displays, maintenance and restarts (their kicks are
+    /// information, measurements, client displays and restarts (their kicks are
     /// recorded leaves), backups (only saves, a restore comes at the next start), schedules
     /// (their tasks count when they run). Exhaustive: every new subcommand must be classified
     /// here.
@@ -186,12 +158,7 @@ impl SoulshaleOp {
             | Self::TrimConfirm
             | Self::TrimResume
             | Self::TrimUndo
-            | Self::TrimPurge
-            | Self::Fork
-            | Self::ForkCreative
-            | Self::ForkTp
-            | Self::ForkResetConfirm
-            | Self::ForkDeleteConfirm => true,
+            | Self::TrimPurge => true,
             Self::Help
             | Self::Version
             | Self::Status
@@ -211,13 +178,7 @@ impl SoulshaleOp {
             | Self::Debug
             | Self::Session
             | Self::SessionMark
-            | Self::TabListSet
-            | Self::TabListClear
             | Self::Plugins
-            | Self::Maintenance
-            | Self::MaintenanceOn
-            | Self::MaintenanceKick
-            | Self::MaintenanceOff
             | Self::Restart
             | Self::RestartCancel
             | Self::RestartUpdate
@@ -246,9 +207,6 @@ impl SoulshaleOp {
             | Self::TunnelOn
             | Self::TunnelOff
             | Self::TunnelName
-            | Self::ForkList
-            | Self::ForkReset
-            | Self::ForkDelete
             | Self::Voice => false,
         }
     }
@@ -261,13 +219,10 @@ impl SoulshaleOp {
     pub const TPS: (&'static str, u8) = ("soulshale.command.tps", level::GAMEMASTERS);
     /// Permission node of Paper's `mspt`, with its default level.
     pub const MSPT: (&'static str, u8) = ("soulshale.command.mspt", level::GAMEMASTERS);
-    /// Permission node of joining while maintenance mode is on, with its default level.
-    pub const MAINTENANCE_BYPASS: (&'static str, u8) =
-        ("soulshale.command.maintenance.bypass", level::ADMINS);
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 26] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 23] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -335,12 +290,6 @@ impl SoulshaleOp {
             level::GAMEMASTERS,
         ),
         (
-            SoulshaleOp::TabListSet,
-            "tablist",
-            "soulshale.command.tablist",
-            level::ADMINS,
-        ),
-        (
             SoulshaleOp::Plugins,
             "plugins",
             "soulshale.command.plugins",
@@ -363,12 +312,6 @@ impl SoulshaleOp {
             "worlds",
             "soulshale.command.worlds",
             level::ADMINS,
-        ),
-        (
-            SoulshaleOp::Maintenance,
-            "maintenance",
-            "soulshale.command.maintenance",
-            level::OWNERS,
         ),
         (
             SoulshaleOp::Restart,
@@ -410,12 +353,6 @@ impl SoulshaleOp {
             SoulshaleOp::Tunnel,
             "tunnel",
             "soulshale.command.tunnel",
-            level::OWNERS,
-        ),
-        (
-            SoulshaleOp::ForkList,
-            "fork",
-            "soulshale.command.fork",
             level::OWNERS,
         ),
         (

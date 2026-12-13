@@ -182,7 +182,6 @@ These apply to the whole server.
 | `directory` | setting |  | `"backups"` | `"backups"` | `"backups"` | `"backups"` | `"backups"` | Folder of the backups, relative to the server folder. Environment: `SOULSHALE_BACKUP__DIRECTORY`. |
 | `format` | setting |  | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"` | `"incremental"`: every backup is a complete snapshot, but a file that did not change since an earlier backup (most region files) is stored only once, and only changed files are read; `/soulshale backup export` writes one as a zip. `"zip"`: one self-contained zip archive per backup with every file. Values: `"incremental"`, `"zip"`. Environment: `SOULSHALE_BACKUP__FORMAT`. |
 | `compression-level` | performance |  | `1` | `1` | `1` | `1` | `1` | Compression of the stored files, 1 (fast) to 9 (small): zstd for incremental backups, deflate for zip archives; 0 stores without compression. Region files are compressed already, so higher levels gain little. Integer from 0 to 9. Environment: `SOULSHALE_BACKUP__COMPRESSION_LEVEL`. |
-| `skip-forks` | setting |  | `true` | `true` | `true` | `true` | `true` | Leaves the forks of worlds (`/soulshale fork`) out of the backups. Environment: `SOULSHALE_BACKUP__SKIP_FORKS`. |
 
 #### `[backup.remote]`
 
@@ -195,13 +194,6 @@ These apply to the whole server.
 | `path-style` | setting |  | `true` | `true` | `true` | `true` | `true` | Addresses the bucket as `<endpoint>/<bucket>` (`MinIO` needs it); false uses `<bucket>.<endpoint host>`. Environment: `SOULSHALE_BACKUP__REMOTE__PATH_STYLE`. |
 | `access-key` | setting |  | `""` | `""` | `""` | `""` | `""` | Access key id. Empty: the environment variable `AWS_ACCESS_KEY_ID`. Environment: `SOULSHALE_BACKUP__REMOTE__ACCESS_KEY`. |
 | `secret-key` | setting |  | `""` | `""` | `""` | `""` | `""` | Secret access key. Empty: the environment variable `AWS_SECRET_ACCESS_KEY`. Environment: `SOULSHALE_BACKUP__REMOTE__SECRET_KEY`. |
-
-#### `[maintenance]`
-
-| Key | Kind | Restart | `vanilla` | `balanced` | `spigot` | `performance` | `crowd` | Description |
-|---|---|---|---|---|---|---|---|---|
-| `motd` | setting |  | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | `"§cMaintenance - back soon"` | Message of the day in the server list while maintenance mode is on (`§` colour codes like `motd`). Environment: `SOULSHALE_MAINTENANCE__MOTD`. |
-| `kick-message` | setting |  | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | `"The server is under maintenance. Please come back later."` | Message of players refused or kicked while maintenance mode is on; the reason given to `/soulshale maintenance` follows on its own line. Environment: `SOULSHALE_MAINTENANCE__KICK_MESSAGE`. |
 
 #### `[restart]`
 
@@ -296,7 +288,7 @@ These apply to the whole server.
 | `book-resolution-for-everyone` | security | yes | `true` | `false` | `true` | `false` | `false` | Written books fill in the `nbt`, `score` and `selector` parts of their pages for every player who opens them, like Vanilla. Off, only players with permission level 2 or more get them filled in; for others the pages stay as written. Environment: `SOULSHALE_COMMANDS__BOOK_RESOLUTION_FOR_EVERYONE`. |
 | `joined-parse-error` | setting | yes | `false` | `true` | `false` | `true` | `true` | A command that does not parse gets a single error message: the error and, on a second line, where it is in the command (Paper). Vanilla sends them as two messages. Environment: `SOULSHALE_COMMANDS__JOINED_PARSE_ERROR`. |
 | `max-data-bytes` | limit | yes | `0` | `8388608` | `8388608` | `8388608` | `8388608` | Bytes the target of `data modify` (an entity, a block or a command storage) may hold after a change that adds large values; a change beyond it is refused, so copying data into itself cannot double it again and again. 0 = no limit (Vanilla). Integer from 0 to 1073741824. Environment: `SOULSHALE_COMMANDS__MAX_DATA_BYTES`. |
-| `blocked` | setting | yes | `[]` | `[]` | `[]` | `[]` | `[]` | Commands nobody may run: players, operators, command blocks, functions and the console. They are left out of the command tree players get, so they are not suggested either. An entry is a command (`"stop"`, also `minecraft:stop`) or a command with subcommands (`"soulshale fork"`, also `/soul fork`). Only the `admin` source of the control socket (`admin.control-socket`) runs them. Environment: `SOULSHALE_COMMANDS__BLOCKED`. |
+| `blocked` | setting | yes | `[]` | `[]` | `[]` | `[]` | `[]` | Commands nobody may run: players, operators, command blocks, functions and the console. They are left out of the command tree players get, so they are not suggested either. An entry is a command (`"stop"`, also `minecraft:stop`) or a command with subcommands (`"soulshale pregen"`, also `/soul pregen`). Only the `admin` source of the control socket (`admin.control-socket`) runs them. Environment: `SOULSHALE_COMMANDS__BLOCKED`. |
 
 #### `[performance.survival]`
 

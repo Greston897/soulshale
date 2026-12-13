@@ -42,7 +42,7 @@ decl! {
             FULL = 3,
             /// Refused by a plugin.
             PLUGIN = 4,
-            /// Since 1.9. Maintenance mode is on and the player may not bypass it.
+            /// Since 1.9. No longer given: the server has no maintenance mode any more.
             MAINTENANCE = 5,
         }
         /// What a player does ([`InteractEvent::action`]).

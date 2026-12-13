@@ -126,7 +126,7 @@ impl<'a> FormResponseEvent<'a> {
     }
 }
 
-///  Since 1.9. `SERVER_MAINTENANCE`.
+///  Since 1.9. `SERVER_MAINTENANCE`, which never fires (no maintenance mode any more).
 ///
 /// The record of [`ServerMaintenance`](super::super::ServerMaintenance).
 #[derive(Debug)]

@@ -104,7 +104,6 @@ pub(crate) fn fire(
         | s::STRUCTURES_LOCATE => world(e, kind, text, c, conv, h),
         s::WORLD_PREGEN_START
         | s::WORLD_PREGEN_FINISH
-        | s::SERVER_MAINTENANCE
         | s::SERVER_RESTART_SCHEDULE
         | s::SERVER_RESTART_CANCEL
         | s::SERVER_BACKUP_START
@@ -197,9 +196,6 @@ fn server(e: &mut GameEvent<'_>, kind: u32, c: &mut bool, conv: &mut Conv, h: Ha
                     finished: u32::from(e.extra != 0)
                 }
             );
-        }
-        s::SERVER_MAINTENANCE => {
-            record!(h, c, kind, ev::MaintenanceEvent { on, reason: text });
         }
         s::SERVER_RESTART_SCHEDULE | s::SERVER_RESTART_CANCEL => {
             record!(

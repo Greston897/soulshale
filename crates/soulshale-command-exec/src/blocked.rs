@@ -25,7 +25,7 @@ fn same_command(name: &str, wanted: &str) -> bool {
     name == wanted || (SOULSHALE.contains(&name) && SOULSHALE.contains(&wanted))
 }
 
-/// Blocks the commands of `entries` (`"stop"`, `"soulshale fork"`) in the tree.
+/// Blocks the commands of `entries` (`"stop"`, `"soulshale backup"`) in the tree.
 pub fn block(d: &mut CommandDispatcher, entries: &[String]) {
     let blocked = Requirement {
         level: BLOCKED_LEVEL,
@@ -86,7 +86,7 @@ mod tests {
     }
 
     fn entries() -> Vec<String> {
-        ["stop", "save-off", "soulshale fork", "soul pregen"]
+        ["stop", "save-off", "soulshale backup", "soul pregen"]
             .map(str::to_owned)
             .to_vec()
     }
@@ -112,13 +112,13 @@ mod tests {
             "stop",
             "minecraft:stop",
             "save-off",
-            "soulshale fork",
-            "soul fork",
+            "soulshale backup",
+            "soul backup",
             "soulshale pregen status",
         ] {
             assert!(d.parse_command(line, &console).is_err(), "{line} runs");
         }
-        for line in ["stop", "save-off", "soulshale fork"] {
+        for line in ["stop", "save-off", "soulshale backup"] {
             assert!(
                 d.parse_command(line, &admin).is_ok(),
                 "{line} fails for the admin"
@@ -134,7 +134,7 @@ mod tests {
         }
         let open = dispatcher(&[]);
         assert!(open.parse_command("stop", &console).is_ok());
-        assert!(open.parse_command("soulshale fork", &console).is_ok());
+        assert!(open.parse_command("soulshale backup", &console).is_ok());
     }
 
     #[test]
@@ -142,8 +142,8 @@ mod tests {
         let entries = entries();
         assert_eq!(blocked_by("/minecraft:stop", &entries), Some("stop"));
         assert_eq!(
-            blocked_by("soul fork list", &entries),
-            Some("soulshale fork")
+            blocked_by("soul backup list", &entries),
+            Some("soulshale backup")
         );
         assert_eq!(
             blocked_by("soulshale pregen start", &entries),

@@ -207,6 +207,11 @@ const RETIRED_KEYS: &[(&str, &str)] = &[
         "debug.replay-library",
         "the in-game replay viewer was removed: session recordings replay with `cargo xtask parity replay`",
     ),
+    (
+        "maintenance",
+        "maintenance mode was removed: a plugin can provide one",
+    ),
+    ("backup.skip-forks", "forks of worlds were removed"),
 ];
 
 /// Removes the [`RETIRED_KEYS`] that `text` sets from the file at `path`; returns the text

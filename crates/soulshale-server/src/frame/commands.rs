@@ -239,9 +239,7 @@ impl CommandFrame for Frame {
         args: &Args,
         builder: &mut SuggestionsBuilder<'_>,
     ) -> bool {
-        use crate::commands::{
-            backup_cmd, config_cmd, fork_cmd, plugin_manager, plugins_cmd, schedule_cmd,
-        };
+        use crate::commands::{backup_cmd, config_cmd, plugin_manager, plugins_cmd, schedule_cmd};
         if provider.starts_with(soulshale_plugin_host::SUGGEST_PREFIX) {
             let input = builder.input().to_owned();
             let args = soulshale_command_exec::dispatch::plugin_args(None, source, args, &input)
@@ -264,7 +262,6 @@ impl CommandFrame for Frame {
             suggest::PLUGINS => plugins_cmd::names(&self.global),
             suggest::PLUGIN_FILES => plugin_manager::files(&self.global),
             suggest::SOULSHALE_BACKUPS => backup_cmd::names(&frame),
-            suggest::SOULSHALE_FORKS => fork_cmd::names(&frame),
             suggest::SOULSHALE_SCHEDULE_TASKS => schedule_cmd::names(&frame),
             suggest::SOULSHALE_SCHEDULE_WHEN => schedule_cmd::when_examples(false),
             suggest::SOULSHALE_SCHEDULE_WHEN_QUOTED => schedule_cmd::when_examples(true),

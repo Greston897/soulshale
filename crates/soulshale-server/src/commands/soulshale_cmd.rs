@@ -1,7 +1,8 @@
 //! Soulshale's own commands (#250): `soulshale <sub>` (`soul`, also `soulshale:`): `version`,
 //! `status`, `profile`, `lag`, `chunks`, `entities`, `memory`, `reload config`, `debug`,
-//! `session [mark [<note>]]`, `tablist`, and Paper's `tps` and `mspt`. They cost nothing while nobody runs them: everything is read when asked, and what
-//! needs every world runs on the worlds between their ticks and answers a moment later.
+//! `session [mark [<note>]]`, and Paper's `tps` and `mspt`. They cost nothing while nobody runs
+//! them: everything is read when asked, and what needs every world runs on the worlds between
+//! their ticks and answers a moment later.
 //!
 //! Texts are translatable (`soulshale.command.*`) with their English text as the fallback.
 #![allow(
@@ -15,10 +16,9 @@ use std::path::Path;
 
 use soulshale_base::ChunkPos;
 use soulshale_command::error::CommandError;
-use soulshale_command::{Arg as ErrArg, GameValue, Parsed};
+use soulshale_command::{Arg as ErrArg, Parsed};
 use soulshale_data::entity::EntityTypeId;
 use soulshale_game::commands::{CommandId, SoulshaleOp};
-use soulshale_protocol::packets::play::clientbound::TabList;
 use soulshale_protocol::text::style::{self, Rating};
 use soulshale_protocol::text::{Arg, ClickEvent, Component, HoverEvent};
 
@@ -27,7 +27,6 @@ use super::plugins_cmd::{LICENSE, THANKS, WEBSITE};
 use super::source::CommandSource;
 use crate::diagnostics::{self, Detail, WorldSnapshot};
 use crate::global::Global;
-use crate::player_list::Uuid;
 use crate::profiler::{Finished, Kind, Report, Row, WorldProfile};
 use crate::server::Server;
 use crate::tick_rate::TickWindow;
@@ -157,7 +156,6 @@ pub(crate) fn run(
             let note = parsed.args.string("note").map_or("", String::as_str);
             session(Some(note), source, global, frame)
         }
-        SoulshaleOp::TabListSet | SoulshaleOp::TabListClear => tab_list(op, parsed, source, env),
         SoulshaleOp::Plugins
         | SoulshaleOp::PluginsReload
         | SoulshaleOp::PluginsEnable
@@ -167,78 +165,10 @@ pub(crate) fn run(
         | SoulshaleOp::TunnelOn
         | SoulshaleOp::TunnelOff
         | SoulshaleOp::TunnelName => super::tunnel_cmd::run(op, parsed, source, frame),
-        SoulshaleOp::Fork
-        | SoulshaleOp::ForkCreative
-        | SoulshaleOp::ForkList
-        | SoulshaleOp::ForkTp
-        | SoulshaleOp::ForkReset
-        | SoulshaleOp::ForkResetConfirm
-        | SoulshaleOp::ForkDelete
-        | SoulshaleOp::ForkDeleteConfirm => super::fork_cmd::run(op, parsed, source, global, frame),
         SoulshaleOp::Voice => Ok(super::voice_cmd::run(source, global)),
         // The operator subcommands.
         _ => super::admin_cmd::run(op, parsed, source, env, server),
     }
-}
-
-/// `soulshale tablist <targets> set <header> <footer>` and `... clear`: sets (or empties) the
-/// player list header and footer of the targets. Nothing is kept: a player who joins later or
-/// switches servers behind a proxy sees none until the next command.
-fn tab_list(
-    op: SoulshaleOp,
-    parsed: &Parsed<CommandId>,
-    source: &CommandSource,
-    env: &mut Env<'_>,
-) -> Result<i32, CommandError> {
-    let missing = |name: &str| {
-        CommandError::new(
-            "command.exception",
-            vec![ErrArg::Str(format!("missing argument {name}"))],
-        )
-    };
-    let component = |name: &str| match parsed.args.game(name) {
-        Some(GameValue::Component(c)) => Ok(c),
-        _ => Err(missing(name)),
-    };
-    let selector = parsed
-        .args
-        .selector("targets")
-        .ok_or_else(|| missing("targets"))?;
-    let targets = super::select::many(env, source, selector)?;
-    let texts = match op {
-        SoulshaleOp::TabListSet => Some((component("header")?, component("footer")?)),
-        _ => None,
-    };
-    let mut count = 0i32;
-    for target in &targets {
-        let Some((sink, _)) = env.global.roster.players.connection(Uuid(target.uuid)) else {
-            continue;
-        };
-        let (header, footer) = match texts {
-            Some((header, footer)) => (
-                super::text::resolve(env, source, header, Some(target))?,
-                super::text::resolve(env, source, footer, Some(target))?,
-            ),
-            None => (Component::text(""), Component::text("")),
-        };
-        sink.send(&TabList { header, footer });
-        count = count.saturating_add(1);
-    }
-    let line = if texts.is_some() {
-        t(
-            "tablist.done",
-            "Set the tab list header and footer of %s players",
-            vec![value(count.to_string())],
-        )
-    } else {
-        t(
-            "tablist.cleared",
-            "Cleared the tab list header and footer of %s players",
-            vec![value(count.to_string())],
-        )
-    };
-    source.send_system(env.global, style::success(line));
-    Ok(count)
 }
 
 /// `soulshale version`: the version (a click copies it), a thank-you, website and licence.

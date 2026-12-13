@@ -296,12 +296,11 @@ impl ServerGlobal for Services {
     }
 
     fn maintenance(&self, _caller: &Caller<'_>) -> Result<bool> {
-        Ok(self.live()?.maintenance_on())
+        Ok(false)
     }
 
-    fn set_maintenance(&self, _caller: &Caller<'_>, on: bool, reason: &str) -> Result<()> {
-        let reason = on.then(|| reason.to_owned());
-        running(self.live()?.set_maintenance(reason))
+    fn set_maintenance(&self, _caller: &Caller<'_>, _on: bool, _reason: &str) -> Result<()> {
+        Err(Error::unsupported())
     }
 
     fn schedule_restart(&self, _caller: &Caller<'_>, seconds: u32, reason: &str) -> Result<()> {
