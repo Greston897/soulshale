@@ -13,7 +13,8 @@
 #    last published results and dates in latest.json), the 1c1g files into benchmarks/1c1g/
 #    (results-1c1g.json likewise keeps the scenarios the run did not measure), commits
 #    on bench/results-<date> and pushes it; prints `PUBLISHED <branch>` (hand the branch to the
-#    normal landing). Not normal: publishes nothing, prints `SKIPPED` with the reasons, stores
+#    normal landing; it carries every publication pushed before but not landed yet, the gate
+#    judges against those). Not normal: publishes nothing, prints `SKIPPED` with the reasons, stores
 #    them as gate.txt in the run directory on the benchmark machine and exits with 3.
 # --dry-run: only the gate, nothing pushed or stored. --force: gate the run even when it was
 # published or skipped before, and publish it even when it is not normal (by hand, after someone
@@ -58,6 +59,21 @@ date=$(date -u -d "${stamp:0:4}-${stamp:4:2}-${stamp:6:2}" +%F)
 
 git -C "$repo" fetch --quiet origin dev
 published=$(git -C "$repo" show "$ref:benchmarks/results/latest.json" | jq -r '.date // ""')
+# Publications pushed but not landed yet (a bench/results-<date> branch nobody handed to the
+# landing): the new one builds on them, so the gate judges against the newest published values
+# instead of older ones and landing the new branch lands them too. Branches of runs older than
+# the published one were superseded and stay out.
+git -C "$repo" fetch --quiet --prune origin '+refs/heads/bench/*:refs/remotes/origin/bench/*'
+pending=()
+day=$(date -u -d "${published:0:4}-${published:4:2}-${published:6:2}" +%F 2> /dev/null || echo 0)
+for b in $(git -C "$repo" for-each-ref --sort=refname --format='%(refname:short)' \
+    'refs/remotes/origin/bench/results-*'); do
+    [[ ${b#origin/bench/results-} > $day ]] || continue
+    git -C "$repo" merge-base --is-ancestor "$b" "$ref" && continue
+    pending+=("$b")
+    d=$(git -C "$repo" show "$b:benchmarks/results/latest.json" | jq -r '.date // ""')
+    [[ ! $d > $published ]] || published=$d
+done
 if ! $force && [[ ! $stamp > $published ]]; then
     echo "NOTHING NEW: the newest finished run $id is published already ($published)"
     exit 0
@@ -90,6 +106,14 @@ else
     git -C "$repo" worktree prune
     git -C "$repo" worktree add --quiet --detach "$tree" "$ref"
 fi
+for b in "${pending[@]}"; do
+    echo "builds on $b (published, not landed yet)"
+    git -C "$tree" merge --quiet --no-edit "$b" || {
+        git -C "$tree" merge --abort
+        echo "$b does not merge into $ref: land or delete it first"
+        exit 1
+    }
+done
 # Its own target directory: never share one with another checkout's `cargo xtask`.
 xtask() { (cd "$tree" && CARGO_TARGET_DIR=$work/target cargo run --locked -q -p xtask -- "$@"); }
 
