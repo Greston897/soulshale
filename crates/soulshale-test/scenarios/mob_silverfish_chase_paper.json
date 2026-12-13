@@ -1,5 +1,5 @@
 {
-  "description": "The paper profile (#799) on mob_silverfish_chase: A silverfish chases a survival player.",
+  "description": "The balanced profile (#799) on mob_silverfish_chase: A silverfish chases a survival player.",
   "time": 18000,
   "region": [
     [
@@ -94,6 +94,6 @@
       "finalize": false
     }
   ],
-  "profile": "paper",
+  "profile": "balanced",
   "tier": "fast"
 }

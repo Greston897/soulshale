@@ -791,7 +791,7 @@ impl Session {
         let client_child = match child {
             Ok(c) => c,
             Err(e) => {
-                let _ = xvfb.kill();
+                stop_xvfb(&mut xvfb);
                 return Err(format!("{}: {e}", java.display()));
             }
         };
@@ -812,8 +812,7 @@ impl Session {
     fn stop(mut self) {
         let _ = self.client.kill();
         let _ = self.client.wait();
-        let _ = self.xvfb.kill();
-        let _ = self.xvfb.wait();
+        stop_xvfb(&mut self.xvfb);
     }
 
     fn step(&mut self, step: &str) -> std::result::Result<String, String> {
@@ -1295,7 +1294,20 @@ impl Session {
 
     fn respawn(&mut self) -> std::result::Result<String, String> {
         let n = self.name.clone();
-        self.setup(&[format!("kill {n}")])?;
+        // A player still changing dimension after the portal step ignores `kill` (Vanilla
+        // keeps it invulnerable until its client confirms the teleport): kill until dead.
+        let dead = format!("entity @a[name={n},nbt={{Health:0.0f}}]");
+        let mut killed = false;
+        for _ in 0..10 {
+            self.setup(&[format!("kill {n}")])?;
+            if self.wait_for(1, &dead)? {
+                killed = true;
+                break;
+            }
+        }
+        if !killed {
+            return Err("still alive 10 kills after the portal step".to_owned());
+        }
         sleep_ms(3000);
         self.screenshot("death");
         // The death screen's "Respawn" button: 200 × 20 at (width / 2 - 100, height / 4 + 72).
@@ -1348,7 +1360,7 @@ fn start_xvfb() -> Result<(Child, String)> {
     static START: Mutex<()> = Mutex::new(());
     let _guard = START.lock().map_err(|e| e.to_string())?;
     for n in 100..400 {
-        if Path::new(&format!("/tmp/.X{n}-lock")).exists() {
+        if !free_display(n) {
             continue;
         }
         let display = format!(":{n}");
@@ -1370,10 +1382,43 @@ fn start_xvfb() -> Result<(Child, String)> {
             }
             sleep_ms(100);
         }
-        let _ = xvfb.kill();
-        let _ = xvfb.wait();
+        stop_xvfb(&mut xvfb);
     }
     Err("Xvfb did not start on any display from :100 to :399".to_owned())
+}
+
+/// Whether display `n` is free: no lock, or the lock of an Xvfb that is gone (killed before it
+/// could remove its lock and socket), which is removed then.
+fn free_display(n: u32) -> bool {
+    let lock = PathBuf::from(format!("/tmp/.X{n}-lock"));
+    let Ok(text) = std::fs::read_to_string(&lock) else {
+        return !lock.exists();
+    };
+    let alive = text
+        .trim()
+        .parse::<u32>()
+        .is_ok_and(|pid| Path::new(&format!("/proc/{pid}")).exists());
+    if alive {
+        return false;
+    }
+    let _ = std::fs::remove_file(format!("/tmp/.X11-unix/X{n}"));
+    std::fs::remove_file(&lock).is_ok()
+}
+
+/// Stops an Xvfb so that it removes its lock and socket (SIGTERM), killing it if it lingers.
+fn stop_xvfb(xvfb: &mut Child) {
+    let _ = Command::new("kill")
+        .args(["-TERM", &xvfb.id().to_string()])
+        .status();
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(3) {
+        if xvfb.try_wait().ok().flatten().is_some() {
+            return;
+        }
+        sleep_ms(50);
+    }
+    let _ = xvfb.kill();
+    let _ = xvfb.wait();
 }
 
 /// Whether the answer of `list` names `name`.

@@ -55,6 +55,16 @@ pub enum ServerEvent {
     },
     /// The server is stopping: it saves and ends.
     Stopping,
+    /// Storage cannot write (a full disk or quota): `unwritten` records are kept in memory
+    /// and retried; a stop before they are written loses them.
+    StorageFull {
+        /// Records and files kept so far.
+        unwritten: usize,
+        /// The error of the write, e.g. "No space left on device".
+        message: String,
+    },
+    /// Every kept record is written again.
+    StorageRecovered,
     /// How the server runs, every 20 ticks (a second at the normal tick rate) while it ticks:
     /// figures it measures anyway, read without adding work to the tick.
     Stats(ServerStats),
@@ -164,6 +174,27 @@ impl Events {
                 flushed,
             });
         }
+    }
+
+    /// The write state of the server's storage, whose changes become events if an embedder
+    /// listens.
+    pub(crate) fn storage_health(&self) -> soulshale_storage::StorageHealth {
+        let health = soulshale_storage::StorageHealth::default();
+        if self.on() {
+            let events = self.clone();
+            health.set_hook(Box::new(move |event| {
+                events.emit(|| match event {
+                    soulshale_storage::StorageEvent::Full { unwritten, message } => {
+                        ServerEvent::StorageFull {
+                            unwritten: *unwritten,
+                            message: message.clone(),
+                        }
+                    }
+                    soulshale_storage::StorageEvent::Recovered => ServerEvent::StorageRecovered,
+                });
+            }));
+        }
+        health
     }
 
     /// The tunnel's observer that turns its states into events; `None` without an embedder.

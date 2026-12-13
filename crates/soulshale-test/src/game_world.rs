@@ -885,7 +885,7 @@ fn weather_data(spec: &WorldSpec) -> WeatherData {
 
 /// The world simulation rules of a profile other than `vanilla` (budgets, exploits, hoppers,
 /// items, explosions; Vanilla's `max-chained-neighbor-updates`): the fluid fuzzer (#372) runs
-/// its Vanilla recordings in the `paper` and `performance` profiles too. Everything else of
+/// its Vanilla recordings in the `balanced` and `performance` profiles too. Everything else of
 /// the game world stays Vanilla's.
 fn apply_profile(settings: &mut LevelSettings, profile: &str) -> Result<(), String> {
     use soulshale_config::{Profile, RuleSet, WorldRules};

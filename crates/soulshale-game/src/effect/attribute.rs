@@ -95,7 +95,7 @@ impl Attribute {
     pub fn by_name(name: &str) -> Option<Self> {
         ATTRIBUTES
             .iter()
-            .position(|a| a.name == name)
+            .position(|a| soulshale_data::registry::is_identifier(a.name, name))
             .and_then(|i| u8::try_from(i).ok())
             .map(Self)
     }

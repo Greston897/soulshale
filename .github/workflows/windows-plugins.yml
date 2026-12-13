@@ -85,7 +85,7 @@ jobs:
         if: inputs.release == ''
         with:
           path: ~/.cache/soulshale/vanilla-data
-          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
           restore-keys: vanilla-data-v2-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.release == ''

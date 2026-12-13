@@ -1,16 +1,11 @@
-// The page: starts and stops the server, shows its console, exports and imports the server
-// folder. The server's files are in the origin private file system under `soulshale/`.
+// The developer page (`cargo xtask web --serve`): every call of the runtime API (`runtime.js`)
+// behind plain controls. The product page lives on the website and uses the same API.
 
-import { startServer } from './host.js';
-import { unzip, zip } from './zip.js';
+import * as rt from './runtime.js';
 
 const $ = (id) => document.getElementById(id);
-const ROOT = 'soulshale';
-const SERVER = 'server';
 const params = new URLSearchParams(location.search);
-// The relay's captcha page and its state (served by its gateway).
-const CAPTCHA = (params.get('captcha') ?? 'https://tunnel.soulshale.org:25581').replace(/\/$/, '');
-let server = null;
+let session = null;
 
 function print(text) {
   const out = $('console');
@@ -20,185 +15,147 @@ function print(text) {
   if (atEnd) out.scrollTop = out.scrollHeight;
 }
 
-function problem() {
-  if (!globalThis.crossOriginIsolated) {
-    return 'This page needs cross-origin isolation (the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp) for the server\'s threads.';
-  }
-  if (!navigator.storage || !navigator.storage.getDirectory) {
-    return 'This browser has no origin private file system, where the server keeps its files.';
-  }
-  return null;
+const selected = () => $('server').value;
+
+async function refresh() {
+  const list = await rt.servers.list();
+  const keep = selected();
+  $('server').replaceChildren(...list.map((s) => {
+    const option = new Option(`${s.name} (${s.id})${s.running ? ' – running' : ''}${s.folder ? ` – folder ${s.folder.name}` : ''}`, s.id);
+    option.selected = s.id === keep;
+    return option;
+  }));
+  controls();
 }
 
-function running(on) {
-  $('start').disabled = on || !$('eula').checked;
+function controls() {
+  const has = Boolean(selected());
+  const on = session !== null;
+  $('start').disabled = on || !has || !$('eula').checked;
   $('stop').disabled = !on;
   $('line').disabled = !on;
-  $('export').disabled = on;
-  $('import').disabled = on;
+  for (const id of ['rename', 'remove', 'import', 'attach', 'detach', 'settings']) $(id).disabled = on || !has;
+  for (const id of ['export-server', 'export-world', 'sync']) $(id).disabled = !has;
 }
 
-async function serverFolder(create) {
-  const root = await navigator.storage.getDirectory();
-  const dir = await root.getDirectoryHandle(ROOT, { create });
-  return dir.getDirectoryHandle(SERVER, { create });
-}
-
-// A pass the relay gave the server earlier (`tunnel.pass`: relay, pass, expiry) that is still
-// valid for a while: the server shows it instead of a captcha.
-async function hasPass() {
+// Runs a click's work, prints its failure, refreshes the list.
+const act = (work) => async (event) => {
   try {
-    const file = await (await serverFolder(true)).getFileHandle('tunnel.pass');
-    const [, pass, expires] = (await (await file.getFile()).text()).split('\n');
-    return Boolean(pass) && Number(expires) > Date.now() / 1000 + 60;
-  } catch {
-    return false;
+    await work(event);
+  } catch (error) {
+    print(`${error.code ? `[${error.code}] ` : ''}${error.message}\n`);
   }
-}
-
-// When the relay asks for a captcha before a new tunnel: the check in a window of the relay's
-// page (this page is cross-origin isolated and cannot embed it), solved once before the start.
-// Returns the solved ticket for the server, '' when none is needed, null when it was not solved.
-async function captcha() {
-  if (!$('tunnel').checked || (await hasPass())) return '';
-  const ticket = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-  const state = async () => (await fetch(`${CAPTCHA}/captcha/state?t=${ticket}`, { cache: 'no-store' })).json();
-  let first;
-  try {
-    first = await state();
-  } catch {
-    return ''; // The relay is unreachable: the server reports that itself.
-  }
-  if (!first.enabled) return '';
-  const link = `${first.page}/captcha?t=${ticket}`;
-  $('captcha-link').href = link;
-  $('captcha').hidden = false;
-  window.open(link, '_blank', 'noopener,width=480,height=640');
-  try {
-    const until = Date.now() + 15 * 60 * 1000;
-    while (Date.now() < until) {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      try {
-        if ((await state()).solved) return ticket;
-      } catch {
-        // Try again.
-      }
-    }
-    return null;
-  } finally {
-    $('captcha').hidden = true;
-  }
-}
+  await refresh().catch(() => {});
+};
 
 async function start() {
-  running(true);
+  if ((await rt.folder.status(selected())).permission === 'prompt') await rt.folder.permit(selected());
   $('console').textContent = '';
-  await serverFolder(true);
-  await navigator.storage.persist?.();
-  const ticket = await captcha();
-  if (ticket === null) {
-    print('The check was not completed; press Start to try again.\n');
-    running(false);
+  const check = await rt.tunnel.captcha(selected());
+  if (check) {
+    $('captcha-link').href = check.url;
+    $('captcha').hidden = false;
+    window.open(check.url, '_blank', 'noopener,width=480,height=640');
+    const solved = await check.solved().finally(() => {
+      $('captcha').hidden = true;
+    });
+    if (!solved) {
+      print('The check was not completed; press Start to try again.\n');
+      return;
+    }
+  }
+  const memoryMiB = Number($('memory').value) || undefined;
+  print(`Starting with ${JSON.stringify(rt.defaults({ memoryMiB }))}\n`);
+  session = await rt.start(selected(), {
+    eulaAccepted: $('eula').checked,
+    memoryMiB,
+    tunnelTicket: check?.ticket,
+    onOutput: print,
+    onEvent: (event) => print(`[event] ${JSON.stringify(event)}\n`),
+    onExit: (code, error) => {
+      print(`\nThe server ended (exit code ${code})${error ? `: ${error}` : ''}.\n`);
+      session = null;
+      refresh();
+    },
+  });
+}
+
+async function exportServer(what) {
+  const id = selected();
+  if (globalThis.showSaveFilePicker) {
+    const handle = await showSaveFilePicker({ suggestedName: `soulshale-${what}.zip` });
+    const bytes = await rt.zip.exportTo(id, await handle.createWritable(), { what });
+    print(`Exported ${bytes} bytes of files.\n`);
     return;
   }
-  const bytes = new Uint8Array(await (await fetch('soulshale-web.wasm')).arrayBuffer());
-  const env = {
-    SOULSHALE_DIR: `/${SERVER}`,
-    SOULSHALE_LISTEN_FD: '4',
-    SOULSHALE_EULA: String($('eula').checked),
-    SOULSHALE_TUNNEL__ENABLED: String($('tunnel').checked),
-    TMPDIR: '/tmp',
-  };
-  if (ticket) env.SOULSHALE_TUNNEL_TICKET = ticket;
-  try {
-    server = await startServer({
-      bytes,
-      spawn: (kind) => new Worker(new URL(`./${kind}.js`, import.meta.url), { type: 'module' }),
-      channel: () => {
-        const c = new MessageChannel();
-        return [c.port1, c.port2];
-      },
-      storage: { module: new URL('./storage-opfs.js', import.meta.url).href, root: ROOT },
-      env,
-      gateway: params.get('gateway') || undefined,
-      apiRelay: params.get('api-relay') ?? 'https://tunnel.soulshale.org:25581/fetch?url=',
-      onOutput: print,
-      onExit: (code, error) => {
-        print(`\nThe server ended (exit code ${code})${error ? `: ${error}` : ''}.\n`);
-        server = null;
-        running(false);
-      },
-    });
-  } catch (error) {
-    print(`Cannot start the server: ${error}\n`);
-    server = null;
-    running(false);
-  }
-}
-
-async function collect(dir, prefix, out) {
-  for await (const [name, handle] of dir.entries()) {
-    if (handle.kind === 'directory') await collect(handle, `${prefix}${name}/`, out);
-    else out.push([`${prefix}${name}`, new Uint8Array(await (await handle.getFile()).arrayBuffer())]);
-  }
-  return out;
-}
-
-async function exportWorld() {
-  // The Vanilla data in `cache/` is downloaded again where the archive is imported.
-  const files = (await collect(await serverFolder(true), '', [])).filter(([name]) => !name.startsWith('cache/'));
+  const file = await rt.zip.exportFile(id, { what });
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(zip(files));
-  link.download = 'soulshale-server.zip';
+  link.href = URL.createObjectURL(file);
+  link.download = file.name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
-async function importWorld(file) {
-  if (!confirm('Replace the server folder in this browser with the archive?')) return;
-  const entries = await unzip(await file.arrayBuffer());
-  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(ROOT, { create: true });
-  await root.removeEntry(SERVER, { recursive: true }).catch(() => {});
-  const base = await root.getDirectoryHandle(SERVER, { create: true });
-  for (const [name, data] of entries) {
-    const parts = name.split('/').filter((p) => p && p !== '.' && p !== '..');
-    const fileName = parts.pop();
-    if (!fileName) continue;
-    let dir = base;
-    for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
-    const writable = await (await dir.getFileHandle(fileName, { create: true })).createWritable();
-    await writable.write(data);
-    await writable.close();
+async function init() {
+  const support = await rt.support();
+  if (!support.ok) {
+    $('unsupported').textContent = `This browser cannot run the server here: ${JSON.stringify(support)}`;
+    $('unsupported').hidden = false;
+    $('setup').hidden = true;
+    return;
   }
-  print(`Imported ${entries.length} files.\n`);
-}
-
-const unsupported = problem();
-if (unsupported) {
-  $('unsupported').textContent = unsupported;
-  $('unsupported').hidden = false;
-  $('setup').hidden = true;
-} else {
-  running(false);
-  $('eula').addEventListener('change', () => running(server !== null));
-  $('start').addEventListener('click', start);
-  $('stop').addEventListener('click', () => server && server.stop());
-  $('export').addEventListener('click', () => exportWorld().catch((e) => print(`Export failed: ${e}\n`)));
-  $('import').addEventListener('change', (event) => {
+  if (rt.developer) {
+    rt.configure({
+      gateway: params.get('gateway') ?? undefined,
+      apiRelay: params.get('api-relay') ?? undefined,
+      captcha: params.get('captcha') ?? undefined,
+    });
+  }
+  $('attach').hidden = $('detach').hidden = !support.folder;
+  $('eula').addEventListener('change', controls);
+  $('server').addEventListener('change', controls);
+  $('create').addEventListener('click', act(async () => {
+    await rt.storage.persist();
+    const created = await rt.servers.create({ name: prompt('Name of the new server', 'My server') || 'My server' });
+    await refresh();
+    $('server').value = created.id;
+  }));
+  $('rename').addEventListener('click', act(() => rt.servers.rename(selected(), prompt('New name') || 'My server')));
+  $('remove').addEventListener('click', act(async () => {
+    if (confirm('Remove this server and all its files from the browser?')) await rt.servers.remove(selected());
+  }));
+  $('settings').addEventListener('click', act(async () => {
+    const current = await rt.settings.get(selected());
+    const changed = prompt('Settings (JSON)', JSON.stringify(current));
+    if (changed) await rt.settings.set(selected(), JSON.parse(changed));
+  }));
+  $('start').addEventListener('click', act(start));
+  $('stop').addEventListener('click', () => session && session.stop());
+  $('export-server').addEventListener('click', act(() => exportServer('server')));
+  $('export-world').addEventListener('click', act(() => exportServer('world')));
+  $('import').addEventListener('change', act(async (event) => {
     const file = event.target.files[0];
     event.target.value = '';
-    if (file) importWorld(file).catch((e) => print(`Import failed: ${e}\n`));
-  });
+    if (file && confirm('Replace the server\'s files with the archive?')) print(`Imported ${JSON.stringify(await rt.zip.importFrom(selected(), file))}\n`);
+  }));
+  $('attach').addEventListener('click', act(async () => {
+    print(`Attached ${JSON.stringify(await rt.folder.attach(selected(), await showDirectoryPicker({ mode: 'readwrite' })))}\n`);
+  }));
+  $('detach').addEventListener('click', act(() => rt.folder.detach(selected())));
+  $('sync').addEventListener('click', act(async () => print(`Synced ${JSON.stringify(await rt.folder.sync(selected()))}\n`)));
   $('command').addEventListener('submit', (event) => {
     event.preventDefault();
     const line = $('line').value.trim();
-    if (line && server) {
+    if (line && session) {
       print(`> ${line}\n`);
-      server.send(line);
+      session.send(line);
     }
     $('line').value = '';
   });
   addEventListener('beforeunload', (event) => {
-    if (server) event.preventDefault();
+    if (session) event.preventDefault();
   });
+  await refresh();
 }
+
+init().catch((error) => print(`The page failed: ${error.stack || error}\n`));

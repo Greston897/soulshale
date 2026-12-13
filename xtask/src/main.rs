@@ -37,7 +37,7 @@
 //! cargo xtask testserver incidents [list [<count>] | show <id> | fetch [<id>...]]
 //! cargo xtask docker [--proxy] [--push] [--in-docker] [--tag <tag>]...
 //! cargo xtask egg [--check] | egg smoke [--image <ref>]
-//! cargo xtask web [--serve <addr>] [--smoke <server folder> [--runs <n>]]
+//! cargo xtask web [--serve <addr>] [--smoke <server folder> [--runs <n>]] [--smoke-browser] [--e2e <relay>]
 //! cargo xtask web-bundle <out dir>
 //! cargo xtask config-docs [--check]
 //! cargo xtask loadtest [--server soulshale|paper|folia|both] [--steps <n,...>] [--hold <s>] ...
@@ -102,6 +102,7 @@ mod version;
 mod weak;
 mod web;
 mod web_bundle;
+mod web_e2e;
 mod worldgen;
 
 use std::path::{Path, PathBuf};
@@ -239,7 +240,7 @@ pub const USAGE: &str = "usage:
   cargo xtask parity farms [--profile NAME] [--config FILE] [--no-overload] [--ticks N]
                            [--tolerance PERCENT] [--slack ITEMS] [--jobs N] [--heap SIZE]
                            [<world>...]
-      Farm-rate and dupe check for a non-vanilla profile (#799, default paper): the farm,
+      Farm-rate and dupe check for a non-vanilla profile (#799, default balanced): the farm,
       sorter and flying machine worlds of the parity corpus run --ticks (default 3600) in
       Soulshale with the profile (plus --config), and again under a forced overload
       (regulators at 1 ms; --no-overload skips it). The items per kind in the region after the
@@ -379,6 +380,9 @@ pub const USAGE: &str = "usage:
       WASI_SDK_PATH. --serve serves it with cross-origin isolation (default 127.0.0.1:8080);
       --smoke starts it under Node with its files in <server folder> and stops it again;
       --runs repeats that n times, each after the first with a fresh world in <folder>/again/.
+      --smoke-browser [<chrome>] starts it twice in a headless Chrome/Chromium; --e2e <relay>
+      [--chrome <chrome>] runs the runtime's end-to-end test there: a server on a local
+      soulshale-relay, a bot joins through it, export/import round trip.
   cargo xtask web-bundle <out dir>
       Build the web shell like `web` and write the versioned web bundle of a release (module,
       runtime, developer page, manifest.json with version, commit and SHA-256 of every file) to
@@ -753,7 +757,7 @@ fn main() -> ExitCode {
 }
 
 /// The guard of the comparisons against Vanilla (golden regen and bless, parity, sweeps): they
-/// run on the `vanilla` profile only (#319; the default is `paper`), so a `SOULSHALE_PROFILE`
+/// run on the `vanilla` profile only (#319; the default is `balanced`), so a `SOULSHALE_PROFILE`
 /// with another profile fails them. An empty variable is ignored, like the server does.
 fn require_vanilla_profile(value: Option<&str>) -> Result<()> {
     match value.map(str::trim).filter(|v| !v.is_empty()) {
@@ -822,7 +826,7 @@ mod profile_guard_tests {
         for ok in [None, Some(""), Some("vanilla"), Some("Vanilla")] {
             assert!(super::require_vanilla_profile(ok).is_ok(), "{ok:?}");
         }
-        for bad in ["paper", "performance", "nonsense"] {
+        for bad in ["balanced", "performance", "nonsense"] {
             assert!(super::require_vanilla_profile(Some(bad)).is_err(), "{bad}");
         }
     }

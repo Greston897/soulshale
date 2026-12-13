@@ -19,13 +19,41 @@ pub struct Registry {
     pub sorted: &'static [u16],
 }
 
+/// The namespace and path of `name` as `Identifier.parse` splits it: the namespace defaults
+/// to `minecraft` when there is no `:` or nothing before it.
+pub fn split_identifier(name: &str) -> (&str, &str) {
+    match name.split_once(':') {
+        Some((namespace, path)) if !namespace.is_empty() => (namespace, path),
+        Some((_, path)) => ("minecraft", path),
+        None => ("minecraft", name),
+    }
+}
+
+/// `true` if `name` read as an identifier ([`split_identifier`]) is the full name `full`
+/// (`namespace:path`).
+pub fn is_identifier(full: &str, name: &str) -> bool {
+    let (namespace, path) = split_identifier(name);
+    full.len() == namespace.len() + 1 + path.len()
+        && full.starts_with(namespace)
+        && full[namespace.len()..].starts_with(':')
+        && full.ends_with(path)
+}
+
 impl Registry {
-    /// Protocol id of `name`.
+    /// Protocol id of `name`, read as a Vanilla identifier (`Identifier.parse`): without a
+    /// namespace (`stone`, `:stone`) it is `minecraft:stone`.
     pub fn id(&self, name: &str) -> Option<u16> {
-        let i = self
-            .sorted
-            .binary_search_by(|&i| self.entries[usize::from(i)].cmp(name))
-            .ok()?;
+        let (namespace, path) = split_identifier(name);
+        let i = if namespace.len() + 1 + path.len() == name.len() {
+            // Written with its namespace: compare the name as it is.
+            self.sorted
+                .binary_search_by(|&i| self.entries[usize::from(i)].cmp(name))
+        } else {
+            let full = namespace.bytes().chain(*b":").chain(path.bytes());
+            self.sorted
+                .binary_search_by(|&i| self.entries[usize::from(i)].bytes().cmp(full.clone()))
+        }
+        .ok()?;
         Some(self.sorted[i])
     }
 

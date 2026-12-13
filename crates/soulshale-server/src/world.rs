@@ -9,7 +9,9 @@ use soulshale_base::hash::FxHashMap;
 use soulshale_config::WorldRules;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
-use soulshale_world::chunks::{Chunks, FULL_LEVEL, MAX_FOCUS, MAX_TICKET_LEVEL, TicketId};
+use soulshale_world::chunks::{
+    Chunks, FULL_LEVEL, MAX_FOCUS, MAX_TICKET_LEVEL, PlayerArea, TicketId,
+};
 use soulshale_world::entity::EntityId;
 use soulshale_world::tracking::{TrackerOutput, Viewer};
 
@@ -58,6 +60,7 @@ mod entity_phase;
 mod entry;
 mod initial_spawn;
 mod joining;
+mod lead;
 mod night_skip;
 mod portal_command;
 mod profile;
@@ -175,6 +178,8 @@ pub struct ServerWorld {
     focus: tickets::Focus,
     /// `performance.chunks.player-max-load-rate`.
     load_rates: tickets::LoadRates,
+    /// The load tickets ahead of fast players in the circle shape.
+    leads: lead::Leads,
     scratch: Vec<ChunkPos>,
     /// `performance.region-threading`: the busy tiles' measured costs (empty while it is off).
     tile_costs: soulshale_game::level::tiles::TileCosts,
@@ -372,6 +377,7 @@ impl ServerWorld {
             warm_spawn: (false, None),
             focus: tickets::Focus::default(),
             load_rates,
+            leads: lead::Leads::default(),
             center_tickets: FxHashMap::default(),
             reported: RuleCounters::default(),
             scratch: Vec::new(),
@@ -494,6 +500,11 @@ impl ServerWorld {
             alive
         });
         self.load_rates.retain(|id| entities.player(id).is_some());
+        if matches!(chunks.settings().player_area, PlayerArea::Circle { .. })
+            && self.leads.update(chunks, &self.player_tickets, self.ticks)
+        {
+            self.update_urgent_spawns();
+        }
     }
 
     /// `ServerChunkCache.move` outside a client move (a player the server placed itself): the
@@ -575,7 +586,15 @@ impl ServerWorld {
         frame: &std::sync::Arc<crate::frame::Frame>,
         arrival: crate::players::Arrival,
     ) {
-        let chunk = self.spawn_chunk(arrival.saved.as_ref().map(|saved| saved.pos));
+        // Where it will stand: its saved position, else where a plugin or the harness puts a
+        // new player, else the world spawn.
+        let at = arrival.saved.as_ref().map(|saved| saved.pos).or_else(|| {
+            arrival
+                .spawn_at
+                .as_ref()
+                .map(|at| [at.pos.x, at.pos.y, at.pos.z])
+        });
+        let chunk = self.spawn_chunk(at);
         let prepared = self
             .spawn_prepared
             .iter()
@@ -1011,11 +1030,15 @@ impl ServerWorld {
     /// Gives every player centre a new load ticket after its level or shape changed.
     fn replace_load_tickets(&mut self) {
         let chunks = &mut self.level.chunks;
+        let arrivals = self.leads.clear(chunks);
         for (center, entry) in &mut self.center_tickets {
             // The new ticket first: chunks in both areas stay loaded.
             let ticket = chunks.add_player_ticket(*center);
             chunks.remove_ticket(entry.1);
             entry.1 = ticket;
+        }
+        if arrivals {
+            self.update_urgent_spawns();
         }
     }
 

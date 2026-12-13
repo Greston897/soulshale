@@ -28,14 +28,13 @@ pub enum Kind {
 pub enum Profile {
     /// Vanilla behaviour, as exact as possible. Deviates only for security.
     Vanilla,
-    /// Vanilla plus what technical players need.
-    Technical,
-    /// Paper's defaults (the default, #319): behaves like a default Paper server.
+    /// The default (#319, #1223): faster than Vanilla without changing anything players notice;
+    /// redstone, farms and plugins keep working, known exploits are off.
     #[default]
-    Paper,
+    Balanced,
     /// Spigot's defaults.
     Spigot,
-    /// `paper` plus Soulshale's strongest optimizations that change Vanilla behaviour only a
+    /// `balanced` plus Soulshale's strongest optimizations that change Vanilla behaviour only a
     /// little (activation range, merge radii, spawn and despawn tuning, overload protection, ...).
     Performance,
     /// `performance` plus crowd mode (`performance.crowd`): far players move less smoothly and
@@ -43,12 +42,21 @@ pub enum Profile {
     Crowd,
 }
 
+/// Profile names that were renamed or removed, with the profile that has their values now.
+/// A `soulshale.toml` that still selects one is rewritten on the next start; the variable
+/// `SOULSHALE_PROFILE` is still accepted with a warning.
+pub const RETIRED_PROFILES: &[(&str, Profile)] = &[
+    // Renamed (#1223): not a copy of Paper's defaults, but Soulshale's balanced default.
+    ("paper", Profile::Balanced),
+    // Removed (#1223): it had Vanilla's value for every rule.
+    ("technical", Profile::Vanilla),
+];
+
 impl Profile {
     /// All profiles, in documentation order.
-    pub const ALL: [Profile; 6] = [
+    pub const ALL: [Profile; 5] = [
         Profile::Vanilla,
-        Profile::Technical,
-        Profile::Paper,
+        Profile::Balanced,
         Profile::Spigot,
         Profile::Performance,
         Profile::Crowd,
@@ -58,8 +66,7 @@ impl Profile {
     pub fn name(self) -> &'static str {
         match self {
             Profile::Vanilla => "vanilla",
-            Profile::Technical => "technical",
-            Profile::Paper => "paper",
+            Profile::Balanced => "balanced",
             Profile::Spigot => "spigot",
             Profile::Performance => "performance",
             Profile::Crowd => "crowd",
@@ -70,21 +77,34 @@ impl Profile {
     pub fn summary(self) -> &'static str {
         match self {
             Profile::Vanilla => "reproduces Vanilla behaviour as exactly as possible",
-            Profile::Technical => "Vanilla plus what technical players need",
-            Profile::Paper => "behaves like a default Paper server",
+            Profile::Balanced => "faster than Vanilla without changing anything players notice",
             Profile::Spigot => "behaves like a default Spigot server",
             Profile::Performance => {
-                "paper plus Soulshale's strongest optimizations, deviates a little from Vanilla"
+                "balanced plus Soulshale's strongest optimizations, deviates a little from Vanilla"
             }
             Profile::Crowd => "performance plus crowd mode for very many players in one place",
         }
     }
 
-    /// Parses a profile name (case-insensitive).
+    /// Parses a profile name (case-insensitive). Retired names are not accepted here, see
+    /// [`Profile::retired`].
     pub fn parse(name: &str) -> Option<Profile> {
         Profile::ALL
             .into_iter()
             .find(|p| p.name().eq_ignore_ascii_case(name.trim()))
+    }
+
+    /// The profile that replaced the retired name `name` ([`RETIRED_PROFILES`]).
+    pub fn retired(name: &str) -> Option<Profile> {
+        RETIRED_PROFILES
+            .iter()
+            .find(|(old, _)| old.eq_ignore_ascii_case(name.trim()))
+            .map(|&(_, profile)| profile)
+    }
+
+    /// Parses a profile name like [`Profile::parse`], also accepting a retired name.
+    pub fn parse_or_retired(name: &str) -> Option<Profile> {
+        Profile::parse(name).or_else(|| Profile::retired(name))
     }
 }
 
@@ -944,7 +964,7 @@ impl<T: RuleValue> RuleValue for DisabledOr<T> {
 ///         chunks: ChunkRules = "performance.chunks" {
 ///             /// Chunks sent to one player per tick.
 ///             send_rate: u32 = "send-rate", Performance, range = [1, 1024],
-///                 vanilla = 16, paper = 8;
+///                 vanilla = 16, balanced = 8;
 ///             /// Worker threads; read once at startup.
 ///             threads: u16 = "threads", Setting, restart = true, vanilla = 0;
 ///         }
@@ -954,7 +974,7 @@ impl<T: RuleValue> RuleValue for DisabledOr<T> {
 ///
 /// The TOML key of a rule is `<group key>.<key>`; hot paths read plain fields
 /// (`rules.chunks.send_rate`). Profiles not given take the `vanilla` value, except
-/// `performance`, which builds on `paper` (the `paper` value, then the `vanilla` one), and
+/// `performance`, which builds on `balanced` (the `balanced` value, then the `vanilla` one), and
 /// `crowd`, which builds on `performance`. `range` bounds
 /// numeric values (inclusive, checked on load); `restart = true` marks rules that are read only at
 /// startup, all others are hot-reloadable; `secret = true` keeps the value out of logs.
@@ -973,8 +993,7 @@ macro_rules! rules {
                             $(, restart = $restart:literal)?
                             $(, secret = $secret:literal)?
                             , vanilla = $vanilla:expr
-                            $(, technical = $technical:expr)?
-                            $(, paper = $paper:expr)?
+                            $(, balanced = $balanced:expr)?
                             $(, spigot = $spigot:expr)?
                             $(, performance = $performance:expr)?
                             $(, crowd = $crowd:expr)?
@@ -1047,21 +1066,19 @@ macro_rules! rules {
                             $(
                                 $field: match profile {
                                     $crate::Profile::Vanilla => $vanilla,
-                                    $crate::Profile::Technical =>
-                                        $crate::__rules_pick!($($technical)? ; $vanilla),
-                                    $crate::Profile::Paper =>
-                                        $crate::__rules_pick!($($paper)? ; $vanilla),
+                                    $crate::Profile::Balanced =>
+                                        $crate::__rules_pick!($($balanced)? ; $vanilla),
                                     $crate::Profile::Spigot =>
                                         $crate::__rules_pick!($($spigot)? ; $vanilla),
                                     $crate::Profile::Performance => $crate::__rules_pick!(
                                         $($performance)? ;
-                                        $crate::__rules_pick!($($paper)? ; $vanilla)
+                                        $crate::__rules_pick!($($balanced)? ; $vanilla)
                                     ),
                                     $crate::Profile::Crowd => $crate::__rules_pick!(
                                         $($crowd)? ;
                                         $crate::__rules_pick!(
                                             $($performance)? ;
-                                            $crate::__rules_pick!($($paper)? ; $vanilla)
+                                            $crate::__rules_pick!($($balanced)? ; $vanilla)
                                         )
                                     ),
                                 },

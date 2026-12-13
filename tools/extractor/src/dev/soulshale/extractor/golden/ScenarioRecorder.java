@@ -495,7 +495,7 @@ public final class ScenarioRecorder {
         }
       }
       // A session snapshot's saved data of the dimension (the dragon fight, the border...).
-      copyTreeAll(e.getValue().resolve("data"), target.resolve("data"));
+      copySnapshotData(e.getValue().resolve("data"), target.resolve("data"));
     }
     if (world.has("level")) {
       // `world.level` (#352): the snapshot world's data packs and command saved data.
@@ -1446,8 +1446,20 @@ public final class ScenarioRecorder {
     }
   }
 
-  /** Copies {@code from} with its subfolders to {@code to}; a missing {@code from} copies nothing. */
-  private static void copyTreeAll(Path from, Path to) throws IOException {
+  /**
+   * Copies a snapshot's {@code data} folder {@code from} with its subfolders to {@code to}, all
+   * but its chunk tickets ({@code minecraft/chunk_tickets.dat}); a missing {@code from} copies
+   * nothing. A scenario's forced chunks are its own ({@code world.forced}, {@code force} and
+   * {@code unforce}): the tickets a snapshot was saved with (the {@code /forceload} of a parity
+   * world's preparation) would tick chunks the scenario does not hold, and every one of them
+   * draws from the level random ({@code ServerLevel.tickChunk}). Soulshale's harness leaves them
+   * out too ({@code server_world::folder::copy_snapshot_data}).
+   */
+  private static void copySnapshotData(Path from, Path to) throws IOException {
+    copySnapshotData(from, to, from);
+  }
+
+  private static void copySnapshotData(Path from, Path to, Path root) throws IOException {
     if (!Files.isDirectory(from)) {
       return;
     }
@@ -1456,8 +1468,9 @@ public final class ScenarioRecorder {
       for (Path f : files.toList()) {
         Path target = to.resolve(f.getFileName().toString());
         if (Files.isDirectory(f)) {
-          copyTreeAll(f, target);
-        } else if (Files.isRegularFile(f)) {
+          copySnapshotData(f, target, root);
+        } else if (Files.isRegularFile(f)
+            && !root.relativize(f).equals(Path.of("minecraft", "chunk_tickets.dat"))) {
           Files.copy(f, target);
         }
       }

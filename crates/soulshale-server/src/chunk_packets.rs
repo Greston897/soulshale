@@ -750,7 +750,7 @@ mod tests {
         let block_entities = soulshale_game::level::BlockEntities::default();
         let mut packets = ChunkPackets::default();
         let mut rules =
-            soulshale_config::WorldRules::for_profile(soulshale_config::Profile::Paper).chunks;
+            soulshale_config::WorldRules::for_profile(soulshale_config::Profile::Balanced).chunks;
         rules.packet_recompression = 4;
         packets.set_rules(&rules);
         let sinks: Vec<Recorder> = (0..40).map(|_| Recorder::default()).collect();
@@ -795,7 +795,7 @@ mod tests {
         let block_entities = soulshale_game::level::BlockEntities::default();
         let mut packets = ChunkPackets::default();
         let mut rules =
-            soulshale_config::WorldRules::for_profile(soulshale_config::Profile::Paper).chunks;
+            soulshale_config::WorldRules::for_profile(soulshale_config::Profile::Balanced).chunks;
         rules.packet_recompression = 4;
         packets.set_rules(&rules);
         let sinks: Vec<Recorder> = (0..2).map(|_| Recorder::default()).collect();

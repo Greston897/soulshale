@@ -1,0 +1,3 @@
+tick = 80
+cause = "Session replays where a resting item (horizontal motion below 1e-5) moves on another tick: in 30100/2026-11-29_09-06-15 (per-player run of p1, shrunk to no players and no actions) Vanilla applies the item's gravity at tick 80 and Soulshale does not, so the tick of the four-tick rhythm of ItemEntity.tick ((tickCount + id) % 4) differs for an item loaded from the snapshot; likely its entity id or tickCount after loading, not analysed further. 30100/2026-11-29_09-00-29 (tick 490) and 2026-12-05_13-11-31 (tick 287, a moving item) not analysed"
+owner = "game-systems-developer (replay harness, entity ids of loaded items)"

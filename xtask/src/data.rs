@@ -108,9 +108,19 @@ pub fn export(root: &Path, args: &[&str]) -> Result<()> {
     };
     let out = PathBuf::from(dir);
     vanilla::remove_dir(&out)?;
-    copy_dir(&cache::current(root)?, &out.join("vanilla"))?;
     let jobs = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
-    for (pin, data) in cache::kept_pins(root)?.iter().zip(cache::kept(root, jobs)?) {
+    // The current version extracts beside the older ones (each entry has its own work folder):
+    // on a missing cache their extractions overlap instead of running one after the other.
+    let (current, kept) = std::thread::scope(|s| {
+        let current = s.spawn(|| cache::current(root));
+        let kept = cache::kept(root, jobs);
+        let current = current
+            .join()
+            .unwrap_or_else(|_| Err("the extraction of the current version panicked".to_owned()));
+        (current, kept)
+    });
+    copy_dir(&current?, &out.join("vanilla"))?;
+    for (pin, data) in cache::kept_pins(root)?.iter().zip(kept?) {
         copy_dir(&data, &out.join("multiversion").join(&pin.id))?;
     }
     println!("vanilla data exported to {}", out.display());

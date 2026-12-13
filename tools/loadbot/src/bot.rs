@@ -722,7 +722,11 @@ impl Conn {
     async fn login(&mut self, name: &str, config: &Config) -> BotResult<()> {
         self.queue(&Intention {
             protocol_version: soulshale_protocol::PROTOCOL_VERSION,
-            host: config.host.clone(),
+            host: if config.address.is_empty() {
+                config.host.clone()
+            } else {
+                config.address.clone()
+            },
             port: config.port,
             intent: Intent::Login,
         })?;

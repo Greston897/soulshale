@@ -7,13 +7,13 @@ A world ticks on one thread. With players spread out, most of that tick is work 
 chunk: natural mob spawning and random ticks. The tile region mode spreads this work over the
 compute pool. It is a rule because it cannot be tick-exact with Vanilla: Vanilla draws one
 random stream in one world-wide order, and any parallel split changes who draws which number.
-It is on in the `paper` profile (the default) and in `performance` and `crowd`; `vanilla`,
-`technical` and `spigot` keep it off. A `soulshale.toml` that sets the key keeps its value
+It is on in the `balanced` profile (the default) and in `performance` and `crowd`; `vanilla`
+and `spigot` keep it off. A `soulshale.toml` that sets the key keeps its value
 whatever the profile says.
 
 ```toml
 [performance.region-threading]
-enabled = true   # on in paper, performance and crowd; off in vanilla, technical, spigot
+enabled = true   # on in balanced, performance and crowd; off in vanilla, spigot
 tile-size = 16   # edge of a tile in chunks, 8 to 32
 ```
 
@@ -210,7 +210,7 @@ the connections' writers from several threads at once was slower than from one.
 
 One thread owns a world and runs its tick in Vanilla's order; there is no region threading and
 none is planned. More cores help through the two patterns above only. Where the rest of a busy
-tick goes (500 spread players, paper profile): the entity walk, the players' ticks, the chunk
+tick goes (500 spread players, balanced profile): the entity walk, the players' ticks, the chunk
 system's bookkeeping, scheduled ticks and the commit of random ticks. The seams for each:
 
 - **Players' packets.** Each player's queue is handled in connection order; the read part (the

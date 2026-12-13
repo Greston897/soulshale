@@ -249,6 +249,9 @@ pub struct Experience {
     pub progress: f32,
     pub total: i32,
     pub seed: i32,
+    /// `lastSentExp = -1`: the client must get `set_experience` on the next sync even when
+    /// the total did not change (level costs keep the total). Not saved.
+    pub resend: bool,
 }
 
 impl Experience {
@@ -265,6 +268,9 @@ impl Experience {
 
     /// `giveExperienceLevels` (without the level-up sound).
     pub fn give_levels(&mut self, amount: i32) {
+        if amount != 0 {
+            self.resend = true;
+        }
         self.level = self.level.saturating_add(amount);
         if self.level < 0 {
             self.level = 0;
@@ -280,6 +286,9 @@ impl Experience {
 
     /// `giveExperiencePoints` calling `level_up` with the new level of every level gained.
     pub fn give_points_with(&mut self, points: i32, level_up: &mut dyn FnMut(i32)) {
+        if points != 0 {
+            self.resend = true;
+        }
         self.progress += points as f32 / self.needed_for_next_level() as f32;
         self.total = self.total.saturating_add(points).max(0);
         while self.progress < 0.0 {
@@ -298,6 +307,18 @@ impl Experience {
             level_up(self.level);
             self.progress /= self.needed_for_next_level() as f32;
         }
+    }
+
+    /// `onEnchantmentPerformed`: takes `cost` levels and sets the new enchantment seed.
+    pub fn enchantment_performed(&mut self, cost: i32, seed: i32) {
+        self.level = self.level.saturating_sub(cost);
+        if self.level < 0 {
+            self.level = 0;
+            self.progress = 0.0;
+            self.total = 0;
+        }
+        self.seed = seed;
+        self.resend = true;
     }
 }
 
@@ -825,6 +846,7 @@ impl Survival {
             progress: float(data, "XpP").unwrap_or(0.0),
             total: int(data, "XpTotal").unwrap_or(0),
             seed: int(data, "XpSeed").unwrap_or(0),
+            resend: false,
         };
         s.score = int(data, "Score").unwrap_or(0);
         s.origin = crate::paper_extra::load_origin(data);
@@ -1098,7 +1120,7 @@ impl Survival {
 
     /// Forces the next [`sync`](Self::sync) to send the experience (`lastSentExp = -1`).
     pub fn resend_experience(&mut self) {
-        self.sent.exp = Sent::default().exp;
+        self.xp.resend = true;
     }
 
     /// `Entity.firstTick`: the player has not ticked yet.
@@ -1183,9 +1205,9 @@ impl Survival {
         self.sync_experience(sink);
     }
 
-    /// `doTick`'s `set_experience` when the total experience changed.
+    /// `doTick`'s `set_experience` when the total experience changed or a change forced it.
     pub fn sync_experience(&mut self, sink: &dyn crate::player::PacketSink) {
-        if self.xp.total != self.sent.exp {
+        if std::mem::take(&mut self.xp.resend) || self.xp.total != self.sent.exp {
             self.sent.exp = self.xp.total;
             sink.send(&SetExperience {
                 progress: self.xp.progress,

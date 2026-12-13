@@ -14,11 +14,13 @@ cargo xtask web --serve 127.0.0.1:8080         # the same, then serves the page
 cargo xtask web --smoke /tmp/web-server        # starts and stops the server under Node
 cargo xtask web --smoke /tmp/web-server --runs 5   # five times, each with a fresh world
 cargo xtask web-bundle /tmp/web-bundle         # the versioned web bundle of a release
+cargo xtask web --smoke-browser                # first and second start in headless Chrome
+cargo xtask web --e2e <soulshale-relay binary> # runtime end to end (local relay, a bot joins)
 ```
 
 The web bundle (`soulshale-<version>-mc<minecraft>-web.tar.gz`, a release file; the nightly keeps
-dev's as the artifact `web-bundle-dev`) holds the module, the runtime (`host.js`, `kernel.js`,
-`thread.js`, `wasi.js`, `zip.js`, `storage-opfs.js`), the developer page, LICENSE, NOTICE and
+dev's as the artifact `web-bundle-dev`) holds the module, the runtime (`runtime.js`, `store.js`, `mirror.js`,
+`files-worker.js`, `host.js`, `kernel.js`, `thread.js`, `wasi.js`, `zip.js`, `storage-opfs.js`), the developer page, LICENSE, NOTICE and
 THIRD-PARTY-LICENSES (needs cargo-about), and `manifest.json`: version, Minecraft version, commit,
 the entry points (`entry`, `wasm`, `workers`, `storage`, `page`) and the size and SHA-256 of every
 file. Its `hash` (the first 16 hex digits of the SHA-256 over the file sums) changes with any file;
@@ -29,9 +31,58 @@ The page needs cross-origin isolation for its threads (`SharedArrayBuffer`): it 
 with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`,
 as `--serve` does. Any static host that sets these two headers works.
 
-On the page: accept the Minecraft EULA, start the server, type commands into the console, and
-export or import the server folder as a ZIP. At the first start the server downloads the
+The page (`index.html`, `app.js`) is a developer page: several servers, start and stop, the
+console, ZIP export and import, an own folder. At the first start the server downloads the
 Vanilla data from Mojang like everywhere else.
+
+## The runtime API
+
+Pages use only `runtime.js` (no UI in it); the product page on the website does the same.
+
+```js
+import * as rt from './runtime.js';
+rt.support()                      // { ok, missing, mobile, memory, folder, device }
+rt.defaults({ memoryMiB })        // { memoryMiB, pages, cores, budgetMiB, viewDistance }
+rt.servers.list() / get(id) / create({ name }) / remove(id) / rename(id, name)
+rt.settings.get(id) / set(id, values)          // the web shell's settings mode, stopped only
+rt.storage.estimate() / persist() / persisted()
+rt.zip.exportTo(id, writable, { what: 'world'|'server' }) / exportFile(id, { what }) / importFrom(id, file)
+rt.folder.attach(id, dirHandle) / detach(id) / status(id) / permit(id) / sync(id) / resolve(id, keep, { backup })
+const s = await rt.start(id, { eulaAccepted, memoryMiB, onOutput, onEvent, onExit });
+s.send(line); s.stop(); s.save(); s.kill();
+```
+
+`eulaAccepted: true` is the user's click on Start next to the Minecraft EULA sentence: the
+runtime then writes `eula.txt` with `eula=true` (Vanilla's format, comment line and date) into
+the server's folder if it does not accept the EULA yet. Without it, a server whose `eula.txt`
+does not accept the EULA is refused (`eula`), as Vanilla refuses to start.
+
+Errors are `RuntimeError`s with a `code` (`eula`, `busy`, `another-running`, `running`,
+`folder-conflict`, `storage-full`, `no-world`, ...).
+
+- **Storage:** OPFS `soulshale/servers/<id>.json` (metadata) and `soulshale/servers/<folder>/`
+  (the server's files, the preopen `/` of its runs); `soulshale/cache/` (Vanilla data, shared,
+  mounted at `/cache`) and `soulshale/tmp/` (mounted at `/tmp`). The kernel's path resolution
+  refuses `..` above the preopen, so a run cannot name another server's files.
+- **Locks:** Web Locks `soulshale:server:<id>` (one run, export or import of a server across
+  tabs) and `soulshale:running` (one running server per browser).
+- **Memory and cores:** 512, 1024 (default), 1536 or 2048 MiB (`memoryMiB`; anything else is
+  refused with `memory`; the shell gets it in bytes as `SOULSHALE_WEB_MEMORY_LIMIT`); half the cores (1–8, one per 128 MiB at most); `performance.budget.memory` = the
+  maximum less 16 MiB per thread less 128 MiB.
+- **ZIP:** streamed both ways (`zip.js`): data descriptors and ZIP64 (> 4 GiB), region files
+  stored, the rest deflated. Export while running behind a save barrier (`save-off`,
+  `save-all flush`, copy, `save-on`). Import finds the world by `level.dat` (≤ 2 folders deep:
+  a whole server, a singleplayer save or a bare world), refuses `..`, absolute paths, drive
+  letters, links and encrypted entries, checks the sizes against the free space, aborts an
+  entry that inflates beyond its declared size, and writes into a new folder that replaces the
+  old one only when complete.
+- **Own folder (Chromium):** OPFS stays the live store; the folder is a mirror synced at save
+  points (every 5 minutes, when the tab is hidden, at stop) with `.soulshale-sync.json` as its
+  manifest. Changed in the folder only: copied in at the next start. Changed on both sides:
+  `folder-conflict`; `folder.resolve` keeps the other side (`world-conflict-<time>/` in the
+  folder, or a ZIP backup). A file the mirror never wrote is never removed.
+- **Endpoints:** the relay is fixed; `rt.configure({ gateway, apiRelay, env })` works only on
+  `localhost` (the developer page's `?gateway=` and `?api-relay=`).
 
 ## How it works
 
@@ -54,8 +105,11 @@ Vanilla data from Mojang like everywhere else.
   `tunnel {state, address, message}` (`state`: `connecting`, `online`, `reconnecting`,
   `captcha`, `offline`), `captcha {url}`, `players {online, max, names}` (on changes, checked
   once a second), `saved {generation, flushed}` (every world saved; `flushed`: on disk, as
-  after `save-all flush`), `stats {…}` (below), `stopping`, and `stopped {code}` (the shell
-  ended, also after a failed start). Unknown fields and events are to be ignored: more come.
+  after `save-all flush`), `storage-full {unwritten, message}` (writes fail, e.g. the
+  browser storage quota is used up: the unsaved records stay in memory and are retried, a
+  stop before they are written loses them), `storage-ok` (every kept record is written
+  again), `stats {…}` (below), `stopping`, and `stopped {code}` (the shell ended, also after
+  a failed start). Unknown fields and events are to be ignored: more come.
 - **Stats.** Every 20 ticks (a second at the normal tick rate) while the server ticks, nothing
   while it is paused: `tps` (over those ticks, at most the tick rate), `mspt` and `msptMax`
   (mean and longest tick in ms), `ticks` (the ms of each of those ticks, oldest first, for a
@@ -78,7 +132,7 @@ Vanilla data from Mojang like everywhere else.
   in Vanilla), `tunnel.enabled = true`, `performance.threads.tick-phases` at most 4 and
   `storage.io-threads = 1` (every thread takes a 16 MiB stack of the tab's memory).
 
-URL parameters of the page: `gateway` (WebSocket address template, `{host}` and `{port}` are
+URL parameters of the developer page (localhost only): `gateway` (WebSocket address template, `{host}` and `{port}` are
 replaced; default `wss://{host}:25581/`) and `api-relay` (prefix for Mojang API requests; empty
 turns it off).
 

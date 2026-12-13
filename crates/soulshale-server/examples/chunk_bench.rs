@@ -16,7 +16,7 @@
 //! through the saved terrain, one chunk at a time, and reports the chunks read per chunk moved
 //! and the chunks in memory (`--radius` must cover the flight and the view).
 //! `--vanilla-order` decorates in Vanilla's order (`performance.chunks.vanilla-feature-order`,
-//! on in the `vanilla` profile; off by default as in `paper`).
+//! on in the `vanilla` profile; off by default as in `balanced`).
 //! `--cold` packs every generated full chunk as a cold chunk (#298) with LZ4 and zstd and
 //! unpacks it again: time per chunk and memory before and after.
 //! `--inline` runs every job on the world thread at submission (the test-mode scheduler): one
@@ -641,7 +641,7 @@ fn anti_xray(chunks: &Chunks, radius: i32) {
         .flat_map(|x| (-radius..=radius).map(move |z| ChunkPos::new(x, z)))
         .filter(|p| chunks.chunk(*p).is_some())
         .collect();
-    let mut rules = WorldRules::for_profile(Profile::Paper).anti_xray;
+    let mut rules = WorldRules::for_profile(Profile::Balanced).anti_xray;
     for mode in [
         AntiXrayMode::Disabled,
         AntiXrayMode::Hide,

@@ -95,7 +95,11 @@ impl TicketShape {
     pub fn reach(&self, level: u8, max: u8) -> i32 {
         match self {
             TicketShape::Square => i32::from(max.saturating_sub(level)),
-            TicketShape::Area(area) => area.radius,
+            // Outside the core the level rises by one per Chebyshev step from it.
+            TicketShape::Area(area) => {
+                let beyond = (max + area.full_level).saturating_sub(FULL_LEVEL + level);
+                (area.full_radius + i32::from(beyond)).min(area.radius)
+            }
         }
     }
 }

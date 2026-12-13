@@ -1,7 +1,7 @@
 {
-  "description": "The paper profile (#799) on mob_path_recompute_blocks: ServerLevel.sendBlockUpdated for navigating mobs (#214, G-01): a hurt pig panics along a path to a random spot; a ring of stone placed around it a few ticks later changes collision shapes near its remaining path, so it recomputes the path at once (shouldRecomputePath, recomputePath) instead of walking into the wall.",
+  "description": "The balanced profile (#799) on mob_path_recompute_blocks: ServerLevel.sendBlockUpdated for navigating mobs (#214, G-01): a hurt pig panics along a path to a random spot; a ring of stone placed around it a few ticks later changes collision shapes near its remaining path, so it recomputes the path at once (shouldRecomputePath, recomputePath) instead of walking into the wall.",
   "tier": "fast",
-  "profile": "paper",
+  "profile": "balanced",
   "level_rng": true,
   "time": 6000,
   "region": [

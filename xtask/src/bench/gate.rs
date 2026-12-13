@@ -236,7 +236,11 @@ fn check(
 fn unchecked_profile(server: &str, old: &Value) -> bool {
     match super::servers::target_of(server) {
         Ok((crate::loadtest::Target::Soulshale, Some(profile))) if profile != "vanilla" => {
-            old["profile"].as_str() != Some(profile)
+            // Results published before a rename name the profile's retired name.
+            old["profile"]
+                .as_str()
+                .and_then(soulshale_config::Profile::parse_or_retired)
+                != soulshale_config::Profile::parse(profile)
         }
         _ => false,
     }

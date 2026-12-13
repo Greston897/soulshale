@@ -246,6 +246,47 @@ fn drop_retired_keys(path: &Path, mut text: String) -> String {
     text
 }
 
+/// Rewrites a retired `profile` name ([`rule::RETIRED_PROFILES`]) in the file at `path` to the
+/// profile that replaced it, with one line in the log; returns the text (unchanged if it does not
+/// parse or sets no retired name: loading handles those).
+fn migrate_retired_profile(path: &Path, text: String) -> String {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return text;
+    };
+    let Some(old) = table.get("profile").and_then(toml::Value::as_str) else {
+        return text;
+    };
+    if Profile::parse(old).is_some() {
+        return text;
+    }
+    let Some(profile) = Profile::retired(old) else {
+        return text;
+    };
+    let edited = edit::KeyPath::parse("profile").and_then(|key| {
+        edit::set_in_text(&text, &key, &toml::Value::String(profile.name().to_owned()))
+    });
+    match edited.map(|edited| write_private(path, &edited).map(|()| edited)) {
+        Ok(Ok(edited)) => {
+            log::info!(
+                "{SOULSHALE_FILE}: the profile \"{old}\" is retired, rewrote it to \
+                 \"{profile}\" (same behaviour)"
+            );
+            edited
+        }
+        Ok(Err(e)) => {
+            log::warn!(
+                "{SOULSHALE_FILE} cannot be written ({e}): profile \"{old}\" is read as \
+                 \"{profile}\""
+            );
+            text
+        }
+        Err(e) => {
+            log::warn!("{SOULSHALE_FILE}: cannot rewrite profile \"{old}\" ({e})");
+            text
+        }
+    }
+}
+
 impl Config {
     /// Loads both files from `dir`, writing `server.properties` back with all keys and creating
     /// a commented `soulshale.toml` if it is missing.
@@ -300,7 +341,8 @@ impl Config {
             text
         };
         let text = if write {
-            drop_retired_keys(&toml_path, text)
+            let text = drop_retired_keys(&toml_path, text);
+            migrate_retired_profile(&toml_path, text)
         } else {
             text
         };
@@ -309,7 +351,7 @@ impl Config {
             message: e.to_string(),
         })?;
         if !table.contains_key("profile") {
-            // Written before `paper` became the default (#319): the server keeps Vanilla.
+            // Written before a non-Vanilla default existed (#319): the server keeps Vanilla.
             table.insert(
                 "profile".to_owned(),
                 toml::Value::String("vanilla".to_owned()),
@@ -354,13 +396,33 @@ impl Config {
         match fs::write(path, with_vanilla_profile(text)) {
             Ok(()) => log::info!(
                 "{SOULSHALE_FILE} sets no profile: wrote profile = \"vanilla\" into it, so \
-                     this server keeps its Vanilla behaviour (new servers default to \"paper\")"
+                     this server keeps its Vanilla behaviour (new servers default to \"balanced\")"
             ),
             Err(e) => log::warn!(
                 "{SOULSHALE_FILE} sets no profile and cannot be written ({e}): using \
-                     \"vanilla\" for this run (new servers default to \"paper\")"
+                     \"vanilla\" for this run (new servers default to \"balanced\")"
             ),
         }
+    }
+
+    /// The profile `name` selects. A retired name ([`rule::RETIRED_PROFILES`]) selects the
+    /// profile that replaced it, with a warning when it comes from `SOULSHALE_PROFILE` (the
+    /// file's is rewritten on start, see [`migrate_retired_profile`]).
+    fn profile_named(name: &str, from_env: bool) -> Result<Profile, String> {
+        if let Some(profile) = Profile::parse(name) {
+            return Ok(profile);
+        }
+        let profile = Profile::retired(name).ok_or_else(|| {
+            let names: Vec<&str> = Profile::ALL.iter().map(|p| p.name()).collect();
+            format!("unknown profile {name:?} ({})", names.join(", "))
+        })?;
+        if from_env {
+            log::warn!(
+                "SOULSHALE_PROFILE={name} is a retired profile name: using \"{profile}\"; set \
+                 SOULSHALE_PROFILE={profile}"
+            );
+        }
+        Ok(profile)
     }
 
     /// Builds the configuration from parsed parts. Unknown keys are logged as warnings;
@@ -403,11 +465,7 @@ impl Config {
             },
         };
         let profile = match profile_name {
-            Some(name) => Profile::parse(&name).ok_or_else(|| {
-                format!(
-                    "unknown profile {name:?} (vanilla, technical, paper, spigot, performance or crowd)"
-                )
-            })?,
+            Some(name) => Self::profile_named(&name, env.profile.is_some())?,
             None => Profile::default(),
         };
         let extra_worlds = match table.remove("extra-worlds") {
@@ -891,7 +949,8 @@ pub fn warn_if_world_readable(path: &Path, secrets: &str) {
 
 /// The comment above `profile` in `soulshale.toml`.
 const PROFILE_HINT: &str = "# \"vanilla\" reproduces Vanilla behaviour as exactly as possible; \
-                            \"paper\" (default) behaves like a default Paper server.\n";
+                            \"balanced\" (default) is faster than Vanilla without changing \
+                            anything players notice.\n";
 
 /// `text` with `profile = "vanilla"` after its leading comments (top-level keys must come
 /// before the first table).
@@ -964,8 +1023,8 @@ pub(crate) fn soulshale_toml(
     let mut out = String::from(
         "# Soulshale configuration. Vanilla's options are in server.properties.\n\
          #\n\
-         # A profile presets every rule: vanilla, technical, paper, spigot,\n\
-         # performance (paper plus Soulshale's optimizations that deviate a little from\n\
+         # A profile presets every rule: vanilla, balanced, spigot,\n\
+         # performance (balanced plus Soulshale's optimizations that deviate a little from\n\
          # Vanilla) or crowd (performance plus crowd mode, for thousands of players in\n\
          # one place).\n\
          # Uncomment a key to override the profile. Per-world overrides go into\n\

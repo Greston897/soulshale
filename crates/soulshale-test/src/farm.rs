@@ -1,7 +1,7 @@
 //! Farm-rate and dupe check for non-`vanilla` profiles (#799).
 //!
 //! The parity suite runs everything in the `vanilla` profile, so it does not see what a
-//! deviation of `paper` (or any other profile) does to farms. This check runs the farm and
+//! deviation of `balanced` (or any other profile) does to farms. This check runs the farm and
 //! contraption worlds of the parity corpus (`cargo xtask parity farms`) in Soulshale with a
 //! profile and extra configuration and compares the items in the observed region after the last
 //! tick, per item kind, with Vanilla's run of the same scenario:

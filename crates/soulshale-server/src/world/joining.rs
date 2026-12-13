@@ -94,9 +94,10 @@ impl ServerWorld {
         self.update_urgent_spawns();
     }
 
-    /// The spawn areas of the logins and joins still waiting for them go before all other
-    /// chunk work ([`Chunks::set_urgent`]): a join into new terrain does not wait behind the
-    /// views of the players already online. Only the order of the work changes.
+    /// The spawn areas of the logins and joins still waiting for them, and the arrivals of
+    /// players that jumped in the circle shape, go before all other chunk work
+    /// ([`Chunks::set_urgent`]): a join into new terrain does not wait behind the views of the
+    /// players already online. Only the order of the work changes.
     pub(super) fn update_urgent_spawns(&mut self) {
         let mut areas: Vec<(ChunkPos, u8)> = Vec::new();
         let centers = self
@@ -110,6 +111,15 @@ impl ServerWorld {
             }
             if !areas.iter().any(|(c, _)| *c == center) {
                 areas.push((center, PREPARE_CHUNK_RADIUS));
+            }
+        }
+        // Players that jumped, in the circle shape (`super::lead`).
+        for center in self.leads.arrivals() {
+            if areas.len() >= MAX_FOCUS {
+                break;
+            }
+            if !areas.iter().any(|(c, _)| *c == center) {
+                areas.push((center, super::lead::ARRIVAL_RADIUS));
             }
         }
         self.level.chunks.set_urgent(&areas);

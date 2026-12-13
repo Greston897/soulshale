@@ -1,0 +1,3 @@
+tick = 461
+cause = "Real-player session replays: the player's own random (Entity.random of the player) is drawn a different number of times than in Vanilla after hundreds to thousands of ticks (p0: 30100/2026-11-29_17-12-25 tick 4860, 2026-11-29_20-32-19, 2026-11-29_21-11-43 tick 461; p1: 2026-12-01_20-19-35, 2026-12-05_20-03-12; p2: 2026-12-01_20-51-07; p3: 2026-12-02_19-56-47). The repros shrink only to 1000 to 2000 actions and could not be replayed locally from the kept copies (their resync worlds lacked the Nether and End, fixed in replay-results.py for new keeps); not analysed"
+owner = "gameplay-developer (player random draws)"

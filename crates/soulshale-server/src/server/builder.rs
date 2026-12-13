@@ -273,7 +273,7 @@ impl ServerBuilder {
         let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
         crate::worlds::upgrade_old_world(&dir, &level_name, &config)?;
         let layout = crate::world_format::layout(&config);
-        let writer = FileWriter::start().map_err(|e| StartError::io(&level_dir, &e))?;
+        let writer = start_writer(&events, &level_dir)?;
         let player_store = player_data(self.player_data, &plugins, &config, &level_dir, &writer)?;
         phases.lap("lock");
         let env = StartEnv {
@@ -622,6 +622,14 @@ struct StorageSlot {
     provider: Box<dyn ChunkStoreProvider>,
     built_in: Option<(IoPool, StoreSettings)>,
     save: SaveSettings,
+}
+
+/// Starts the writer of small files; it and the IO threads report to one storage health.
+fn start_writer(
+    events: &crate::events::Events,
+    level_dir: &std::path::Path,
+) -> Result<FileWriter, StartError> {
+    FileWriter::start_with(events.storage_health()).map_err(|e| StartError::io(level_dir, &e))
 }
 
 /// Starts the storage IO threads and fills the `chunk-storage` slot.

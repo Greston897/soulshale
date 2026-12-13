@@ -481,7 +481,9 @@ impl Kind {
 
     /// `Kind` by its id (`minecraft:zombie`).
     pub fn by_name(name: &str) -> Option<Kind> {
-        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        let ("minecraft", name) = soulshale_data::registry::split_identifier(name) else {
+            return None;
+        };
         Kind::ALL.iter().copied().find(|k| k.name() == name)
     }
 }

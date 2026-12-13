@@ -1,0 +1,3 @@
+tick = 77
+cause = "Spectator sessions on 30001 (2026-12-07_13-14-42, 2026-12-07_13-15-54) flying over a region about 1500 blocks wide with Bedrock players left out: the player is placed about 10 blocks off in x; with current dev the replay of 2026-12-07_13-14-42 diverges first in the level random from tick 40 (post-processing timing, session_level_random_state part 2), the position not analysed further"
+owner = "world-developer (chunk post-processing timing)"
