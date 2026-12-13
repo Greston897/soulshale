@@ -20,6 +20,7 @@ mod recompute;
 
 pub use look::*;
 pub use move_control::*;
+pub(crate) use recompute::PathBatch;
 pub use recompute::block_shape_changed;
 use recompute::recompute_path;
 

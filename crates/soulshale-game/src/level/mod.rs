@@ -386,6 +386,8 @@ pub struct Level {
     pending_blast: Option<explosion::PendingBlast>,
     /// Reused buffers of the explosions and their per-tick exposure cache.
     explosion_scratch: explosion::Scratch,
+    /// The navigating mobs' path checks while a [`Level::block_batch`] runs.
+    pub(crate) path_batch: Option<crate::mob::nav::PathBatch>,
     /// The immune blocks and look of the enchantment explosion in progress
     /// ([`Level::explode_custom`]).
     custom_explosion: Option<explosion::CustomExplosion>,
@@ -571,6 +573,7 @@ impl Level {
             output: LevelOutput::default(),
             pending_blast: None,
             explosion_scratch: explosion::Scratch::default(),
+            path_batch: None,
             custom_explosion: None,
             menu_requests: Vec::new(),
             sign_editors: Vec::new(),

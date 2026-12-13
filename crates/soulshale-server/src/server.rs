@@ -33,7 +33,7 @@ use crate::net::{NetState, VanillaPack};
 use crate::player_list::{PlayerList, Uuid};
 use crate::slot::{Origin, Slot, SlotError};
 use crate::tick_rate::{NANOS_PER_SECOND, TickRateManager};
-use crate::watchdog::{Heartbeat, WatchState, Watchdog};
+use crate::watchdog::{Heartbeat, ServerPhase, WatchState, Watchdog};
 use crate::world::{ServerWorld, TickContext, WorldId, WorldTask};
 use crate::{budget::Budget, clock::Clock};
 use soulshale_net::VirtualOpener;
@@ -133,6 +133,7 @@ fn attach_world(
 ) -> Result<(), StartError> {
     let id = world.id();
     world.start_reports();
+    watch.register_world(world.dimension(), Arc::clone(&world.phase));
     let route = match worlds {
         Worlds::Parallel(threads) => {
             let heartbeat = Arc::new(Heartbeat::new(format!("World {}", world.dimension())));
@@ -522,6 +523,7 @@ impl Server {
         let started = clock.now();
         self.budget.enter_tick();
         self.heartbeat.enter(&clock);
+        self.heartbeat.phase(ServerPhase::Start);
         self.watch.progress.store(started, Ordering::Relaxed);
 
         self.count_empty_tick();
@@ -568,10 +570,12 @@ impl Server {
         }
         // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.stats.profiler.is_active();
+        self.heartbeat.phase(ServerPhase::Commands);
         self.global_pre_phase();
         if self.plugin_reload.is_some() {
             return self.leave_held_tick(started);
         }
+        self.heartbeat.phase(ServerPhase::Joins);
         self.tick_replay();
         self.tick_clocks();
         // Joins left over from the last tick's limit (others are taken between ticks, see
@@ -580,12 +584,14 @@ impl Server {
         self.joins_this_tick = 0;
         self.accept_joins();
         let before_worlds = profiling.then(|| clock.now());
+        self.heartbeat.phase(ServerPhase::Worlds);
         self.tick_worlds();
         self.global
             .diagnostics
             .session
             .end_server_tick(&self.global);
         let after_worlds = profiling.then(|| clock.now());
+        self.heartbeat.phase(ServerPhase::Post);
         self.global_post_phase();
 
         let elapsed_nanos = clock.now().saturating_sub(started);
