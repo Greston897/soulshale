@@ -114,6 +114,7 @@ never split between owning threads.
 |---|---|---|---|
 | The server loop: tick counter, worlds, autosave, network handle, player data store | The server thread | `Server` (`soulshale-server`) | `ServerHandle::run_global` queues a task for the next global phase. |
 | Server-wide state: player list, game time and rules, weather, scoreboards, command tree, data packs, structure templates, the plugin host | Shared, changed in the global phases | `Global` (`soulshale-server`), behind `Arc` with atomics and short locks | Read from any thread; worlds read it during their tick. |
+| The server's own tools: the `ServerHandle`, the operator tools (backups, pregeneration, trim, restarts, schedules, forks) | The server | `Frame` (`soulshale-server`), behind `Arc` next to `Global` | Handed to the worlds, the tick context, the plugin services and the command sources together with `Global`. |
 | A world: its players' connections, tracking, chunk sending, tickets of players, portals and plugins, survival and mob managers | The world's owner thread | `ServerWorld` (`soulshale-server`) | `ServerHandle::run_in_world` and `TickContext::in_world` queue a task on the world's owner. |
 | A world's game state | The world's owner thread | `Level` (`soulshale-game`), inside `ServerWorld` | Code of the world's tick gets `&Level` or `&mut Level`; the read view (`Level::view`) may be shared while nobody writes ([world access](world-access.md)). |
 | Chunks, tickets, scheduled block and fluid ticks | The world's owner | `Level::chunks` (`soulshale_world::chunks::Chunks`) | Through the level. A chunk being generated or lit belongs to its job on the compute pool until it joins the world. |
@@ -123,6 +124,16 @@ never split between owning threads.
 | Sockets and connection state | The network runtime | `soulshale-net` | Decoded packets are queued for the player's world; the world writes encoded packets to the connection's sink. |
 | Configuration | The server | `Config` (`soulshale-config`) | World rules are an `Arc` swapped between ticks on a reload. |
 | Plugin state | Each plugin | `soulshale-plugin-host` | Callbacks run on the owner of their subject with a context ([plugin concepts](../plugins-concepts.md)). |
+
+`Global` is split into named parts, each with the one owner its doc comment names:
+`roster` (login and the player handling), `world` (the level and world handling), `systems`
+(data packs and command execution), `ticking` (the tick loop), `diagnostics`, `plugin` (the
+plugin bridge) and `edge` (the network layer). Others read a part; only its owner changes it.
+`Global` holds game state only. What needs the running server, its handle or the operator
+tools lives in `Frame`, which the server owns and shares next to `Global`: code that queues work
+on the server or on another world, or drives an operator tool, takes a `Frame` parameter
+instead of reaching it through `Global`. New server-side tools go into `Frame`, new shared game
+state into the part of its owner.
 
 Process-wide `static`s hold only immutable tables, caches, registries the C ABI needs, and
 per-thread scratch buffers.

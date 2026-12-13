@@ -87,7 +87,7 @@ fn tellraw(
     for target in &targets {
         let content = super::text::resolve(env, source, message, Some(target))?;
         // `ServerPlayer.sendSystemMessage`.
-        if let Some((sink, inbox)) = env.global.players.connection(Uuid(target.uuid)) {
+        if let Some((sink, inbox)) = env.global.roster.players.connection(Uuid(target.uuid)) {
             let accepts = inbox
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -114,7 +114,7 @@ fn title(
     let targets = players(env, source, parsed, "targets")?;
     let mut tracker = Tracker::<Target>::default();
     for target in &targets {
-        let Some((sink, _)) = env.global.players.connection(Uuid(target.uuid)) else {
+        let Some((sink, _)) = env.global.roster.players.connection(Uuid(target.uuid)) else {
             tracker.track(target, 1);
             continue;
         };
@@ -165,7 +165,7 @@ fn title(
 fn me(source: &CommandSource, env: &Env<'_>, message: &ChatMessage) {
     let global = env.global;
     let chat_type = ChatTypeBound {
-        chat_type: global.chat_types.emote_command,
+        chat_type: global.roster.chat_types.emote_command,
         name: source.chat_name(global),
         target_name: None,
     };
@@ -190,11 +190,12 @@ fn team_msg(
         soulshale_protocol::types::Uuid(entity.uuid).to_string()
     };
     let (team, receivers) = {
-        let board = global.systems.scoreboard();
+        let board = global.systems.game.scoreboard();
         let Some(team) = board.team_of(&own_name).cloned() else {
             return Err(CommandError::new("commands.teammsg.failed.noteam", vec![]));
         };
         let receivers: Vec<_> = global
+            .roster
             .players
             .snapshot()
             .into_iter()
@@ -221,9 +222,9 @@ fn team_msg(
             name: sender.clone(),
             target_name: Some(team_name.clone()),
         };
-        let incoming = bound(global.chat_types.team_msg_incoming);
-        let outgoing = bound(global.chat_types.team_msg_outgoing);
-        let max = global.chat.max_pending_messages;
+        let incoming = bound(global.roster.chat_types.team_msg_incoming);
+        let outgoing = bound(global.roster.chat_types.team_msg_outgoing);
+        let max = global.roster.chat.max_pending_messages;
         for receiver in &receivers {
             let chat_type = if receiver.uuid.0 == entity.uuid {
                 &outgoing
@@ -251,7 +252,7 @@ fn trigger(
     let objective = super::scores::objective(env, &parsed.args, "objective")?;
     let global = env.global;
     let (value, formatted) = {
-        let mut board = global.systems.scoreboard();
+        let mut board = global.systems.game.scoreboard();
         let Some(o) = board.objective(&objective) else {
             return Err(CommandError::new("commands.trigger.failed.invalid", vec![]));
         };
@@ -313,6 +314,7 @@ fn dialog(
             Some(GameValue::InlineOrId(InlineOrId::Id(id))) => {
                 let index = env
                     .global
+                    .world
                     .registries
                     .get("minecraft:dialog")
                     .and_then(|entries| entries.iter().position(|e| e == id))
@@ -336,7 +338,7 @@ fn dialog(
     };
     let mut tracker = Tracker::<Target>::default();
     for target in &targets {
-        if let Some((sink, _)) = env.global.players.connection(Uuid(target.uuid)) {
+        if let Some((sink, _)) = env.global.roster.players.connection(Uuid(target.uuid)) {
             match &packet {
                 Some(p) => sink.send(p),
                 None => sink.send(&ClearDialog),

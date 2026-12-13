@@ -109,9 +109,10 @@ struct Facts {
 
 /// The server's part, on the server thread.
 fn facts(server: &Server) -> Facts {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = server.global();
     let mut s = String::new();
-    let _ = writeln!(s, "Version: {}", global.version);
+    let _ = writeln!(s, "Version: {}", global.edge.version);
     let _ = writeln!(s, "Profile: {:?}", server.config().profile);
     let limits = server.limits();
     let _ = writeln!(
@@ -129,6 +130,7 @@ fn facts(server: &Server) -> Facts {
     );
     {
         let times = global
+            .ticking
             .tick_times
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -142,10 +144,10 @@ fn facts(server: &Server) -> Facts {
             }
         }
     }
-    let _ = writeln!(s, "Players online: {}", global.players.count());
+    let _ = writeln!(s, "Players online: {}", global.roster.players.count());
     let _ = writeln!(s, "\nWorlds:");
-    for (world, name, kind) in global.dimensions.iter() {
-        let loaded = global.dimensions.is_loaded(world);
+    for (world, name, kind) in global.world.dimensions.iter() {
+        let loaded = global.world.dimensions.is_loaded(world);
         let _ = writeln!(
             s,
             "  {name} ({kind}){}",
@@ -153,7 +155,7 @@ fn facts(server: &Server) -> Facts {
         );
     }
     let _ = writeln!(s, "\nPlugins:");
-    for p in global.plugins.list() {
+    for p in global.plugin.plugins.list() {
         let _ = writeln!(
             s,
             "  {}{} {} ({})",
@@ -163,7 +165,7 @@ fn facts(server: &Server) -> Facts {
             if p.enabled { "enabled" } else { "disabled" }
         );
     }
-    let jobs = global.operator.pregen.list();
+    let jobs = frame.operator.pregen.list();
     if !jobs.is_empty() {
         let _ = writeln!(s, "\nPregeneration:");
         for job in jobs {
@@ -171,7 +173,7 @@ fn facts(server: &Server) -> Facts {
         }
     }
     Facts {
-        dir: global.operator.dir().to_owned(),
+        dir: frame.operator.dir().to_owned(),
         summary: s,
         secrets: <soulshale_config::ServerRules as soulshale_config::RuleSet>::RULES
             .iter()

@@ -36,9 +36,13 @@ pub(crate) fn start(config: &Config, global: &Global) {
     }
     let off = |why: String| {
         log::warn!("Voice chat: {why}");
-        let _ = global.voice.set(VoiceState::Off(why));
+        let _ = global.edge.voice.set(VoiceState::Off(why));
     };
-    if global.plugins.wants_channel(wire::channel::REQUEST_SECRET) {
+    if global
+        .plugin
+        .plugins
+        .wants_channel(wire::channel::REQUEST_SECRET)
+    {
         off(
             "a plugin serves the Simple Voice Chat channels (the Simple Voice Chat plugin?), \
              so the built-in voice chat stays off"
@@ -89,7 +93,7 @@ pub(crate) fn start(config: &Config, global: &Global) {
         allow_recording: rules.allow_recording,
         spectator_interaction: rules.spectator_interaction,
     };
-    match Voice::start(settings, Arc::new(Hooks(global.plugins.clone()))) {
+    match Voice::start(settings, Arc::new(Hooks(global.plugin.plugins.clone()))) {
         Ok(voice) => {
             log::info!(
                 "Voice chat (Simple Voice Chat 2.6 clients) on UDP {}:{}",
@@ -104,14 +108,14 @@ pub(crate) fn start(config: &Config, global: &Global) {
                     voice.port()
                 );
             }
-            let _ = global.voice.set(VoiceState::Running(voice));
+            let _ = global.edge.voice.set(VoiceState::Running(voice));
         }
         Err(e) => off(format!("cannot bind UDP {bind}: {e}")),
     }
 }
 
 fn running(global: &Global) -> Option<&Voice> {
-    match global.voice.get()? {
+    match global.edge.voice.get()? {
         VoiceState::Running(v) => Some(v),
         VoiceState::Off(_) => None,
     }
@@ -123,7 +127,7 @@ pub(crate) fn join(global: &Global, arrival: &crate::players::Arrival) {
         return;
     };
     let (uuid, name, sink) = (arrival.uuid, &arrival.profile.name, &arrival.sink);
-    let Some((_, presence)) = global.players.presence(Uuid(uuid)) else {
+    let Some((_, presence)) = global.roster.players.presence(Uuid(uuid)) else {
         return;
     };
     let link = Link {

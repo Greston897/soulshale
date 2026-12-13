@@ -302,7 +302,7 @@ pub(super) fn slots_arg(args: &Args, name: &str, env: &Env<'_>) -> Result<SlotsA
                     (None, crate::world_setup::nbt_to_json(tag))
                 }
             };
-            let data = env.global.game();
+            let data = env.global.world.game();
             let src = slot_source::parse(&json, &data.loot)
                 .map_err(|e| CommandError::new("command.exception", vec![ErrArg::Str(e)]))?;
             Ok(SlotsArg::Source(id, src))

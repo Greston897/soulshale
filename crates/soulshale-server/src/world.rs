@@ -158,6 +158,8 @@ pub struct ServerWorld {
     /// chooses chunks ([`soulshale_world::chunks::Chunks::take_ready_changes`]).
     ready_changes: soulshale_world::chunks::ReadyChanges,
     pub(crate) players: WorldPlayers,
+    /// The server's handle and operator tools, for work on other worlds.
+    frame: Arc<crate::frame::Frame>,
     packets: ChunkPackets,
     /// Sounds and crack progress of the player handlers.
     /// The counters of the world access rules at the last report ([`Self::report_rules`]).
@@ -249,6 +251,16 @@ impl fmt::Debug for ServerWorld {
 }
 
 impl ServerWorld {
+    /// The server's handle and operator tools ([`crate::frame`]).
+    pub(crate) fn frame(&self) -> &Arc<crate::frame::Frame> {
+        &self.frame
+    }
+
+    /// The level to change, with the frame next to it.
+    pub(crate) fn level_and_frame(&mut self) -> (&mut Level, &Arc<crate::frame::Frame>) {
+        (&mut self.level, &self.frame)
+    }
+
     /// Posts the game events of the players' moves (steps, swimming, landing) and those the
     /// survival logic produced.
     fn post_player_game_events(&mut self) {
@@ -306,6 +318,7 @@ impl ServerWorld {
         mut mobs: crate::mobs::WorldMobs,
         data: soulshale_storage::saved_data::SavedDataStore,
         dragon_fight: bool,
+        frame: Arc<crate::frame::Frame>,
     ) -> ServerWorld {
         // `dimensionType().hasEnderDragonFight()`.
         if dragon_fight {
@@ -352,6 +365,7 @@ impl ServerWorld {
             ready_changes: soulshale_world::chunks::ReadyChanges::default(),
             waiting_players: Vec::new(),
             players,
+            frame,
             packets,
             updates: WorldUpdates::default(),
             player_tickets: FxHashMap::default(),
@@ -555,7 +569,12 @@ impl ServerWorld {
     /// [`PREPARE_CHUNK_RADIUS`] of its spawn position are full (`PrepareSpawnTask`: a
     /// `player_spawn` ticket loads them and the player is placed when they are ready, so it
     /// never stands above chunks that are not there).
-    pub(crate) fn join_player(&mut self, global: &Global, arrival: crate::players::Arrival) {
+    pub(crate) fn join_player(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        arrival: crate::players::Arrival,
+    ) {
         let chunk = self.spawn_chunk(arrival.saved.as_ref().map(|saved| saved.pos));
         let prepared = self
             .spawn_prepared
@@ -577,7 +596,7 @@ impl ServerWorld {
         };
         self.spawn_waiting.push((ticket, chunk, arrival));
         self.update_urgent_spawns();
-        self.place_ready_spawns(global);
+        self.place_ready_spawns(global, frame);
     }
 
     /// This world's id.
@@ -720,12 +739,13 @@ impl ServerWorld {
             self.packets.invalidate_chunk(pos.chunk());
         }
         self.packets.recompress(ctx.compute);
-        self.updates.broadcast(&mut self.level, ctx.global, self.id);
+        self.updates
+            .broadcast(&mut self.level, ctx.global, ctx.frame, self.id);
         lap!(self, Chunks);
         self.players
-            .tick_progress(&mut self.level, ctx.global, self.id, ctx.compute);
+            .tick_progress(&mut self.level, ctx.global, ctx.frame, self.id, ctx.compute);
         // Entities added or removed since `ChunkMap.tick` pair at once (`addEntity`).
-        self.pair_entities(ctx.compute, ctx.global);
+        self.pair_entities(ctx.compute, ctx.global, ctx.frame);
         // `ChunkMap.sendEntityChanges`: what the entities did this tick.
         self.send_entity_changes(ctx.compute, ctx.global);
         lap!(self, Tracking);
@@ -750,6 +770,7 @@ impl ServerWorld {
             &mut self.level,
             ctx.tick,
             ctx.global,
+            ctx.frame,
             self.id,
             &mut WorldBlocks {
                 tracker: &*self.survival.tracker,
@@ -757,11 +778,11 @@ impl ServerWorld {
             ctx.compute,
         );
         crate::scoreboard::flush(ctx.global);
-        self.pair_entities(ctx.compute, ctx.global);
+        self.pair_entities(ctx.compute, ctx.global, ctx.frame);
         self.check_tracked();
         // Joins whose spawn chunks became full this tick are placed now (Vanilla: between ticks).
         self.expire_prepared_spawns(ctx.tick);
-        self.place_ready_spawns(ctx.global);
+        self.place_ready_spawns(ctx.global, ctx.frame);
         // One write per connection and tick.
         for (_, player) in self.level.entities.all_players() {
             player.connection.sink.flush();
@@ -784,12 +805,12 @@ impl ServerWorld {
         self.update_memory(ctx.tick);
         self.report_rules();
         // Save rounds take only the time left in the tick (#47).
-        let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
+        let left = ctx.deadline.saturating_sub(ctx.global.ticking.clock.now());
         self.level
             .chunks
             .autosave_step(std::time::Duration::from_nanos(left));
         lap!(self, Saving);
-        let left = ctx.deadline.saturating_sub(ctx.global.clock.now());
+        let left = ctx.deadline.saturating_sub(ctx.global.ticking.clock.now());
         self.between_until = Duration::from_nanos(left)
             .checked_sub(BETWEEN_TICKS_MARGIN)
             .map(|rest| soulshale_platform::time::now() + rest);
@@ -1089,6 +1110,8 @@ pub struct TickContext<'a> {
     pub compute: &'a Compute,
     /// Server-wide state.
     pub global: &'a Global,
+    /// The server's handle and operator tools.
+    pub frame: &'a std::sync::Arc<crate::frame::Frame>,
     /// The other worlds, when they are accessible right now (sequential mode).
     others: Option<OtherWorlds<'a>>,
     /// Cross-world work that runs after the world phase.
@@ -1123,6 +1146,7 @@ impl<'a> TickContext<'a> {
         deadline: u64,
         compute: &'a Compute,
         global: &'a Global,
+        frame: &'a std::sync::Arc<crate::frame::Frame>,
         outbox: &'a mut Vec<(WorldId, WorldTask)>,
     ) -> Self {
         TickContext {
@@ -1133,6 +1157,7 @@ impl<'a> TickContext<'a> {
             deadline,
             compute,
             global,
+            frame,
             others: None,
             outbox,
         }
@@ -1153,7 +1178,7 @@ impl<'a> TickContext<'a> {
     /// they are at hand (sequential mode); nothing otherwise. They run on the overworld's
     /// time (`DerivedLevelData`), also those that tick after this one.
     pub(crate) fn other_levels(&mut self) -> impl Iterator<Item = Option<&mut Level>> {
-        let time = self.global.level.game_time();
+        let time = self.global.world.level.game_time();
         self.others.iter_mut().flat_map(move |others| {
             let before = others.before.iter_mut().map(move |w| level_at(w, time));
             let after = others.after.iter_mut().map(move |w| level_at(w, time));
@@ -1196,7 +1221,9 @@ impl<'a> TickContext<'a> {
             Some(world) => {
                 // All worlds read the overworld's time (`DerivedLevelData`): a world that
                 // ticks after this one this tick already runs on it.
-                world.level.set_game_time(self.global.level.game_time());
+                world
+                    .level
+                    .set_game_time(self.global.world.level.game_time());
                 op(world);
             }
             None => self.outbox.push((target, Box::new(op))),

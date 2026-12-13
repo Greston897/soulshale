@@ -13,7 +13,12 @@ use crate::world::WorldId;
 /// run on the world's owner; a plugin's `TAB_COMPLETE` handlers then see them on a plugin
 /// thread, off the tick. While a plugin has suggestion providers that may wait
 /// (`ASYNC_SUGGEST`), the whole answer is made off the tick.
-pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world: WorldId) {
+pub(crate) fn answer_suggestions(
+    entities: &mut Entities,
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    world: WorldId,
+) {
     let pending: Vec<(EntityId, i32, String)> = entities
         .all_players_mut()
         .filter_map(|(id, p)| {
@@ -27,27 +32,29 @@ pub(crate) fn answer_suggestions(entities: &mut Entities, global: &Global, world
     if pending.is_empty() {
         return;
     }
-    let waits = global.plugins.async_suggestions();
+    let waits = global.plugin.plugins.async_suggestions();
     let event = global
+        .plugin
         .plugins
         .wants(soulshale_abi::events::event::TAB_COMPLETE);
     for (id, request, line) in pending {
-        let Some(source) = player_source(entities, global, id, world) else {
+        let Some(source) = player_source(entities, global, frame, id, world) else {
             continue;
         };
         if (waits || event)
             && let Some(owned) = global.arc()
         {
-            let found = (!waits).then(|| global.commands().suggest(&line, &source));
+            let found = (!waits).then(|| global.systems.commands().suggest(&line, &source));
             // Dropped unanswered only while the server stops.
             let job = move || {
-                let found = found.unwrap_or_else(|| owned.commands().suggest(&line, &source));
+                let found =
+                    found.unwrap_or_else(|| owned.systems.commands().suggest(&line, &source));
                 answer_suggestion(&owned, &source, request, &line, found);
             };
-            global.plugins.run_in_background(Box::new(job));
+            global.plugin.plugins.run_in_background(Box::new(job));
             continue;
         }
-        let found = global.commands().suggest(&line, &source);
+        let found = global.systems.commands().suggest(&line, &source);
         answer_suggestion(global, &source, request, &line, found);
     }
 }
@@ -63,7 +70,7 @@ fn answer_suggestion(
     let SourceKind::Player { sink, uuid, .. } = &source.kind else {
         return;
     };
-    let max = global.commands().limits().max_suggestions;
+    let max = global.systems.commands().limits().max_suggestions;
     let texts: Vec<&str> = suggestions
         .list
         .iter()
@@ -71,7 +78,11 @@ fn answer_suggestion(
         .map(|s| s.text.as_str())
         .collect();
     let mut start = u32::try_from(suggestions.start).unwrap_or(0);
-    match global.plugins.tab_complete(*uuid, line, &mut start, &texts) {
+    match global
+        .plugin
+        .plugins
+        .tab_complete(*uuid, line, &mut start, &texts)
+    {
         None | Some(Ok(None)) => {}
         Some(Err(())) => return,
         Some(Ok(Some(json))) => {

@@ -36,6 +36,11 @@ impl Services {
         self.global.upgrade().ok_or_else(Error::wrong_phase)
     }
 
+    /// The server's handle and operator tools while it runs.
+    pub(super) fn live_frame(&self) -> Result<Arc<crate::frame::Frame>> {
+        self.frame.upgrade().ok_or_else(Error::wrong_phase)
+    }
+
     /// An online player's entry.
     fn entry(&self, player: AbiUuid) -> Result<PlayerEntry> {
         self.with_entry(player, PlayerEntry::clone)
@@ -44,6 +49,7 @@ impl Services {
     /// `f` on an online player's entry, without copying the list (plugins ask per packet).
     fn with_entry<R>(&self, player: AbiUuid, f: impl FnOnce(&PlayerEntry) -> R) -> Result<R> {
         self.live()?
+            .roster
             .players
             .with(Uuid(player.to_u128()), f)
             .ok_or_else(|| Error::not_found("the player is not online"))
@@ -57,6 +63,7 @@ impl Services {
     /// An online player's connection.
     fn sink(&self, player: AbiUuid) -> Result<Arc<dyn PacketSink>> {
         self.live()?
+            .roster
             .players
             .connection(Uuid(player.to_u128()))
             .map(|(sink, _)| sink)
@@ -169,6 +176,7 @@ impl PlayersGlobal for Services {
         let global = self.live()?;
         let uuid = Uuid(player.to_u128());
         global
+            .roster
             .players
             .presence(uuid)
             .and_then(|(world, presence)| position_of(&global, uuid, world, &presence))
@@ -177,7 +185,7 @@ impl PlayersGlobal for Services {
 
     fn positions(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&PlayerPosition)) -> Result<()> {
         let global = self.live()?;
-        for (uuid, world, presence) in global.players.presences() {
+        for (uuid, world, presence) in global.roster.players.presences() {
             if let Some(p) = position_of(&global, uuid, world, &presence) {
                 out(&p);
             }
@@ -186,7 +194,7 @@ impl PlayersGlobal for Services {
     }
 
     fn online(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&AbiUuid)) -> Result<()> {
-        for uuid in self.live()?.players.uuids() {
+        for uuid in self.live()?.roster.players.uuids() {
             out(&AbiUuid::from_u128(uuid.0));
         }
         Ok(())
@@ -194,6 +202,7 @@ impl PlayersGlobal for Services {
 
     fn find(&self, _caller: &Caller<'_>, name: &str) -> Result<AbiUuid> {
         self.live()?
+            .roster
             .players
             .snapshot()
             .iter()
@@ -216,6 +225,7 @@ impl PlayersGlobal for Services {
                 .unwrap_or(WorldHandle::NONE),
             game_mode: super::plugin_game_mode(game_mode),
             op_level: global
+                .roster
                 .access
                 .op_level(player.to_u128())
                 .map_or(0, u32::from),
@@ -268,6 +278,7 @@ impl PlayersGlobal for Services {
         if entry.bedrock {
             info.edition = client_edition::BEDROCK;
             if let Some(b) = global
+                .edge
                 .bedrock
                 .get()
                 .and_then(|f| f.player(player.to_u128()))
@@ -310,9 +321,10 @@ impl PlayersGlobal for Services {
         let name = super::field_str(chat, chat.chat_type)?;
         let global = self.live()?;
         let chat_type = if name == soulshale_protocol::chat::RAW_CHAT_TYPE {
-            global.chat_types.raw
+            global.roster.chat_types.raw
         } else {
             global
+                .systems
                 .packs
                 .loaded()
                 .and_then(|p| {
@@ -446,9 +458,12 @@ impl PlayersGlobal for Services {
         let global = self.live()?;
         let entry = self.entry(player)?;
         let world = u32::from(entry.world.0);
-        if let Some(reason) =
-            super::player_kick(&global.plugins, world, player.to_u128(), component(reason))
-        {
+        if let Some(reason) = super::player_kick(
+            &global.plugin.plugins,
+            world,
+            player.to_u128(),
+            component(reason),
+        ) {
             entry.sink.kick(reason);
         }
         Ok(())
@@ -485,9 +500,10 @@ impl PlayersGlobal for Services {
         let player = player.to_u128();
         let cause = soulshale_abi::events::teleport_cause::PLUGIN;
         let (g, rotation) = (Arc::clone(&global), (to.yaw, to.pitch));
-        global.run_in_world(from, move |w| {
+        self.live_frame()?.run_in_world(from, move |w| {
+            let frame = Arc::clone(w.frame());
             if dest != w.id() {
-                w.teleport_to_world(&g, player, dest, pos, Some(rotation), Some(cause));
+                w.teleport_to_world(&g, &frame, player, dest, pos, Some(rotation), Some(cause));
                 return;
             }
             let entities = w.entities();
@@ -497,6 +513,7 @@ impl PlayersGlobal for Services {
                 let _ = crate::commands::exec::teleport_local(
                     w.level_mut(),
                     &g,
+                    &frame,
                     &target,
                     pos,
                     0,
@@ -531,7 +548,7 @@ impl PlayersGlobal for Services {
             log::warn!("Cannot list the players' data: {e}");
             Error::new(status::ERROR, "cannot list the players' data")
         })?;
-        let names = global.access.known_names();
+        let names = global.roster.access.known_names();
         for uuid in players {
             let name = names.get(&uuid).map_or("", String::as_str);
             out(&KnownPlayer {
@@ -571,7 +588,7 @@ impl PlayersGlobal for Services {
         let player = Uuid(player.to_u128());
         if self
             .player_store
-            .merge_offline(player.0, root, || global.players.contains(player))
+            .merge_offline(player.0, root, || global.roster.players.contains(player))
         {
             Ok(())
         } else {
@@ -843,7 +860,7 @@ pub(super) fn set_entity_hidden(
     }
     // `ChunkMap.updatePlayer` for every entity, as after a move to another chunk.
     p.connection.movement.chunk_move = true;
-    if w.1.players.contains(Uuid(entity)) {
+    if w.1.roster.players.contains(Uuid(entity)) {
         super::player_views::set_player_listed(w, player, entity, hidden);
     }
     Ok(())
@@ -858,7 +875,7 @@ pub(super) fn set_advancement(
     criterion: &str,
     grant: bool,
 ) -> Result<()> {
-    let set = w.1.systems.advancements();
+    let set = w.1.systems.game.advancements();
     let index = set
         .index(&super::player_props::qualified(advancement))
         .ok_or_else(|| Error::invalid("unknown advancement"))?;
@@ -964,7 +981,12 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn refresh(&mut self, player: AbiUuid, respawn: bool) -> Result<()> {
-        if self.0.refresh_player(self.1, player.to_u128(), respawn) {
+        if self.0.refresh_player(
+            self.1,
+            &std::sync::Arc::clone(self.0.frame()),
+            player.to_u128(),
+            respawn,
+        ) {
             Ok(())
         } else {
             Err(Error::not_found("no such player in this world"))
@@ -977,7 +999,8 @@ impl PlayersWrite for PluginWorld<'_> {
 
     fn load_data(&mut self, player: AbiUuid) -> Result<()> {
         let player = player.to_u128();
-        match self.0.reload_player(self.1, player) {
+        let frame = Arc::clone(self.0.frame());
+        match self.0.reload_player(self.1, &frame, player) {
             Ok(true) => Ok(()),
             Ok(false) => Err(Error::not_found("no such player in this world")),
             Err(e) => {

@@ -223,8 +223,9 @@ impl Run {
 
 /// Whether the last ticks left room: their average below 80 % of the tick time.
 fn ticks_have_room(global: &Global) -> bool {
-    let budget_ms = 1000.0 / f64::from(global.tick_rate().tick_rate()).max(0.1);
+    let budget_ms = 1000.0 / f64::from(global.ticking.tick_rate().tick_rate()).max(0.1);
     global
+        .ticking
         .tick_times
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -240,12 +241,15 @@ pub(crate) fn admit(world: &mut ServerWorld, global: &Global) {
     };
     let job = Arc::clone(&run.job);
     // A pregeneration keeps an empty server from pausing.
-    global.plugin_chunk_work.store(true, Ordering::Relaxed);
+    global
+        .plugin
+        .plugin_chunk_work
+        .store(true, Ordering::Relaxed);
     if job.cancelled.load(Ordering::Relaxed) {
         for (_, _, ticket) in run.admitted.drain(..) {
             world.chunks_mut().remove_ticket(ticket);
         }
-        finish(global, job, false);
+        finish(world.frame(), job, false);
         return;
     }
     job.measure_disk(|| world.data.dir().join("region"));
@@ -259,7 +263,7 @@ pub(crate) fn admit(world: &mut ServerWorld, global: &Global) {
 
 /// After the world's chunk runtime ticked: the chunks that became full lose their ticket; the
 /// pregeneration ends when every chunk is done.
-pub(crate) fn collect(world: &mut ServerWorld, global: &Global) {
+pub(crate) fn collect(world: &mut ServerWorld) {
     let Some(mut run) = world.plugin_tickets.pregen.take() else {
         return;
     };
@@ -278,7 +282,7 @@ pub(crate) fn collect(world: &mut ServerWorld, global: &Global) {
     }
     job.resume_at.store(run.resume_at(), Ordering::Relaxed);
     if run.finished() {
-        finish(global, job, true);
+        finish(world.frame(), job, true);
         return;
     }
     world.plugin_tickets.pregen = Some(run);

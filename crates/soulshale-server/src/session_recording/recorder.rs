@@ -151,7 +151,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn is_overworld(global: &crate::global::Global, world: WorldId) -> bool {
-    global.dimensions.name(world) == Some("minecraft:overworld")
+    global.world.dimensions.name(world) == Some("minecraft:overworld")
 }
 
 impl Recorder {
@@ -209,7 +209,7 @@ impl Recorder {
         let mut state = self.state();
         let state = &mut *state;
         state.present.retain(|(w, _)| worlds.contains(w));
-        let applied = global.packs.applied();
+        let applied = global.systems.packs.applied();
         if state
             .session
             .as_ref()
@@ -589,7 +589,7 @@ impl Session {
 
     /// Notes the plugins' and own commands' changes since the last server tick.
     fn interventions(&mut self, global: &crate::global::Global) {
-        let plugins = global.plugins.interventions();
+        let plugins = global.plugin.plugins.interventions();
         if self
             .interventions
             .replace(plugins)
@@ -597,7 +597,7 @@ impl Session {
         {
             self.untracked(self.tick, Untracked::Plugin, "plugin", None);
         }
-        let own = global.own_interventions.load(Ordering::Relaxed);
+        let own = global.diagnostics.own_interventions.load(Ordering::Relaxed);
         if self
             .own_interventions
             .replace(own)

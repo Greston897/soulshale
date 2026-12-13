@@ -98,7 +98,7 @@ pub(super) fn locate(
                 }
                 ResourceOrTag::Resource(id) => vec![id.clone()],
                 ResourceOrTag::Tag(tag) => {
-                    let tags = env.global.systems.tags();
+                    let tags = env.global.systems.game.tags();
                     tags.get("minecraft:worldgen/structure")
                         .and_then(|t| t.get(tag))
                         .cloned()
@@ -163,6 +163,7 @@ pub(super) fn locate(
                         ResourceOrTag::Tag(tag) => {
                             env.global
                                 .systems
+                                .game
                                 .in_tag("minecraft:worldgen/biome", tag, name)
                         }
                     }
@@ -376,7 +377,7 @@ fn generation(
     std::sync::Arc<soulshale_datapack::LoadedPacks>,
     std::sync::Arc<TerrainGenerator>,
 )> {
-    let packs = env.global.packs.loaded()?;
+    let packs = env.global.systems.packs.loaded()?;
     let generator = env.level.generation.as_ref()?;
     Some((std::sync::Arc::clone(packs), generator.terrain()))
 }

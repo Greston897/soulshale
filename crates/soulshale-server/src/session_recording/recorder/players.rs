@@ -76,7 +76,7 @@ impl Recorder {
             session.joins += 1;
             let bedrock = is_bedrock(uuid, player);
             // Operators are exempt from spawn protection (`isUnderSpawnProtection`).
-            let op = global.access.op_level(uuid).is_some();
+            let op = global.roster.access.op_level(uuid).is_some();
             let line = format!(
                 "{{\"tick\":{},\"join\":\"{anonymous}\",{},\"op\":{op}}}",
                 session.tick,
@@ -248,7 +248,10 @@ impl Session {
                 return true;
             }
             p.world = None;
-            let online = global.players.contains(crate::player_list::Uuid(p.uuid));
+            let online = global
+                .roster
+                .players
+                .contains(crate::player_list::Uuid(p.uuid));
             if !online {
                 gone.push(format!("{{\"tick\":{tick},\"leave\":\"{}\"}}", p.name));
             }
@@ -265,8 +268,11 @@ impl Session {
         let tick = self.tick;
         let mut gone = Vec::new();
         self.players.retain(|p| {
-            let here =
-                p.world.is_some() || global.players.contains(crate::player_list::Uuid(p.uuid));
+            let here = p.world.is_some()
+                || global
+                    .roster
+                    .players
+                    .contains(crate::player_list::Uuid(p.uuid));
             if !here {
                 gone.push(format!("{{\"tick\":{tick},\"leave\":\"{}\"}}", p.name));
             }
@@ -407,6 +413,7 @@ impl Session {
             return None;
         }
         let names: Vec<(String, String)> = global
+            .roster
             .players
             .snapshot()
             .into_iter()

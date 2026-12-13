@@ -722,7 +722,7 @@ impl WorldElsewhere {
 impl soulshale_game::presence::PlayersElsewhere for WorldElsewhere {
     fn find(&self, uuid: u128) -> Option<soulshale_game::presence::RemotePlayer> {
         let global = self.global.upgrade()?;
-        let (world, presence) = global.players.presence(Uuid(uuid))?;
+        let (world, presence) = global.roster.players.presence(Uuid(uuid))?;
         if world == self.world {
             return None;
         }

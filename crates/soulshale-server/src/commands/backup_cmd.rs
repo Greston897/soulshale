@@ -16,7 +16,6 @@ use super::admin_cmd::{
 };
 use super::soulshale_cmd::{arg, name, plain, t, value};
 use super::source::CommandSource;
-use crate::global::Global;
 use crate::server::Server;
 
 const CMD: &str = "/soulshale backup";
@@ -26,13 +25,13 @@ pub(super) fn run(
     op: SoulshaleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     match op {
-        SoulshaleOp::BackupNow => backup_now(parsed, source, global),
+        SoulshaleOp::BackupNow => backup_now(parsed, source, frame),
         SoulshaleOp::BackupList => {
             let page = page(parsed);
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 let (dir, level, _) = location(server);
                 in_background(source, "Backup list", move |source| {
                     backup_list(source, &dir, &level, page);
@@ -42,13 +41,13 @@ pub(super) fn run(
         SoulshaleOp::BackupRestore | SoulshaleOp::BackupRestoreConfirm => {
             let wanted = parsed.args.string("backup").cloned();
             let confirm = op == SoulshaleOp::BackupRestoreConfirm;
-            on_server(global, source, move |server, source| match wanted {
+            on_server(frame, source, move |server, source| match wanted {
                 Some(wanted) => restore(server, source, wanted, confirm),
                 None => restore_status(server, source),
             })
         }
-        SoulshaleOp::BackupRestoreCancel => on_server(global, source, |server, source| {
-            let line = match storage::cancel_pending(server.global().operator.dir()) {
+        SoulshaleOp::BackupRestoreCancel => on_server(frame, source, |server, source| {
+            let line = match storage::cancel_pending(server.frame().operator.dir()) {
                 Ok(true) => {
                     log::info!("{} cancelled the scheduled restore", source.text_name());
                     style::success(t(
@@ -66,7 +65,7 @@ pub(super) fn run(
         }),
         SoulshaleOp::BackupExport => {
             let wanted = parsed.args.string("backup").cloned().unwrap_or_default();
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 let (dir, level, _) = location(server);
                 let level_compression = server.config().server.backup.compression_level;
                 in_background(source, "Backup export", move |source| {
@@ -74,17 +73,17 @@ pub(super) fn run(
                 });
             })
         }
-        _ => backup_status(source, global),
+        _ => backup_status(source, frame),
     }
 }
 
 /// The backup folder, the level name and the server folder.
 fn location(server: &Server) -> (PathBuf, String, PathBuf) {
-    let base = server.global().operator.dir().to_owned();
+    let base = server.frame().operator.dir().to_owned();
     let dir = base.join(&server.config().server.backup.directory);
     let level = server.config().properties.level_name.clone();
     server
-        .global()
+        .frame()
         .operator
         .backups
         .set_location(dir.clone(), level.clone());
@@ -113,8 +112,8 @@ fn in_background(
 }
 
 /// The names `<backup>` takes, for the suggestions: `latest`, the time stamps and the labels.
-pub(super) fn names(global: &Global) -> Vec<String> {
-    let Some((dir, level)) = global.operator.backups.location() else {
+pub(super) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
+    let Some((dir, level)) = frame.operator.backups.location() else {
         return Vec::new();
     };
     let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
@@ -176,7 +175,7 @@ fn list_button() -> Component {
 fn backup_now(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let label = parsed
         .args
@@ -196,7 +195,7 @@ fn backup_now(
             vec![soulshale_command::Arg::Component(Box::new(rule))],
         ));
     }
-    on_server(global, source, move |server, source| {
+    on_server(frame, source, move |server, source| {
         if label.is_some() && server.backup_running() {
             let line = t(
                 "backup.busy",
@@ -227,7 +226,7 @@ fn backup_now(
         // backup ends after a save that needs ticks, so it cannot end before this.
         let waiter = source.clone();
         server
-            .global()
+            .frame()
             .operator
             .backups
             .wait(Box::new(move |result| backup_result(&waiter, result)));
@@ -236,9 +235,12 @@ fn backup_now(
 }
 
 /// `soulshale backup status`.
-fn backup_status(source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
-    on_server(global, source, |server, source| {
-        let backups = &server.global().operator.backups;
+fn backup_status(
+    source: &CommandSource,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Result<i32, CommandError> {
+    on_server(frame, source, |server, source| {
+        let backups = &server.frame().operator.backups;
         let (running, last) = backups.status();
         let rules = &server.config().server.backup;
         reply(source, style::header(t("backup", "Backups", vec![])));
@@ -296,7 +298,7 @@ fn backup_status(source: &CommandSource, global: &Global) -> Result<i32, Command
             style::field(t("backup.format", "Format", vec![]), format),
         );
         reply(source, remote_field(server));
-        if let Some(pending) = storage::pending(server.global().operator.dir()) {
+        if let Some(pending) = storage::pending(server.frame().operator.dir()) {
             reply(source, pending_line(&pending));
         }
         reply(
@@ -325,7 +327,7 @@ fn remote_field(server: &Server) -> Component {
         );
     };
     let target = format!("{}/{}/{}", remote.endpoint, remote.bucket, remote.prefix);
-    let (uploading, last) = server.global().operator.backups.upload_status();
+    let (uploading, last) = server.frame().operator.backups.upload_status();
     let state = match (uploading, last) {
         (Some(since), _) => style::value(format!("uploading since {}", age_text(since))),
         (None, Some((at, Ok(done)))) => {
@@ -456,7 +458,7 @@ fn backup_list(source: &CommandSource, dir: &Path, level: &str, page: usize) {
 
 /// `soulshale backup restore`: the scheduled restore, or how to schedule one.
 fn restore_status(server: &Server, source: &CommandSource) {
-    match storage::pending(server.global().operator.dir()) {
+    match storage::pending(server.frame().operator.dir()) {
         Some(pending) => reply(source, pending_line(&pending)),
         None => reply(
             source,

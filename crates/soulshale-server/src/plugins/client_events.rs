@@ -19,15 +19,19 @@ use crate::world::WorldId;
 /// spawn. A plugin's place in a loaded world goes into the arrival: the saved place of a known
 /// player, the exact landing place of a new one.
 pub(crate) fn spawn_location(global: &Global, arrival: &mut Arrival) {
-    let host = &global.plugins;
+    let host = &global.plugin.plugins;
     if !host.wants(event::PLAYER_SPAWN_LOCATION) {
         return;
     }
     let (world, pos, yaw, pitch) = if let Some(s) = &arrival.saved {
-        let world = global.dimensions.world(&s.dimension).unwrap_or(WorldId(0));
+        let world = global
+            .world
+            .dimensions
+            .world(&s.dimension)
+            .unwrap_or(WorldId(0));
         (world, s.pos, s.rotation[0], s.rotation[1])
     } else {
-        let spawn = global.systems.spawn();
+        let spawn = global.systems.game.spawn();
         (WorldId(0), [spawn.x, spawn.y, spawn.z], 0.0, 0.0)
     };
     let from = Location {
@@ -55,9 +59,10 @@ pub(crate) fn spawn_location(global: &Global, arrival: &mut Arrival) {
         return;
     };
     let Some(dimension) = global
+        .world
         .dimensions
         .is_loaded(world)
-        .then(|| global.dimensions.name(world))
+        .then(|| global.world.dimensions.name(world))
         .flatten()
     else {
         return;
@@ -82,7 +87,7 @@ pub(crate) fn spawn_location(global: &Global, arrival: &mut Arrival) {
 /// Paper's `PlayerConnectionCloseEvent` (`PLAYER_CONNECTION_CLOSE`): a player who joined is
 /// gone from the player list.
 pub(crate) fn connection_close(global: &Global, entry: &PlayerEntry) {
-    let host = &global.plugins;
+    let host = &global.plugin.plugins;
     if !host.wants(event::PLAYER_CONNECTION_CLOSE) {
         return;
     }
@@ -105,7 +110,7 @@ pub(crate) fn server_command<'a>(
     address: &str,
     command: &'a str,
 ) -> Option<Cow<'a, str>> {
-    let host = &global.plugins;
+    let host = &global.plugin.plugins;
     if !host.wants(event::SERVER_COMMAND) {
         return Some(Cow::Borrowed(command));
     }
@@ -146,7 +151,7 @@ pub(crate) fn unknown_command(
     command: &str,
     message: &Component,
 ) -> UnknownCommandMessage {
-    let host = &global.plugins;
+    let host = &global.plugin.plugins;
     if !host.wants(event::UNKNOWN_COMMAND) {
         return UnknownCommandMessage::Vanilla;
     }

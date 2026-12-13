@@ -74,7 +74,7 @@ fn hooks(global: &Global, case: &str, player: u128, others: &[u128]) {
         },
     );
     per_call(&format!("{case}: tick hook"), 1_000_000, || tick(global));
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     per_call(
         &format!("{case}: border broadcast check, 100 players"),
         100_000,
@@ -112,7 +112,7 @@ fn client_view_hooks() {
 
     hooks(global, "no plugin", player, &others);
 
-    let views = &global.client_views;
+    let views = &global.plugin.client_views;
     for i in 0..10 {
         let bar = views
             .bar_create(

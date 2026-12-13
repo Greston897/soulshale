@@ -29,7 +29,7 @@ impl Server {
     /// Steps until no pregeneration runs.
     fn pregen_test_finish(&mut self) {
         let deadline = Instant::now() + Duration::from_secs(300);
-        while !self.global.operator.pregen.list().is_empty() {
+        while !self.frame.operator.pregen.list().is_empty() {
             assert!(Instant::now() < deadline, "the pregeneration ends");
             self.pregen_test_step();
         }
@@ -147,7 +147,7 @@ fn pregeneration_resumes_after_a_restart() {
 
     let mut server = restart_test_server(&dir);
     let resumed = server
-        .global
+        .frame
         .operator
         .pregen
         .of(WorldId(0))

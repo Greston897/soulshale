@@ -486,8 +486,9 @@ pub(crate) fn start(
     spec: Spec,
     source: Option<CommandSource>,
 ) -> Result<Arc<Job>, StartError> {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = Arc::clone(server.global_arc());
-    let jobs = &global.operator.pregen;
+    let jobs = &frame.operator.pregen;
     if jobs.of(spec.world).is_some() {
         return Err(StartError::Running);
     }
@@ -495,7 +496,11 @@ pub(crate) fn start(
     let done = spec.area.chunks_before(spec.resume_at);
     let job = Arc::new(Job {
         world: spec.world,
-        dimension: global.dimensions.name_or_overworld(spec.world).to_owned(),
+        dimension: global
+            .world
+            .dimensions
+            .name_or_overworld(spec.world)
+            .to_owned(),
         area: spec.area,
         total: spec.area.total(),
         done: AtomicU64::new(done),
@@ -514,7 +519,7 @@ pub(crate) fn start(
         return Err(StartError::Cancelled);
     }
     lock(&jobs.list).push(Arc::clone(&job));
-    jobs.save(global.operator.dir());
+    jobs.save(frame.operator.dir());
     log::info!(
         "Pregenerating {} chunks of {} in a {} around chunk {} {} (radius {} chunks){}",
         job.total,
@@ -530,9 +535,12 @@ pub(crate) fn start(
         }
     );
     // A pregeneration keeps an empty server from pausing, and wakes a paused one.
-    global.plugin_chunk_work.store(true, Ordering::Relaxed);
+    global
+        .plugin
+        .plugin_chunk_work
+        .store(true, Ordering::Relaxed);
     let run = Run::new(Arc::clone(&job), spec.resume_at);
-    global.run_in_world(spec.world, move |w| {
+    frame.run_in_world(spec.world, move |w| {
         w.plugin_tickets.pregen = Some(Box::new(run));
     });
     Ok(job)
@@ -540,7 +548,7 @@ pub(crate) fn start(
 
 /// Resumes the pregenerations of [`STATE_FILE`] at the start.
 pub(crate) fn resume(server: &mut Server) {
-    let path = server.global().operator.dir().join(STATE_FILE);
+    let path = server.frame().operator.dir().join(STATE_FILE);
     let Ok(text) = soulshale_platform::fs::read_to_string(&path) else {
         return;
     };
@@ -559,7 +567,7 @@ pub(crate) fn resume(server: &mut Server) {
         };
         let count = |key: &str| u64::try_from(int(key).unwrap_or(0)).unwrap_or(0);
         let dimension = entry.get("world").and_then(serde_json::Value::as_str);
-        let world = dimension.and_then(|d| server.global().dimensions.world(d));
+        let world = dimension.and_then(|d| server.global().world.dimensions.world(d));
         let (Some(dimension), Some(world), Some(x), Some(z), Some(radius)) = (
             dimension,
             world,
@@ -579,7 +587,7 @@ pub(crate) fn resume(server: &mut Server) {
                 .unwrap_or(Shape::Square),
         };
         if flag("finished") {
-            *lock(&server.global().operator.pregen.idle_done) = Some((dimension.to_owned(), area));
+            *lock(&server.frame().operator.pregen.idle_done) = Some((dimension.to_owned(), area));
             continue;
         }
         let spec = Spec {
@@ -599,8 +607,9 @@ pub(crate) fn resume(server: &mut Server) {
 /// Runs once per tick on the server (also while it is paused): `pregen.idle` starts or
 /// continues its pregeneration while nobody is online and pauses it while someone is.
 pub(crate) fn idle(server: &mut Server) {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = Arc::clone(server.global_arc());
-    let jobs = &global.operator.pregen;
+    let jobs = &frame.operator.pregen;
     if !jobs
         .idle_check
         .fetch_add(1, Ordering::Relaxed)
@@ -608,7 +617,7 @@ pub(crate) fn idle(server: &mut Server) {
     {
         return;
     }
-    let empty = global.players.count() == 0;
+    let empty = global.roster.players.count() == 0;
     for job in jobs.list().iter().filter(|j| j.idle) {
         job.paused.store(!empty, Ordering::Relaxed);
     }
@@ -624,10 +633,10 @@ pub(crate) fn idle(server: &mut Server) {
         return;
     }
     let dimension = "minecraft:overworld";
-    let Some(world) = global.dimensions.world(dimension) else {
+    let Some(world) = global.world.dimensions.world(dimension) else {
         return;
     };
-    let spawn = global.systems.spawn();
+    let spawn = global.systems.game.spawn();
     let blocks = i32::try_from(rules.idle_radius).unwrap_or(MAX_RADIUS * 16);
     let area = Area {
         center: (
@@ -651,11 +660,11 @@ pub(crate) fn idle(server: &mut Server) {
 
 /// Runs once per tick on the server: every [`REPORT_TICKS`] the progress of the running
 /// pregenerations goes to the log and to who started them.
-pub(crate) fn report(global: &Global, tick: u64) {
+pub(crate) fn report(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>, tick: u64) {
     if !tick.is_multiple_of(REPORT_TICKS) {
         return;
     }
-    for job in global.operator.pregen.list() {
+    for job in frame.operator.pregen.list() {
         if job.paused.load(Ordering::Relaxed) {
             continue;
         }
@@ -663,6 +672,7 @@ pub(crate) fn report(global: &Global, tick: u64) {
         if let Some(source) = &job.source
             && let crate::commands::SourceKind::Player { uuid, .. } = &source.kind
             && global
+                .roster
                 .players
                 .connection(crate::player_list::Uuid(*uuid))
                 .is_some()
@@ -730,19 +740,20 @@ pub(crate) fn progress_text(job: &Job) -> String {
 }
 
 /// Ends a pregeneration: off the list, `WORLD_PREGEN_FINISH`, a line for who started it.
-fn finish(global: &Global, job: Arc<Job>, finished: bool) {
-    let Some(handle) = global.handle.get() else {
+fn finish(frame: &std::sync::Arc<crate::frame::Frame>, job: Arc<Job>, finished: bool) {
+    let Some(handle) = frame.handle.get() else {
         return;
     };
     handle.run_global(move |server: &mut Server| {
         let global = Arc::clone(server.global_arc());
-        let jobs = &global.operator.pregen;
+        let frame = Arc::clone(server.frame());
+        let jobs = &frame.operator.pregen;
         jobs.remove(&job);
         if job.idle && server.config().server.pregen.idle {
             // Done, or an operator did not want it: it waits for another area.
             *lock(&jobs.idle_done) = Some((job.dimension.clone(), job.area));
         }
-        jobs.save(global.operator.dir());
+        jobs.save(frame.operator.dir());
         super::events::pregen(&global, job.event(), Some(finished));
         let done = job.done.load(Ordering::Relaxed).min(job.total);
         let disk = Arg::String(crate::diagnostics::bytes(job.disk_used()));
@@ -769,7 +780,7 @@ fn finish(global: &Global, job: Arc<Job>, finished: bool) {
             .fallback("Pregeneration of %s cancelled after %s of %s chunks")
             .color(Color::Named(NamedColor::Yellow))
         };
-        log::info!("{}", global.console_text(&line));
+        log::info!("{}", global.edge.console_text(&line));
         if let Some(source) = &job.source
             && !matches!(source.kind, crate::commands::SourceKind::Console)
         {

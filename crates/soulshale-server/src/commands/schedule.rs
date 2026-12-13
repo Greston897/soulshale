@@ -34,7 +34,11 @@ pub(crate) fn schedule(
     if time == 0 {
         return Err(CommandError::new("commands.schedule.same_tick", vec![]));
     }
-    let tick_time = global.level.game_time().saturating_add(i64::from(time));
+    let tick_time = global
+        .world
+        .level
+        .game_time()
+        .saturating_add(i64::from(time));
     let (schedule_id, callback, key) = if *tag {
         (
             format!("#{id}"),
@@ -52,7 +56,7 @@ pub(crate) fn schedule(
         )
     };
     {
-        let mut queue = global.systems.scheduled();
+        let mut queue = global.systems.game.scheduled();
         if replace {
             queue.remove(&schedule_id);
         }
@@ -83,7 +87,7 @@ pub(crate) fn clear(
     let id = args
         .identifier("function")
         .ok_or_else(|| missing("function"))?;
-    let count = env.global.systems.scheduled().remove(id);
+    let count = env.global.systems.game.scheduled().remove(id);
     if count == 0 {
         return Err(CommandError::new(
             "commands.schedule.cleared.failure",
@@ -107,15 +111,15 @@ pub(crate) fn clear(
 /// again.
 pub(crate) fn tick(env: &mut Env<'_>) {
     let global = env.global;
-    let now = global.level.game_time();
-    let Some(sender) = functions::game_loop_sender(global) else {
+    let now = global.world.level.game_time();
+    let Some(sender) = functions::game_loop_sender(global, env.frame) else {
         return;
     };
     loop {
-        let Some(event) = global.systems.scheduled().next_due(now) else {
+        let Some(event) = global.systems.game.scheduled().next_due(now) else {
             break;
         };
-        let library = global.systems.functions();
+        let library = global.systems.game.functions();
         match &event.callback {
             TimerCallback::Function(id) => {
                 if let Some(f) = library.get(id) {

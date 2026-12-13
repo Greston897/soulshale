@@ -14,7 +14,6 @@ use soulshale_protocol::text::{ClickEvent, Component, HoverEvent};
 
 use super::soulshale_cmd::{field, not_running, t};
 use super::source::CommandSource;
-use crate::global::Global;
 use crate::server::Server;
 
 const COMMAND: &str = "/soulshale tunnel";
@@ -26,9 +25,9 @@ pub(super) fn run(
     op: SoulshaleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
-    let handle = global.handle.get().ok_or_else(not_running)?;
+    let handle = frame.handle.get().ok_or_else(not_running)?;
     let name = parsed
         .args
         .string("name")

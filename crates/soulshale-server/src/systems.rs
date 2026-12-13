@@ -42,7 +42,7 @@ struct Prefetch(Arc<crate::global::Global>);
 
 impl Drop for Prefetch {
     fn drop(&mut self) {
-        lock(&self.0.systems.advancements_loading).prefetching = false;
+        lock(&self.0.systems.game.advancements_loading).prefetching = false;
     }
 }
 
@@ -66,7 +66,7 @@ pub struct CommandStorage {
 /// Swaps the server's command storage with `storage`: a headless world beside the server
 /// lends its own storage to the server's commands (the parity harness).
 pub fn swap_command_storage(global: &crate::Global, storage: &mut CommandStorage) {
-    std::mem::swap(&mut *global.systems.storage(), storage);
+    std::mem::swap(&mut *global.systems.game.storage(), storage);
 }
 
 fn split_id(id: &str) -> (&str, &str) {
@@ -536,11 +536,11 @@ impl GameSystems {
         global: &Arc<crate::global::Global>,
         compute: &crate::compute::Compute,
     ) {
-        if global.systems.loaded_advancements().is_some() {
+        if global.systems.game.loaded_advancements().is_some() {
             return;
         }
         {
-            let mut load = lock(&global.systems.advancements_loading);
+            let mut load = lock(&global.systems.game.advancements_loading);
             if load.prefetching {
                 return;
             }
@@ -550,7 +550,7 @@ impl GameSystems {
         let prefetch = Prefetch(Arc::clone(global));
         compute.spawn_prompt("Advancements", move || {
             let Prefetch(global) = &prefetch;
-            global.systems.advancements();
+            global.systems.game.advancements();
         });
     }
 

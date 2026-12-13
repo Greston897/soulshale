@@ -22,6 +22,7 @@ impl Services {
     fn loaded_packs(&self) -> Result<std::sync::Arc<soulshale_datapack::LoadedPacks>> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
         global
+            .systems
             .packs
             .loaded()
             .cloned()
@@ -160,14 +161,14 @@ impl DataGlobal for Services {
 
     fn data_pack_dir(&self, _caller: &Caller<'_>) -> Result<String> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
-        let repo = global.packs.repository();
+        let repo = global.systems.packs.repository();
         Ok(repo.folder().to_string_lossy().into_owned())
     }
 
     fn data_packs(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
         // Copied first: the plugin's sink may call back into the server.
-        let selected = global.packs.repository().selected().to_vec();
+        let selected = global.systems.packs.repository().selected().to_vec();
         for p in &selected {
             out(&Str::new(p));
         }

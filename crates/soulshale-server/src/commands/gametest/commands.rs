@@ -62,7 +62,7 @@ fn test_position_around(env: &Env<'_>, source: &CommandSource) -> BlockPos {
 }
 
 fn dimension_name(global: &Global, world: WorldId) -> &str {
-    global.dimensions.name_or_overworld(world)
+    global.world.dimensions.name_or_overworld(world)
 }
 
 /// `isPlayerInCurrentTestDimension`.
@@ -877,7 +877,7 @@ pub(crate) fn pos(
         false,
     );
     if let Some(uuid) = source.uuid()
-        && let Some((sink, _)) = env.global.players.connection(Uuid(uuid))
+        && let Some((sink, _)) = env.global.roster.players.connection(Uuid(uuid))
     {
         let wire = |p: BlockPos| soulshale_protocol::types::BlockPos {
             x: p.x,

@@ -59,7 +59,7 @@ impl WorldPlayers {
             .and_then(Tag::as_compound)
             .and_then(crate::command_state::WaypointIcon::from_nbt)
         {
-            global.systems.waypoints().insert(uuid, icon);
+            global.systems.game.waypoints().insert(uuid, icon);
         }
         let pos = Vec3::new(saved.pos[0], saved.pos[1], saved.pos[2]);
         let Some(mut entity) = entities.store.get_mut(id) else {

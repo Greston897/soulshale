@@ -702,7 +702,7 @@ impl Engine {
             }
             let mut instantiated = Vec::with_capacity(found.len());
             for function in &found {
-                match function.instantiate(None, env.global) {
+                match function.instantiate(None, env.global, env.frame) {
                     Ok(i) => instantiated.push(i),
                     Err(reason) => {
                         let e = CommandError::new(
@@ -872,6 +872,7 @@ impl Engine {
         let dir = env
             .global
             .systems
+            .game
             .level_dir
             .parent()
             .map_or_else(|| std::path::PathBuf::from("debug"), |p| p.join("debug"));
@@ -884,7 +885,7 @@ impl Engine {
             .min(soulshale_game::commands::level::GAMEMASTERS);
         let function_source = function_source.with_callback(Callback::Empty);
         for function in &found {
-            match function.instantiate(None, env.global) {
+            match function.instantiate(None, env.global, &source.frame) {
                 Ok(instantiated) => {
                     let size = instantiated.lines.len();
                     let _ = write!(
@@ -969,7 +970,7 @@ impl Engine {
         let mut calls = Vec::with_capacity(found.len());
         for function in found {
             let instantiated = function
-                .instantiate(arguments, env.global)
+                .instantiate(arguments, env.global, env.frame)
                 .map_err(|reason| {
                     CommandError::new(
                         "commands.function.instantiationFailure",
@@ -1054,8 +1055,9 @@ fn forward_remote(
     for source in remote {
         let line = line.clone();
         let world = source.world;
-        env.global.run_in_world(world, move |w| {
+        env.frame.run_in_world(world, move |w| {
             let global = Arc::clone(&source.global);
+            let server_frame = Arc::clone(w.frame());
             let mut engine = super::functions::new_engine(&global);
             let frame = engine.top_frame(Callback::Empty);
             engine.queue_next(Entry {
@@ -1070,6 +1072,7 @@ fn forward_remote(
                 }),
             });
             let mut env = Env {
+                frame: &server_frame,
                 level: w.level_mut(),
                 global: &global,
                 world,

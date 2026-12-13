@@ -64,11 +64,11 @@ pub(crate) fn run(
 ) -> Result<i32, CommandError> {
     let global = env.global;
     match parsed.command {
-        CommandId::Reload => Ok(reload(source, global)),
+        CommandId::Reload => Ok(reload(source, global, env.frame)),
         CommandId::DataPack(DataPackOp::Enable(position)) => {
-            enable(parsed, position, source, global)
+            enable(parsed, position, source, global, env.frame)
         }
-        CommandId::DataPack(DataPackOp::Disable) => disable(parsed, source, global),
+        CommandId::DataPack(DataPackOp::Disable) => disable(parsed, source, global, env.frame),
         CommandId::DataPack(DataPackOp::List) => {
             Ok(list_enabled(source, global).saturating_add(list_available(source, global)))
         }
@@ -80,13 +80,17 @@ pub(crate) fn run(
 }
 
 /// `ReloadCommand`: the selected packs and every new pack that is not disabled.
-fn reload(source: &CommandSource, global: &Global) -> i32 {
+fn reload(
+    source: &CommandSource,
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> i32 {
     let ids = {
-        let mut repo = global.packs.repository();
+        let mut repo = global.systems.packs.repository();
         // `discoverNewPacks`.
         let mut selected = repo.selected().to_vec();
         repo.reload();
-        let disabled = global.level.disabled_packs();
+        let disabled = global.world.level.disabled_packs();
         for pack in repo.available() {
             if !disabled.contains(&pack.id) && !selected.contains(&pack.id) {
                 selected.push(pack.id.clone());
@@ -97,6 +101,7 @@ fn reload(source: &CommandSource, global: &Global) -> i32 {
     source.send_success(global, tr("commands.reload.success", vec![]), true);
     crate::packs::reload(
         global,
+        frame,
         &ids,
         source,
         soulshale_abi::events::reload_cause::COMMAND,
@@ -148,7 +153,7 @@ fn get_pack(
     if !enabling && !enabled {
         return Err(err("commands.datapack.disable.failed", &[id]));
     }
-    let available = &global.packs.features;
+    let available = &global.systems.packs.features;
     if !enabling && !pack.features.is_empty() && pack.source == PackSource::Feature {
         return Err(err("commands.datapack.disable.failed.feature", &[id]));
     }
@@ -168,9 +173,10 @@ fn enable(
     position: PackPosition,
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let (pack, selected) = {
-        let repo = global.packs.repository();
+        let repo = global.systems.packs.repository();
         let pack = get_pack(parsed, "name", true, global, &repo)?;
         let mut selected = repo.selected().to_vec();
         let index_of = |existing: &Pack, selected: &[String]| {
@@ -210,6 +216,7 @@ fn enable(
     let size = count(selected.len());
     crate::packs::reload(
         global,
+        frame,
         &selected,
         source,
         soulshale_abi::events::reload_cause::COMMAND,
@@ -222,9 +229,10 @@ fn disable(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let (pack, selected) = {
-        let repo = global.packs.repository();
+        let repo = global.systems.packs.repository();
         let pack = get_pack(parsed, "name", false, global, &repo)?;
         let mut selected = repo.selected().to_vec();
         if let Some(i) = selected.iter().position(|id| *id == pack.id) {
@@ -243,6 +251,7 @@ fn disable(
     let size = count(selected.len());
     crate::packs::reload(
         global,
+        frame,
         &selected,
         source,
         soulshale_abi::events::reload_cause::COMMAND,
@@ -254,12 +263,12 @@ fn disable(
 /// world has.
 fn list_available(source: &CommandSource, global: &Global) -> i32 {
     let links: Vec<Component> = {
-        let mut repo = global.packs.repository();
+        let mut repo = global.systems.packs.repository();
         repo.reload();
         repo.available()
             .filter(|p| {
                 !repo.is_selected(&p.id)
-                    && repository::features_allowed(&p.features, &global.packs.features)
+                    && repository::features_allowed(&p.features, &global.systems.packs.features)
             })
             .map(|p| chat_link(p, false))
             .collect()
@@ -270,7 +279,7 @@ fn list_available(source: &CommandSource, global: &Global) -> i32 {
 /// `DataPackCommand.listEnabledPacks`.
 fn list_enabled(source: &CommandSource, global: &Global) -> i32 {
     let links: Vec<Component> = {
-        let mut repo = global.packs.repository();
+        let mut repo = global.systems.packs.repository();
         repo.reload();
         repo.selected_packs()
             .into_iter()
@@ -351,7 +360,7 @@ fn create(
         Some(GameValue::Component(c)) => super::text::resolve(env, source, c, None)?,
         _ => Component::empty(),
     };
-    let folder = global.systems.level_dir.join("datapacks");
+    let folder = global.systems.game.level_dir.join("datapacks");
     if !valid_path_segment(id) {
         return Err(err("commands.datapack.create.invalid_name", &[id]));
     }

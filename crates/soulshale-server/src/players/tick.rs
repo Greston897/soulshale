@@ -39,6 +39,7 @@ impl WorldPlayers {
         &mut self,
         level: &mut Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
         blocks: &mut WorldBlocks<'_>,
     ) {
@@ -163,7 +164,7 @@ impl WorldPlayers {
             tick_inventory(&ctx, level, player, &me);
         }
         level.entities.restore_players(players);
-        self.deliver_tick_lists(level, (global, world), dimension_name, blocks, lists);
+        self.deliver_tick_lists(level, (global, world), frame, dimension_name, blocks, lists);
     }
 
     /// `ServerPlayerGameMode.tick` of every player (in `ServerPlayer.tick`): the dig
@@ -223,6 +224,7 @@ impl WorldPlayers {
         &mut self,
         level: &mut Level,
         (global, world): (&Global, crate::world::WorldId),
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension_name: &str,
         blocks: &WorldBlocks<'_>,
         lists: TickLists,
@@ -329,6 +331,7 @@ impl WorldPlayers {
         // As Paper: the pickup statistic's event after the item is gone.
         if !pickers.is_empty()
             && global
+                .plugin
                 .plugins
                 .wants(soulshale_abi::events::event::PLAYER_STATISTIC)
         {
@@ -352,6 +355,7 @@ impl WorldPlayers {
         }
         if !takers.is_empty() {
             let mut env = crate::commands::Env {
+                frame,
                 level: &mut *level,
                 global,
                 world,
@@ -367,6 +371,7 @@ impl WorldPlayers {
         &mut self,
         level: &mut Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         id: EntityId,
         reason: Option<Box<Component>>,
     ) {
@@ -374,7 +379,7 @@ impl WorldPlayers {
             Some(reason) => Leave::Kick(reason),
             None => Leave::Disconnected,
         };
-        self.leave_as(level, global, id, how);
+        self.leave_as(level, global, frame, id, how);
     }
 
     /// The player leaves its world and the player list (`removePlayerFromWorld`): saved and
@@ -387,6 +392,7 @@ impl WorldPlayers {
         &mut self,
         level: &mut Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         id: EntityId,
         how: Leave,
     ) {
@@ -440,18 +446,21 @@ impl WorldPlayers {
             let mut view = hooks
                 .view(soulshale_game::hooks::HookWorld::of(level))
                 .with_leaving(uuid, &mut data);
-            global.plugins.player_leave(&mut view, uuid, &name, json)
+            global
+                .plugin
+                .plugins
+                .player_leave(&mut view, uuid, &name, json)
         });
         if let Some(d) = level.entities.persistent_data_mut(id) {
             *d = data;
         }
         self.save_player(level, Some(global), id);
         level.remove_root_vehicle(id);
-        self.store_pearls(level, global, uuid);
+        self.store_pearls(level, global, frame, uuid);
         self.store.left(uuid);
-        global.plugins.player_gone(uuid);
+        global.plugin.plugins.player_gone(uuid);
         if !reconfigure {
-            global.plugins.drop_player_grants(uuid);
+            global.plugin.plugins.drop_player_grants(uuid);
         }
         if let Some(p) = level.entities.player_mut(id) {
             let mut carried = std::mem::take(&mut p.survival.carried_maps);
@@ -468,6 +477,7 @@ impl WorldPlayers {
         // then the tab list entry.
         if let Some(message) = message {
             global
+                .roster
                 .players
                 .broadcast_system(message, false, Some(Uuid(uuid)));
         }
@@ -576,6 +586,7 @@ impl WorldPlayers {
         let icon = global.map(|global| {
             global
                 .systems
+                .game
                 .waypoints()
                 .get(&uuid)
                 .and_then(crate::command_state::WaypointIcon::to_nbt)
@@ -700,7 +711,7 @@ fn tick_play(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, m
         food: Some(&mut player.survival.food),
         recipe_book: Some(&mut player.recipe_book),
         actor,
-        data: &ctx.global.game(),
+        data: &ctx.global.world.game(),
         spawn_protected: &protected,
         drops: &mut drops,
         swings: &mut hands,
@@ -886,9 +897,10 @@ fn tick_inventory(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerDa
             y_rot: actor.y_rot,
             dimension: dimension_name,
             has_ceiling: global
+                .world
                 .dimensions
                 .world(dimension_name)
-                .and_then(|w| global.dimensions.facts(w))
+                .and_then(|w| global.world.dimensions.facts(w))
                 .is_some_and(|t| t.has_ceiling),
         };
         soulshale_game::carried::tick(level, owner, player);

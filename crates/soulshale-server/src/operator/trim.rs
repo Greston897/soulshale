@@ -176,7 +176,7 @@ fn short(dimension: &str) -> &str {
 
 /// Sends a line to who asked (unless it is the console) and to the log.
 fn tell(global: &Global, source: Option<&CommandSource>, line: Component) {
-    log::info!("{}", global.console_text(&line));
+    log::info!("{}", global.edge.console_text(&line));
     if let Some(source) = source
         && !matches!(source.kind, SourceKind::Console)
     {
@@ -186,7 +186,7 @@ fn tell(global: &Global, source: Option<&CommandSource>, line: Component) {
 
 /// The server folder paths of the trims.
 fn folders(server: &Server) -> work::Folders {
-    let dir = server.global().operator.dir();
+    let dir = server.frame().operator.dir();
     work::Folders {
         root: dir.join(trim::DIR),
         level_dir: dir.join(&server.config().properties.level_name),
@@ -196,8 +196,8 @@ fn folders(server: &Server) -> work::Folders {
 /// Why a world cannot be trimmed: a plugin generator, which may not generate the same chunks
 /// again.
 fn refuse(server: &Server, world: WorldId) -> Option<Component> {
-    let dimension = server.global().dimensions.name_or_overworld(world);
-    let record = server.global().level.generator(dimension)?;
+    let dimension = server.global().world.dimensions.name_or_overworld(world);
+    let record = server.global().world.level.generator(dimension)?;
     (!record.generator.is_empty()).then(|| {
         style::error(t(
             "plugin_generator",
@@ -211,15 +211,16 @@ fn refuse(server: &Server, world: WorldId) -> Option<Component> {
 /// Starts a job's thread; `false` if it could not start.
 fn spawn(
     global: &Arc<Global>,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     job: &Arc<Job>,
-    work: impl FnOnce(&Arc<Global>, &Arc<Job>) + Send + 'static,
+    work: impl FnOnce(&Arc<Global>, &Arc<crate::frame::Frame>, &Arc<Job>) + Send + 'static,
 ) -> bool {
-    let trims = &global.operator.trim;
-    let (g, j) = (Arc::clone(global), Arc::clone(job));
+    let trims = &frame.operator.trim;
+    let (g, f, j) = (Arc::clone(global), Arc::clone(frame), Arc::clone(job));
     let spawned = soulshale_platform::thread::named(format!("Trim {}", short(&job.dimension)))
         .spawn(move || {
-            work(&g, &j);
-            g.operator.trim.remove(&j);
+            work(&g, &f, &j);
+            f.operator.trim.remove(&j);
         });
     match spawned {
         Ok(handle) => {
@@ -237,19 +238,20 @@ fn spawn(
 /// A new job, on the list unless the world runs one already.
 fn new_job(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     world: WorldId,
     kind: Kind,
     chunks: u64,
     source: Option<CommandSource>,
 ) -> Option<Arc<Job>> {
-    let trims = &global.operator.trim;
+    let trims = &frame.operator.trim;
     let mut jobs = lock(&trims.jobs);
     if jobs.iter().any(|j| j.world == world) {
         return None;
     }
     let job = Arc::new(Job {
         world,
-        dimension: global.dimensions.name_or_overworld(world).to_owned(),
+        dimension: global.world.dimensions.name_or_overworld(world).to_owned(),
         kind,
         control: Control::default(),
         cancelled: AtomicBool::new(false),
@@ -281,18 +283,19 @@ pub(crate) fn start_scan(
         return refused;
     }
     let global = Arc::clone(server.global_arc());
-    let Some(job) = new_job(&global, world, Kind::Scan, 0, Some(source)) else {
+    let Some(job) = new_job(&global, server.frame(), world, Kind::Scan, 0, Some(source)) else {
         return busy();
     };
     let settings = work::settings(&server.config().server.trim, seconds);
     let folders = folders(server);
-    let started = spawn(&global, &job, move |global, job| {
+    let started = spawn(&global, server.frame(), &job, move |global, frame, job| {
         let source = job.source.as_ref();
         let guard = work::Online {
             global: Arc::clone(global),
+            frame: Arc::clone(frame),
             world: job.world,
         };
-        let Some(found) = work::target(global, job.world) else {
+        let Some(found) = work::target(global, frame, job.world) else {
             tell(global, source, gone());
             return;
         };
@@ -313,7 +316,7 @@ pub(crate) fn start_scan(
                 for line in preview(&plan, &settings) {
                     tell(global, source, line);
                 }
-                lock(&global.operator.trim.plans).insert(
+                lock(&frame.operator.trim.plans).insert(
                     job.world,
                     Planned {
                         plan,
@@ -456,11 +459,12 @@ fn preview(plan: &Plan, settings: &Settings) -> Vec<Component> {
 
 /// `trim confirm`: starts the trim of the plan `world` has (after the backup of a first trim).
 pub(crate) fn confirm(server: &mut Server, world: WorldId, source: CommandSource) -> Component {
+    let frame = std::sync::Arc::clone(server.frame());
     if let Some(refused) = refuse(server, world) {
         return refused;
     }
     let global = Arc::clone(server.global_arc());
-    let trims = &global.operator.trim;
+    let trims = &frame.operator.trim;
     if trims.of(world).is_some() {
         return busy();
     }
@@ -495,27 +499,34 @@ pub(crate) fn confirm(server: &mut Server, world: WorldId, source: CommandSource
     let rules = &server.config().server;
     let backup = first && rules.trim.backup_first && rules.backup.interval.get().is_some();
     let chunks = planned.plan.chunks();
-    let Some(job) = new_job(&global, world, Kind::Trim, chunks, Some(source)) else {
+    let Some(job) = new_job(
+        &global,
+        server.frame(),
+        world,
+        Kind::Trim,
+        chunks,
+        Some(source),
+    ) else {
         return busy();
     };
-    let begin = move |global: &Arc<Global>, job: &Arc<Job>| {
-        run_trim(global, job, &folders, Start::New(planned));
+    let begin = move |global: &Arc<Global>, frame: &Arc<crate::frame::Frame>, job: &Arc<Job>| {
+        run_trim(global, frame, job, &folders, Start::New(planned));
     };
     if !backup {
-        return started(spawn(&global, &job, begin), &job);
+        return started(spawn(&global, server.frame(), &job, begin), &job);
     }
     job.backup.store(true, Ordering::Relaxed);
     let waiter_global = Arc::clone(&global);
-    let waiter_job = Arc::clone(&job);
-    global.operator.backups.wait(Box::new(move |result| {
+    let (waiter_job, waiter_frame) = (Arc::clone(&job), Arc::clone(&frame));
+    frame.operator.backups.wait(Box::new(move |result| {
         waiter_job.backup.store(false, Ordering::Relaxed);
         match &result.archive {
             Ok(_) if !waiter_job.cancelled.load(Ordering::Relaxed) => {
-                spawn(&waiter_global, &waiter_job, begin);
+                spawn(&waiter_global, &waiter_frame, &waiter_job, begin);
             }
-            Ok(_) => waiter_global.operator.trim.remove(&waiter_job),
+            Ok(_) => waiter_frame.operator.trim.remove(&waiter_job),
             Err(e) => {
-                waiter_global.operator.trim.remove(&waiter_job);
+                waiter_frame.operator.trim.remove(&waiter_job);
                 tell(
                     &waiter_global,
                     waiter_job.source.as_ref(),
@@ -529,7 +540,7 @@ pub(crate) fn confirm(server: &mut Server, world: WorldId, source: CommandSource
         }
     }));
     if !server.backup_running() && !server.start_backup(Some(BACKUP_LABEL.to_owned())) {
-        global.operator.trim.remove(&job);
+        frame.operator.trim.remove(&job);
         return style::error(t(
             "backup_refused",
             "The backup before the first trim could not start; nothing was trimmed",
@@ -573,13 +584,20 @@ enum Start {
 }
 
 /// A trim on its thread: the run (new or resumed), the protections, the regions.
-fn run_trim(global: &Arc<Global>, job: &Arc<Job>, folders: &work::Folders, start: Start) {
+fn run_trim(
+    global: &Arc<Global>,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    job: &Arc<Job>,
+    folders: &work::Folders,
+    start: Start,
+) {
     let source = job.source.as_ref();
     let guard = work::Online {
         global: Arc::clone(global),
+        frame: Arc::clone(frame),
         world: job.world,
     };
-    let Some(found) = work::target(global, job.world) else {
+    let Some(found) = work::target(global, frame, job.world) else {
         tell(global, source, gone());
         return;
     };
@@ -642,7 +660,7 @@ fn run_trim(global: &Arc<Global>, job: &Arc<Job>, folders: &work::Folders, start
                 value(style::number(state.removed)),
             ],
         )),
-        Ok(_) if global.operator.trim.stopping() => return,
+        Ok(_) if frame.operator.trim.stopping() => return,
         Ok(_) => style::warning(t(
             "interrupted",
             "Trim of %s interrupted; it goes on with the next start",
@@ -655,12 +673,13 @@ fn run_trim(global: &Arc<Global>, job: &Arc<Job>, folders: &work::Folders, start
 
 /// `trim undo`: puts back the chunks of the newest trim of `world` that was not undone.
 pub(crate) fn undo(server: &Server, world: WorldId, source: CommandSource) -> Component {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = Arc::clone(server.global_arc());
-    if global.operator.trim.of(world).is_some() {
+    if frame.operator.trim.of(world).is_some() {
         return busy();
     }
     let folders = folders(server);
-    let dimension = global.dimensions.name_or_overworld(world).to_owned();
+    let dimension = global.world.dimensions.name_or_overworld(world).to_owned();
     let run = RunDir::list(&folders.root, &dimension)
         .into_iter()
         .rev()
@@ -668,17 +687,18 @@ pub(crate) fn undo(server: &Server, world: WorldId, source: CommandSource) -> Co
     let Some(run) = run else {
         return style::error(t("undo.none", "No trim of this world to undo", vec![]));
     };
-    let Some(job) = new_job(&global, world, Kind::Undo, 0, Some(source)) else {
+    let Some(job) = new_job(&global, server.frame(), world, Kind::Undo, 0, Some(source)) else {
         return busy();
     };
     let id = run.id();
-    let ok = spawn(&global, &job, move |global, job| {
+    let ok = spawn(&global, server.frame(), &job, move |global, frame, job| {
         let source = job.source.as_ref();
         let guard = work::Online {
             global: Arc::clone(global),
+            frame: Arc::clone(frame),
             world: job.world,
         };
-        let Some((target, _)) = work::target(global, job.world) else {
+        let Some((target, _)) = work::target(global, frame, job.world) else {
             tell(global, source, gone());
             return;
         };
@@ -752,18 +772,19 @@ fn undo_run(
 
 /// `trim purge`: deletes the undo stores of `world` (all: `None`).
 pub(crate) fn purge(server: &Server, world: Option<WorldId>, source: CommandSource) -> Component {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = Arc::clone(server.global_arc());
     let worlds: Vec<WorldId> = match world {
         Some(w) => vec![w],
-        None => global.dimensions.worlds().collect(),
+        None => global.world.dimensions.worlds().collect(),
     };
-    if worlds.iter().any(|w| global.operator.trim.of(*w).is_some()) {
+    if worlds.iter().any(|w| frame.operator.trim.of(*w).is_some()) {
         return busy();
     }
     let root = folders(server).root;
     let dimensions: Vec<String> = worlds
         .iter()
-        .map(|w| global.dimensions.name_or_overworld(*w).to_owned())
+        .map(|w| global.world.dimensions.name_or_overworld(*w).to_owned())
         .collect();
     let task = move || {
         let (mut runs, mut bytes) = (0, 0);
@@ -839,17 +860,18 @@ pub(crate) fn resume(server: &mut Server) {
     let global = Arc::clone(server.global_arc());
     let folders = folders(server);
     let dimensions: Vec<String> = global
+        .world
         .dimensions
         .worlds()
-        .map(|w| global.dimensions.name_or_overworld(w).to_owned())
+        .map(|w| global.world.dimensions.name_or_overworld(w).to_owned())
         .collect();
     expire(
         folders.root.clone(),
         dimensions,
         server.config().server.trim.keep_days,
     );
-    for world in global.dimensions.worlds().collect::<Vec<_>>() {
-        let dimension = global.dimensions.name_or_overworld(world).to_owned();
+    for world in global.world.dimensions.worlds().collect::<Vec<_>>() {
+        let dimension = global.world.dimensions.name_or_overworld(world).to_owned();
         for run in RunDir::list(&folders.root, &dimension) {
             let Ok(state) = RunState::load(&run) else {
                 continue;
@@ -860,7 +882,14 @@ pub(crate) fn resume(server: &mut Server) {
             if refuse(server, world).is_some() {
                 continue;
             }
-            let Some(job) = new_job(&global, world, Kind::Trim, state.plan.chunks(), None) else {
+            let Some(job) = new_job(
+                &global,
+                server.frame(),
+                world,
+                Kind::Trim,
+                state.plan.chunks(),
+                None,
+            ) else {
                 break;
             };
             job.control
@@ -872,8 +901,8 @@ pub(crate) fn resume(server: &mut Server) {
                 state.plan.regions.len()
             );
             let folders = folders.clone();
-            spawn(&global, &job, move |global, job| {
-                run_trim(global, job, &folders, Start::Resume(run));
+            spawn(&global, server.frame(), &job, move |global, frame, job| {
+                run_trim(global, frame, job, &folders, Start::Resume(run));
             });
             break;
         }
@@ -881,8 +910,8 @@ pub(crate) fn resume(server: &mut Server) {
 }
 
 /// When the server stops: every job ends after its region; waits up to a minute for them.
-pub(crate) fn stop(global: &Global) {
-    let trims = &global.operator.trim;
+pub(crate) fn stop(frame: &std::sync::Arc<crate::frame::Frame>) {
+    let trims = &frame.operator.trim;
     trims.stopping.store(true, Ordering::Relaxed);
     let jobs = trims.list();
     for job in &jobs {
@@ -908,12 +937,14 @@ pub(crate) fn stop(global: &Global) {
 /// Once per tick on the server: progress of running trims every 30 seconds; expired undo
 /// stores once a day.
 pub(crate) fn tick(server: &Server, tick: u64) {
+    let frame = std::sync::Arc::clone(server.frame());
     if tick > 0 && tick.is_multiple_of(EXPIRE_TICKS) {
         let global = server.global();
         let dimensions = global
+            .world
             .dimensions
             .worlds()
-            .map(|w| global.dimensions.name_or_overworld(w).to_owned())
+            .map(|w| global.world.dimensions.name_or_overworld(w).to_owned())
             .collect();
         expire(
             folders(server).root,
@@ -925,15 +956,16 @@ pub(crate) fn tick(server: &Server, tick: u64) {
         return;
     }
     let global = server.global();
-    for job in global.operator.trim.list() {
+    for job in frame.operator.trim.list() {
         if job.kind == Kind::Scan || job.control.paused.load(Ordering::Relaxed) {
             continue;
         }
         let line = progress_line(&job);
-        log::info!("{}", global.console_text(&line));
+        log::info!("{}", global.edge.console_text(&line));
         if let Some(source) = &job.source
             && let SourceKind::Player { uuid, .. } = &source.kind
             && global
+                .roster
                 .players
                 .connection(crate::player_list::Uuid(*uuid))
                 .is_some()
@@ -994,8 +1026,8 @@ pub(crate) fn stored(server: &Server) -> Vec<(String, String, RunState, u64)> {
     let global = server.global();
     let root = folders(server).root;
     let mut out = Vec::new();
-    for world in global.dimensions.worlds() {
-        let dimension = global.dimensions.name_or_overworld(world);
+    for world in global.world.dimensions.worlds() {
+        let dimension = global.world.dimensions.name_or_overworld(world);
         for run in RunDir::list(&root, dimension) {
             if let Ok(state) = RunState::load(&run) {
                 out.push((dimension.to_owned(), run.id(), state, run.size()));

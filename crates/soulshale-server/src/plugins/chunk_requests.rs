@@ -348,7 +348,7 @@ pub(crate) fn tick_chunk_runtime(world: &mut ServerWorld, global: &Global) {
         tick_with_requests(world, global);
     }
     if pregen {
-        crate::operator::pregen::collect(world, global);
+        crate::operator::pregen::collect(world);
     }
 }
 
@@ -360,11 +360,15 @@ fn tick_with_requests(world: &mut ServerWorld, global: &Global) {
             .map(|f| ChunkRequestDone { token: f.token })
             .collect();
         global
+            .plugin
             .plugins
             .chunk_requests_done(&mut PluginWorld(world, global), &done);
     }
     // Open requests keep an empty server from pausing.
-    global.plugin_chunk_work.store(true, Ordering::Relaxed);
+    global
+        .plugin
+        .plugin_chunk_work
+        .store(true, Ordering::Relaxed);
     let mut requests = std::mem::take(&mut world.plugin_tickets.requests);
     requests.release(world.chunks_mut());
     requests.admit(world.chunks_mut());
@@ -377,6 +381,7 @@ fn tick_with_requests(world: &mut ServerWorld, global: &Global) {
 /// which takes it between its ticks.
 pub(super) fn queue(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     world: u32,
     plugin: &str,
     (x, z): (i32, i32),
@@ -390,11 +395,14 @@ pub(super) fn queue(
     let world = u16::try_from(world)
         .ok()
         .map(WorldId)
-        .filter(|&w| global.dimensions.worlds().any(|l| l == w))
+        .filter(|&w| global.world.dimensions.worlds().any(|l| l == w))
         .ok_or(status::NOT_FOUND)?;
-    global.plugin_chunk_work.store(true, Ordering::Relaxed);
+    global
+        .plugin
+        .plugin_chunk_work
+        .store(true, Ordering::Relaxed);
     let plugin = plugin.to_owned();
-    global.run_in_world(world, move |w| {
+    frame.run_in_world(world, move |w| {
         let mut requests = std::mem::take(&mut w.plugin_tickets.requests);
         requests.request(
             w.chunks_mut(),

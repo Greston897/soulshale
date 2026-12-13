@@ -572,6 +572,7 @@ impl Waypoints {
         let interval = self.interval;
         let retrack = std::mem::take(&mut entities.waypoint_retrack);
         let enabled = global
+            .world
             .level
             .rules()
             .bool(soulshale_game::survival::rules::Rule::LOCATOR_BAR);
@@ -1067,8 +1068,8 @@ impl PairCtx<'_> {
 
 /// The players of the world as the locator bar sees them.
 fn snapshots(entities: &Entities, global: &Global) -> Vec<(EntityId, Snapshot)> {
-    let icons = global.systems.waypoints().clone();
-    let board = global.systems.scoreboard();
+    let icons = global.systems.game.waypoints().clone();
+    let board = global.systems.game.scoreboard();
     let receive = Attribute::WAYPOINT_RECEIVE_RANGE.base_of(PLAYER);
     let mut out = Vec::with_capacity(entities.player_count());
     for (id, player) in entities.all_players() {
@@ -1161,8 +1162,8 @@ fn mob_snapshots(
     if entities.waypoint_mobs.is_empty() {
         return;
     }
-    let icons = global.systems.waypoints().clone();
-    let board = global.systems.scoreboard();
+    let icons = global.systems.game.waypoints().clone();
+    let board = global.systems.game.scoreboard();
     let mut ids: Vec<EntityId> = entities.waypoint_mobs.iter().copied().collect();
     ids.sort_unstable();
     for id in ids {

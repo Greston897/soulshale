@@ -413,12 +413,13 @@ impl WorldSurvival {
         dimension: &str,
     ) {
         let (entities, _, random) = world.entity_parts();
-        let level = &global.level;
+        let level = &global.world.level;
         let advance = level.rules().bool(Rule::ADVANCE_WEATHER);
         self.weather_out.clear();
         if self.can_have_weather {
             if advance
                 && global
+                    .plugin
                     .plugins
                     .wants(soulshale_abi::events::event::WEATHER_CHANGE)
             {
@@ -438,7 +439,7 @@ impl WorldSurvival {
         let own_weather = if self.weather_out.is_empty() {
             None
         } else {
-            global.players.own_weather_players()
+            global.roster.players.own_weather_players()
         };
         for packet in self.weather_out.drain(..) {
             match packet {
@@ -456,7 +457,7 @@ impl WorldSurvival {
                         p.connection.sink.send_shared(&shared);
                     }
                 }
-                WeatherPacket::All(event) => global.players.broadcast_weather(&event),
+                WeatherPacket::All(event) => global.roster.players.broadcast_weather(&event),
             }
         }
         if self.ticks_time {
@@ -513,6 +514,7 @@ impl WorldSurvival {
         &mut self,
         world: &mut soulshale_game::level::Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
         let mut ids = std::mem::take(&mut self.ticking);
@@ -527,10 +529,10 @@ impl WorldSurvival {
         if ids.is_empty() {
             // Nobody moved (a world without players): nothing to lend.
             self.ticking = ids;
-            self.deliver(world, global);
+            self.deliver(world, global, frame);
             return;
         }
-        let level = &global.level;
+        let level = &global.world.level;
         let rules = level.rules().clone();
         let mut random = world.lend_random();
         // The entities are lent to the moves: the plugins' damage events (fall damage) see
@@ -583,7 +585,7 @@ impl WorldSurvival {
         self.ticking = ids;
         world.entities = ents;
         world.restore_random(random);
-        self.deliver(world, global);
+        self.deliver(world, global, frame);
     }
 
     /// `ServerPlayer.tick`'s `wardenSpawnTracker.tick()` of every player, in the entity tick
@@ -607,11 +609,16 @@ impl WorldSurvival {
 
     /// Kills a player (`/kill`) and delivers the effects at once; `random` is the level
     /// random.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn kill(
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
@@ -621,13 +628,14 @@ impl WorldSurvival {
             chunks,
             random,
             global,
+            frame,
             dimension,
             id,
             events,
             // `/kill`: `hurtServer(genericKill, Float.MAX_VALUE)`.
             |uuid| {
                 let source = soulshale_game::survival::damage::DamageSource::of(
-                    global.level.damage_types.generic_kill,
+                    global.world.level.damage_types.generic_kill,
                 );
                 player::PlayerHurt::new(
                     uuid,
@@ -641,16 +649,21 @@ impl WorldSurvival {
     }
 
     /// A plugin's `setHealth(0)` of a player: `die(generic)` at once, without a hurt.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn die(
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
     ) -> bool {
-        let generic = global.level.damage_types.generic;
+        let generic = global.world.level.damage_types.generic;
         let source = soulshale_game::survival::damage::DamageSource::of(generic);
         if let Some(p) = entities.player_mut(id) {
             if p.survival.is_dead_or_dying() {
@@ -663,6 +676,7 @@ impl WorldSurvival {
             chunks,
             random,
             global,
+            frame,
             dimension,
             id,
             events,
@@ -677,6 +691,7 @@ impl WorldSurvival {
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         source: soulshale_game::survival::damage::DamageSource,
@@ -692,9 +707,11 @@ impl WorldSurvival {
         };
         // The causing and direct entities for the plugins' damage and death events.
         let attackers = if global
+            .plugin
             .plugins
             .wants(soulshale_abi::events::event::ENTITY_DAMAGE)
             || global
+                .plugin
                 .plugins
                 .wants(soulshale_abi::events::event::PLAYER_DEATH)
         {
@@ -707,6 +724,7 @@ impl WorldSurvival {
             chunks,
             random,
             global,
+            frame,
             dimension,
             id,
             events,
@@ -720,6 +738,7 @@ impl WorldSurvival {
     pub(crate) fn with_entities<R>(
         level: &mut soulshale_game::level::Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         f: impl FnOnce(
             &soulshale_game::level::Level,
@@ -728,7 +747,7 @@ impl WorldSurvival {
             &mut soulshale_game::mob::MobContext,
         ) -> R,
     ) -> R {
-        let state = &global.level;
+        let state = &global.world.level;
         let rules = state.rules().clone();
         // The level random, as in the world's tick (`level.random` of Vanilla).
         let mut random = level.lend_random();
@@ -763,7 +782,7 @@ impl WorldSurvival {
                 difficulty: level.settings.difficulty,
                 game_time: state.game_time(),
                 min_y: level.min_y(),
-                logical_height: global.dimensions.logical_height_of(dimension),
+                logical_height: global.world.dimensions.logical_height_of(dimension),
                 dimension,
                 raining_at: &raining,
                 border: None,
@@ -806,7 +825,15 @@ impl WorldSurvival {
         level.tracking_effects.extend(tracking);
         let mut random = level.lend_random();
         level.with_spawn_world(|entities, level, network_ids| {
-            deliver_simple(&out, entities, level, network_ids, &mut random, global);
+            deliver_simple(
+                &out,
+                entities,
+                level,
+                network_ids,
+                &mut random,
+                global,
+                frame,
+            );
         });
         level.restore_random(random);
         for effect in &out {
@@ -831,6 +858,7 @@ impl WorldSurvival {
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
@@ -842,7 +870,7 @@ impl WorldSurvival {
                 None
             }
         }
-        let level = &global.level;
+        let level = &global.world.level;
         let rules = level.rules().clone();
         let mut out = Vec::new();
         let no_blocks = NoBlocks;
@@ -868,7 +896,7 @@ impl WorldSurvival {
             difficulty: level.difficulty(),
             game_time: level.game_time(),
             min_y: 0,
-            logical_height: global.dimensions.logical_height_of(dimension),
+            logical_height: global.world.dimensions.logical_height_of(dimension),
             dimension,
             raining_at: &raining,
             border: None,
@@ -896,7 +924,15 @@ impl WorldSurvival {
         let Some(done) = done else {
             return false;
         };
-        deliver_simple(&out, entities, None, &global.network_ids, random, global);
+        deliver_simple(
+            &out,
+            entities,
+            None,
+            &global.roster.network_ids,
+            random,
+            global,
+            frame,
+        );
         collect_game_events(&out, events);
         done
     }
@@ -932,7 +968,10 @@ fn send_departed(
     packet: &Arc<SharedPacket>,
 ) {
     if let Some(uuid) = entities.departed_uuid(player)
-        && let Some((sink, _)) = global.players.connection(crate::player_list::Uuid(uuid))
+        && let Some((sink, _)) = global
+            .roster
+            .players
+            .connection(crate::player_list::Uuid(uuid))
     {
         sink.send_shared(packet);
     }
@@ -940,21 +979,26 @@ fn send_departed(
 
 /// Sends `packet` to every player of the server (`broadcastAll`).
 pub(crate) fn broadcast_all<P: soulshale_protocol::Packet>(global: &Global, packet: &P) {
-    global.players.broadcast(packet, None);
+    global.roster.players.broadcast(packet, None);
 }
 
 /// Sends a clock packet to all players, with their own time to those that have one.
 pub(crate) fn broadcast_time(global: &Global, packet: &SetTime) {
     global
+        .roster
         .players
-        .broadcast_time(packet, |world| global.dimensions.default_clock(world));
+        .broadcast_time(packet, |world| global.world.dimensions.default_clock(world));
 }
 
 /// The clock packet for a player in `world`, with its own time if it has one.
 pub(crate) fn time_for(global: &Global, uuid: u128, world: crate::world::WorldId) -> SetTime {
-    let packet = full_time_sync(&global.level);
-    match global.players.own_view(crate::player_list::Uuid(uuid)) {
-        Some((Some(time), _)) => time.apply(&packet, global.dimensions.default_clock(world)),
+    let packet = full_time_sync(&global.world.level);
+    match global
+        .roster
+        .players
+        .own_view(crate::player_list::Uuid(uuid))
+    {
+        Some((Some(time), _)) => time.apply(&packet, global.world.dimensions.default_clock(world)),
         _ => packet,
     }
 }
@@ -962,7 +1006,11 @@ pub(crate) fn time_for(global: &Global, uuid: u128, world: crate::world::WorldId
 /// The weather packets of a player entering a world with `world` (the world's own), or its
 /// own weather.
 pub(crate) fn weather_for(global: &Global, uuid: u128, world: Vec<GameEvent>) -> Vec<GameEvent> {
-    match global.players.own_view(crate::player_list::Uuid(uuid)) {
+    match global
+        .roster
+        .players
+        .own_view(crate::player_list::Uuid(uuid))
+    {
         Some((_, Some(downfall))) => own_weather_packets(downfall),
         _ => world,
     }
@@ -1006,7 +1054,7 @@ pub(crate) fn thunder_bits(before: bool, now: bool) -> u32 {
 /// may cancel it and the old weather stays. The timers are not locked while handlers run.
 fn weather_change_event(global: &Global, dimension: &str, random: &mut LegacyRandom) {
     let (old, new) = {
-        let mut data = global.level.weather();
+        let mut data = global.world.level.weather();
         let old = (data.raining, data.thundering);
         data.advance(random);
         (old, (data.raining, data.thundering))
@@ -1023,7 +1071,7 @@ fn weather_change_event(global: &Global, dimension: &str, random: &mut LegacyRan
     };
     crate::plugins::Hooks::of(global, dimension).event(&mut ev);
     if ev.cancelled {
-        let mut data = global.level.weather();
+        let mut data = global.world.level.weather();
         data.raining = old.0;
         data.thundering = old.1;
     }

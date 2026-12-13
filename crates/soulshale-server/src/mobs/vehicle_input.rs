@@ -56,7 +56,7 @@ pub(super) fn stop_riding_in_walk(
         let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
         let mut env = survival.env(
             &mut random,
-            &global.level,
+            &global.world.level,
             rules,
             &blocks,
             &raining,

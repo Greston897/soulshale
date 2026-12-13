@@ -20,16 +20,16 @@ impl ServerWorld {
         }
         self.level.entities.elsewhere.set_tick(ctx.tick);
         self.update_warm_spawn();
-        self.place_ready_spawns(ctx.global);
+        self.place_ready_spawns(ctx.global, ctx.frame);
         if self.memory_released && self.level.entities.all_players().next().is_some() {
             // Players are back: the generator is built ahead, off the tick.
             self.prepare_generator();
         }
-        let plugins = ctx.global.plugins.clone();
+        let plugins = ctx.global.plugin.plugins.clone();
         let positions = plugins
             .wants(soulshale_abi::events::event::PLAYERS_MOVED)
             .then(|| self.player_positions());
-        self.profiling = ctx.global.diagnostics.profiler.is_active();
+        self.profiling = ctx.global.diagnostics.stats.profiler.is_active();
         self.mobs.profiling = self.profiling;
         if self.profiling || self.level.timings.is_some() {
             self.begin_profile_tick();
@@ -63,7 +63,7 @@ impl ServerWorld {
             })
             .collect();
         lap!(self, NetworkIn);
-        let plugins = ctx.global.plugins.clone();
+        let plugins = ctx.global.plugin.plugins.clone();
         plugins.players_moved(&mut crate::plugins::PluginWorld(self, ctx.global), &moves);
         lap!(self, Plugins);
     }
@@ -81,6 +81,7 @@ impl ServerWorld {
             &self.rules,
             ctx.runs_normally,
             ctx.global,
+            ctx.frame,
             self.id,
             &mut WorldBlocks {
                 tracker: &*self.survival.tracker,
@@ -88,10 +89,11 @@ impl ServerWorld {
             ctx.compute,
             resume,
         );
-        self.pair_added(ctx.global);
+        self.pair_added(ctx.global, ctx.frame);
         self.move_tickets_after_packets(ctx.global);
         // `handleTestInstanceBlockAction` of the players' packets.
         crate::commands::gametest::handle_actions(&mut crate::commands::Env {
+            frame: &self.frame,
             level: &mut self.level,
             global: ctx.global,
             world: self.id,
@@ -111,6 +113,7 @@ impl ServerWorld {
             }
             let positions = ctx
                 .global
+                .plugin
                 .plugins
                 .wants(soulshale_abi::events::event::PLAYERS_MOVED)
                 .then(|| self.player_positions());
@@ -123,18 +126,19 @@ impl ServerWorld {
     /// [`ServerWorld::apply_player_actions`] of the packets handled so far.
     fn apply_player_actions_once(&mut self, ctx: &mut TickContext<'_>) {
         self.survival
-            .moves(&mut self.level, ctx.global, &self.dimension);
+            .moves(&mut self.level, ctx.global, ctx.frame, &self.dimension);
         self.post_player_game_events();
         self.mobs.player_actions(
             &mut self.level,
             &mut self.survival,
             ctx.global,
+            ctx.frame,
             &self.dimension,
         );
         // `handleAttack`, `handleInteract`: their game events reach the listeners at once, so
         // a sculk sensor picks the vibration in this tick's block entity tick.
         self.post_survival_game_events();
-        self.pair_added(ctx.global);
+        self.pair_added(ctx.global, ctx.frame);
         for id in self.players.take_respawns() {
             self.respawn(ctx, id);
         }
@@ -153,9 +157,15 @@ impl ServerWorld {
     /// players' packets between ticks and runs the functions before it, so what they made goes
     /// out first.
     fn send_time_sync(&mut self, ctx: &TickContext<'_>) {
-        crate::world_updates::WorldUpdates::send_events(&mut self.level, ctx.global, self.id);
+        crate::world_updates::WorldUpdates::send_events(
+            &mut self.level,
+            ctx.global,
+            ctx.frame,
+            self.id,
+        );
         let sync = ctx
             .global
+            .world
             .level
             .time_sync
             .load(std::sync::atomic::Ordering::Relaxed);
@@ -181,6 +191,7 @@ impl ServerWorld {
             crate::commands::tick_functions(
                 &mut self.level,
                 ctx.global,
+                ctx.frame,
                 self.id,
                 ctx.other_levels().collect(),
             );
@@ -189,9 +200,9 @@ impl ServerWorld {
         self.send_time_sync(ctx);
         let (level, survival, dim) = (&mut self.level, &mut self.survival, &self.dimension);
         self.mobs
-            .flush_dragon_events(level, survival, ctx.global, dim);
+            .flush_dragon_events(level, survival, ctx.global, ctx.frame, dim);
         // The rules block behaviour reads (sculk shriekers).
-        let state = &ctx.global.level;
+        let state = &ctx.global.world.level;
         self.level.settings.peaceful = state.difficulty() == Difficulty::Peaceful;
         self.level.settings.spawn_wardens = state.rules().bool(Rule::SPAWN_WARDENS);
         self.level.set_handling_tick(true);
@@ -204,7 +215,7 @@ impl ServerWorld {
             self.level.set_weather(self.survival.weather);
             self.level
                 .settings
-                .apply_game_rules(&ctx.global.level.rules());
+                .apply_game_rules(&ctx.global.world.level.rules());
             self.skip_night(ctx.global);
             self.mobs.update_environment(
                 &mut self.level,
@@ -212,17 +223,18 @@ impl ServerWorld {
                 ctx.global,
                 &self.dimension,
             );
-            self.level.settings.difficulty = ctx.global.level.difficulty();
+            self.level.settings.difficulty = ctx.global.world.level.difficulty();
             self.level.settings.overworld_clock_time =
                 crate::mobs::overworld_clock_time(ctx.global);
             self.level.settings.moon_brightness =
                 crate::mobs::moon_brightness(ctx.global, &self.dimension);
             let level = &mut self.level;
-            level.set_game_time(ctx.global.level.game_time());
+            level.set_game_time(ctx.global.world.level.game_time());
             if self.id.0 == 0 {
                 crate::commands::tick_scheduled(
                     level,
                     ctx.global,
+                    ctx.frame,
                     self.id,
                     ctx.other_levels().collect(),
                 );
@@ -237,6 +249,7 @@ impl ServerWorld {
                 &mut self.level,
                 &mut self.survival,
                 ctx.global,
+                ctx.frame,
                 &self.dimension,
             );
             lap!(self, Raids);
@@ -251,6 +264,7 @@ impl ServerWorld {
         // `/save-off` (`ServerLevel.noSave`): chunks without tickets stay loaded.
         level.chunks.set_no_save(
             !ctx.global
+                .world
                 .level
                 .auto_save
                 .load(std::sync::atomic::Ordering::Relaxed),
@@ -303,7 +317,7 @@ impl ServerWorld {
     pub(super) fn tick_entity_phase(&mut self, ctx: &mut TickContext<'_>) {
         // `ServerChunkCache.tick` → `ChunkMap.tick`: the tracker pairs before the block events
         // and the entities tick.
-        self.track_entities(ctx.compute, ctx.global);
+        self.track_entities(ctx.compute, ctx.global, ctx.frame);
         lap!(self, Tracking);
         if ctx.runs_normally {
             self.level.run_block_events();
@@ -314,11 +328,11 @@ impl ServerWorld {
             self.ticks += 1;
             {
                 // Command block minecarts.
-                let global = ctx.global;
+                let (global, frame) = (ctx.global, ctx.frame);
                 let lent = Arc::clone(&self.lent);
                 // What the walk adds pairs after it (`Entities::pause_pairing`).
                 self.level.entities.pause_pairing(true);
-                lent.with(ctx.other_levels(), || self.tick_entities(global));
+                lent.with(ctx.other_levels(), || self.tick_entities(global, frame));
                 self.level.entities.pause_pairing(false);
             }
             self.entity_travel(ctx);
@@ -337,6 +351,7 @@ impl ServerWorld {
             lap!(self, BlockEntities);
             // `GameTestTicker.tick` for this world's tests.
             crate::commands::gametest::tick(&mut crate::commands::Env {
+                frame: &self.frame,
                 level: &mut self.level,
                 global: ctx.global,
                 world: self.id,
@@ -390,6 +405,7 @@ impl ServerWorld {
             &mut self.level,
             self.mobs.cx_mut(),
             ctx.global,
+            ctx.frame,
             &self.dimension,
             &mut portals,
         );
@@ -399,6 +415,7 @@ impl ServerWorld {
             &mut self.level,
             &mut self.survival,
             ctx.global,
+            ctx.frame,
             &self.dimension,
         );
         // Where the players are, for the projectiles of the other worlds' next tick.
@@ -407,6 +424,7 @@ impl ServerWorld {
             &mut self.level,
             &mut self.survival,
             ctx.global,
+            ctx.frame,
             &self.dimension,
         );
         self.start_pending_raids(ctx.global);
@@ -418,7 +436,7 @@ impl ServerWorld {
             self.go_through_portal(ctx, id, kind, entry);
         }
         self.portal_requests = portals;
-        self.after_player_ticks(ctx.global);
+        self.after_player_ticks(ctx.global, ctx.frame);
         lap!(self, PlayerTicks);
     }
 }

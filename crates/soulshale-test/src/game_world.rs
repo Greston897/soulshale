@@ -317,7 +317,8 @@ pub(crate) fn install() {
 }
 
 /// The server of [`command_server`], once a scenario ran a command.
-static COMMAND_SERVER: OnceLock<Arc<soulshale_server::Global>> = OnceLock::new();
+static COMMAND_SERVER: OnceLock<(Arc<soulshale_server::Global>, Arc<soulshale_server::Frame>)> =
+    OnceLock::new();
 
 /// Held while a scenario's scoreboard is lent to the shared [`command_server`]: scenarios run
 /// side by side, each with its own teams and scores.
@@ -326,7 +327,7 @@ static BOARD_LENDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// The server whose command tree, scoreboard and storage `command` actions use: started once
 /// without network in a temporary directory, with the Vanilla data pack of [`install`], and
 /// never run (the commands run on the scenario's level).
-fn command_server() -> &'static soulshale_server::Global {
+fn command_server() -> &'static (Arc<soulshale_server::Global>, Arc<soulshale_server::Frame>) {
     COMMAND_SERVER.get_or_init(|| {
         install();
         let dir = std::env::temp_dir().join(format!("soulshale-scenario-{}", std::process::id()));
@@ -350,9 +351,10 @@ fn command_server() -> &'static soulshale_server::Global {
         let server = builder.start().expect("scenario server starts");
         crate::assert_vanilla_profile(server.config().profile);
         let global = server.global().arc().expect("server global");
+        let frame = Arc::clone(server.frame());
         // Kept for the whole test run: its global outlives every scenario.
         std::mem::forget(server);
-        global
+        (global, frame)
     })
 }
 
@@ -585,7 +587,7 @@ impl GameWorld {
                     if board_lent {
                         COMMAND_SERVER
                             .get()
-                            .and_then(|g| soulshale_server::entity_team(g, holder))
+                            .and_then(|g| soulshale_server::entity_team(&g.0, holder))
                     } else {
                         board
                             .team_of(holder)
@@ -953,7 +955,7 @@ impl GameWorld {
     /// Runs `f` with the scenario's scoreboard and command storage lent to the command server
     /// (other scenarios wait meanwhile).
     fn with_board<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
-        let global = command_server();
+        let global = &command_server().0;
         let _lending = BOARD_LENDING
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);

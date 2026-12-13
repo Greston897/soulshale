@@ -15,9 +15,11 @@ pub(crate) fn player_message(
     fire: impl FnOnce(&str) -> Option<NewText>,
 ) -> Option<Component> {
     let wanted = global
+        .plugin
         .plugins
         .wants(soulshale_abi::events::event::PLAYER_JOIN)
         || global
+            .plugin
             .plugins
             .wants(soulshale_abi::events::event::PLAYER_LEAVE);
     if !wanted {
@@ -93,11 +95,14 @@ pub(crate) fn game_mode_change(
     to: soulshale_config::GameMode,
 ) -> bool {
     !global
+        .plugin
         .plugins
         .wants(soulshale_abi::events::event::PLAYER_GAME_MODE_CHANGE)
-        || global
-            .plugins
-            .game_mode_change(player, plugin_game_mode(from), plugin_game_mode(to))
+        || global.plugin.plugins.game_mode_change(
+            player,
+            plugin_game_mode(from),
+            plugin_game_mode(to),
+        )
 }
 
 /// The plugins' say on a login the server refused with `refusal` (or let in): the refusal
@@ -123,6 +128,7 @@ pub(crate) fn login(
         .map(Component::to_json_string)
         .unwrap_or_default();
     let Some(outcome) = global
+        .plugin
         .plugins
         .player_login(player, name, address, reason, &message)
     else {

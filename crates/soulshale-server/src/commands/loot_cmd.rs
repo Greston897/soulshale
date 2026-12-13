@@ -64,7 +64,7 @@ pub(crate) fn with_context<R>(
     params: Params<'_>,
     f: impl FnOnce(&soulshale_game::player::play::GameData, &LootContext<'_>, &mut dyn LootRandom) -> R,
 ) -> R {
-    let data = env.global.game();
+    let data = env.global.world.game();
     let global = env.global;
     let at = params.origin.map(|o| BlockPos::containing(o.x, o.y, o.z));
     let level = &mut *env.level;
@@ -78,13 +78,13 @@ pub(crate) fn with_context<R>(
     // timelines on their clocks and the weather where the level can have it.
     let noise_biome = biome.clone();
     let world = env.world;
-    let dimension_type = global.dimensions.kind(world).unwrap_or_default();
-    let weather = global.dimensions.can_have_weather(world).then(|| {
+    let dimension_type = global.world.dimensions.kind(world).unwrap_or_default();
+    let weather = global.world.dimensions.can_have_weather(world).then(|| {
         let w = level.weather();
         (w.rain(), w.thunder())
     });
     let environment = |attribute: u16, origin: Option<Vec3>| {
-        let clocks = global.level.clocks();
+        let clocks = global.world.level.clocks();
         let clock_ticks = |clock: usize| clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
         data.environment.float_value(
             attribute,
@@ -198,6 +198,7 @@ pub(crate) fn score_of(
     };
     global
         .systems
+        .game
         .scoreboard()
         .score(&holder, objective)
         .map(|s| s.value)
@@ -207,6 +208,7 @@ pub(crate) fn score_of(
 fn named_score(global: &crate::global::Global, holder: &str, objective: &str) -> Option<i32> {
     global
         .systems
+        .game
         .scoreboard()
         .score(holder, objective)
         .map(|s| s.value)
@@ -215,7 +217,7 @@ fn named_score(global: &crate::global::Global, holder: &str, objective: &str) ->
 /// `StoredNumberAccess.getNumericTag`: the one numeric tag `path` selects in the command
 /// storage `id`.
 fn stored_number(global: &crate::global::Global, id: &str, path: &NbtPath) -> Option<Tag> {
-    let storage = global.systems.storage();
+    let storage = global.systems.game.storage();
     super::nbt_ops::single_numeric(path, storage.get(id)?)
 }
 
@@ -234,7 +236,7 @@ pub(crate) fn test_predicate(
     predicate: &(Option<String>, Option<serde_json::Value>),
     rng: &mut dyn LootRandom,
 ) -> Result<bool, String> {
-    let data = &*global.game();
+    let data = &*global.world.game();
     let no_level = |_: &str| 0;
     let entity = this
         .and_then(|id| soulshale_game::mob::attack::facts(entities, id))
@@ -244,7 +246,7 @@ pub(crate) fn test_predicate(
             direct_attacker: None,
             last_damage_player: None,
             source: None,
-            types: &global.level.damage_types,
+            types: &global.world.level.damage_types,
             tags: data,
             attacker_enchantment_level: &no_level,
             ids: soulshale_game::loot::LootEntities::default(),
@@ -347,6 +349,7 @@ fn roll_arg(
     let (id, inline) = resource_or_inline(args, "loot_table")?;
     let sequence = id.as_deref().and_then(|id| {
         env.global
+            .world
             .game()
             .loot
             .random_sequence(id)
@@ -416,7 +419,7 @@ fn mine_drops(
     let name = state.block().info().name;
     let (ns, path) = name.split_once(':').unwrap_or(("minecraft", name));
     let table = format!("{ns}:blocks/{path}");
-    let data = env.global.game();
+    let data = env.global.world.game();
     if state.is_air() || !data.loot.contains(&table) {
         return Err(CommandError::new(
             "commands.drop.no_loot_table.block",
@@ -489,7 +492,7 @@ fn kill_drops(
     let name = target.kind.name();
     let (ns, path) = name.split_once(':').unwrap_or(("minecraft", name));
     let table = format!("{ns}:entities/{path}");
-    let data = env.global.game();
+    let data = env.global.world.game();
     let Some(id) = target.entity.filter(|_| data.loot.contains(&table)) else {
         return Err(CommandError::new(
             "commands.drop.no_loot_table.entity",
@@ -507,7 +510,7 @@ fn kill_drops(
     let player = this
         .filter(|&k| ents.player(k).is_some())
         .and_then(|k| soulshale_game::mob::attack::facts(ents, k));
-    let types = &env.global.level.damage_types;
+    let types = &env.global.world.level.damage_types;
     // `ATTACKING_ENTITY` is the command's entity: its Looting counts.
     let killer_equipment = this
         .map(|k| soulshale_game::mob::attack::equipment(ents, k))

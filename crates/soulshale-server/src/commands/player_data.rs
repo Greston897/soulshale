@@ -210,7 +210,7 @@ pub(crate) fn recipe(
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
     let players = many(args, "targets", source, env)?;
-    let game = env.global.game();
+    let game = env.global.world.game();
     let ids: Vec<String> = match args.identifier("recipe") {
         Some(id) => {
             if !game.recipes.book.contains(id) {

@@ -16,6 +16,7 @@ impl BedrockGlobal for Services {
     ) -> Result<()> {
         let global = self.live()?;
         let b = global
+            .edge
             .bedrock
             .get()
             .and_then(|f| f.player(player.to_u128()))
@@ -41,6 +42,7 @@ impl BedrockGlobal for Services {
         }
         let global = self.live()?;
         let forms = global
+            .edge
             .bedrock
             .get()
             .ok_or_else(|| Error::not_found("not a Bedrock player"))?;

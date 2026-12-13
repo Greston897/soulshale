@@ -22,7 +22,8 @@ pub(crate) fn hook(global: &Arc<Global>) -> Arc<dyn StatusHook> {
 impl StatusHook for PingHook {
     fn wants(&self) -> bool {
         self.0.upgrade().is_some_and(|g| {
-            g.plugins
+            g.plugin
+                .plugins
                 .wants(soulshale_abi::events::event::SERVER_LIST_PING)
         })
     }
@@ -35,7 +36,7 @@ impl StatusHook for PingHook {
             return StatusAnswer::Cached;
         };
         let mut ping = ping_of(&status, &request);
-        match global.plugins.server_list_ping(&mut ping) {
+        match global.plugin.plugins.server_list_ping(&mut ping) {
             None | Some(false) if ping == ping_of(&status, &request) => StatusAnswer::Cached,
             None | Some(false) => {
                 apply(&mut status, &ping);

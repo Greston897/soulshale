@@ -17,7 +17,13 @@ impl ServerWorld {
     /// this world and its place (`PlayerList.respawn`'s order, without moving the player or
     /// any event). The server's state does not change, so nothing can be copied or lost.
     /// False when the player is not in this world.
-    pub(crate) fn refresh_player(&mut self, global: &Global, player: u128, respawn: bool) -> bool {
+    pub(crate) fn refresh_player(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        player: u128,
+        respawn: bool,
+    ) -> bool {
         let world = self.id;
         let entities = &mut self.level.entities;
         let Some(id) = entities.player_by_uuid(player) else {
@@ -34,7 +40,7 @@ impl ServerWorld {
             .unwrap_or_default();
         let vehicle = entities.vehicle_of(id);
         let ride = vehicle.and_then(|v| soulshale_game::riding::passengers_packet(entities, v));
-        let source = crate::commands::player_source(entities, global, id, world);
+        let source = crate::commands::player_source(entities, global, frame, id, world);
         let Some(data) = entities.player_mut(id) else {
             return false;
         };
@@ -63,7 +69,7 @@ impl ServerWorld {
         }
         // `sendLevelInfo`: after a respawn (ours or a plugin's) the client needs its world again.
         join::send_spawn_position(sink.as_ref(), info);
-        sink.send(&crate::survival::change_difficulty(&global.level));
+        sink.send(&crate::survival::change_difficulty(&global.world.level));
         join::send_level_info(
             sink.as_ref(),
             info,

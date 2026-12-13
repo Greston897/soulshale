@@ -252,7 +252,7 @@ fn broadcast_changes(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
     let mut env = super::player_props::env(w);
     items::sync_inventory(&mut env.level.entities, id);
     let global = env.global;
-    let dimension = global.dimensions.name_or_overworld(env.world);
+    let dimension = global.world.dimensions.name_or_overworld(env.world);
     crate::progress::settle(&mut env, dimension);
     Ok(())
 }
@@ -341,15 +341,15 @@ fn menu_handle(stacks: &Stacks, w: &impl ReadWorld, player: Uuid, slot: u32) -> 
 
 impl InventoriesRead for PluginWorld<'_> {
     fn slot(&self, holder: Uuid, slot: &str) -> Result<Handle> {
-        slot_handle(&self.1.item_stacks, self, holder, slot)
+        slot_handle(&self.1.plugin.item_stacks, self, holder, slot)
     }
 
     fn menu_slot(&self, player: Uuid, slot: u32) -> Result<Handle> {
-        menu_handle(&self.1.item_stacks, self, player, slot)
+        menu_handle(&self.1.plugin.item_stacks, self, player, slot)
     }
 
     fn menu_cursor(&self, player: Uuid) -> Result<Handle> {
-        cursor_handle(&self.1.item_stacks, self, player)
+        cursor_handle(&self.1.plugin.item_stacks, self, player)
     }
 
     fn menu_data(&self, player: Uuid, index: u32) -> Result<i32> {
@@ -379,14 +379,14 @@ impl InventoriesRead for PluginWorld<'_> {
     fn holder_size(&self, holder: &Holder) -> Result<u32> {
         let n = holders::size(
             self.0.level(),
-            &self.1.item_stacks,
+            &self.1.plugin.item_stacks,
             holders::checked(holder)?,
         )?;
         u32::try_from(n).map_err(|_| Error::code(status::ERROR))
     }
 
     fn slots(&self, holder: &Holder, first: u32, out: &mut [Handle]) -> Result<()> {
-        let stacks = &self.1.item_stacks;
+        let stacks = &self.1.plugin.item_stacks;
         let items = holders::read(
             self.0.level(),
             stacks,
@@ -399,18 +399,18 @@ impl InventoriesRead for PluginWorld<'_> {
 
     fn offers(&self, holder: &Holder, out: &mut dyn FnMut(&MerchantOffer)) -> Result<()> {
         let offers = holders::offers(self.0.level(), holders::checked(holder)?)?;
-        holders::deliver_offers(&self.1.item_stacks, &offers, out)
+        holders::deliver_offers(&self.1.plugin.item_stacks, &offers, out)
     }
 }
 
 impl InventoriesWrite for PluginWorld<'_> {
     fn set_slot(&mut self, holder: Uuid, slot: &str, stack: Handle) -> Result<()> {
-        let stack = self.1.item_stacks.get(stack)?;
+        let stack = self.1.plugin.item_stacks.get(stack)?;
         set_slot_stack(self, holder.to_u128(), slot, stack)
     }
 
     fn give(&mut self, player: Uuid, stack: Handle) -> Result<()> {
-        let stack = self.1.item_stacks.get(stack)?;
+        let stack = self.1.plugin.item_stacks.get(stack)?;
         give_stack(self, player.to_u128(), &stack)
     }
 
@@ -427,7 +427,7 @@ impl InventoriesWrite for PluginWorld<'_> {
         };
         let shared = match handle {
             0 => None,
-            h => Some(self.1.item_stacks.containers.get(h)?),
+            h => Some(self.1.plugin.item_stacks.containers.get(h)?),
         };
         // Since 1.3: a workstation bound to its block, a plugin merchant.
         if size >= size_of::<MenuSpec>() {
@@ -460,7 +460,7 @@ impl InventoriesWrite for PluginWorld<'_> {
                 spec.items.as_slice(),
             )
         };
-        let stacks = &self.1.item_stacks;
+        let stacks = &self.1.plugin.item_stacks;
         let items = items
             .iter()
             .map(|&SlotItem { slot, stack }| {
@@ -480,7 +480,7 @@ impl InventoriesWrite for PluginWorld<'_> {
     }
 
     fn set_menu_slot(&mut self, player: Uuid, slot: u32, stack: Handle) -> Result<()> {
-        let stack = self.1.item_stacks.get(stack)?;
+        let stack = self.1.plugin.item_stacks.get(stack)?;
         set_menu_stack(self, player.to_u128(), slot, stack)
     }
 
@@ -497,7 +497,7 @@ impl InventoriesWrite for PluginWorld<'_> {
     }
 
     fn set_menu_cursor(&mut self, player: Uuid, stack: Handle) -> Result<()> {
-        let stack = self.1.item_stacks.get(stack)?;
+        let stack = self.1.plugin.item_stacks.get(stack)?;
         set_menu_cursor(self, player.to_u128(), stack)
     }
 
@@ -533,7 +533,7 @@ impl InventoriesWrite for PluginWorld<'_> {
         let global = self.1;
         super::slot_moves::take_into(
             self,
-            &global.item_stacks,
+            &global.plugin.item_stacks,
             holder.to_u128(),
             slot,
             (container, container_slot),

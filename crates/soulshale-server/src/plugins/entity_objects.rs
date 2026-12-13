@@ -276,7 +276,8 @@ fn leash(w: &mut PluginWorld<'_>, entity: u128, holder: u128) -> Result<Value> {
         return Ok(flag(false));
     }
     let dimension = w.0.dimension().to_owned();
-    WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |_, ents, env, _| {
+    let (w_level, w_frame) = w.0.level_and_frame();
+    WorldSurvival::with_entities(w_level, w.1, w_frame, &dimension, |_, ents, env, _| {
         soulshale_game::mob::tame::drop_leash(ents, env, id, false);
         if let Some(h) = holder {
             soulshale_game::mob::tame::set_leashed_to(ents, env, id, h);

@@ -47,9 +47,13 @@ impl ServerWorld {
 /// `MinecraftServer.findRespawnDimension` and the pitch of the world's respawn data: the
 /// dimension of `/setworldspawn` if it is loaded, else the overworld.
 pub(super) fn respawn_dimension(global: &Global) -> (WorldId, f32) {
-    global.level.spawn().map_or((OVERWORLD, 0.0), |s| {
+    global.world.level.spawn().map_or((OVERWORLD, 0.0), |s| {
         (
-            global.dimensions.world(&s.dimension).unwrap_or(OVERWORLD),
+            global
+                .world
+                .dimensions
+                .world(&s.dimension)
+                .unwrap_or(OVERWORLD),
             s.pitch,
         )
     })

@@ -216,7 +216,7 @@ pub(super) fn set_chat_name(s: &Services, player: u128, name: Text<'_>) -> Resul
         Text::Plain("") | Text::Json("") => None,
         t => Some(component(t)),
     };
-    if global.players.set_chat_name(Uuid(player), name) {
+    if global.roster.players.set_chat_name(Uuid(player), name) {
         Ok(())
     } else {
         Err(Error::not_found("the player is not online"))
@@ -233,7 +233,7 @@ pub(super) fn set_list_entry(
 ) -> Result<()> {
     let global = s.live()?;
     let uuid = Uuid(player);
-    if !global.players.contains(uuid) {
+    if !global.roster.players.contains(uuid) {
         return Err(Error::not_found("the player is not online"));
     }
     let name = name.and_then(|t| match t {
@@ -241,7 +241,7 @@ pub(super) fn set_list_entry(
         t => Some(component(t)),
     });
     let mut actions = 0;
-    global.players.update_info(uuid, |e| {
+    global.roster.players.update_info(uuid, |e| {
         if let Some(order) = order {
             e.list_order = order;
             actions = info_action::UPDATE_LIST_ORDER;
@@ -251,12 +251,13 @@ pub(super) fn set_list_entry(
         }
     });
     if let Some(entry) = global
+        .roster
         .players
         .info_entries()
         .into_iter()
         .find(|e| e.uuid == player)
     {
-        global.players.broadcast_info(
+        global.roster.players.broadcast_info(
             &PlayerInfoUpdate {
                 actions,
                 ..soulshale_game::player::join::player_info_add([&entry])
@@ -273,7 +274,7 @@ pub(super) fn set_player_listed(w: &PluginWorld<'_>, viewer: u128, other: u128, 
     if viewer == other {
         return;
     }
-    let Some((sink, entry)) = w.1.players.set_hidden(Uuid(viewer), other, hidden) else {
+    let Some((sink, entry)) = w.1.roster.players.set_hidden(Uuid(viewer), other, hidden) else {
         return;
     };
     match (hidden, entry) {
@@ -332,19 +333,19 @@ pub(super) fn set_cooldown(
 /// `Player.openBook`: the client is shown the book in the selected slot while it opens it,
 /// then the slot's own stack again.
 pub(super) fn open_book(w: &mut PluginWorld<'_>, player: u128, book: Handle) -> Result<()> {
-    let mut stack = w.1.item_stacks.get(book)?;
+    let mut stack = w.1.plugin.item_stacks.get(book)?;
     let kind = soulshale_game::item::item_id(&stack).name();
     if kind != "minecraft:written_book" && kind != "minecraft:writable_book" {
         return Err(Error::invalid("the stack is no book"));
     }
     let world = w.0.id();
     let global = w.1;
-    let level = w.0.level_mut();
+    let (level, w_frame) = w.0.level_and_frame();
     let id = level
         .entities
         .player_by_uuid(player)
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
-    crate::commands::resolve_book_stack(level, global, id, world, &mut stack);
+    crate::commands::resolve_book_stack(level, global, w_frame, id, world, &mut stack);
     let p = level
         .entities
         .player(id)

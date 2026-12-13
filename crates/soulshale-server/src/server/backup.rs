@@ -97,8 +97,13 @@ pub(crate) fn apply_pending_restore(dir: &Path, config: &Config) -> Result<(), S
 }
 
 /// Uploads the backup folder `dir` to `remote` and records the result.
-fn upload(global: &crate::global::Global, dir: &Path, remote: &Remote, stop: &AtomicBool) {
-    let backups = &global.operator.backups;
+fn upload(
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    dir: &Path,
+    remote: &Remote,
+    stop: &AtomicBool,
+) {
+    let backups = &frame.operator.backups;
     backups.upload(None);
     let started = soulshale_platform::time::now();
     let result = soulshale_storage::backup::remote::sync(dir, remote, stop)
@@ -147,7 +152,7 @@ impl Server {
             .and_then(|t| t.elapsed().ok());
         self.next_backup = soulshale_platform::time::now()
             + since_newest.map_or(interval, |age| interval.saturating_sub(age));
-        self.global.operator.backups.set_location(backups, level);
+        self.frame.operator.backups.set_location(backups, level);
     }
 
     /// When the backup after one starting now is due.
@@ -202,23 +207,23 @@ impl Server {
             log::info!("A plugin cancelled the backup");
             return refuse(then, "a plugin cancelled the backup");
         }
-        self.global.operator.backups.started();
+        self.frame.operator.backups.started();
         let settings = settings(&self.config, &self.dir);
         let remote = remote(&self.config);
         let base = self.dir.clone();
         let level_name = self.config.properties.level_name.clone();
-        self.global
+        self.frame
             .operator
             .backups
             .set_location(settings.directory.clone(), level_name.clone());
         let mut sources: Vec<PathBuf> = Vec::new();
         let skip_forks = self.config.server.backup.skip_forks;
-        for world in self.global.dimensions.worlds() {
+        for world in self.global.world.dimensions.worlds() {
             if skip_forks && self.is_fork(world) {
                 continue;
             }
-            let key = self.global.dimensions.name_or_overworld(world);
-            let dir = match self.global.dimensions.folder(world) {
+            let key = self.global.world.dimensions.name_or_overworld(world);
+            let dir = match self.global.world.dimensions.folder(world) {
                 Some(folder) => crate::worlds::plugin_key_dir(&self.dir.join(&level_name), key)
                     .unwrap_or_else(|| self.dir.join(folder)),
                 None => self.layout.world_dir(&self.dir, &level_name, key),
@@ -236,8 +241,8 @@ impl Server {
                 let _ = saved.send(());
             })),
         );
-        let writer = self.global.level.writer().clone();
-        let global = Arc::clone(&self.global);
+        let writer = self.global.world.level.writer().clone();
+        let frame = Arc::clone(&self.frame);
         let thread = soulshale_platform::thread::named("Backup".to_owned()).spawn(move || {
             // A crashed world drops the sender; the backup is made anyway.
             let _ = wait.recv();
@@ -264,13 +269,13 @@ impl Server {
             if let Some(then) = then {
                 then(archive.clone());
             }
-            crate::operator::backup_finished(&global, archive, started.elapsed());
+            crate::operator::backup_finished(&frame, archive, started.elapsed());
             if let Some(remote) = remote.filter(|_| written) {
                 upload(
-                    &global,
+                    &frame,
                     &settings.directory,
                     &remote,
-                    &global.operator.backups.stop,
+                    &frame.operator.backups.stop,
                 );
             }
         });
@@ -278,7 +283,7 @@ impl Server {
             Ok(thread) => self.backup = Some(thread),
             Err(e) => {
                 log::error!("Cannot start the backup thread: {e}");
-                crate::operator::backup_finished(&self.global, Err(e.to_string()), Duration::ZERO);
+                crate::operator::backup_finished(&self.frame, Err(e.to_string()), Duration::ZERO);
                 return false;
             }
         }

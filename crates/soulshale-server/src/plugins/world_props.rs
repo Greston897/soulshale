@@ -129,7 +129,7 @@ pub(super) fn set(w: &mut PluginWorld<'_>, prop: u32, value: &Value) -> Result<(
         return set_difficulty(w, value);
     }
     if matches!(prop, world_prop::RAINING | world_prop::THUNDERING) {
-        return set_weather_flag(&mut w.1.level.weather(), prop, value);
+        return set_weather_flag(&mut w.1.world.level.weather(), prop, value);
     }
     if prop == world_prop::MAX_TNT_PER_TICK {
         let limit = parse_tnt_limit(value)?;
@@ -164,15 +164,17 @@ fn set_difficulty(w: &mut PluginWorld<'_>, value: &Value) -> Result<()> {
     #[allow(clippy::cast_possible_truncation, reason = "checked to be 0 to 3")]
     let difficulty = soulshale_game::survival::rules::Difficulty::from_id(id as i32);
     let global = w.1;
-    let previous = global.level.difficulty();
+    let previous = global.world.level.difficulty();
     if previous == difficulty {
         return Ok(());
     }
-    global.level.set_difficulty(difficulty);
-    global
-        .players
-        .broadcast(&crate::survival::change_difficulty(&global.level), None);
+    global.world.level.set_difficulty(difficulty);
+    global.roster.players.broadcast(
+        &crate::survival::change_difficulty(&global.world.level),
+        None,
+    );
     if global
+        .plugin
         .plugins
         .wants(soulshale_abi::events::event::DIFFICULTY_CHANGE)
     {
@@ -283,11 +285,12 @@ fn named(c: &Compound) -> Result<Vec<u8>> {
 fn world_data(global: &Global, dimension: &str) -> Option<Compound> {
     if dimension == "minecraft:overworld" {
         return global
+            .world
             .level
             .legacy(WORLD_KEY)
             .and_then(|t| t.as_compound().cloned());
     }
-    global.level.legacy(OTHER_WORLDS_KEY).and_then(|t| {
+    global.world.level.legacy(OTHER_WORLDS_KEY).and_then(|t| {
         t.as_compound()
             .and_then(|c| c.get(dimension))
             .and_then(Tag::as_compound)
@@ -338,7 +341,7 @@ pub(super) fn set_plugin_data(
     match scope {
         data_scope::WORLD => {
             let dimension = w.0.level().settings.dimension.clone();
-            let level = &w.1.level;
+            let level = &w.1.world.level;
             if dimension == "minecraft:overworld" {
                 level.set_other(WORLD_KEY, value);
             } else {

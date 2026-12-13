@@ -220,13 +220,18 @@ impl DataPacks {
             repo.set_selected(ids);
             (previous, repo.config(true))
         };
-        global.level.set_data_configuration(&config, None);
+        global.world.level.set_data_configuration(&config, None);
         previous
     }
 
     /// Loads `packs` (off the tick thread): opens them, loads the tags of the existing
     /// registries and the functions.
-    fn load(&self, global: &Global, packs: &[Pack]) -> Result<Reloaded, String> {
+    fn load(
+        &self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        packs: &[Pack],
+    ) -> Result<Reloaded, String> {
         let opened = open(packs, &self.cache);
         let (tags, game) = match &self.loaded {
             Some(loaded) => {
@@ -250,11 +255,12 @@ impl DataPacks {
         // then (`ReloadableServerResources`) against the new loot data.
         let advancements = Arc::new(crate::commands::load_advancements(
             &opened,
-            &global.systems.plugin_advancements(),
+            &global.systems.game.plugin_advancements(),
         ));
         log::info!("Loaded {} advancements", advancements.len());
         let functions = functions::load(
             global,
+            frame,
             &opened,
             game.clone(),
             tags.as_ref().map(|(tags, _)| Arc::clone(tags)),
@@ -276,11 +282,17 @@ impl DataPacks {
 
     /// The end of `reloadResources` on the server thread: the new tags and functions
     /// (`#minecraft:load` runs next tick); players and joining clients get the tags.
-    fn apply(&self, global: &Global, reloaded: Reloaded, network: Option<&soulshale_net::Network>) {
+    fn apply(
+        &self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        reloaded: Reloaded,
+        network: Option<&soulshale_net::Network>,
+    ) {
         if let Some((tags, network_tags)) = reloaded.tags {
-            global.systems.set_tags(tags);
+            global.systems.game.set_tags(tags);
             // `PlayerList.reloadResources`.
-            global.players.broadcast(
+            global.roster.players.broadcast(
                 &soulshale_protocol::packets::play::clientbound::UpdateTags {
                     registries: network_tags.clone(),
                 },
@@ -294,25 +306,27 @@ impl DataPacks {
                 );
             }
         }
-        global.systems.set_functions(reloaded.functions);
+        global.systems.game.set_functions(reloaded.functions);
         // `StructureTemplateManager.onResourceManagerReload`.
-        global.templates.reload(reloaded.template_roots);
+        global.world.templates.reload(reloaded.template_roots);
         if let Some(game) = reloaded.game {
             // `PlayerList.reloadResources`: the recipes go to every player.
             let packet = soulshale_protocol::SharedPacket::of(&game.recipes.update_packet());
-            global.set_game(game);
+            global.world.set_game(game);
             *global
+                .world
                 .recipes_packet
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::clone(&packet);
-            global.players.broadcast_shared(&packet, None);
-            crate::plugin_recipes::send_recipe_books(global);
+            global.roster.players.broadcast_shared(&packet, None);
+            crate::plugin_recipes::send_recipe_books(global, frame);
         }
         // `ServerAdvancementManager` reload; `PlayerAdvancements.reload` per online player.
         global
             .systems
+            .game
             .set_advancements(reloaded.advancements, reloaded.advancement_roots);
-        crate::progress::reload_advancements(global);
+        crate::progress::reload_advancements(global, frame);
         self.applied.fetch_add(1, Ordering::AcqRel);
     }
 }
@@ -323,21 +337,28 @@ impl DataPacks {
 /// the previous selection, unless another reload followed, and is reported to `source` with
 /// `commands.reload.failure`. After the swap plugins get `RESOURCES_RELOADED` with `cause`
 /// (`soulshale_abi::events::reload_cause`).
-pub(crate) fn reload(global: &Global, ids: &[String], source: &CommandSource, cause: u32) {
+pub(crate) fn reload(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    ids: &[String],
+    source: &CommandSource,
+    cause: u32,
+) {
     let Some(global) = global.arc() else {
         return;
     };
-    let packs = global.packs.repository().packs(ids);
-    let previous = global.packs.select(&global, ids);
+    let packs = global.systems.packs.repository().packs(ids);
+    let previous = global.systems.packs.select(&global, ids);
     let generation = global
+        .systems
         .packs
         .generation
         .fetch_add(1, Ordering::AcqRel)
         .wrapping_add(1);
     let failed = move |global: &Global, source: &CommandSource, e: &dyn std::fmt::Display| {
         log::warn!("Failed to execute reload: {e}");
-        if global.packs.generation.load(Ordering::Acquire) == generation {
-            global.packs.select(global, &previous);
+        if global.systems.packs.generation.load(Ordering::Acquire) == generation {
+            global.systems.packs.select(global, &previous);
         }
         source.send_failure(
             global,
@@ -345,27 +366,32 @@ pub(crate) fn reload(global: &Global, ids: &[String], source: &CommandSource, ca
         );
     };
     let worker = Arc::clone(&global);
+    let frame = Arc::clone(frame);
     let worker_source = source.clone();
     let worker_failed = failed.clone();
     let work = move || {
         let global = worker;
         // Reloads load one at a time, so their results are applied in order.
-        let _serial = lock(&global.packs.reloading);
-        match global.packs.load(&global, &packs) {
+        let _serial = lock(&global.systems.packs.reloading);
+        match global.systems.packs.load(&global, &frame, &packs) {
             Ok(reloaded) => {
-                if let Some(handle) = global.handle.get() {
+                if let Some(handle) = frame.handle.get() {
                     let applied = Arc::clone(&global);
                     handle.run_global(move |server| {
-                        applied.packs.apply(&applied, reloaded, server.network());
+                        let frame = Arc::clone(server.frame());
+                        applied
+                            .systems
+                            .packs
+                            .apply(&applied, &frame, reloaded, server.network());
                         server.release_memory_soon();
-                        applied.plugins.resources_reloaded(cause);
+                        applied.plugin.plugins.resources_reloaded(cause);
                     });
                 }
             }
             Err(e) => worker_failed(&global, &worker_source, &e),
         }
     };
-    if global.packs.synchronous {
+    if global.systems.packs.synchronous {
         work();
         return;
     }

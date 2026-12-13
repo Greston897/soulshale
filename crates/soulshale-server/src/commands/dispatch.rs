@@ -66,7 +66,7 @@ pub(super) fn profiles(
             .collect()),
         GameProfileArg::Name(name) => {
             let global = env.global;
-            let players = global.players.snapshot();
+            let players = global.roster.players.snapshot();
             let online = crate::access::unique_name(
                 || players.iter(),
                 name,
@@ -79,6 +79,7 @@ pub(super) fn profiles(
             });
             let known = || {
                 global
+                    .roster
                     .access
                     .find_name(name)
                     .map(|(uuid, name)| Profile { uuid, name })
@@ -86,12 +87,12 @@ pub(super) fn profiles(
             // `nameToIdCache().get`: the account service in online mode (and the name is known
             // from then on), else the offline UUID.
             let looked_up = || {
-                if global.online_mode {
+                if global.roster.online_mode {
                     let (uuid, name) = soulshale_net::services::lookup_profile(
                         name,
                         std::time::Duration::from_secs(5),
                     )?;
-                    global.access.remember_user(uuid, &name);
+                    global.roster.access.remember_user(uuid, &name);
                     Some(Profile { uuid, name })
                 } else {
                     Some(Profile {
@@ -239,6 +240,7 @@ fn look_at(
     for target in targets {
         if let Some((sink, _)) = env
             .global
+            .roster
             .players
             .connection(crate::player_list::Uuid(target.uuid))
         {
@@ -290,13 +292,14 @@ pub(crate) fn execute(
                 source,
                 env.level,
                 global,
+                env.frame,
                 targets,
                 config_game_mode(*mode),
             ))
         }
         CommandId::Help | CommandId::HelpCommand => {
             let command = parsed.args.string("command").map(String::as_str);
-            let lines = global.commands().help_lines(command, source)?;
+            let lines = global.systems.commands().help_lines(command, source)?;
             for line in &lines {
                 source.send_success(global, Component::text(line.as_str()), false);
             }
@@ -322,7 +325,7 @@ pub(crate) fn execute(
             exec::say(source, global, &message);
             Ok(1)
         }
-        CommandId::Seed => Ok(exec::seed(source, global, global.seed)),
+        CommandId::Seed => Ok(exec::seed(source, global, global.world.seed)),
         CommandId::TeleportToLocation
         | CommandId::TeleportToEntity
         | CommandId::TeleportTargetsToLocation
@@ -330,7 +333,7 @@ pub(crate) fn execute(
         CommandId::TimeQueryGameTime => Ok(exec::time_gametime(
             source,
             global,
-            global.level.game_time(),
+            global.world.level.game_time(),
         )),
         CommandId::TimeQueryTime
         | CommandId::TimeQueryTimeline
@@ -353,7 +356,7 @@ pub(crate) fn execute(
                 (None, Some(i)) => *i,
                 (None, None) => return Err(missing("value")),
             };
-            survival::game_rule_set(source, global, rule, value)
+            survival::game_rule_set(source, global, env.frame, rule, value)
         }
         CommandId::KillSelf | CommandId::KillTargets => {
             let victims = if parsed.command == CommandId::KillSelf {
@@ -374,17 +377,17 @@ pub(crate) fn execute(
         }
         CommandId::Op => {
             let profiles = profiles(env, source, parsed)?;
-            exec::op(source, global, &profiles)
+            exec::op(source, global, env.frame, &profiles)
         }
         CommandId::Deop => {
             let profiles = profiles(env, source, parsed)?;
-            exec::deop(source, global, &profiles)
+            exec::deop(source, global, env.frame, &profiles)
         }
-        CommandId::SaveAll => Ok(exec::save_all(source, global, false)),
-        CommandId::SaveAllFlush => Ok(exec::save_all(source, global, true)),
+        CommandId::SaveAll => Ok(exec::save_all(source, global, env.frame, false)),
+        CommandId::SaveAllFlush => Ok(exec::save_all(source, global, env.frame, true)),
         CommandId::SaveOff => exec::save_switch(source, global, false),
         CommandId::SaveOn => exec::save_switch(source, global, true),
-        CommandId::Stop => Ok(exec::stop(source, global)),
+        CommandId::Stop => Ok(exec::stop(source, global, env.frame)),
         CommandId::WhitelistOn => exec::whitelist_switch(source, global, true),
         CommandId::WhitelistOff => exec::whitelist_switch(source, global, false),
         CommandId::WhitelistList => Ok(exec::whitelist_list(source, global)),
@@ -485,6 +488,7 @@ fn execute_other(
             if op.changes_replay() {
                 // Before it runs: what it changes may follow later, never before the mark.
                 global
+                    .diagnostics
                     .own_interventions
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
@@ -655,7 +659,7 @@ pub(crate) fn plugin_args(
     use soulshale_command::{ArgValue as V, ArgumentType as T, NodeKind};
     use soulshale_plugin_host::{Arg, ArgValue};
     let mut out = Vec::new();
-    let commands = source.global.commands();
+    let commands = source.global.systems.commands();
     for a in args.iter() {
         let ty = match commands.node(a.node).map(|n| &n.kind) {
             Some(NodeKind::Argument { ty, .. }) => Some(ty),
@@ -744,6 +748,7 @@ fn plugin_command(
     let hooks = crate::plugins::Hooks::of_world(env.global, env.world);
     let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(env.level));
     env.global
+        .plugin
         .plugins
         .execute_command(
             command,

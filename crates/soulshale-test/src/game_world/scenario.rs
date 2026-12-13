@@ -371,11 +371,14 @@ impl ScenarioWorld for GameWorld {
     fn command(&mut self, line: &str) -> Result<Vec<String>, String> {
         // Command blocks run on the same server's dispatcher.
         if self.level.command_runner().is_none() {
-            soulshale_server::install_command_runner(command_server(), &mut self.level);
+            let (global, frame) = command_server();
+            soulshale_server::install_command_runner(global, frame, &mut self.level);
         }
         let feedback = self.with_board(|w| {
+            let (global, frame) = command_server();
             soulshale_server::run_command_on_level(
-                command_server(),
+                global,
+                frame,
                 &mut w.level,
                 Vec3::ZERO,
                 line,

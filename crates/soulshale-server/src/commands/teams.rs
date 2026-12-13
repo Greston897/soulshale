@@ -71,6 +71,7 @@ fn team_arg(env: &Env<'_>, args: &Args) -> Result<Team, CommandError> {
     let name = args.string("team").ok_or_else(|| missing("team"))?;
     env.global
         .systems
+        .game
         .scoreboard()
         .team(name)
         .cloned()
@@ -105,7 +106,7 @@ fn count(n: usize) -> i32 {
 /// Changes a team, sends the change and reads it back for the feedback.
 fn modify(env: &Env<'_>, name: &str, f: impl FnOnce(&mut Team)) -> Option<Team> {
     let team = {
-        let mut board = env.global.systems.scoreboard();
+        let mut board = env.global.systems.game.scoreboard();
         board.modify_team(name, f);
         board.team(name).cloned()
     };
@@ -123,7 +124,7 @@ pub(crate) fn run(
     let global = env.global;
     match op {
         TeamOp::List => {
-            let board = global.systems.scoreboard();
+            let board = global.systems.game.scoreboard();
             let teams: Vec<_> = board.teams_by_name().collect();
             let n = count(teams.len());
             let message = if teams.is_empty() {
@@ -179,7 +180,7 @@ pub(crate) fn run(
                 Component::text(name.as_str())
             };
             let (team, n) = {
-                let mut board = global.systems.scoreboard();
+                let mut board = global.systems.game.scoreboard();
                 if !board.add_team(name) {
                     return Err(CommandError::new("commands.team.add.duplicate", vec![]));
                 }
@@ -202,7 +203,7 @@ pub(crate) fn run(
         TeamOp::Remove => {
             let team = team_arg(env, args)?;
             let n = {
-                let mut board = global.systems.scoreboard();
+                let mut board = global.systems.game.scoreboard();
                 board.remove_team(&team.name);
                 board.teams().count()
             };
@@ -236,7 +237,7 @@ fn membership(
                 return Err(CommandError::new("commands.team.empty.unchanged", vec![]));
             }
             {
-                let mut board = global.systems.scoreboard();
+                let mut board = global.systems.game.scoreboard();
                 for member in &team.players {
                     board.leave_team(member);
                 }
@@ -262,7 +263,7 @@ fn membership(
             };
             let mut tracker = Tracker::<Holder>::default();
             {
-                let mut board = global.systems.scoreboard();
+                let mut board = global.systems.game.scoreboard();
                 for member in &members {
                     let joined = board.join_team(&member.name, &team.name);
                     tracker.track(member, i32::from(joined));
@@ -285,7 +286,7 @@ fn membership(
             let members = scores::holders(args, "members", source, env, true)?;
             let mut tracker = Tracker::<Holder>::default();
             {
-                let mut board = global.systems.scoreboard();
+                let mut board = global.systems.game.scoreboard();
                 for member in &members {
                     let left = board.leave_team(&member.name);
                     tracker.track(member, i32::from(left));

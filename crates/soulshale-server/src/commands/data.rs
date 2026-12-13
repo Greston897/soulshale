@@ -125,6 +125,7 @@ pub(crate) fn read(target: &DataTarget, env: &Env<'_>) -> Result<Compound, Comma
         DataTarget::Storage(id) => Ok(env
             .global
             .systems
+            .game
             .storage()
             .get(id)
             .cloned()
@@ -158,7 +159,7 @@ pub(crate) fn read_path(
 ) -> Result<Vec<Tag>, CommandError> {
     match target {
         DataTarget::Storage(id) => {
-            let storage = env.global.systems.storage();
+            let storage = env.global.systems.game.storage();
             let empty = Compound::new();
             let mut found = nbt_ops::get_in(path, storage.get(id).unwrap_or(&empty))?;
             found.iter_mut().for_each(Tag::positive_zeros);
@@ -173,7 +174,7 @@ pub(crate) fn read_path(
 /// its way in), so it is taken as it is.
 pub(crate) fn take(target: &DataTarget, env: &Env<'_>) -> Result<Compound, CommandError> {
     match target {
-        DataTarget::Storage(id) => Ok(env.global.systems.storage().take(id)),
+        DataTarget::Storage(id) => Ok(env.global.systems.game.storage().take(id)),
         _ => read(target, env),
     }
 }
@@ -198,7 +199,7 @@ pub(crate) fn write(
 ) -> Result<(), CommandError> {
     match target {
         DataTarget::Storage(id) => {
-            env.global.systems.storage().set(id.clone(), data);
+            env.global.systems.game.storage().set(id.clone(), data);
             Ok(())
         }
         DataTarget::Entity { uuid, id, world } => {
@@ -225,7 +226,7 @@ pub(crate) fn write(
 pub(super) fn join_team(global: &Global, uuid: u128, data: &Compound) {
     if let Some(team) = data.get("Team").and_then(Tag::as_str) {
         let holder = soulshale_protocol::types::Uuid(uuid).to_string();
-        let joined = global.systems.scoreboard().join_team(&holder, team);
+        let joined = global.systems.game.scoreboard().join_team(&holder, team);
         if joined {
             crate::scoreboard::flush(global);
         } else {

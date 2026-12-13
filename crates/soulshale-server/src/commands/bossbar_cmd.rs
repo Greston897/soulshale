@@ -31,7 +31,7 @@ fn tr(key: &str, args: Vec<Arg>) -> Component {
 
 /// `getPlayers` as display names (with the team formatting).
 fn player_names(global: &Global, uuids: &[u128]) -> Vec<Component> {
-    let online = global.players.snapshot();
+    let online = global.roster.players.snapshot();
     uuids
         .iter()
         .filter_map(|&u| {
@@ -59,7 +59,7 @@ pub(crate) fn run(
     let global = env.global;
     match op {
         BossbarOp::List => {
-            let bars = global.systems.bossbars();
+            let bars = global.systems.game.bossbars();
             let message = if bars.len() == 0 {
                 tr("commands.bossbar.list.bars.none", vec![])
             } else {
@@ -79,7 +79,7 @@ pub(crate) fn run(
         }
         BossbarOp::Add => {
             let id = args.identifier("id").ok_or_else(|| missing("id"))?.clone();
-            if global.systems.bossbar_exists(&id) {
+            if global.systems.game.bossbar_exists(&id) {
                 return Err(CommandError::new(
                     "commands.bossbar.create.failed",
                     vec![ErrArg::Str(id)],
@@ -89,7 +89,7 @@ pub(crate) fn run(
             // `Mth.createInsecureUUID(source.getLevel().getRandom())`.
             let uuid = soulshale_game::mob::random_uuid(env.level.random());
             let (display, count) = {
-                let mut bars = global.systems.bossbars();
+                let mut bars = global.systems.game.bossbars();
                 let display = bars.create(uuid, id, name).display_name();
                 (display, bars.len())
             };
@@ -120,7 +120,7 @@ pub(crate) fn run(
     };
     let mut out = Vec::new();
     let result = {
-        let mut bars = global.systems.bossbars();
+        let mut bars = global.systems.game.bossbars();
         let bar = bars.get(&id).cloned().ok_or_else(unknown)?;
         let display = bar.display_name();
         let d = || Arg::from(display.clone());

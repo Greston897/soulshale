@@ -162,6 +162,7 @@ fn enchantment_set(tag: &Tag, env: &Env<'_>) -> Option<Vec<u32>> {
             Some(t) => Some(
                 env.global
                     .systems
+                    .game
                     .tags()
                     .get("minecraft:enchantment")
                     .and_then(|tags| tags.get(&qualified(t)))
@@ -262,7 +263,7 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
                     if !p.is_supported() {
                         return Err(unsupported(&format!("item predicate {name}")));
                     }
-                    ItemCheck::Full(Box::new(p), env.global.systems.tags())
+                    ItemCheck::Full(Box::new(p), env.global.systems.game.tags())
                 }
                 // A component without a predicate type: its existence (`Unit`, `{}`).
                 _ => {
@@ -379,6 +380,7 @@ pub(crate) fn accepted_items_of(
         Some(ResourceOrTag::Tag(tag)) => Some(
             env.global
                 .systems
+                .game
                 .tags()
                 .get("minecraft:item")
                 .and_then(|t| t.get(tag))

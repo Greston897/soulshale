@@ -20,7 +20,7 @@ use super::{LevelView, PluginWorld, ReadWorld, Services};
 
 impl AdvancementsGlobal for Services {
     fn list(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
-        let set = self.live()?.systems.advancements();
+        let set = self.live()?.systems.game.advancements();
         for (_, a) in set.iter() {
             out(&Str::new(&a.id));
         }
@@ -33,7 +33,7 @@ impl AdvancementsGlobal for Services {
         key: &str,
         out: &mut dyn FnMut(&AdvancementInfo),
     ) -> Result<()> {
-        let set = self.live()?.systems.advancements();
+        let set = self.live()?.systems.game.advancements();
         let index = set
             .index(&qualified(key))
             .ok_or_else(|| Error::not_found("no such advancement"))?;
@@ -126,19 +126,23 @@ impl AdvancementsGlobal for Services {
         let id = qualified(key);
         let added = global
             .systems
+            .game
             .add_plugin_advancement(&id, json)
             .map_err(|e| Error::invalid(format!("the advancement is invalid: {e}")))?;
         if added {
-            crate::progress::reload_advancements(&global);
+            crate::progress::reload_advancements(&global, &self.live_frame()?);
         }
         Ok(added)
     }
 
     fn remove(&self, _caller: &Caller<'_>, key: &str) -> Result<bool> {
         let global = self.live()?;
-        let removed = global.systems.remove_plugin_advancement(&qualified(key));
+        let removed = global
+            .systems
+            .game
+            .remove_plugin_advancement(&qualified(key));
         if removed {
-            crate::progress::reload_advancements(&global);
+            crate::progress::reload_advancements(&global, &self.live_frame()?);
         }
         Ok(removed)
     }

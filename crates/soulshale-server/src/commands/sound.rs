@@ -137,7 +137,7 @@ pub(crate) fn play_sound(
             pitch,
             seed,
         };
-        if let Some((sink, _)) = env.global.players.connection(Uuid(player.uuid)) {
+        if let Some((sink, _)) = env.global.roster.players.connection(Uuid(player.uuid)) {
             sink.send(&packet);
         }
         tracker.track(&player, i32::from(true));
@@ -176,7 +176,7 @@ pub(crate) fn stop_sound(
         sound: sound.clone(),
     };
     for target in &targets {
-        if let Some((sink, _)) = env.global.players.connection(Uuid(target.uuid)) {
+        if let Some((sink, _)) = env.global.roster.players.connection(Uuid(target.uuid)) {
             sink.send(&packet);
         }
     }
@@ -301,7 +301,7 @@ pub(crate) fn post_effect(
                 .is_some_and(|p| change_post_effects(p, op, &effect_id))
         } else {
             let (uuid, effect) = (target.uuid, effect_id.clone());
-            global.run_in_world(target.world, move |w| {
+            env.frame.run_in_world(target.world, move |w| {
                 let entities = w.entities_mut();
                 if let Some(p) =
                     select::find_uuid(entities, uuid).and_then(|id| entities.player_mut(id))

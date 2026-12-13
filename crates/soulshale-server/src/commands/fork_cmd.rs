@@ -27,6 +27,7 @@ pub(super) fn run(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let fork_name = || {
         parsed
@@ -39,22 +40,22 @@ pub(super) fn run(
         SoulshaleOp::Fork | SoulshaleOp::ForkCreative => {
             let world = super::execute::dimension(global, &parsed.args, "world")?;
             let name = parsed.args.string("name").cloned().unwrap_or_else(|| {
-                let dims = &global.dimensions;
+                let dims = &global.world.dimensions;
                 let base = dims
                     .folder(world)
                     .unwrap_or_else(|| short(dims.name_or_overworld(world)));
                 format!("{base}-test")
             });
             let creative = op == SoulshaleOp::ForkCreative;
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 server.fork_world(world, name, creative, &reporter(source));
             })
         }
-        SoulshaleOp::ForkTp => teleport(&fork_name()?, source, global),
+        SoulshaleOp::ForkTp => teleport(&fork_name()?, source, global, frame),
         SoulshaleOp::ForkReset | SoulshaleOp::ForkDelete => {
             let name = fork_name()?;
             let reset = op == SoulshaleOp::ForkReset;
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 match server.fork_status(&name) {
                     Ok(info) => reply(source, confirm_prompt(&info, reset)),
                     Err(e) => reply(source, failed(&e)),
@@ -63,23 +64,23 @@ pub(super) fn run(
         }
         SoulshaleOp::ForkResetConfirm => {
             let name = fork_name()?;
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 server.reset_fork(&name, &reporter(source));
             })
         }
         SoulshaleOp::ForkDeleteConfirm => {
             let name = fork_name()?;
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 server.delete_fork(&name, reporter(source));
             })
         }
-        _ => Ok(list(source, global)),
+        _ => Ok(list(source, global, frame)),
     }
 }
 
 /// The names of the forks, for the suggestions.
-pub(super) fn names(global: &Global) -> Vec<String> {
-    fork::list(global.operator.dir())
+pub(super) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
+    fork::list(frame.operator.dir())
         .into_iter()
         .map(|f| f.name)
         .collect()
@@ -193,28 +194,35 @@ fn confirm_prompt(info: &ForkInfo, reset: bool) -> Component {
 }
 
 /// `soulshale fork tp <name>`: the sending player to the fork's spawn.
-fn teleport(fork: &str, source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
+fn teleport(
+    fork: &str,
+    source: &CommandSource,
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Result<i32, CommandError> {
     let uuid = source
         .uuid()
         .ok_or_else(|| err("fork.players", "Only players can go to a fork"))?;
-    let info = ForkInfo::read(&global.operator.dir().join(fork), fork)
+    let info = ForkInfo::read(&frame.operator.dir().join(fork), fork)
         .filter(|_| crate::worlds::dimension_key(fork).is_ok() && !fork.contains(':'))
         .ok_or_else(|| err("fork.missing", "There is no such fork"))?;
     let target = crate::worlds::dimension_key(&info.name)
         .ok()
-        .and_then(|key| global.dimensions.world(&key))
-        .filter(|&w| global.dimensions.is_loaded(w))
+        .and_then(|key| global.world.dimensions.world(&key))
+        .filter(|&w| global.world.dimensions.is_loaded(w))
         .ok_or_else(|| err("fork.loading", "The fork is not loaded (yet)"))?;
     let (Some(global_arc), from) = (global.arc(), source.world) else {
         return Err(super::soulshale_cmd::not_running());
     };
     let answer = source.clone();
-    global.run_in_world(target, move |w| {
+    frame.run_in_world(target, move |w| {
         let (pos, yaw) = w.players.level.spawn;
         let travel = Arc::clone(&global_arc);
-        global_arc.run_in_world(from, move |pw| {
+        let frame = Arc::clone(w.frame());
+        w.frame().run_in_world(from, move |pw| {
             pw.teleport_to_world(
                 &travel,
+                &frame,
                 uuid,
                 target,
                 pos,
@@ -240,8 +248,12 @@ fn teleport(fork: &str, source: &CommandSource, global: &Global) -> Result<i32, 
 }
 
 /// `soulshale fork [list]`: the forks with their source, age and buttons.
-fn list(source: &CommandSource, global: &Global) -> i32 {
-    let forks = fork::list(global.operator.dir());
+fn list(
+    source: &CommandSource,
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> i32 {
+    let forks = fork::list(frame.operator.dir());
     reply(
         source,
         style::header(t(
@@ -263,7 +275,7 @@ fn list(source: &CommandSource, global: &Global) -> i32 {
             )),
         );
     }
-    if global.operator.forks.busy() {
+    if frame.operator.forks.busy() {
         reply(
             source,
             style::text(t("fork.busy", "A fork is being copied or deleted", vec![])),
@@ -272,8 +284,8 @@ fn list(source: &CommandSource, global: &Global) -> i32 {
     for info in &forks {
         let loaded = crate::worlds::dimension_key(&info.name)
             .ok()
-            .and_then(|key| global.dimensions.world(&key))
-            .is_some_and(|w| global.dimensions.is_loaded(w));
+            .and_then(|key| global.world.dimensions.world(&key))
+            .is_some_and(|w| global.world.dimensions.is_loaded(w));
         let created = SystemTime::UNIX_EPOCH + Duration::from_secs(info.created);
         let mut line = style::name(info.name.clone())
             .append(style::colored(" of ", style::DECOR))

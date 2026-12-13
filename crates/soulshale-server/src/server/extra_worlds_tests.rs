@@ -56,10 +56,13 @@ impl Server {
     /// thread first.
     fn step_until_loaded(&mut self, id: WorldId) {
         let deadline = Instant::now() + Duration::from_secs(60);
-        while !self.global.dimensions.is_loaded(id) && Instant::now() < deadline {
+        while !self.global.world.dimensions.is_loaded(id) && Instant::now() < deadline {
             self.step_once();
         }
-        assert!(self.global.dimensions.is_loaded(id), "world {id:?} loads");
+        assert!(
+            self.global.world.dimensions.is_loaded(id),
+            "world {id:?} loads"
+        );
     }
 
     fn sync_loads_to_report(&self, id: WorldId) -> (u64, u64) {
@@ -75,6 +78,7 @@ impl Server {
     fn services(&self) -> crate::plugins::Services {
         crate::plugins::Services::new(
             &self.global,
+            &self.frame,
             &self.compute,
             &self.config,
             &self.dir,
@@ -84,6 +88,7 @@ impl Server {
 
     fn world_of(&self, uuid: u128) -> Option<WorldId> {
         self.global
+            .roster
             .players
             .snapshot()
             .iter()
@@ -167,7 +172,7 @@ fn extra_worlds_load_move_players_and_unload() {
         "sequential",
         "[extra-worlds.lobby]\ngenerator = \"flat\"\nseed = \"42\"\n",
     );
-    let dims = server.global.dimensions.clone();
+    let dims = server.global.world.dimensions.clone();
     let lobby = dims
         .world("minecraft:lobby")
         .expect("the configured world is loaded");
@@ -280,7 +285,7 @@ fn extra_worlds_tick_on_their_own_threads() {
         "parallel",
         "[performance.tick]\nparallel-dimensions = true\n\n[extra-worlds.lobby]\ngenerator = \"void\"\n",
     );
-    let dims = server.global.dimensions.clone();
+    let dims = server.global.world.dimensions.clone();
     let lobby = dims
         .world("minecraft:lobby")
         .expect("the configured world is loaded");
@@ -339,7 +344,7 @@ fn new_worlds_prepare_off_the_server_thread() {
         base: String::new(),
     };
     let void = server.open_world_in_background(&spec, true).unwrap();
-    assert!(!server.global.dimensions.is_loaded(void));
+    assert!(!server.global.world.dimensions.is_loaded(void));
     assert_eq!(server.preparing.get("minecraft:void"), Some(&void));
     assert_eq!(
         server.open_world_in_background(&spec, true).unwrap(),
@@ -363,7 +368,7 @@ fn new_worlds_prepare_off_the_server_thread() {
     };
     let fixed = server.open_world_in_background(&fixed, true).unwrap();
     assert!(
-        server.global.dimensions.is_loaded(fixed),
+        server.global.world.dimensions.is_loaded(fixed),
         "nothing to prepare"
     );
     assert_eq!(server.sync_loads_to_report(fixed).0, 0, "no spawn search");
@@ -385,7 +390,7 @@ fn global_callbacks_use_every_world_and_open_worlds_at_once() {
     ] {
         let (dir, mut server) = start(name, toml);
         server.step_once();
-        let dims = server.global.dimensions.clone();
+        let dims = server.global.world.dimensions.clone();
         let creator = WorldCreator {
             name: "Arena",
             environment: environment::NORMAL,
@@ -516,14 +521,14 @@ fn rcon_sees_commands_in_other_dimensions() {
 #[test]
 fn console_input_from_the_start_runs_in_the_first_tick() {
     let (dir, mut server) = start("startup-console", "");
-    let time = server.global.level.game_time();
+    let time = server.global.world.level.game_time();
     server.handle().console("tick freeze".to_owned());
     server.take_startup_messages();
     server.tick_server();
-    assert!(server.global.tick_rate().is_frozen());
+    assert!(server.global.ticking.tick_rate().is_frozen());
     server.tick_server();
     assert_eq!(
-        server.global.level.game_time(),
+        server.global.world.level.game_time(),
         time + 1,
         "only the first tick runs"
     );

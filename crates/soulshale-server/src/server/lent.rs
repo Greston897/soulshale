@@ -135,9 +135,10 @@ impl<'a> LentWorlds<'a> {
         }
         let was_loaded = self
             .global
+            .world
             .dimensions
             .world(&key)
-            .is_some_and(|w| self.global.dimensions.is_loaded(w));
+            .is_some_and(|w| self.global.world.dimensions.is_loaded(w));
         let id = self
             .server
             .open_world_unannounced(&spec, create)
@@ -214,7 +215,7 @@ impl GlobalWorlds for LentWorlds<'_> {
     }
 
     fn entity_world(&mut self, entity: u128) -> Option<u32> {
-        (0..self.global.dimensions.len()).find_map(|index| {
+        (0..self.global.world.dimensions.len()).find_map(|index| {
             let world = u32::try_from(index).ok()?;
             let mut found = false;
             self.with_world(world, &mut |w| {

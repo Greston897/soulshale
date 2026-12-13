@@ -136,7 +136,7 @@ impl World for LevelWorld<'_> {
             })
             .unwrap_or(soulshale_base::Vec3::ZERO);
         let weather = {
-            let w = self.global.level.weather();
+            let w = self.global.world.level.weather();
             (w.raining, w.thundering)
         };
         crate::commands::loot_cmd::test_predicate(
@@ -261,14 +261,16 @@ impl StructureCaches {
 pub(crate) fn tick(
     level: &mut Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     world: WorldId,
     dimension: &str,
     compute: &crate::compute::Compute,
     caches: &StructureCaches,
 ) {
-    let tags = global.systems.tags();
+    let tags = global.systems.game.tags();
     let no_biomes = Vec::new();
     let biomes = global
+        .world
         .registries
         .get("minecraft:worldgen/biome")
         .unwrap_or(&no_biomes);
@@ -290,7 +292,7 @@ pub(crate) fn tick(
         soulshale_game::advancements::tracking::tick(&mut level.entities, id);
         soulshale_game::advancements::view::resolve_combat(
             &mut level.entities,
-            &global.level.damage_types,
+            &global.world.level.damage_types,
             id,
         );
     }
@@ -353,6 +355,7 @@ pub(crate) fn tick(
     fire_scores(level, &hooks, &mut scores, fire);
     apply_scores(global, scores);
     let mut env = Env {
+        frame,
         level,
         global,
         world,
@@ -414,6 +417,7 @@ pub(crate) fn inventory_listeners(env: &mut Env<'_>, dimension: &str, ids: &[Ent
 pub(crate) fn tick_location(
     level: &mut Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     world: WorldId,
     dimension: &str,
     compute: &crate::compute::Compute,
@@ -425,7 +429,7 @@ pub(crate) fn tick_location(
     for id in ids {
         soulshale_game::advancements::view::resolve_combat(
             &mut level.entities,
-            &global.level.damage_types,
+            &global.world.level.damage_types,
             id,
         );
     }
@@ -438,9 +442,10 @@ pub(crate) fn tick_location(
     if due.is_empty() {
         return;
     }
-    let tags = global.systems.tags();
+    let tags = global.systems.game.tags();
     let no_biomes = Vec::new();
     let biomes = global
+        .world
         .registries
         .get("minecraft:worldgen/biome")
         .unwrap_or(&no_biomes);
@@ -481,6 +486,7 @@ pub(crate) fn tick_location(
     level.entities.restore_players(players);
     drop(tags);
     let mut env = Env {
+        frame,
         level,
         global,
         world,
@@ -528,9 +534,10 @@ pub(crate) fn settle(env: &mut Env<'_>, dimension: &str) {
             return;
         }
         let global = env.global;
-        let tags = global.systems.tags();
+        let tags = global.systems.game.tags();
         let no_biomes = Vec::new();
         let biomes = global
+            .world
             .registries
             .get("minecraft:worldgen/biome")
             .unwrap_or(&no_biomes);
@@ -655,6 +662,7 @@ fn process_events(
         let name = &player.profile.name;
         let team = global
             .systems
+            .game
             .scoreboard()
             .team_of(name)
             .map(|t| t.name.clone());
@@ -691,7 +699,7 @@ fn process_events(
             looking_at: OnceCell::new(),
             global,
             random: RefCell::new(soulshale_base::random::LegacyRandom::new(
-                global.level.game_time() ^ (entity.uuid() as i64),
+                global.world.level.game_time() ^ (entity.uuid() as i64),
             )),
         };
         advancements.process(extra, &TriggerContext::new(&world, &view, inventory));
@@ -769,7 +777,7 @@ pub(crate) fn apply_scores(global: &Global, scores: Vec<PlayerScores>) {
     if scores.is_empty() {
         return;
     }
-    let mut board = global.systems.scoreboard();
+    let mut board = global.systems.game.scoreboard();
     let objectives: Vec<(String, String)> = board
         .objectives()
         .filter_map(|o| match &o.criteria {
@@ -887,14 +895,18 @@ fn announcement(
     uuid: u128,
 ) -> Option<Component> {
     let display = a.display.as_ref()?;
-    (display.announce_to_chat && global.level.rules().bool(Rule::SHOW_ADVANCEMENT_MESSAGES)).then(
-        || {
-            Component::translatable(
-                format!("chat.type.advancement.{}", display.frame.name()),
-                vec![display_name(name, uuid), a.name()],
-            )
-        },
-    )
+    (display.announce_to_chat
+        && global
+            .world
+            .level
+            .rules()
+            .bool(Rule::SHOW_ADVANCEMENT_MESSAGES))
+    .then(|| {
+        Component::translatable(
+            format!("chat.type.advancement.{}", display.frame.name()),
+            vec![display_name(name, uuid), a.name()],
+        )
+    })
 }
 
 pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
@@ -918,6 +930,7 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
         let json = message.as_ref().map(Component::to_json_string);
         let message =
             match global
+                .plugin
                 .plugins
                 .advancement_done(uuid, &a.id, json.as_deref().unwrap_or(""))
             {
@@ -930,10 +943,16 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
         give_loot(env, id, &rewards.loot);
         award_recipes(env.level, id, &rewards.recipes);
         if let Some(function) = &rewards.function {
-            let library = global.systems.functions();
+            let library = global.systems.game.functions();
             if let (Some(f), Some(mut source)) = (
                 library.get(function),
-                crate::commands::player_source(&env.level.entities, global, id, env.world),
+                crate::commands::player_source(
+                    &env.level.entities,
+                    global,
+                    env.frame,
+                    id,
+                    env.world,
+                ),
             ) {
                 // `withSuppressedOutput().withPermission(GAMEMASTER)`.
                 source.silent = true;
@@ -942,20 +961,20 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
             }
         }
         if let Some(message) = message {
-            global.players.broadcast_system(message, false, None);
+            global.roster.players.broadcast_system(message, false, None);
         }
     }
 }
 
 /// `PlayerAdvancements.reload` of every online player after `/reload`: the progress kept for
 /// the advancements that still exist, sent again as a full update.
-pub(crate) fn reload_advancements(global: &Global) {
-    for index in global.dimensions.worlds().map(|w| w.0) {
+pub(crate) fn reload_advancements(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>) {
+    for index in global.world.dimensions.worlds().map(|w| w.0) {
         let Some(arc) = global.arc() else {
             return;
         };
-        global.run_in_world(WorldId(index), move |w| {
-            let set = arc.systems.advancements();
+        frame.run_in_world(WorldId(index), move |w| {
+            let set = arc.systems.game.advancements();
             let entities = w.entities_mut();
             let ids: Vec<EntityId> = entities.all_players().map(|(id, _)| id).collect();
             for id in ids {
@@ -998,6 +1017,7 @@ impl LootLevel<'_> {
                 .world
                 .global
                 .systems
+                .game
                 .scoreboard()
                 .team_of(&p.profile.name)
                 .map(|t| t.name.clone());
@@ -1059,7 +1079,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     }
 
     fn clock_ticks(&self, clock: &str) -> Option<i64> {
-        let clocks = self.world.global.level.clocks();
+        let clocks = self.world.global.world.level.clocks();
         let i = clocks.index(clock)?;
         clocks.clocks.get(i).map(|c| c.total_ticks)
     }
@@ -1079,7 +1099,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     }
 
     fn storage(&self, id: &str) -> Option<soulshale_nbt::Compound> {
-        self.world.global.systems.storage().get(id).cloned()
+        self.world.global.systems.game.storage().get(id).cloned()
     }
 
     fn score(&self, entity: EntityId, objective: &str) -> Option<i32> {
@@ -1158,10 +1178,10 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     ) -> Option<soulshale_game::environment::Discrete> {
         let global = self.world.global;
         let level = self.world.level;
-        let world = global.dimensions.world(self.world.dimension)?;
-        let dimension_type = global.dimensions.kind(world).unwrap_or_default();
+        let world = global.world.dimensions.world(self.world.dimension)?;
+        let dimension_type = global.world.dimensions.kind(world).unwrap_or_default();
         // `EnvironmentAttributeSystem` of the level, as `loot_cmd::with_context` reads it.
-        let weather = global.dimensions.can_have_weather(world).then(|| {
+        let weather = global.world.dimensions.can_have_weather(world).then(|| {
             let w = level.weather();
             (w.rain(), w.thunder())
         });
@@ -1171,9 +1191,9 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
                 .climate()
                 .map(|c| c.biomes.get(level.biome(p)).name.clone())
         });
-        let clocks = global.level.clocks();
+        let clocks = global.world.level.clocks();
         let clock_ticks = |clock: usize| clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
-        Some(global.game().environment.discrete_value(
+        Some(global.world.game().environment.discrete_value(
             attribute,
             &soulshale_game::environment::Sample {
                 dimension_type,
@@ -1230,14 +1250,15 @@ pub(crate) fn with_loot_world<R>(
     this: Option<EntityId>,
     f: impl FnOnce(&dyn soulshale_game::loot::LootWorld) -> R,
 ) -> R {
-    let tags = global.systems.tags();
+    let tags = global.systems.game.tags();
     let no_biomes = Vec::new();
     let biomes = global
+        .world
         .registries
         .get("minecraft:worldgen/biome")
         .unwrap_or(&no_biomes);
     let structures = RefCell::new(StructureIndex::default());
-    let seed = global.level.game_time()
+    let seed = global.world.level.game_time()
         ^ this
             .and_then(|id| entities.store.get(id))
             .map_or(0, |e| e.uuid() as i64);

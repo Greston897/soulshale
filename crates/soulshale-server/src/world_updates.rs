@@ -82,6 +82,7 @@ impl WorldUpdates {
         &mut self,
         level: &mut Level,
         global: &crate::global::Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
     ) {
         let mut output = std::mem::take(level.output());
@@ -95,7 +96,7 @@ impl WorldUpdates {
                 .is_none_or(|c| !c.positions().contains(&pos))
         });
         let entities = &level.entities;
-        let targets = EventTargets::new(entities, global, world);
+        let targets = EventTargets::new(entities, global, frame, world);
         let mut done = Sent::default();
         // Vanilla sends events when they happen: those before `broadcastChangedChunks` (the
         // players' packets, scheduled and random ticks) before the chunk holders broadcast the
@@ -179,6 +180,7 @@ impl WorldUpdates {
     pub(crate) fn send_events(
         level: &mut Level,
         global: &crate::global::Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
     ) {
         let out = level.output();
@@ -202,7 +204,7 @@ impl WorldUpdates {
             ..LevelOutput::default()
         };
         out.before_chunks = 0;
-        let targets = EventTargets::new(&level.entities, global, world);
+        let targets = EventTargets::new(&level.entities, global, frame, world);
         let mut sent = Sent::default();
         // Block events of the connection tick run with the next tick's.
         output.order.retain(|&k| k != EventKind::Block);
@@ -378,6 +380,7 @@ fn send_near(
 fn global_level_event(
     entities: &Entities,
     global: &crate::global::Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     world: crate::world::WorldId,
     global_sounds: bool,
     (event, pos, data): (i32, BlockPos, i32),
@@ -407,12 +410,12 @@ fn global_level_event(
             .sink
             .send_shared(&Arc::new(level_event_packet(event, at, data, true)));
     }
-    for index in global.dimensions.worlds().map(|w| w.0) {
+    for index in global.world.dimensions.worlds().map(|w| w.0) {
         let other = crate::world::WorldId(index);
         if other == world {
             continue;
         }
-        global.run_in_world(other, move |w| {
+        frame.run_in_world(other, move |w| {
             let entities = w.entities();
             for (id, player) in entities.all_players() {
                 if let Some(p) = entities.store.get(id).map(|e| e.pos()) {
@@ -655,6 +658,7 @@ struct Sent {
 struct EventTargets<'a> {
     entities: &'a Entities,
     global: &'a crate::global::Global,
+    frame: &'a std::sync::Arc<crate::frame::Frame>,
     world: crate::world::WorldId,
     /// `globalSoundEvents`.
     global_sounds: bool,
@@ -664,15 +668,18 @@ impl<'a> EventTargets<'a> {
     fn new(
         entities: &'a Entities,
         global: &'a crate::global::Global,
+        frame: &'a std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
     ) -> Self {
         let global_sounds = global
+            .world
             .level
             .rules()
             .bool(soulshale_game::survival::rules::Rule::GLOBAL_SOUND_EVENTS);
         EventTargets {
             entities,
             global,
+            frame,
             world,
             global_sounds,
         }
@@ -703,6 +710,7 @@ fn send_event(output: &LevelOutput, sent: &mut Sent, kind: EventKind, targets: &
                 global_level_event(
                     entities,
                     targets.global,
+                    targets.frame,
                     targets.world,
                     targets.global_sounds,
                     event,

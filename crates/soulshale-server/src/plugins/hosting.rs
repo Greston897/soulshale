@@ -16,7 +16,7 @@ impl HostingGlobal for Services {
             return Err(Error::invalid("reserve 1 to 2^20 ids"));
         }
         let count = i32::try_from(count).map_err(|_| Error::invalid("too many ids"))?;
-        Ok(self.live()?.network_ids.next_block(count).0)
+        Ok(self.live()?.roster.network_ids.next_block(count).0)
     }
 }
 

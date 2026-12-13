@@ -221,9 +221,14 @@ fn recipe_json(r: &Recipe, result: &ItemStack) -> Result<Value> {
 
 /// `Bukkit.addRecipe`: checks the recipe with the recipe manager and adds it; the recipes are
 /// rebuilt at the next tick.
-pub(super) fn add(global: &Global, id: String, json: Value) -> Result<bool> {
-    let game = global.game();
-    if game.recipes.contains(&id) || global.packs.plugin_recipes.contains(&id) {
+pub(super) fn add(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    id: String,
+    json: Value,
+) -> Result<bool> {
+    let game = global.world.game();
+    if game.recipes.contains(&id) || global.systems.packs.plugin_recipes.contains(&id) {
         return Ok(false);
     }
     let tags = std::sync::Arc::clone(&game.item_tags);
@@ -231,10 +236,10 @@ pub(super) fn add(global: &Global, id: String, json: Value) -> Result<bool> {
         tags.get(tag).cloned().unwrap_or_default()
     })
     .map_err(|e| Error::invalid(format!("the recipe manager rejects the recipe: {e}")))?;
-    if !global.packs.plugin_recipes.insert(id, json) {
+    if !global.systems.packs.plugin_recipes.insert(id, json) {
         return Ok(false);
     }
-    crate::plugin_recipes::changed(global);
+    crate::plugin_recipes::changed(global, frame);
     Ok(true)
 }
 
@@ -404,7 +409,7 @@ fn info(
     id: &str,
     out: &mut dyn FnMut(&Recipe),
 ) -> Result<()> {
-    let game = global.game();
+    let game = global.world.game();
     let d = describe(&game.recipes, id).ok_or_else(|| Error::not_found("no such recipe"))?;
     let info = game.recipes.info.get(id);
     let group = info.and_then(|i| i.group.as_deref()).unwrap_or("");
@@ -457,7 +462,7 @@ fn info(
 
 impl RecipesGlobal for Services {
     fn list(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
-        let game = self.live()?.game();
+        let game = self.live()?.world.game();
         for id in game.recipes.info.keys() {
             out(&Str::new(id));
         }
@@ -475,30 +480,35 @@ impl RecipesGlobal for Services {
         // SAFETY: the plugin's key is valid for the call.
         let id = qualified(unsafe { generate::str_arg(recipe.key) }?, caller.id())?;
         let result = self.stacks.get(recipe.result)?;
-        add(&*self.live()?, id, recipe_json(recipe, &result)?)
+        add(
+            &*self.live()?,
+            &self.live_frame()?,
+            id,
+            recipe_json(recipe, &result)?,
+        )
     }
 
     fn remove(&self, caller: &Caller<'_>, key: &str) -> Result<bool> {
         let global = self.live()?;
-        let recipes = &global.packs.plugin_recipes;
+        let recipes = &global.systems.packs.plugin_recipes;
         if !recipes.remove(&qualified(key, caller.id())?) {
             // Bukkit's `removeRecipe` of a data pack recipe: gone until the server stops.
             let id = qualified(key, "minecraft")?;
             if recipes.contains(&id)
-                || !global.game().recipes.contains(&id)
+                || !global.world.game().recipes.contains(&id)
                 || !recipes.remove_data_pack(&id)
             {
                 return Ok(false);
             }
         }
-        crate::plugin_recipes::changed(&global);
+        crate::plugin_recipes::changed(&global, &self.live_frame()?);
         Ok(true)
     }
 
     fn clear(&self, _caller: &Caller<'_>) -> Result<()> {
         let global = self.live()?;
-        global.packs.plugin_recipes.clear();
-        crate::plugin_recipes::changed(&global);
+        global.systems.packs.plugin_recipes.clear();
+        crate::plugin_recipes::changed(&global, &self.live_frame()?);
         Ok(())
     }
 }
@@ -665,7 +675,7 @@ impl RecipesWrite for PluginWorld<'_> {
         if changed > 0 {
             let mut env = super::player_props::env(self);
             let global = env.global;
-            let dimension = global.dimensions.name_or_overworld(env.world);
+            let dimension = global.world.dimensions.name_or_overworld(env.world);
             crate::progress::settle(&mut env, dimension);
         }
         Ok(changed > 0)

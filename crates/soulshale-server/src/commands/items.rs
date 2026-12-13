@@ -92,7 +92,7 @@ pub(crate) fn on_player(
         return true;
     }
     let uuid = target.uuid;
-    env.global.run_in_world(target.world, move |world| {
+    env.frame.run_in_world(target.world, move |world| {
         let level = world.level_mut();
         if let Some(id) = select::find_uuid(&level.entities, uuid) {
             f(level, id);
@@ -198,7 +198,7 @@ pub(crate) fn encode_component(
             // `Codec.unboundedMap`: the first failing entry, with the whole input.
             let missed = |message: String| format!("{message} missed input: {}", shown(value));
             write_varint(&mut out, count_int(levels.len()));
-            let game = global.game();
+            let game = global.world.game();
             for (enchantment, level) in levels.iter() {
                 let key = qualify(enchantment);
                 let id = game
@@ -242,12 +242,16 @@ pub(crate) fn encode_component(
         },
         _ => {
             let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;
-            return components_nbt::from_nbt_message(type_id, value, &ServerNames(global.game()))
-                .map(Vec::from);
+            return components_nbt::from_nbt_message(
+                type_id,
+                value,
+                &ServerNames(global.world.game()),
+            )
+            .map(Vec::from);
         }
     }
     let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;
-    soulshale_protocol::components::validate(type_id, &out, &ServerNames(global.game()))
+    soulshale_protocol::components::validate(type_id, &out, &ServerNames(global.world.game()))
         .map_err(|_| malformed())?;
     Ok(out)
 }
@@ -346,7 +350,7 @@ impl ItemInput {
                     )
                 })?;
                 // The hover text shows the decoded value, as Vanilla encodes the patch.
-                let names = ServerNames(env.global.game());
+                let names = ServerNames(env.global.world.game());
                 let shown = components_nbt::to_nbt(type_id, &bytes, &names)
                     .unwrap_or_else(|_| value.clone());
                 stack.set_component(type_id, bytes.into());

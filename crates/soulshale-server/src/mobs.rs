@@ -222,6 +222,7 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
         level.flush_poi_changes();
@@ -229,7 +230,7 @@ impl WorldMobs {
             // `Raids.tick` without raids: only its counter moves.
             level.entities.raids.tick_counter();
         } else {
-            let state = &global.level;
+            let state = &global.world.level;
             let rules = state.rules().clone();
             let env = environment(global, dimension, survival, self.seed, level);
             let mut cx = soulshale_game::raid::RaidTick {
@@ -240,7 +241,7 @@ impl WorldMobs {
                 out: &mut survival.effects,
             };
             soulshale_game::raid::Raids::tick(level, &mut cx);
-            survival.deliver(level, global);
+            survival.deliver(level, global, frame);
         }
         if let Some(data) = &self.raids_data {
             data.1.store(
@@ -313,14 +314,15 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
-        self.flush_dragon_events(level, survival, global, dimension);
+        self.flush_dragon_events(level, survival, global, frame, dimension);
         let Some(fight) = &mut self.fight else {
             self.cx.dragon_fight = None;
             return;
         };
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let no_blocks = NoBlocks;
@@ -349,9 +351,9 @@ impl WorldMobs {
         fight.tick(level, &mut env, &mut self.cx);
         self.cx.dragon_fight = Some(fight.view());
         self.store_fight();
-        self.apply_explosion_hurts(level, survival, global, dimension);
-        self.apply_actions(level, survival, global, dimension);
-        survival.deliver(level, global);
+        self.apply_explosion_hurts(level, survival, global, frame, dimension);
+        self.apply_actions(level, survival, global, frame, dimension);
+        survival.deliver(level, global, frame);
     }
 
     /// What the dragon and the crystals reported, handed to the fight.
@@ -366,7 +368,7 @@ impl WorldMobs {
         let Some(fight) = &mut self.fight else {
             return;
         };
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let no_blocks = NoBlocks;
@@ -450,6 +452,7 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
         let mut pending: Vec<(EntityId, EntityAction)> = Vec::new();
@@ -469,7 +472,7 @@ impl WorldMobs {
         if pending.is_empty() && inputs.is_empty() {
             return;
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let network_ids = std::sync::Arc::clone(level.network_ids_arc());
@@ -524,9 +527,9 @@ impl WorldMobs {
         }
         level.restore_random(random);
         level.entities = ents;
-        self.apply_actions(level, survival, global, dimension);
+        self.apply_actions(level, survival, global, frame, dimension);
         soulshale_game::menu::container::open_requests(level, std::mem::take(&mut self.cx.menus));
-        survival.deliver(level, global);
+        survival.deliver(level, global, frame);
     }
 
     /// `updateSkyBrightness`: this tick's environment (sky darkness from the day time and the
@@ -559,7 +562,7 @@ impl WorldMobs {
         let Some(table) = self.table.clone() else {
             return;
         };
-        let state = &global.level;
+        let state = &global.world.level;
         let rules = state.rules().clone();
         let difficulty = state.difficulty();
         // New chunks: their animals once they are live.
@@ -611,7 +614,7 @@ impl WorldMobs {
     /// `tickChunks` after the random ticks: the custom spawners of the overworld, only with
     /// `doMobSpawning`.
     pub(crate) fn custom_spawn(&mut self, level: &mut Level, global: &Global, dimension: &str) {
-        let state = &global.level;
+        let state = &global.world.level;
         let rules = state.rules().clone();
         if dimension != "minecraft:overworld" || !rules.bool(Rule::SPAWN_MOBS) {
             return;
@@ -622,14 +625,21 @@ impl WorldMobs {
         let env = level.spawner_env.env;
         // `isAtTimeMarker(defaultClock, ROLL_VILLAGE_SIEGE)`.
         let roll_siege = global
+            .world
             .dimensions
             .world(dimension)
-            .and_then(|w| global.dimensions.default_clock(w))
+            .and_then(|w| global.world.dimensions.default_clock(w))
             .is_some_and(|clock| {
-                global.level.clocks().clocks.get(clock).is_some_and(|c| {
-                    c.marker("minecraft:roll_village_siege")
-                        .is_some_and(|m| m.occurs_at(c.total_ticks))
-                })
+                global
+                    .world
+                    .level
+                    .clocks()
+                    .clocks
+                    .get(clock)
+                    .is_some_and(|c| {
+                        c.marker("minecraft:roll_village_siege")
+                            .is_some_and(|m| m.occurs_at(c.total_ticks))
+                    })
             });
         let difficulty = state.difficulty();
         let players: Vec<(EntityId, Vec3)> = live_players(&level.entities).collect();
@@ -759,6 +769,7 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         items: ItemTick,
     ) {
@@ -770,7 +781,7 @@ impl WorldMobs {
                 survival.effects.push(e);
             }
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         // `WitherSkullBlock.setPlacedBy` of the skulls players placed since the last tick.
@@ -815,10 +826,11 @@ impl WorldMobs {
             &self.activation_players,
         );
         let mut cursor = level.entities.store.tick_cursor();
-        survival.settle(level, global);
+        survival.settle(level, global, frame);
         let mut run = entity_phase::PhaseRun {
             survival,
             global,
+            frame,
             state,
             dimension,
             rules: &rules,
@@ -863,7 +875,7 @@ impl WorldMobs {
                 Walk::UnitEnd => {
                     if run.survival.unsettled(level) {
                         std::mem::swap(&mut level.entities, &mut ents);
-                        run.survival.settle(level, global);
+                        run.survival.settle(level, global, frame);
                         std::mem::swap(&mut level.entities, &mut ents);
                     }
                 }
@@ -883,14 +895,14 @@ impl WorldMobs {
         );
         level.entities = ents;
         if !self.cx.actions.is_empty() {
-            self.apply_actions(level, survival, global, dimension);
+            self.apply_actions(level, survival, global, frame, dimension);
         }
         // `TheEndGatewayBlockEntity.triggerCooldown` of the gateways that took an entity.
         for pos in std::mem::take(&mut self.cx.gateways) {
             let state = level.block(pos);
             soulshale_game::block::portal::trigger_gateway_cooldown(level, pos, state);
         }
-        survival.deliver(level, global);
+        survival.deliver(level, global, frame);
     }
 
     /// The damage of an explosion made outside the entity tick (a plugin's `explode`) and
@@ -900,11 +912,12 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
-        self.apply_explosion_hurts(level, survival, global, dimension);
-        self.apply_actions(level, survival, global, dimension);
-        survival.deliver(level, global);
+        self.apply_explosion_hurts(level, survival, global, frame, dimension);
+        self.apply_actions(level, survival, global, frame, dimension);
+        survival.deliver(level, global, frame);
     }
 
     /// The mob context of the players' ticks (their `pushEntities` and `touch`); afterwards
@@ -919,6 +932,7 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
         if self.cx.actions.is_empty()
@@ -927,8 +941,8 @@ impl WorldMobs {
         {
             return;
         }
-        self.apply_actions(level, survival, global, dimension);
-        survival.deliver(level, global);
+        self.apply_actions(level, survival, global, frame, dimension);
+        survival.deliver(level, global, frame);
     }
 
     /// Applies what the last mob tick queued: explosions and block changes.
@@ -937,12 +951,13 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
-        let state = &global.level;
+        let state = &global.world.level;
         let rules = state.rules().clone();
         while !self.cx.actions.is_empty() || !self.cx.dragon_events.is_empty() {
-            self.apply_queued(level, survival, global, dimension, &rules);
+            self.apply_queued(level, survival, global, frame, dimension, &rules);
             self.finish_removals(level);
             if !self.cx.dragon_events.is_empty() {
                 self.dragon_events(level, survival, global, dimension);
@@ -958,6 +973,7 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         rules: &soulshale_game::survival::rules::GameRules,
     ) {
@@ -967,14 +983,14 @@ impl WorldMobs {
             match action {
                 WorldAction::Explode(_) | WorldAction::ExplodeWith { .. } => {
                     action.explode(level, rules);
-                    self.apply_explosion_hurts(level, survival, global, dimension);
+                    self.apply_explosion_hurts(level, survival, global, frame, dimension);
                 }
                 // An enchantment's world effect; an `explode` hurts at once.
                 WorldAction::Enchant(a) => {
                     if let Some(summoned) = soulshale_game::enchant::world::apply(level, &a) {
                         join_team_of(level, global, a.entity, summoned);
                     }
-                    self.apply_explosion_hurts(level, survival, global, dimension);
+                    self.apply_explosion_hurts(level, survival, global, frame, dimension);
                 }
                 WorldAction::Particles(p) => level.send_particles_packet(*p),
                 WorldAction::LevelEvent(event, pos, data) => {
@@ -1021,13 +1037,14 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
         if level.output().explosion_hurts.is_empty() && level.output().falling_hurts.is_empty() {
             level.finish_explosion();
             return;
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let hurts = std::mem::take(&mut level.output().explosion_hurts);
@@ -1137,7 +1154,7 @@ impl WorldMobs {
         level.restore_random(random);
         // What the victims dropped (`dropAllDeathLoot`: items and experience orbs) comes
         // before the blocks' drops of `interactWithBlocks`.
-        survival.deliver(level, global);
+        survival.deliver(level, global, frame);
         // `interactWithBlocks` after `hurtEntities`.
         level.finish_explosion();
         self.finish_removals(level);
@@ -1152,6 +1169,7 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
         let busy = level
@@ -1162,7 +1180,7 @@ impl WorldMobs {
         if !busy {
             return;
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let mut ents = std::mem::take(&mut level.entities);
@@ -1190,7 +1208,7 @@ impl WorldMobs {
         level.restore_random(random);
         level.entities = ents;
         if !self.cx.actions.is_empty() {
-            self.apply_actions(level, survival, global, dimension);
+            self.apply_actions(level, survival, global, frame, dimension);
         }
         self.finish_removals(level);
     }
@@ -1205,7 +1223,7 @@ impl WorldMobs {
         if level.output().magic_hurts.is_empty() {
             return;
         }
-        let state = &global.level;
+        let state = &global.world.level;
         let hooks = crate::plugins::Hooks::of(global, dimension);
         let rules = state.rules().clone();
         let hurts = std::mem::take(&mut level.output().magic_hurts);
@@ -1251,13 +1269,14 @@ impl WorldMobs {
         level: &mut Level,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
     ) {
         let mut hits = std::mem::take(&mut self.bolt_hits);
         lightning::tick(level, id, &mut hits);
         if !hits.is_empty() {
-            let state = &global.level;
+            let state = &global.world.level;
             let rules = state.rules().clone();
             let mut ents = std::mem::take(&mut level.entities);
             let mut random = level.lend_random();
@@ -1291,9 +1310,9 @@ impl WorldMobs {
             self.finish_removals(level);
             // What the hits queued (a conversion's level event and team).
             if !self.cx.actions.is_empty() {
-                self.apply_actions(level, survival, global, dimension);
+                self.apply_actions(level, survival, global, frame, dimension);
             }
-            survival.deliver(level, global);
+            survival.deliver(level, global, frame);
         }
         self.bolt_hits = hits;
     }
@@ -1314,6 +1333,7 @@ fn distance_sqr_to_box(b: &Aabb, p: Vec3) -> f64 {
 /// `getOverworldClockTime`: the ticks of the overworld clock.
 pub(crate) fn overworld_clock_time(global: &Global) -> i64 {
     global
+        .world
         .level
         .clocks()
         .clocks
@@ -1325,9 +1345,10 @@ pub(crate) fn overworld_clock_time(global: &Global) -> i64 {
 /// The facts of a loaded world's dimension type (Vanilla's by key when it is not loaded).
 pub(crate) fn dimension_facts(global: &Global, dimension: &str) -> crate::level::DimensionFacts {
     global
+        .world
         .dimensions
         .world(dimension)
-        .and_then(|w| global.dimensions.facts(w))
+        .and_then(|w| global.world.dimensions.facts(w))
         .unwrap_or_else(|| crate::dimensions::facts_of(None, dimension))
 }
 
@@ -1340,7 +1361,7 @@ pub(crate) fn moon_brightness(global: &Global, dimension: &str) -> f32 {
         return 1.0;
     }
     let moon = {
-        let clocks = global.level.clocks();
+        let clocks = global.world.level.clocks();
         clocks.timeline("minecraft:moon").and_then(|t| {
             clocks
                 .clocks
@@ -1370,7 +1391,7 @@ fn join_team_of(level: &Level, global: &Global, entity: EntityId, summoned: Enti
     let Some(team) = crate::scoreboard::entity_team(global, &of).map(|t| t.name) else {
         return;
     };
-    if global.systems.scoreboard().join_team(&new, &team) {
+    if global.systems.game.scoreboard().join_team(&new, &team) {
         crate::scoreboard::flush(global);
     }
 }

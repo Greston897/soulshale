@@ -26,10 +26,11 @@ pub(super) fn run(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let given = world_arg(parsed, global)?;
     let world = given.unwrap_or(source.world);
-    let trims = &global.operator.trim;
+    let trims = &frame.operator.trim;
     let none = || style::text(t("trim.none", "No trim is running", vec![]));
     match op {
         SoulshaleOp::TrimStart => {
@@ -37,7 +38,7 @@ pub(super) fn run(
                 .args
                 .int("seconds")
                 .and_then(|s| u32::try_from(*s).ok());
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 reply(
                     source,
                     trim::start_scan(server, world, seconds, source.clone()),
@@ -51,14 +52,14 @@ pub(super) fn run(
                 (None, [only]) => *only,
                 _ => world,
             };
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 reply(source, trim::confirm(server, world, source.clone()));
             })
         }
-        SoulshaleOp::TrimUndo => on_server(global, source, move |server, source| {
+        SoulshaleOp::TrimUndo => on_server(frame, source, move |server, source| {
             reply(source, trim::undo(server, world, source.clone()));
         }),
-        SoulshaleOp::TrimPurge => on_server(global, source, move |server, source| {
+        SoulshaleOp::TrimPurge => on_server(frame, source, move |server, source| {
             reply(source, trim::purge(server, given, source.clone()));
         }),
         SoulshaleOp::TrimPause | SoulshaleOp::TrimResume => {
@@ -95,7 +96,7 @@ pub(super) fn run(
             reply(source, line);
             Ok(i32::try_from(n).unwrap_or(i32::MAX))
         }
-        _ => on_server(global, source, |server, source| {
+        _ => on_server(frame, source, |server, source| {
             for line in status_lines(server) {
                 reply(source, line);
             }
@@ -115,7 +116,7 @@ fn button(label: &str, command: String) -> Component {
 /// of the undo store.
 fn status_lines(server: &crate::server::Server) -> Vec<Component> {
     let global = server.global();
-    let trims = &global.operator.trim;
+    let trims = &server.frame().operator.trim;
     let mut lines = vec![style::header(t("trim", "Trim", vec![]))];
     let jobs = trims.list();
     if jobs.is_empty() {
@@ -144,7 +145,7 @@ fn status_lines(server: &crate::server::Server) -> Vec<Component> {
         }
     }
     for world in trims.planned() {
-        let dimension = global.dimensions.name_or_overworld(world);
+        let dimension = global.world.dimensions.name_or_overworld(world);
         lines.push(style::item(
             style::colored(format!("{} waits for ", short(dimension)), style::TEXT).append(button(
                 "Confirm",

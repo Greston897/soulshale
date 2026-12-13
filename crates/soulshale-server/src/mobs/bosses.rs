@@ -16,13 +16,14 @@ impl WorldMobs {
         level: &mut soulshale_game::level::Level,
         survival: &mut crate::survival::WorldSurvival,
         global: &crate::global::Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
         let pending = std::mem::take(&mut level.output().dragon_events);
         if !pending.is_empty() {
             self.cx.dragon_events.extend(pending);
-            self.apply_actions(level, survival, global, dimension);
-            survival.deliver(level, global);
+            self.apply_actions(level, survival, global, frame, dimension);
+            survival.deliver(level, global, frame);
         }
     }
 

@@ -186,7 +186,7 @@ pub(crate) fn advancement(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
-    let set = env.global.systems.advancements();
+    let set = env.global.systems.game.advancements();
     let selector = args.selector("targets").ok_or_else(|| missing("targets"))?;
     let players = select::many(env, source, selector)?;
     let action = if grant { Grant::Grant } else { Grant::Revoke };
@@ -237,10 +237,10 @@ pub(crate) fn advancement(
         } else {
             let (uuid, targets) = (player.uuid, list.clone());
             let global = env.global.arc();
-            env.global
+            env.frame
                 .run_in_world(player.world, move |w: &mut ServerWorld| {
                     let world = w.id();
-                    let level = w.level_mut();
+                    let (level, frame) = w.level_and_frame();
                     let (Some(id), Some(global)) =
                         (select::find_uuid(&level.entities, uuid), global)
                     else {
@@ -248,6 +248,7 @@ pub(crate) fn advancement(
                     };
                     perform_on(level, id, action, &targets, criterion_index, show);
                     let mut env = Env {
+                        frame,
                         level,
                         global: &global,
                         world,

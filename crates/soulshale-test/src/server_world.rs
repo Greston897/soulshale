@@ -167,6 +167,7 @@ fn is_uuid(holder: &str) -> bool {
 fn world_id(server: &Server, dimension: &str) -> Result<WorldId, String> {
     server
         .global()
+        .world
         .dimensions
         .world(dimension)
         .ok_or_else(|| format!("unknown dimension {dimension}"))
@@ -319,7 +320,7 @@ impl ServerWorld {
         world.server.world(overworld).fresh_custom_spawners();
         // The dragon fight scans for players 20 ticks after the warm-up, like the recorder's.
         if spec.dimensions {
-            let worlds: Vec<WorldId> = world.server.global().dimensions.worlds().collect();
+            let worlds: Vec<WorldId> = world.server.global().world.dimensions.worlds().collect();
             for id in worlds {
                 world.server.world(id).fresh_dragon_fight();
             }
@@ -333,7 +334,7 @@ impl ServerWorld {
             world.server.command(&format!("time set {time}"));
             // The entities that come next see the new day at once (`level.getDayTime`), not
             // the one of the last warm-up tick's environment.
-            let worlds: Vec<WorldId> = world.server.global().dimensions.worlds().collect();
+            let worlds: Vec<WorldId> = world.server.global().world.dimensions.worlds().collect();
             for id in worlds {
                 world.server.world(id).level_mut().entities.day_time = time.rem_euclid(24_000);
             }
@@ -419,7 +420,7 @@ impl ServerWorld {
     /// positions) starts from the world seed (`ScenarioRecorder.seedLevels`).
     fn seed_levels(&mut self, rand_value: bool) {
         let seed = self.spec.seed;
-        let worlds: Vec<WorldId> = self.server.global().dimensions.worlds().collect();
+        let worlds: Vec<WorldId> = self.server.global().world.dimensions.worlds().collect();
         for id in worlds {
             let level = self.server.world(id).level_mut();
             *level.random() = LegacyRandom::new(seed);
@@ -434,7 +435,7 @@ impl ServerWorld {
     /// became visible since the last tick have their entities before the next one (Soulshale
     /// would load them at the end of that tick).
     fn settle_chunks(&mut self) {
-        let worlds: Vec<WorldId> = self.server.global().dimensions.worlds().collect();
+        let worlds: Vec<WorldId> = self.server.global().world.dimensions.worlds().collect();
         for id in worlds {
             let level = self.server.world(id).level_mut();
             for _ in 0..SETTLE_LIMIT {
@@ -471,7 +472,7 @@ impl ServerWorld {
             .find(|(_, n)| n == name)
             .map(|(u, _)| *u)
             .ok_or_else(|| format!("no scenario entity `{name}`"))?;
-        let worlds: Vec<WorldId> = self.server.global().dimensions.worlds().collect();
+        let worlds: Vec<WorldId> = self.server.global().world.dimensions.worlds().collect();
         for id in worlds {
             let index = id.0;
             if let Some(id) = self
@@ -629,12 +630,17 @@ impl ServerWorld {
 
     /// The network id of the entity `uuid` in any world.
     fn network_id_of(&self, uuid: u128) -> Option<i32> {
-        self.server.global().dimensions.worlds().find_map(|id| {
-            let store = &self.server.world_ref(id).level().entities.store;
-            let columns = store.columns();
-            let row = columns.uuid.iter().position(|&u| u == uuid)?;
-            columns.network_id.get(row).map(|n| n.0)
-        })
+        self.server
+            .global()
+            .world
+            .dimensions
+            .worlds()
+            .find_map(|id| {
+                let store = &self.server.world_ref(id).level().entities.store;
+                let columns = store.columns();
+                let row = columns.uuid.iter().position(|&u| u == uuid)?;
+                columns.network_id.get(row).map(|n| n.0)
+            })
     }
 
     /// The network id and UUID of a packet target: a scenario entity, `uuid:<hex>` or `none`
@@ -735,7 +741,7 @@ impl ServerWorld {
 impl Drop for ServerWorld {
     fn drop(&mut self) {
         // The next scenario on this thread reads its own game data again.
-        soulshale_game::player::play::unbind_game_data(self.server.global().game_cell());
+        soulshale_game::player::play::unbind_game_data(self.server.global().world.game_cell());
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -832,6 +838,7 @@ impl ScenarioWorld for ServerWorld {
         let dimension = self
             .server
             .global()
+            .world
             .dimensions
             .name_or_overworld(self.selected);
         let ents = &level.entities;

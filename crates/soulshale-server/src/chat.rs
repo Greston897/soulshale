@@ -17,6 +17,7 @@ use crate::player_list::Uuid;
 pub(crate) fn handle_requests(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     id: EntityId,
     world: crate::world::WorldId,
     leaving: &mut Vec<(EntityId, Option<Box<Component>>)>,
@@ -51,34 +52,49 @@ pub(crate) fn handle_requests(
                 None
             }
             ChatRequest::Admin(request) => {
-                crate::commands::handle_admin(level, global, id, world, request);
+                crate::commands::handle_admin(level, global, frame, id, world, request);
                 None
             }
             ChatRequest::Command { command, signed } => crate::commands::run_player_command(
                 level,
                 global,
+                frame,
                 id,
                 world,
                 &command,
                 signed.as_ref(),
             ),
             ChatRequest::OpenBook(hand) => {
-                crate::commands::resolve_book(level, global, id, world, BookAt::Hand(hand));
+                crate::commands::resolve_book(level, global, frame, id, world, BookAt::Hand(hand));
                 None
             }
             ChatRequest::ResolveLecternBook(pos) => {
-                crate::commands::resolve_book(level, global, id, world, BookAt::Lectern(pos));
+                crate::commands::resolve_book(
+                    level,
+                    global,
+                    frame,
+                    id,
+                    world,
+                    BookAt::Lectern(pos),
+                );
                 None
             }
             ChatRequest::ResolvePlacedLecternBook(pos) => {
-                crate::commands::resolve_book(level, global, id, world, BookAt::PlacedLectern(pos));
+                crate::commands::resolve_book(
+                    level,
+                    global,
+                    frame,
+                    id,
+                    world,
+                    BookAt::PlacedLectern(pos),
+                );
                 None
             }
         };
         // The spam kicks; a plugin may keep the player.
-        if let Some(reason) = kicked
-            .and_then(|r| crate::plugins::player_kick(&global.plugins, u32::from(world.0), uuid, r))
-        {
+        if let Some(reason) = kicked.and_then(|r| {
+            crate::plugins::player_kick(&global.plugin.plugins, u32::from(world.0), uuid, r)
+        }) {
             leaving.push((id, Some(Box::new(reason))));
             return;
         }
@@ -98,7 +114,7 @@ fn chat(
     let player = level.entities.player_mut(id)?;
     let name = player.profile.name.clone();
     // Virtual connections (Bedrock players) cannot sign; their identity is vouched for.
-    let enforce = global.chat.enforce_secure && !player.connection.is_virtual;
+    let enforce = global.roster.chat.enforce_secure && !player.connection.is_virtual;
     let unpacked = player
         .connection
         .chat
@@ -119,7 +135,7 @@ fn chat(
     let player = level.entities.player_mut(id)?;
     let spam = &mut player.connection.chat.chat_spam;
     spam.increment();
-    (!spam.is_under_threshold() && global.access.op_level(uuid).is_none())
+    (!spam.is_under_threshold() && global.roster.access.op_level(uuid).is_none())
         .then(|| Component::translatable("disconnect.spam", vec![]))
 }
 
@@ -154,25 +170,28 @@ fn deliver(
     // Bukkit's `AsyncPlayerChatEvent`: cancelled, nobody sees the message; a new text is
     // shown as its unsigned content (`PlayerChatMessage.withUnsignedContent`), the signature
     // stays. A whole line (a plugin's chat format) goes with the raw chat type, like Paper.
-    let (mut chat_type, mut log_key) = (global.chat_types.chat, "chat.type.text");
+    let (mut chat_type, mut log_key) = (global.roster.chat_types.chat, "chat.type.text");
     if global
+        .plugin
         .plugins
         .wants(soulshale_abi::events::event::PLAYER_CHAT)
     {
-        let decision =
-            global
-                .plugins
-                .player_chat(world, uuid, name, &message.decorated_content().plain());
+        let decision = global.plugin.plugins.player_chat(
+            world,
+            uuid,
+            name,
+            &message.decorated_content().plain(),
+        );
         if decision.cancelled {
             return false;
         }
         if let Some(text) = decision.text {
             let text = crate::plugins::new_component(&text);
             if decision.line {
-                let Some(raw) = global.chat_types.raw else {
+                let Some(raw) = global.roster.chat_types.raw else {
                     // The `vanilla` profile has no raw chat type: the line as a system message.
-                    log::info!("{}", global.console_text(&text));
-                    global.players.broadcast_system(text, false, None);
+                    log::info!("{}", global.edge.console_text(&text));
+                    global.roster.players.broadcast_system(text, false, None);
                     return true;
                 };
                 (chat_type, log_key) = (raw, "%s");
@@ -193,6 +212,7 @@ fn deliver(
 /// team's format) or `getDisplayName`.
 pub(crate) fn chat_name(global: &Global, name: &str, uuid: u128) -> Component {
     global
+        .roster
         .players
         .chat_name(crate::player_list::Uuid(uuid))
         .unwrap_or_else(|| crate::scoreboard::display_name(global, name, uuid))
@@ -218,7 +238,7 @@ pub(crate) fn broadcast_chat(
     chat_type: &ChatTypeBound,
     log_key: &str,
 ) {
-    let content = global.console_text(&message.decorated_content());
+    let content = global.edge.console_text(&message.decorated_content());
     let line = decorate_for_log(
         log_key,
         &chat_type.name.plain(),
@@ -230,9 +250,11 @@ pub(crate) fn broadcast_chat(
     } else {
         log::info!("[Not Secure] {line}");
     }
-    global
-        .players
-        .broadcast_chat(message, chat_type, global.chat.max_pending_messages);
+    global.roster.players.broadcast_chat(
+        message,
+        chat_type,
+        global.roster.chat.max_pending_messages,
+    );
 }
 
 /// The English text of a chat type decoration, for the server log (`ChatType.Bound.decorate`
@@ -254,9 +276,11 @@ fn decorate_for_log(key: &str, sender: &str, target: Option<String>, content: &s
 /// `resetPlayerChatState`: the session goes into the player's tab list entry and to everyone.
 fn session(global: &Global, uuid: u128, data: ChatSessionData) {
     global
+        .roster
         .players
         .update_info(Uuid(uuid), |e| e.chat_session = Some(data));
     if let Some(entry) = global
+        .roster
         .players
         .info_entries()
         .into_iter()
@@ -266,6 +290,6 @@ fn session(global: &Global, uuid: u128, data: ChatSessionData) {
             actions: info_action::INITIALIZE_CHAT,
             ..soulshale_game::player::join::player_info_add([&entry])
         };
-        global.players.broadcast_info(&update, None);
+        global.roster.players.broadcast_info(&update, None);
     }
 }

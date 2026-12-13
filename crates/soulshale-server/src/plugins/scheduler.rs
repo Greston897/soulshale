@@ -12,6 +12,7 @@ impl SchedulerGlobal for Services {
     fn of_entity(&self, _caller: &Caller<'_>, entity: Uuid) -> Result<Owner> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
         let world = global
+            .roster
             .players
             .world_of(crate::player_list::Uuid(entity.to_u128()))
             .and_then(|w| super::owners::handle_of(&global, u32::from(w.0)))

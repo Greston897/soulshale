@@ -23,11 +23,13 @@ impl Server {
         self.hosted_jars_pinned()?;
         let global = Arc::clone(&self.global);
         let id = global
+            .plugin
             .plugins
             .plugin_manager()
             .ok_or("no installed plugin hosts plugins that can be reloaded")?;
         log::info!("Reloading the plugins of {id}");
         global
+            .plugin
             .plugins
             .restart(&id, &mut lent::LentWorlds::new(self))?;
         self.plugin_reload = Some(Pending { reply, log });
@@ -38,7 +40,7 @@ impl Server {
     /// `plugins/` is not pinned (the log names it), as at the start.
     pub(crate) fn hosted_jars_pinned(&self) -> Result<(), String> {
         if crate::plugins::bukkit_jars_allowed(
-            self.global.plugins.dir(),
+            self.global.plugin.plugins.dir(),
             &self.config.server.openbukkit,
         ) {
             Ok(())
@@ -53,15 +55,16 @@ impl Server {
         if self.plugin_reload.is_some() {
             let global = Arc::clone(&self.global);
             if let Some(done) = global
+                .plugin
                 .plugins
                 .finish_restart(&mut lent::LentWorlds::new(self))
             {
                 self.rebuild_commands();
-                let lines = reload_summary(&done, &global.plugins.list());
+                let lines = reload_summary(&done, &global.plugin.plugins.list());
                 if let Some(pending) = self.plugin_reload.take() {
                     if pending.log {
                         for line in &lines {
-                            log::info!("{}", global.console_text(line));
+                            log::info!("{}", global.edge.console_text(line));
                         }
                     }
                     (pending.reply)(&global, lines);
@@ -69,7 +72,7 @@ impl Server {
             }
         }
         // A removed child plugin's commands leave the tree (`hosting.remove_child`).
-        if self.global.plugins.take_commands_rebuild() {
+        if self.global.plugin.plugins.take_commands_rebuild() {
             self.rebuild_commands();
         }
         self.add_late_plugin_commands();
@@ -82,16 +85,17 @@ impl Server {
             crate::commands::build_dispatcher(command_limits(&self.config), &self.config);
         crate::plugins::command_tree::register(
             &mut commands,
-            &self.global.plugins.command_trees(),
+            &self.global.plugin.plugins.command_trees(),
             soulshale_game::commands::CommandId::Plugin,
         );
         *self
             .global
+            .systems
             .commands
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(commands);
-        for player in self.global.players.snapshot() {
-            crate::commands::permissions_changed(&self.global, player.uuid.0);
+        for player in self.global.roster.players.snapshot() {
+            crate::commands::permissions_changed(&self.global, &self.frame, player.uuid.0);
         }
     }
 }

@@ -36,7 +36,7 @@ fn global(services: &Services) -> Result<Arc<Global>> {
 /// The world of a current handle; [`status::NOT_FOUND`] for a stale or unknown one.
 fn current(global: &Global, world: WorldHandle) -> Result<WorldId> {
     world_of(global, world)
-        .filter(|&id| global.dimensions.name(id).is_some())
+        .filter(|&id| global.world.dimensions.name(id).is_some())
         .ok_or_else(|| Error::not_found("no such world (or it was unloaded since)"))
 }
 
@@ -100,6 +100,7 @@ pub(super) unsafe fn str_of<'a>(s: Str) -> Option<&'a str> {
 /// registry.
 fn bounds(global: &Global, kind: &str) -> (i32, u32) {
     let json: Option<serde_json::Value> = global
+        .systems
         .packs
         .loaded()
         .and_then(|p| p.registry("minecraft:dimension_type"))
@@ -123,7 +124,7 @@ fn bounds(global: &Global, kind: &str) -> (i32, u32) {
 impl WorldsGlobal for Services {
     fn list(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&WorldHandle)) -> Result<()> {
         let global = global(self)?;
-        for index in 0..global.dimensions.len() {
+        for index in 0..global.world.dimensions.len() {
             if let Some(handle) = u32::try_from(index)
                 .ok()
                 .and_then(|i| handle_of(&global, i))
@@ -142,7 +143,7 @@ impl WorldsGlobal for Services {
     ) -> Result<()> {
         let global = global(self)?;
         let id = current(&global, world)?;
-        let dims = &global.dimensions;
+        let dims = &global.world.dimensions;
         let kind = dims
             .kind(id)
             .ok_or_else(|| Error::not_found("no such world"))?;
@@ -194,7 +195,7 @@ impl WorldsGlobal for Services {
 
     fn find(&self, _caller: &Caller<'_>, name: &str) -> Result<WorldHandle> {
         let global = global(self)?;
-        let dims = &global.dimensions;
+        let dims = &global.world.dimensions;
         let qualified = if name.contains(':') {
             name.to_owned()
         } else {
@@ -223,16 +224,23 @@ impl WorldsGlobal for Services {
     fn unload(&self, _caller: &Caller<'_>, world: WorldHandle, save: bool) -> Result<()> {
         let global = global(self)?;
         let id = current(&global, world)?;
-        if global.dimensions.folder(id).is_none() {
+        if global.world.dimensions.folder(id).is_none() {
             return Err(Error::new(
                 status::DENIED,
                 "the default world's dimensions stay loaded",
             ));
         }
-        if global.players.snapshot().iter().any(|p| p.world == id) {
+        if global
+            .roster
+            .players
+            .snapshot()
+            .iter()
+            .any(|p| p.world == id)
+        {
             return Err(Error::invalid("players are in the world"));
         }
-        let handle = global.handle.get().ok_or_else(Error::wrong_phase)?;
+        let frame = self.live_frame()?;
+        let handle = frame.handle.get().ok_or_else(Error::wrong_phase)?;
         handle.run_global(move |server| {
             if let Err(e) = server.unload_world(id, save) {
                 log::warn!("Cannot unload a world: {e}");
@@ -256,7 +264,7 @@ impl WorldsGlobal for Services {
     fn weather(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<WeatherInfo> {
         let global = global(self)?;
         current(&global, world)?;
-        let data = global.level.weather().clone();
+        let data = global.world.level.weather().clone();
         let kind = match (data.raining, data.thundering) {
             (true, true) => weather::THUNDER,
             (true, false) => weather::RAIN,
@@ -303,7 +311,7 @@ impl WorldsGlobal for Services {
     ) -> Result<()> {
         let global = global(self)?;
         current(&global, world)?;
-        Ok(set_game_rule(&global, rule, value)?)
+        Ok(set_game_rule(&global, &self.live_frame()?, rule, value)?)
     }
 
     fn view_distance(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<i32> {
@@ -322,8 +330,9 @@ impl WorldsGlobal for Services {
         let id = current(&global, world)?;
         let distance = distance_of(distance)?;
         distances(&global, id)?;
-        global.dimensions.set_view_distance(id, distance);
-        global.run_in_world(id, move |w| w.set_rule_view_distance(distance));
+        global.world.dimensions.set_view_distance(id, distance);
+        self.live_frame()?
+            .run_in_world(id, move |w| w.set_rule_view_distance(distance));
         Ok(())
     }
 
@@ -343,8 +352,12 @@ impl WorldsGlobal for Services {
         let id = current(&global, world)?;
         let distance = distance_of(distance)?;
         distances(&global, id)?;
-        global.dimensions.set_simulation_distance(id, distance);
-        global.run_in_world(id, move |w| w.set_rule_simulation_distance(distance));
+        global
+            .world
+            .dimensions
+            .set_simulation_distance(id, distance);
+        self.live_frame()?
+            .run_in_world(id, move |w| w.set_rule_simulation_distance(distance));
         Ok(())
     }
 
@@ -376,9 +389,10 @@ impl WorldsGlobal for Services {
 /// The view and simulation distance of a loaded world.
 fn distances(global: &Global, id: WorldId) -> Result<(u8, u8)> {
     global
+        .world
         .dimensions
         .distances(id)
-        .filter(|_| global.dimensions.is_loaded(id))
+        .filter(|_| global.world.dimensions.is_loaded(id))
         .ok_or_else(|| Error::not_found("the world is not loaded"))
 }
 
@@ -576,10 +590,10 @@ impl WorldsRead for PluginWorld<'_> {
         }
         if prop == world_prop::DIFFICULTY {
             return Ok(super::entity_gaps::int(i64::from(
-                self.1.level.difficulty().id(),
+                self.1.world.level.difficulty().id(),
             )));
         }
-        if let Some(flag) = super::world_props::weather_flag(&self.1.level.weather(), prop) {
+        if let Some(flag) = super::world_props::weather_flag(&self.1.world.level.weather(), prop) {
             return Ok(flag);
         }
         if prop == world_prop::MAX_TNT_PER_TICK {
@@ -927,6 +941,7 @@ impl WorldsWrite for LevelView<'_> {
 /// The default clock of a world (`getDefaultClock`).
 fn world_clock(global: &Global, world: u32) -> Option<usize> {
     global
+        .world
         .dimensions
         .default_clock(WorldId(u16::try_from(world).ok()?))
 }
@@ -935,6 +950,7 @@ fn world_clock(global: &Global, world: u32) -> Option<usize> {
 /// (`Level.getDefaultClockTime`: the Nether, the End).
 pub(super) fn world_time(global: &Global, world: u32) -> Option<i64> {
     global
+        .world
         .dimensions
         .name(WorldId(u16::try_from(world).ok()?))?;
     let Some(clock) = world_clock(global, world) else {
@@ -942,6 +958,7 @@ pub(super) fn world_time(global: &Global, world: u32) -> Option<i64> {
     };
     Some(
         global
+            .world
             .level
             .clocks()
             .clocks
@@ -957,7 +974,7 @@ pub(super) fn set_world_time(
     time: i64,
 ) -> std::result::Result<(), i32> {
     let clock = world_clock(global, world).ok_or(status::NOT_FOUND)?;
-    global.level.clocks().set_total_ticks(clock, time);
+    global.world.level.clocks().set_total_ticks(clock, time);
     crate::commands::clock_changed(global, clock);
     Ok(())
 }
@@ -987,12 +1004,13 @@ fn rule(name: &str) -> Option<Rule> {
 /// `/gamerule <rule>`.
 pub(super) fn game_rule(global: &Global, name: &str) -> Option<String> {
     let rule = rule(name)?;
-    Some(rule.serialize(global.level.rules().get(rule)))
+    Some(rule.serialize(global.world.level.rules().get(rule)))
 }
 
 /// `/gamerule <rule> <value>`.
 pub(super) fn set_game_rule(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     name: &str,
     value: &str,
 ) -> std::result::Result<(), i32> {
@@ -1009,7 +1027,7 @@ pub(super) fn set_game_rule(
             .filter(|v| (min..=max).contains(v))
             .ok_or(status::INVALID_ARGUMENT)?,
     };
-    global.level.rules_mut().set(rule, value);
-    crate::commands::on_game_rule_changed(global, rule, value);
+    global.world.level.rules_mut().set(rule, value);
+    crate::commands::on_game_rule_changed(global, frame, rule, value);
     Ok(())
 }

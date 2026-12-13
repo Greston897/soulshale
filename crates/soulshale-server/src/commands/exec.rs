@@ -53,15 +53,17 @@ pub(crate) fn find_player(
 /// The tab list part of a game mode change (`broadcastAll(UPDATE_GAME_MODE)`).
 pub(crate) fn broadcast_game_mode(global: &Global, uuid: u128, mode: GameMode) {
     global
+        .roster
         .players
         .update_info(Uuid(uuid), |e| e.game_mode = mode);
     if let Some(entry) = global
+        .roster
         .players
         .info_entries()
         .into_iter()
         .find(|e| e.uuid == uuid)
     {
-        global.players.broadcast_info(
+        global.roster.players.broadcast_info(
             &PlayerInfoUpdate {
                 actions: info_action::UPDATE_GAME_MODE,
                 ..join::player_info_add([&entry])
@@ -76,6 +78,7 @@ pub(crate) fn broadcast_game_mode(global: &Global, uuid: u128, mode: GameMode) {
 fn apply_game_mode(
     level: &mut Level,
     (global, world): (&Global, WorldId),
+    frame: &std::sync::Arc<crate::frame::Frame>,
     uuid: u128,
     mode: GameMode,
     broadcast: impl FnOnce(),
@@ -94,10 +97,11 @@ fn apply_game_mode(
     // camera resets in the next tick).
     let using = player.survival.using_item.is_some();
     if mode == GameMode::Spectator && (using || level.entities.vehicle_of(id).is_some()) {
-        let dimension = global.dimensions.name_or_overworld(world).to_owned();
+        let dimension = global.world.dimensions.name_or_overworld(world).to_owned();
         crate::survival::WorldSurvival::with_entities(
             level,
             global,
+            frame,
             &dimension,
             |_, ents, e, _| {
                 soulshale_game::riding::stop_riding(ents, e, id);
@@ -109,13 +113,26 @@ fn apply_game_mode(
 }
 
 /// [`apply_game_mode`] on the world of a player of another world, between its ticks.
-fn apply_in_world(global: &Global, target: &Target, mode: GameMode) {
+fn apply_in_world(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    target: &Target,
+    mode: GameMode,
+) {
     let (uuid, world) = (target.uuid, target.world);
     let Some(global_arc) = global.arc() else {
         return;
     };
-    global.run_in_world(world, move |w| {
-        apply_game_mode(w.level_mut(), (&global_arc, world), uuid, mode, || {});
+    frame.run_in_world(world, move |w| {
+        let frame = std::sync::Arc::clone(w.frame());
+        apply_game_mode(
+            w.level_mut(),
+            (&global_arc, world),
+            &frame,
+            uuid,
+            mode,
+            || {},
+        );
     });
 }
 
@@ -124,6 +141,7 @@ fn apply_in_world(global: &Global, target: &Target, mode: GameMode) {
 pub(crate) fn enforce_game_mode(
     level: &mut Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     target: &Target,
     mode: GameMode,
 ) -> bool {
@@ -133,12 +151,19 @@ pub(crate) fn enforce_game_mode(
         return false;
     }
     if target.entity.is_some() {
-        return apply_game_mode(level, (global, target.world), target.uuid, mode, || {
-            broadcast_game_mode(global, target.uuid, mode);
-        });
+        return apply_game_mode(
+            level,
+            (global, target.world),
+            frame,
+            target.uuid,
+            mode,
+            || {
+                broadcast_game_mode(global, target.uuid, mode);
+            },
+        );
     }
     broadcast_game_mode(global, target.uuid, mode);
-    apply_in_world(global, target, mode);
+    apply_in_world(global, frame, target, mode);
     true
 }
 
@@ -147,6 +172,7 @@ pub(crate) fn game_mode(
     source: &CommandSource,
     level: &mut Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     targets: Vec<Target>,
     mode: GameMode,
 ) -> i32 {
@@ -158,16 +184,23 @@ pub(crate) fn game_mode(
             continue;
         }
         if target.entity.is_some() {
-            let changed = apply_game_mode(level, (global, target.world), target.uuid, mode, || {
-                broadcast_game_mode(global, target.uuid, mode);
-            });
+            let changed = apply_game_mode(
+                level,
+                (global, target.world),
+                frame,
+                target.uuid,
+                mode,
+                || {
+                    broadcast_game_mode(global, target.uuid, mode);
+                },
+            );
             if !changed {
                 continue;
             }
         } else {
             // On another world: the tab list changes now, the player on its world.
             broadcast_game_mode(global, target.uuid, mode);
-            apply_in_world(global, &target, mode);
+            apply_in_world(global, frame, &target, mode);
         }
         count += 1;
         if source.uuid() == Some(target.uuid) {
@@ -181,10 +214,12 @@ pub(crate) fn game_mode(
             );
         } else {
             let feedback = global
+                .world
                 .level
                 .rules()
                 .bool(soulshale_game::survival::rules::Rule::SEND_COMMAND_FEEDBACK);
-            if feedback && let Some((sink, _)) = global.players.connection(Uuid(target.uuid)) {
+            if feedback && let Some((sink, _)) = global.roster.players.connection(Uuid(target.uuid))
+            {
                 sink.send(
                     &soulshale_protocol::packets::play::clientbound::SystemChat {
                         content: Component::translatable(
@@ -238,6 +273,7 @@ fn wrap_degrees(v: f32) -> f32 {
 pub(crate) fn teleport_local(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     target: &Target,
     pos: Vec3,
     relatives: i32,
@@ -274,6 +310,7 @@ pub(crate) fn teleport_local(
             if let Some(world) = plugin_world(global, world) {
                 move_to_world(
                     global,
+                    frame,
                     target,
                     world,
                     place.vec(),
@@ -525,7 +562,7 @@ pub(crate) fn teleport(
             let Some((pos, y_rot, x_rot)) = to.place else {
                 // The destination is in another world: its place is read there.
                 let (uuid, world, source) = (to.uuid, to.world, source.clone());
-                super::entities_cmd::on_level(env, world, move |level, global, _| {
+                super::entities_cmd::on_level(env, world, move |level, global, frame, _| {
                     let Some(place) = super::select::find_uuid(&level.entities, uuid)
                         .and_then(|id| level.entities.store.get(id))
                         .map(|e| (e.pos(), e.rot()))
@@ -547,6 +584,7 @@ pub(crate) fn teleport(
                     for target in &targets {
                         move_to_world(
                             global,
+                            frame,
                             target,
                             world,
                             pos,
@@ -563,6 +601,7 @@ pub(crate) fn teleport(
                     teleport_local(
                         env.level,
                         global,
+                        env.frame,
                         target,
                         pos,
                         0,
@@ -581,6 +620,7 @@ pub(crate) fn teleport(
                     if !move_now(env, target, world, pos, Some((y_rot, x_rot))) {
                         move_to_world(
                             global,
+                            env.frame,
                             target,
                             world,
                             pos,
@@ -616,6 +656,7 @@ pub(crate) fn teleport(
                     if !move_now(env, target, source.world, pos, rot) {
                         move_to_world(
                             global,
+                            env.frame,
                             target,
                             source.world,
                             pos,
@@ -632,6 +673,7 @@ pub(crate) fn teleport(
                 teleport_local(
                     env.level,
                     global,
+                    env.frame,
                     target,
                     pos,
                     bits,
@@ -697,6 +739,7 @@ fn move_now(
 /// `cause` there (`None`: it already did).
 pub(crate) fn move_to_world(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     target: &Target,
     world: WorldId,
     pos: Vec3,
@@ -707,8 +750,16 @@ pub(crate) fn move_to_world(
         return;
     };
     let uuid = target.uuid;
-    global.run_in_world(target.world, move |w| {
-        w.teleport_to_world(&global_arc, uuid, world, pos, rotation, cause);
+    frame.run_in_world(target.world, move |w| {
+        w.teleport_to_world(
+            &global_arc,
+            &std::sync::Arc::clone(w.frame()),
+            uuid,
+            world,
+            pos,
+            rotation,
+            cause,
+        );
     });
 }
 
@@ -717,7 +768,7 @@ pub(crate) fn plugin_world(global: &crate::global::Global, index: u32) -> Option
     u16::try_from(index)
         .ok()
         .map(WorldId)
-        .filter(|&w| global.dimensions.is_loaded(w))
+        .filter(|&w| global.world.dimensions.is_loaded(w))
 }
 
 /// `ComponentUtils.formatList` with `, ` in gray.
@@ -741,7 +792,7 @@ pub(crate) fn format_list(items: Vec<Component>) -> Component {
 
 /// `ListPlayersCommand`.
 pub(crate) fn list(source: &CommandSource, global: &Global, uuids: bool) -> i32 {
-    let players = global.players.snapshot();
+    let players = global.roster.players.snapshot();
     let names: Vec<Component> = players
         .iter()
         .map(|p| {
@@ -756,7 +807,7 @@ pub(crate) fn list(source: &CommandSource, global: &Global, uuids: bool) -> i32 
         })
         .collect();
     let count = i32::try_from(players.len()).unwrap_or(i32::MAX);
-    let max = i32::try_from(global.players.max_players()).unwrap_or(i32::MAX);
+    let max = i32::try_from(global.roster.players.max_players()).unwrap_or(i32::MAX);
     source.send_success(
         global,
         Component::translatable_args(
@@ -810,7 +861,7 @@ pub(crate) fn time_gametime(source: &CommandSource, global: &Global, game_time: 
 /// `say`: broadcast as `say_command`.
 pub(crate) fn say(source: &CommandSource, global: &Global, message: &ChatMessage) {
     let chat_type = ChatTypeBound {
-        chat_type: global.chat_types.say_command,
+        chat_type: global.roster.chat_types.say_command,
         name: source.chat_name(global),
         target_name: None,
     };
@@ -826,25 +877,29 @@ pub(crate) fn msg(
 ) -> i32 {
     let sender = source.chat_name(global);
     let incoming = ChatTypeBound {
-        chat_type: global.chat_types.msg_incoming,
+        chat_type: global.roster.chat_types.msg_incoming,
         name: sender.clone(),
         target_name: None,
     };
-    let max = global.chat.max_pending_messages;
+    let max = global.roster.chat.max_pending_messages;
     for target in targets {
         let outgoing = ChatTypeBound {
-            chat_type: global.chat_types.msg_outgoing,
+            chat_type: global.roster.chat_types.msg_outgoing,
             name: sender.clone(),
             target_name: Some(
                 global
+                    .roster
                     .players
                     .chat_name(Uuid(target.uuid))
                     .unwrap_or_else(|| display_name(&target.name, target.uuid)),
             ),
         };
-        let to_sender = source
-            .uuid()
-            .is_some_and(|u| global.players.send_chat(Uuid(u), message, &outgoing, max));
+        let to_sender = source.uuid().is_some_and(|u| {
+            global
+                .roster
+                .players
+                .send_chat(Uuid(u), message, &outgoing, max)
+        });
         if !to_sender {
             log::info!(
                 "You whisper to {}: {}",
@@ -853,6 +908,7 @@ pub(crate) fn msg(
             );
         }
         global
+            .roster
             .players
             .send_chat(Uuid(target.uuid), message, &incoming, max);
     }
@@ -867,9 +923,14 @@ pub(crate) fn kick(
     reason: &Component,
 ) -> i32 {
     for target in targets {
-        if let Some((sink, _)) = global.players.connection(Uuid(target.uuid)) {
+        if let Some((sink, _)) = global.roster.players.connection(Uuid(target.uuid)) {
             let world = u32::from(target.world.0);
-            match crate::plugins::player_kick(&global.plugins, world, target.uuid, reason.clone()) {
+            match crate::plugins::player_kick(
+                &global.plugin.plugins,
+                world,
+                target.uuid,
+                reason.clone(),
+            ) {
                 Some(reason) => sink.kick(reason),
                 // A plugin kept the player (Bukkit's cancelled `PlayerKickEvent`).
                 None => continue,
@@ -909,13 +970,14 @@ pub(crate) struct Profile {
 pub(crate) fn op(
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     profiles: &[Profile],
 ) -> Result<i32, CommandError> {
     let mut count = 0;
     for p in profiles {
-        if global.access.op(p.uuid, &p.name) {
+        if global.roster.access.op(p.uuid, &p.name) {
             count += 1;
-            super::permissions_changed(global, p.uuid);
+            super::permissions_changed(global, frame, p.uuid);
             source.send_success(
                 global,
                 Component::translatable_args(
@@ -936,13 +998,14 @@ pub(crate) fn op(
 pub(crate) fn deop(
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     profiles: &[Profile],
 ) -> Result<i32, CommandError> {
     let mut count = 0;
     for p in profiles {
-        if global.access.deop(p.uuid) {
+        if global.roster.access.deop(p.uuid) {
             count += 1;
-            super::permissions_changed(global, p.uuid);
+            super::permissions_changed(global, frame, p.uuid);
             source.send_success(
                 global,
                 Component::translatable_args(
@@ -961,11 +1024,11 @@ pub(crate) fn deop(
 
 /// `PlayerList.kickUnlistedPlayers` when `enforce-whitelist` is on.
 pub(crate) fn kick_unlisted(global: &Global) {
-    if !global.access.enforce_whitelist() || !global.access.whitelist_enabled() {
+    if !global.roster.access.enforce_whitelist() || !global.roster.access.whitelist_enabled() {
         return;
     }
-    for p in global.players.snapshot() {
-        if !global.access.is_whitelisted(p.uuid.0) {
+    for p in global.roster.players.snapshot() {
+        if !global.roster.access.is_whitelisted(p.uuid.0) {
             p.sink.kick(Component::translatable(
                 "multiplayer.disconnect.not_whitelisted",
                 vec![],
@@ -980,7 +1043,7 @@ pub(crate) fn whitelist_switch(
     global: &Global,
     on: bool,
 ) -> Result<i32, CommandError> {
-    if global.access.whitelist_enabled() == on {
+    if global.roster.access.whitelist_enabled() == on {
         let key = if on {
             "commands.whitelist.alreadyOn"
         } else {
@@ -988,7 +1051,7 @@ pub(crate) fn whitelist_switch(
         };
         return Err(CommandError::new(key, vec![]));
     }
-    global.access.set_whitelist_enabled(on);
+    global.roster.access.set_whitelist_enabled(on);
     let key = if on {
         "commands.whitelist.enabled"
     } else {
@@ -1003,7 +1066,7 @@ pub(crate) fn whitelist_switch(
 
 /// `whitelist list`.
 pub(crate) fn whitelist_list(source: &CommandSource, global: &Global) -> i32 {
-    let names = global.access.whitelisted_names();
+    let names = global.roster.access.whitelisted_names();
     if names.is_empty() {
         source.send_success(
             global,
@@ -1036,9 +1099,9 @@ pub(crate) fn whitelist_change(
     let mut count = 0;
     for p in profiles {
         let changed = if add {
-            global.access.whitelist_add(p.uuid, &p.name)
+            global.roster.access.whitelist_add(p.uuid, &p.name)
         } else {
-            global.access.whitelist_remove(p.uuid)
+            global.roster.access.whitelist_remove(p.uuid)
         };
         if changed {
             count += 1;
@@ -1070,7 +1133,7 @@ pub(crate) fn whitelist_change(
 
 /// `whitelist reload`.
 pub(crate) fn whitelist_reload(source: &CommandSource, global: &Global) -> i32 {
-    global.access.reload();
+    global.roster.access.reload();
     source.send_success(
         global,
         Component::translatable("commands.whitelist.reloaded", vec![]),
@@ -1083,13 +1146,18 @@ pub(crate) fn whitelist_reload(source: &CommandSource, global: &Global) -> i32 {
 /// `StopCommand`.
 /// `SaveAllCommand`: saves everything, chunks also after `/save-off`; with `flush` the
 /// success message comes once everything is on disk.
-pub(crate) fn save_all(source: &CommandSource, global: &Global, flush: bool) -> i32 {
+pub(crate) fn save_all(
+    source: &CommandSource,
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    flush: bool,
+) -> i32 {
     source.send_success(
         global,
         Component::translatable("commands.save.saving", vec![]),
         false,
     );
-    let Some(handle) = global.handle.get() else {
+    let Some(handle) = frame.handle.get() else {
         return 0;
     };
     let source = source.clone();
@@ -1116,6 +1184,7 @@ pub(crate) fn save_switch(
     on: bool,
 ) -> Result<i32, CommandError> {
     if global
+        .world
         .level
         .auto_save
         .swap(on, std::sync::atomic::Ordering::Relaxed)
@@ -1137,12 +1206,16 @@ pub(crate) fn save_switch(
     Ok(1)
 }
 
-pub(crate) fn stop(source: &CommandSource, global: &Global) -> i32 {
+pub(crate) fn stop(
+    source: &CommandSource,
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> i32 {
     source.send_success(
         global,
         Component::translatable("commands.stop.stopping", vec![]),
         true,
     );
-    global.stop();
+    frame.stop();
     1
 }

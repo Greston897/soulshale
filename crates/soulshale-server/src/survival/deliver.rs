@@ -49,7 +49,12 @@ impl WorldSurvival {
     /// entities the tracker has not paired yet wait for it, game events join the queue, and
     /// drops (items, experience orbs, mobs) enter the world. The packets of the settled
     /// effects go out with the next [`Self::deliver`].
-    pub(crate) fn settle(&mut self, world: &mut soulshale_game::level::Level, global: &Global) {
+    pub(crate) fn settle(
+        &mut self,
+        world: &mut soulshale_game::level::Level,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
         if !self.unsettled(world) {
             return;
         }
@@ -63,7 +68,7 @@ impl WorldSurvival {
         let mut fresh = self.effects.split_off(self.settled);
         // `ServerPlayer.die` → `tellNeutralMobsThatIDied` with `forgive_dead_players`, before
         // the drops (`dropAllDeathLoot`): right after the tick that killed the player.
-        if global.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS) {
+        if global.world.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS) {
             for effect in &fresh {
                 if let Effect::Died { victim, .. } = effect
                     && entities.player(*victim).is_some()
@@ -93,7 +98,7 @@ impl WorldSurvival {
         collect_game_events(&fresh, &mut self.game_events);
         let mut random = world.lend_random();
         world.with_spawn_world(|entities, level, ids| {
-            spawn_drops(&fresh, entities, level, ids, &mut random, global);
+            spawn_drops(&fresh, entities, level, ids, &mut random, global, frame);
         });
         world.restore_random(random);
         self.effects.append(&mut fresh);
@@ -109,8 +114,13 @@ impl WorldSurvival {
     /// Sends what the survival logic produced to its receivers ([`Self::settle`] first).
     /// Each receiver lookup visits the players near the source only: all players when there
     /// are few, else the chunks in range.
-    pub(crate) fn deliver(&mut self, world: &mut soulshale_game::level::Level, global: &Global) {
-        self.settle(world, global);
+    pub(crate) fn deliver(
+        &mut self,
+        world: &mut soulshale_game::level::Level,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
+        self.settle(world, global, frame);
         if self.effects.is_empty() {
             return;
         }
@@ -324,6 +334,7 @@ impl WorldSurvival {
         &mut self,
         world: &mut soulshale_game::level::Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
     ) {
         if !self.later.is_empty() {
             let mut later = std::mem::take(&mut self.later);
@@ -339,7 +350,7 @@ impl WorldSurvival {
             later.append(&mut self.effects);
             self.effects = later;
         }
-        self.deliver(world, global);
+        self.deliver(world, global, frame);
     }
 
     /// The rows of the players that get a tracking effect of `entity` at `pos` but `entity`
@@ -443,6 +454,7 @@ impl WorldSurvival {
                 Effect::Broadcast(message) => {
                     out.flush(entities);
                     global
+                        .roster
                         .players
                         .broadcast_system(message.clone(), false, None);
                 }
@@ -535,6 +547,7 @@ pub(super) fn deliver_simple(
     network_ids: &soulshale_world::entity::NetworkIds,
     random: &mut LegacyRandom,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) {
     for effect in effects {
         match effect {
@@ -576,6 +589,7 @@ pub(super) fn deliver_simple(
             }
             Effect::Broadcast(message) => {
                 global
+                    .roster
                     .players
                     .broadcast_system(message.clone(), false, None);
             }
@@ -587,7 +601,7 @@ pub(super) fn deliver_simple(
             } => {
                 // `ServerPlayer.die`: `tellNeutralMobsThatIDied` with `forgive_dead_players`.
                 if entities.player(*victim).is_some()
-                    && global.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS)
+                    && global.world.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS)
                 {
                     soulshale_game::mob::common::tell_neutral_mobs_player_died(entities, *victim);
                 }
@@ -618,5 +632,5 @@ pub(super) fn deliver_simple(
             | Effect::DyingVelocity { .. } => {}
         }
     }
-    spawn_drops(effects, entities, level, network_ids, random, global);
+    spawn_drops(effects, entities, level, network_ids, random, global, frame);
 }

@@ -9,12 +9,12 @@ use crate::world::WorldId;
 
 /// Fires `ev`; whether a handler cancelled it.
 fn fire(global: &Global, mut ev: GameEvent<'_>) -> bool {
-    global.plugins.game_event(None, &mut ev);
+    global.plugin.plugins.game_event(None, &mut ev);
     ev.cancelled
 }
 
 fn wants(global: &Global, kind: u32) -> bool {
-    global.plugins.wants(kind)
+    global.plugin.plugins.wants(kind)
 }
 
 /// `SERVER_MAINTENANCE`; whether it may change.

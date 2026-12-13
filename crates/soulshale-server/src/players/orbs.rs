@@ -60,7 +60,7 @@ pub(super) fn touch_orb(
     let level_ref = &*level;
     let points = orbs::repair_player_items_with(
         inventory,
-        &global.game().enchanting,
+        &global.world.game().enchanting,
         value,
         &mut |n| random.next_int_bounded(n),
         &mut |stack, slot, repair, used| match &mend_hooks {

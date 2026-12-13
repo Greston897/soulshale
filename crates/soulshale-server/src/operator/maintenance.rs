@@ -12,8 +12,9 @@ use crate::server::Server;
 /// the bypass node, else operators of its default level.
 pub(crate) fn may_bypass(global: &Global, uuid: u128) -> bool {
     let (node, level) = SoulshaleOp::MAINTENANCE_BYPASS;
-    let op_level = global.access.op_level(uuid);
+    let op_level = global.roster.access.op_level(uuid);
     global
+        .plugin
         .plugins
         .permission_answer(uuid, node, op_level.is_some())
         .unwrap_or_else(|| op_level.is_some_and(|l| l >= level))
@@ -53,8 +54,9 @@ pub(crate) enum Outcome {
 /// Turns maintenance mode on with a reason (`Some`) or off (`None`) on the server; with `kick`
 /// the players online without bypass are kicked.
 pub(crate) fn set(server: &mut Server, reason: Option<&str>, kick: bool) -> Outcome {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = std::sync::Arc::clone(server.global_arc());
-    let operator = &global.operator;
+    let operator = &frame.operator;
     let before = operator.maintenance();
     let mut outcome = Outcome::Unchanged;
     if before.as_deref() != reason {
@@ -65,6 +67,7 @@ pub(crate) fn set(server: &mut Server, reason: Option<&str>, kick: bool) -> Outc
         operator.set_maintenance_state(reason.map(str::to_owned));
         operator.save();
         *global
+            .edge
             .motd
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(motd(server, on));
@@ -78,7 +81,7 @@ pub(crate) fn set(server: &mut Server, reason: Option<&str>, kick: bool) -> Outc
     if kick && let Some(r) = reason {
         let message = kick_message(server, r);
         let mut kicked = 0;
-        for player in global.players.snapshot() {
+        for player in global.roster.players.snapshot() {
             if !may_bypass(&global, player.uuid.0) {
                 player.sink.kick(message.clone());
                 kicked += 1;
@@ -91,10 +94,11 @@ pub(crate) fn set(server: &mut Server, reason: Option<&str>, kick: bool) -> Outc
 
 /// Whether a login is refused for maintenance mode, with the message.
 pub(crate) fn refusal(server: &Server, uuid: Uuid) -> Option<Component> {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = server.global();
-    if !global.operator.maintenance_on() || may_bypass(global, uuid.0) {
+    if !frame.operator.maintenance_on() || may_bypass(global, uuid.0) {
         return None;
     }
-    let reason = global.operator.maintenance().unwrap_or_default();
+    let reason = frame.operator.maintenance().unwrap_or_default();
     Some(kick_message(server, &reason))
 }

@@ -12,11 +12,11 @@ impl WorldPlayers {
     /// Spawn protection of this world for this tick (`isUnderSpawnProtection`).
     pub(super) fn spawn_protection(&self, global: &Global, level: &Level) -> SpawnProtection {
         let spawn = crate::world::effective_spawn(level, self.level.spawn).0;
-        let radius = global.spawn_protection.load(Ordering::Relaxed);
+        let radius = global.world.spawn_protection.load(Ordering::Relaxed);
         SpawnProtection {
             active: self.level.dimension.as_str() == "minecraft:overworld"
                 && radius > 0
-                && !global.access.ops().is_empty(),
+                && !global.roster.access.ops().is_empty(),
             x: soulshale_base::math::floor(spawn.x),
             z: soulshale_base::math::floor(spawn.z),
             radius,

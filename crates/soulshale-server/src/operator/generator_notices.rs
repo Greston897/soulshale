@@ -39,12 +39,12 @@ fn name(text: &str) -> Arg {
 }
 
 /// Tells the operators and the players in failed worlds what they were not told yet.
-pub(crate) fn tick(global: &Global, tick: u64) {
+pub(crate) fn tick(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>, tick: u64) {
     if !tick.is_multiple_of(20) {
         return;
     }
-    let failures = global.plugins.generator_failures();
-    let mut told = global
+    let failures = global.plugin.plugins.generator_failures();
+    let mut told = frame
         .operator
         .generator_notices
         .told
@@ -54,12 +54,12 @@ pub(crate) fn tick(global: &Global, tick: u64) {
         told.clear();
         return;
     }
-    let players = global.players.snapshot();
+    let players = global.roster.players.snapshot();
     told.retain(|uuid, _| players.iter().any(|p| p.uuid.0 == *uuid));
     for player in &players {
         let entry = told.entry(player.uuid.0).or_default();
         let mut lines = Vec::new();
-        if global.access.op_level(player.uuid.0).is_some() {
+        if global.roster.access.op_level(player.uuid.0).is_some() {
             for failure in &failures {
                 if !entry.failures.contains(&failure.world) {
                     entry.failures.push(failure.world.clone());
@@ -67,7 +67,7 @@ pub(crate) fn tick(global: &Global, tick: u64) {
                 }
             }
         }
-        let here = global.dimensions.name(player.world);
+        let here = global.world.dimensions.name(player.world);
         if !failures.iter().any(|f| Some(f.world.as_str()) == here) {
             entry.inside = None;
         } else if entry.inside != Some(player.world) {

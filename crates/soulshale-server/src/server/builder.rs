@@ -270,21 +270,15 @@ impl ServerBuilder {
         let level_setup = level_setup(env, &prepared.worlds);
         let world_players = prepared.worlds.into_iter();
         let packs = prepared.packs.map(Arc::new);
+        let pack_set = packs.as_deref();
         let selected = prepared.selected;
-        init_behaviour_tags(packs.as_deref(), &mut phases);
+        init_behaviour_tags(pack_set, &mut phases);
         let spawn_known = prepared.spawn_known;
         let seed = prepared.world_gen.seed;
         let world_gen = prepared.world_gen.clone();
-        let (behaviours, spawn_table) =
-            behaviours_and_spawns(&config, packs.as_deref(), &mut phases);
-        let (world_format, upgrades) = world_format(
-            env,
-            format_plan,
-            &dimensions,
-            packs.as_deref(),
-            seed,
-            workers,
-        )?;
+        let (behaviours, spawn_table) = behaviours_and_spawns(&config, pack_set, &mut phases);
+        let (world_format, upgrades) =
+            world_format(env, format_plan, &dimensions, pack_set, seed, workers)?;
         phases.lap("world format");
         let builder_slots = BuilderSlots {
             storage: self.chunk_storage,
@@ -323,13 +317,13 @@ impl ServerBuilder {
             level_setup: &level_setup,
             spawn_table: spawn_table.as_ref(),
         };
-        let (global, clock, random_sequences) = new_global(env, &mut phases, global_parts);
+        let (global, frame, clock, random_sequences) = new_global(env, &mut phases, global_parts);
         let (watch, heartbeat) = watch_state(&config);
         let (sender, receiver) = mpsc::channel();
         phases.lap("watchdog state");
 
-        let listen = (self.network, self.inherited, self.handed);
-        let net = start_net(env, prepared.configuration, listen, &global, &sender)?;
+        let ports = (self.network, self.inherited, self.handed);
+        let net = start_net(env, prepared.configuration, ports, &global, &frame, &sender)?;
         phases.lap("network");
 
         let factory_parts = FactoryParts {
@@ -348,7 +342,7 @@ impl ServerBuilder {
             upgrades: &upgrades,
             spawn_known,
         };
-        let (factory, worlds) = create_worlds(env, &global, &mut phases, factory_parts)?;
+        let (factory, worlds) = create_worlds(env, &global, &frame, &mut phases, factory_parts)?;
         let parts = ServerParts {
             dir,
             config,
@@ -356,6 +350,7 @@ impl ServerBuilder {
             compute,
             budget,
             global,
+            frame,
             worlds,
             sender,
             receiver,
@@ -961,7 +956,12 @@ fn new_global(
     env: StartEnv<'_>,
     phases: &mut crate::startup::StartupPhases,
     parts: GlobalParts<'_>,
-) -> (Arc<Global>, Clock, RandomSequences) {
+) -> (
+    Arc<Global>,
+    Arc<crate::frame::Frame>,
+    Clock,
+    RandomSequences,
+) {
     let (config, dir, level_dir) = (env.config, env.dir, env.level_dir);
     let packs = parts.packs.map(Arc::as_ref);
     let clock = Clock::new();
@@ -999,99 +999,115 @@ fn new_global(
         .maintenance_on()
         .then(|| soulshale_protocol::text::Component::text(config.server.maintenance.motd.clone()));
     let global = Arc::new_cyclic(|this| Global {
-        clock,
-        players: PlayerList::new(max_players),
-        network_ids: Arc::new(NetworkIds::new()),
-        chat: parts.chat,
-        chat_types: parts.chat_types,
-        access: crate::access::Access::load(
-            dir,
-            config.properties.white_list,
-            config.properties.op_permission_level,
-            config.properties.enforce_whitelist,
-        ),
-        handle: std::sync::OnceLock::new(),
-        connections: std::sync::OnceLock::new(),
-        voice: std::sync::OnceLock::new(),
-        bedrock: std::sync::OnceLock::new(),
-        commands: std::sync::RwLock::new(Arc::new(commands)),
-        online_mode: config.properties.online_mode,
-        dimensions: parts.dimensions.clone(),
-        level,
-        seed: parts.seed,
-        registries: parts.registries.clone(),
-        game_data: game_slot,
-        recipes_packet: std::sync::RwLock::new(recipes_packet),
-        spawn_protection: config.properties.spawn_protection.into(),
-        allow_flight: config.properties.allow_flight,
-        systems: crate::systems::GameSystems::new(
-            level_dir.to_path_buf(),
-            u8::try_from(config.properties.function_permission_level).unwrap_or(2),
-            Arc::clone(&random_sequences),
-        ),
-        packs: parts
-            .data_packs
-            .with_loaded(parts.packs.cloned(), parts.harness),
-        templates: parts.templates,
-        tick_rate: std::sync::Mutex::new(TickRateManager::default()),
-        tick_times: std::sync::Mutex::new(crate::tick_rate::TickTimes::default()),
-        diagnostics: crate::diagnostics::Diagnostics::new(),
-        force_game_mode: config.properties.force_gamemode,
-        extra_data: config.server.storage.extra_data,
-        language: {
-            let language = Arc::new(parts.language);
-            soulshale_game::player::language::install_language(Arc::clone(&language));
-            language
+        roster: crate::global::Roster {
+            players: PlayerList::new(max_players),
+            access: crate::access::Access::load(
+                dir,
+                config.properties.white_list,
+                config.properties.op_permission_level,
+                config.properties.enforce_whitelist,
+            ),
+            network_ids: Arc::new(NetworkIds::new()),
+            chat: parts.chat,
+            chat_types: parts.chat_types,
+            online_mode: config.properties.online_mode,
+            force_game_mode: config.properties.force_gamemode,
         },
-        broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
-        broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
-        plugins: parts.plugins,
-        packet_tap: parts.packet_tap,
-        item_stacks: Arc::default(),
-        client_views: crate::client_views::ClientViews::default(),
-        plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
-        own_interventions: std::sync::atomic::AtomicU64::new(0),
-        replay_guard: (!config.server.debug.replay_library.is_empty())
-            .then(|| Arc::new(crate::replay_guard::Guard::default())),
-        session: crate::session_recording::Recorder::new(
-            config
-                .server
-                .debug
-                .session_recording
-                .then(|| dir.join(&config.server.debug.session_recording_dir)),
-            config.server.debug.session_checkpoint_minutes,
-            config.server.debug.session_max_minutes,
-            config,
-        ),
-        version: parts.version.to_owned(),
+        world: crate::global::WorldState {
+            level,
+            dimensions: parts.dimensions.clone(),
+            seed: parts.seed,
+            registries: parts.registries.clone(),
+            extra_data: config.server.storage.extra_data,
+            game_data: game_slot,
+            recipes_packet: std::sync::RwLock::new(recipes_packet),
+            templates: parts.templates,
+            spawn_protection: config.properties.spawn_protection.into(),
+            allow_flight: config.properties.allow_flight,
+        },
+        systems: crate::global::Systems {
+            game: crate::systems::GameSystems::new(
+                level_dir.to_path_buf(),
+                u8::try_from(config.properties.function_permission_level).unwrap_or(2),
+                Arc::clone(&random_sequences),
+            ),
+            packs: parts
+                .data_packs
+                .with_loaded(parts.packs.cloned(), parts.harness),
+            commands: std::sync::RwLock::new(Arc::new(commands)),
+        },
+        ticking: crate::global::Ticking {
+            clock,
+            tick_rate: std::sync::Mutex::new(TickRateManager::default()),
+            tick_times: std::sync::Mutex::new(crate::tick_rate::TickTimes::default()),
+        },
+        diagnostics: crate::global::ServerDiagnostics {
+            stats: crate::diagnostics::Diagnostics::new(),
+            session: crate::session_recording::Recorder::new(
+                config
+                    .server
+                    .debug
+                    .session_recording
+                    .then(|| dir.join(&config.server.debug.session_recording_dir)),
+                config.server.debug.session_checkpoint_minutes,
+                config.server.debug.session_max_minutes,
+                config,
+            ),
+            own_interventions: std::sync::atomic::AtomicU64::new(0),
+            replay_guard: (!config.server.debug.replay_library.is_empty())
+                .then(|| Arc::new(crate::replay_guard::Guard::default())),
+        },
+        plugin: crate::global::PluginParts {
+            plugins: parts.plugins,
+            packet_tap: parts.packet_tap,
+            item_stacks: Arc::default(),
+            client_views: crate::client_views::ClientViews::default(),
+            plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
+        },
+        edge: crate::global::Edge {
+            bedrock: std::sync::OnceLock::new(),
+            connections: std::sync::OnceLock::new(),
+            voice: std::sync::OnceLock::new(),
+            version: parts.version.to_owned(),
+            motd: std::sync::Mutex::new(motd),
+            server_data: std::sync::RwLock::new(crate::admin::server_data(
+                soulshale_protocol::text::Component::text(config.properties.motd.clone()),
+                server_icon.clone(),
+            )),
+            server_icon,
+            language: {
+                let language = Arc::new(parts.language);
+                soulshale_game::player::language::install_language(Arc::clone(&language));
+                language
+            },
+            broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
+            broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
+        },
         host: parts.host.clone(),
-        motd: std::sync::Mutex::new(motd),
-        server_data: std::sync::RwLock::new(crate::admin::server_data(
-            soulshale_protocol::text::Component::text(config.properties.motd.clone()),
-            server_icon.clone(),
-        )),
-        server_icon,
-        operator,
         this: this.clone(),
     });
     phases.lap("global");
+    let frame = Arc::new(crate::frame::Frame::new(operator));
     let services =
-        crate::plugins::Services::new(&global, env.compute, config, dir, env.player_store);
-    global.plugins.set_server(Arc::new(services));
+        crate::plugins::Services::new(&global, &frame, env.compute, config, dir, env.player_store);
+    global.plugin.plugins.set_server(Arc::new(services));
     if let Some(packs) = packs {
-        global.systems.set_tags(crate::packs::registry_tags(packs));
+        global
+            .systems
+            .game
+            .set_tags(crate::packs::registry_tags(packs));
     }
     phases.lap("registry tags");
-    global.systems.set_spawn(parts.level_setup.spawn.0);
+    global.systems.game.set_spawn(parts.level_setup.spawn.0);
     if let Some(table) = parts.spawn_table {
-        let _ = global.systems.mob_spawns.set(Arc::clone(table));
+        let _ = global.systems.game.mob_spawns.set(Arc::clone(table));
     }
-    crate::commands::load_game_systems(&global, parts.opened_packs);
+    crate::commands::load_game_systems(&global, &frame, parts.opened_packs);
     phases.lap("game systems");
     crate::commands::install_map_explorer(&global);
     crate::commands::install_local_time();
     phases.lap("map explorer");
-    (global, clock, random_sequences)
+    (global, frame, clock, random_sequences)
 }
 
 /// The watchdog's state with the server thread's heartbeat registered.
@@ -1116,6 +1132,7 @@ fn start_net(
         Option<soulshale_net::handover::Package>,
     ),
     global: &Arc<Global>,
+    frame: &Arc<crate::frame::Frame>,
     sender: &Sender<ServerMsg>,
 ) -> Result<NetState, StartError> {
     let (config, budget) = (env.config, env.budget);
@@ -1128,9 +1145,9 @@ fn start_net(
         env.dir,
         configuration,
         (network, inherited),
-        global.chat.enforce_secure,
-        Arc::clone(&global.language),
-        Arc::clone(&global.packet_tap),
+        global.roster.chat.enforce_secure,
+        Arc::clone(&global.edge.language),
+        Arc::clone(&global.plugin.packet_tap),
         match config.server.threads.network {
             0 => budget.limits().default_network_threads(),
             n => usize::from(n),
@@ -1153,7 +1170,7 @@ fn start_net(
         budget.scarce().then(Arc::default),
         handed,
     )?;
-    let _ = global.connections.set(net.network.connections());
+    let _ = global.edge.connections.set(net.network.connections());
     if budget.thread_release().is_some() {
         budget.add_idle_waker(net.network.idle_waker());
     }
@@ -1162,10 +1179,11 @@ fn start_net(
     }
     if let Some((frontend, _)) = &net.bedrock {
         let forms = frontend.forms();
-        forms.set_handler(Arc::new(crate::plugins::BedrockForms(Arc::downgrade(
-            global,
-        ))));
-        let _ = global.bedrock.set(forms);
+        forms.set_handler(Arc::new(crate::plugins::BedrockForms(
+            Arc::downgrade(global),
+            Arc::downgrade(frame),
+        )));
+        let _ = global.edge.bedrock.set(forms);
     }
     let wake = sender.clone();
     net.network.set_arrival_waker(Box::new(move || {
@@ -1198,6 +1216,7 @@ struct FactoryParts<'a> {
 fn create_worlds(
     env: StartEnv<'_>,
     global: &Arc<Global>,
+    frame: &Arc<crate::frame::Frame>,
     phases: &mut crate::startup::StartupPhases,
     parts: FactoryParts<'_>,
 ) -> Result<(crate::worlds::WorldFactory, Vec<ServerWorld>), StartError> {
@@ -1254,14 +1273,14 @@ fn create_worlds(
             .and_then(|name| crate::generator_choice::bukkit_yml(dir, &name));
         let (generator, store) = crate::generator_choice::resolve(
             dimension,
-            crate::generator_choice::stored(&global.level, env.level_dir, dimension),
+            crate::generator_choice::stored(&global.world.level, env.level_dir, dimension),
             crate::generator_choice::configured(&generation, None, bukkit.as_deref()),
             !spawn_known,
             generation.switch,
         )
         .map_err(StartError::Io)?;
         if store {
-            global.level.set_generator(dimension, &generator);
+            global.world.level.set_generator(dimension, &generator);
             generators_stored = true;
         }
         if worlds.is_empty() {
@@ -1277,13 +1296,21 @@ fn create_worlds(
             generator,
             keep_without_generator: spawn_known && !dimension.starts_with("minecraft:"),
         };
-        worlds.push(factory.build(global, config, id, (dimension, kind), &place, players)?);
+        worlds.push(factory.build(
+            global,
+            frame,
+            config,
+            id,
+            (dimension, kind),
+            &place,
+            players,
+        )?);
         phases.lap("build world");
     }
     // An existing world stores its choice at once; a new one with its first save, which
     // also writes its spawn (`level.dat` without a spawn makes the next start search one).
     if generators_stored && spawn_known {
-        global.level.save_level_dat();
+        global.world.level.save_level_dat();
     }
     if !spawn_known {
         startup::initial_spawn(
@@ -1334,6 +1361,7 @@ struct ServerParts {
     compute: Compute,
     budget: Arc<Budget>,
     global: Arc<Global>,
+    frame: Arc<crate::frame::Frame>,
     worlds: Vec<ServerWorld>,
     sender: Sender<ServerMsg>,
     receiver: Receiver<ServerMsg>,
@@ -1360,7 +1388,8 @@ impl Server {
         started: Instant,
     ) -> Result<Server, StartError> {
         let parallel = parts.config.server.tick.parallel_dimensions;
-        let (compute, budget, global) = (parts.compute, parts.budget, parts.global);
+        let (compute, budget, global, frame) =
+            (parts.compute, parts.budget, parts.global, parts.frame);
         let (sender, watch) = (parts.sender, parts.watch);
         let (worlds, routes) = attach_worlds(
             parallel,
@@ -1377,7 +1406,7 @@ impl Server {
             Arc::clone(&watch),
             parts.clock,
             parts.config.properties.max_tick_time,
-            crash::emergency_save(Arc::clone(&routes), Arc::clone(&global)),
+            crash::emergency_save(Arc::clone(&routes), Arc::clone(&global), Arc::clone(&frame)),
             crash::EMERGENCY_SAVE_TIME,
         )
         .map_err(|e| StartError::io(&parts.dir, &e))?;
@@ -1389,6 +1418,7 @@ impl Server {
             compute,
             budget,
             global,
+            frame,
             worlds,
             routes,
             sender,
@@ -1442,14 +1472,17 @@ impl Server {
     fn finish_start(&mut self, phases: &mut crate::startup::StartupPhases) {
         self.init_backups();
         self.ticks_until_autosave = self.autosave_interval();
-        let _ = self.global.handle.set(self.handle());
+        let _ = self.frame.handle.set(self.handle());
         if let Some(net) = &self.net {
             crate::admin::start_rcon(&self.config, &net.network, self.handle());
             crate::admin::start_query(&self.config, &net.network, Arc::clone(&net.query));
         }
         self.open_extra_worlds();
         let global = Arc::clone(&self.global);
-        global.plugins.enable_all(&mut lent::LentWorlds::new(self));
+        global
+            .plugin
+            .plugins
+            .enable_all(&mut lent::LentWorlds::new(self));
         crate::voice::start(&self.config, &global);
         phases.lap("extra worlds, plugins");
         let bots = self.config.server.debug.test_bots;

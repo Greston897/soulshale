@@ -77,13 +77,14 @@ impl WorldSurvival {
         level: &mut soulshale_game::level::Level,
         cx: &mut soulshale_game::mob::MobContext,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         portals: &mut PortalRequests,
     ) {
         if level.entities.no_players() {
-            self.tick_without_players(level, global);
+            self.tick_without_players(level, global, frame);
         } else {
-            self.tick_players(level, cx, global, dimension, portals, None);
+            self.tick_players(level, cx, global, frame, dimension, portals, None);
         }
     }
 
@@ -94,6 +95,7 @@ impl WorldSurvival {
         level: &mut soulshale_game::level::Level,
         cx: &mut soulshale_game::mob::MobContext,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
     ) {
@@ -101,6 +103,7 @@ impl WorldSurvival {
             level,
             cx,
             global,
+            frame,
             dimension,
             &mut PortalRequests::default(),
             Some(id),
@@ -109,21 +112,31 @@ impl WorldSurvival {
 
     /// [`Self::tick_players`] of a world without players: no player ticks, and nothing to
     /// work ahead for.
-    fn tick_without_players(&mut self, world: &mut soulshale_game::level::Level, global: &Global) {
+    fn tick_without_players(
+        &mut self,
+        world: &mut soulshale_game::level::Level,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
         self.ticking.clear();
         if !self.inside_ahead.is_empty() {
             self.inside_ahead = Vec::new();
         }
         crate::scoreboard::update_criteria(global, &mut world.entities);
-        self.deliver(world, global);
+        self.deliver(world, global, frame);
     }
 
     /// [`Self::do_tick`], or with `arrived` only the rest of that player's tick.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     fn tick_players(
         &mut self,
         world_mut: &mut soulshale_game::level::Level,
         cx: &mut soulshale_game::mob::MobContext,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         portals: &mut PortalRequests,
         arrived: Option<EntityId>,
@@ -136,7 +149,7 @@ impl WorldSurvival {
                 .filter(|c| crate::players::works_ahead(c, world_mut.entities.player_count()))
         {
             let blocks = WorldBlocks(&world_mut.chunks);
-            let facts = &global.level.block_facts;
+            let facts = &global.world.level.block_facts;
             inside_ahead(compute, &world_mut.entities, &blocks, facts, &mut ahead);
         } else if !ahead.is_empty() {
             ahead = Vec::new();
@@ -151,7 +164,7 @@ impl WorldSurvival {
                 .filter(|&id| arrived.is_none_or(|a| a == id)),
         );
         let mut removed = std::mem::take(&mut self.scratch);
-        let level = &global.level;
+        let level = &global.world.level;
         let rules = level.rules().clone();
         // The players' `pushEntities` and `touch` see the level without its entities, as the
         // mob ticks do.
@@ -215,7 +228,7 @@ impl WorldSurvival {
         world_mut.restore_random(random);
         self.ticking = ids;
         self.inside_ahead = ahead;
-        self.finish_player_ticks(world_mut, global, &mut removed);
+        self.finish_player_ticks(world_mut, global, frame, &mut removed);
         self.scratch = removed;
     }
 
@@ -225,6 +238,7 @@ impl WorldSurvival {
         &mut self,
         world: &mut soulshale_game::level::Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         removed: &mut Vec<EntityId>,
     ) {
         let mut seen = Vec::new();
@@ -260,7 +274,7 @@ impl WorldSurvival {
             }
         }
         crate::scoreboard::update_criteria(global, &mut world.entities);
-        self.deliver(world, global);
+        self.deliver(world, global, frame);
     }
 }
 

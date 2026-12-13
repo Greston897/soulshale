@@ -110,7 +110,8 @@ pub(super) fn in_world(
 ) -> Result<Value> {
     let id = any_entity(w.0.entities(), entity)?;
     let dimension = w.0.dimension().to_owned();
-    let done = WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |l, e, env, cx| {
+    let (w_level, w_frame) = w.0.level_and_frame();
+    let done = WorldSurvival::with_entities(w_level, w.1, w_frame, &dimension, |l, e, env, cx| {
         f(l, e, env, cx, id)
     });
     if done {
@@ -303,7 +304,8 @@ fn set_last_death(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> R
     } else {
         let wanted = spec.target.to_u128();
         let name =
-            w.1.dimensions
+            w.1.world
+                .dimensions
                 .names()
                 .find(|n| super::entity_gaps::world_uuid(n) == wanted)
                 .ok_or(status::INVALID_ARGUMENT)?
@@ -327,8 +329,9 @@ fn allay_duplicate(w: &mut PluginWorld<'_>, entity: u128) -> Result<Value> {
         return Err(status::INVALID_ARGUMENT);
     }
     let dimension = w.0.dimension().to_owned();
+    let (w_level, w_frame) = w.0.level_and_frame();
     let new =
-        WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |level, ents, _, _| {
+        WorldSurvival::with_entities(w_level, w.1, w_frame, &dimension, |level, ents, _, _| {
             soulshale_game::mob::fam::mount::allay::duplicate_allay(level, ents, id)
                 .and_then(|n| ents.store.get(n).map(|e| e.uuid()))
         });

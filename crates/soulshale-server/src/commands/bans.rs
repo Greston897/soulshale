@@ -73,7 +73,7 @@ fn ban(
     env: &Env<'_>,
 ) -> Result<i32, CommandError> {
     let global = env.global;
-    let access = &global.access;
+    let access = &global.roster.access;
     let profiles = super::dispatch::profiles(env, source, parsed)?;
     let reason = reason(env, source, parsed)?;
     let mut count = 0i32;
@@ -97,7 +97,7 @@ fn ban(
             ),
             true,
         );
-        if let Some((sink, _)) = global.players.connection(Uuid(p.uuid)) {
+        if let Some((sink, _)) = global.roster.players.connection(Uuid(p.uuid)) {
             sink.kick(Component::translatable(
                 "multiplayer.disconnect.banned",
                 vec![],
@@ -117,12 +117,12 @@ fn ban_ip(
     env: &Env<'_>,
 ) -> Result<i32, CommandError> {
     let global = env.global;
-    let access = &global.access;
+    let access = &global.roster.access;
     let target = parsed
         .args
         .string("target")
         .ok_or_else(|| missing("target"))?;
-    let online = global.players.snapshot();
+    let online = global.roster.players.snapshot();
     let ip = if is_ip(target) {
         crate::access::canonical_ip(target)
     } else {
@@ -178,7 +178,7 @@ fn ban_ip(
 /// `BanListCommands.showList`.
 fn ban_list(kind: BanListKind, source: &CommandSource, env: &Env<'_>) -> i32 {
     let global = env.global;
-    let access = &global.access;
+    let access = &global.roster.access;
     // `getEntries` of the `HashMap`s, keyed by UUID and by address.
     let users = || {
         super::teams::java_hash_order(
@@ -250,7 +250,7 @@ pub(crate) fn run(
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
     let global = env.global;
-    let access = &global.access;
+    let access = &global.roster.access;
     match parsed.command {
         CommandId::Ban => ban(parsed, source, env),
         CommandId::BanIp => ban_ip(parsed, source, env),

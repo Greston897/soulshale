@@ -34,7 +34,7 @@ use crate::tick_rate::SprintReport;
 use crate::world::WorldId;
 
 fn dimension_name(global: &Global, world: WorldId) -> &str {
-    global.dimensions.name_or_overworld(world)
+    global.world.dimensions.name_or_overworld(world)
 }
 
 fn text(s: impl Into<String>) -> Arg {
@@ -246,20 +246,28 @@ fn wrap_degrees(v: f32) -> f32 {
 
 /// `MinecraftServer.setRespawnData`: `level.dat`, the server's command position, every world's
 /// spawn and the clients (`/setworldspawn`, plugins' `world_set_spawn`).
-pub(crate) fn set_respawn(global: &Global, dimension: &str, pos: BlockPos, yaw: f32, pitch: f32) {
+pub(crate) fn set_respawn(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    dimension: &str,
+    pos: BlockPos,
+    yaw: f32,
+    pitch: f32,
+) {
     let spawn = Spawn {
         dimension: dimension.to_owned(),
         pos: [pos.x, pos.y, pos.z],
         yaw,
         pitch,
     };
-    let old = global.level.spawn();
+    let old = global.world.level.spawn();
     let changed = old.as_ref() != Some(&spawn);
     if changed {
-        global.level.set_spawn(spawn);
+        global.world.level.set_spawn(spawn);
     }
     // `SPAWN_CHANGE` (Bukkit's `SpawnChangeEvent`): also for the same spawn, as on Paper.
     if global
+        .plugin
         .plugins
         .wants(soulshale_abi::events::event::SPAWN_CHANGE)
     {
@@ -293,12 +301,12 @@ pub(crate) fn set_respawn(global: &Global, dimension: &str, pos: BlockPos, yaw: 
             f64::from(pos.y),
             f64::from(pos.z) + 0.5,
         );
-        global.systems.set_spawn(at);
-        for index in global.dimensions.worlds().map(|w| w.0) {
-            global.run_in_world(WorldId(index), move |w| w.players.level.spawn = (at, yaw));
+        global.systems.game.set_spawn(at);
+        for index in global.world.dimensions.worlds().map(|w| w.0) {
+            frame.run_in_world(WorldId(index), move |w| w.players.level.spawn = (at, yaw));
         }
         if let Ok(dimension) = Identifier::new(dimension) {
-            global.players.broadcast(
+            global.roster.players.broadcast(
                 &SetDefaultSpawnPosition {
                     pos: GlobalPos {
                         dimension,
@@ -329,7 +337,7 @@ pub(super) fn set_world_spawn(
     let (yaw, pitch) = (wrap_degrees(yaw), pitch.clamp(-90.0, 90.0));
     let dimension = dimension_name(env.global, source.world);
     let global = env.global;
-    set_respawn(global, dimension, pos, yaw, pitch);
+    set_respawn(global, env.frame, dimension, pos, yaw, pitch);
     source.send_success(
         global,
         Component::translatable_args(
@@ -372,7 +380,7 @@ pub(super) fn spawn_point(
             player.survival.respawn = Some(config.clone());
         } else {
             let (uuid, config) = (target.uuid, config.clone());
-            env.global.run_in_world(target.world, move |w| {
+            env.frame.run_in_world(target.world, move |w| {
                 let entities = w.entities_mut();
                 if let Some(id) = exec::find_player(entities, uuid)
                     && let Some(player) = entities.player_mut(id)
@@ -415,7 +423,7 @@ fn difficulty_name(difficulty: Difficulty) -> Component {
 
 /// `difficulty` without an argument: the difficulty and its id.
 pub(super) fn difficulty_query(source: &CommandSource, global: &Global) -> i32 {
-    let difficulty = global.level.difficulty();
+    let difficulty = global.world.level.difficulty();
     source.send_success(
         global,
         Component::translatable(
@@ -434,20 +442,22 @@ pub(super) fn difficulty_set(
     id: u8,
 ) -> Result<i32, CommandError> {
     let difficulty = Difficulty::from_id(i32::from(id));
-    if global.level.difficulty() == difficulty {
+    if global.world.level.difficulty() == difficulty {
         return Err(CommandError::new(
             "commands.difficulty.failure",
             vec![ErrArg::Component(Box::new(difficulty_name(difficulty)))],
         ));
     }
-    let previous = global.level.difficulty();
-    global.level.set_difficulty(difficulty);
-    global
-        .players
-        .broadcast(&crate::survival::change_difficulty(&global.level), None);
+    let previous = global.world.level.difficulty();
+    global.world.level.set_difficulty(difficulty);
+    global.roster.players.broadcast(
+        &crate::survival::change_difficulty(&global.world.level),
+        None,
+    );
     // `DIFFICULTY_CHANGE` (Paper's `WorldDifficultyChangeEvent`) of the source's world, by a
     // command.
     if global
+        .plugin
         .plugins
         .wants(soulshale_abi::events::event::DIFFICULTY_CHANGE)
     {
@@ -489,12 +499,13 @@ pub(super) fn default_game_mode(
     );
     let global = env.global;
     global
+        .world
         .level
         .set_default_game_type(crate::players::game_mode_id(mode));
     let mut count = 0i32;
-    if global.force_game_mode {
+    if global.roster.force_game_mode {
         for target in select::online_players(&env.level.entities, global, env.world) {
-            if exec::enforce_game_mode(env.level, global, &target, mode) {
+            if exec::enforce_game_mode(env.level, global, env.frame, &target, mode) {
                 count = count.saturating_add(1);
             }
         }
@@ -586,7 +597,7 @@ impl Spot {
         let state: BlockState = level.block(pos);
         y < max_height
             && !soulshale_game::block::is_liquid(state)
-            && global.systems.in_tag(
+            && global.systems.game.in_tag(
                 "minecraft:block",
                 "minecraft:entities_can_teleport_to",
                 state.block().name(),
@@ -649,6 +660,7 @@ pub(super) fn spread_players(
             .then(|| {
                 env.global
                     .systems
+                    .game
                     .scoreboard()
                     .team_of(&t.name)
                     .map(|team| team.name.clone())
@@ -752,6 +764,7 @@ fn move_entity(env: &mut Env<'_>, target: &Target, pos: Vec3) -> Result<(), Comm
         return exec::teleport_local(
             env.level,
             env.global,
+            env.frame,
             target,
             pos,
             0,
@@ -859,24 +872,29 @@ fn spread(
 /// `updateStateToClients`.
 fn broadcast_state(global: &Global) {
     let (state, _) = crate::border::ticking(global);
-    global.players.broadcast(&state, None);
+    global.roster.players.broadcast(&state, None);
 }
 
 /// `updateStepTicks`.
 fn broadcast_step(global: &Global) {
     let (_, step) = crate::border::ticking(global);
-    global.players.broadcast(&step, None);
+    global.roster.players.broadcast(&step, None);
 }
 
 /// `finishTickSprint`'s report from the server's own source, and the restored freeze.
-pub(crate) fn sprint_finished(global: &Global, report: &SprintReport) {
+pub(crate) fn sprint_finished(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    report: &SprintReport,
+) {
     if let Some(arc) = global.arc() {
         let source = CommandSource::new(
             arc,
+            std::sync::Arc::clone(frame),
             SourceKind::Console,
             4,
             WorldId(0),
-            global.systems.spawn(),
+            global.systems.game.spawn(),
             (0.0, 0.0),
             None,
         );
@@ -915,13 +933,14 @@ pub(super) fn tick(
         TickOp::Query => {
             let (samples, average) = {
                 let times = global
+                    .ticking
                     .tick_times
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 (*times.samples(), times.average_nanos())
             };
             let (rate, sprinting, frozen, nanos_per_tick) = {
-                let r = global.tick_rate();
+                let r = global.ticking.tick_rate();
                 (
                     r.tick_rate(),
                     r.is_sprinting(),
@@ -965,7 +984,7 @@ pub(super) fn tick(
         }
         TickOp::Rate => {
             let rate = *args.float("rate").ok_or_else(|| missing("rate"))?;
-            global.tick_rate().set_tick_rate(rate);
+            global.ticking.tick_rate().set_tick_rate(rate);
             broadcast_state(global);
             say(
                 "commands.tick.rate.success",
@@ -977,7 +996,7 @@ pub(super) fn tick(
         TickOp::Step => {
             let advance = args.time("time").copied().unwrap_or(1);
             let ticks = u32::try_from(advance).unwrap_or(0);
-            if !global.tick_rate().step(ticks) {
+            if !global.ticking.tick_rate().step(ticks) {
                 return Err(CommandError::new("commands.tick.step.fail", vec![]));
             }
             broadcast_step(global);
@@ -985,7 +1004,7 @@ pub(super) fn tick(
             Ok(1)
         }
         TickOp::StepStop => {
-            if !global.tick_rate().stop_stepping() {
+            if !global.ticking.tick_rate().stop_stepping() {
                 return Err(CommandError::new("commands.tick.step.stop.fail", vec![]));
             }
             broadcast_step(global);
@@ -995,7 +1014,7 @@ pub(super) fn tick(
         TickOp::Sprint => {
             let time = args.time("time").copied().ok_or_else(|| missing("time"))?;
             let ticks = u64::try_from(time).unwrap_or(0);
-            let interrupted = global.tick_rate().request_sprint(ticks);
+            let interrupted = global.ticking.tick_rate().request_sprint(ticks);
             broadcast_state(global);
             if interrupted {
                 say("commands.tick.sprint.stop.success", vec![], true);
@@ -1004,11 +1023,11 @@ pub(super) fn tick(
             Ok(1)
         }
         TickOp::SprintStop => {
-            let report = global.tick_rate().stop_sprinting();
+            let report = global.ticking.tick_rate().stop_sprinting();
             let Some(report) = report else {
                 return Err(CommandError::new("commands.tick.sprint.stop.fail", vec![]));
             };
-            sprint_finished(global, &report);
+            sprint_finished(global, &source.frame, &report);
             say("commands.tick.sprint.stop.success", vec![], true);
             Ok(1)
         }
@@ -1016,7 +1035,7 @@ pub(super) fn tick(
             let freeze = op == TickOp::Freeze;
             if freeze {
                 let report = {
-                    let mut r = global.tick_rate();
+                    let mut r = global.ticking.tick_rate();
                     if r.is_sprinting() {
                         r.stop_sprinting()
                     } else {
@@ -1024,17 +1043,17 @@ pub(super) fn tick(
                     }
                 };
                 if let Some(report) = report {
-                    sprint_finished(global, &report);
+                    sprint_finished(global, &source.frame, &report);
                 }
                 let stopped = {
-                    let mut r = global.tick_rate();
+                    let mut r = global.ticking.tick_rate();
                     r.is_stepping() && r.stop_stepping()
                 };
                 if stopped {
                     broadcast_step(global);
                 }
             }
-            global.tick_rate().set_frozen(freeze);
+            global.ticking.tick_rate().set_frozen(freeze);
             broadcast_state(global);
             let key = if freeze {
                 "commands.tick.status.frozen"

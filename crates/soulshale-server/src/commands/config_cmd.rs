@@ -41,9 +41,9 @@ pub(super) fn run(
     op: SoulshaleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
-    let handle = global.handle.get().ok_or_else(not_running)?;
+    let handle = frame.handle.get().ok_or_else(not_running)?;
     let arg = |name: &str| parsed.args.string(name).map_or("", String::as_str).trim();
     let task: Task = match op {
         SoulshaleOp::ConfigList => {
@@ -96,6 +96,7 @@ pub(super) fn run(
 fn dimensions(server: &Server) -> Vec<String> {
     server
         .global_arc()
+        .world
         .dimensions
         .names()
         .map(str::to_owned)
@@ -645,7 +646,7 @@ fn reset(server: &mut Server, path: &KeyPath) -> Vec<Component> {
 /// Every key to complete: `profile`, every rule and every world rule of the loaded worlds.
 fn completions(global: &Global) -> Vec<String> {
     let mut keys: Vec<String> = top_keys().iter().map(KeyPath::display).collect();
-    for dimension in global.dimensions.names() {
+    for dimension in global.world.dimensions.names() {
         keys.extend(world_keys(dimension).iter().map(KeyPath::display));
     }
     keys

@@ -89,8 +89,9 @@ pub(super) fn navigate(w: &mut PluginWorld<'_>, mob: u128, to: [f64; 3], speed: 
         return Ok(());
     }
     let dimension = w.0.dimension().to_owned();
+    let (w_level, w_frame) = w.0.level_and_frame();
     let found =
-        WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |level, ents, env, cx| {
+        WorldSurvival::with_entities(w_level, w.1, w_frame, &dimension, |level, ents, env, cx| {
             // A plugin's `moveTo` finds its path at once: no per-tick node budget applies.
             cx.path_budget = u64::MAX;
             let mut t = Tick {
@@ -144,25 +145,21 @@ impl MobAccess for PluginWorld<'_> {
     fn mob_tick(&mut self, mob: u128, f: &mut dyn FnMut(&mut Tick<'_, '_>)) -> Result<()> {
         let id = mob_id(self.0.entities(), mob)?;
         let dimension = self.0.dimension().to_owned();
-        WorldSurvival::with_entities(
-            self.0.level_mut(),
-            self.1,
-            &dimension,
-            |level, ents, env, cx| {
-                // A plugin's path query finds its path at once: no per-tick node budget applies.
-                cx.path_budget = u64::MAX;
-                let mut t = Tick {
-                    level,
-                    ents,
-                    env,
-                    cx,
-                    id,
-                };
-                if t.exists() {
-                    f(&mut t);
-                }
-            },
-        );
+        let (level, frame) = self.0.level_and_frame();
+        WorldSurvival::with_entities(level, self.1, frame, &dimension, |level, ents, env, cx| {
+            // A plugin's path query finds its path at once: no per-tick node budget applies.
+            cx.path_budget = u64::MAX;
+            let mut t = Tick {
+                level,
+                ents,
+                env,
+                cx,
+                id,
+            };
+            if t.exists() {
+                f(&mut t);
+            }
+        });
         Ok(())
     }
 }
@@ -316,7 +313,7 @@ fn runs_goals(kind: Kind) -> bool {
 /// to the plugin unfreed (its `drop` never runs).
 pub(super) fn add_goal(w: &mut PluginWorld<'_>, mob: u128, goal: PluginGoal) -> Result<u64> {
     let world = soulshale_plugin_host::api::Owned::handle(w);
-    let stacks = Arc::clone(&w.1.item_stacks);
+    let stacks = Arc::clone(&w.1.plugin.item_stacks);
     let key = goal
         .key()
         .and_then(soulshale_plugin_host::api::keys::name)

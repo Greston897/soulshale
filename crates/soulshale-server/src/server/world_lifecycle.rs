@@ -13,8 +13,8 @@ impl Server {
         create: bool,
     ) -> Result<WorldId, StartError> {
         let key = crate::worlds::dimension_key(&spec.name).map_err(StartError::Io)?;
-        if let Some(id) = self.global.dimensions.world(&key)
-            && self.global.dimensions.is_loaded(id)
+        if let Some(id) = self.global.world.dimensions.world(&key)
+            && self.global.world.dimensions.is_loaded(id)
         {
             // Opened at once by a plugin in a global callback (`world_open`).
             return Ok(id);
@@ -44,13 +44,13 @@ impl Server {
         create: bool,
     ) -> Result<WorldId, StartError> {
         let key = crate::worlds::dimension_key(&spec.name).map_err(StartError::Io)?;
-        if let Some(id) = self.global.dimensions.world(&key)
-            && self.global.dimensions.is_loaded(id)
+        if let Some(id) = self.global.world.dimensions.world(&key)
+            && self.global.world.dimensions.is_loaded(id)
         {
             return Ok(id);
         }
         let id = self.open_world_with(spec, create, true)?;
-        if self.global.dimensions.is_loaded(id) {
+        if self.global.world.dimensions.is_loaded(id) {
             self.announce_world(id);
         }
         Ok(id)
@@ -68,7 +68,7 @@ impl Server {
             return Ok(id);
         }
         let level_name = &self.config.properties.level_name;
-        let dims = &self.global.dimensions;
+        let dims = &self.global.world.dimensions;
         if let Some(id) = dims.world(&key)
             && dims.is_loaded(id)
         {
@@ -221,16 +221,22 @@ impl Server {
             &self.sender,
             &self.watch,
         )?;
-        self.global.dimensions.set_loaded(id, true);
+        self.global.world.dimensions.set_loaded(id, true);
         self.extra_locks.insert(id, lock);
-        let name = self.global.dimensions.folder(id).unwrap_or(key).to_owned();
+        let name = self
+            .global
+            .world
+            .dimensions
+            .folder(id)
+            .unwrap_or(key)
+            .to_owned();
         crate::startup::log_loaded_world(&name, key);
         Ok(id)
     }
 
     /// Tells plugins that an extra world was loaded ([`soulshale_abi::events::event::WORLD_LOAD`]).
     pub(crate) fn announce_world(&self, id: WorldId) {
-        let dims = &self.global.dimensions;
+        let dims = &self.global.world.dimensions;
         let (Some(key), Some(name)) = (dims.name(id), dims.folder(id)) else {
             return;
         };
@@ -339,6 +345,7 @@ impl Server {
             });
         let levels = self
             .global
+            .world
             .dimensions
             .names()
             .chain(std::iter::once(key))
@@ -366,9 +373,15 @@ impl Server {
             generator,
             keep_without_generator: false,
         };
-        let world =
-            self.factory
-                .build(&self.global, &self.config, id, (key, kind), &place, players)?;
+        let world = self.factory.build(
+            &self.global,
+            &self.frame,
+            &self.config,
+            id,
+            (key, kind),
+            &place,
+            players,
+        )?;
         let prep = WorldPrep {
             spawn: saved_spawn.is_none().then(|| NewSpawn {
                 flat_height: world_gen.flat_spawn_height_of(key),
@@ -387,14 +400,21 @@ impl Server {
     /// `unloadWorld`). Fails for the default world's dimensions, a world with players in it
     /// and when a plugin cancels it.
     pub(crate) fn unload_world(&mut self, id: WorldId, save: bool) -> Result<(), String> {
-        let dims = &self.global.dimensions;
+        let dims = &self.global.world.dimensions;
         let Some(name) = dims.folder(id).map(str::to_owned) else {
             return Err("only extra worlds can be unloaded".to_owned());
         };
         if !dims.is_loaded(id) {
             return Err(format!("world {name} is not loaded"));
         }
-        if self.global.players.snapshot().iter().any(|p| p.world == id) {
+        if self
+            .global
+            .roster
+            .players
+            .snapshot()
+            .iter()
+            .any(|p| p.world == id)
+        {
             return Err(format!("players are in world {name}"));
         }
         let key = dims.name_or_overworld(id).to_owned();
@@ -420,7 +440,7 @@ impl Server {
         match &mut self.worlds {
             Worlds::Sequential(worlds) => {
                 if let Some(mut world) = worlds.get_mut(id.index()).and_then(Option::take) {
-                    world.stop(&self.global, save);
+                    world.stop(&self.global, &self.frame, save);
                 }
             }
             Worlds::Parallel(threads) => {
@@ -430,7 +450,7 @@ impl Server {
                 }
             }
         }
-        self.global.level.writer().flush();
+        self.global.world.level.writer().flush();
         self.factory
             .extra_gens
             .lock()

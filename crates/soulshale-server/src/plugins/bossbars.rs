@@ -45,7 +45,7 @@ pub(super) fn plugin_key(caller: Caller<'_>, key: &str) -> Result<String> {
 
 /// `/bossbar add <key> <name>`.
 pub(super) fn create(global: &Global, key: &str, name: Component) -> Result<()> {
-    let mut bars = global.systems.bossbars();
+    let mut bars = global.systems.game.bossbars();
     if bars.get(key).is_some() {
         return Err(Error::invalid("a boss bar with that key exists"));
     }
@@ -57,7 +57,7 @@ pub(super) fn create(global: &Global, key: &str, name: Component) -> Result<()> 
 pub(super) fn remove(global: &Global, key: &str) -> Result<()> {
     let mut out = Vec::new();
     {
-        let mut bars = global.systems.bossbars();
+        let mut bars = global.systems.game.bossbars();
         if bars.get(key).is_none() {
             return Err(Error::not_found("no such boss bar"));
         }
@@ -76,6 +76,7 @@ pub(super) fn update(
     let mut out = Vec::new();
     let result = global
         .systems
+        .game
         .bossbars()
         .get_mut(key)
         .ok_or_else(|| Error::not_found("no such boss bar"))
@@ -86,7 +87,7 @@ pub(super) fn update(
 
 /// `/bossbar set <key> players`, one player.
 pub(super) fn show(global: &Global, key: &str, player: u128, shown: bool) -> Result<()> {
-    if shown && !global.players.contains(Uuid(player)) {
+    if shown && !global.roster.players.contains(Uuid(player)) {
         return Err(Error::not_found("the player is not online"));
     }
     update(global, key, |bar, out| {
@@ -124,7 +125,7 @@ impl BossBarsGlobal for Services {
     fn get(&self, caller: &Caller<'_>, key: &str) -> Result<BossBarState> {
         let global = self.live()?;
         let key = plugin_key(*caller, key)?;
-        let bars = global.systems.bossbars();
+        let bars = global.systems.game.bossbars();
         bars.get(&key)
             .map(state)
             .ok_or_else(|| Error::not_found("no such boss bar"))
@@ -187,6 +188,7 @@ impl BossBarsGlobal for Services {
         // Copied before the plugin's sink runs: it may call back into the boss bars.
         let ids: Vec<String> = global
             .systems
+            .game
             .bossbars()
             .events()
             .map(|bar| bar.custom_id.clone())
@@ -207,7 +209,7 @@ impl BossBarsGlobal for Services {
         let key = plugin_key(*caller, key)?;
         // Copied before the plugin's sink runs: it may call back into the boss bars.
         let (id, name, bar_state, players) = {
-            let bars = global.systems.bossbars();
+            let bars = global.systems.game.bossbars();
             let bar = bars
                 .get(&key)
                 .ok_or_else(|| Error::not_found("no such boss bar"))?;

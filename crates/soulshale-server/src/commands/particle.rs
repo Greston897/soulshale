@@ -84,7 +84,7 @@ pub(crate) fn run(
         if d.x * d.x + d.y * d.y + d.z * d.z >= range * range {
             continue;
         }
-        if let Some((sink, _)) = env.global.players.connection(Uuid(viewer.uuid)) {
+        if let Some((sink, _)) = env.global.roster.players.connection(Uuid(viewer.uuid)) {
             sink.send_shared(&packet);
             reached = reached.saturating_add(1);
         }

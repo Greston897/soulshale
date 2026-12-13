@@ -31,14 +31,18 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
             // A world without its generator (#763) cannot search: it keeps the default spawn.
             if id == crate::world::WorldId(0)
                 || world.players.own_spawn.is_some()
-                || global.dimensions.folder(id).is_some()
+                || global.world.dimensions.folder(id).is_some()
                 || world.level().chunks.generator_failed()
             {
                 continue;
             }
-            let dimension = global.dimensions.name_or_overworld(id).to_owned();
-            let has_ceiling = global.dimensions.facts(id).is_some_and(|f| f.has_ceiling);
-            let keys = global.extra_data;
+            let dimension = global.world.dimensions.name_or_overworld(id).to_owned();
+            let has_ceiling = global
+                .world
+                .dimensions
+                .facts(id)
+                .is_some_and(|f| f.has_ceiling);
+            let keys = global.world.extra_data;
             searches.push(scope.spawn(move || {
                 let pos = world.search_dimension_spawn(has_ceiling);
                 crate::plugins::block_spawn::init_own_spawn(world, keys, dimension.clone(), pos);
@@ -122,18 +126,21 @@ pub(super) fn initial_spawn(
         spawn.y,
         spawn.z
     );
-    global.level.set_spawn(soulshale_storage::level_dat::Spawn {
-        dimension: "minecraft:overworld".to_owned(),
-        pos: [spawn.x, spawn.y, spawn.z],
-        yaw: 0.0,
-        pitch: 0.0,
-    });
+    global
+        .world
+        .level
+        .set_spawn(soulshale_storage::level_dat::Spawn {
+            dimension: "minecraft:overworld".to_owned(),
+            pos: [spawn.x, spawn.y, spawn.z],
+            yaw: 0.0,
+            pitch: 0.0,
+        });
     let at = soulshale_base::Vec3::new(
         f64::from(spawn.x) + 0.5,
         f64::from(spawn.y),
         f64::from(spawn.z) + 0.5,
     );
-    global.systems.set_spawn(at);
+    global.systems.game.set_spawn(at);
     for world in worlds.iter_mut() {
         world.players.level.spawn = (at, 0.0);
     }

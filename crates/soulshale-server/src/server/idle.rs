@@ -45,8 +45,8 @@ impl Server {
 
     /// Ends a tick that ran no world.
     pub(super) fn leave_held_tick(&mut self, started: u64) {
-        let clock = self.global.clock;
-        if self.global.diagnostics.profiler.is_active() {
+        let clock = self.global.ticking.clock;
+        if self.global.diagnostics.stats.profiler.is_active() {
             // A profile ends while paused too; the held ticks run no world.
             let spent = Duration::from_nanos(clock.now().saturating_sub(started));
             self.profile_tick(crate::profiler::ServerLaps {
@@ -64,9 +64,13 @@ impl Server {
     /// Counts the ticks the server is empty, towards `pause-when-empty-seconds`. Plugins'
     /// chunk work (pregeneration) counts as activity; without plugins it never is.
     pub(super) fn count_empty_tick(&mut self) {
-        let plugin_work = self.global.plugin_chunk_work.swap(false, Ordering::Relaxed);
-        if self.global.players.count() == 0
-            && !self.global.tick_rate().is_sprinting()
+        let plugin_work = self
+            .global
+            .plugin
+            .plugin_chunk_work
+            .swap(false, Ordering::Relaxed);
+        if self.global.roster.players.count() == 0
+            && !self.global.ticking.tick_rate().is_sprinting()
             && !plugin_work
         {
             self.empty_ticks += 1;
@@ -112,8 +116,8 @@ impl Server {
         log::debug!("Server empty: releasing memory");
         // Before the release, so what it frees is not filled up to huge pages again.
         self.budget.huge_pages().set_idle(true);
-        self.global.templates.trim();
-        self.global.systems.release_advancements();
+        self.global.world.templates.trim();
+        self.global.systems.game.release_advancements();
         self.compute.release_memory();
         let keep_generators = self.budget.keeps_rebuildable();
         for id in self.loaded_worlds() {
@@ -173,7 +177,7 @@ impl Sleep {
             return;
         };
         let p = &config.properties;
-        let plugins = global.plugins.plugins();
+        let plugins = global.plugin.plugins.plugins();
         let blocker = if !cfg!(unix) {
             Some("(it needs Linux or another Unix system)".to_owned())
         } else if p.pause_when_empty_seconds <= 0 {
@@ -228,7 +232,7 @@ impl Server {
         }
         // Asleep there is no connection to the relay: the tunnel (#673) keeps the server awake.
         // A scheduled restart would be lost in the sleep: it runs first.
-        if self.tunnel().is_some() || self.global.operator.restart.plan().is_some() {
+        if self.tunnel().is_some() || self.frame.operator.restart.plan().is_some() {
             return;
         }
         if self
@@ -236,7 +240,7 @@ impl Server {
             .as_ref()
             .is_some_and(|backup| !backup.is_finished())
             || self
-                .global
+                .frame
                 .operator
                 .pregen
                 .list()
@@ -257,10 +261,10 @@ impl Server {
         let schedule = std::sync::Arc::clone(&self.config.schedule);
         if !schedule.tasks.is_empty() {
             handover.wake_at = self
-                .global
+                .frame
                 .operator
                 .schedule
-                .wake_at(&schedule, self.global.operator.dir());
+                .wake_at(&schedule, self.frame.operator.dir());
         }
         log::info!(
             "Server empty for {} seconds, going to sleep until a player joins{}",

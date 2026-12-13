@@ -234,6 +234,7 @@ fn full_name(
     let curse = env
         .global
         .systems
+        .game
         .in_tag("minecraft:enchantment", "minecraft:curse", name);
     let mut out = description.clone();
     if out.style.color.is_none() {
@@ -266,7 +267,7 @@ pub(crate) fn enchant(
         .identifier("enchantment")
         .ok_or_else(|| missing("enchantment"))?
         .clone();
-    let game = env.global.game();
+    let game = env.global.world.game();
     let Some((id, info)) = game
         .enchantments
         .get(&name)

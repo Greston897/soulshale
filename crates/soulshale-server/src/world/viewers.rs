@@ -110,8 +110,13 @@ impl ServerWorld {
 impl ServerWorld {
     /// `ChunkMap.tick`: the entity tracker pairs the entities with the players that see them
     /// now, before the entities tick, and sends the spawns and removals.
-    pub(super) fn track_entities(&mut self, compute: &Compute, global: &Global) {
-        let adopted = self.take_over_entries(global);
+    pub(super) fn track_entities(
+        &mut self,
+        compute: &Compute,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
+        let adopted = self.take_over_entries(global, frame);
         self.entity_updates.clear();
         self.collect_viewers();
         let entities = &self.level.entities;
@@ -130,7 +135,7 @@ impl ServerWorld {
         tracker.update(&input, &mut self.entity_updates);
         self.level.entities.store.clear_changes();
         self.send_tracked(compute, global);
-        self.survival.deliver_later(&mut self.level, global);
+        self.survival.deliver_later(&mut self.level, global, frame);
     }
 
     /// `ChunkMap.sendEntityChanges` after the entities ticked: what they did this tick
@@ -173,24 +178,38 @@ impl ServerWorld {
     /// Pairs the entities added since the tracker last ran with their viewers and removes
     /// those that left (`ChunkMap.addEntity` and `removeEntity` pair at once), then delivers
     /// what waited for them.
-    pub(super) fn pair_entities(&mut self, compute: &Compute, global: &Global) {
-        self.pair_changes(compute, global);
-        self.survival.deliver_later(&mut self.level, global);
+    pub(super) fn pair_entities(
+        &mut self,
+        compute: &Compute,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
+        self.pair_changes(compute, global, frame);
+        self.survival.deliver_later(&mut self.level, global, frame);
     }
 
     /// `ChunkMap.addEntity` and `removeEntity` pair at once: the entities the players'
     /// packets and the commands added or removed so far pair before what comes after them.
-    pub(crate) fn pair_added(&mut self, global: &Global) {
+    pub(crate) fn pair_added(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
         if let Some(compute) = self.survival.compute.clone() {
-            self.pair_changes(&compute, global);
+            self.pair_changes(&compute, global, frame);
         }
     }
 
     /// Pairs the entities added since the tracker last ran and removes those that left (the
     /// store's change log). A tracker that does not pair at once keeps the log for its next
     /// update.
-    fn pair_changes(&mut self, compute: &Compute, global: &Global) {
-        let adopted = self.take_over_entries(global);
+    fn pair_changes(
+        &mut self,
+        compute: &Compute,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
+        let adopted = self.take_over_entries(global, frame);
         if !self.level.entities.store.changes().is_empty() && self.survival.tracker.pairs_at_once()
         {
             self.entity_updates.clear();
@@ -228,7 +247,7 @@ impl ServerWorld {
             &self.entity_updates,
             compute,
             &mut self.fan_out,
-            &global.packet_tap,
+            &global.plugin.packet_tap,
         );
     }
 }

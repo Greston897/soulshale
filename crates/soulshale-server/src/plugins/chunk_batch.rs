@@ -72,7 +72,13 @@ impl Drop for Drain {
 
 impl Queues {
     /// Queues `task` for the owner of `world`; `false` for an unknown or unloaded world.
-    pub(crate) fn run(&self, global: &Weak<Global>, world: u32, task: WorldTask) -> bool {
+    pub(crate) fn run(
+        &self,
+        global: &Weak<Global>,
+        frame: &Weak<crate::frame::Frame>,
+        world: u32,
+        task: WorldTask,
+    ) -> bool {
         let queue = Arc::clone(
             self.0
                 .lock()
@@ -85,7 +91,8 @@ impl Queues {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push_back(task);
-        if !queue.scheduled.swap(true, Ordering::AcqRel) && !schedule(global, world, &queue) {
+        if !queue.scheduled.swap(true, Ordering::AcqRel) && !schedule(global, frame, world, &queue)
+        {
             queue.abandon();
             return false;
         }
@@ -94,11 +101,19 @@ impl Queues {
 }
 
 /// Sends a drain of `queue` to the owner of `world`.
-fn schedule(global: &Weak<Global>, world: u32, queue: &Arc<Queue>) -> bool {
-    let (Some(g), Ok(id)) = (global.upgrade(), u16::try_from(world)) else {
+fn schedule(
+    global: &Weak<Global>,
+    frame: &Weak<crate::frame::Frame>,
+    world: u32,
+    queue: &Arc<Queue>,
+) -> bool {
+    let (Some(_), Ok(id)) = (global.upgrade(), u16::try_from(world)) else {
         return false;
     };
-    let Some(handle) = g.handle.get() else {
+    let Some(frame) = frame.upgrade() else {
+        return false;
+    };
+    let Some(handle) = frame.handle.get() else {
         return false;
     };
     let (weak, drain) = (Weak::clone(global), Drain(Some(Arc::clone(queue))));
@@ -127,7 +142,7 @@ fn run_slice(w: &mut ServerWorld, global: &Weak<Global>, world: u32, mut drain: 
             return;
         }
     }
-    if !schedule(global, world, &queue) {
+    if !schedule(global, &Arc::downgrade(w.frame()), world, &queue) {
         queue.abandon();
     }
 }
