@@ -82,4 +82,3 @@ versions = ["*"]
 key = "play: count minecraft:light_update"
 cause = "Soulshale sends light updates for chunks whose light it already sent (on join, after the portal, while walking) where Vanilla sends them only for relit sections."
 owner = "world developer (light sending)"
-
