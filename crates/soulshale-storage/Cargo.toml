@@ -29,11 +29,11 @@ zstd.workspace = true
 
 [dev-dependencies]
 microbench.workspace = true
+toml.workspace = true
 
 [[bench]]
 name = "storage"
 harness = false
-toml.workspace = true
 
 [lints]
 workspace = true
