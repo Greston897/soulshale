@@ -3,7 +3,7 @@
 //! which field of the generic record goes where, and which changes of the handlers go back.
 //!
 //! The fields per kind (out: what the hook point reads back):
-//! - `VEHICLE_CREATE`: `entity` the vehicle, `player` the placing player.
+//! - `VEHICLE_CREATE`: `entity` the vehicle, `player` the placing player (0 for none).
 //! - `VEHICLE_DAMAGE`, `VEHICLE_DESTROY`: `entity` the vehicle, `other` the attacker, `key` the
 //!   damage type, `amount` the damage (out for `VEHICLE_DAMAGE`).
 //! - `VEHICLE_MOVE`: `entity` the vehicle, `from` and `to`.

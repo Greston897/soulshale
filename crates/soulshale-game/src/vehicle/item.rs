@@ -97,14 +97,7 @@ pub fn use_boat_item(
     let uuid = crate::mob::new_uuid();
     let id = spawn_boat(ents, network_ids, uuid, hit, rot.y_rot, data);
     apply_stack_entity_data(ents, id, stack, false);
-    if !crate::minecart::hooks::created(level, ents, id, Some(player))
-        || !ents.spawned(
-            Some(level),
-            id,
-            crate::hooks::codes::spawn_reason::DEFAULT,
-            0,
-        )
-    {
+    if !crate::minecart::hooks::created(level, ents, id, player) {
         return false;
     }
     // `gameEvent(player, ENTITY_PLACE, hitLocation)`.

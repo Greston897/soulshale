@@ -350,9 +350,11 @@ decl! {
             /// An entity is about to leave its vehicle ([`VehicleEvent`](crate::events::VehicleEvent)); cancellable where
             /// Vanilla lets it stay.
             VEHICLE_EXIT = 0x402,
-            /// Since 1.5. A boat or minecart is about to be placed from its item
+            /// Since 1.5. A boat or minecart is about to enter the world, from its item, a
+            /// dispenser, `/summon`, a structure or a plugin's spawn, before its `ENTITY_SPAWN`
             /// ([`VehicleEvent`](crate::events::VehicleEvent): `passenger` is the player who
-            /// places it); cancellable: nothing is placed and the item stays.
+            /// places it from its item, else zero); cancellable: it is not added and an item
+            /// stays.
             VEHICLE_CREATE = 0x403,
             /// Since 1.5. A boat or minecart is about to take damage
             /// ([`VehicleDamageEvent`](crate::events::VehicleDamageEvent)); cancellable.

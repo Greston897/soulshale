@@ -278,9 +278,11 @@ event_kinds! {
     /// An entity is about to leave its vehicle; cancellable where
     /// Vanilla lets it stay.
     VehicleExit = 0x402,
-    /// Since 1.5. A boat or minecart is about to be placed from its item
+    /// Since 1.5. A boat or minecart is about to enter the world, from its item, a
+    /// dispenser, `/summon`, a structure or a plugin's spawn, before its `ENTITY_SPAWN`
     /// (`VehicleEvent`: `passenger` is the player who
-    /// places it); cancellable: nothing is placed and the item stays.
+    /// places it from its item, else zero); cancellable: it is not added and an item
+    /// stays.
     VehicleCreate = 0x403,
     /// Since 1.5. A boat or minecart is about to take damage; cancellable.
     VehicleDamage = 0x404,

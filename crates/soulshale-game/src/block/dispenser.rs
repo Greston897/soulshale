@@ -607,9 +607,7 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
         data,
     );
     crate::vehicle::apply_stack_entity_data(ents, id, &stack, false);
-    if crate::minecart::hooks::created_in(level, id)
-        && level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0)
-    {
+    if level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0) {
         stack.shrink(1);
     }
     stack
