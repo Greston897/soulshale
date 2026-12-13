@@ -180,6 +180,10 @@ pub enum WorldAction {
     PiglinAnger(EntityId),
     /// A world effect of an enchantment (`replace_block`, `run_function`, `explode`, ...).
     Enchant(Box<crate::enchant::world::EnchantAction>),
+    /// The rest of `ThrownEnderpearl.onHit` (the owner's teleport) of the pearl whose entity
+    /// hit queued an explosion before it (an end crystal's): it runs after that explosion, as
+    /// Vanilla's explodes inside the hit (`crate::mob::fam::wildlife::ender_pearl::land_after`).
+    PearlLanding(EntityId),
 }
 
 impl WorldAction {
@@ -327,6 +331,7 @@ impl WorldAction {
             WorldAction::Explode(_)
             | WorldAction::ExplodeWith { .. }
             | WorldAction::Level(_)
+            | WorldAction::PearlLanding(_)
             | WorldAction::ConvertTeam { .. } => {
                 return false;
             }

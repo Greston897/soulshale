@@ -343,6 +343,13 @@ impl GameWorld {
                         }
                     }
                 }
+                WorldAction::PearlLanding(pearl) => {
+                    self.with_env(|level, ents, env, cx| {
+                        soulshale_game::mob::fam::wildlife::ender_pearl::land_after(
+                            level, ents, env, cx, pearl,
+                        );
+                    });
+                }
                 other => {
                     other.apply_to_level(&mut self.level);
                 }

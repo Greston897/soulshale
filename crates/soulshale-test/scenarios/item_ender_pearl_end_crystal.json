@@ -1,0 +1,20 @@
+{
+  "description": "Ender pearls thrown at end crystals from 4, 9 and 13 blocks: the pearl's hit (hurt with 0 damage) makes the crystal explode inside the hit, while its thrower is still where it threw from, and only then the thrower lands where the pearl was and takes 5 ender pearl damage. The middle thrower takes the blast at its throwing spot (20 -> 10.875) and then the pearl damage (5.875), the far one only the pearl damage (15); the near pearl misses its crystal (as on Vanilla) and lands behind it with only the pearl damage (15).",
+  "tier": "fast",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[0, -62, 0], [49, -50, 20]],
+  "ticks": 90,
+  "entities": [
+    {"name": "near", "type": "minecraft:player", "pos": [4.5, -60.0, 2.5], "rot": [0, 0]},
+    {"name": "mid", "type": "minecraft:player", "pos": [24.5, -60.0, 2.5], "rot": [0, 0]},
+    {"name": "far", "type": "minecraft:player", "pos": [44.5, -60.0, 2.5], "rot": [0, 0]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "summon minecraft:end_crystal 4.5 -60.0 6.5 {ShowBottom:0b}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:end_crystal 24.5 -60.0 11.5 {ShowBottom:0b}"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:end_crystal 44.5 -60.0 15.5 {ShowBottom:0b}"},
+    {"tick": 65, "op": "use_item", "entity": "near", "item": "minecraft:ender_pearl", "count": 1},
+    {"tick": 65, "op": "use_item", "entity": "mid", "item": "minecraft:ender_pearl", "count": 1},
+    {"tick": 65, "op": "use_item", "entity": "far", "item": "minecraft:ender_pearl", "count": 1}
+  ]
+}
