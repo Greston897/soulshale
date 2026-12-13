@@ -270,6 +270,9 @@ event_kinds! {
     ProjectileHit = 0x302,
     /// Since 1.3. A splash potion is about to apply its effects; cancellable.
     PotionSplash = 0x303,
+    /// Since 1.31. An area effect cloud is about to apply its effects to the living
+    /// entities in reach (`PotionSplashEvent`); cancellable.
+    AreaEffectCloudApply = 0x304,
     /// An entity is about to mount a vehicle; cancellable.
     VehicleEnter = 0x401,
     /// An entity is about to leave its vehicle; cancellable where

@@ -316,6 +316,7 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::PROJECTILE_LAUNCH, "ProjectileLaunchEvent"),
     record(event::PROJECTILE_HIT, "ProjectileHitEvent"),
     record(event::POTION_SPLASH, "PotionSplashEvent"),
+    record(event::AREA_EFFECT_CLOUD_APPLY, "PotionSplashEvent"),
     record(event::VEHICLE_ENTER, "VehicleEvent"),
     record(event::VEHICLE_EXIT, "VehicleEvent"),
     record(event::VEHICLE_CREATE, "VehicleEvent"),

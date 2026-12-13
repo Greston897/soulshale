@@ -131,20 +131,21 @@ pub(crate) fn fire(
                 }
             );
         }
-        event::POTION_SPLASH => potion_splash(e, text, c, h),
+        event::POTION_SPLASH | event::AREA_EFFECT_CLOUD_APPLY => potion_splash(e, text, c, h),
         _ => more(e, text, c, conv, h),
     }
 }
 
-/// `POTION_SPLASH`: the entities in reach and their intensities from `uuid=intensity;...`
-/// (UUIDs as 32 hex digits); changed intensities go back in the same form.
+/// `POTION_SPLASH` and `AREA_EFFECT_CLOUD_APPLY`: the entities in reach and their intensities
+/// from `uuid=intensity;...` (UUIDs as 32 hex digits); changed intensities go back in the same
+/// form.
 fn potion_splash(e: &GameEvent<'_>, text: &mut TextSlot, c: &mut bool, h: Handlers<'_>) {
     let (entities, mut intensities) = affected(e.text);
     let before = intensities.clone();
     record!(
         h,
         c,
-        event::POTION_SPLASH,
+        e.kind,
         ev::PotionSplashEvent {
             potion: u(e.entity),
             shooter: u(e.other),

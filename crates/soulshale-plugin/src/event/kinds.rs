@@ -1086,6 +1086,18 @@ impl EventKind for PotionSplash {
     type Event<'a> = PotionSplashEvent<'a>;
 }
 
+///  Since 1.31. An area effect cloud is about to apply its effects to the living
+///  entities in reach (`PotionSplashEvent`:
+///  `potion` is the cloud, `shooter` its owner, every intensity 1; an intensity set
+///  to 0 leaves the entity out); cancellable: no entity is affected this time.
+#[derive(Debug)]
+pub enum AreaEffectCloudApply {}
+
+impl EventKind for AreaEffectCloudApply {
+    const KIND: u32 = abi::events::event::AREA_EFFECT_CLOUD_APPLY;
+    type Event<'a> = PotionSplashEvent<'a>;
+}
+
 ///  Since 1.30. A player's client asks for suggestions of what it typed
 ///  (`TabCompleteEvent`), after the server's
 ///  command tree answered; cancellable. Runs on no owner, off the tick.

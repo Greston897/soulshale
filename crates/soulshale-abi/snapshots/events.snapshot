@@ -1,4 +1,4 @@
-abi 1.30
+abi 1.31
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -107,6 +107,7 @@ const event::PLAYER_NATURAL_SPAWN: u32 = 555
 const event::PROJECTILE_LAUNCH: u32 = 769
 const event::PROJECTILE_HIT: u32 = 770
 const event::POTION_SPLASH: u32 = 771
+const event::AREA_EFFECT_CLOUD_APPLY: u32 = 772
 const event::VEHICLE_ENTER: u32 = 1025
 const event::VEHICLE_EXIT: u32 = 1026
 const event::VEHICLE_CREATE: u32 = 1027

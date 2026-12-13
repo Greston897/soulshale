@@ -10932,7 +10932,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 30
+#define SOUL_EVENTS_MINOR 31
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -14092,6 +14092,7 @@ struct SoulStructures {
 #define SOUL_EVENT_PROJECTILE_LAUNCH 769u
 #define SOUL_EVENT_PROJECTILE_HIT 770u
 #define SOUL_EVENT_POTION_SPLASH 771u
+#define SOUL_EVENT_AREA_EFFECT_CLOUD_APPLY 772u
 #define SOUL_EVENT_VEHICLE_ENTER 1025u
 #define SOUL_EVENT_VEHICLE_EXIT 1026u
 #define SOUL_EVENT_VEHICLE_CREATE 1027u

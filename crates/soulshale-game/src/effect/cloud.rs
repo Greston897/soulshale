@@ -611,36 +611,108 @@ pub fn tick(
     };
     let mut targets = Vec::new();
     ents.store.for_each_in(&area, false, |t| targets.push(t));
+    let pass = Pass {
+        id,
+        owner,
+        effects: &effects,
+        pos,
+        age,
+        delay,
+    };
+    if let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::AreaEffectCloudApply) {
+        // Paper's `AreaEffectCloudApplyEvent`: the entities in reach at the start of the pass,
+        // when any living entity is in the cloud's box; those a plugin keeps are all affected.
+        if !targets.iter().any(|&t| is_living(ents, t)) {
+            return;
+        }
+        let eligible: Vec<EntityId> = targets
+            .into_iter()
+            .filter(|&t| pass.eligible(ents, t, radius))
+            .collect();
+        let uuid = |e: Option<EntityId>| e.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
+        let ids: Vec<(EntityId, u128)> = eligible.iter().map(|&t| (t, uuid(Some(t)))).collect();
+        let Some(kept) = crate::hook_events::area_effect_cloud_apply(
+            &*hooks,
+            crate::hooks::HookWorld::split(level, ents),
+            uuid(Some(id)),
+            uuid(owner),
+            ids.iter().map(|&(_, u)| u).collect(),
+        ) else {
+            return;
+        };
+        for u in kept {
+            let Some(&(target, _)) = ids.iter().find(|&&(_, i)| i == u) else {
+                continue;
+            };
+            if !pass.affect(level, ents, env, cx, target, &mut radius) {
+                return;
+            }
+        }
+        return;
+    }
     for target in targets {
-        let Some(kind) = ents.store.get(target).map(|e| e.kind()) else {
-            continue;
+        if pass.eligible(ents, target, radius)
+            && !pass.affect(level, ents, env, cx, target, &mut radius)
+        {
+            return;
+        }
+    }
+}
+
+/// One application pass of a cloud: the cloud, its owner, its effects, its place, its age and
+/// its reapplication delay.
+struct Pass<'a> {
+    id: EntityId,
+    owner: Option<EntityId>,
+    effects: &'a [EffectInstance],
+    pos: Vec3,
+    age: i32,
+    delay: i32,
+}
+
+impl Pass<'_> {
+    /// Whether `target` is one the cloud affects now: not a victim yet, affected by potions and
+    /// by one of the effects, and within `radius` horizontally.
+    fn eligible(&self, ents: &Entities, target: EntityId, radius: f32) -> bool {
+        let Some((kind, tp)) = ents.store.get(target).map(|e| (e.kind(), e.pos())) else {
+            return false;
         };
         let known = ents
-            .cloud(id)
+            .cloud(self.id)
             .is_some_and(|c| c.victims.iter().any(|&(v, _)| v == target));
         if known
             || !is_affected_by_potions(ents, target)
-            || !effects
+            || !self
+                .effects
                 .iter()
                 .any(|e| super::can_be_affected(kind, e.effect))
         {
-            continue;
+            return false;
         }
-        let Some(tp) = ents.store.get(target).map(|e| e.pos()) else {
-            continue;
-        };
-        let (xd, zd) = (tp.x - pos.x, tp.z - pos.z);
-        if xd * xd + zd * zd > f64::from(radius * radius) {
-            continue;
-        }
+        let (xd, zd) = (tp.x - self.pos.x, tp.z - self.pos.z);
+        xd * xd + zd * zd <= f64::from(radius * radius)
+    }
+
+    /// Affects `target` with the effects and uses the cloud up by `radiusOnUse` and
+    /// `durationOnUse`; false once the cloud is gone.
+    fn affect(
+        &self,
+        level: &Level,
+        ents: &mut Entities,
+        env: &mut Env<'_>,
+        cx: &mut MobContext,
+        target: EntityId,
+        radius: &mut f32,
+    ) -> bool {
+        let id = self.id;
         if let Some(c) = ents.cloud_mut(id) {
-            c.victims.push((target, age + delay));
+            c.victims.push((target, self.age + self.delay));
         }
-        for e in &effects {
+        for e in self.effects {
             if e.effect.is_instantaneous() {
                 let source = HurtKind::IndirectMagic {
                     direct: Some(id),
-                    owner,
+                    owner: self.owner,
                 };
                 with_host_from(level, ents, env, cx, target, source, |host| {
                     active::apply_instantaneous(e.effect, host, e.amplifier(), 0.5, source);
@@ -660,27 +732,34 @@ pub fn tick(
             }
         }
         let Some(c) = ents.cloud_mut(id) else {
-            return;
+            return false;
         };
         if c.radius_on_use != 0.0 {
-            radius += c.radius_on_use;
-            if radius < 0.5 {
+            *radius += c.radius_on_use;
+            if *radius < 0.5 {
                 ents.despawn(id);
-                return;
+                return false;
             }
-            set_radius(ents, id, radius);
+            set_radius(ents, id, *radius);
         }
         let Some(c) = ents.cloud_mut(id) else {
-            return;
+            return false;
         };
         if c.duration_on_use != 0 && c.duration != -1 {
             c.duration += c.duration_on_use;
             if c.duration <= 0 {
                 ents.despawn(id);
-                return;
+                return false;
             }
         }
+        true
     }
+}
+
+/// A living entity `getEntitiesOfClass(LivingEntity)` finds: a mob (armor stands too) or a
+/// player who is no spectator.
+fn is_living(ents: &Entities, id: EntityId) -> bool {
+    ents.mob(id).is_some() || ents.player(id).is_some_and(|p| !p.unseen())
 }
 
 fn mark_dirty(ents: &mut Entities, id: EntityId) {
