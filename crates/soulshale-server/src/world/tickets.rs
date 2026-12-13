@@ -5,7 +5,7 @@
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_config::WorldRules;
-use soulshale_world::chunks::{Chunks, MAX_FOCUS, TicketId};
+use soulshale_world::chunks::{Chunks, MAX_FOCUS, PlayerArea, TicketId};
 use soulshale_world::entity::EntityId;
 
 /// One player's step of [`super::ServerWorld::update_player_tickets`]: its load and simulation
@@ -64,13 +64,25 @@ pub(super) fn place_player_tickets(
         }
         return;
     } else {
-        let ticket = chunks.add_ticket(center, chunks.player_ticket_level());
+        let ticket = chunks.add_player_ticket(center);
         let sim = chunks.add_simulation_ticket(center, chunks.player_simulation_level());
         centers.insert(center, (1, ticket, sim));
     }
     // The new tickets first, then the old ones: chunks in both views stay loaded.
     if let Some(old) = old {
         release_center(chunks, centers, old);
+    }
+}
+
+/// The chunks a player's load ticket keeps full (`performance.chunks.full-ring-shape`): a
+/// circle gets the ring around the client view only where a chunk is sent once its neighbours
+/// are full (`fast-view-fill` off).
+pub(crate) fn player_area(rules: &soulshale_config::ChunkRules) -> PlayerArea {
+    match rules.full_ring_shape {
+        soulshale_config::FullRingShape::Square => PlayerArea::Square,
+        soulshale_config::FullRingShape::Circle => PlayerArea::Circle {
+            rings: u8::from(!rules.fast_view_fill),
+        },
     }
 }
 

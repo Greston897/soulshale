@@ -88,7 +88,7 @@ use holders::Holders;
 pub use light_change::LightChange;
 use order::{NOT_URGENT, job_priority};
 pub use ready::ReadyChanges;
-pub use settings::{ChunkSettings, SaveSettings};
+pub use settings::{ChunkSettings, PlayerArea, SaveSettings};
 use soulshale_platform::time::Duration;
 use std::fmt;
 use std::io;
@@ -106,7 +106,7 @@ use soulshale_chunk::{BlockStateId, ChunkStatus, ColdPacking, ProtoChunk, Sectio
 
 pub use levels::{
     BLOCK_TICKING_LEVEL, ENTITY_TICKING_LEVEL, FULL_LEVEL, LevelChange, MAX_LEVEL,
-    MAX_TICKET_LEVEL, TicketLevels, required_status,
+    MAX_TICKET_LEVEL, TicketArea, TicketLevels, TicketShape, required_status,
 };
 use levels::{generation_ticket_level, visibility_of_level};
 
@@ -423,7 +423,10 @@ pub struct Chunks {
     holders: Holders,
     /// Levels of the tickets, up to [`MAX_TICKET_LEVEL`].
     levels: TicketLevels,
-    tickets: FxHashMap<TicketId, (ChunkPos, u8)>,
+    tickets: FxHashMap<TicketId, (ChunkPos, u8, TicketShape)>,
+    /// The shape of the players' load tickets ([`ChunkSettings::player_area`] at the view
+    /// distance).
+    player_shape: TicketShape,
     /// Levels of the generation tickets, up to [`MAX_LEVEL`]; a chunk's level is the lower of both.
     generation: TicketLevels,
     /// The generation ticket of each chunk with a ticket that is being generated.
@@ -640,6 +643,7 @@ impl Chunks {
             holders: Holders::new(),
             levels: TicketLevels::with_max(MAX_TICKET_LEVEL),
             tickets: FxHashMap::default(),
+            player_shape: player_shape(&settings),
             generation: TicketLevels::default(),
             generation_tickets: FxHashMap::default(),
             next_ticket: 0,
@@ -788,6 +792,15 @@ impl Chunks {
     /// players' tickets.
     pub fn set_view_distance(&mut self, distance: i32) {
         self.settings.view_distance = distance.clamp(2, 32);
+        self.player_shape = player_shape(&self.settings);
+    }
+
+    /// Changes the shape of the players' load tickets
+    /// ([`ChunkSettings::player_area`], [`Chunks::add_player_ticket`]); the caller moves the
+    /// players' tickets.
+    pub fn set_player_area(&mut self, area: PlayerArea) {
+        self.settings.player_area = area;
+        self.player_shape = player_shape(&self.settings);
     }
 
     /// Sets the simulation distance (2 to 32 chunks) for the simulation tickets added from now
@@ -1005,6 +1018,18 @@ impl Chunks {
 }
 
 /// [`Chunks::is_block_ticking`] over the fields, for use while the tick queues are borrowed.
+/// The shape of the players' load tickets: the one place that decides which chunks around a
+/// player are loaded fully and how far they tick ([`ChunkSettings::player_area`]).
+fn player_shape(settings: &ChunkSettings) -> TicketShape {
+    match settings.player_area {
+        PlayerArea::Square => TicketShape::Square,
+        PlayerArea::Circle { rings } => TicketShape::Area(Arc::new(TicketArea::view(
+            settings.view_distance,
+            i32::from(rings),
+        ))),
+    }
+}
+
 fn tick_check(
     holders: &FxHashMap<ChunkPos, Holder>,
     simulation: &SimulationLevels,

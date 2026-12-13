@@ -1094,6 +1094,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Chunks › Full Ring Shape",
+      "description": "Which chunks around a player are loaded fully. \"square\" (Vanilla) loads the square of the view distance plus two rings, so mobs, crops and redstone tick in the whole square up to the simulation distance; its corners lie outside the round view the client draws and are loaded only for that. \"circle\" loads only the chunks the client sees (one ring more while `fast-view-fill` is off), about a quarter fewer chunks to load, generate, keep in memory and save at view distance 10. Chunks then tick entities two rings and blocks one ring inside that circle, so ticking never needs a chunk that is not loaded. Deviation: farms and redstone in the corners of the simulation distance stop while the player is away (at view distance 10 and simulation distance 8: 20 of 289 chunks; with simulation distance 10, the whole corner beyond the circle), and chunks at the edge of the view may get a light update when the player comes closer. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: square). soulshale.toml: performance.chunks.full-ring-shape.",
+      "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__FULL_RING_SHAPE",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,square,circle",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Region Threading › Enabled",
       "description": "Turns the tile region mode on: natural mob spawning and random ticks of a world are worked out per tile (a fixed square of chunks) on several cores. Faster when players are spread out; no gain for a crowd in one place or on one core, where the world ticks in Vanilla's exact order. Deviation: these phases draw their random numbers per tile, so a seeded world gets other spawn and random tick positions than Vanilla (same rates); each tile fills only its share of a player's room below the mob cap (by the player's spawning chunks in the tile, in lots of 4 mobs), so the cap can be exceeded by one pack per tile with a share instead of one pack, and what a tile's share finds no place for this tick spawns in the next ticks. On in the paper, performance and crowd profiles; `false` (vanilla, technical, spigot) keeps Vanilla's exact serial order at no cost. A `soulshale.toml` that sets the key keeps its value. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: true). soulshale.toml: performance.region-threading.enabled.",
       "env_variable": "SOULSHALE_PERFORMANCE__REGION_THREADING__ENABLED",

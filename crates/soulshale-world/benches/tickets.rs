@@ -6,7 +6,9 @@ use std::hint::black_box;
 
 use microbench::{Bench, bench_group, bench_main};
 use soulshale_base::ChunkPos;
-use soulshale_world::chunks::{BLOCK_TICKING_LEVEL, LevelChange, MAX_TICKET_LEVEL, TicketLevels};
+use soulshale_world::chunks::{
+    BLOCK_TICKING_LEVEL, LevelChange, MAX_TICKET_LEVEL, TicketLevels, TicketShape,
+};
 
 /// Player ticket level at view distance 10.
 const PLAYER: u8 = 22;
@@ -35,6 +37,7 @@ fn levels(max: u8, others: usize, level: u8) -> TicketLevels {
         levels.add(
             ChunkPos::new((i * 7) % 40 - 12, (i * 13) % 40 - 12),
             level,
+            &TicketShape::Square,
             &mut changes,
         );
     }
@@ -46,7 +49,7 @@ fn bench(c: &mut Bench, name: &str, max: u8, others: usize, level: u8) {
     let mut changes: Vec<LevelChange> = Vec::new();
     let mut group = c.benchmark_group(name);
     let mut state = levels(max, others, level);
-    state.add(path[0], level, &mut changes);
+    state.add(path[0], level, &TicketShape::Square, &mut changes);
     let mut step = 0;
     group.bench_function("remove_add", |b| {
         b.iter(|| {
@@ -54,13 +57,13 @@ fn bench(c: &mut Bench, name: &str, max: u8, others: usize, level: u8) {
             step += 1;
             let to = path[step % path.len()];
             changes.clear();
-            state.add(black_box(to), level, &mut changes);
-            state.remove(black_box(from), level, &mut changes);
+            state.add(black_box(to), level, &TicketShape::Square, &mut changes);
+            state.remove(black_box(from), level, &TicketShape::Square, &mut changes);
             black_box(changes.len());
         });
     });
     let mut state = levels(max, others, level);
-    state.add(path[0], level, &mut changes);
+    state.add(path[0], level, &TicketShape::Square, &mut changes);
     let mut step = 0;
     group.bench_function("move", |b| {
         b.iter(|| {
@@ -68,7 +71,13 @@ fn bench(c: &mut Bench, name: &str, max: u8, others: usize, level: u8) {
             step += 1;
             let to = path[step % path.len()];
             changes.clear();
-            state.shift(black_box(from), black_box(to), level, &mut changes);
+            state.shift(
+                black_box(from),
+                black_box(to),
+                level,
+                &TicketShape::Square,
+                &mut changes,
+            );
             black_box(changes.len());
         });
     });

@@ -8,11 +8,19 @@
 //! tickets the scheduler places at chunks that really must be generated (#47 D3), so already
 //! generated terrain keeps no pyramid in memory. Each chunk keeps a histogram of the levels its tickets give it, so adding or
 //! removing a ticket costs one update per chunk in its reach and never rescans other tickets.
+//!
+//! A ticket may have another shape than Vanilla's square ([`TicketShape`]): a [`TicketArea`]
+//! gives precomputed levels that also rise by at most one from a chunk to any of its eight
+//! neighbours, so every rule Vanilla derives from the square (an entity ticking chunk has full
+//! chunks two around it, a block ticking chunk one around it) holds for it as well.
 #![allow(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "chunk levels and distances are small (below 64) and fit u8"
 )]
+
+use std::collections::VecDeque;
+use std::sync::Arc;
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
@@ -52,6 +60,158 @@ pub struct LevelChange {
 pub const BLOCK_TICKING_LEVEL: u8 = 32;
 /// Level of entity ticking chunks (`ChunkLevel.byStatus(ENTITY_TICKING)`).
 pub const ENTITY_TICKING_LEVEL: u8 = 31;
+
+/// The area a ticket gives levels to.
+#[derive(Clone, Debug, Default)]
+pub enum TicketShape {
+    /// Vanilla's square: a chunk at Chebyshev distance `d` gets `level + d`.
+    #[default]
+    Square,
+    /// A chunk at offset `(dx, dz)` gets `level` plus the area's offset there.
+    Area(Arc<TicketArea>),
+}
+
+impl TicketShape {
+    /// The level this ticket of `level` gives the chunk at offset `(dx, dz)` from its centre,
+    /// [`UNLOADED`] if none.
+    #[inline]
+    pub fn given(&self, level: u8, dx: i32, dz: i32) -> u8 {
+        match self {
+            TicketShape::Square => {
+                let d = dx.unsigned_abs().max(dz.unsigned_abs());
+                if d >= u32::from(UNLOADED - level.min(UNLOADED)) {
+                    UNLOADED
+                } else {
+                    level + d as u8
+                }
+            }
+            TicketShape::Area(area) => area.offset(dx, dz).map_or(UNLOADED, |offset| {
+                level.saturating_add(offset).min(UNLOADED)
+            }),
+        }
+    }
+
+    /// The Chebyshev distance beyond which this ticket of `level` gives no level up to `max`.
+    pub fn reach(&self, level: u8, max: u8) -> i32 {
+        match self {
+            TicketShape::Square => i32::from(max.saturating_sub(level)),
+            TicketShape::Area(area) => area.radius,
+        }
+    }
+}
+
+/// The levels of a ticket shaped like a player's view (`performance.chunks.full-ring-shape =
+/// "circle"`): the chunks a client with the view distance sees (`ChunkTrackingView`, a circle
+/// instead of the square), grown by some rings, are exactly the full chunks of a ticket at
+/// [`TicketArea::full_level`]. Outside, the level rises by one per Chebyshev step from that
+/// core like around a square ticket; inside, it falls by one per step away from the core's
+/// edge. So from any chunk to a neighbour the level changes by at most one.
+#[derive(Debug, PartialEq, Eq)]
+pub struct TicketArea {
+    /// Offsets are known up to this Chebyshev distance; beyond it they exceed [`MAX_LEVEL`].
+    radius: i32,
+    /// The offset of every chunk within `radius`, row by row (`z`, then `x`).
+    offsets: Box<[u8]>,
+    /// The ticket level whose full chunks are the core.
+    full_level: u8,
+    /// The largest Chebyshev distance of a core chunk.
+    full_radius: i32,
+}
+
+impl TicketArea {
+    /// The area of a client view of `distance` chunks (`ChunkTrackingView.isWithinDistance`
+    /// with the outer chunks next to the view border) grown by `rings` chunks.
+    pub fn view(distance: i32, rings: i32) -> TicketArea {
+        let distance = i64::from(distance.clamp(1, 32));
+        let buffer = 2 + rings.clamp(0, 8);
+        let in_core = |x: i32, z: i32| {
+            let dx = i64::from((x.abs() - buffer).max(0));
+            let dz = i64::from((z.abs() - buffer).max(0));
+            dx * dx + dz * dz < distance * distance
+        };
+        let full_radius = (0..=64).find(|&r| !in_core(r + 1, 0)).unwrap_or(64);
+        let radius = full_radius + i32::from(MAX_LEVEL - FULL_LEVEL);
+        // One ring more than the table, so the core's edge is found inside it.
+        let grid = radius + 1;
+        let side = (2 * grid + 1) as usize;
+        let index = |x: i32, z: i32| ((z + grid) as usize) * side + (x + grid) as usize;
+        let core: Vec<bool> = (-grid..=grid)
+            .flat_map(|z| (-grid..=grid).map(move |x| (x, z)))
+            .map(|(x, z)| in_core(x, z))
+            .collect();
+        // Chebyshev distances to the core chunks (`true`) or to the chunks outside it.
+        let distance_to = |to_core: bool| {
+            let mut dist = vec![u8::MAX; side * side];
+            let mut queue = VecDeque::new();
+            for (i, &c) in core.iter().enumerate() {
+                if c == to_core {
+                    dist[i] = 0;
+                    queue.push_back(i);
+                }
+            }
+            while let Some(i) = queue.pop_front() {
+                let at = |n: usize| i32::try_from(n).unwrap_or(i32::MAX) - grid;
+                let (x, z) = (at(i % side), at(i / side));
+                for (nx, nz) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (x + a, z + b))) {
+                    if nx.abs() > grid || nz.abs() > grid {
+                        continue;
+                    }
+                    let n = index(nx, nz);
+                    if dist[n] == u8::MAX {
+                        dist[n] = dist[i].saturating_add(1);
+                        queue.push_back(n);
+                    }
+                }
+            }
+            dist
+        };
+        let to_core = distance_to(true);
+        let to_outside = distance_to(false);
+        // Level relative to full: 0 at the core's edge, below inside, above outside.
+        let relative = |x: i32, z: i32| {
+            let i = index(x, z);
+            if core[i] {
+                1 - i32::from(to_outside[i])
+            } else {
+                i32::from(to_core[i])
+            }
+        };
+        let lowest = relative(0, 0);
+        let offsets = (-radius..=radius)
+            .flat_map(|z| (-radius..=radius).map(move |x| (x, z)))
+            .map(|(x, z)| u8::try_from(relative(x, z) - lowest).unwrap_or(u8::MAX))
+            .collect();
+        TicketArea {
+            radius,
+            offsets,
+            full_level: u8::try_from(i32::from(FULL_LEVEL) + lowest).unwrap_or(0),
+            full_radius,
+        }
+    }
+
+    /// The offset of the chunk at `(dx, dz)` from the centre; `None` beyond the area's
+    /// radius.
+    #[inline]
+    pub fn offset(&self, dx: i32, dz: i32) -> Option<u8> {
+        if dx.abs() > self.radius || dz.abs() > self.radius {
+            return None;
+        }
+        let side = 2 * self.radius + 1;
+        self.offsets
+            .get(((dz + self.radius) * side + dx + self.radius) as usize)
+            .copied()
+    }
+
+    /// The ticket level at which the core is exactly the full chunks.
+    pub fn full_level(&self) -> u8 {
+        self.full_level
+    }
+
+    /// The largest Chebyshev distance of a full chunk from the centre.
+    pub fn full_radius(&self) -> i32 {
+        self.full_radius
+    }
+}
 
 /// The ticket levels of one world.
 #[derive(Debug)]
@@ -169,13 +329,25 @@ impl TicketLevels {
     }
 
     /// Adds a ticket of `level` at `pos`.
-    pub fn add(&mut self, pos: ChunkPos, level: u8, changes: &mut Vec<LevelChange>) {
-        self.apply(None, Some(pos), level, changes);
+    pub fn add(
+        &mut self,
+        pos: ChunkPos,
+        level: u8,
+        shape: &TicketShape,
+        changes: &mut Vec<LevelChange>,
+    ) {
+        self.apply(None, Some(pos), level, shape, changes);
     }
 
-    /// Removes a ticket of `level` at `pos` that was added before.
-    pub fn remove(&mut self, pos: ChunkPos, level: u8, changes: &mut Vec<LevelChange>) {
-        self.apply(Some(pos), None, level, changes);
+    /// Removes a ticket of `level` and `shape` at `pos` that was added before.
+    pub fn remove(
+        &mut self,
+        pos: ChunkPos,
+        level: u8,
+        shape: &TicketShape,
+        changes: &mut Vec<LevelChange>,
+    ) {
+        self.apply(Some(pos), None, level, shape, changes);
     }
 
     /// Moves a ticket of `level` that was added before from `from` to `to`: the same result
@@ -187,9 +359,10 @@ impl TicketLevels {
         from: ChunkPos,
         to: ChunkPos,
         level: u8,
+        shape: &TicketShape,
         changes: &mut Vec<LevelChange>,
     ) {
-        self.apply(Some(from), Some(to), level, changes);
+        self.apply(Some(from), Some(to), level, shape, changes);
     }
 
     fn apply(
@@ -197,21 +370,22 @@ impl TicketLevels {
         from: Option<ChunkPos>,
         to: Option<ChunkPos>,
         level: u8,
+        shape: &TicketShape,
         changes: &mut Vec<LevelChange>,
     ) {
         if level > self.max || from == to {
             return;
         }
-        let reach = i32::from(self.max - level);
+        let reach = shape.reach(level, self.max);
         if let (Some(a), Some(b)) = (from, to)
             && (a.x.abs_diff(b.x) > 2 * reach.cast_unsigned()
                 || a.z.abs_diff(b.z) > 2 * reach.cast_unsigned())
         {
             // The squares do not overlap: sweeping their bounding box would only waste time.
-            self.sweep(Some(a), None, level, reach, changes);
-            self.sweep(None, Some(b), level, reach, changes);
+            self.sweep(Some(a), None, level, shape, reach, changes);
+            self.sweep(None, Some(b), level, shape, reach, changes);
         } else {
-            self.sweep(from, to, level, reach, changes);
+            self.sweep(from, to, level, shape, reach, changes);
         }
     }
 
@@ -222,6 +396,7 @@ impl TicketLevels {
         from: Option<ChunkPos>,
         to: Option<ChunkPos>,
         level: u8,
+        shape: &TicketShape,
         reach: i32,
         changes: &mut Vec<LevelChange>,
     ) {
@@ -230,15 +405,12 @@ impl TicketLevels {
             (Some(c), None) | (None, Some(c)) => ((c.x, c.z), (c.x, c.z)),
             (None, None) => return,
         };
+        let max = self.max;
         let given = |center: Option<ChunkPos>, x: i32, z: i32| match center {
-            Some(c) => {
-                let d = c.x.abs_diff(x).max(c.z.abs_diff(z));
-                if d > reach.cast_unsigned() {
-                    UNLOADED
-                } else {
-                    level + d as u8
-                }
-            }
+            Some(c) => match shape.given(level, x - c.x, z - c.z) {
+                given if given > max => UNLOADED,
+                given => given,
+            },
             None => UNLOADED,
         };
         for z in lo.1 - reach..=hi.1 + reach {
@@ -326,24 +498,24 @@ mod tests {
     fn levels_follow_tickets() {
         let mut levels = TicketLevels::default();
         let mut changes = Vec::new();
-        levels.add(ChunkPos::new(0, 0), 31, &mut changes);
+        levels.add(ChunkPos::new(0, 0), 31, &TicketShape::Square, &mut changes);
         assert_eq!(changes.len(), 27 * 27);
         assert_eq!(levels.level(ChunkPos::new(2, -1)), 33);
-        levels.add(ChunkPos::new(1, 0), 30, &mut changes);
+        levels.add(ChunkPos::new(1, 0), 30, &TicketShape::Square, &mut changes);
         assert_eq!(levels.level(ChunkPos::new(2, -1)), 31);
         changes.clear();
-        levels.remove(ChunkPos::new(1, 0), 30, &mut changes);
+        levels.remove(ChunkPos::new(1, 0), 30, &TicketShape::Square, &mut changes);
         assert_eq!(levels.level(ChunkPos::new(2, -1)), 33);
-        levels.remove(ChunkPos::new(0, 0), 31, &mut changes);
+        levels.remove(ChunkPos::new(0, 0), 31, &TicketShape::Square, &mut changes);
         assert_eq!(levels.level(ChunkPos::new(0, 0)), UNLOADED);
         assert!(levels.counts.is_empty());
         assert_eq!(required_status(34), Some(ChunkStatus::InitializeLight));
         assert_eq!(required_status(45), None);
     }
 
-    /// Random adds, removes and moves (by one chunk, a few chunks and far) give the same
-    /// levels as computing them from scratch, and the reported changes are exactly the
-    /// chunks whose level changed.
+    /// Random adds, removes and moves (by one chunk, a few chunks and far) of square and
+    /// view-shaped tickets give the same levels as computing them from scratch, and the
+    /// reported changes are exactly the chunks whose level changed.
     #[test]
     fn moves_equal_full_recompute() {
         let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
@@ -353,9 +525,10 @@ mod tests {
             seed ^= seed << 17;
             jcast::l2i((seed % u64::from(bound)).cast_signed())
         };
-        for max in [MAX_LEVEL, BLOCK_TICKING_LEVEL] {
+        let area = TicketShape::Area(Arc::new(TicketArea::view(3, 0)));
+        for max in [MAX_LEVEL, MAX_TICKET_LEVEL, BLOCK_TICKING_LEVEL] {
             let mut levels = TicketLevels::with_max(max);
-            let mut tickets: Vec<(ChunkPos, u8)> = Vec::new();
+            let mut tickets: Vec<(ChunkPos, u8, TicketShape)> = Vec::new();
             let mut changes = Vec::new();
             for _ in 0..600 {
                 let before = expected(&tickets, max);
@@ -363,25 +536,34 @@ mod tests {
                 match next(4) {
                     0 | 1 if !tickets.is_empty() => {
                         let i = jcast::index(next(tickets.len() as u32));
-                        let (from, level) = tickets[i];
+                        let (from, level, shape) = tickets[i].clone();
                         let step = [1, 1, 1, 3, 60][jcast::index(next(5))];
                         let to = ChunkPos::new(
                             from.x + next(2 * step + 1) - step.cast_signed(),
                             from.z + next(2 * step + 1) - step.cast_signed(),
                         );
-                        levels.shift(from, to, level, &mut changes);
+                        levels.shift(from, to, level, &shape, &mut changes);
                         tickets[i].0 = to;
                     }
                     2 if !tickets.is_empty() => {
-                        let (pos, level) =
+                        let (pos, level, shape) =
                             tickets.swap_remove(jcast::index(next(tickets.len() as u32)));
-                        levels.remove(pos, level, &mut changes);
+                        levels.remove(pos, level, &shape, &mut changes);
                     }
                     _ => {
                         let pos = ChunkPos::new(next(40) - 20, next(40) - 20);
                         let level = 18 + next(30) as u8;
-                        levels.add(pos, level, &mut changes);
-                        tickets.push((pos, level));
+                        let shape = if next(3) == 0 {
+                            area.clone()
+                        } else {
+                            TicketShape::Square
+                        };
+                        let level = match &shape {
+                            TicketShape::Area(a) => a.full_level() + next(3) as u8,
+                            TicketShape::Square => level,
+                        };
+                        levels.add(pos, level, &shape, &mut changes);
+                        tickets.push((pos, level, shape));
                     }
                 }
                 let after = expected(&tickets, max);
@@ -407,22 +589,128 @@ mod tests {
         }
     }
 
-    /// Levels from scratch: the lowest `level + distance` of any ticket, up to `max`.
-    fn expected(tickets: &[(ChunkPos, u8)], max: u8) -> FxHashMap<ChunkPos, u8> {
+    /// Levels from scratch: the lowest level any ticket gives (`level + distance` for a
+    /// square, `level + offset` for an area), up to `max`.
+    fn expected(tickets: &[(ChunkPos, u8, TicketShape)], max: u8) -> FxHashMap<ChunkPos, u8> {
         let mut out = FxHashMap::default();
-        for &(c, level) in tickets {
+        for (c, level, shape) in tickets {
+            let level = *level;
             if level > max {
                 continue;
             }
-            let reach = i32::from(max - level);
+            let reach = shape.reach(level, max);
             for z in c.z - reach..=c.z + reach {
                 for x in c.x - reach..=c.x + reach {
-                    let given = level + c.x.abs_diff(x).max(c.z.abs_diff(z)) as u8;
+                    let given = match shape {
+                        TicketShape::Square => {
+                            u32::from(level) + c.x.abs_diff(x).max(c.z.abs_diff(z))
+                        }
+                        TicketShape::Area(a) => a
+                            .offset(x - c.x, z - c.z)
+                            .map_or(u32::MAX, |o| u32::from(level) + u32::from(o)),
+                    };
+                    if given > u32::from(max) {
+                        continue;
+                    }
                     let entry = out.entry(ChunkPos::new(x, z)).or_insert(UNLOADED);
-                    *entry = (*entry).min(given);
+                    *entry = (*entry).min(given as u8);
                 }
             }
         }
         out
+    }
+
+    /// `ChunkTrackingView.isWithinDistance` with the outer chunks next to the view border.
+    fn client_sees(distance: i32, dx: i32, dz: i32) -> bool {
+        let x = i64::from((dx.abs() - 2).max(0));
+        let z = i64::from((dz.abs() - 2).max(0));
+        x * x + z * z < i64::from(distance) * i64::from(distance)
+    }
+
+    /// A view-shaped ticket at its full level makes exactly the chunks a client sees full
+    /// (grown by `rings`), not the square's corners, and only chunks next to full ones are lit.
+    #[test]
+    fn view_area_is_the_client_view() {
+        for distance in 2..=32 {
+            for rings in 0..=1 {
+                let area = TicketArea::view(distance, rings);
+                let shape = TicketShape::Area(Arc::new(TicketArea::view(distance, rings)));
+                let reach = distance + 20;
+                let grown = |dx: i32, dz: i32| {
+                    (-rings..=rings)
+                        .any(|a| (-rings..=rings).any(|b| client_sees(distance, dx + a, dz + b)))
+                };
+                let mut full = 0;
+                for dz in -reach..=reach {
+                    for dx in -reach..=reach {
+                        let level = shape.given(area.full_level(), dx, dz);
+                        assert_eq!(
+                            level <= FULL_LEVEL,
+                            grown(dx, dz),
+                            "{distance} {rings} {dx} {dz}"
+                        );
+                        if level <= FULL_LEVEL {
+                            full += 1;
+                            assert!(dx.abs().max(dz.abs()) <= area.full_radius());
+                        }
+                        let lit = (-1..=1).any(|a| (-1..=1).any(|b| grown(dx + a, dz + b)));
+                        assert_eq!(
+                            level <= MAX_TICKET_LEVEL,
+                            lit,
+                            "{distance} {rings} {dx} {dz}"
+                        );
+                    }
+                }
+                let square = (2 * distance + 5) * (2 * distance + 5);
+                if rings == 0 {
+                    assert!(full < square, "{distance}: {full} of {square}");
+                }
+            }
+        }
+        // View distance 10: 473 of Vanilla's 625 full chunks.
+        let area = TicketArea::view(10, 0);
+        let full = (-12..=12)
+            .flat_map(|z| (-12..=12).map(move |x| (x, z)))
+            .filter(|&(x, z)| {
+                area.offset(x, z)
+                    .is_some_and(|o| area.full_level() + o <= FULL_LEVEL)
+            })
+            .count();
+        assert_eq!(full, 473);
+    }
+
+    /// From any chunk to one of its eight neighbours a view-shaped ticket's level changes by
+    /// at most one, like a square's: so a chunk at entity ticking level has full chunks two
+    /// around it and one at block ticking level one around it, and an entity or a block
+    /// change at the edge of the ticking chunks never reaches a chunk that is not loaded.
+    #[test]
+    fn view_area_levels_step_by_one() {
+        for distance in 2..=32 {
+            for rings in 0..=1 {
+                let area = TicketArea::view(distance, rings);
+                let shape = TicketShape::Area(Arc::new(TicketArea::view(distance, rings)));
+                let level = area.full_level();
+                let reach = area.radius + 2;
+                for dz in -reach..=reach {
+                    for dx in -reach..=reach {
+                        let here = shape.given(level, dx, dz);
+                        for (a, b) in [(1, 0), (0, 1), (1, 1), (1, -1)] {
+                            let there = shape.given(level, dx + a, dz + b);
+                            if here.min(there) < MAX_LEVEL {
+                                assert!(here.abs_diff(there) <= 1, "{distance} {dx} {dz}");
+                            }
+                        }
+                        if here <= ENTITY_TICKING_LEVEL {
+                            for (a, b) in (-2..=2).flat_map(|a| (-2..=2).map(move |b| (a, b))) {
+                                assert!(shape.given(level, dx + a, dz + b) <= FULL_LEVEL);
+                            }
+                        }
+                    }
+                }
+                // Nearer chunks never get a higher level than farther ones on the axes, so
+                // they load first.
+                assert!(shape.given(level, 0, 0) < shape.given(level, distance, 0));
+            }
+        }
     }
 }

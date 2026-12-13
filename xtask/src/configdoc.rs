@@ -104,7 +104,9 @@ pub fn render() -> String {
             Profile::Performance => {
                 "`paper` plus Soulshale's strongest optimisations that change Vanilla behaviour \
                  only a little (activation range, merge radii, spawn intervals and despawn \
-                 tuning, simulation distance 8, overload protection). Rules it does not set take \
+                 tuning, simulation distance 8, overload protection, only the chunks of the \
+                 client's view circle loaded fully: farms and redstone in the corners of the \
+                 simulation distance stop while the player is away). Rules it does not set take \
                  the `paper` value."
             }
             Profile::Crowd => {
