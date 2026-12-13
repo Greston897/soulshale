@@ -8,15 +8,22 @@ use crate::http::{Body, Config, Http, Request};
 #[derive(Debug)]
 pub enum NoResponse {}
 
+/// Without the browser's host, a client has nothing to hold.
+#[cfg(not(feature = "browser"))]
+#[derive(Debug)]
+pub struct NoClient;
+
 #[cfg(not(feature = "browser"))]
 impl Http for Wasi {
-    type Client = ();
+    type Client = NoClient;
     type Response = NoResponse;
     type Reader = io::Empty;
 
-    fn client(_config: &Config) {}
+    fn client(_config: &Config) -> NoClient {
+        NoClient
+    }
 
-    fn send(_client: &(), _request: &Request<'_>, _body: Body<'_>) -> io::Result<NoResponse> {
+    fn send(_client: &NoClient, _request: &Request<'_>, _body: Body<'_>) -> io::Result<NoResponse> {
         Err(io::ErrorKind::Unsupported.into())
     }
 
