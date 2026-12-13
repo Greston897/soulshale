@@ -80,12 +80,11 @@ pub fn on_move(
             Some(mv.to - mv.from),
         );
     }
-    let dy = mv.to.y - mv.from.y;
     check_fall_damage(
         entity,
         player,
         env,
-        dy,
+        mv.to - mv.from,
         (mv.on_ground, crouching),
         mv.known_movement,
     );
@@ -405,48 +404,38 @@ fn check_fall_damage(
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,
     env: &mut Env<'_>,
-    dy: f64,
+    movement: Vec3,
     (on_ground, crouching): (bool, bool),
     known_movement: Vec3,
 ) {
+    let dy = movement.y;
     // 26.4 no longer updates the fluids here (`LivingEntity.checkFallDamage`).
     let pos = entity.as_ref().pos();
+    if dy < 0.0 {
+        fall_damage_resetting_hack(entity, player, env, movement);
+    }
     let on_pos = super::travel::on_pos(env, player, pos, 0.2);
     let Some(on_state) = env.blocks.block_state(on_pos) else {
         // `touchingUnloadedChunk`.
         return;
     };
-    if !player.survival.fluids.in_water() && dy < 0.0 {
+    // `updateFallDistanceAndCheckFallDamage`: the fall of the move, scaled by
+    // `EntityFluidInteraction.getFallDistanceMultiplier` (water touched on the way or around
+    // the player ends it, lava halves it).
+    if dy < 0.0 {
         player.survival.fall_distance -= dy;
     }
-    // `ServerPlayer.checkFallDamage`: the landing after a mace smash on the ground bursts
-    // block particles.
-    if player.survival.spawn_extra_particles_on_fall
-        && on_ground
-        && player.survival.fall_distance > 0.0
-    {
-        let center = Vec3::new(
-            f64::from(on_pos.x) + 0.5,
-            f64::from(on_pos.y) + 1.0,
-            f64::from(on_pos.z) + 0.5,
-        );
-        let count = (50.0 * player.survival.fall_distance).clamp(0.0, 200.0) as i32;
-        let mut particle = crate::level::particles::simple("minecraft:block");
-        soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
-        let packet = crate::level::particles::packet(
-            particle,
-            center,
-            count,
-            Vec3::new(0.3, 0.3, 0.3),
-            f64::from(0.15_f32),
-        );
-        env.out.push(Effect::Nearby {
-            pos: center,
-            range: 32.0,
-            except: None,
-            packet: SharedPacket::of(&packet),
-        });
-        player.survival.spawn_extra_particles_on_fall = false;
+    let fluids = player.survival.fluids;
+    let multiplier = if player.survival.water_touched_while_moving || fluids.in_water() {
+        0.0
+    } else if fluids.in_lava() {
+        0.5
+    } else {
+        1.0
+    };
+    player.survival.fall_distance *= multiplier;
+    if on_ground {
+        mace_landing_particles(player, env, on_pos, on_state);
     }
     if on_ground {
         let fall = player.survival.fall_distance;
@@ -548,6 +537,107 @@ fn check_fall_damage(
         reset_fall_distance(player);
         player.survival.last_climbable = None;
     }
+}
+
+/// `ServerPlayer.checkFallDamage` of a landing: after a mace smash on the ground the landing
+/// bursts block particles.
+fn mace_landing_particles(
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    on_pos: BlockPos,
+    on_state: soulshale_data::block::BlockState,
+) {
+    if player.survival.spawn_extra_particles_on_fall && player.survival.fall_distance > 0.0 {
+        let center = Vec3::new(
+            f64::from(on_pos.x) + 0.5,
+            f64::from(on_pos.y) + 1.0,
+            f64::from(on_pos.z) + 0.5,
+        );
+        let count = (50.0 * player.survival.fall_distance).clamp(0.0, 200.0) as i32;
+        let mut particle = crate::level::particles::simple("minecraft:block");
+        soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(on_state.0));
+        let packet = crate::level::particles::packet(
+            particle,
+            center,
+            count,
+            Vec3::new(0.3, 0.3, 0.3),
+            f64::from(0.15_f32),
+        );
+        env.out.push(Effect::Nearby {
+            pos: center,
+            range: 32.0,
+            except: None,
+            packet: SharedPacket::of(&packet),
+        });
+        player.survival.spawn_extra_particles_on_fall = false;
+    }
+}
+
+/// `ServerPlayer.fallDamageResettingHack` of a downward client move: the blocks its box
+/// passes from `position - movement` to the player's position. A climbable block, cobweb or
+/// sweet berry bush the player's position passes (`#fall_damage_resetting`) and an End portal,
+/// End gateway or instant Nether portal reset the fall; water on the way zeroes the fall
+/// distance multiplier until the next fluid update (`visitedFluidDuringMovement`).
+fn fall_damage_resetting_hack(
+    entity: &EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &Env<'_>,
+    movement: Vec3,
+) {
+    use crate::survival::inside::{collided_along_vector, for_each_block_intersected_between};
+    let e = entity.as_ref();
+    let to = e.pos();
+    let from = to - movement;
+    let target = e.aabb();
+    let start = target.offset(-movement.x, -movement.y, -movement.z);
+    let instant_nether = env.rules.get(Rule::PLAYERS_NETHER_PORTAL_DEFAULT_DELAY) == 0;
+    let (mut reset, mut water) = (false, false);
+    for_each_block_intersected_between(from, to, target, |pos, _| {
+        let Some(state) = env.blocks.block_state(pos) else {
+            return true;
+        };
+        let block = state.block();
+        let portal = block == soulshale_data::block::ids::END_PORTAL
+            || block == soulshale_data::block::ids::END_GATEWAY
+            || (block == soulshale_data::block::ids::NETHER_PORTAL && instant_nether);
+        if portal
+            || (crate::mob::spawn::in_block_tag(state, "minecraft:fall_damage_resetting")
+                && clips_block(pos, from, to))
+        {
+            reset = true;
+        }
+        let fluid = state.fluid_state();
+        if !fluid.is_empty() && env.facts.is_water(fluid) {
+            // `collidedWithFluid`: the fluid's box (`FluidState.getAABB`) on the way.
+            let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+            let height = crate::survival::blocks::fluid_height(env.blocks, env.facts, pos, fluid);
+            let part = soulshale_base::Aabb::new(x, y, z, x + 1.0, y + f64::from(height), z + 1.0);
+            water |= collided_along_vector(start, movement, part);
+        }
+        true
+    });
+    if reset {
+        reset_fall_distance(player);
+    }
+    if water {
+        player.survival.water_touched_while_moving = true;
+    }
+}
+
+/// `Shapes.block().clip(from, to, pos) != null`: the way from `from` to `to` starts in or
+/// passes through the block at `pos`.
+fn clips_block(pos: BlockPos, from: Vec3, to: Vec3) -> bool {
+    let diff = to - from;
+    if diff.length_sqr() < 1.0e-7 {
+        return false;
+    }
+    let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
+    let b = soulshale_base::Aabb::new(x, y, z, x + 1.0, y + 1.0, z + 1.0);
+    let test = from + diff * 0.001;
+    let inside = (x..x + 1.0).contains(&test.x)
+        && (y..y + 1.0).contains(&test.y)
+        && (z..z + 1.0).contains(&test.z);
+    inside || crate::mob::projectile::aabb_clip(&b, from, to).is_some()
 }
 
 /// `ShelfMushroomBlock.bounceOn`: the bounce sound at the block below that affects the

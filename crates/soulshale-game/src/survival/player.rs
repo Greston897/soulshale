@@ -384,6 +384,9 @@ pub struct Survival {
     pub last_climbable: Option<FallLocation>,
     /// The fluids around the player after the last update.
     pub fluids: FluidContact,
+    /// `touchedWhileMoving` of the water tracker: a move since the last fluid update passed
+    /// water (`visitedFluidDuringMovement`), so the fall distance multiplier is zero.
+    pub water_touched_while_moving: bool,
     /// Portal cooldown, the portal the player stands in and the end credits.
     pub portal: crate::portal::PortalState,
     /// The player's box at the end of the last tick, for portals touched on the way.
