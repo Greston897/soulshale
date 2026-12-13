@@ -153,20 +153,35 @@ export async function support() {
 export const MEMORY_CHOICES = [512, 1024, 1536, 2048];
 const DEFAULT_MEMORY = 1024;
 
+// Every thread's stack (`soulshale_platform::thread::STACK`, `RUST_MIN_STACK`) is reserved in
+// the memory, of which a thread touches only the little it uses: untouched pages take no RAM.
+const STACK_MiB = 16;
+// The module's own memory (its data and the main thread's 8 MiB stack: 17.4 MiB) and the C
+// library allocator's own tables, outside the live heap the server's budget counts.
+const FIXED_MiB = 32;
+// The memory's largest size in pages (wasm32: 4 GiB).
+const MAX_PAGES = 65536;
+
+// Room for the threads the server runs at once with `cores` cores (worker pools, storage,
+// network, the scoped threads of the start): measured 23 at 4 cores and 33 at 8, twice that.
+const maxThreads = (cores) => 5 * cores + 24;
+
 // The memory, cores and budget a start uses: `memoryMiB` one of MEMORY_CHOICES (default
 // 1024; others are refused with `memory`). Half the cores (1–8), at most one per 128 MiB.
-// Every thread takes a 16 MiB stack of the memory; the rest less 128 MiB is the server's
-// memory budget. `viewDistance` is the form's default for a new world.
+// The memory's maximum (`pages`) is `memoryMiB` and room for the threads' stacks on top, as
+// their reservations take address space but hardly RAM; the server's memory budget is
+// `memoryMiB` less the module's fixed memory, and its live heap stays within it
+// (`performance.overload.memory-percent`). `viewDistance` is the form's default for a new world.
 export function defaults({ memoryMiB = DEFAULT_MEMORY } = {}) {
   if (!MEMORY_CHOICES.includes(memoryMiB)) {
     throw new RuntimeError('memory', `The memory is one of ${MEMORY_CHOICES.join(', ')} MiB.`);
   }
   const bytes = memoryMiB * MiB;
   const cores = Math.max(1, Math.min(8, Math.floor((navigator.hardwareConcurrency || 2) / 2), Math.floor(bytes / (128 * MiB))));
-  const threads = Math.ceil(2.5 * cores) + 5;
-  const budgetMiB = Math.max(128, memoryMiB - threads * 16 - 128);
+  const pages = Math.min(MAX_PAGES, ((memoryMiB + maxThreads(cores) * STACK_MiB) * MiB) / PAGE);
+  const budgetMiB = memoryMiB - FIXED_MiB;
   const viewDistance = budgetMiB < 1024 ? 6 : budgetMiB < 2048 ? 8 : 10;
-  return { memoryMiB, pages: bytes / PAGE, cores, budgetMiB, viewDistance };
+  return { memoryMiB, pages, cores, budgetMiB, viewDistance };
 }
 
 // ----- storage -----
@@ -322,8 +337,8 @@ export const servers = {
 // ----- runs -----
 
 // The storage, mounts and environment of a run of the server `value`.
-function runOptions(value, { pages, env = {} }) {
-  const { cores, budgetMiB } = defaults({ memoryMiB: (pages * PAGE) / MiB });
+function runOptions(value, { memoryMiB, env = {} }) {
+  const { pages, cores, budgetMiB } = defaults({ memoryMiB });
   return {
     maximum: pages,
     storage: { module: storageModule, root: folderPath(value) },
@@ -337,8 +352,8 @@ function runOptions(value, { pages, env = {} }) {
       TMPDIR: '/tmp',
       SOULSHALE_CORES: String(cores),
       SOULSHALE_PERFORMANCE__BUDGET__MEMORY: String(budgetMiB),
-      // The memory's maximum in bytes, for the shell's memory statistics.
-      SOULSHALE_WEB_MEMORY_LIMIT: String(pages * PAGE),
+      // The chosen memory in bytes, for the shell's memory statistics.
+      SOULSHALE_WEB_MEMORY_LIMIT: String(memoryMiB * MiB),
       ...(DEVELOPER ? developerEnv : {}),
       ...env,
     },
@@ -357,13 +372,13 @@ async function runShell(value, args) {
   const { module: compiledModule, limits } = await module();
   let out = '';
   let err = '';
-  const { pages } = defaults();
+  const { memoryMiB } = defaults();
   return new Promise((resolve, reject) => {
     startServer({
       module: compiledModule,
       limits,
       args,
-      ...runOptions(value, { pages }),
+      ...runOptions(value, { memoryMiB }),
       onOutput: (text, stream) => {
         if (stream === 'stderr') err += text;
         else out += text;
@@ -424,10 +439,10 @@ export async function start(id, { eulaAccepted = false, memoryMiB, tunnelTicket,
     current = await folderBeforeStart(value, onEvent);
     await acceptEula(current, eulaAccepted);
     await store.remove(`${TMP}/${id}`);
-    const { pages } = defaults({ memoryMiB });
+    defaults({ memoryMiB });
     const { module: compiledModule, limits } = await module();
     onEvent({ event: 'storage', ...(await storage.estimate()) });
-    const session = await launch(current, { pages, tunnelTicket, compiledModule, limits, onOutput, onEvent, onExit, releaseAll });
+    const session = await launch(current, { memoryMiB, tunnelTicket, compiledModule, limits, onOutput, onEvent, onExit, releaseAll });
     return session;
   } catch (error) {
     releaseAll();
@@ -501,7 +516,7 @@ async function acceptEula(value, accepted) {
     + `#${date}\neula=true\n`);
 }
 
-async function launch(value, { pages, tunnelTicket, compiledModule, limits, onOutput, onEvent, onExit, releaseAll }) {
+async function launch(value, { memoryMiB, tunnelTicket, compiledModule, limits, onOutput, onEvent, onExit, releaseAll }) {
   const id = value.id;
   const listeners = new Set();
   const timers = [];
@@ -555,7 +570,7 @@ async function launch(value, { pages, tunnelTicket, compiledModule, limits, onOu
   server = await startServer({
     module: compiledModule,
     limits,
-    ...runOptions(value, { pages, env: tunnelTicket ? { SOULSHALE_TUNNEL_TICKET: tunnelTicket } : {} }),
+    ...runOptions(value, { memoryMiB, env: tunnelTicket ? { SOULSHALE_TUNNEL_TICKET: tunnelTicket } : {} }),
     onOutput: (text, stream) => {
       notify('output', text);
       onOutput(text, stream);

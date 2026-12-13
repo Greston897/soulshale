@@ -526,30 +526,46 @@ function event(ptr, len) {
   return E.SUCCESS;
 }
 
+// A WebSocket that fails before it opens is tried once more after this pause: the browser's
+// first one to the gateway after a start can fail where the next one opens.
+const CONNECT_RETRY_MS = 1000;
+
 function connect(hostPtr, hostLen, portNumber, fdPtr) {
   const host = readString(hostPtr, hostLen);
   const url = gateway.replaceAll('{host}', host).replaceAll('{port}', String(u32(portNumber)));
   return new Promise((done) => {
-    let ws;
-    try {
-      ws = new WebSocket(url);
-    } catch {
-      done(E.CONNREFUSED);
-      return;
-    }
+    let ws = null;
+    let ended = false;
+    const end = (errno) => {
+      if (ended) return;
+      ended = true;
+      clearTimeout(timer);
+      done(errno);
+    };
     const timer = setTimeout(() => {
-      ws.close();
-      done(E.TIMEDOUT);
+      ws?.close();
+      end(E.TIMEDOUT);
     }, 15000);
-    ws.onopen = () => {
-      clearTimeout(timer);
-      setU32(fdPtr, allocate(socketEntry(ws)));
-      done(E.SUCCESS);
+    const open = (retries) => {
+      try {
+        ws = new WebSocket(url);
+      } catch {
+        end(E.CONNREFUSED);
+        return;
+      }
+      ws.onopen = () => {
+        if (ended) return ws.close();
+        setU32(fdPtr, allocate(socketEntry(ws)));
+        end(E.SUCCESS);
+      };
+      ws.onerror = ws.onclose = () => {
+        if (ended) return;
+        ws.onerror = ws.onclose = null;
+        if (retries > 0) setTimeout(() => !ended && open(retries - 1), CONNECT_RETRY_MS);
+        else end(E.CONNREFUSED);
+      };
     };
-    ws.onerror = ws.onclose = () => {
-      clearTimeout(timer);
-      done(E.CONNREFUSED);
-    };
+    open(1);
   });
 }
 

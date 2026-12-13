@@ -611,14 +611,18 @@ impl Budget {
 }
 
 /// The memory the server holds itself in bytes as its memory limit counts it: with a cgroup
-/// memory limit what the cgroup holds besides droppable file pages, else the process's own
-/// resident memory without file pages. Linux reports the process's counters per CPU and
-/// approximately (on hosts with many CPUs tens of MiB too high), the cgroup's exactly.
+/// memory limit what the cgroup holds besides droppable file pages, on WebAssembly the live
+/// heap (the budget there is the linear memory's maximum less the code, data and thread
+/// stacks), else the process's own resident memory without file pages. Linux reports the
+/// process's counters per CPU and approximately (on hosts with many CPUs tens of MiB too
+/// high), the cgroup's exactly.
 pub(crate) fn held_memory() -> Option<u64> {
-    platform::limits::limited_memory().or_else(|| {
-        let process = soulshale_platform::limits::process();
-        process.owned.or(process.rss)
-    })
+    platform::limits::limited_memory()
+        .or_else(soulshale_platform::embed::allocated_memory)
+        .or_else(|| {
+            let process = soulshale_platform::limits::process();
+            process.owned.or(process.rss)
+        })
 }
 
 /// Lowers the calling thread's scheduling priority (raising the nice value needs no rights).
