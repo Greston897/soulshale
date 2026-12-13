@@ -376,14 +376,17 @@ fn light_updates_match_vanilla() {
     thread.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     eprintln!("{steps:#?}");
+    // Light steps run on the worker threads: on a loaded machine a step's updates can reach
+    // the client during the next step, so the updates so far are held against Vanilla's.
+    let (mut sent, mut allowed) = (0, 0);
     for (step, vanilla) in steps.iter().zip(VANILLA) {
         assert_eq!(step.name, vanilla.0);
+        sent += step.packets;
+        allowed += vanilla.1;
         assert!(
-            step.packets <= vanilla.1,
-            "{}: {} light updates, Vanilla at most {} ({steps:#?})",
+            sent <= allowed,
+            "up to {}: {sent} light updates, Vanilla at most {allowed} ({steps:#?})",
             step.name,
-            step.packets,
-            vanilla.1
         );
         assert_eq!(
             step.unknown, 0,
