@@ -176,6 +176,11 @@ impl Chunks {
                 if done(world, system) {
                     break;
                 }
+                // Like a synchronous load: a queued job runs here rather than waiting for a
+                // worker of lower priority that may not get a core.
+                if world.slots.executor.help() {
+                    continue;
+                }
                 match world
                     .done_rx
                     .get_mut()
