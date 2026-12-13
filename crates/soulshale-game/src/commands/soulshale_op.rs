@@ -195,7 +195,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 22] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 21] = [
         (
             SoulshaleOp::Version,
             "version",
