@@ -159,3 +159,22 @@ fn drag_skips_a_slot_its_handler_filled() {
     assert_eq!((slots[0].item, slots[0].count), (stack("dirt", 1).item, 64));
     assert_eq!((slots[1].item, slots[1].count), (stack("stone", 1).item, 2));
 }
+
+/// The cursor that commands (`player.cursor`, `/clear`) and plugins read and write is the open
+/// menu's carried stack (`containerMenu.getCarried()`), never the inventory menu's while a
+/// container is open.
+#[test]
+fn cursor_is_the_open_menus_carried_stack() {
+    let (_level, mut inv) = open_chest(&[]);
+    inv.menu.carried = stack("stone", 1);
+    if let Some(menu) = inv.container.as_deref_mut() {
+        menu.state.carried = stack("emerald", 8);
+    }
+    assert_eq!(inv.carried().count, 8);
+    *inv.carried_mut() = stack("emerald", 12);
+    let open = inv.container.as_deref().map(|m| m.state.carried.count);
+    assert_eq!(open, Some(12));
+    assert_eq!(inv.menu.carried.count, 1);
+    inv.container = None;
+    assert_eq!(inv.carried().count, 1);
+}
