@@ -367,11 +367,17 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # The version tag names the archive's image and sets its version label; job publish
+      # pushes it under every tag.
+      - id: version
+        env:
+          TAGS: ${{ needs.meta.outputs.docker_tags }}
+        run: echo "tag=${TAGS%%,*}" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE_NAME }}
-          tags: type=sha,format=short
+          tags: type=raw,value=${{ steps.version.outputs.tag }}
           flavor: latest=false
       # The amd64 image, loaded to look inside.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
