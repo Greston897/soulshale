@@ -464,4 +464,28 @@ mod tests {
         assert!(!changes("Players", "send_message"));
         assert!(changes("Nothing", "unknown"));
     }
+
+    /// Every host function the tab-list numbers plugin (`plugins/soulshale-tablist`) calls, by
+    /// table. The public server runs it while its sessions are recorded for replays, so none
+    /// may count as an intervention; its join handler changes no record. Keep in step with the
+    /// plugin.
+    const TABLIST_PLUGIN_CALLS: &[(&str, &[&str])] = &[
+        (
+            "Data",
+            &["config_load", "config_string", "config_int", "config_bool"],
+        ),
+        ("Events", &["subscribe"]),
+        ("Scheduler", &["schedule", "cancel"]),
+        ("Server", &["stats"]),
+        ("Players", &["online", "set_tab_list"]),
+    ];
+
+    #[test]
+    fn the_tablist_plugin_changes_nothing_a_replay_compares() {
+        for (table, functions) in TABLIST_PLUGIN_CALLS {
+            for f in *functions {
+                assert!(!changes(table, f), "{table}::{f} counts as an intervention");
+            }
+        }
+    }
 }
