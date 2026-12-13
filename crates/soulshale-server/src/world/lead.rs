@@ -2,8 +2,8 @@
 //! "circle"`): Vanilla's square keeps two rings and the corners beyond the client view full,
 //! so a player flying diagonally finds the chunks it comes to already loaded. The circle has
 //! no such margin; instead a player that moved at least [`MIN_LEAD`] chunks within the last
-//! two seconds gets a second load ticket of the player's shape, moved ahead along that
-//! way by about the same distance (at most [`MAX_LEAD`]). Chunks behind and beside the
+//! two seconds along a steady direction gets a second load ticket of the player's shape,
+//! moved ahead along that way by about the same distance (at most [`MAX_LEAD`]). Chunks behind and beside the
 //! player load no earlier than in the plain circle; only those it heads for do. The lead
 //! ticket is an ordinary load ticket: chunks enter and leave it through the same paths as
 //! those of the player's own ticket, and it never changes the simulation distance.
@@ -28,7 +28,11 @@ const SAMPLES: usize = 5;
 /// sprinting creative flight, elytra, fast boats on ice; not walking or riding).
 const MIN_LEAD: i32 = 2;
 /// The farthest the lead ticket goes ahead, in chunks.
-const MAX_LEAD: i32 = 5;
+const MAX_LEAD: i32 = 3;
+/// The least cosine of the angle between the first and the second half of the way for a lead:
+/// a player that turns (by more than about 45 degrees) gets none until it flies straight again,
+/// so the lead does not load chunks in a direction the player leaves.
+const MIN_STEADY: f64 = 0.7;
 /// A step between two samples longer than this is a teleport, not a flight: the way starts
 /// again.
 const MAX_STEP: i32 = 6;
@@ -179,6 +183,15 @@ impl Lead {
         let (dx, dz) = (center.x - first.x, center.z - first.z);
         let length = f64::from(dx).hypot(f64::from(dz));
         if length < f64::from(MIN_LEAD) {
+            return;
+        }
+        let middle = self.trail.get(SAMPLES / 2).copied().unwrap_or(center);
+        let (ax, az) = (f64::from(middle.x - first.x), f64::from(middle.z - first.z));
+        let (bx, bz) = (
+            f64::from(center.x - middle.x),
+            f64::from(center.z - middle.z),
+        );
+        if ax * bx + az * bz < MIN_STEADY * ax.hypot(az) * bx.hypot(bz) {
             return;
         }
         let scale = length.min(f64::from(MAX_LEAD)) / length;
