@@ -537,28 +537,9 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh llvm-ar cargo-xwin "$HOME/.cache/wasi-sdk/$WASI_SDK/bin/clang" "$HOME/.cache/wasi-sdk/$WASI_SDK/bin/llvm-ar"
       - name: wasm32-wasip1-threads
-        run: |
-          sdk=~/.cache/wasi-sdk/$WASI_SDK
-          export CC_wasm32_wasip1_threads=$sdk/bin/clang AR_wasm32_wasip1_threads=$sdk/bin/llvm-ar
-          export CFLAGS_wasm32_wasip1_threads="--sysroot=$sdk/share/wasi-sysroot -pthread"
-          # Clippy with the clean-code rules (it compiles them too): the WASI code is linted
-          # only here. Once with the web shell (the platform's `browser` feature), once the
-          # platform alone (WASI without a browser, as under wasmtime).
-          cargo xtask lints --target wasm32-wasip1-threads \
-            -p soulshale-platform -p soulshale-base -p soulshale-nbt -p soulshale-data \
-            -p soulshale-chunk -p soulshale-protocol -p soulshale-config -p soulshale-datapack \
-            -p soulshale-command -p soulshale-light -p soulshale-world -p soulshale-multiversion \
-            -p soulshale-storage -p soulshale-worldgen -p soulshale-game -p soulshale-datafix \
-            -p soulshale-abi -p soulshale-plugin -p soulshale-plugin-host -p soulshale-net \
-            -p soulshale-bedrock -p soulshale-server -p soulshale-web
-          cargo xtask lints --target wasm32-wasip1-threads -p soulshale-platform
-      # clang-cl takes an MSVC version older than the one libdeflate requires unless told; the
-      # proxy's library does not build for Windows yet (its player handover is Unix-only).
+        run: bash scripts/portability-check.sh wasm32-wasip1-threads
       - name: Windows (x86_64-pc-windows-msvc)
-        run: |
-          eval "$(cargo xwin env --target x86_64-pc-windows-msvc)"
-          export CFLAGS_x86_64_pc_windows_msvc="$CFLAGS_x86_64_pc_windows_msvc -fms-compatibility-version=19.40"
-          cargo check --locked --target x86_64-pc-windows-msvc --workspace --exclude xtask --exclude soulshale-proxy
+        run: bash scripts/portability-check.sh windows
 
   test-worldgen:
     name: Tests (world generation ${{ matrix.part }})

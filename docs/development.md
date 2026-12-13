@@ -683,10 +683,14 @@ Guards against the mistakes that slip past both checks:
   toolchain install --component` without a toolchain name (rustup then ignores the component;
   use `rustup component add`) and keys Cargo ignores in a `Cargo.toml` (a dependency line a
   merge moved into a `[[bench]]` table).
-- The train check runs the tests with `--all-features` and the micro benchmarks' smoke run, like
-  ci.yml. What only ci.yml checks (portability builds, binary size, the Vanilla light worlds,
-  cargo-deny) is watched on dev: the test server's `soulshale-ci-watch` (every 10 minutes,
-  `scripts/dev-ci-status.sh`) sends a red CI run of dev to the signal inbox.
+- The train check (`scripts/train-check.sh`, run by `soulshale-check train`) checks what ci.yml
+  checks, in four parallel lanes with target directories of their own: the tests, doc tests,
+  benchmark smoke runs and the Vanilla light worlds; the quick check over the whole workspace
+  with cargo-deny and the licences; the portability builds (`scripts/portability-check.sh`,
+  shared with ci.yml); the binary size with the idle-CPU and join stall guards. A step added to
+  ci.yml belongs there too. Should dev still turn red on GitHub, the test server's
+  `soulshale-ci-watch` (every 10 minutes, `scripts/dev-ci-status.sh`) sends it to the signal
+  inbox.
 ### Binary size
 
 The `size` job of ci.yml (`cargo xtask size`) builds the server with the `release-fast` profile
