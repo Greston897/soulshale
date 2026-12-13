@@ -74,3 +74,11 @@ versions = ["1.20.2", "1.20.4", "1.20.6", "1.21.1"]
 key = "tags *: members the current version lacks"
 cause = "A recreated tag holds the members of the later older version it was recreated for (overworld_carver_replaceables with powder_snow, trim_templates with the 1.21 templates); the extra members only concern server-side rules."
 owner = "edge developer (by design)"
+
+# --- Open bugs ---
+
+[[difference]]
+versions = ["*"]
+key = "play: * minecraft:light_update"
+cause = "After the nether portal and the teleport back, Soulshale sends several times as many light updates as Vanilla (join and walking match)."
+owner = "world developer (#1228)"

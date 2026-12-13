@@ -1295,7 +1295,20 @@ impl Session {
 
     fn respawn(&mut self) -> std::result::Result<String, String> {
         let n = self.name.clone();
-        self.setup(&[format!("kill {n}")])?;
+        // A player still changing dimension after the portal step ignores `kill` (Vanilla
+        // keeps it invulnerable until its client confirms the teleport): kill until dead.
+        let dead = format!("entity @a[name={n},nbt={{Health:0.0f}}]");
+        let mut killed = false;
+        for _ in 0..10 {
+            self.setup(&[format!("kill {n}")])?;
+            if self.wait_for(1, &dead)? {
+                killed = true;
+                break;
+            }
+        }
+        if !killed {
+            return Err("still alive 10 kills after the portal step".to_owned());
+        }
         sleep_ms(3000);
         self.screenshot("death");
         // The death screen's "Respawn" button: 200 × 20 at (width / 2 - 100, height / 4 + 72).
