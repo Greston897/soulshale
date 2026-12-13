@@ -31,7 +31,7 @@ use soulshale_world::entity::{EntityId, Pose};
 use soulshale_protocol::compress::Codec;
 use soulshale_protocol::frame::encode_frame;
 use soulshale_protocol::tap::{BatchMark, PacketTap, Stage, Verdict};
-use soulshale_protocol::{Direction, Packet, SharedPacket, State};
+use soulshale_protocol::{Direction, Encode, Packet, SharedPacket, State};
 
 use crate::compute::Compute;
 use crate::global::Global;
@@ -248,6 +248,35 @@ impl Framing<'_> {
             out.clear();
         }
         out
+    }
+
+    /// [`Self::frame`] appended to `out`. Untapped, a body below the compression threshold is
+    /// encoded in place and gets its header put in front: no buffer per packet.
+    fn frame_into(&self, packet: &Waypoint, codec: &mut Codec, out: &mut Vec<u8>) {
+        if self.tapped {
+            out.extend_from_slice(&self.frame(packet, codec));
+            return;
+        }
+        let start = out.len();
+        soulshale_protocol::codec::write_varint(out, Waypoint::ID);
+        packet.encode(out);
+        let body = out.len() - start;
+        let marker = usize::from(self.threshold.is_some());
+        // A body this short has a one-byte length: `encode_frame`'s frame is length (with the
+        // uncompressed marker), marker, body.
+        if body + marker < 0x80 && self.threshold.is_none_or(|t| body < t) {
+            let len = u8::try_from(body + marker).unwrap_or(0);
+            if marker == 1 {
+                out.splice(start..start, [len, 0]);
+            } else {
+                out.insert(start, len);
+            }
+            return;
+        }
+        let body = out.split_off(start);
+        if encode_frame(&body, self.threshold, codec, out).is_err() {
+            out.truncate(start);
+        }
     }
 }
 
@@ -992,7 +1021,7 @@ impl PairCtx<'_> {
                     |c| packet(WaypointOperation::Update, source.uuid, Some(icon), Some(c));
                 let mut send = |cell: &OnceLock<Vec<u8>>, c| {
                     if kept.is_some() {
-                        batch.extend_from_slice(&self.framing.frame(&update(c), codec));
+                        self.framing.frame_into(&update(c), codec, batch);
                     } else {
                         batch.extend_from_slice(cached(cell, || {
                             self.framing.frame(&update(c), codec)
@@ -1005,7 +1034,7 @@ impl PairCtx<'_> {
                         if (now - angle).abs() > 0.008_726_646 {
                             row.angles.insert(s, now);
                             let p = update(Connection::Azimuth(now));
-                            batch.extend_from_slice(&self.framing.frame(&p, codec));
+                            self.framing.frame_into(&p, codec, batch);
                         }
                     }
                     Connection::Block(last) => {
@@ -1037,7 +1066,7 @@ impl PairCtx<'_> {
                     Connection::Azimuth(angle) => {
                         set_kind(row.kinds, s, Kind::Azimuth);
                         row.angles.insert(s, angle);
-                        batch.extend_from_slice(&self.framing.frame(&track(c), codec));
+                        self.framing.frame_into(&track(c), codec, batch);
                     }
                     Connection::Block(_) => {
                         set_kind(row.kinds, s, Kind::Block);
@@ -1213,5 +1242,41 @@ fn mob_snapshots(
                 retrack: retrack.contains(&id),
             },
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The in-place frame is byte for byte the frame of `encode_frame`, also where it falls back.
+    #[test]
+    fn frame_into_matches_frame() {
+        let tap = PacketTap::new();
+        let mut codec = Codec::default();
+        let icon = Icon {
+            style: None,
+            color: Some(0x12_34_56),
+        };
+        let targets = [
+            None,
+            Some(Connection::Azimuth(1.5)),
+            Some(Connection::Chunk(ChunkPos { x: -3, z: 7 })),
+        ];
+        for threshold in [None, Some(0), Some(20), Some(256)] {
+            let framing = Framing {
+                threshold,
+                tap: &tap,
+                tapped: false,
+            };
+            for c in targets {
+                let p = packet(WaypointOperation::Update, 7 << 64 | 9, Some(&icon), c);
+                let mut out = vec![1, 2, 3];
+                framing.frame_into(&p, &mut codec, &mut out);
+                let mut want = vec![1, 2, 3];
+                want.extend_from_slice(&framing.frame(&p, &mut codec));
+                assert_eq!(out, want, "{threshold:?} {c:?}");
+            }
+        }
     }
 }
