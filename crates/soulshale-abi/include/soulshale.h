@@ -12268,7 +12268,9 @@ struct SoulWorlds {
     SoulStatus (*plugin_data)(SoulContext *ctx, SoulWorldHandle world, uint32_t scope, int32_t x, int32_t z, const SoulByteSink *out);
     /**
      * Since 1.8. Replaces that plugin data (an empty compound removes it); saved with the
-     * world or the chunk.
+     * world or the chunk. A chunk's also inside the in-tick events whose world lends its
+     * level (block change and fluid flow events included, see the crate docs); the
+     * world's there answers `status::WRONG_OWNER`.
      */
     SoulStatus (*set_plugin_data)(SoulContext *ctx, SoulWorldHandle world, uint32_t scope, int32_t x, int32_t z, SoulBytes nbt);
     /**

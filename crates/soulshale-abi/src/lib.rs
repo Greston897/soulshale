@@ -43,8 +43,11 @@
 //! (events fired while the world is ticking). Inside the handlers of `PLAYER_INTERACT`,
 //! `INVENTORY_CLICK`, `INVENTORY_DRAG`, `CRAFT_ITEM` (a container's menu) and
 //! `INVENTORY_MOVE_ITEM` the event's world lends its level: block, block entity and block
-//! container writes apply at once there, and the action after the event runs on them; other
-//! writes and other in-tick events answer [`status::WRONG_OWNER`]. The [`owner::GLOBAL`] owner owns no world; only the
+//! container writes apply at once there, and the action after the event runs on them. A loaded
+//! chunk's plugin data (`worlds::set_plugin_data` with `data_scope::CHUNK`) is writable there
+//! too and inside `BLOCK_GROW`, `BLOCK_FORM`, `BLOCK_SPREAD`, `BLOCK_FADE`,
+//! `FLUID_LEVEL_CHANGE` and `BLOCK_FLUID_FLOW`; other writes and other in-tick events answer
+//! [`status::WRONG_OWNER`]. The [`owner::GLOBAL`] owner owns no world; only the
 //! explicit [`owner::EXCLUSIVE`] owner owns every world (no world ticks while it runs).
 //!
 //! # Values

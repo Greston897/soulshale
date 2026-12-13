@@ -15,7 +15,7 @@ use soulshale_base::BlockPos;
 use soulshale_config::{Config, RuleSet};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_game::entities::Entities;
-use soulshale_game::hooks::{GameHooks, HookWorld, LentLevel, LentMenu};
+use soulshale_game::hooks::{GameHooks, HookWorld, LentLevel, LentMenu, LentWrites};
 use soulshale_game::level::Level;
 use soulshale_plugin_host::{InteractTarget, Location, NewText, PluginHost, Settings, Text};
 use soulshale_protocol::text::Component;
@@ -406,15 +406,37 @@ impl LevelWrite for PluginWorld<'_> {
 
 impl LevelWrite for LevelView<'_> {
     fn level_mut(&mut self) -> Result<&mut Level, i32> {
-        let level = match (&mut self.level_mut, &mut self.lent) {
-            (Some(level), _) => &mut **level,
-            (None, Some((_, lent))) => {
-                lent.level_mut().ok_or(soulshale_abi::status::WRONG_OWNER)?
-            }
-            (None, None) => return Err(soulshale_abi::status::WRONG_OWNER),
-        };
+        if self.level_mut.is_some() && self.writes != LentWrites::World {
+            return Err(soulshale_abi::status::WRONG_OWNER);
+        }
+        let level = self.plugin_data_level()?;
         level.note_plugin_write();
         Ok(level)
+    }
+}
+
+/// The plugin data of loaded chunks ([`worlds::WorldsWrite::set_plugin_data`]), which the
+/// game never reads: one implementation for [`PluginWorld`] (tasks, always) and
+/// [`LevelView`] (whenever a hook site lends its level, at any [`LentWrites`]). Not counted
+/// on [`Level::plugin_writes`]: no running action depends on it.
+pub trait ChunkDataWrite: ReadWorld {
+    /// The level whose chunk plugin data to change; `WRONG_OWNER` when it is not lent here.
+    fn plugin_data_level(&mut self) -> Result<&mut Level, i32>;
+}
+
+impl ChunkDataWrite for PluginWorld<'_> {
+    fn plugin_data_level(&mut self) -> Result<&mut Level, i32> {
+        Ok(self.0.level_mut())
+    }
+}
+
+impl ChunkDataWrite for LevelView<'_> {
+    fn plugin_data_level(&mut self) -> Result<&mut Level, i32> {
+        match (&mut self.level_mut, &mut self.lent) {
+            (Some(level), _) => Ok(&mut **level),
+            (None, Some((_, lent))) => lent.level_mut().ok_or(soulshale_abi::status::WRONG_OWNER),
+            (None, None) => Err(soulshale_abi::status::WRONG_OWNER),
+        }
     }
 }
 
@@ -440,7 +462,8 @@ impl ReadWorld for PluginWorld<'_> {
 /// only what the hook site lends ([`HookWorld`]). Writes are `WRONG_OWNER` (plugins write
 /// through their tasks) except where the site lends its level writable ([`LentLevel`],
 /// [`LentMenu::level_mut`]): block, block entity and block container writes then apply at once
-/// ([`LevelWrite`]). Only the server's weather flags, which no world owns, are set at once
+/// ([`LevelWrite`], [`LentWrites::World`] only), and chunk plugin data writes at any
+/// [`LentWrites`] ([`ChunkDataWrite`]). Only the server's weather flags, which no world owns, are set at once
 /// always (as the global `set_weather`).
 pub struct LevelView<'a> {
     world: HookWorld<'a>,
@@ -460,6 +483,8 @@ pub struct LevelView<'a> {
     /// The level the hook site lends writable ([`LentLevel`]); [`HookWorld::level`] is then
     /// `None`, so it is the one source of the level.
     level_mut: Option<&'a mut Level>,
+    /// What plugins may change through `level_mut`.
+    writes: LentWrites,
     /// The server's weather, when the hook site has it.
     weather: Option<&'a std::sync::Mutex<soulshale_game::survival::weather::WeatherData>>,
 }
@@ -475,6 +500,7 @@ impl<'a> LevelView<'a> {
             tick: None,
             lent: None,
             level_mut: None,
+            writes: LentWrites::World,
             weather: None,
         }
     }
@@ -654,6 +680,7 @@ impl<'a> Hooks<'a> {
         };
         let mut view = self.view(world);
         view.level_mut = Some(&mut *lent.level);
+        view.writes = lent.writes;
         view
     }
 }

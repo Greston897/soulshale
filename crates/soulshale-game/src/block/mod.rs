@@ -52,6 +52,8 @@ pub mod note;
 pub mod piston;
 pub mod place;
 pub mod plate;
+#[cfg(test)]
+mod plugin_data_tests;
 pub mod portal;
 pub mod pot;
 pub mod projectile_hit;

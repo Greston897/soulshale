@@ -432,6 +432,7 @@ impl PlayContext<'_> {
         };
         let mut lent = crate::hooks::LentLevel {
             level,
+            writes: crate::hooks::LentWrites::World,
             player: Some((player, &*self.inventory)),
             attributes: self.attributes,
         };
