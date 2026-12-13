@@ -450,6 +450,9 @@ pub fn do_tick_end(
         let scratch = &mut player.survival.pose_scratch;
         let row = usize::try_from(entity.as_ref().kind_row()).unwrap_or(usize::MAX);
         let ahead = env.ahead.get(row);
+        // `Player.tick` fits the pose where the server's own step took the player;
+        // `tickPlayer` puts it back to its client's position only afterwards.
+        let step = player.survival.server_step;
         crate::elytra::update_player_pose(
             entity,
             player.survival.spin_attack.is_some(),
@@ -457,6 +460,7 @@ pub fn do_tick_end(
             exempt,
             crate::effect::attribute_map::scale_of(&player.survival.effects.modifiers),
             &mut |pos, dims| {
+                let pos = pos + step;
                 let aabb = super::ahead::pose_box(pos, dims);
                 ahead
                     .and_then(|a| a.fits(env.blocks, &aabb))
