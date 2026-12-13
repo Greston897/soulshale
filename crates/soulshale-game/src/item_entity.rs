@@ -176,8 +176,8 @@ pub struct Burn {
     pub splash_before: Option<Splash>,
     /// How often the item was hurt (`ItemEntity.hurtServer`: one `ENTITY_DAMAGE` each).
     pub hurts: u8,
-    /// The pitch of the burn sound of `lavaHurt`.
-    pub lava_sound: Option<f32>,
+    /// The pitches of the burn sounds of `lavaHurt`, one per lava block that hurt it.
+    pub lava_sounds: Vec<f32>,
     /// The pitch of `playEntityOnFireExtinguishedSound`: water or rain put the item out.
     pub extinguished: Option<f32>,
     /// The item fell into water with its move.
@@ -371,7 +371,8 @@ fn inside_blocks_fire(
     let was_on_fire = !immune && previous > 0;
     for step in inside.steps() {
         if let Some(damage) = step.fire {
-            // `BaseFireBlock.fireIgnite`, then the block's fire damage.
+            // `BaseFireBlock.fireIgnite`, then the fire damage of every fire block touched
+            // (`runAfter` per block; items have no invulnerability time).
             if !immune {
                 if data.fire_ticks < 0 {
                     data.fire_ticks += 1;
@@ -380,15 +381,20 @@ fn inside_blocks_fire(
                     data.fire_ticks = data.fire_ticks.max(160);
                 }
             }
-            hurt(data, world.types, world.types.in_fire, damage, burn);
+            for _ in 0..step.fire_blocks.max(1) {
+                hurt(data, world.types, world.types.in_fire, damage, burn);
+            }
         }
         if step.lava_blocks > 0 && !immune {
+            // `lavaIgnite` once per step, then `lavaHurt` for every lava block touched.
             data.fire_ticks = data.fire_ticks.max(300);
-            let before = burn.hurts;
-            hurt(data, world.types, world.types.lava, 4.0, burn);
-            // `shouldPlayLavaHurtSound`: every tenth tick, and when the item is destroyed.
-            if burn.hurts > before && (data.health <= 0 || data.tick_count.is_multiple_of(10)) {
-                burn.lava_sound = Some(2.0 + data.next_float() * 0.4);
+            for _ in 0..step.lava_blocks {
+                let before = burn.hurts;
+                hurt(data, world.types, world.types.lava, 4.0, burn);
+                // `shouldPlayLavaHurtSound`: every tenth tick, and when the item is destroyed.
+                if burn.hurts > before && (data.health <= 0 || data.tick_count.is_multiple_of(10)) {
+                    burn.lava_sounds.push(2.0 + data.next_float() * 0.4);
+                }
             }
         }
         if data.fire_ticks > 0 {
@@ -520,7 +526,7 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) 
             crate::level::game_event::GameEventContext::of(None),
         );
     }
-    if let Some(pitch) = burn.lava_sound {
+    for &pitch in &burn.lava_sounds {
         level.play_sound(
             None,
             pos.x,
@@ -1115,6 +1121,11 @@ pub fn tick(
         } else {
             move_item(data, old, (&mut v, &mut delta), block, solid)
         };
+        if no_physics {
+            // `applyEffectsFromBlocks` keeps the straight way of a `noPhysics` move for the
+            // next resting tick (`applyEffectsFromBlocksForLastMovements`).
+            data.last_movement = Some(crate::survival::inside::Movement::plain(old, moved.pos));
+        }
         out.pos = moved.pos;
         out.collision = Some((moved.hit_x || moved.hit_z, moved.hit_y));
         // `Entity.move` with `noPhysics` leaves the ground flag as it was.
