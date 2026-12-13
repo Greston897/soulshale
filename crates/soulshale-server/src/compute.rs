@@ -679,6 +679,18 @@ thread_local! {
     /// Whether this thread runs at the workers' lowered priority: threads it starts would
     /// inherit it.
     static LOWERED: Cell<bool> = const { Cell::new(false) };
+    /// Whether this thread is a tick helper of the pool.
+    static TICK_HELPER: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the calling thread is a tick helper (at the tick threads' OS priority).
+pub(crate) fn on_tick_helper() -> bool {
+    TICK_HELPER.get()
+}
+
+/// Whether the calling thread is a compute worker at the lowered priority.
+pub(crate) fn on_lowered_worker() -> bool {
+    LOWERED.get()
 }
 
 /// Starts the `workers` workers and the tick helpers of `generation`.
@@ -716,7 +728,10 @@ fn spawn_thread(
             }
             worker(&shared, generation);
         }
-        Role::Helper => helper(&shared, generation),
+        Role::Helper => {
+            TICK_HELPER.set(true);
+            helper(&shared, generation);
+        }
         Role::Plugin => plugin_worker(&shared),
     })
 }

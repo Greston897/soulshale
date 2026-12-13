@@ -78,7 +78,11 @@ the embedder's defaults through `Config::adapt_default`, values it fixes by assi
   a running tick phase (`Compute::scope`; only the helpers and the waiting thread take them, so
   a phase never waits for a part starved at the workers' priority) and a background priority
   heap for the workers (lower number first, FIFO within a priority). `InlineScheduler`
-  runs everything inline for deterministic tests.
+  runs everything inline for deterministic tests. While a world thread waits for chunk jobs
+  (a synchronous load, a flush; `world_setup/executor.rs`) it runs queued jobs itself, the
+  tick helpers are lent to it (one queued job per urgent turn), and the workers leave the jobs
+  they would start to them until the wait ends: on a host whose other processes keep every core
+  busy, idle-class workers get next to no CPU and would hold the wait up.
 - **Server thread** runs a port of Vanilla's `runServer`: 50 ms deadline per tick from the tick
   rate manager (rate, freeze, step, sprint), catch-up and "Can't keep up!" after 1 s + 20 ticks,
   pause when empty (`pause-when-empty-seconds`), and between ticks it handles messages until
