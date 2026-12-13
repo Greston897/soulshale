@@ -139,6 +139,7 @@ impl Chunks {
         self.simulation_tickets.insert(id, (pos, level));
         self.simulation.add_ticket(pos, level);
         self.simulation.run_updates();
+        self.ticking_epoch += 1;
         id
     }
 
@@ -147,6 +148,7 @@ impl Chunks {
         if let Some((pos, level)) = self.simulation_tickets.remove(&id) {
             self.simulation.remove_ticket(pos, level);
             self.simulation.run_updates();
+            self.ticking_epoch += 1;
         }
     }
 
@@ -160,6 +162,7 @@ impl Chunks {
             self.simulation.remove_ticket(*from, *level);
             self.simulation.add_ticket(pos, *level);
             self.simulation.run_updates();
+            self.ticking_epoch += 1;
             *from = pos;
         }
     }
@@ -178,6 +181,14 @@ impl Chunks {
             .get(&pos)
             .is_some_and(|h| h.level <= BLOCK_TICKING_LEVEL)
             && neighbours_full(&self.holders, pos)
+    }
+
+    /// Moves on with every change that can change [`Chunks::is_block_ticking`] of any chunk:
+    /// a holder added or removed, a holder level, entities loaded or a simulation ticket.
+    /// While it stands still, every chunk's answer stays what it was.
+    #[inline]
+    pub fn ticking_epoch(&self) -> u64 {
+        self.ticking_epoch
     }
 
     /// Whether scheduled ticks run in a chunk (`isPositionTickingWithEntitiesLoaded`).
@@ -203,6 +214,7 @@ impl Chunks {
     pub fn set_entities_loaded(&mut self, pos: ChunkPos, loaded: bool) {
         if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
             holder.entities_loaded = loaded;
+            self.ticking_epoch += 1;
         }
     }
 
@@ -306,6 +318,7 @@ impl Chunks {
             return;
         };
         holder.level = new;
+        self.ticking_epoch += 1;
         if new <= MAX_LEVEL {
             holder.unload_at = None;
             self.unload_candidates.remove(&pos);
