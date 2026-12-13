@@ -327,7 +327,7 @@ impl soulshale_command::Source for CommandSource {
                     .collect()
             }
             suggest::WHITELISTED => access.whitelisted_names(),
-            suggest::SOULSHALE_SECONDS | suggest::SOULSHALE_RADIUS | suggest::SOULSHALE_REPLAY => {
+            suggest::SOULSHALE_SECONDS | suggest::SOULSHALE_RADIUS => {
                 super::soulshale_help::suggestions(provider)
             }
             suggest::SCORE_HOLDERS => {

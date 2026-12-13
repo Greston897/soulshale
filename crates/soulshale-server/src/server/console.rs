@@ -26,15 +26,6 @@ impl Server {
         });
     }
 
-    /// Runs a command of the server itself on the overworld, without feedback.
-    pub(super) fn run_quiet_command(&mut self, line: &str) {
-        let global = Arc::clone(&self.global);
-        let line = line.to_owned();
-        self.run_on_overworld(move |w, others| {
-            crate::commands::run_quiet_command(w, others, &global.parts(), &line);
-        });
-    }
-
     /// An RCON command (`DedicatedServer.runCommand`): run like a console command, its
     /// feedback (also of what runs in other worlds) goes to `reply`.
     pub(crate) fn run_rcon_command(&mut self, line: String, address: String, reply: RconReply) {

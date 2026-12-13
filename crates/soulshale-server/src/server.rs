@@ -266,8 +266,6 @@ pub struct Server {
     net: Option<NetState>,
     /// UUIDs of the test bots this server started (`debug.test-bots`).
     test_bots: Vec<u128>,
-    /// The replay viewer (`debug.replay-library`).
-    replay: replay::Viewer,
     /// Who asked for the running reload of the hosted plugins (`soulshale plugins reload`).
     plugin_reload: Option<plugin_reload::Pending>,
     /// Joins whose UUID was still online, with the tick they arrived in: they wait until the
@@ -576,7 +574,6 @@ impl Server {
             return self.leave_held_tick(started);
         }
         self.heartbeat.phase(ServerPhase::Joins);
-        self.tick_replay();
         self.tick_clocks();
         // Joins left over from the last tick's limit (others are taken between ticks, see
         // `ServerMsg::Arrivals`). Until its login a player gets no broadcast (`NetSink`'s
@@ -1427,8 +1424,6 @@ use startup::{open_tick_log, prepare_levels};
 mod plugin_reload;
 #[path = "server/pre_login.rs"]
 mod pre_login;
-#[path = "server/replay.rs"]
-mod replay;
 
 #[path = "server/crash.rs"]
 mod crash;
@@ -1438,7 +1433,6 @@ mod start_error;
 mod world_prep;
 #[path = "server/world_thread.rs"]
 mod world_thread;
-pub(crate) use replay::is_control_item;
 pub use start_error::StartError;
 use world_prep::{NewSpawn, WorldPrep};
 use world_thread::{WorldThread, spawn_world_thread};

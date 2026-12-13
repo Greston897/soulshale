@@ -50,8 +50,6 @@ pub enum SoulshaleOp {
     Session,
     /// `soulshale session mark [<note>]`.
     SessionMark,
-    /// `soulshale replay [<args>]`: the replay viewer, only with `debug.replay-library`.
-    Replay,
     /// `soulshale tablist <targets> set <header> <footer>`: the player list header and footer.
     TabListSet,
     /// `soulshale tablist <targets> clear`.
@@ -171,8 +169,8 @@ impl SoulshaleOp {
     /// session replay on Vanilla cannot follow (the session recording marks it). Not:
     /// information, measurements, client displays, maintenance and restarts (their kicks are
     /// recorded leaves), backups (only saves, a restore comes at the next start), schedules
-    /// (their tasks count when they run) and the replay viewer (its commands count as the
-    /// server's). Exhaustive: every new subcommand must be classified here.
+    /// (their tasks count when they run). Exhaustive: every new subcommand must be classified
+    /// here.
     #[must_use]
     pub const fn changes_replay(self) -> bool {
         match self {
@@ -213,7 +211,6 @@ impl SoulshaleOp {
             | Self::Debug
             | Self::Session
             | Self::SessionMark
-            | Self::Replay
             | Self::TabListSet
             | Self::TabListClear
             | Self::Plugins
@@ -270,7 +267,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 27] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 26] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -336,12 +333,6 @@ impl SoulshaleOp {
             "session",
             "soulshale.command.session",
             level::GAMEMASTERS,
-        ),
-        (
-            SoulshaleOp::Replay,
-            "replay",
-            "soulshale.command.replay",
-            level::ADMINS,
         ),
         (
             SoulshaleOp::TabListSet,

@@ -41,9 +41,6 @@ pub struct ServerDiagnostics {
     /// A count of the own commands run that may change what a session replay compares
     /// ([`soulshale_game::commands::SoulshaleOp::changes_replay`]), for session recordings.
     pub(crate) own_interventions: std::sync::atomic::AtomicU64,
-    /// The replay viewer's guard of its viewers (`debug.replay-library`), in front of the
-    /// plugins' hooks.
-    pub(crate) replay_guard: Option<Arc<crate::replay_guard::Guard>>,
 }
 
 /// Connections, frontends and what the server tells clients and the console about itself.

@@ -133,7 +133,6 @@ pub fn build_dispatcher(
     let options = soulshale_game::commands::ServerCommands {
         bukkit: server.commands.bukkit_commands,
         session: server.debug.session_recording,
-        replay: !server.debug.replay_library.is_empty(),
     };
     soulshale_game::commands::register_server(&mut dispatcher, options);
     blocked::block(&mut dispatcher, &server.commands.blocked);
@@ -1088,61 +1087,6 @@ pub fn run_console_command(
     world.frame().record_command("console", line);
     let pos = global.systems.game.spawn();
     run_server_command_at(world, others, global, line, SourceKind::Console, pos, None);
-}
-
-/// A command the server runs for itself (the replay viewer): no feedback to the log or the
-/// operators.
-pub fn run_quiet_command(
-    world: &mut dyn WorldPorts,
-    others: OtherLevels<'_>,
-    global: &Parts<'_>,
-    line: &str,
-) {
-    world.frame().record_command("server", line);
-    let pos = global.systems.game.spawn();
-    run_server_command_at(world, others, global, line, SourceKind::Server, pos, None);
-}
-
-/// A recorded command of a replayed player: run as its bot, at the game master level (never
-/// above, whatever the recording says), on the replay world alone and without feedback.
-pub fn run_replay_command(world: &mut dyn WorldPorts, global: &Parts<'_>, bot: u128, line: &str) {
-    let command = command_text(line);
-    let id = world.id();
-    let entities = &world.level().entities;
-    let Some(entity) = entities.player_by_uuid(bot) else {
-        return;
-    };
-    let (Some(e), Some(target)) = (
-        entities.store.get(entity),
-        select::local(entities, id, entity),
-    ) else {
-        return;
-    };
-    let source = CommandSource::new(
-        world.frame().arc(),
-        SourceKind::Server,
-        soulshale_game::commands::level::GAMEMASTERS,
-        id,
-        e.pos(),
-        (e.rot().y_rot, e.rot().x_rot),
-        Some(target.source_entity(global)),
-    );
-    let Ok(parsed) = global.systems.commands().parse_command(command, &source) else {
-        return;
-    };
-    let (level, frame) = world.level_and_frame();
-    let mut env = Env {
-        frame,
-        level,
-        global,
-        world: id,
-        others: Vec::new(),
-    };
-    let line = engine::Line {
-        parsed: Arc::new(parsed),
-        signed: None,
-    };
-    run_line(&mut env, line, source);
 }
 
 /// An RCON command (`DedicatedServer.runCommand`), run on the overworld with the `others`

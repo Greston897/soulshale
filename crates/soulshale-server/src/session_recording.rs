@@ -1,5 +1,4 @@
-//! Session recording (`debug.session-recording`): for `cargo xtask parity replay` and the
-//! replay viewer (`debug.replay-library`).
+//! Session recording (`debug.session-recording`): for `cargo xtask parity replay`.
 //!
 //! A session runs from the first player that joins until the last one has left (test bots do
 //! not start or keep a session, but are recorded while one runs) or it reaches
@@ -65,9 +64,8 @@
 //!     or right before that tick, so a replay cannot follow it from there; `kind` says what
 //!     ([`Untracked`]): `command`, a command that is not kept ([`untracked_effect`]: plugin
 //!     commands and Vanilla commands outside [`COMMANDS`]; kept commands of a player below the
-//!     game master level are not, they fail) with its root, or `console <root>`, `rcon <root>`
-//!     or `server <root>` (the server's own, e.g. the replay viewer's) for commands of the
-//!     server; `own`, an own `soulshale` subcommand that may change it
+//!     game master level are not, they fail) with its root, or `console <root>` or
+//!     `rcon <root>` for commands of the server; `own`, an own `soulshale` subcommand that may change it
 //!     (`SoulshaleOp::changes_replay`, counted when it runs, whoever ran it); `plugin`, plugin
 //!     calls that may change a world (`[write]` functions, the `[global]` and `[host]`
 //!     functions that change something, generators and populators) or events whose handlers

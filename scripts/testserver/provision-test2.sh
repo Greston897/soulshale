@@ -233,25 +233,14 @@ if [ ! -f /opt/soulshale-work/.ssh/recordings ]; then
     runuser -u soulshale-work -- ssh-keygen -q -t ed25519 -N '' -C soulshale-test2-recordings \
         -f /opt/soulshale-work/.ssh/recordings
 fi
-# With a second key the replay writes its summaries into the library of the replay viewer
-# (ssh host soulshale-verdicts, only /var/lib/soulshale-replays/verdicts there, #386).
-if [ ! -f /opt/soulshale-work/.ssh/verdicts ]; then
-    runuser -u soulshale-work -- ssh-keygen -q -t ed25519 -N '' -C soulshale-test2-verdicts \
-        -f /opt/soulshale-work/.ssh/verdicts
-fi
+# The key that wrote the replay summaries into the removed replay viewer's library.
+rm -f /opt/soulshale-work/.ssh/verdicts /opt/soulshale-work/.ssh/verdicts.pub
 if [ -n "${SOULSHALE_RECORDINGS_HOST:-}" ]; then
     write_if_changed /opt/soulshale-work/.ssh/config <<EOF
 Host soulshale-recordings
     HostName $SOULSHALE_RECORDINGS_HOST
     User root
     IdentityFile ~/.ssh/recordings
-    IdentitiesOnly yes
-    BatchMode yes
-    StrictHostKeyChecking accept-new
-Host soulshale-verdicts
-    HostName $SOULSHALE_RECORDINGS_HOST
-    User root
-    IdentityFile ~/.ssh/verdicts
     IdentitiesOnly yes
     BatchMode yes
     StrictHostKeyChecking accept-new

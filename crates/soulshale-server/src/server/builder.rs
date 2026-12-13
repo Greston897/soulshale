@@ -998,8 +998,6 @@ fn new_global(
     let motd = operator
         .maintenance_on()
         .then(|| soulshale_protocol::text::Component::text(config.server.maintenance.motd.clone()));
-    let replay_guard = (!config.server.debug.replay_library.is_empty())
-        .then(|| Arc::new(crate::replay_guard::Guard::default()));
     let global = Arc::new_cyclic(|this| Global {
         roster: crate::global::Roster {
             players: PlayerList::new(max_players),
@@ -1056,7 +1054,6 @@ fn new_global(
                 config,
             ),
             own_interventions: std::sync::atomic::AtomicU64::new(0),
-            replay_guard: replay_guard.clone(),
         },
         plugin: crate::global::PluginParts {
             plugins: parts.plugins,
@@ -1064,7 +1061,6 @@ fn new_global(
             item_stacks: Arc::default(),
             client_views: crate::client_views::ClientViews::default(),
             plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
-            hook_guard: replay_guard.map(|g| g as Arc<dyn crate::plugins::HookGuard>),
         },
         edge: crate::global::Edge {
             bedrock: std::sync::OnceLock::new(),
@@ -1444,7 +1440,6 @@ impl Server {
             watchdog: Some(watchdog),
             net: Some(parts.net),
             test_bots: Vec::new(),
-            replay: replay::Viewer::default(),
             plugin_reload: None,
             dupe_waiting: Vec::new(),
             joins_this_tick: 0,

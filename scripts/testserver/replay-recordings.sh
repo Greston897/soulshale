@@ -26,8 +26,7 @@
 # (default 35) or MAX_RECORDINGS (default 60), so a run ends within its time limit and the rest
 # follows the next run (#347). Then, in the time left, kept recordings whose result is older than
 # RECHECK_HOURS (default 48) are replayed again from their kept copy, so their results are the
-# current build's. <out dir>/session-replay/summary.md lists them all and goes to
-# the replay viewer (#386).
+# current build's. <out dir>/session-replay/summary.md lists them all.
 set -uo pipefail
 state=${1:?usage: replay-recordings.sh <state dir> <out dir>}
 out=${2:?usage: replay-recordings.sh <state dir> <out dir>}
@@ -225,9 +224,4 @@ done
 } > "$summary"
 rm -f "$summary.parts" "$summary.verdicts"
 rm -rf "${state:?}/new"
-if [ "$((done + rechecked))" -gt 0 ]; then
-    # The replay viewer on soulshale-test shows the results (#386); best effort.
-    rsync "$summary" "soulshale-verdicts:./$(date -u +%Y%m%d-%H%M%S)-$$.md" \
-        || echo "cannot send the summary to the replay viewer" >&2
-fi
 exit "$status"

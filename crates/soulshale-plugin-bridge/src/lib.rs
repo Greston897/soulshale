@@ -24,9 +24,7 @@ use soulshale_server_state::parts::WorldState;
 use soulshale_server_state::player_list::Uuid;
 use soulshale_server_state::{WorldId, access, dimensions, player_list};
 
-pub use frame::{
-    GlobalTask, HookGuard, MobPorts, PluginFrame, PluginParts, PluginPorts, PluginTask,
-};
+pub use frame::{GlobalTask, MobPorts, PluginFrame, PluginParts, PluginPorts, PluginTask};
 
 mod advancements;
 mod ai;
@@ -607,8 +605,6 @@ pub struct Hooks<'a> {
     pub world: u32,
     /// The world's generation (plugins' world handles).
     pub generation: u32,
-    /// The replay viewer's guard, first (#444).
-    pub guard: Option<&'a dyn HookGuard>,
     /// The item stacks plugins hold.
     pub stacks: &'a Stacks,
     /// The server's weather.
@@ -622,7 +618,6 @@ impl<'a> Hooks<'a> {
             host: &plugin.plugins,
             world: u32::from(world.0),
             generation: state.dimensions.generation(world).unwrap_or(0),
-            guard: plugin.hook_guard.as_deref(),
             stacks: &plugin.item_stacks,
             weather: state.level.weather_cell(),
         }
@@ -637,7 +632,6 @@ impl<'a> Hooks<'a> {
             generation: world
                 .and_then(|w| state.dimensions.generation(w))
                 .unwrap_or(0),
-            guard: plugin.hook_guard.as_deref(),
             stacks: &plugin.item_stacks,
             weather: state.level.weather_cell(),
         }
@@ -662,11 +656,6 @@ impl<'a> Hooks<'a> {
         view.level_mut = Some(&mut *lent.level);
         view
     }
-
-    /// Whether the replay viewer's guard takes `player`'s event (a viewer's).
-    fn guarded(&self, player: u128) -> bool {
-        self.guard.is_some_and(|g| g.is_viewer(player))
-    }
 }
 
 impl Hooks<'_> {
@@ -690,7 +679,6 @@ pub struct WorldHooks {
     host: PluginHost,
     world: u32,
     generation: u32,
-    guard: Option<Arc<dyn HookGuard>>,
     stacks: Arc<Stacks>,
     weather: Arc<std::sync::Mutex<soulshale_game::survival::weather::WeatherData>>,
 }
@@ -702,7 +690,6 @@ impl WorldHooks {
             host: plugin.plugins.clone(),
             world: u32::from(world.0),
             generation: state.dimensions.generation(world).unwrap_or(0),
-            guard: plugin.hook_guard.clone(),
             stacks: Arc::clone(&plugin.item_stacks),
             weather: Arc::clone(state.level.weather_cell()),
         }
@@ -713,7 +700,6 @@ impl WorldHooks {
             host: &self.host,
             world: self.world,
             generation: self.generation,
-            guard: self.guard.as_deref(),
             stacks: &self.stacks,
             weather: &self.weather,
         }
@@ -907,9 +893,7 @@ impl Hooks<'_> {
         world: Option<&mut dyn soulshale_plugin_host::api::World>,
         event: &mut soulshale_game::hooks::Event,
     ) {
-        if self.guard.is_some_and(|g| g.event(event))
-            || !self.host.wants(game_codes::abi_kind(event.kind))
-        {
+        if !self.host.wants(game_codes::abi_kind(event.kind)) {
             return;
         }
         let mut e = soulshale_plugin_host::GameEvent {
@@ -965,13 +949,11 @@ impl Hooks<'_> {
 
 impl GameHooks for Hooks<'_> {
     fn wants(&self, kind: soulshale_game::hooks::EventKind) -> bool {
-        self.host.wants(game_codes::abi_kind(kind)) || self.guard.is_some_and(|g| g.wants(kind))
+        self.host.wants(game_codes::abi_kind(kind))
     }
 
     fn event(&self, world: HookWorld<'_>, event: &mut soulshale_game::hooks::Event) {
-        if self.guard.is_some_and(|g| g.event(event))
-            || !self.host.wants(game_codes::abi_kind(event.kind))
-        {
+        if !self.host.wants(game_codes::abi_kind(event.kind)) {
             return;
         }
         let mut view = self.view(world);
@@ -984,10 +966,6 @@ impl GameHooks for Hooks<'_> {
         source: BlockState,
         entries: &mut [soulshale_game::hooks::PhysicsEntry],
     ) -> bool {
-        // The replay guard takes single events.
-        if self.guard.is_some() {
-            return false;
-        }
         let mut batch = [soulshale_abi::events::PhysicsEntry {
             pos: soulshale_abi::BlockPos { x: 0, y: 0, z: 0 },
             state: 0,
@@ -1031,9 +1009,7 @@ impl GameHooks for Hooks<'_> {
         player: u128,
         lent: &mut dyn LentMenu,
     ) {
-        if self.guard.is_some_and(|g| g.event(event))
-            || !self.host.wants(game_codes::abi_kind(event.kind))
-        {
+        if !self.host.wants(game_codes::abi_kind(event.kind)) {
             return;
         }
         let mut view = self.view(world).with_lent(player, lent);
@@ -1041,9 +1017,7 @@ impl GameHooks for Hooks<'_> {
     }
 
     fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut soulshale_game::hooks::Event) {
-        if self.guard.is_some_and(|g| g.event(event))
-            || !self.host.wants(game_codes::abi_kind(event.kind))
-        {
+        if !self.host.wants(game_codes::abi_kind(event.kind)) {
             return;
         }
         let mut view = self.lent_view(lent);
@@ -1089,9 +1063,6 @@ impl GameHooks for Hooks<'_> {
         state: BlockState,
     ) -> bool {
         use soulshale_abi::events::event;
-        if self.guarded(player) {
-            return false;
-        }
         !self.host.wants(event::BLOCK_BREAK)
             || self.host.block_change(
                 Some(&mut self.view(world)),
@@ -1112,9 +1083,6 @@ impl GameHooks for Hooks<'_> {
         placed: &soulshale_game::hooks::BlockPlaced<'_>,
     ) -> bool {
         use soulshale_abi::events::event;
-        if self.guarded(player) {
-            return false;
-        }
         let a = placed.against;
         let facts = soulshale_plugin_host::PlaceFacts {
             against: [a.x, a.y, a.z],
@@ -1293,24 +1261,18 @@ impl Hooks<'_> {
         stack: &soulshale_game::item::ItemStack,
         block: Option<soulshale_game::hooks::InteractBlock>,
     ) -> bool {
-        // Stepping on a block names no item.
-        let item = if action == soulshale_abi::events::interact::PHYSICAL {
-            ""
-        } else {
-            soulshale_game::item::item_id(stack).name()
-        };
-        if self
-            .guard
-            .is_some_and(|g| g.interact(player, action, hand, item))
-        {
-            return false;
-        }
         if !self
             .host
             .wants(soulshale_abi::events::event::PLAYER_INTERACT)
         {
             return true;
         }
+        // Stepping on a block names no item.
+        let item = if action == soulshale_abi::events::interact::PHYSICAL {
+            ""
+        } else {
+            soulshale_game::item::item_id(stack).name()
+        };
         let state = block.map(|(_, _, state, _)| state_text(state));
         let target = block.map(|(pos, face, _, cursor)| InteractTarget {
             pos: [pos.x, pos.y, pos.z],

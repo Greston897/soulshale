@@ -293,16 +293,6 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, options: super::
                 ),
             ));
         }
-        if options.replay {
-            root = root.then(guarded(
-                SoulshaleOp::Replay,
-                literal("replay").executes(run(SoulshaleOp::Replay)).then(
-                    argument("args", ArgumentType::String(StringKind::GreedyPhrase))
-                        .suggests(suggest::SOULSHALE_REPLAY)
-                        .executes(run(SoulshaleOp::Replay)),
-                ),
-            ));
-        }
         d.register(root);
     }
     let mut short = vec!["soulshale:tps", "soulshale:mspt"];

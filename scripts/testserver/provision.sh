@@ -40,10 +40,7 @@
 #   normal, no whitelist, 50 slots, profile vanilla, spawn protection 128, session recording,
 #   daily backups kept 3 days; drop-in public.conf with tighter memory and CPU limits, no forced
 #   creative mode).
-# - Soulshale 30101: replay viewer (#386; whitelisted test accounts only, OP 4): loads the recorded
-#   sessions of 30100 and 30001 from the library /var/lib/soulshale-replays (soulshale-replays-sync,
-#   every 15 min) into a world of its own and plays them (`/soulshale replay`).
-# - Join info on 30001, 30002, 30030, 30040, 30100 and 30101 (soulshale-join-notice@<port>): links,
+# - Join info on 30001, 30002, 30030, 30040 and 30100 (soulshale-join-notice@<port>): links,
 #   version and dev commit, profile, hardware share, distances, recording notice and
 #   how to report bugs, in chat for every player who joins.
 # - Tab-list footer on the same instances (soulshale-footer@<port>.timer, every minute): RAM, CPU
@@ -691,8 +688,8 @@ if ! [[ "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 30001 ] || [ "$port" -gt 30999 ]
     echo "port must be 30001-30999 (30000 is Paper)" >&2
     exit 2
 fi
-if [[ " 30001 30002 30030 30040 30100 30101 " == *" $port "* ]] && [ "${SOULSHALE_DEPLOY_AUTO:-}" != 1 ]; then
-    echo "30001, 30002, 30030, 30040, 30100 and 30101 run the newest green dev (soulshale-autodeploy): land on dev instead," >&2
+if [[ " 30001 30002 30030 30040 30100 " == *" $port "* ]] && [ "${SOULSHALE_DEPLOY_AUTO:-}" != 1 ]; then
+    echo "30001, 30002, 30030, 30040 and 30100 run the newest green dev (soulshale-autodeploy): land on dev instead," >&2
     echo "or test a branch on a port in 30003-30099 and stop it afterwards" >&2
     exit 2
 fi
@@ -749,7 +746,7 @@ if [ "$port" = 30901 ]; then
     systemctl restart "soulshale@$port"
     exit 0
 fi
-if [ "$port" = 30100 ] || [ "$port" = 30101 ]; then
+if [ "$port" = 30100 ]; then
     systemctl enable --quiet "soulshale@$port"
 else
     systemctl enable --quiet "soulshale@$port" "soulshale-creative@$port.path"
@@ -2875,254 +2872,21 @@ CPUWeight=20
 Restart=on-failure
 EOF
 
-echo "== replay viewer (Soulshale 30101: watch recorded sessions, #386)"
-# Whitelisted test accounts (OP 4) watch the recorded sessions of 30100 and 30001 as spectators:
-# `/soulshale replay load <n>` copies a recording's world snapshot into the world `replay` and
-# plays it tick by tick (profile vanilla) with the recorded players as p0, p1, ...
-# soulshale-replays-sync (every 15 min) copies new finished recordings into the library
-# /var/lib/soulshale-replays/<port>-<start>/ (never touching the originals) with info.json (players,
-# length, packets, replay verdict of soulshale-test2's nightly, marked) and index.tsv; it deletes
-# the oldest unprotected copies over SOULSHALE_REPLAYS_MAX_GIB (20) or from 80 % disk use (keeping
-# the newest 10); copies with a divergence or a mark (the disk guard's markers, #384) stay.
-# Deletions go to the disk guard's log.
-install -d -m 755 /var/lib/soulshale-replays /var/lib/soulshale-replays/verdicts
-install -d /etc/systemd/system/soulshale@30101.service.d
-write_if_changed /etc/systemd/system/soulshale@30101.service.d/replay.conf <<'EOF'
-[Service]
-Environment=SOULSHALE_DEBUG__REPLAY_LIBRARY=/var/lib/soulshale-replays
-# Recordings are Anvil snapshots: the replay world stays in Vanilla's region files.
-Environment=SOULSHALE_STORAGE__WORLD_FORMAT=anvil
-# Replaces the unit's ExecStartPre (testserver-creative): viewers are spectators.
-ExecStartPre=
-EOF
-install -d -o soulshale -g soulshale /opt/soulshale/30101
-props30101=/opt/soulshale/30101/server.properties
-[ -f "$props30101" ] || install -o soulshale -g soulshale -m 644 /dev/null "$props30101"
-for kv in white-list=true enforce-whitelist=true gamemode=spectator force-gamemode=false \
-    difficulty=normal level-type=minecraft:flat generate-structures=false spawn-protection=0 \
-    view-distance=10 simulation-distance=10 'motd=Soulshale replay viewer'; do
-    grep -q "^${kv%%=*}=" "$props30101" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30101" \
-        || echo "$kv" >> "$props30101"
-done
-if [ ! -f /opt/soulshale/30101/soulshale.toml ] && [ -f /opt/soulshale/30001/soulshale.toml ]; then
-    grep -v '^test-bots' /opt/soulshale/30001/soulshale.toml > /opt/soulshale/30101/soulshale.toml
-    chown soulshale:soulshale /opt/soulshale/30101/soulshale.toml
+echo "== no replay viewer (Soulshale 30101 and its recording library are removed)"
+# The in-game replay viewer is gone: its instance, the library of recording copies (the
+# originals stay in /opt/soulshale/<port>/recordings), its sync timer and the key that wrote the
+# nightly's summaries into the library.
+if [ -e /etc/systemd/system/soulshale-replays-sync.timer ] || [ -d /opt/soulshale/30101 ]; then
+    for unit in soulshale-replays-sync.timer soulshale@30101.service soulshale-join-notice@30101.service \
+        soulshale-footer@30101.timer soulshale-creative@30101.path; do
+        systemctl disable --quiet --now "$unit" 2> /dev/null || true
+    done
+    rm -rf /etc/systemd/system/soulshale@30101.service.d /var/lib/soulshale-replays /opt/soulshale/30101
+    rm -f /etc/systemd/system/soulshale-replays-sync.service \
+        /etc/systemd/system/soulshale-replays-sync.timer /usr/local/bin/soulshale-replays-sync
+    systemctl daemon-reload
 fi
-if [ ! -d /opt/soulshale/30101/cache ] && [ -d /opt/soulshale/30001/cache ]; then
-    cp -a /opt/soulshale/30001/cache /opt/soulshale/30101/cache
-fi
-# soulshale-test2 writes the summaries of its session replays into verdicts/ with its own key,
-# which may only write there (rrsync -wo); `cargo xtask testserver provision` passes the key.
-if [ -n "${SOULSHALE_VERDICTS_WRITER:-}" ]; then
-    writer="restrict,command=\"/usr/bin/rrsync -wo /var/lib/soulshale-replays/verdicts\" $SOULSHALE_VERDICTS_WRITER"
-    install -d -m 700 /root/.ssh
-    touch /root/.ssh/authorized_keys
-    if ! grep -qxF "$writer" /root/.ssh/authorized_keys; then
-        sed -i '/ soulshale-test2-verdicts$/d' /root/.ssh/authorized_keys
-        echo "$writer" >> /root/.ssh/authorized_keys
-        echo "updated /root/.ssh/authorized_keys (replay verdicts writer)"
-    fi
-fi
-write_if_changed /usr/local/bin/soulshale-replays-sync 755 <<'EOF'
-#!/usr/bin/env python3
-"""Usage: soulshale-replays-sync [--dry-run] (soulshale-replays-sync.timer, every 15 min)
-
-Copies the finished session recordings of Soulshale 30100 and 30001 into the library of the
-replay viewer 30101 (/var/lib/soulshale-replays/<port>-<start>/; a server whose worlds record
-into folders of their own, recordings/<world>/<start>/: <port>-<world>-<start>/ with source
-<port>/<world>), never changing the originals;
-a recording written to in the last 10 minutes still runs, one without world/ is still converted.
-Writes info.json per copy (source, start, players, ticks, packets, size, verdict and
-divergence_tick from the nightly replay summaries in verdicts/, marked) and index.tsv.
-Retention: the oldest copies go while the library is over SOULSHALE_REPLAYS_MAX_GIB (20) or the
-disk is 80 % full, always keeping the newest 10; a copy with a divergence or a mark (keep, KEEP,
-marked*, mark.json, "marked": true in meta.json, at the copy or the original) is never deleted.
-Installed by scripts/testserver/provision.sh."""
-import json, os, re, shutil, sys, time
-
-LIB = "/var/lib/soulshale-replays"
-SOURCES = {"30100": "/opt/soulshale/30100/recordings", "30001": "/opt/soulshale/30001/recordings"}
-NAME = re.compile(r"^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$")
-WORLD = re.compile(r"^[a-z][a-z0-9]{0,31}$")
-ID = re.compile(r"^(\d+)-(?:([a-z][a-z0-9]*)-)?(\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)$")
-MAX = float(os.environ.get("SOULSHALE_REPLAYS_MAX_GIB", "20")) * 2**30
-DISK, KEEP_NEWEST = 80, 10
-GUARD_LOG = "/var/log/soulshale-disk-guard.log"
-dry = "--dry-run" in sys.argv
-
-
-def size(d):
-    return sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs)
-
-
-def marked(d):
-    if not os.path.isdir(d):
-        return False
-    for f in os.listdir(d):
-        if f in ("keep", "KEEP", "mark.json") or f.startswith("marked"):
-            return True
-    try:
-        return json.load(open(os.path.join(d, "meta.json"))).get("marked") is True
-    except (OSError, ValueError):
-        return False
-
-
-def running(d):
-    newest = max((os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d)), default=0)
-    return time.time() - newest < 600
-
-
-def counts(d):
-    players, ticks, packets = set(), 0, 0
-    with open(os.path.join(d, "packets.jsonl"), errors="replace") as f:
-        for line in f:
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            ticks = max(ticks, e.get("tick", 0))
-            if "join" in e:
-                players.add(e["join"])
-            else:
-                packets += 1
-    return len(players), ticks, packets
-
-
-def recordings(src):
-    """(world, start, path) of the recordings in src: <start>/, and <world>/<start>/."""
-    for name in sorted(os.listdir(src)) if os.path.isdir(src) else []:
-        d = os.path.join(src, name)
-        if NAME.match(name):
-            yield "", name, d
-        elif WORLD.match(name) and os.path.isdir(d):
-            for start in sorted(os.listdir(d)):
-                if NAME.match(start):
-                    yield name, start, os.path.join(d, start)
-
-
-def verdicts():
-    """start and start_<port>[_<world>] -> (text, first divergence tick) from the summaries of
-    the nightly replay."""
-    out = {}
-    vdir = os.path.join(LIB, "verdicts")
-    for name in sorted(os.listdir(vdir)) if os.path.isdir(vdir) else []:
-        for line in open(os.path.join(vdir, name), errors="replace"):
-            m = re.match(r"\|\s*session_(\d{4})_(\d\d)_(\d\d)_(\d\d)_(\d\d)_(\d\d)(\S*)\s*\|\s*(.*?)\s*\|\s*$", line)
-            if not m:
-                continue
-            start = "{}-{}-{}_{}-{}-{}".format(*m.groups()[:6])
-            text = m.group(8)
-            d = re.match(r"diverges at tick (\d+)", text)
-            tick = int(d.group(1)) if d else None
-            for key in (start, start + m.group(7)):
-                old = out.get(key)
-                if old and old[1] is not None and (tick is None or old[1] < tick):
-                    continue
-                out[key] = (text, tick)
-    return out
-
-
-def disk_used():
-    st = os.statvfs(LIB)
-    return 100 * (1 - st.f_bavail / st.f_blocks)
-
-
-def main():
-    os.makedirs(LIB, exist_ok=True)
-    for port, src in SOURCES.items():
-        for world, name, d in recordings(src):
-            dest = os.path.join(LIB, f"{port}-{world}-{name}" if world else f"{port}-{name}")
-            if os.path.exists(dest):
-                continue
-            if not os.path.isdir(os.path.join(d, "world")) or not os.path.isfile(os.path.join(d, "packets.jsonl")) or running(d):
-                continue
-            if dry:
-                print(f"would copy {d}")
-                continue
-            tmp = dest + ".tmp"
-            shutil.rmtree(tmp, ignore_errors=True)
-            shutil.copytree(d, tmp)
-            os.rename(tmp, dest)
-            print(f"copied {d} -> {dest}")
-    known = verdicts()
-    entries = []
-    for id in sorted(os.listdir(LIB)):
-        d = os.path.join(LIB, id)
-        m = ID.match(id)
-        if not m or not os.path.isfile(os.path.join(d, "packets.jsonl")):
-            continue
-        port, world, start = m.group(1), m.group(2) or "", m.group(3)
-        source = f"{port}/{world}" if world else port
-        path = os.path.join(d, "info.json")
-        try:
-            info = json.load(open(path))
-        except (OSError, ValueError):
-            players, ticks, packets = counts(d)
-            info = {"source": source, "start": start, "players": players, "ticks": ticks,
-                    "packets": packets, "size": size(d)}
-        old = dict(info)
-        # A world's recording only takes its own verdict; the start alone matched them before.
-        key = start + "_" + source.replace("/", "_")
-        verdict, tick = known.get(key, known.get(start if not world else key,
-                                                 (info.get("verdict"), info.get("divergence_tick"))))
-        info["verdict"], info["divergence_tick"] = verdict, tick
-        info["marked"] = marked(d) or marked(os.path.join(SOURCES.get(port, "/nonexistent"), world, start))
-        if info != old and not dry:
-            with open(path + ".tmp", "w") as f:
-                json.dump(info, f)
-            os.replace(path + ".tmp", path)
-        entries.append((start, id, d, info))
-    entries.sort()
-    # Retention: oldest first, protected ones and the newest stay.
-    total = sum(e[3].get("size", 0) for e in entries)
-    for start, id, d, info in entries[:-KEEP_NEWEST] if len(entries) > KEEP_NEWEST else []:
-        if total <= MAX and disk_used() < DISK:
-            break
-        if info.get("marked") or info.get("divergence_tick") is not None:
-            continue
-        why = "over the library limit" if total > MAX else f"disk over {DISK} %"
-        if dry:
-            print(f"would delete {d} ({why})")
-        else:
-            shutil.rmtree(d, ignore_errors=True)
-            with open(GUARD_LOG, "a") as log:
-                log.write(f"{time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}\t"
-                          f"{info.get('size', 0) // 1024}K\t{d}\treplay library: {why}\tdisk {disk_used():.0f} %\n")
-            print(f"deleted {d} ({why})")
-        total -= info.get("size", 0)
-        entries = [e for e in entries if e[1] != id]
-    if not dry:
-        with open(os.path.join(LIB, "index.tsv.tmp"), "w") as f:
-            f.write("id\tsource\tstart\tplayers\tticks\tpackets\tverdict\tdivergence_tick\tmarked\n")
-            for start, id, d, i in reversed(entries):
-                if os.path.isdir(d):
-                    f.write(f"{id}\t{i['source']}\t{start}\t{i['players']}\t{i['ticks']}\t{i['packets']}\t"
-                            f"{i.get('verdict') or ''}\t{i.get('divergence_tick') or ''}\t{i['marked']}\n")
-        os.replace(os.path.join(LIB, "index.tsv.tmp"), os.path.join(LIB, "index.tsv"))
-
-
-main()
-EOF
-write_if_changed /etc/systemd/system/soulshale-replays-sync.service <<'EOF'
-[Unit]
-Description=Copy new session recordings into the replay viewer's library (Soulshale 30101)
-[Service]
-Type=oneshot
-Nice=10
-IOSchedulingClass=idle
-ExecStart=/usr/local/bin/soulshale-replays-sync
-EOF
-write_if_changed /etc/systemd/system/soulshale-replays-sync.timer <<'EOF'
-[Unit]
-Description=Copy new session recordings into the replay viewer's library every 15 minutes
-[Timer]
-OnBootSec=5min
-OnUnitActiveSec=15min
-[Install]
-WantedBy=timers.target
-EOF
-systemctl daemon-reload
-systemctl enable --quiet --now soulshale-replays-sync.timer
+[ ! -f /root/.ssh/authorized_keys ] || sed -i '/ soulshale-test2-verdicts$/d' /root/.ssh/authorized_keys
 
 echo "== no daily world resets (30100: weekly reset of the private deployment, daily backups)"
 # The daily reset of 30100 is gone: its timer, units and script are removed. Earlier resets stay
@@ -3240,7 +3004,6 @@ def message():
     p = props()
     dot = " · "
     public = port == "30100"
-    viewer = "SOULSHALE_DEBUG__REPLAY_LIBRARY=" in env
 
     rows = [("Version", f"{version}{dot}dev {sha}"),
             ("Updated", updated),
@@ -3250,7 +3013,7 @@ def message():
     label_w = max(px(label) for label, _ in rows) + 12
     lines = [[t("")],
              rule([t("✦ Soulshale ✦", "gold", bold=True), t(" "),
-                   t("Public test server" if public else "Replay viewer" if viewer else "Test server", "gray")])]
+                   t("Public test server" if public else "Test server", "gray")])]
     for label, value in rows:
         while px(value) > WIDTH - indent - label_w and len(value) > 4:
             value = value[:-2] + "…"
@@ -3262,17 +3025,6 @@ def message():
                   "No chat, names, UUIDs or\naddresses are stored.", "gray")
         notices.append([t("● ", "red"), t("Sessions recorded anonymously", "gray", underlined=False,
                                                hover_event={"action": "show_text", "value": hover})])
-    if viewer:
-        def cmd(usage, what):
-            c = "/soulshale replay " + usage.split(" ")[0]
-            return [t("▶ ", "gold"), t(usage, "yellow", click_event={"action": "suggest_command", "command": c}),
-                    t(" " + what, "gray")]
-        notices += [[t("▶ ", "gold"), t("Watch recorded sessions as a spectator:", "gray")],
-                    cmd("list", "recordings, click to load"),
-                    cmd("play · pause · stop", "control"),
-                    cmd("speed <x> · seek <mm:ss>", "time"),
-                    cmd("follow p0", "go to a player"),
-                    cmd("info", "result of the parity replay")]
     issues = "https://github.com/hthoene/soulshale/issues/new/choose"
     notices.append([t("✎ ", "aqua"), t("Found a bug? ", "gray"),
                     t("Report it on GitHub", "aqua", underlined=True,
@@ -3328,7 +3080,7 @@ MemoryMax=64M
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-for port in 30001 30002 30030 30040 30100 30101; do
+for port in 30001 30002 30030 30040 30100; do
     systemctl enable --quiet "soulshale-join-notice@$port.service"
     systemctl restart "soulshale-join-notice@$port.service"
 done
@@ -3444,7 +3196,7 @@ AccuracySec=1s
 WantedBy=timers.target
 EOF
 systemctl daemon-reload
-for port in 30001 30002 30030 30040 30100 30101; do
+for port in 30001 30002 30030 30040 30100; do
     systemctl enable --quiet --now "soulshale-footer@$port.timer"
 done
 
@@ -3728,7 +3480,7 @@ fi
 EOF
 systemctl daemon-reload
 
-echo "== auto-deploy of dev (soulshale-autodeploy: 30001, 30002, 30030, 30040, 30100, 30101, proxy 30010)"
+echo "== auto-deploy of dev (soulshale-autodeploy: 30001, 30002, 30030, 30040, 30100, proxy 30010)"
 # This machine compiles nothing (its CPUs belong to the servers): the CI workflow uploads the
 # binaries of every dev push (artifact testserver-bin), soulshale-autodeploy downloads them.
 # GitHub hands out workflow artifacts only with a token, also for a public repository: a
@@ -3752,7 +3504,7 @@ write_if_changed /usr/local/bin/soulshale-autodeploy 755 <<'EOF'
 # one, downloads it (SHA-256 checked against the artifact's digest, the commit against the
 # run's) and, when the pinned Open Bukkit Layer release changed, that release's archive (SHA-256
 # checked against openbukkit.txt, as plugins.openbukkit.auto-setup does), announces the restart
-# in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100, 30101 and
+# in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100 and
 # the proxy on 30010 (only those whose binary or plugins changed; ports listed in
 # /etc/soulshale-test/autodeploy-deferred get it staged instead) and rolls all of them back if
 # one does not come up. Nothing is compiled here: without the token
@@ -3766,12 +3518,11 @@ layer_releases=https://github.com/hthoene/open-bukkit-layer/releases/download
 artifact=testserver-bin
 target=x86_64-unknown-linux-gnu
 tokenfile=/etc/soulshale-test/github-token
-ports=(30001 30002 30030 30040 30100 30101)
+ports=(30001 30002 30030 30040 30100)
 declare -A motd=([30001]="Soulshale test: own worldgen" [30002]="Soulshale test: Paper world import"
     [30030]="Soulshale test: chunk generation, no movement checks"
     [30040]="Soulshale test: plugins (native + Open Bukkit Layer)")
-# Instances without an entry keep the MOTD that provision.sh writes (30100: two coloured lines,
-# 30101: replay viewer).
+# Instances without an entry keep the MOTD that provision.sh writes (30100: two coloured lines).
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
 native_examples=(hello packets)
@@ -4140,7 +3891,7 @@ log "ok: deployed to ${changed[*]}$($proxy_changed && echo ' proxy')$($layer_new
 EOF
 write_if_changed /etc/systemd/system/soulshale-autodeploy.service <<'EOF'
 [Unit]
-Description=Deploy the newest green dev to Soulshale 30001, 30002, 30030, 30040, 30100, 30101 and the proxy (soulshale-autodeploy)
+Description=Deploy the newest green dev to Soulshale 30001, 30002, 30030, 30040, 30100 and the proxy (soulshale-autodeploy)
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -4217,7 +3968,6 @@ AUTODEPLOYED = {
     "soulshale@30030.service",
     "soulshale@30040.service",
     "soulshale@30100.service",
-    "soulshale@30101.service",
     "soulshale-proxy.service",
 }
 NO_DISCONNECT = {"soulshale@30901.service"}  # load test bots come and go
@@ -4711,7 +4461,7 @@ for dir in /opt/soulshale/30[0-9][0-9][0-9]; do
     case $port in
         30901) ;;
         # The public server forces nobody into creative mode.
-        30100 | 30101) systemctl disable --quiet --now "soulshale-creative@$port.path" 2> /dev/null || true ;;
+        30100) systemctl disable --quiet --now "soulshale-creative@$port.path" 2> /dev/null || true ;;
         *) systemctl enable --quiet --now "soulshale-creative@$port.path" ;;
     esac
 done
@@ -4719,7 +4469,7 @@ systemctl enable --quiet --now soulshale-autodeploy.timer
 [ -x /opt/soulshale/30128/soulshale ] && systemctl enable --quiet soulshale@30128.service
 # A new auto-deployed instance gets the deployed dev binary of 30001 right away, not only with
 # the next green dev commit.
-for port in 30100 30101; do
+for port in 30100; do
     if [ ! -x "/opt/soulshale/$port/soulshale" ] && [ -x /opt/soulshale/30001/soulshale ] \
         && [ -s /var/lib/soulshale-autodeploy/deployed ]; then
         SOULSHALE_DEPLOY_AUTO=1 soulshale-deploy "$port" < /opt/soulshale/30001/soulshale
