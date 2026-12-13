@@ -303,7 +303,7 @@ fn summon_vexes(t: &mut Tick<'_, '_>) {
         );
         t.spawned(
             id,
-            soulshale_abi::events::spawn_reason::MOB_SUMMONED,
+            crate::hooks::codes::spawn_reason::MOB_SUMMONED,
             owner_uuid.unwrap_or(0),
         );
         // The vex joins the evoker's team (`addPlayerToTeam`).

@@ -617,7 +617,7 @@ fn structure_data(registry: &StructureRegistry, proto: &ProtoChunk) -> Compound 
     for (structure, start) in proto.structure_starts() {
         starts.insert(
             registry.structure(*structure).name.as_str(),
-            start.create_tag(registry),
+            start.create_tag(),
         );
     }
     let mut references = Compound::new();

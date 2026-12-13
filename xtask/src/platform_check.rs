@@ -23,10 +23,11 @@ use crate::Result;
 /// The crates that may reach the operating system: the platform layer, the program shells
 /// (they are the process), the test harness, the code generator and the proc macros (both run
 /// at build time).
-const EXEMPT: [&str; 6] = [
+const EXEMPT: [&str; 7] = [
     "soulshale-platform",
     "soulshale",
     "soulshale-proxy",
+    "soulshale-web",
     "soulshale-test",
     "soulshale-datagen",
     "soulshale-macros",

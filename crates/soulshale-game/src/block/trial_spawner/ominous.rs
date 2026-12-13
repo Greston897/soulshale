@@ -108,7 +108,7 @@ pub(super) fn spawn_ominous_item_spawner(level: &mut Level, pos: BlockPos) {
             tick_count: 0,
         })),
     );
-    if !level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0) {
+    if !level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0) {
         return;
     }
     let r = level.random();

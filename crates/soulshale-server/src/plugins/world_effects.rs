@@ -314,14 +314,7 @@ fn block_hit(level: &Level, pos: BlockPos, from: Vec3, to: Vec3, flags: u32) -> 
         && !fluid.is_empty()
         && (flags & raytrace_flag::SOURCE_FLUIDS == 0 || fluid.info().source)
     {
-        let above = level
-            .block(BlockPos::new(pos.x, pos.y + 1, pos.z))
-            .fluid_state();
-        let height = if !above.is_empty() && above.info().fluid == fluid.info().fluid {
-            1.0
-        } else {
-            f64::from(fluid.info().own_height)
-        };
+        let height = soulshale_game::mob::physics::fluid_shape_height(level, fluid, pos);
         shape_clip(&[[0.0, 0.0, 0.0, 1.0, height, 1.0]], pos, from, to)
     } else {
         None

@@ -1,7 +1,7 @@
 //! Campfires (`CampfireBlock`, `CampfireBlockEntity`): four slots of food that cook while the
 //! fire is lit and cool down while it is not; shovels douse the fire.
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::BlockPos;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_nbt::{Compound, Tag};
@@ -120,7 +120,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
 
 /// `cookTick`.
 fn cook_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
-    let hooks = level.hooks_for(event::CAMPFIRE_COOK);
+    let hooks = level.hooks_for(EventKind::CampfireCook);
     let mut changed = false;
     for slot in 0..4 {
         let Some(BlockEntity::Campfire(c)) = level.block_entity_mut(pos) else {
@@ -251,14 +251,14 @@ pub fn place_food(
     let state = level.block(pos);
     // Bukkit's `CampfireStartEvent` once a free slot is found: plugins may change the cook
     // time.
-    if let Some(hooks) = level.hooks_for(event::CAMPFIRE_START)
+    if let Some(hooks) = level.hooks_for(EventKind::CampfireStart)
         && let Some(BlockEntity::Campfire(c)) = level.block_entity(pos)
         && c.items.iter().any(ItemStack::is_empty)
     {
         time = inventory_events::cook_start(
             &*hooks,
             HookWorld::of(level),
-            event::CAMPFIRE_START,
+            EventKind::CampfireStart,
             pos,
             state,
             &stack.with_count(1),

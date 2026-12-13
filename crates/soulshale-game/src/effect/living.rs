@@ -86,7 +86,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     fn wants_effect_changes(&self) -> bool {
         self.env
             .hooks
-            .wants(soulshale_abi::events::event::ENTITY_POTION_EFFECT)
+            .wants(crate::hooks::EventKind::EntityPotionEffect)
     }
     fn effect_tick(&mut self, effect: MobEffect, amplifier: i32) -> bool {
         use crate::gameplay_actions::{action, effect_tick, wants};
@@ -291,12 +291,12 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn wants_effect_changes(&self) -> bool {
         self.t
             .ents
-            .hooks_for(soulshale_abi::events::event::ENTITY_POTION_EFFECT)
+            .hooks_for(crate::hooks::EventKind::EntityPotionEffect)
             .is_some()
     }
     fn effect_tick(&mut self, effect: MobEffect, amplifier: i32) -> bool {
         let ents = &*self.t.ents;
-        let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_EFFECT_TICK) else {
+        let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityEffectTick) else {
             return true;
         };
         let Some(e) = ents.store.get(self.t.id) else {
@@ -317,7 +317,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
         source: Option<EntityId>,
     ) -> active::EffectVerdict {
         let ents = &*self.t.ents;
-        let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_POTION_EFFECT) else {
+        let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityPotionEffect) else {
             return active::EffectVerdict::Go { replace: true };
         };
         let Some(e) = ents.store.get(self.t.id) else {
@@ -1281,7 +1281,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                         },
                         slime,
                     );
-                    t.spawned(id, soulshale_abi::events::spawn_reason::TRIGGERED, 0);
+                    t.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
                 }
             }
             MobEffect::WEAVING if t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING) => {

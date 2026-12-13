@@ -264,7 +264,7 @@ impl BucketUse<'_> {
     /// Fires the event: `None` when a handler cancelled it, else the stack the hand holds
     /// afterwards (`result`, or what a handler put in its place).
     fn fire(&self, level: &Level, bucket: &ItemStack, result: ItemStack) -> Option<ItemStack> {
-        let kind = soulshale_abi::events::event::PLAYER_BUCKET;
+        let kind = crate::hooks::EventKind::PlayerBucket;
         let (clicked, face) = self.clicked;
         let event = crate::player::player_event(
             self.hooks,

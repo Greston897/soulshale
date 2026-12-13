@@ -20,7 +20,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 use super::super::super::missile::{MissileData, MissileKind, MissileTick};
 use super::super::super::physics::{self, Blocks};
 use super::super::super::projectile::{lerp_rotation, segment_box};
-use super::super::super::{ExplosionRequest, WorldAction, atan2_deg, combat, is_water};
+use super::super::super::{ExplosionRequest, WorldAction, atan2_deg, combat};
 use super::potion::{self, Potion};
 use crate::effect as effects;
 use crate::effect::{EffectInstance, MobEffect};
@@ -254,9 +254,10 @@ fn fireball_tick(t: &mut MissileTick<'_, '_>) {
     let Some(e) = t.ents.store.get(me) else {
         return;
     };
-    let (pos, mut v) = (e.pos(), e.velocity());
-    // `applyInertia`.
-    let in_water = is_water(t.level.block(BlockPos::containing(pos.x, pos.y, pos.z)));
+    let (pos, mut v, aabb) = (e.pos(), e.velocity(), e.aabb());
+    // `applyInertia`; `isInWater()`: water reaches into the box (where the last tick's
+    // `baseTick` saw it).
+    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
     v = fireball_inertia(v, d.acceleration, in_water);
     // `(owner == null || !owner.isRemoved()) && hasChunkAt`: `getOwner` never returns a
     // removed entity, so only an unloaded chunk discards it.
@@ -805,10 +806,11 @@ fn potion_tick(t: &mut MissileTick<'_, '_>) {
     let Some(e) = t.ents.store.get(me) else {
         return;
     };
-    let pos = e.pos();
+    let (pos, aabb) = (e.pos(), e.aabb());
     let mut v = e.velocity();
     v = v + Vec3::new(0.0, -0.05, 0.0);
-    let in_water = is_water(t.level.block(BlockPos::containing(pos.x, pos.y, pos.z)));
+    // `isInWater()`: water reaches into the box (where the last tick's `baseTick` saw it).
+    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
     v = v * f64::from(if in_water { 0.8_f32 } else { 0.99_f32 });
     let hit = hit_on_move(t.level, t.ents, me, &d, pos, v);
     let new_pos = hit.location().unwrap_or(pos + v);

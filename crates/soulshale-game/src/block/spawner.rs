@@ -491,7 +491,7 @@ fn spawn_other(
         "UUID",
         Tag::IntArray(words.iter().map(|w| w.cast_signed()).collect()),
     );
-    level.add_fresh_entity(tag, seed, soulshale_abi::events::spawn_reason::SPAWNER)
+    level.add_fresh_entity(tag, seed, crate::hooks::codes::spawn_reason::SPAWNER)
 }
 
 /// `Mob.checkSpawnRules(level, SPAWNER)` (the walk target value is not negative) and

@@ -1,0 +1,92 @@
+{
+  "description": "Two client players fall 10 blocks by their moves (26.4 ServerPlayer.fallDamageResettingHack and EntityFluidInteraction.getFallDistanceMultiplier): steve lands in a water source placed just before, which his last move passes, and takes no fall damage; alex lands on the ground beside it and takes the fall damage.",
+  "tier": "fast",
+  "dimensions": true,
+  "player_state": true,
+  "time": 6000,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -16,
+      -62,
+      -16
+    ],
+    [
+      31,
+      -28,
+      31
+    ]
+  ],
+  "ticks": 12,
+  "entities": [
+    {
+      "name": "steve",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        4.5,
+        -50.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "alex",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        10.5,
+        -50.0,
+        4.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "setblock 4 -60 4 minecraft:water"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4012000000000000c04b800000000000401200000000000000",
+      "what": "MovePlayerPos { x: 4.5, y: -55.0, z: 4.5, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04b800000000000401200000000000000",
+      "what": "MovePlayerPos { x: 10.5, y: -55.0, z: 4.5, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "steve",
+      "packet": "move_player_pos",
+      "data": "4012000000000000c04e000000000000401200000000000001",
+      "what": "MovePlayerPos { x: 4.5, y: -60.0, z: 4.5, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "alex",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04e000000000000401200000000000001",
+      "what": "MovePlayerPos { x: 10.5, y: -60.0, z: 4.5, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    }
+  ]
+}

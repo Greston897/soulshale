@@ -99,7 +99,7 @@ impl Level {
     }
 
     /// Writes many blocks of one section as a world editor's fast mode does (the batch block
-    /// ABI without updates): no neighbour or shape updates, no `onPlace`, no drops and no mob
+    /// writes of plugins, without updates): no neighbour or shape updates, no `onPlace`, no drops and no mob
     /// path updates. Block entities and points of interest follow the new blocks, light and
     /// heightmaps as for [`Self::set_block`], and clients get the changes with the tick's
     /// section updates. `new(index)` gives the state for section index `(y * 16 + z) * 16 + x`

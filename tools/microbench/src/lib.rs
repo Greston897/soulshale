@@ -3,6 +3,11 @@
 //! `cargo bench` passes `--bench`: every benchmark warms up, calibrates its iterations per
 //! sample and prints min, median and max time per iteration. Without `--bench` (`cargo test
 //! --benches`) every routine runs once as a smoke test. A free argument filters by substring.
+//!
+//! Environment: `MICROBENCH_MEASURE_MS` sets the measuring time per benchmark (default 3000;
+//! `cargo xtask microbench ab` measures shorter runs more often), `MICROBENCH_SMOKE_ITERS` the
+//! iterations of a smoke run (default 1; under callgrind the difference of an N and a 2N run
+//! is the cost of N iterations without the setup).
 
 #![forbid(unsafe_code)]
 
@@ -14,9 +19,10 @@ pub use std::hint::black_box;
 const SAMPLE_TIME: Duration = Duration::from_millis(5);
 /// Upper bound for the calibration (warm-up) of one benchmark.
 const WARM_UP: Duration = Duration::from_millis(500);
-/// Samples per benchmark, unless [`MEASURE_TIME`] runs out first.
+/// Samples per benchmark, unless the measuring time runs out first.
 const SAMPLES: usize = 100;
-const MEASURE_TIME: Duration = Duration::from_secs(3);
+/// Default measuring time per benchmark in milliseconds.
+const MEASURE_MS: u64 = 3000;
 
 /// Input size hint of [`Bencher::iter_batched_ref`]; inputs are always prepared per sample.
 #[derive(Debug, Clone, Copy)]
@@ -29,6 +35,13 @@ pub enum BatchSize {
 pub struct Bench {
     measure: bool,
     filter: Option<String>,
+    measure_time: Duration,
+    smoke_iters: u32,
+}
+
+/// The value of the environment variable `name`, if set and valid.
+fn env<T: std::str::FromStr>(name: &str) -> Option<T> {
+    std::env::var(name).ok()?.parse().ok()
 }
 
 impl Default for Bench {
@@ -36,6 +49,8 @@ impl Default for Bench {
         let mut bench = Self {
             measure: false,
             filter: None,
+            measure_time: Duration::from_millis(env("MICROBENCH_MEASURE_MS").unwrap_or(MEASURE_MS)),
+            smoke_iters: env("MICROBENCH_SMOKE_ITERS").unwrap_or(1).max(1),
         };
         for arg in std::env::args().skip(1) {
             if arg == "--bench" {
@@ -65,6 +80,8 @@ impl Bench {
         }
         let mut bencher = Bencher {
             measure: self.measure,
+            measure_time: self.measure_time,
+            smoke_iters: self.smoke_iters,
             samples: Vec::new(),
         };
         f(&mut bencher);
@@ -110,6 +127,8 @@ impl BenchmarkGroup<'_> {
 #[derive(Debug)]
 pub struct Bencher {
     measure: bool,
+    measure_time: Duration,
+    smoke_iters: u32,
     /// Time per iteration of every sample.
     samples: Vec<Duration>,
 }
@@ -153,7 +172,7 @@ impl Bencher {
     /// `sample(n)` runs `n` iterations and returns the time they took.
     fn run(&mut self, mut sample: impl FnMut(u32) -> Duration) {
         if !self.measure {
-            sample(1);
+            sample(self.smoke_iters);
             return;
         }
         let mut n = 1u32;
@@ -167,7 +186,7 @@ impl Bencher {
         }
         let start = Instant::now();
         while self.samples.len() < SAMPLES
-            && (self.samples.is_empty() || start.elapsed() < MEASURE_TIME)
+            && (self.samples.is_empty() || start.elapsed() < self.measure_time)
         {
             self.samples.push(sample(n) / n);
         }

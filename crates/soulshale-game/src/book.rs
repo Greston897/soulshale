@@ -98,7 +98,7 @@ pub fn edit(
         None if has_writable_content(stack) => saved(),
         None => return None,
     };
-    let kind = soulshale_abi::events::event::PLAYER_EDIT_BOOK;
+    let kind = crate::hooks::EventKind::PlayerEditBook;
     let Some(ev) = crate::player::player_event(hooks, world, kind, player, |e| {
         e.player = player;
         e.value = i64::try_from(slot).unwrap_or(0);

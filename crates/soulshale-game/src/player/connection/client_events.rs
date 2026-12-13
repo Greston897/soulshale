@@ -1,9 +1,9 @@
 //! Plugin events of the play packets that report what the client does: moves (Bukkit's
-//! `PlayerMoveEvent`), and the events of `soulshale.events` 1.3 for the client's options, its loaded world,
+//! `PlayerMoveEvent`), and the events for the client's options, its loaded world,
 //! its keys, arm swings and recipe book settings. Each asks the hooks first, so nothing is
 //! built while no plugin listens.
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_protocol::packets::play::serverbound::Input;
 
 use super::{Connection, PlayerState};
@@ -28,8 +28,8 @@ impl Connection {
         body: &mut super::super::movement::Body,
         play: &PlayContext<'_>,
     ) {
-        use soulshale_abi::worlds::move_flag as event_move;
-        if !play.hooks.wants(event::PLAYER_MOVE)
+        use crate::hooks::codes::move_flag as event_move;
+        if !play.hooks.wants(EventKind::PlayerMove)
             || self.movement.passenger
             || self.movement.awaiting_teleport()
             || (body.pos == before.pos && body.y_rot == before.y_rot && body.x_rot == before.x_rot)
@@ -41,7 +41,7 @@ impl Connection {
         let Some(ev) = super::super::player_event(
             play.hooks,
             play.hook_world(),
-            event::PLAYER_MOVE,
+            EventKind::PlayerMove,
             play.actor.uuid,
             |e| {
                 e.from = from;
@@ -79,9 +79,9 @@ impl Connection {
         let Some(timed_out) = self.movement.take_loaded_event() else {
             return;
         };
-        if play.hooks.wants(event::PLAYER_CLIENT_LOADED) {
+        if play.hooks.wants(EventKind::PlayerClientLoaded) {
             let world = play.hook_world();
-            let kind = event::PLAYER_CLIENT_LOADED;
+            let kind = EventKind::PlayerClientLoaded;
             super::super::player_event(play.hooks, world, kind, play.actor.uuid, |e| {
                 e.flags = u32::from(timed_out);
             });
@@ -90,8 +90,8 @@ impl Connection {
 
     /// Bukkit's `PlayerInputEvent` for a `player_input` of a loaded client (`PLAYER_INPUT`).
     pub(super) fn input_event(play: &PlayContext<'_>, input: Input) {
-        use soulshale_abi::events::input_key as key;
-        if !play.hooks.wants(event::PLAYER_INPUT) {
+        use crate::hooks::codes::input_key as key;
+        if !play.hooks.wants(EventKind::PlayerInput) {
             return;
         }
         let keys = [
@@ -110,7 +110,7 @@ impl Connection {
         super::super::player_event(
             play.hooks,
             world,
-            event::PLAYER_INPUT,
+            EventKind::PlayerInput,
             play.actor.uuid,
             |e| {
                 e.flags = keys;
@@ -121,7 +121,7 @@ impl Connection {
     /// Paper's `PlayerArmSwingEvent` for the main hand's swing of a `swing` packet
     /// (`PLAYER_ARM_SWING`): whether the swing is shown (not cancelled).
     pub(super) fn arm_swing_event(play: &PlayContext<'_>) -> bool {
-        let kind = event::PLAYER_ARM_SWING;
+        let kind = EventKind::PlayerArmSwing;
         !play.hooks.wants(kind)
             || super::super::player_event(
                 play.hooks,
@@ -129,7 +129,7 @@ impl Connection {
                 kind,
                 play.actor.uuid,
                 |e| {
-                    e.cause = soulshale_abi::hand::MAIN;
+                    e.cause = crate::hooks::codes::hand::MAIN;
                 },
             )
             .is_none_or(|e| !e.cancelled)
@@ -142,7 +142,7 @@ impl Connection {
         open: bool,
         filtering: bool,
     ) {
-        let kind = event::PLAYER_RECIPE_BOOK_SETTINGS;
+        let kind = EventKind::PlayerRecipeBookSettings;
         if !play.hooks.wants(kind) {
             return;
         }
@@ -164,7 +164,7 @@ pub fn client_options(
     state: &PlayerState,
 ) {
     super::super::locale_change(level, player, before, state);
-    let kind = event::PLAYER_CLIENT_OPTIONS;
+    let kind = EventKind::PlayerClientOptions;
     let (Some(client), Some(hooks)) = (&state.client, level.hooks_for(kind)) else {
         return;
     };
@@ -190,6 +190,6 @@ pub fn client_options_event(player: u128, client: &ClientInformation) -> crate::
         flags: u32::from(client.chat_colors)
             | u32::from(client.text_filtering) << 1
             | u32::from(client.allows_listing) << 2,
-        ..crate::hooks::Event::new(event::PLAYER_CLIENT_OPTIONS)
+        ..crate::hooks::Event::new(EventKind::PlayerClientOptions)
     }
 }

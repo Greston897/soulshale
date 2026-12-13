@@ -29,6 +29,7 @@ use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
 use super::levels::required_status;
 use super::order::urgency;
+use super::waste::{ChunkWaste, RecentUnloads};
 use super::{
     ChunkSettings, ChunkSlots, Dead, DoneSender, LightChange, LoadedChunk, MAX_LEVEL, Relights,
     Snapshot, job_priority,
@@ -102,6 +103,9 @@ pub(super) struct SaveState {
     pub(super) entities_dirty: bool,
     pub(super) entities_stored: bool,
     pub(super) poi_dirty: bool,
+    /// The stored entities were upgraded when the chunk loaded ([`super::Holder`]'s
+    /// `entities_upgraded`): written once the game writes the entities back.
+    pub(super) entities_upgraded: bool,
 }
 
 /// One chunk of the system: loading or generating, below full.
@@ -280,6 +284,10 @@ pub(super) struct ChunkSystem {
     pub(super) relighting: FxHashSet<ChunkPos>,
     /// Light updates after block changes.
     pub(super) relights: Relights,
+    /// Chunk work for nothing in the system ([`super::Chunks::waste`]).
+    pub(super) waste: ChunkWaste,
+    /// Chunks unloaded lately, to count those loaded again soon ([`ChunkWaste::reloaded`]).
+    recent_unloads: RecentUnloads,
     /// The chunks refused as too old to upgrade that were reported (once each).
     refused: FxHashSet<ChunkPos>,
     /// Chunk versions the system let go, freed by a job ([`ChunkSystem::free_dead`]).
@@ -318,6 +326,8 @@ impl ChunkSystem {
             unload_candidates: FxHashSet::default(),
             relighting: FxHashSet::default(),
             relights: Relights::default(),
+            waste: ChunkWaste::default(),
+            recent_unloads: RecentUnloads::default(),
             refused: FxHashSet::default(),
             dead: Dead::default(),
         }
@@ -622,7 +632,9 @@ impl ChunkSystem {
                 continue;
             };
             unloaded += 1;
+            self.recent_unloads.unloaded(now, pos);
             if let Some(chunk) = holder.chunk.as_ref() {
+                self.waste.unloaded_unfinished += 1;
                 self.forget_unkept_light(chunk, port);
             }
             self.wake_waiters(pos, port);
@@ -646,6 +658,7 @@ impl ChunkSystem {
                 self.dead.chunk(chunk);
             }
         }
+        self.recent_unloads.expire(now);
         unloaded
     }
 
@@ -801,6 +814,24 @@ impl ChunkSystem {
     /// The light computations after block changes.
     pub(super) fn relights(&self) -> Relights {
         self.relights
+    }
+
+    /// The chunk work for nothing the system counted.
+    pub(super) fn waste(&self) -> ChunkWaste {
+        self.waste
+    }
+
+    /// A full chunk of the world unloaded at `tick`: a load of it soon counts as a reload.
+    pub(super) fn note_unloaded(&mut self, tick: u64, pos: ChunkPos) {
+        self.recent_unloads.unloaded(tick, pos);
+    }
+
+    /// A job of `pos` finished: counted as done for nothing when no ticket needs the chunk any
+    /// more.
+    fn count_unneeded(&mut self, pos: ChunkPos) {
+        if self.protos.get(&pos).is_none_or(|h| h.level > MAX_LEVEL) {
+            self.waste.done_unneeded += 1;
+        }
     }
 
     /// Puts light computed for a chunk below full into it.

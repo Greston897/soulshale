@@ -5,7 +5,7 @@
 # (`cargo xtask size --binary <file> --key <os-arch/file> --warn`).
 
 [release-fast]
-"x86_64-unknown-linux-gnu" = 63703888
+"x86_64-unknown-linux-gnu" = 67709656
 
 [release]
 "linux-aarch64/soulshale" = 41327640

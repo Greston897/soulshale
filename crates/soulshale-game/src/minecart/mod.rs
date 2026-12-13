@@ -1185,7 +1185,7 @@ pub fn use_item_on(
         || !ents.spawned(
             Some(level),
             id,
-            soulshale_abi::events::spawn_reason::DEFAULT,
+            crate::hooks::codes::spawn_reason::DEFAULT,
             0,
         )
     {
@@ -1252,7 +1252,7 @@ pub fn dispense(
         level.entities = ents;
     }
     if hooks::created_in(level, id)
-        && level.spawned(id, soulshale_abi::events::spawn_reason::DISPENSER, 0)
+        && level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0)
     {
         stack.shrink(1);
     }

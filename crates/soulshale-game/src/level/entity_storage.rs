@@ -1,8 +1,10 @@
 //! Entities stored with their chunk (Vanilla's `entities/` records and
 //! `PersistentEntitySectionManager`).
 //!
-//! - When a chunk becomes live its stored entities are created in stored order; kinds the game
-//!   does not model yet stay parked as stored data and are written back unchanged.
+//! - When a chunk becomes live its stored entities are created in stored order by the next
+//!   tick's entity manager (Vanilla deserializes them on the server's task queue between
+//!   ticks; a chunk loaded synchronously during a tick waits for the tick after it); kinds the
+//!   game does not model yet stay parked as stored data and are written back unchanged.
 //! - Before a chunk unloads and when the world saves, the live entities of the chunk are written
 //!   back section by section from the bottom (`getExistingSectionsInChunk`), each in section
 //!   order; after the unload they are removed.
@@ -39,6 +41,14 @@ impl Level {
     /// queues its stored entities for [`Level::tick_entity_manager`], one that becomes hidden
     /// writes them back and removes them; entity ticking chunks put their entities in the tick
     /// order.
+    ///
+    /// Vanilla reads the entities on its IO worker and deserializes them on the server's task
+    /// queue, which runs between ticks: the next tick's entity manager adds them. The chunk
+    /// system's work runs between ticks too, but a synchronous load before a tick's entity manager
+    /// (in the tick or the tasks before it, [`VisibilityChange::in_tick`]) has its entities
+    /// deserialized only after that tick, so the tick after it adds them.
+    ///
+    /// [`VisibilityChange::in_tick`]: soulshale_world::chunks::VisibilityChange::in_tick
     pub(super) fn apply_visibility(&mut self) {
         let mut changes = std::mem::take(&mut self.visibility_scratch);
         self.chunks.take_visibility_changes(&mut changes);
@@ -47,7 +57,8 @@ impl Level {
             let ticking = change.new == Visibility::Ticking;
             if change.new == Visibility::Hidden {
                 // A pending load completes before the unload (`storeChunkSections` waits for
-                // it), so stored entities are never overwritten.
+                // it), so stored entities are never overwritten. A later queued load of the
+                // chunk finds it hidden and does nothing.
                 if !self.chunks.entities_loaded(pos) {
                     self.load_entities(pos);
                 }
@@ -61,7 +72,11 @@ impl Level {
             self.entities.store.set_chunk_ticking(pos.x, pos.z, ticking);
             if change.old == Visibility::Hidden {
                 self.load_poi(pos);
-                self.pending_entity_loads.push(pos);
+                if change.in_tick {
+                    self.entity_loads_next_tick.push(pos);
+                } else {
+                    self.pending_entity_loads.push(pos);
+                }
             }
         }
         changes.clear();
@@ -69,12 +84,34 @@ impl Level {
     }
 
     /// `PersistentEntitySectionManager.tick` at the end of the level tick
-    /// (`processPendingLoads`): the chunks that became visible create their stored entities;
-    /// from then on their scheduled ticks run (`isPositionTickingWithEntitiesLoaded`). The
-    /// chunks load by x, then z: Vanilla creates them in the order their IO completes, which
-    /// the parity recorder fixes to this order. Then `ChunkMap.sendEntityChanges`' effect flags
+    /// (`processPendingLoads`): the chunks that became visible since the last tick's entity
+    /// manager create their stored entities, except those of synchronous loads since the last
+    /// tick ended, which wait for the next one ([`Level::apply_visibility`]); from then on
+    /// their scheduled ticks run (`isPositionTickingWithEntitiesLoaded`). Then `ChunkMap.sendEntityChanges`' effect flags
     /// ([`crate::effect::living::update_dirty_flags`]).
     pub fn tick_entity_manager(&mut self) {
+        self.process_entity_loads();
+        std::mem::swap(
+            &mut self.pending_entity_loads,
+            &mut self.entity_loads_next_tick,
+        );
+        self.chunks.set_sync_loads_in_tick(false);
+        crate::effect::living::update_dirty_flags(&mut self.entities);
+    }
+
+    /// Completes every queued entity load at once, those of this tick too: a flushing save
+    /// (`PersistentEntitySectionManager.saveAll`) or the settle of the chunk system without a
+    /// game tick, where the server's task queue runs the deserialization right away.
+    pub fn load_pending_entities(&mut self) {
+        self.pending_entity_loads
+            .append(&mut self.entity_loads_next_tick);
+        self.process_entity_loads();
+    }
+
+    /// Creates the stored entities of the chunks in [`Level::pending_entity_loads`] that are
+    /// still visible and not loaded. They load by x, then z: Vanilla creates them in the order
+    /// their IO completes, which the parity recorder fixes to this order.
+    fn process_entity_loads(&mut self) {
         let mut pending = std::mem::take(&mut self.pending_entity_loads);
         pending.sort_by_key(|c| (c.x, c.z));
         for &pos in &pending {
@@ -88,7 +125,6 @@ impl Level {
         }
         pending.clear();
         self.pending_entity_loads = pending;
-        crate::effect::living::update_dirty_flags(&mut self.entities);
     }
 
     /// `postLoadProtoChunk` of a chunk that became full: the entities generation added (kept
@@ -172,15 +208,15 @@ impl Level {
         }
     }
 
-    /// Fires `ENTITIES_LOAD` after the entities of a chunk loaded or `ENTITIES_UNLOAD` before
+    /// Fires `EventKind::EntitiesLoad` after the entities of a chunk loaded or `EventKind::EntitiesUnload` before
     /// they unload, with the chunk's entities (players left out). One mask test without a
     /// listener.
     fn chunk_entities_event(&self, chunk: ChunkPos, unload: bool) {
-        use soulshale_abi::events::event::{ENTITIES_LOAD, ENTITIES_UNLOAD};
+        use crate::hooks::EventKind;
         let kind = if unload {
-            ENTITIES_UNLOAD
+            EventKind::EntitiesUnload
         } else {
-            ENTITIES_LOAD
+            EventKind::EntitiesLoad
         };
         let Some(hooks) = self.hooks_for(kind) else {
             return;
@@ -271,10 +307,10 @@ impl Level {
     ) -> R {
         let ents = &self.entities;
         if ents
-            .hooks_for(soulshale_abi::events::event::ENTITY_SPAWN)
+            .hooks_for(crate::hooks::EventKind::EntitySpawn)
             .is_none()
             && ents
-                .hooks_for(soulshale_abi::events::event::PROJECTILE_LAUNCH)
+                .hooks_for(crate::hooks::EventKind::ProjectileLaunch)
                 .is_none()
         {
             return f(&mut self.entities, None, &self.network_ids);
@@ -287,13 +323,13 @@ impl Level {
 
     /// [`Self::load_entity`] of an entity new to the world (placed with a structure): the
     /// plugins' spawn event fires for it and its passengers with `reason`
-    /// (`soulshale_abi::events::spawn_reason`); the ones a plugin cancels are not added.
+    /// (`crate::hooks::codes::spawn_reason`); the ones a plugin cancels are not added.
     pub fn load_new_entity(&mut self, nbt: Compound, reason: u32) -> bool {
         let mut loaded = Vec::new();
         let ok = self.load_with_passengers(nbt, &mut loaded, false).is_some();
         if self
             .entities
-            .hooks_for(soulshale_abi::events::event::ENTITY_SPAWN)
+            .hooks_for(crate::hooks::EventKind::EntitySpawn)
             .is_some()
         {
             for id in loaded {

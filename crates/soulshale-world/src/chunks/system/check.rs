@@ -226,6 +226,9 @@ impl ChunkSystem {
         if self.in_flight >= self.settings.max_jobs {
             return Check::Full;
         }
+        if self.recent_unloads.take(port.tick(), pos) {
+            self.waste.reloaded += 1;
+        }
         if let Some(encoding) = port.encoding(pos) {
             // A save being encoded answers the load; a full chunk goes to the world.
             let full = encoding.status == ChunkStatus::Full;

@@ -553,7 +553,7 @@ fn same_item(a: &ItemStack, b: &ItemStack) -> bool {
 }
 
 /// What a menu's plugin events name: the player, the menu type (`minecraft:inventory` for the
-/// player's own) and the `soulshale_abi::events::menu_flag` bits, with what their handlers may read of
+/// player's own) and the `crate::hooks::codes::menu_flag` bits, with what their handlers may read of
 /// the player's world.
 #[derive(Clone, Copy, Debug)]
 pub struct MenuEventInfo<'a> {
@@ -561,15 +561,15 @@ pub struct MenuEventInfo<'a> {
     pub player: u128,
     /// The menu type.
     pub key: &'a str,
-    /// `soulshale_abi::events::menu_flag` bits.
+    /// `crate::hooks::codes::menu_flag` bits.
     pub flags: u32,
     /// The player's world, as far as the caller can lend it besides the menu
     /// ([`crate::hooks::LentMenu::level`]).
     pub world: crate::hooks::HookWorld<'a>,
 }
 
-/// The plugin event of a click before it runs: `INVENTORY_DRAG` for the end of a drag over
-/// slots, `INVENTORY_CLICK` for other clicks (drag steps fire none). `false` when a plugin
+/// The plugin event of a click before it runs: `EventKind::InventoryDrag` for the end of a drag over
+/// slots, `EventKind::InventoryClick` for other clicks (drag steps fire none). `false` when a plugin
 /// cancelled it: the caller then skips the click and corrects the client ([`send_all`],
 /// Vanilla's `sendAllDataToRemote`); a cancelled drag is forgotten.
 pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
@@ -580,11 +580,11 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
     button: i8,
     input: ContainerInput,
 ) -> bool {
-    use soulshale_abi::events::event::{INVENTORY_CLICK, INVENTORY_DRAG};
+    use crate::hooks::EventKind;
     let st = s.state_ref();
     let mut ev = if input == ContainerInput::QuickCraft {
         let ends = i32::from(button) & 3 == 2 && st.quickcraft_status == 1;
-        if !ends || st.quickcraft_slots.is_empty() || !hooks.wants(INVENTORY_DRAG) {
+        if !ends || st.quickcraft_slots.is_empty() || !hooks.wants(EventKind::InventoryDrag) {
             return true;
         }
         crate::hooks::Event {
@@ -592,15 +592,15 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
             key: info.key.to_owned(),
             value: i64::from(slot),
             extra: i64::from(st.quickcraft_type),
-            cause: soulshale_abi::events::click::QUICK_CRAFT,
+            cause: crate::hooks::codes::click::QUICK_CRAFT,
             item: "{}".to_owned(),
             other_item: crate::hooks::item_snbt(&st.carried),
             text: serde_json::to_string(&st.quickcraft_slots).unwrap_or_default(),
             flags: info.flags,
-            ..crate::hooks::Event::new(INVENTORY_DRAG)
+            ..crate::hooks::Event::new(EventKind::InventoryDrag)
         }
     } else {
-        if !hooks.wants(INVENTORY_CLICK) {
+        if !hooks.wants(EventKind::InventoryClick) {
             return true;
         }
         let item = usize::try_from(slot)
@@ -616,7 +616,7 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
             item,
             other_item: crate::hooks::item_snbt(&st.carried),
             flags: info.flags,
-            ..crate::hooks::Event::new(INVENTORY_CLICK)
+            ..crate::hooks::Event::new(EventKind::InventoryClick)
         }
     };
     // The handlers' changes to the player's slots, cursor and menu are made at once: the
@@ -670,7 +670,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
             | ContainerInput::Swap
             | ContainerInput::Throw
     );
-    if !takes || !hooks.wants(soulshale_abi::events::event::CRAFT_ITEM) {
+    if !takes || !hooks.wants(crate::hooks::EventKind::CraftItem) {
         return true;
     }
     let (result, carried, grid) = parts(lent);
@@ -686,7 +686,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
         item: crate::hooks::item_snbt(result),
         other_item: crate::hooks::item_snbt(carried),
         flags: info.flags,
-        ..crate::hooks::Event::new(soulshale_abi::events::event::CRAFT_ITEM)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::CraftItem)
     };
     hooks.event_lent(info.world, &mut ev, info.player, lent);
     !ev.cancelled
@@ -701,22 +701,22 @@ pub fn craft_prepare_event(
     result: &ItemStack,
     grid: (&[ItemStack], usize, usize),
 ) -> Option<ItemStack> {
-    if !hooks.wants(soulshale_abi::events::event::CRAFT_PREPARE) {
+    if !hooks.wants(crate::hooks::EventKind::CraftPrepare) {
         return None;
     }
     let mut ev = crate::hooks::Event {
         entity: player,
         key: crafting_recipe_id(grid.0, grid.1, grid.2),
         item: crate::hooks::item_snbt(result),
-        ..crate::hooks::Event::new(soulshale_abi::events::event::CRAFT_PREPARE)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::CraftPrepare)
     };
     hooks.event(world, &mut ev);
     ev.item_out.as_deref().and_then(crate::hooks::parse_item)
 }
 
-/// The `soulshale_abi::events::click` code of a click type.
+/// The `crate::hooks::codes::click` code of a click type.
 pub fn click_code(input: ContainerInput) -> u32 {
-    use soulshale_abi::events::click;
+    use crate::hooks::codes::click;
     match input {
         ContainerInput::Pickup => click::PICKUP,
         ContainerInput::QuickMove => click::QUICK_MOVE,
@@ -1371,5 +1371,7 @@ fn lerp_discrete(alpha: f32, min: i32, max: i32) -> i32 {
 mod fuzz_tests;
 #[cfg(test)]
 mod merchant_tests;
+#[cfg(test)]
+mod plugin_write_tests;
 #[cfg(test)]
 pub(crate) mod tests;

@@ -2,11 +2,15 @@
 //! `wasi-threads`. The host (wasmtime, or the browser's JS host) provides the clocks and the
 //! files; it sets no limits the process could read, and threads have no scheduling classes.
 
+pub mod alloc;
+mod brk;
+#[cfg(feature = "browser")]
+mod browser;
 pub(crate) mod dylib;
 mod http;
 pub(crate) mod net;
 
-use std::fs::{File, Metadata, OpenOptions};
+use std::fs::{File, Metadata, OpenOptions, TryLockError};
 use std::io;
 use std::num::NonZeroUsize;
 use std::os::fd::AsRawFd as _;
@@ -237,6 +241,12 @@ impl Files for Wasi {
     #[inline]
     fn free_space(_path: &Path) -> Option<u64> {
         None
+    }
+
+    /// WASI has no file locks: the host gives the server folder to one server (the browser's
+    /// host holds each open file's exclusive access handle).
+    fn try_lock(_file: &File) -> Result<(), TryLockError> {
+        Ok(())
     }
 }
 

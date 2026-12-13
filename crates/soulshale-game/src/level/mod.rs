@@ -19,6 +19,7 @@ mod entity_storage;
 pub use entity_storage::load_detached;
 use soulshale_base::jcast;
 pub mod explosion;
+pub mod fluid_shapes;
 pub mod forced;
 pub mod game_event;
 mod generation;
@@ -344,9 +345,13 @@ pub struct Level {
     chunk_scratch: Vec<ChunkPos>,
     /// Scratch list of the visibility changes.
     visibility_scratch: Vec<soulshale_world::chunks::VisibilityChange>,
-    /// Chunks that became visible and load their entities in [`Level::tick_entity_manager`]
+    /// Chunks whose entities the next [`Level::tick_entity_manager`] adds
     /// (`PersistentEntitySectionManager.loadingInbox`).
     pending_entity_loads: Vec<ChunkPos>,
+    /// Chunks that became visible in a synchronous load during this tick: Vanilla deserializes
+    /// their entities on the server's task queue after the tick, so they join
+    /// [`Level::pending_entity_loads`] once this tick's entity manager ran.
+    entity_loads_next_tick: Vec<ChunkPos>,
     /// The stored data live entities were loaded from: written back with their modelled
     /// fields replaced, so stored fields the game does not model are kept.
     entity_nbt: FxHashMap<EntityId, soulshale_nbt::Compound>,
@@ -367,6 +372,9 @@ pub struct Level {
     next_entity_seed: Option<i64>,
     /// `randValue` of `getBlockRandomPos`.
     rand_value: i32,
+    /// The server's fluid shapes for clips (`FlowingFluid.shapes`): shared by the levels that
+    /// tick one after another, the level's own otherwise ([`fluid_shapes`]).
+    fluid_shapes: Arc<fluid_shapes::FluidShapes>,
     /// The server's named random sequences (loot tables).
     random_sequences: Arc<std::sync::Mutex<crate::random_sequences::RandomSequences>>,
     /// Rain and thunder levels (`Level.rainLevel`, `thunderLevel`), set by the world's weather.
@@ -420,6 +428,10 @@ pub struct Level {
     /// The plugin hooks of this world; `None` without plugins, so hook sites cost one
     /// branch ([`Level::hooks_for`]).
     hooks: Option<Arc<dyn crate::hooks::GameHooks + Send>>,
+    /// How many writes plugins made to this level through a hook site's lent level
+    /// ([`crate::hooks::LentLevel`]): the site compares it around the event to know whether
+    /// the world changed under its running action. Only the plugin write path bumps it.
+    plugin_writes: u64,
     /// The server's dispatcher for command blocks and command block minecarts.
     pub(crate) command_runner:
         Option<Arc<dyn crate::block::technical::command_block::CommandRunner>>,
@@ -456,20 +468,35 @@ impl Level {
         self.hooks = Some(hooks);
     }
 
-    /// The plugin hooks when a plugin listens to `kind` (`soulshale_abi::events::event`): without
+    /// The plugin hooks when a plugin listens to `kind` ([`crate::hooks::EventKind`]): without
     /// plugins one branch, with plugins one bit of the subscription mask. Build the
     /// [`crate::hooks::Event`] only when this returns hooks.
     #[inline]
-    pub fn hooks_for(&self, kind: u32) -> Option<Arc<dyn crate::hooks::GameHooks + Send>> {
+    pub fn hooks_for(
+        &self,
+        kind: crate::hooks::EventKind,
+    ) -> Option<Arc<dyn crate::hooks::GameHooks + Send>> {
         match &self.hooks {
             Some(h) if h.wants(kind) => Some(Arc::clone(h)),
             _ => None,
         }
     }
 
+    /// How many writes plugins made to this level so far ([`Self::note_plugin_write`]).
+    #[inline]
+    pub fn plugin_writes(&self) -> u64 {
+        self.plugin_writes
+    }
+
+    /// Counts one plugin write (the server's plugin write path, never the game's own changes).
+    #[inline]
+    pub fn note_plugin_write(&mut self) {
+        self.plugin_writes = self.plugin_writes.wrapping_add(1);
+    }
+
     /// Whether a plugin listens to `kind` ([`Self::hooks_for`] without taking the hooks).
     #[inline]
-    pub fn wants_hook(&self, kind: u32) -> bool {
+    pub fn wants_hook(&self, kind: crate::hooks::EventKind) -> bool {
         self.hooks.as_ref().is_some_and(|h| h.wants(kind))
     }
 
@@ -525,6 +552,7 @@ impl Level {
             chunk_scratch: Vec::new(),
             visibility_scratch: Vec::new(),
             pending_entity_loads: Vec::new(),
+            entity_loads_next_tick: Vec::new(),
             entity_nbt: FxHashMap::default(),
             parked_entities: FxHashMap::default(),
             entity_chunks: FxHashSet::default(),
@@ -534,6 +562,7 @@ impl Level {
             sound_seeds: LegacyRandom::new(seed ^ 0x50_4E_44_53),
             next_entity_seed: None,
             rand_value: LegacyRandom::new(seed ^ 0x5DEE_CE66).next_int(),
+            fluid_shapes: Arc::default(),
             random_sequences: Arc::new(std::sync::Mutex::new(
                 crate::random_sequences::RandomSequences::new(seed),
             )),
@@ -563,6 +592,7 @@ impl Level {
             command_runner: None,
             loot_access: None,
             hooks: None,
+            plugin_writes: 0,
             poi_changes: Vec::new(),
         };
         level.entities.poi = crate::poi::PoiManager::new_live();
@@ -847,6 +877,17 @@ impl Level {
         self.random = random;
     }
 
+    /// Makes the level clip fluids with `shapes` (the server's, shared with its other levels).
+    pub fn set_fluid_shapes(&mut self, shapes: Arc<fluid_shapes::FluidShapes>) {
+        self.fluid_shapes = shapes;
+    }
+
+    /// The fluid shapes the level's clips use ([`fluid_shapes`]).
+    #[inline]
+    pub fn fluid_shapes(&self) -> &fluid_shapes::FluidShapes {
+        &self.fluid_shapes
+    }
+
     /// Shares the server's random sequences (every world of a server draws from the same).
     pub fn set_random_sequences(
         &mut self,
@@ -1001,6 +1042,7 @@ impl Level {
             self.chunks.view(),
             &self.border,
             &self.block_entities,
+            &self.fluid_shapes,
             self.min_y,
             self.max_y,
         )

@@ -13,5 +13,9 @@ publish = false
 # own dependencies to test builds, which then recompile every crate that shares them.
 [dependencies]
 
+[[bench]]
+name = "platform"
+harness = false
+
 [lints]
 workspace = true

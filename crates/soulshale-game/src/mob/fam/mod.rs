@@ -93,9 +93,9 @@ pub enum SpawnReason {
 }
 
 impl SpawnReason {
-    /// The plugin code (`soulshale_abi::events::spawn_reason`; `LOAD` never fires an event).
-    pub fn abi(self) -> u32 {
-        use soulshale_abi::events::spawn_reason as r;
+    /// The event code ([`crate::hooks::codes::spawn_reason`]; `LOAD` never fires an event).
+    pub fn code(self) -> u32 {
+        use crate::hooks::codes::spawn_reason as r;
         match self {
             SpawnReason::Natural => r::NATURAL,
             SpawnReason::ChunkGeneration => r::CHUNK_GENERATION,

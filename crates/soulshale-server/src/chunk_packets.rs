@@ -53,6 +53,8 @@ pub(crate) struct ChunkPackets {
     when_full: bool,
     /// `performance.chunks.trim-block-entities`.
     trim_block_entities: bool,
+    /// Chunks whose packets were encoded for a send since [`ChunkPackets::mark_sent`].
+    encoded: RefCell<Vec<ChunkPos>>,
 }
 
 impl ChunkPackets {
@@ -95,9 +97,12 @@ impl ChunkPackets {
     /// Once per tick: takes the result of the finished recompression job (the copies of
     /// packets that are still cached replace them) and starts the next job for up to
     /// [`RECOMPRESS_BATCH`] packets asked for again, one job per world at a time, at the
-    /// lowest background priority. It only uses spare capacity: it starts while no background
-    /// job (chunk generation, light, saving) waits in the pool, and stops after the packet at
-    /// hand once one does ([`recompress_batch`]).
+    /// lowest background priority: a worker takes it only after every waiting background job
+    /// (chunk generation, light, saving), and it compresses its whole batch. It must not wait for
+    /// an empty queue or give way half-way: under steady chunk generation it then never got
+    /// through, the packets stayed at the writers' fast level and every slow connection
+    /// compressed its own smaller copy on the network threads, beside the tick instead of on
+    /// the low-priority workers.
     pub(crate) fn recompress(&mut self, compute: &Compute) {
         let cache = self.cache.get_mut();
         if let Some(rx) = &self.recompressing {
@@ -117,7 +122,7 @@ impl ChunkPackets {
             }
         }
         let reused = self.reused.get_mut();
-        if self.recompress_level == 0 || reused.is_empty() || compute.background_queued() > 0 {
+        if self.recompress_level == 0 || reused.is_empty() {
             return;
         }
         let mut batch = Vec::new();
@@ -144,9 +149,8 @@ impl ChunkPackets {
         let level = i32::from(self.recompress_level);
         let (tx, rx) = std::sync::mpsc::channel();
         self.recompressing = Some(rx);
-        let pool = compute.clone();
         compute.spawn_background(u32::MAX, move || {
-            let done = recompress_batch(batch, level, || pool.background_queued() > 0);
+            let done = recompress_batch(batch, level);
             let _ = tx.send(done);
         });
     }
@@ -164,6 +168,15 @@ impl ChunkPackets {
         if !same {
             self.anti_xray = crate::anti_xray::AntiXray::new(rules, dimension);
             self.cache.get_mut().clear();
+        }
+    }
+
+    /// Tells `chunks` which chunks went to players since the last call ([`Chunks::note_sent`]).
+    pub(crate) fn mark_sent(&mut self, chunks: &mut Chunks) {
+        let encoded = self.encoded.get_mut();
+        if !encoded.is_empty() {
+            chunks.note_sent(encoded);
+            encoded.clear();
         }
     }
 
@@ -248,6 +261,7 @@ impl ChunkPackets {
             encoder: self.encoder(chunks, block_entities),
             cache: &self.cache,
             stamps: &self.stamps,
+            encoded: &self.encoded,
             reused: (self.recompress_level > 0).then_some(&self.reused),
         }
     }
@@ -332,6 +346,7 @@ impl ChunkPackets {
         for (pos, packet) in missing {
             if let Some(packet) = packet {
                 cache.insert(pos, packet);
+                self.encoded.get_mut().push(pos);
                 let stamp = chunks.light_stamp(pos);
                 if stamp != 0 {
                     stamps.insert(pos, stamp);
@@ -387,19 +402,11 @@ const RECOMPRESS_BATCH: usize = 64;
 /// A recompression job's copies: the position, the packet compressed again, its copy.
 type Recompressed = Vec<(ChunkPos, Arc<SharedPacket>, SharedPacket)>;
 
-/// Compresses the packets of `batch` again at `level`, until `yield_now` says that other work
-/// waits; the packets left are compressed again when players ask for them again.
-fn recompress_batch(
-    batch: Vec<(ChunkPos, Arc<SharedPacket>)>,
-    level: i32,
-    yield_now: impl Fn() -> bool,
-) -> Recompressed {
+/// Compresses the packets of `batch` again at `level`.
+fn recompress_batch(batch: Vec<(ChunkPos, Arc<SharedPacket>)>, level: i32) -> Recompressed {
     let mut codec = None;
     let mut done = Vec::new();
     for (pos, old) in batch {
-        if yield_now() {
-            break;
-        }
         let codec = codec.get_or_insert_with(|| soulshale_protocol::compress::Codec::owned(level));
         if let Some(new) = old.recompressed(codec) {
             done.push((pos, old, new));
@@ -538,6 +545,8 @@ pub(crate) struct WorldChunkSource<'a> {
     encoder: Encoder<'a>,
     cache: &'a RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
     stamps: &'a RefCell<FxHashMap<ChunkPos, u64>>,
+    /// [`ChunkPackets::encoded`].
+    encoded: &'a RefCell<Vec<ChunkPos>>,
     /// [`ChunkPackets::reused`], `None` without recompression.
     reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
 }
@@ -564,6 +573,7 @@ impl ChunkSource for WorldChunkSource<'_> {
         }
         let packet = self.encoder.encode(pos)?;
         self.cache.borrow_mut().insert(pos, Arc::clone(&packet));
+        self.encoded.borrow_mut().push(pos);
         let stamp = self.encoder.chunks.light_stamp(pos);
         if stamp != 0 {
             self.stamps.borrow_mut().insert(pos, stamp);
@@ -679,10 +689,10 @@ mod tests {
             .collect()
     }
 
-    /// The recompression only uses spare capacity: it does not start while a background job
-    /// (chunk generation, light) waits in the pool, and a running one stops once one does.
+    /// The recompression waits behind the background jobs queued before it (chunk generation,
+    /// light) but never for an empty queue: under steady generation it still gets through.
     #[test]
-    fn recompression_never_competes_with_queued_jobs() {
+    fn recompression_runs_after_queued_jobs_and_never_starves() {
         let compute =
             Compute::new(Arc::new(ComputePool::new(1).expect("pool"))).with_phase_threads(1);
         let chunks = crate::anti_xray::tests::flat_chunks();
@@ -726,41 +736,32 @@ mod tests {
             let _ = release_rx.recv();
         });
         started_rx.recv().expect("worker started");
-        compute.spawn_background(0, || {});
-        assert_eq!(compute.background_queued(), 1);
+        let waited = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ran = Arc::clone(&waited);
+        compute.spawn_background(0, move || {
+            ran.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
         packets.recompress(&compute);
         assert!(
-            packets.recompressing.is_none(),
-            "started beside a queued job"
+            packets.recompressing.is_some(),
+            "a waiting job held the recompression back"
         );
-        assert!(!packets.reused.borrow().is_empty(), "kept for later");
 
         release_tx.send(()).expect("release");
-        let start = soulshale_platform::time::now();
-        while compute.background_queued() > 0 {
-            assert!(start.elapsed().as_secs() < 10, "queued job never ran");
+        let start = std::time::Instant::now();
+        while packets.recompressing.is_some() {
+            assert!(
+                start.elapsed().as_secs() < 10,
+                "the recompression never ran"
+            );
             std::thread::yield_now();
+            packets.recompress(&compute);
         }
-        packets.recompress(&compute);
-        assert!(packets.recompressing.is_some(), "started on an idle pool");
-
-        // A job that sees queued work stops before the next packet.
-        let batch: Vec<_> = packets
-            .cache
-            .borrow()
-            .iter()
-            .map(|(pos, packet)| (*pos, Arc::clone(packet)))
-            .collect();
-        assert!(!batch.is_empty());
-        let asked = std::cell::Cell::new(0);
-        let done = super::recompress_batch(batch, 4, || {
-            asked.set(asked.get() + 1);
-            true
-        });
-        assert!(done.is_empty());
-        assert_eq!(asked.get(), 1);
+        assert!(
+            waited.load(std::sync::atomic::Ordering::SeqCst),
+            "the recompression ran before the job that waited"
+        );
     }
-
     #[test]
     fn parallel_chunk_sending_sends_what_one_thread_sends() {
         let one = streams(&Compute::inline().with_phase_threads(1));

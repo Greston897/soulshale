@@ -178,6 +178,14 @@ rules! {
             /// The new files are read back and compared before the old ones are removed; if
             /// that fails, the world stays as it is and the server starts with it.
             convert_world: bool = "convert-world", Setting, restart = true, vanilla = false;
+            /// Upgrades a world last saved by Minecraft 1.12 to 1.19 at startup, before it
+            /// loads, the way Vanilla's `--forceUpgrade` does. The world is upgraded into a copy;
+            /// only when every chunk converted, the original folder is renamed into
+            /// `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot
+            /// be converted safely refuses the start with a list of the chunks and changes
+            /// nothing. Off: such worlds are refused.
+            upgrade_old_worlds: bool = "upgrade-old-worlds", Setting, restart = true,
+                vanilla = false;
             /// After a conversion the original files are moved into
             /// `world-format-backup/<time>/` in the server folder instead of being deleted.
             keep_converted_files: bool = "keep-converted-files", Setting, restart = true,

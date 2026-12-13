@@ -99,6 +99,7 @@ impl ChunkSystem {
             || matches!(entities, StoreResult::Cancelled)
             || matches!(poi, StoreResult::Cancelled)
         {
+            self.waste.loads_cancelled += 1;
             self.in_flight -= 1;
             if let Some(holder) = self.protos.get_mut(&pos) {
                 holder.busy = false;
@@ -252,9 +253,7 @@ impl ChunkSystem {
         if dirty {
             holder.touch(pos, port);
         }
-        if entities_upgraded {
-            holder.touch_entities(pos, port);
-        }
+        holder.saved.entities_upgraded = entities_upgraded;
         if poi_upgraded {
             holder.touch_poi(pos, port);
         }
@@ -309,11 +308,13 @@ impl ChunkSystem {
             {
                 // The job is done; the chunk stays busy until it goes live.
                 self.in_flight -= 1;
+                self.count_unneeded(pos);
                 self.loaded_between_ticks.push((pos, chunk, entities));
                 self.due_new.push(pos);
             }
             SystemDone::Loaded(pos, result, entities) => {
                 self.in_flight -= 1;
+                self.count_unneeded(pos);
                 self.apply_loaded(pos, result, entities, port);
             }
             SystemDone::Stepped {
@@ -328,6 +329,7 @@ impl ChunkSystem {
                 for mut target in targets {
                     target.status = status;
                     let pos = target.pos;
+                    self.count_unneeded(pos);
                     self.put_back(pos, Arc::new(target), port);
                     if let Some(holder) = self.protos.get_mut(&pos) {
                         holder.busy = false;
@@ -358,6 +360,7 @@ impl ChunkSystem {
                 self.in_flight -= 1;
                 for target in &targets {
                     let pos = target.pos;
+                    self.count_unneeded(pos);
                     if let Some(holder) = self.protos.get_mut(&pos)
                         && let Some(current) = holder.chunk.as_mut()
                     {
@@ -393,6 +396,7 @@ impl ChunkSystem {
             }
             SystemDone::Skipped { target, written } => {
                 self.in_flight -= 1;
+                self.waste.steps_skipped += 1;
                 for pos in std::iter::once(target).chain(written) {
                     if let Some(holder) = self.protos.get_mut(&pos) {
                         holder.busy = false;

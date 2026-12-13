@@ -448,7 +448,8 @@ impl Network {
                 None,
             ),
         };
-        let local_addr = listener.local_addr()?;
+        // WASI preview 1 tells no socket addresses: the configured one stands for it there.
+        let local_addr = listener.local_addr().unwrap_or(shared.config.bind);
         #[cfg(unix)]
         let kept = soulshale_platform::net::duplicate_listener(&listener)?;
         if let Some(connection) = first {

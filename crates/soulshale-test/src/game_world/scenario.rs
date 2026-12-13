@@ -192,6 +192,8 @@ impl ScenarioWorld for GameWorld {
         // `BrushItem.onUseTick` in the players' `updateUsingItem` (as the server's world tick).
         soulshale_game::player::using::tick_brushes(&mut self.level);
         self.tick_client_connections();
+        // The world tick ends (`Chunks::end_tick` of the server's).
+        self.level.chunks.set_sync_loads_in_tick(true);
     }
 
     fn settle_light(&mut self) {
@@ -821,7 +823,7 @@ impl GameWorld {
             // of the reads before are gone afterwards (#432).
             self.level.chunks.purge_stale_tickets();
             self.level.tick_chunk_runtime();
-            self.level.tick_entity_manager();
+            self.level.load_pending_entities();
             self.level.post_process();
             if round > 0 && self.settled() {
                 return Ok(());

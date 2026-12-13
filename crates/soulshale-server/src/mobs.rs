@@ -127,8 +127,6 @@ pub(crate) struct WorldMobs {
     deferred_actions: u64,
     /// A `/soulshale profile` runs this tick (set by the world).
     pub(crate) profiling: bool,
-    /// Less than two cores ([`crate::budget::Budget::scarce`]): path searches stay inline.
-    pub(crate) scarce: bool,
     /// The entity times of the running or last profile.
     entity_profile: Option<crate::profiler::EntityProfile>,
 }
@@ -192,7 +190,6 @@ impl WorldMobs {
             traders: None,
             trader_data: None,
             profiling: false,
-            scarce: false,
             entity_profile: None,
         }
     }
@@ -498,6 +495,9 @@ impl WorldMobs {
                 &names,
                 &teams,
             );
+            // The actions of the packets run on the packets' time (the level's, see
+            // `TickContext::packet_time`), not on the time the overworld advanced meanwhile.
+            env.game_time = level.game_time();
             let level: &Level = level;
             // Plugins read the level's blocks in the events of these actions (getting on and
             // off vehicles); the entities are lent to the actions.
@@ -785,14 +785,14 @@ impl WorldMobs {
             .any(|(_, p)| p.game_mode != GameMode::Spectator);
         let memo = Some((&mut self.env_memo, self.ticks));
         let env = environment_with(global, dimension, survival, self.seed, level, memo);
-        // `performance.mobs.parallel-pathfinding`: with one core or one tick thread the
-        // searches run inline.
+        // `performance.mobs.parallel-pathfinding`: the searches wait for the path phase on
+        // any number of threads (one runs them there one after another), so that the paths
+        // and when the mobs get them depend only on the rule, not on the cores.
         let path_threads = survival
             .compute
             .as_ref()
             .map_or(1, crate::compute::Compute::phase_threads);
-        self.cx.paths.enabled =
-            self.settings.parallel_pathfinding && path_threads > 1 && !self.scarce;
+        self.cx.paths.enabled = self.settings.parallel_pathfinding;
         self.cx.begin_tick(env, self.settings, has_players);
         self.cx.team_push = crate::scoreboard::team_push(global);
         self.anger_piglins(level, survival, global, dimension, &rules, &hooks);

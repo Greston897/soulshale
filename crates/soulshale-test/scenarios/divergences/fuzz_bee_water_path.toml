@@ -1,3 +1,0 @@
-tick = 24
-cause = "not reproducible in Vanilla: FlowingFluid.getShape caches one shape per fluid state for the whole JVM (computeIfAbsent with the height of the first call), so whether a water source without water above clips as 8/9 or as a full block depends on what the recorder computed first; this golden has the full block, which makes the bee's canMoveDirectly fail one tick longer"
-owner = "gameplay-developer (reference gap)"

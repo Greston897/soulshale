@@ -14,7 +14,6 @@ use soulshale_config::GameMode;
 use soulshale_data::block::BlockState;
 use std::cell::{OnceCell, RefCell};
 
-use soulshale_abi::events::event;
 use soulshale_game::advancements::predicate::{EffectView, EntityView, IdSet, PlayerFacts, World};
 use soulshale_game::advancements::trigger::{Event, Snapshot, TriggerContext, TriggerKind};
 use soulshale_game::advancements::view;
@@ -278,7 +277,7 @@ pub(crate) fn tick(
         with_player_hooks(
             &mut level.entities,
             id,
-            &[event::RECIPE_DISCOVER],
+            &[soulshale_game::hooks::EventKind::RecipeDiscover],
             |player, events| {
                 award.apply(player, events);
             },
@@ -303,7 +302,10 @@ pub(crate) fn tick(
         .collect();
     // With plugins listening, the checks that fire Bukkit events run here, one player after
     // the other; the parallel checks find nothing left to do of them.
-    let kinds = [event::INVENTORY_SLOT_CHANGE, event::RECIPE_DISCOVER];
+    let kinds = [
+        soulshale_game::hooks::EventKind::InventorySlotChange,
+        soulshale_game::hooks::EventKind::RecipeDiscover,
+    ];
     if kinds.iter().any(|&k| level.hooks_for(k).is_some()) {
         let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
         for id in ids {
@@ -393,7 +395,7 @@ pub(crate) fn flush(level: &mut Level) {
 /// `PlayerInventorySlotChangeEvent` and `inventory_changed`, and what they complete is
 /// rewarded (unlocked recipes go out) before the caller sends the slot packets.
 pub(crate) fn inventory_listeners(env: &mut Env<'_>, dimension: &str, ids: &[EntityId]) {
-    let kinds = [event::INVENTORY_SLOT_CHANGE];
+    let kinds = [soulshale_game::hooks::EventKind::InventorySlotChange];
     for &id in ids {
         if env.level.entities.store.get(id).is_some() {
             with_player_hooks(&mut env.level.entities, id, &kinds, |p, events| {
@@ -867,7 +869,7 @@ fn award_recipes(level: &mut Level, id: EntityId, recipes: &[String]) {
     with_player_hooks(
         &mut level.entities,
         id,
-        &[event::RECIPE_DISCOVER],
+        &[soulshale_game::hooks::EventKind::RecipeDiscover],
         |player, events| {
             player.unlock_recipes(events, &ids);
         },

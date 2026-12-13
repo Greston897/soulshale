@@ -33,6 +33,7 @@ pub mod files;
 pub mod format;
 pub mod layout;
 pub mod level_dat;
+pub mod old_world;
 pub mod own_codec;
 pub mod player_data;
 pub mod region;

@@ -1165,7 +1165,7 @@
     },
     {
       "name": "Performance: Mobs › Parallel Pathfinding",
-      "description": "Path searches of mobs run in parallel on the compute threads after the entities have ticked, against the world as it is then; each mob gets its path at its next tick, in the order the mobs asked. Saves most of the path finding time on the world thread with many hunting mobs. On less than two cores or with one tick thread the searches run inline as in Vanilla. The node budget counts each queued search at its node limit; nodes it did not use are added to the next tick's budget. Deviation: mobs start a new path one tick (50 ms) later, a melee attack starts when its path is there, and a path move counts as started before its search ran. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: true). soulshale.toml: performance.mobs.parallel-pathfinding.",
+      "description": "Path searches of mobs run in parallel on the compute threads after the entities have ticked, against the world as it is then; each mob gets its path at its next tick, in the order the mobs asked. Saves most of the path finding time on the world thread with many hunting mobs. With one tick thread they run there one after another, so the paths do not depend on the number of cores or threads. The node budget counts each queued search at its node limit; nodes it did not use are added to the next tick's budget. Deviation: mobs start a new path one tick (50 ms) later, a melee attack starts when its path is there, and a path move counts as started before its search ran. Applies to every world. default: soulshale.toml decides, else the profile (paper profile: true). soulshale.toml: performance.mobs.parallel-pathfinding.",
       "env_variable": "SOULSHALE_PERFORMANCE__MOBS__PARALLEL_PATHFINDING",
       "default_value": "default",
       "user_viewable": true,
@@ -1867,6 +1867,16 @@
       "name": "Storage: Convert World",
       "description": "Converts an existing world into `world-format` at startup, before it loads. The new files are read back and compared before the old ones are removed; if that fails, the world stays as it is and the server starts with it. default: soulshale.toml decides, else the profile (paper profile: false). soulshale.toml: storage.convert-world.",
       "env_variable": "SOULSHALE_STORAGE__CONVERT_WORLD",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Storage: Upgrade Old Worlds",
+      "description": "Upgrades a world last saved by Minecraft 1.12 to 1.19 at startup, before it loads, the way Vanilla's `--forceUpgrade` does. The world is upgraded into a copy; only when every chunk converted, the original folder is renamed into `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot be converted safely refuses the start with a list of the chunks and changes nothing. Off: such worlds are refused. default: soulshale.toml decides, else the profile (paper profile: false). soulshale.toml: storage.upgrade-old-worlds.",
+      "env_variable": "SOULSHALE_STORAGE__UPGRADE_OLD_WORLDS",
       "default_value": "default",
       "user_viewable": true,
       "user_editable": true,

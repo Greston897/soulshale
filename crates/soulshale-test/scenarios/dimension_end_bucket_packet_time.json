@@ -1,0 +1,18 @@
+{
+  "description": "A client player in the End empties a water bucket at its feet: Vanilla handles the use_item packet between ticks, so the water's fluid tick is scheduled on the game time before the overworld advances it (delay 4 left after the tick), although the End ticks after the overworld.",
+  "tier": "fast",
+  "dimensions": true,
+  "dimension": "minecraft:the_end",
+  "rules": {"spawn_monsters": "false"},
+  "region": [[-3, 3, -3], [3, 6, 3]],
+  "ticks": 14,
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "client": true, "pos": [8.5, -60.0, 8.5], "rot": [0, 0],
+     "inventory": [[0, "minecraft:water_bucket", 1]]}
+  ],
+  "actions": [
+    {"tick": 2, "op": "command", "command": "execute in minecraft:the_end run tp steve 0.5 4.0 0.5 0 90"},
+    {"tick": 6, "op": "packet", "entity": "steve", "packet": "use_item", "data": "00010000000042b40000",
+     "what": "UseItem { hand: MainHand, sequence: 1, y_rot: 0.0, x_rot: 90.0 }"}
+  ]
+}

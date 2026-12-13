@@ -3,7 +3,7 @@
 use super::super::sink::PacketSink;
 use super::{
     Digging, LevelReader, PlayContext, Swing, any_block_use, apply_block_state_component,
-    dig_events, events_ids, hand_index, held, is_game_master_block, item_use,
+    dig_events, events_ids, hand_index, is_game_master_block, item_use,
 };
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::place::{self, PlaceContext};
@@ -282,14 +282,7 @@ impl Digging {
         if ctx.actor.game_mode == GameMode::Spectator {
             return false;
         }
-        if !ctx.hooks.player_interact(
-            ctx.hook_world(),
-            ctx.actor.uuid,
-            soulshale_abi::events::interact::USE_ITEM,
-            hand_index(hand),
-            held(ctx, hand),
-            None,
-        ) {
+        if !ctx.interact_event(crate::hooks::codes::interact::USE_ITEM, hand, None) {
             // A plugin cancelled the use: nothing uses the item.
             return true;
         }

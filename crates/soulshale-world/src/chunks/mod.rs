@@ -70,8 +70,10 @@ mod spawn_counter;
 mod step_tests;
 mod system;
 mod view;
+mod waste;
 pub use view::ChunkView;
 use view::full_blocks_in;
+pub use waste::{ChunkWaste, RELOAD_WINDOW_TICKS};
 mod access;
 mod checkpoint;
 mod completion;
@@ -226,6 +228,13 @@ struct Holder {
     entities_dirty: bool,
     /// The chunk has an entities record in the store (an empty list deletes it).
     entities_stored: bool,
+    /// The stored entities were upgraded by the data fixers when the chunk loaded. Like
+    /// Vanilla, which reads an entities record only once its chunk is visible, the upgraded
+    /// record is written once the game writes the chunk's entities back
+    /// ([`Chunks::set_stored_entities`]), not for a chunk whose entities never load.
+    entities_upgraded: bool,
+    /// A player was sent the chunk since it was loaded ([`Chunks::note_sent`]).
+    sent: bool,
     /// The POI changed since the last save; set through [`Holder::touch_poi`].
     poi_dirty: bool,
     /// Tick from which an unneeded chunk may be unloaded.
@@ -503,6 +512,12 @@ pub struct Chunks {
     sync_loads: SyncLoads,
     /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
     off_tick: bool,
+    /// Synchronous loads now come before the entity manager of the current or next tick
+    /// ([`Chunks::set_sync_loads_in_tick`]).
+    sync_loads_in_tick: bool,
+    /// Chunk work for nothing the world counts; the chunk system counts its own
+    /// ([`Chunks::waste`]).
+    waste: ChunkWaste,
     /// Chunks that may be packed from a tick on (#298), in tick order.
     cold_queue: VecDeque<(u64, ChunkPos)>,
     /// The cold chunks unpacked since the last tick.
@@ -564,6 +579,12 @@ pub struct VisibilityChange {
     pub old: Visibility,
     /// Now.
     pub new: Visibility,
+    /// It happened in a synchronous load (`getChunk` on the server thread) before a tick's
+    /// entity manager ran, in the tick or in the tasks before it
+    /// ([`Chunks::set_sync_loads_in_tick`]), not in the chunk system's own work between ticks:
+    /// Vanilla's entity deserialization for it runs on the server's task queue after that tick,
+    /// so the entity manager of the tick after adds them.
+    pub in_tick: bool,
 }
 
 impl fmt::Debug for Chunks {
@@ -664,6 +685,8 @@ impl Chunks {
             unread: AtomicUsize::new(0),
             sync_loads: SyncLoads::default(),
             off_tick: false,
+            sync_loads_in_tick: false,
+            waste: ChunkWaste::default(),
             cold_queue: VecDeque::new(),
             thaw_log: ThawLog::default(),
         }
@@ -743,7 +766,7 @@ impl Chunks {
         if self.promoted.len() == before {
             return false;
         }
-        self.check_visibility();
+        self.check_visibility(false);
         true
     }
 
@@ -886,7 +909,7 @@ impl Chunks {
             system.start_relights(world);
             world.unload(system);
         });
-        self.check_visibility();
+        self.check_visibility(false);
         self.note_cooled();
         self.run_cold();
         self.trim_when_idle();
@@ -908,8 +931,9 @@ impl Chunks {
             .map_or(Visibility::Hidden, |h| visibility_of_level(h.level))
     }
 
-    /// Records the visibility changes of the chunks touched this tick, in touch order.
-    fn check_visibility(&mut self) {
+    /// Records the visibility changes of the chunks touched this tick, in touch order
+    /// ([`VisibilityChange::in_tick`]).
+    fn check_visibility(&mut self, in_tick: bool) {
         let check = std::mem::take(&mut self.visibility_check);
         for &pos in &check {
             let new = self.current_visibility(pos);
@@ -923,8 +947,12 @@ impl Chunks {
                 holder.accessible = new != Visibility::Hidden;
             }
             if old != new {
-                self.visibility_changes
-                    .push(VisibilityChange { pos, old, new });
+                self.visibility_changes.push(VisibilityChange {
+                    pos,
+                    old,
+                    new,
+                    in_tick,
+                });
             }
             self.note_cold(pos);
         }

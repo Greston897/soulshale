@@ -278,7 +278,7 @@ pub fn use_on(
     if !level.place_event(crate::gameplay_actions::action::ENTITY_PLACE, id, &placing) {
         return false;
     }
-    level.spawned(id, soulshale_abi::events::spawn_reason::SPAWN_ITEM_USE, 0);
+    level.spawned(id, crate::hooks::codes::spawn_reason::SPAWN_ITEM_USE, 0);
     if !level.entities.store.contains(id) {
         return true;
     }
@@ -307,7 +307,7 @@ pub fn use_on(
 }
 
 /// A new armor stand at `pos` with `yaw` and the stack's components (`createDefaultStackConfig`),
-/// spawned for `reason` (`soulshale_abi::events::spawn_reason`; a plugin may cancel it, the returned
+/// spawned for `reason` (`crate::hooks::codes::spawn_reason`; a plugin may cancel it, the returned
 /// entity is then gone).
 pub fn spawn_stand(
     level: &mut Level,
@@ -803,7 +803,7 @@ pub fn hurt(
 /// Paper's `EntityDeathEvent` of an armor stand's kill (`ENTITY_DROPS`): its drops are
 /// already in the world, so it reports none and what a plugin changes is not used.
 fn death_event(ents: &Entities, env: &Env<'_>, id: EntityId, source: &DamageSource) {
-    let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_DROPS) else {
+    let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityDrops) else {
         return;
     };
     let Some(e) = ents.store.get(id) else {
@@ -819,7 +819,7 @@ fn death_event(ents: &Entities, env: &Env<'_>, id: EntityId, source: &DamageSour
         key: env.types.get(source.kind).id.clone(),
         item: crate::hooks::items_snbt(std::iter::empty()),
         to: crate::hooks::Place::at(e.pos()),
-        ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_DROPS)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::EntityDrops)
     };
     let world = crate::hooks::HookWorld {
         level: env.hook_world.level,

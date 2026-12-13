@@ -10,7 +10,7 @@
 //! [`crate::survival::player::Survival::attributes`]. Changes are marked dirty and reach the
 //! entity's value fields and the clients with its next effect sync.
 
-use soulshale_abi::events::attribute_change;
+use crate::hooks::codes::attribute_change;
 use soulshale_data::entity::EntityTypeId;
 use soulshale_world::entity::EntityId;
 
@@ -203,7 +203,7 @@ pub fn modifier_ids(ents: &Entities, id: EntityId, attribute: Attribute) -> Vec<
         .unwrap_or_default()
 }
 
-/// The plugins' [`soulshale_abi::events::event::ENTITY_ATTRIBUTE_CHANGE`]: whether the change may
+/// The plugins' [`crate::hooks::EventKind::EntityAttributeChange`]: whether the change may
 /// happen. Without listeners one branch.
 fn allowed(
     ents: &Entities,
@@ -214,7 +214,7 @@ fn allowed(
     amount: f64,
     operation: Option<Operation>,
 ) -> bool {
-    let Some(hooks) = ents.hooks_for(soulshale_abi::events::event::ENTITY_ATTRIBUTE_CHANGE) else {
+    let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityAttributeChange) else {
         return true;
     };
     let Some(e) = ents.store.get(id) else {
@@ -228,7 +228,7 @@ fn allowed(
         text: modifier.to_owned(),
         amount,
         value: operation.map_or(0, |o| o as i64),
-        ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_ATTRIBUTE_CHANGE)
+        ..crate::hooks::Event::new(crate::hooks::EventKind::EntityAttributeChange)
     };
     hooks.event(crate::hooks::HookWorld::entities(ents), &mut ev);
     !ev.cancelled

@@ -101,7 +101,7 @@ pub fn use_boat_item(
         || !ents.spawned(
             Some(level),
             id,
-            soulshale_abi::events::spawn_reason::DEFAULT,
+            crate::hooks::codes::spawn_reason::DEFAULT,
             0,
         )
     {

@@ -34,6 +34,7 @@ impl Chunks {
             self.post_process.push((pos, 0));
         }
         self.promoted.push(pos);
+        self.waste.made_full += 1;
         self.ticking_changed = true;
         // Stored ticks hold delays relative to the save and stay pending until the chunk ticks;
         // the next save writes them anew, even if nothing else changes (the new `LevelChunk` is
@@ -76,7 +77,7 @@ impl Chunks {
     pub fn apply_tickets_between_ticks(&mut self) {
         self.with_system(|system, world| world.apply_level_changes(system));
         self.start_ticking();
-        self.check_visibility();
+        self.check_visibility(false);
     }
 
     /// Whether a chunk that became live since the start of the last [`Chunks::tick`] was

@@ -53,6 +53,7 @@ impl LivePort for Chunks {
             entities_dirty: saved.entities_dirty,
             entities_stored: saved.entities_stored,
             poi_dirty: saved.poi_dirty,
+            entities_upgraded: saved.entities_upgraded,
             unload_at,
             accessible: self.visibility.contains_key(&pos),
             ..Holder::default()

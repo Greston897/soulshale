@@ -29,11 +29,11 @@ pub(super) fn block_entity_nbt(w: &impl ReadWorld, [x, y, z]: [i32; 3]) -> Resul
 
 /// `/data merge block`.
 pub(super) fn merge_block_entity_nbt(
-    w: &mut PluginWorld<'_>,
+    w: &mut impl super::LevelWrite,
     [x, y, z]: [i32; 3],
     nbt: &Compound,
 ) -> Result<()> {
-    merge_into(w.0.level_mut(), BlockPos::new(x, y, z), nbt)
+    merge_into(w.level_mut()?, BlockPos::new(x, y, z), nbt)
 }
 
 /// [`merge_block_entity_nbt`] on the level.

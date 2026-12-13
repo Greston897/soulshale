@@ -8,7 +8,7 @@ use soulshale_game::block::{creaking_heart, jukebox, pot, sculk_catalyst, sculk_
 use soulshale_game::level::BlockEntity;
 use soulshale_plugin_host::api::{Error, Result};
 
-use super::PluginWorld;
+use super::LevelWrite;
 use super::entity_gaps::{block, flag, uuid, value};
 
 fn at(pos: BlockPos) -> soulshale_base::BlockPos {
@@ -20,11 +20,11 @@ fn wrong_block() -> Error {
 }
 
 /// Runs an action of the block at `pos`; the value it wrote.
-pub(super) fn act(w: &mut PluginWorld<'_>, pos: BlockPos, spec: &BlockActionSpec) -> Result<Value> {
+pub(super) fn act(w: &mut impl LevelWrite, pos: BlockPos, spec: &BlockActionSpec) -> Result<Value> {
     if (spec.size as usize) < std::mem::offset_of!(BlockActionSpec, data) {
         return Err(Error::invalid("the action spec is too small"));
     }
-    let level = w.0.level_mut();
+    let level = w.level_mut()?;
     let pos = at(pos);
     if level.loaded_block(pos).is_none() {
         return Err(Error::new(status::NOT_LOADED, "the chunk is not loaded"));

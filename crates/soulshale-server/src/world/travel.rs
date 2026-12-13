@@ -277,7 +277,7 @@ impl ServerWorld {
     fn gateway_event(&self, id: EntityId, exit: BlockPos) -> GatewayExit {
         let Some(hooks) = self
             .level
-            .hooks_for(soulshale_abi::events::event::ENTITY_PORTAL)
+            .hooks_for(soulshale_game::hooks::EventKind::EntityPortal)
         else {
             return GatewayExit::Exit;
         };
@@ -296,7 +296,7 @@ impl ServerWorld {
             cause: soulshale_abi::events::portal_kind::END_GATEWAY,
             from: soulshale_game::hooks::Place::looking(entity.pos(), rot.y_rot, rot.x_rot),
             to: soulshale_game::hooks::Place::at(to),
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::ENTITY_PORTAL)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::EntityPortal)
         };
         hooks.event(soulshale_game::hooks::HookWorld::of(&self.level), &mut ev);
         let new = ev.to.vec();
@@ -318,7 +318,7 @@ impl ServerWorld {
     fn teleport_through_gateway(&mut self, id: EntityId, exit: BlockPos, elsewhere: Option<Vec3>) {
         let hooks = self
             .level
-            .hooks_for(soulshale_abi::events::event::PLAYER_TELEPORT);
+            .hooks_for(soulshale_game::hooks::EventKind::PlayerTeleport);
         let pos = if self.level.entities.player(id).is_some() {
             let mut pos = elsewhere.unwrap_or(Vec3::new(
                 f64::from(exit.x) + 0.5,
@@ -401,7 +401,7 @@ impl ServerWorld {
         let mut arrival = arrival;
         if let Some(hooks) = self
             .level
-            .hooks_for(soulshale_abi::events::event::PLAYER_TELEPORT)
+            .hooks_for(soulshale_game::hooks::EventKind::PlayerTeleport)
             && let Some(rot) = self.level.entities.store.get(id).map(|e| e.rot())
         {
             let to = soulshale_game::hooks::Place {

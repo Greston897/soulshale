@@ -358,7 +358,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "frozen_ticks_to_run",
         ],
     ),
-    ("Slots", &["permissions"]),
+    ("Slots", &["permissions", "player_data"]),
     ("Structures", &["load", "save", "find", "info", "release"]),
     (
         "Worlds",

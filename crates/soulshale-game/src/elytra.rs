@@ -70,7 +70,7 @@ pub fn start_fall_flying(
 ) {
     // Bukkit's `EntityToggleGlideEvent` before the glide starts or a glide stops.
     if ents
-        .hooks_for(soulshale_abi::events::event::ENTITY_TOGGLE)
+        .hooks_for(crate::hooks::EventKind::EntityToggle)
         .is_some()
         && let Some(entity) = ents.store.get(player)
         && let Some(data) = ents.player(player)
@@ -114,7 +114,7 @@ pub fn may_stop_gliding(
     env: &mut Env<'_>,
 ) -> bool {
     let uuid = entity.as_ref().uuid();
-    let kind = soulshale_abi::events::event::ENTITY_TOGGLE;
+    let kind = crate::hooks::EventKind::EntityToggle;
     crate::survival::player::event_world_if(env, entity, player, kind, true, |hooks, world| {
         let glide = crate::gameplay_events::toggle_kind::GLIDE;
         crate::gameplay_events::toggle(hooks, world, uuid, "minecraft:player", glide, false)

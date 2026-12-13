@@ -732,14 +732,14 @@ pub const ACTIVITIES: [Activity; 26] = [
 ];
 
 /// `getTargetFromBrain`: the ticking mob's target is about to follow `ATTACK_TARGET` to
-/// `target`. A plugin may cancel the change (`soulshale_abi::events::event::ENTITY_TARGET`): the
+/// `target`. A plugin may cancel the change (`crate::hooks::EventKind::EntityTarget`): the
 /// memory then goes back to the old target. Returns whether the target follows.
 pub fn target_changed(t: &mut Tick<'_, '_>, target: Option<EntityId>) -> bool {
     let old = t.mob_ref().target;
     let reason = if target.is_none() {
-        soulshale_abi::events::target_reason::FORGET
+        crate::hooks::codes::target_reason::FORGET
     } else {
-        soulshale_abi::events::target_reason::UNKNOWN
+        crate::hooks::codes::target_reason::UNKNOWN
     };
     if crate::mob::goals::target_event(t.ents, t.id, old, target, reason) {
         return true;

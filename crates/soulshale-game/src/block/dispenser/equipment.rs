@@ -57,13 +57,13 @@ pub(super) fn dispense_equipment(level: &mut Level, source: Source, stack: &mut 
     let dispenser = source.pos;
     if !crate::block::hook_events::passes(
         level,
-        soulshale_abi::events::event::BLOCK_DISPENSE_ARMOR,
-        || crate::hooks::Event {
+        crate::hooks::EventKind::BlockDispenseArmor,
+        |base| crate::hooks::Event {
             pos: dispenser,
             state: Some(level.block(dispenser)),
             other_item: crate::hooks::item_snbt(stack),
             entity: crate::block::hook_events::uuid(level, Some(id)),
-            ..crate::hooks::Event::default()
+            ..base
         },
     ) {
         return false;

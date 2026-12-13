@@ -11,7 +11,7 @@
 //! World generation has its own copy of the spreader (`sculk_patch` in soulshale-worldgen)
 //! with the world generation configuration and no side effects.
 
-use soulshale_abi::events::event::BLOCK_SPREAD;
+use crate::hooks::EventKind;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
@@ -219,11 +219,11 @@ pub fn on_mob_death(level: &mut Level, position: Vec3, experience: i32) -> bool 
     let mut experience = experience;
     if experience > 0
         && let Some(ev) =
-            super::hook_events::fire(level, soulshale_abi::events::event::SCULK_BLOOM, || {
+            super::hook_events::fire(level, crate::hooks::EventKind::SculkBloom, |base| {
                 crate::hooks::Event {
                     pos,
                     value: i64::from(experience),
-                    ..crate::hooks::Event::default()
+                    ..base
                 }
             })
     {
@@ -500,7 +500,7 @@ fn sculk_use_charge(level: &mut Level, cursor: &ChargeCursor, origin: BlockPos) 
         if level.random().next_int_bounded(GROWTH_SPAWN_COST) < charge {
             let growth_pos = pos.offset(0, 1, 0);
             let state = random_growth_state(level, growth_pos);
-            if super::hook_events::allows(level, BLOCK_SPREAD, growth_pos, state) {
+            if super::hook_events::allows(level, EventKind::BlockSpread, growth_pos, state) {
                 level.set_block_and_update(growth_pos, state);
                 let sound = if state.is(ids::SCULK_SHRIEKER) {
                     "block.sculk_shrieker.place"
@@ -588,7 +588,7 @@ fn attempt_place_sculk(level: &mut Level, pos: BlockPos) -> bool {
             continue;
         }
         let sculk = ids::SCULK.default_state();
-        if !super::hook_events::allows(level, BLOCK_SPREAD, support_pos, sculk) {
+        if !super::hook_events::allows(level, EventKind::BlockSpread, support_pos, sculk) {
             return false;
         }
         let old = level.block(support_pos);
@@ -907,7 +907,7 @@ fn place_vein(level: &mut Level, pos: BlockPos, face: Direction) -> bool {
     let Some(state) = base.with(direction_name(face), "true") else {
         return false;
     };
-    super::hook_events::set_block(level, BLOCK_SPREAD, pos, state, update::CLIENTS)
+    super::hook_events::set_block(level, EventKind::BlockSpread, pos, state, update::CLIENTS)
 }
 
 /// `SculkVeinBlock.regrow`.

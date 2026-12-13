@@ -34,6 +34,7 @@ pub mod lockcheck;
 mod packets;
 mod permissions;
 mod pins;
+mod player_data;
 mod registry;
 mod restart;
 mod scheduler;
@@ -70,6 +71,7 @@ pub use packets::{
     Around, PacketInterest, PacketProtocol, PacketStage, Peer, Protocol, Verdict, packet_id,
 };
 pub use permissions::EndedGrant;
+pub use player_data::{PlayerDataProvider, PlayerRecord};
 pub use restart::{MANAGER_SERVICE, ManagerRequest, ManagerTable, RestartDone, manager_op};
 pub use scheduler::{ChunkRequest, ChunkRequestDone};
 use serial_lock::SerialLock;
@@ -523,6 +525,8 @@ pub(crate) struct Inner {
     pub(crate) generator_failures: CheckedMutex<Vec<generator::GeneratorFailure>>,
     /// Chunk populators in registration order.
     pub(crate) populators: CheckedMutex<Vec<(u32, Shared<abi::slots::PopulatorSpec>)>>,
+    /// The `player-data` slot's provider: plugin, spec.
+    pub(crate) player_data: CheckedMutex<Option<(u32, Shared<abi::slots::PlayerDataSpec>)>>,
     pub(crate) tasks: scheduler::Tasks,
     pub(crate) server: OnceLock<Arc<dyn ServerHost>>,
     pub(crate) tick: AtomicU64,
@@ -672,6 +676,7 @@ impl PluginHost {
             named_generators: CheckedMutex::new("host.named_generators", Vec::new()),
             generator_failures: CheckedMutex::new("host.generator_failures", Vec::new()),
             populators: CheckedMutex::new("host.populators", Vec::new()),
+            player_data: CheckedMutex::new("host.player_data", None),
             tasks: scheduler::Tasks::default(),
             server: OnceLock::new(),
             tick: AtomicU64::new(0),

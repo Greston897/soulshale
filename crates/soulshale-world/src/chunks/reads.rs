@@ -160,11 +160,29 @@ impl Chunks {
             .map_or_else(Relights::default, |s| s.relights())
     }
 
+    /// The chunk work done for nothing since the world started.
+    pub fn waste(&self) -> ChunkWaste {
+        let mut waste = self.waste;
+        if let Some(system) = self.system.as_ref() {
+            waste.add(system.waste());
+        }
+        waste
+    }
+
     /// Whether this world is prepared on its own thread while the others tick (a world created
     /// at runtime searching its spawn): its waits for loads no longer tell the executor that a
     /// tick waits, so on scarce CPUs its jobs keep running between ticks only.
     pub fn set_off_tick(&mut self, off_tick: bool) {
         self.off_tick = off_tick;
+    }
+
+    /// Whether synchronous loads from now on count as in the coming or current tick before its
+    /// entity manager ran ([`VisibilityChange::in_tick`]): set at the end of the world tick
+    /// ([`Chunks::end_tick`]; the server's tasks between ticks belong to the next tick, whose
+    /// end the entity deserialization waits for), cleared when the entity manager ran. Loads
+    /// after the entity manager in the same tick are added by the next tick's.
+    pub fn set_sync_loads_in_tick(&mut self, in_tick: bool) {
+        self.sync_loads_in_tick = in_tick;
     }
 
     #[cold]
@@ -176,7 +194,7 @@ impl Chunks {
             let id = self.insert_ticket(pos, FULL_LEVEL);
             self.unknown.insert(pos, (id, AtomicBool::new(true)));
         }
-        if !self.run_blocking(|c, _| c.is_full_at(pos)) {
+        if !self.run_blocking(true, |c, _| c.is_full_at(pos)) {
             log::error!(
                 "Couldn't load chunk {}, {} in {} synchronously",
                 pos.x,
@@ -187,10 +205,13 @@ impl Chunks {
     }
 
     /// Runs the chunk runtime on this thread until `done` (false if nothing can make progress
-    /// any more), then applies the visibility changes.
+    /// any more), then applies the visibility changes. `get_chunk`: Vanilla's synchronous
+    /// `getChunk` on the server thread, whose changes count as in the tick while
+    /// [`Chunks::set_sync_loads_in_tick`] says so ([`VisibilityChange::in_tick`]).
     #[cold]
     pub(super) fn run_blocking(
         &mut self,
+        get_chunk: bool,
         done: impl Fn(&Self, &system::ChunkSystem) -> bool,
     ) -> bool {
         let tell = !self.off_tick;
@@ -208,7 +229,7 @@ impl Chunks {
                 done
             })
             .unwrap_or(false);
-        self.check_visibility();
+        self.check_visibility(get_chunk && self.sync_loads_in_tick && !self.off_tick);
         done
     }
 
