@@ -20,7 +20,7 @@ mod plugins;
 pub struct Frame {
     /// A handle to the server for work on other worlds and `/stop`; set once the server runs.
     pub handle: OnceLock<ServerHandle>,
-    /// The operator tools of `/soulshale`: maintenance mode, restarts, backups, pregeneration.
+    /// The operator tools of `/soulshale`: restarts, backups, pregeneration.
     pub(crate) operator: crate::operator::OperatorState,
     /// The shared state the commands run against.
     pub(crate) global: Arc<Global>,

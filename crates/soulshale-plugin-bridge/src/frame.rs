@@ -125,13 +125,6 @@ pub trait PluginFrame: CommandFrame {
 
     // --- Operator tools (`/soulshale`) ---
 
-    /// Whether the maintenance mode is on.
-    fn maintenance_on(&self) -> bool;
-
-    /// Turns the maintenance mode on with `reason`, or off; false when the server does not
-    /// run.
-    fn set_maintenance(&self, reason: Option<String>) -> bool;
-
     /// Schedules a restart in `seconds`; false when the server does not run.
     fn schedule_restart(&self, seconds: u64, reason: String) -> bool;
 

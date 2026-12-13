@@ -1,6 +1,6 @@
-//! The operator subcommands of `soulshale`: `players`, `ping`, `worlds`, `maintenance`,
-//! `restart`, `backup` (with `backup save`), `pregen` and `dump`. What changes the server runs on the
-//! global owner and answers a moment later; what only reads costs nothing while nobody asks.
+//! The operator subcommands of `soulshale`: `players`, `ping`, `worlds`, `restart`, `backup`
+//! (with `backup save`), `pregen` and `dump`. What changes the server runs on the global owner
+//! and answers a moment later; what only reads costs nothing while nobody asks.
 
 use soulshale_platform::time::{Duration, SystemTime};
 use std::fmt::Write as _;
@@ -16,7 +16,7 @@ use super::soulshale_cmd::{arg, count, err, name, not_running, plain, short, t, 
 use super::soulshale_debug::{client_short, client_text, ping_value};
 use super::source::CommandSource;
 use crate::global::Global;
-use crate::operator::{maintenance, restart};
+use crate::operator::restart;
 use crate::player_list::Uuid;
 use crate::server::Server;
 use crate::world::WorldId;
@@ -36,10 +36,6 @@ pub(crate) fn run(
         SoulshaleOp::Ping => ping(parsed, source, env),
         SoulshaleOp::Worlds => worlds(source, frame),
         SoulshaleOp::BackupSave => save_status(source, frame),
-        SoulshaleOp::Maintenance
-        | SoulshaleOp::MaintenanceOn
-        | SoulshaleOp::MaintenanceKick
-        | SoulshaleOp::MaintenanceOff => maintenance_cmd(op, parsed, source, frame),
         SoulshaleOp::Restart | SoulshaleOp::RestartCancel | SoulshaleOp::RestartUpdate => {
             super::restart_cmd::run(op, parsed, source, frame)
         }
@@ -392,86 +388,6 @@ fn save_status(
                 );
             }
         });
-    })
-}
-
-/// `soulshale maintenance [on [<reason>] | kick [<reason>] | off]`.
-fn maintenance_cmd(
-    op: SoulshaleOp,
-    parsed: &Parsed<CommandId>,
-    source: &CommandSource,
-    frame: &std::sync::Arc<crate::frame::Frame>,
-) -> Result<i32, CommandError> {
-    if op == SoulshaleOp::Maintenance {
-        let on = frame.operator.maintenance();
-        let label = t("maintenance", "Maintenance mode", vec![]);
-        reply(source, style::header(label.clone()));
-        let (state, button) = match &on {
-            Some(_) => (
-                style::warning(Component::text("on")),
-                style::button(
-                    Component::text("Turn off"),
-                    Component::text("/soulshale maintenance off"),
-                    ClickEvent::SuggestCommand("/soulshale maintenance off".to_owned()),
-                ),
-            ),
-            None => (
-                style::success(Component::text("off")),
-                style::button(
-                    Component::text("Turn on"),
-                    Component::text("/soulshale maintenance on [<reason>]"),
-                    ClickEvent::SuggestCommand("/soulshale maintenance on ".to_owned()),
-                ),
-            ),
-        };
-        reply(
-            source,
-            style::field(t("maintenance.state", "State", vec![]), state),
-        );
-        if let Some(reason) = on.filter(|r| !r.is_empty()) {
-            reply(
-                source,
-                style::field(
-                    t("maintenance.reason", "Reason", vec![]),
-                    style::value(reason),
-                ),
-            );
-        }
-        reply(source, button);
-        return Ok(i32::from(frame.operator.maintenance_on()));
-    }
-    let reason = (op != SoulshaleOp::MaintenanceOff)
-        .then(|| parsed.args.string("reason").cloned().unwrap_or_default());
-    let kick = op == SoulshaleOp::MaintenanceKick;
-    on_server(frame, source, move |server, source| {
-        let on = reason.is_some();
-        let line = match maintenance::set(server, reason.as_deref(), kick) {
-            maintenance::Outcome::Cancelled => {
-                style::error(t("maintenance.cancelled", "A plugin prevented it", vec![]))
-            }
-            maintenance::Outcome::Unchanged if on => style::warning(t(
-                "maintenance.already_on",
-                "Maintenance mode is already on",
-                vec![],
-            )),
-            maintenance::Outcome::Unchanged => style::warning(t(
-                "maintenance.already_off",
-                "Maintenance mode is already off",
-                vec![],
-            )),
-            maintenance::Outcome::Changed(kicked) if on && kicked > 0 => style::success(t(
-                "maintenance.kicked",
-                "Maintenance mode is on, %s players kicked",
-                vec![value(kicked.to_string())],
-            )),
-            maintenance::Outcome::Changed(_) if on => {
-                style::success(t("maintenance.enabled", "Maintenance mode is on", vec![]))
-            }
-            maintenance::Outcome::Changed(_) => {
-                style::success(t("maintenance.disabled", "Maintenance mode is off", vec![]))
-            }
-        };
-        reply(source, line);
     })
 }
 

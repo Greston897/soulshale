@@ -114,8 +114,6 @@ pub mod suggest {
     pub const SOULSHALE_RADIUS: &str = "soulshale.radius";
     /// The backups of the server (`/soulshale backup restore|export`).
     pub const SOULSHALE_BACKUPS: &str = "soulshale.backups";
-    /// The forks of worlds (`/soulshale fork tp|reset|delete`).
-    pub const SOULSHALE_FORKS: &str = "soulshale.forks";
     /// The scheduled tasks (`/soulshale schedule run|skip|pause|resume|remove`).
     pub const SOULSHALE_SCHEDULE_TASKS: &str = "soulshale.schedule.tasks";
     /// Examples of `<when>` (`/soulshale schedule add`).

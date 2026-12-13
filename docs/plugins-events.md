@@ -37,7 +37,7 @@ spawn, drops, targets, explosions, taming, breeding, portals, ...), projectiles,
 blocks (break, place, drops, growth, fluids, fire, pistons, signs, dispensers, ...),
 inventories (open, click, drag, close, crafting, anvils, furnaces, hoppers, enchanting,
 brewing), worlds (chunks, saves, weather, time, portals, loading and unloading,
-pregeneration) and the server's operator tools (maintenance mode, restarts, backups;
+pregeneration) and the server's operator tools (restarts, backups;
 they can also be used through `soulshale.server` 1.2) and the built-in [voice chat](voice.md)
 (`event::VoiceConnected`, `event::VoiceDisconnected`, `event::VoiceSpeak`, events 1.13). Events 1.30
 add the server list ping (`event::ServerListPing`: MOTD, player counts and sample, icon,

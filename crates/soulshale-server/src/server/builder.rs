@@ -943,11 +943,12 @@ fn new_global(
         soulshale_game::random_sequences::RandomSequences::new(parts.seed),
     ));
     let server_icon = crate::admin::server_icon_png(dir, &config.properties.level_name);
-    let operator = crate::operator::OperatorState::load(dir);
-    // Maintenance mode from the last run: the server list shows its message at once.
-    let motd = operator
-        .maintenance_on()
-        .then(|| soulshale_protocol::text::Component::text(config.server.maintenance.motd.clone()));
+    let extra_worlds: Vec<&str> = config
+        .extra_worlds
+        .iter()
+        .map(|w| w.name.as_str())
+        .collect();
+    let operator = crate::operator::OperatorState::load(dir, &extra_worlds);
     let global = Arc::new_cyclic(|this| Global {
         roster: crate::global::Roster {
             players: PlayerList::new(max_players),
@@ -1017,7 +1018,7 @@ fn new_global(
             connections: std::sync::OnceLock::new(),
             voice: std::sync::OnceLock::new(),
             version: parts.version.to_owned(),
-            motd: std::sync::Mutex::new(motd),
+            motd: std::sync::Mutex::new(None),
             server_data: std::sync::RwLock::new(crate::admin::server_data(
                 soulshale_protocol::text::Component::text(config.properties.motd.clone()),
                 server_icon.clone(),

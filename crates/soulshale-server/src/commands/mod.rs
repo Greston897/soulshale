@@ -1,5 +1,5 @@
 //! Commands: their execution lives in `soulshale-command-exec` and is re-exported here; the
-//! `/soulshale` subcommands that drive the server itself (administration, backups, forks,
+//! `/soulshale` subcommands that drive the server itself (administration, backups,
 //! restarts, schedules, pregeneration, trimming, plugins, the tunnel) live here, behind the
 //! server's command frame.
 
@@ -8,7 +8,6 @@ pub use soulshale_command_exec::*;
 mod admin_cmd;
 pub(crate) mod backup_cmd;
 pub(crate) mod config_cmd;
-pub(crate) mod fork_cmd;
 mod lag_cmd;
 mod operator;
 pub(crate) mod plugin_manager;

@@ -255,8 +255,6 @@ rules! {
             /// compressed already, so higher levels gain little.
             compression_level: u8 = "compression-level", Performance, range = [0, 9],
                 vanilla = 1;
-            /// Leaves the forks of worlds (`/soulshale fork`) out of the backups.
-            skip_forks: bool = "skip-forks", Setting, vanilla = true;
         }
         /// Copies of the backups on S3-compatible storage (AWS S3, `MinIO`, Backblaze B2,
         /// Cloudflare R2), uploaded in the background after each backup. What the rotation
@@ -280,18 +278,6 @@ rules! {
             access_key: String = "access-key", Setting, secret = true, vanilla = String::new();
             /// Secret access key. Empty: the environment variable `AWS_SECRET_ACCESS_KEY`.
             secret_key: String = "secret-key", Setting, secret = true, vanilla = String::new();
-        }
-        /// Maintenance mode (`/soulshale maintenance`): only players with
-        /// `soulshale.command.maintenance.bypass` (operators of level 3 by default) may join.
-        maintenance: MaintenanceRules = "maintenance" {
-            /// Message of the day in the server list while maintenance mode is on (`§` colour
-            /// codes like `motd`).
-            motd: String = "motd", Setting,
-                vanilla = "§cMaintenance - back soon".to_owned();
-            /// Message of players refused or kicked while maintenance mode is on; the reason
-            /// given to `/soulshale maintenance` follows on its own line.
-            kick_message: String = "kick-message", Setting,
-                vanilla = "The server is under maintenance. Please come back later.".to_owned();
         }
         /// Restarts (`/soulshale restart`): a countdown, then the server saves and exits with
         /// `exit-code`, which a process manager (Docker, systemd, a panel) restarts.
@@ -527,7 +513,7 @@ rules! {
             /// Commands nobody may run: players, operators, command blocks, functions and the
             /// console. They are left out of the command tree players get, so they are not
             /// suggested either. An entry is a command (`"stop"`, also `minecraft:stop`) or a
-            /// command with subcommands (`"soulshale fork"`, also `/soul fork`). Only the
+            /// command with subcommands (`"soulshale pregen"`, also `/soul pregen`). Only the
             /// `admin` source of the control socket (`admin.control-socket`) runs them.
             blocked: Vec<String> = "blocked", Setting, restart = true, vanilla = Vec::new();
         }

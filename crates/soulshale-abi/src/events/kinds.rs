@@ -698,8 +698,8 @@ decl! {
             /// A Bedrock player answered or closed a form ([`FormResponseEvent`](crate::events::FormResponseEvent)); runs on the
             /// global owner.
             BEDROCK_FORM_RESPONSE = 0x901,
-            /// Since 1.9. Maintenance mode is about to turn on or off
-            /// ([`MaintenanceEvent`](crate::events::MaintenanceEvent)); cancellable. Runs on the global owner.
+            /// Since 1.9. Never fires: the server has no maintenance mode any more
+            /// ([`MaintenanceEvent`](crate::events::MaintenanceEvent)).
             SERVER_MAINTENANCE = 0xA01,
             /// Since 1.9. A restart is about to be scheduled
             /// ([`RestartEvent`](crate::events::RestartEvent)); cancellable. Runs on the global owner.

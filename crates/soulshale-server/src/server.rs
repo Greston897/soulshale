@@ -896,14 +896,6 @@ impl Server {
                     vec![],
                 )),
             )
-        } else if let Some(message) = (!test_bot)
-            .then(|| crate::operator::maintenance::refusal(self, Uuid(uuid)))
-            .flatten()
-        {
-            (
-                soulshale_abi::events::login_reason::MAINTENANCE,
-                Some(message),
-            )
         } else if let Some(reason) = crate::commands::ban_reason(access, uuid, Some(ip)) {
             (login_reason::BANNED, Some(reason))
         } else if players.count() >= players.max_players() && !access.bypasses_player_limit(uuid) {
@@ -1410,7 +1402,6 @@ pub(crate) struct ReloadReport {
 pub(crate) mod backup;
 mod builder;
 mod console;
-pub(crate) mod fork;
 #[path = "server/idle.rs"]
 mod idle;
 mod shutdown;

@@ -2044,16 +2044,6 @@
       "field_type": "text"
     },
     {
-      "name": "Backup: Skip Forks",
-      "description": "Leaves the forks of worlds (`/soulshale fork`) out of the backups. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: backup.skip-forks.",
-      "env_variable": "SOULSHALE_BACKUP__SKIP_FORKS",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
-      "field_type": "text"
-    },
-    {
       "name": "Backup: Remote › Endpoint",
       "description": "URL of the S3 API, e.g. `https://s3.eu-central-1.amazonaws.com`, `https://<account>.r2.cloudflarestorage.com` or `http://localhost:9000` (`MinIO`). Empty: no upload. Empty: soulshale.toml decides, else the profile (balanced profile: ). soulshale.toml: backup.remote.endpoint.",
       "env_variable": "SOULSHALE_BACKUP__REMOTE__ENDPOINT",
@@ -2465,7 +2455,7 @@
     },
     {
       "name": "Commands: Blocked",
-      "description": "Commands nobody may run: players, operators, command blocks, functions and the console. They are left out of the command tree players get, so they are not suggested either. An entry is a command (`\"stop\"`, also `minecraft:stop`) or a command with subcommands (`\"soulshale fork\"`, also `/soul fork`). Only the `admin` source of the control socket (`admin.control-socket`) runs them. Empty: soulshale.toml decides, else the profile (balanced profile: []). soulshale.toml: commands.blocked.",
+      "description": "Commands nobody may run: players, operators, command blocks, functions and the console. They are left out of the command tree players get, so they are not suggested either. An entry is a command (`\"stop\"`, also `minecraft:stop`) or a command with subcommands (`\"soulshale pregen\"`, also `/soul pregen`). Only the `admin` source of the control socket (`admin.control-socket`) runs them. Empty: soulshale.toml decides, else the profile (balanced profile: []). soulshale.toml: commands.blocked.",
       "env_variable": "SOULSHALE_COMMANDS__BLOCKED",
       "default_value": "",
       "user_viewable": true,
@@ -2917,26 +2907,6 @@
       "name": "Plugins: Openbukkit › Pins",
       "description": "Allowed Paper and Spigot plugin jars by SHA-256, comma-separated (`hex` or `name=hex`). Empty: every Bukkit jar in `plugins/` loads, and the first one makes the server install and start the layer with its Java runtime. Set: the layer only starts when every Bukkit jar in `plugins/` has a listed hash; otherwise the log names each jar with its hash and no Java runtime starts. Empty: soulshale.toml decides, else the profile (balanced profile: ). soulshale.toml: plugins.openbukkit.pins.",
       "env_variable": "SOULSHALE_PLUGINS__OPENBUKKIT__PINS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Maintenance: MOTD",
-      "description": "Message of the day in the server list while maintenance mode is on (`§` colour codes like `motd`). Empty: soulshale.toml decides, else the profile (balanced profile: §cMaintenance - back soon). soulshale.toml: maintenance.motd.",
-      "env_variable": "SOULSHALE_MAINTENANCE__MOTD",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Maintenance: Kick Message",
-      "description": "Message of players refused or kicked while maintenance mode is on; the reason given to `/soulshale maintenance` follows on its own line. Empty: soulshale.toml decides, else the profile (balanced profile: The server is under maintenance. Please come back later.). soulshale.toml: maintenance.kick-message.",
-      "env_variable": "SOULSHALE_MAINTENANCE__KICK_MESSAGE",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,

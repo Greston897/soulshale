@@ -104,12 +104,11 @@ interface! {
         /// (`MinecraftServer.findRespawnDimension`: the world of the respawn data when it is
         /// loaded, else the overworld).
         fn respawn_world(plugin: PluginId) -> WorldHandle [global];
-        /// Since 1.2. Whether maintenance mode is on (`/soulshale maintenance`).
+        /// Since 1.2. Always false: the server has no maintenance mode any more (a plugin
+        /// provides one, e.g. with `PLAYER_LOGIN`).
         fn maintenance(plugin: PluginId) -> Bool [global];
-        /// Since 1.2. Turns maintenance mode on (with a plain text reason, may be empty) or
-        /// off, as `/soulshale maintenance on|off`: only players with
-        /// `soulshale.command.maintenance.bypass` may join, players online stay. Applies with
-        /// the next tick (after `SERVER_MAINTENANCE`, which may cancel it).
+        /// Since 1.2. Unsupported: the server has no maintenance mode any more (a plugin
+        /// provides one, e.g. with `PLAYER_LOGIN`).
         fn set_maintenance(plugin: PluginId, on: Bool, reason: Str) [global];
         /// Since 1.2. Schedules a restart in `seconds` with a countdown for the players, as
         /// `/soulshale restart`: the server saves and exits with `restart.exit-code`. Replaces

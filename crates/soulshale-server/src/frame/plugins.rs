@@ -195,16 +195,6 @@ impl PluginFrame for Frame {
         crate::plugin_recipes::changed(&self.global, &self.shared());
     }
 
-    fn maintenance_on(&self) -> bool {
-        self.operator.maintenance_on()
-    }
-
-    fn set_maintenance(&self, reason: Option<String>) -> bool {
-        self.on_server(move |server| {
-            crate::operator::maintenance::set(server, reason.as_deref(), false);
-        })
-    }
-
     fn schedule_restart(&self, seconds: u64, reason: String) -> bool {
         self.on_server(move |server| {
             crate::operator::restart::schedule(server.global(), server.frame(), seconds, &reason);

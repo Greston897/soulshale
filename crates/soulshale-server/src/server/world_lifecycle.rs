@@ -4,6 +4,17 @@
 use super::*;
 
 impl Server {
+    /// Opens the extra worlds of `[extra-worlds]` (at the start).
+    pub(super) fn open_extra_worlds(&mut self) {
+        for world in &self.config.extra_worlds.clone() {
+            let opened = crate::worlds::WorldSpec::from_config(world)
+                .and_then(|spec| self.open_world(&spec, true).map_err(|e| e.to_string()));
+            if let Err(e) = opened {
+                log::error!("Cannot load the extra world {:?}: {e}", world.name);
+            }
+        }
+    }
+
     /// Loads the extra world of `spec` from its folder; with `create` a missing world is created
     /// from `spec` (an existing one keeps its seed and generator). Blocks the calling thread
     /// while the world opens and prepares (before the server ticks: `[extra-worlds]`).

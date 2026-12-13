@@ -586,6 +586,22 @@ impl ServerWorld {
         frame: &std::sync::Arc<crate::frame::Frame>,
         arrival: crate::players::Arrival,
     ) {
+        let mut arrival = arrival;
+        // Saved in a former fork (which no longer loads): it lands at this world's spawn.
+        if let Some(saved) = arrival.saved.as_mut()
+            && frame.operator.retired.was_fork(&saved.dimension)
+        {
+            let (spawn, yaw) = effective_spawn(&self.level, self.players.level.spawn);
+            log::info!(
+                "{} was in the former fork {}: joins at the spawn of {}",
+                arrival.profile.name,
+                saved.dimension,
+                self.dimension()
+            );
+            self.dimension().clone_into(&mut saved.dimension);
+            saved.pos = [spawn.x, spawn.y, spawn.z];
+            saved.rotation = [yaw, 0.0];
+        }
         // Where it will stand: its saved position, else where a plugin or the harness puts a
         // new player, else the world spawn.
         let at = arrival.saved.as_ref().map(|saved| saved.pos).or_else(|| {

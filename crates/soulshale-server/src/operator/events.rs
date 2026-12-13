@@ -17,20 +17,6 @@ fn wants(global: &Global, kind: u32) -> bool {
     global.plugin.plugins.wants(kind)
 }
 
-/// `SERVER_MAINTENANCE`; whether it may change.
-pub(crate) fn maintenance(global: &Global, on: bool, reason: &str) -> bool {
-    !wants(global, slot::SERVER_MAINTENANCE)
-        || !fire(
-            global,
-            GameEvent {
-                kind: slot::SERVER_MAINTENANCE,
-                value: i64::from(on),
-                text: reason,
-                ..GameEvent::default()
-            },
-        )
-}
-
 /// `SERVER_RESTART_SCHEDULE` (may be cancelled; whether it may happen) or
 /// `SERVER_RESTART_CANCEL`.
 pub(crate) fn restart(global: &Global, schedule: bool, seconds: u64, reason: &str) -> bool {
