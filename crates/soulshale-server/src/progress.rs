@@ -792,6 +792,7 @@ fn apply_tick_scores(level: &mut Level, global: &Global, dimension: &str) {
 fn has_stat_objectives(global: &Global) -> bool {
     global
         .systems
+        .game
         .scoreboard()
         .objectives()
         .any(|o| matches!(o.criteria, CriteriaKind::Stat(_)))
