@@ -58,7 +58,8 @@ pub(super) fn run(
             let page = usize::try_from(page).unwrap_or(1);
             let report = global
                 .diagnostics
-                .stats.lag
+                .stats
+                .lag
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .clone()
@@ -87,7 +88,8 @@ fn start(
     let seconds = u32::try_from(seconds).unwrap_or(1).max(1);
     if !global
         .diagnostics
-        .stats.profiler
+        .stats
+        .profiler
         .start(source.clone(), Kind::Lag, seconds)
     {
         return Err(err(
@@ -121,7 +123,8 @@ pub(crate) fn lag_finished(
     let report = Arc::new(lag::report(finished, worlds));
     *global
         .diagnostics
-        .stats.lag
+        .stats
+        .lag
         .lock()
         .unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&report));
     for line in summary_lines(&report) {

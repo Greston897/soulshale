@@ -39,12 +39,12 @@ fn name(text: &str) -> Arg {
 }
 
 /// Tells the operators and the players in failed worlds what they were not told yet.
-pub(crate) fn tick(global: &Global, tick: u64) {
+pub(crate) fn tick(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>, tick: u64) {
     if !tick.is_multiple_of(20) {
         return;
     }
     let failures = global.plugin.plugins.generator_failures();
-    let mut told = global
+    let mut told = frame
         .operator
         .generator_notices
         .told

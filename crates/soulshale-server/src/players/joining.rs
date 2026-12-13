@@ -44,6 +44,7 @@ impl WorldPlayers {
         &mut self,
         entities: &mut Entities,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
         arrival: Arrival,
         fresh_spawn: Option<Vec3>,
@@ -52,9 +53,13 @@ impl WorldPlayers {
     ) {
         let mut arrival = arrival;
         // Creative forks (#717): creative inside, the game mode from before back outside.
-        if let Some(mode) =
-            crate::operator::fork::visitor_mode(global, world, arrival.uuid, arrival.game_mode)
-        {
+        if let Some(mode) = crate::operator::fork::visitor_mode(
+            global,
+            frame,
+            world,
+            arrival.uuid,
+            arrival.game_mode,
+        ) {
             arrival.game_mode = mode;
         }
         let mut survival = arrival
@@ -105,7 +110,8 @@ impl WorldPlayers {
         self.store
             .joined(arrival.uuid, arrival.saved.as_ref(), &arrival.profile.name);
         global
-            .roster.access
+            .roster
+            .access
             .remember_user(arrival.uuid, &arrival.profile.name);
         let saved = arrival.saved.as_ref().map(|saved| &saved.other);
         let (previous_game_mode, tags, persistent, motion) =
@@ -187,7 +193,7 @@ impl WorldPlayers {
         let Some(global_arc) = global.arc() else {
             return;
         };
-        self.send_join(global, global_arc, player, &mut body, &info);
+        self.send_join(global, frame, global_arc, player, &mut body, &info);
     }
 
     /// The login part of `placeNewPlayer` ([`WorldPlayers::join`]): the log line, the login,
@@ -228,6 +234,7 @@ impl WorldPlayers {
     fn send_join(
         &self,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         global_arc: Arc<Global>,
         player: &mut PlayerData,
         body: &mut Body,
@@ -235,6 +242,7 @@ impl WorldPlayers {
     ) {
         let source = crate::commands::CommandSource::new(
             global_arc,
+            std::sync::Arc::clone(frame),
             crate::commands::SourceKind::Player {
                 uuid: info.uuid,
                 name: info.name.to_owned(),
@@ -252,7 +260,8 @@ impl WorldPlayers {
         let mut bars = Vec::new();
         global
             .systems
-            .game.bossbars()
+            .game
+            .bossbars()
             .player_connected(info.uuid, &mut bars);
         for (_, packet) in bars {
             info.sink.send_shared(&packet);
@@ -273,7 +282,8 @@ impl WorldPlayers {
         }
         if info.resumed.is_none()
             && !global
-                .plugin.plugins
+                .plugin
+                .plugins
                 .wants(soulshale_abi::events::event::PLAYER_JOIN)
         {
             global.roster.players.broadcast_system(
@@ -290,7 +300,8 @@ impl WorldPlayers {
             .teleport(body, info.pos, info.rot.0, info.rot.1, info.sink.as_ref());
         if !info.transferred {
             let data = global
-                .edge.server_data
+                .edge
+                .server_data
                 .read()
                 .map_or_else(|e| Arc::clone(&e.into_inner()), |d| Arc::clone(&d));
             info.sink.send_shared(&data);
@@ -300,7 +311,8 @@ impl WorldPlayers {
         info.sink.send(&join::player_info_add(&entries));
         if let Some(own) = entries.iter().find(|e| e.uuid == info.uuid) {
             global
-                .roster.players
+                .roster
+                .players
                 .broadcast_info(&join::player_info_add([own]), Some(Uuid(info.uuid)));
         }
         join::send_level_info(
@@ -320,7 +332,8 @@ impl WorldPlayers {
         });
         let recipes = Arc::clone(
             &global
-                .world.recipes_packet
+                .world
+                .recipes_packet
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
@@ -362,6 +375,7 @@ impl WorldPlayers {
         rules: &WorldRules,
         runs_normally: bool,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
         blocks: &mut WorldBlocks<'_>,
         compute: &Compute,
@@ -464,13 +478,13 @@ impl WorldPlayers {
         let entities = &mut level.entities;
         send_swings(entities, blocks.tracker, swings);
         for id in std::mem::take(&mut self.chatting) {
-            crate::chat::handle_requests(level, global, id, world, &mut self.leaving);
+            crate::chat::handle_requests(level, global, frame, id, world, &mut self.leaving);
         }
         for (id, reason) in std::mem::take(&mut self.leaving) {
-            self.leave(level, global, id, reason);
+            self.leave(level, global, frame, id, reason);
         }
         for id in std::mem::take(&mut self.reconfiguring) {
-            self.leave_as(level, global, id, super::tick::Leave::Reconfigure);
+            self.leave_as(level, global, frame, id, super::tick::Leave::Reconfigure);
         }
         if !resume {
             global
@@ -550,7 +564,10 @@ impl WorldPlayers {
         };
         let (handled, actor, hands) = self.play_packets(t, level, player, &me, &mut state);
         let global = t.global;
-        global.diagnostics.session.packets(id, player, &level.entities, global);
+        global
+            .diagnostics
+            .session
+            .packets(id, player, &level.entities, global);
         t.swings.extend(hands.into_iter().map(|h| (id, h)));
         let handled = idle_timeout(global, t.world, player, actor.uuid, handled);
         match handled {
@@ -878,7 +895,12 @@ fn idle_timeout(
                 "multiplayer.disconnect.idling",
                 vec![],
             );
-            match crate::plugins::player_kick(&global.plugin.plugins, u32::from(world.0), uuid, reason) {
+            match crate::plugins::player_kick(
+                &global.plugin.plugins,
+                u32::from(world.0),
+                uuid,
+                reason,
+            ) {
                 Some(reason) => Handled::Kick(Box::new(reason)),
                 None => Handled::Ok,
             }
@@ -1043,7 +1065,8 @@ fn load_progress(
         None => StatsCounter::default(),
     };
     stats.mark_all_dirty();
-    let mut advancements = PlayerAdvancements::load(global.systems.game.advancements(), advancements);
+    let mut advancements =
+        PlayerAdvancements::load(global.systems.game.advancements(), advancements);
     advancements.grant_gate = Some(crate::plugins::grant_gate(global, uuid));
     let recipe_book = match (
         saved

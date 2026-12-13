@@ -15,6 +15,7 @@ const MAX_NODE: usize = 256;
 /// A plugin's grant for an online player; its handle.
 pub(super) fn grant(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     plugin: &str,
     player: Uuid,
     node: &str,
@@ -26,23 +27,27 @@ pub(super) fn grant(
     }
     let player = player.to_u128();
     if global
-        .roster.players
+        .roster
+        .players
         .connection(crate::player_list::Uuid(player))
         .is_none()
     {
         return Err(Error::not_found("the player is offline"));
     }
     let now = global
-        .ticking.tick_times
+        .ticking
+        .tick_times
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .ticks();
     let until = (ticks > 0).then(|| now.saturating_add(u64::from(ticks)));
     let id = global
-        .plugin.plugins
+        .plugin
+        .plugins
         .grant_permission(plugin, player, node, value, until);
     changed(
         global,
+        frame,
         &[(player, node.to_owned())],
         permission_change::GRANTED,
     );
@@ -50,47 +55,63 @@ pub(super) fn grant(
 }
 
 /// Ends a plugin's grant.
-pub(super) fn revoke(global: &Global, plugin: &str, grant: u64) -> Result<()> {
+pub(super) fn revoke(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    plugin: &str,
+    grant: u64,
+) -> Result<()> {
     let ended = global
-        .plugin.plugins
+        .plugin
+        .plugins
         .revoke_permission(plugin, grant)
         .ok_or_else(|| Error::not_found("no such grant of the plugin"))?;
-    changed(global, &[ended], permission_change::REVOKED);
+    changed(global, frame, &[ended], permission_change::REVOKED);
     Ok(())
 }
 
 /// The grants that ran out by server tick `tick` end (one atomic load while there are none).
-pub(crate) fn expire(global: &Global, tick: u64) {
+pub(crate) fn expire(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>, tick: u64) {
     let ended = global.plugin.plugins.expire_permissions(tick);
     if !ended.is_empty() {
-        changed(global, &ended, permission_change::EXPIRED);
+        changed(global, frame, &ended, permission_change::EXPIRED);
     }
 }
 
 /// A disabled plugin's grants end.
-pub(super) fn plugin_disabled(global: &Global, plugin: &str) {
+pub(super) fn plugin_disabled(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    plugin: &str,
+) {
     let ended = global.plugin.plugins.drop_plugin_grants(plugin);
     if !ended.is_empty() {
-        changed(global, &ended, permission_change::REVOKED);
+        changed(global, frame, &ended, permission_change::REVOKED);
     }
 }
 
 /// The players of `ended` get their command trees again; `PERMISSIONS_CHANGED` fires for each
 /// on the global owner.
-fn changed(global: &Global, ended: &[EndedGrant], change: u32) {
+fn changed(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    ended: &[EndedGrant],
+    change: u32,
+) {
     let mut players: Vec<u128> = ended.iter().map(|(p, _)| *p).collect();
     players.sort_unstable();
     players.dedup();
     for &player in &players {
-        crate::commands::permissions_changed(global, player);
+        crate::commands::permissions_changed(global, frame, player);
     }
     if !global
-        .plugin.plugins
+        .plugin
+        .plugins
         .wants(soulshale_abi::events::event::PERMISSIONS_CHANGED)
     {
         return;
     }
-    let Some(handle) = global.handle.get() else {
+    let Some(handle) = frame.handle.get() else {
         return;
     };
     let ended = ended.to_vec();
@@ -98,7 +119,8 @@ fn changed(global: &Global, ended: &[EndedGrant], change: u32) {
         for (player, node) in &ended {
             server
                 .global()
-                .plugin.plugins
+                .plugin
+                .plugins
                 .permissions_changed(*player, node, change);
         }
     });

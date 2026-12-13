@@ -307,6 +307,7 @@ impl WorldFactory {
     pub(crate) fn build(
         &self,
         global: &Arc<Global>,
+        frame: &Arc<crate::frame::Frame>,
         config: &Config,
         id: WorldId,
         (dimension, kind): (&str, &str),
@@ -343,7 +344,7 @@ impl WorldFactory {
         let (store, watch) = soulshale_storage::trim::WatchedStore::wrap(
             store.map_err(|e| StartError::io(&info.dir, &e))?,
         );
-        global.operator.trim.register(id, watch);
+        frame.operator.trim.register(id, watch);
         let generator = crate::generator_choice::create(
             &global.plugin.plugins,
             self.generator.as_ref(),
@@ -394,14 +395,15 @@ impl WorldFactory {
             seed,
         );
         self.restore_level(&mut level, global, config, &data, dimension, seed);
-        let lent_levels = self.attach_level(&mut level, global, id);
+        let lent_levels = self.attach_level(&mut level, global, frame, id);
         let survival = crate::survival::WorldSurvival::new(
             dimension,
             global.world.dimensions.can_have_weather(id),
             &global.world.level,
             bounds,
             global
-                .world.dimensions
+                .world
+                .dimensions
                 .facts(id)
                 .map_or(i32::try_from(bounds.1).unwrap_or(384), |f| f.logical_height),
             tracker,
@@ -430,9 +432,11 @@ impl WorldFactory {
             mobs,
             data,
             global
-                .world.dimensions
+                .world
+                .dimensions
                 .facts(id)
                 .is_some_and(|t| t.has_ender_dragon_fight),
+            Arc::clone(frame),
         );
         if dimension != "minecraft:overworld" {
             world.players.own_spawn =
@@ -442,7 +446,10 @@ impl WorldFactory {
         world.set_memory_limit(self.memory_limit, &self.memory_plan);
         let (view, simulation) = world.rule_distances();
         global.world.dimensions.set_view_distance(id, view);
-        global.world.dimensions.set_simulation_distance(id, simulation);
+        global
+            .world
+            .dimensions
+            .set_simulation_distance(id, simulation);
         world.restore_tickets(saved_tickets);
         Ok(world)
     }
@@ -529,10 +536,12 @@ impl WorldFactory {
         &self,
         level: &mut Level,
         global: &Arc<Global>,
+        frame: &Arc<crate::frame::Frame>,
         id: WorldId,
     ) -> Arc<crate::commands::LentLevels> {
         level.entities.minecart_improvements = global
-            .systems.packs
+            .systems
+            .packs
             .features
             .iter()
             .any(|f| f == "minecraft:minecart_improvements");
@@ -540,11 +549,12 @@ impl WorldFactory {
         level.entities.elsewhere = soulshale_game::presence::Elsewhere(Some(Arc::new(
             crate::player_list::WorldElsewhere::new(global, id),
         )));
-        let block_commands = crate::commands::BlockCommands::new(global, id);
+        let block_commands = crate::commands::BlockCommands::new(global, frame, id);
         let lent_levels = block_commands.lent();
         level.set_command_runner(Arc::new(block_commands));
         level.set_loot_access(Arc::new(crate::progress::ServerLootAccess::new(global)));
-        if !global.plugin.plugins.plugins().is_empty() || global.diagnostics.replay_guard.is_some() {
+        if !global.plugin.plugins.plugins().is_empty() || global.diagnostics.replay_guard.is_some()
+        {
             level.set_hooks(Arc::new(crate::plugins::WorldHooks::new(global, id)));
         }
         level.set_structure_templates(Arc::clone(&global.world.templates));

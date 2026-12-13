@@ -86,7 +86,8 @@ pub(crate) fn holders(
             let tracked: Vec<Holder> = if wildcard {
                 env.global
                     .systems
-                    .game.scoreboard()
+                    .game
+                    .scoreboard()
                     .holders()
                     .map(Holder::name_only)
                     .collect()
@@ -157,7 +158,8 @@ fn writable(env: &Env<'_>, args: &Args, name: &str) -> Result<String, CommandErr
     let read_only = env
         .global
         .systems
-        .game.scoreboard()
+        .game
+        .scoreboard()
         .objective(&id)
         .is_some_and(|o| o.criteria.is_read_only());
     if read_only {
@@ -181,7 +183,8 @@ fn c(component: Component) -> Arg {
 fn formatted(env: &Env<'_>, objective: &str) -> Component {
     env.global
         .systems
-        .game.scoreboard()
+        .game
+        .scoreboard()
         .objective(objective)
         .map_or_else(
             || Component::text(objective),
@@ -508,7 +511,8 @@ fn set_objective_format(
     let format = number_format(op, args);
     let set = format.is_some();
     systems
-        .game.scoreboard()
+        .game
+        .scoreboard()
         .modify_objective(&name, |o| o.number_format = format);
     let key = if set {
         "commands.scoreboard.objectives.modify.objectiveFormat.set"
@@ -588,7 +592,12 @@ fn set_display_slot(
 /// `listTrackedPlayers`: lists every score holder.
 fn list_tracked_players(source: &CommandSource, env: &mut Env<'_>) -> i32 {
     let systems = &env.global.systems;
-    let holders: Vec<String> = systems.game.scoreboard().holders().map(str::to_owned).collect();
+    let holders: Vec<String> = systems
+        .game
+        .scoreboard()
+        .holders()
+        .map(str::to_owned)
+        .collect();
     let n = i32::try_from(holders.len()).unwrap_or(i32::MAX);
     let message = if holders.is_empty() {
         t("commands.scoreboard.players.list.empty", vec![])
@@ -671,7 +680,8 @@ fn get_score(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i
         .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
     let name = objective(env, args, "objective")?;
     let value = systems
-        .game.scoreboard()
+        .game
+        .scoreboard()
         .score(&holder.name, &name)
         .map(|s| s.value);
     let Some(value) = value else {
@@ -820,7 +830,8 @@ fn enable_trigger(
     let targets = holders(args, "targets", source, env, true)?;
     let name = objective(env, args, "objective")?;
     let is_trigger = systems
-        .game.scoreboard()
+        .game
+        .scoreboard()
         .objective(&name)
         .is_some_and(|o| o.criteria == CriteriaKind::Trigger);
     if !is_trigger {

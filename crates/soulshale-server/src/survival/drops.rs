@@ -18,16 +18,18 @@ pub(super) fn spawn_drops(
     network_ids: &soulshale_world::entity::NetworkIds,
     random: &mut LegacyRandom,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) {
     for effect in effects {
         if let Effect::PearlsVanish(uuid) = *effect
             && global
-                .world.level
+                .world
+                .level
                 .rules()
                 .bool(soulshale_game::survival::rules::Rule::ENDER_PEARLS_VANISH_ON_DEATH)
         {
             for index in global.world.dimensions.worlds().map(|w| w.0) {
-                global.run_in_world(crate::world::WorldId(index), move |world| {
+                frame.run_in_world(crate::world::WorldId(index), move |world| {
                     world.discard_pearls_of(uuid);
                 });
             }

@@ -79,7 +79,8 @@ pub(super) fn profiles(
             });
             let known = || {
                 global
-                    .roster.access
+                    .roster
+                    .access
                     .find_name(name)
                     .map(|(uuid, name)| Profile { uuid, name })
             };
@@ -239,7 +240,8 @@ fn look_at(
     for target in targets {
         if let Some((sink, _)) = env
             .global
-            .roster.players
+            .roster
+            .players
             .connection(crate::player_list::Uuid(target.uuid))
         {
             sink.send(&PlayerLookAt {
@@ -290,6 +292,7 @@ pub(crate) fn execute(
                 source,
                 env.level,
                 global,
+                env.frame,
                 targets,
                 config_game_mode(*mode),
             ))
@@ -353,7 +356,7 @@ pub(crate) fn execute(
                 (None, Some(i)) => *i,
                 (None, None) => return Err(missing("value")),
             };
-            survival::game_rule_set(source, global, rule, value)
+            survival::game_rule_set(source, global, env.frame, rule, value)
         }
         CommandId::KillSelf | CommandId::KillTargets => {
             let victims = if parsed.command == CommandId::KillSelf {
@@ -374,17 +377,17 @@ pub(crate) fn execute(
         }
         CommandId::Op => {
             let profiles = profiles(env, source, parsed)?;
-            exec::op(source, global, &profiles)
+            exec::op(source, global, env.frame, &profiles)
         }
         CommandId::Deop => {
             let profiles = profiles(env, source, parsed)?;
-            exec::deop(source, global, &profiles)
+            exec::deop(source, global, env.frame, &profiles)
         }
-        CommandId::SaveAll => Ok(exec::save_all(source, global, false)),
-        CommandId::SaveAllFlush => Ok(exec::save_all(source, global, true)),
+        CommandId::SaveAll => Ok(exec::save_all(source, global, env.frame, false)),
+        CommandId::SaveAllFlush => Ok(exec::save_all(source, global, env.frame, true)),
         CommandId::SaveOff => exec::save_switch(source, global, false),
         CommandId::SaveOn => exec::save_switch(source, global, true),
-        CommandId::Stop => Ok(exec::stop(source, global)),
+        CommandId::Stop => Ok(exec::stop(source, global, env.frame)),
         CommandId::WhitelistOn => exec::whitelist_switch(source, global, true),
         CommandId::WhitelistOff => exec::whitelist_switch(source, global, false),
         CommandId::WhitelistList => Ok(exec::whitelist_list(source, global)),
@@ -485,7 +488,8 @@ fn execute_other(
             if op.changes_replay() {
                 // Before it runs: what it changes may follow later, never before the mark.
                 global
-                    .diagnostics.own_interventions
+                    .diagnostics
+                    .own_interventions
                     .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             super::soulshale_cmd::run(op, parsed, source, env)
@@ -744,7 +748,8 @@ fn plugin_command(
     let hooks = crate::plugins::Hooks::of_world(env.global, env.world);
     let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(env.level));
     env.global
-        .plugin.plugins
+        .plugin
+        .plugins
         .execute_command(
             command,
             &source.plugin_sender(),

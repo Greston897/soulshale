@@ -25,16 +25,16 @@ impl Server {
         // Saving may take long; the watchdog must not kill the process now.
         self.watch.progress.store(0, Ordering::Relaxed);
         log::info!("{}", style::console(style::WARNING, "Stopping server"));
-        self.global.operator.pregen.save(self.global.operator.dir());
-        crate::operator::trim::stop(&self.global);
+        self.frame.operator.pregen.save(self.frame.operator.dir());
+        crate::operator::trim::stop(&self.frame);
         self.global.plugin.plugins.disable_all();
-        let message = crate::operator::restart::kick_message(&self.global).unwrap_or_else(|| {
+        let message = crate::operator::restart::kick_message(&self.frame).unwrap_or_else(|| {
             soulshale_protocol::text::Component::translatable(
                 "multiplayer.disconnect.server_shutdown",
                 vec![],
             )
         });
-        let package = (may_keep && self.global.operator.restart.keeps_players())
+        let package = (may_keep && self.frame.operator.restart.keeps_players())
             .then(|| {
                 self.net.as_ref().map(|n| {
                     // First: the Bedrock players' connections end with the Java ones, and they
@@ -66,8 +66,10 @@ impl Server {
             Worlds::Sequential(mut worlds) => {
                 for world in worlds.iter_mut().flatten() {
                     log::info!("Saving chunks for level '{level}'/{}", world.dimension());
-                    let global = &self.global;
-                    if panic::catch_unwind(AssertUnwindSafe(|| world.stop(global, true))).is_err() {
+                    let (global, frame) = (&self.global, &self.frame);
+                    if panic::catch_unwind(AssertUnwindSafe(|| world.stop(global, frame, true)))
+                        .is_err()
+                    {
                         unsaved.push(world.dimension().to_owned());
                     }
                 }
@@ -116,7 +118,7 @@ impl Server {
             && !backup.is_finished()
         {
             log::info!("Waiting for the running backup to finish");
-            self.global.operator.backups.stop_upload();
+            self.frame.operator.backups.stop_upload();
             let _ = backup.join();
         }
         if let Some(net) = self.net.take() {

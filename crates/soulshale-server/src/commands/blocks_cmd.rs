@@ -553,7 +553,7 @@ pub(super) fn clone(
         if to_world == env.world {
             place(env.level, env.global);
         } else {
-            super::entities_cmd::on_level(env, to_world, move |level, global, _| {
+            super::entities_cmd::on_level(env, to_world, move |level, global, _, _| {
                 place(level, global);
             });
         }
@@ -561,8 +561,9 @@ pub(super) fn clone(
     if from_world == env.world {
         collect(env);
     } else {
-        super::entities_cmd::on_level(env, from_world, move |level, global, _| {
+        super::entities_cmd::on_level(env, from_world, move |level, global, frame, _| {
             let mut env = Env {
+                frame,
                 level,
                 global,
                 world: from_world,
@@ -619,7 +620,8 @@ pub(super) fn fill_biome(
             Some(soulshale_command::ResourceOrTag::Tag(tag)) => {
                 env.global
                     .systems
-                    .game.in_tag("minecraft:worldgen/biome", tag, &b.name)
+                    .game
+                    .in_tag("minecraft:worldgen/biome", tag, &b.name)
             }
         })
         .collect();

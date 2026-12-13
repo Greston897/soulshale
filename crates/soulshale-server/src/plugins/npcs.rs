@@ -291,9 +291,11 @@ pub(super) fn attack(w: &mut PluginWorld<'_>, mob: u128, target: u128) -> Result
     let id = mob_id(w.0.entities(), mob)?;
     let target = any_entity(w.0.entities(), target)?;
     let dimension = w.0.dimension().to_owned();
+    let (w_level, w_frame) = w.0.level_and_frame();
     Ok(WorldSurvival::with_entities(
-        w.0.level_mut(),
+        w_level,
         w.1,
+        w_frame,
         &dimension,
         |level, ents, env, cx| {
             let mut t = Tick {

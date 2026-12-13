@@ -104,10 +104,14 @@ pub(crate) fn write_report(dir: &Path, version: &str, description: &str, details
 /// thread still responds saves (players, saved data, chunks; a world busy with the hanging
 /// tick is never touched), then `level.dat`. Worlds of the server thread (sequential mode) hang
 /// with it and are not saved.
-pub(super) fn emergency_save(routes: Routes, global: Arc<Global>) -> Box<dyn FnOnce(&str) + Send> {
+pub(super) fn emergency_save(
+    routes: Routes,
+    global: Arc<Global>,
+    frame: Arc<crate::frame::Frame>,
+) -> Box<dyn FnOnce(&str) + Send> {
     Box::new(move |details| {
         write_report(
-            global.operator.dir(),
+            frame.operator.dir(),
             &global.edge.version,
             "Watching Server",
             details,

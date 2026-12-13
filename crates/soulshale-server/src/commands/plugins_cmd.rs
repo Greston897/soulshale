@@ -191,7 +191,13 @@ fn describe(entry: &PluginEntry) -> Vec<Component> {
 
 /// Names for the tab completion of `/version <plugin>`.
 pub(crate) fn names(global: &Global) -> Vec<String> {
-    global.plugin.plugins.list().into_iter().map(|e| e.name).collect()
+    global
+        .plugin
+        .plugins
+        .list()
+        .into_iter()
+        .map(|e| e.name)
+        .collect()
 }
 
 /// The `plugins` field of Query (`DedicatedServer.getPluginNames` on Bukkit):

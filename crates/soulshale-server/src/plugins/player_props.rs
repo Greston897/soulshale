@@ -78,9 +78,12 @@ pub(super) fn float(value: f64, range: RangeInclusive<f32>) -> Result<f32> {
 
 /// The command environment of the plugin's world.
 pub(super) fn env<'a>(w: &'a mut PluginWorld<'_>) -> Env<'a> {
+    let world = w.0.id();
+    let (level, frame) = w.0.level_and_frame();
     Env {
-        world: w.0.id(),
-        level: w.0.level_mut(),
+        frame,
+        world,
+        level,
         global: w.1,
         others: Vec::new(),
     }
@@ -92,6 +95,7 @@ pub(super) fn server_source(w: &PluginWorld<'_>, pos: Vec3) -> Result<CommandSou
     let global = w.1.arc().ok_or(status::ERROR)?;
     let mut source = CommandSource::new(
         global,
+        std::sync::Arc::clone(w.0.frame()),
         SourceKind::Server,
         4,
         w.0.id(),
@@ -164,7 +168,8 @@ fn set_player_time(
     }
     let global = w.1;
     if let Some((sink, world)) = global
-        .roster.players
+        .roster
+        .players
         .set_own_time(crate::player_list::Uuid(uuid), time)
     {
         sink.send(&crate::survival::time_for(global, uuid, world));
@@ -191,7 +196,8 @@ fn set_player_weather(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Resu
     }
     let global = w.1;
     if let Some((sink, _)) = global
-        .roster.players
+        .roster
+        .players
         .set_own_weather(crate::player_list::Uuid(uuid), weather)
     {
         let packets = match weather {
@@ -226,7 +232,7 @@ pub(super) fn player_set(
         prop::HEALTH if value == 0.0 => {
             // CraftBukkit: `die(generic)` at once, no damage (Paper's death event without one).
             let dimension = w.0.dimension().to_owned();
-            let level = w.0.level_mut();
+            let (level, w_frame) = w.0.level_and_frame();
             let mut events = Vec::new();
             let mut random = level.lend_random();
             crate::survival::WorldSurvival::die(
@@ -234,6 +240,7 @@ pub(super) fn player_set(
                 Some(&level.chunks),
                 &mut random,
                 w.1,
+                w_frame,
                 &dimension,
                 id,
                 &mut events,
@@ -345,7 +352,8 @@ fn set_game_mode(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Result<()
     };
     let target =
         crate::commands::local_target(w.0.entities(), w.0.id(), id).ok_or(status::NOT_FOUND)?;
-    if target.game_mode == mode || exec::enforce_game_mode(w.0.level_mut(), w.1, &target, mode) {
+    let (w_level, w_frame) = w.0.level_and_frame();
+    if target.game_mode == mode || exec::enforce_game_mode(w_level, w.1, w_frame, &target, mode) {
         Ok(())
     } else {
         Err(status::ERROR)

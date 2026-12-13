@@ -34,7 +34,11 @@ pub(crate) fn schedule(
     if time == 0 {
         return Err(CommandError::new("commands.schedule.same_tick", vec![]));
     }
-    let tick_time = global.world.level.game_time().saturating_add(i64::from(time));
+    let tick_time = global
+        .world
+        .level
+        .game_time()
+        .saturating_add(i64::from(time));
     let (schedule_id, callback, key) = if *tag {
         (
             format!("#{id}"),
@@ -108,7 +112,7 @@ pub(crate) fn clear(
 pub(crate) fn tick(env: &mut Env<'_>) {
     let global = env.global;
     let now = global.world.level.game_time();
-    let Some(sender) = functions::game_loop_sender(global) else {
+    let Some(sender) = functions::game_loop_sender(global, env.frame) else {
         return;
     };
     loop {

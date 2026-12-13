@@ -109,6 +109,7 @@ struct Facts {
 
 /// The server's part, on the server thread.
 fn facts(server: &Server) -> Facts {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = server.global();
     let mut s = String::new();
     let _ = writeln!(s, "Version: {}", global.edge.version);
@@ -129,7 +130,8 @@ fn facts(server: &Server) -> Facts {
     );
     {
         let times = global
-            .ticking.tick_times
+            .ticking
+            .tick_times
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         for (label, ticks) in [("5s", 100), ("1m", 1200), ("5m", 6000)] {
@@ -163,7 +165,7 @@ fn facts(server: &Server) -> Facts {
             if p.enabled { "enabled" } else { "disabled" }
         );
     }
-    let jobs = global.operator.pregen.list();
+    let jobs = frame.operator.pregen.list();
     if !jobs.is_empty() {
         let _ = writeln!(s, "\nPregeneration:");
         for job in jobs {
@@ -171,7 +173,7 @@ fn facts(server: &Server) -> Facts {
         }
     }
     Facts {
-        dir: global.operator.dir().to_owned(),
+        dir: frame.operator.dir().to_owned(),
         summary: s,
         secrets: <soulshale_config::ServerRules as soulshale_config::RuleSet>::RULES
             .iter()

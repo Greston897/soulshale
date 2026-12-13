@@ -572,7 +572,8 @@ impl Waypoints {
         let interval = self.interval;
         let retrack = std::mem::take(&mut entities.waypoint_retrack);
         let enabled = global
-            .world.level
+            .world
+            .level
             .rules()
             .bool(soulshale_game::survival::rules::Rule::LOCATOR_BAR);
         if !enabled {

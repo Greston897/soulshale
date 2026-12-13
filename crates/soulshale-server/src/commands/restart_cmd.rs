@@ -13,7 +13,6 @@ use soulshale_protocol::text::{ClickEvent, Component};
 use super::admin_cmd::{on_server, reply};
 use super::soulshale_cmd::{t, value};
 use super::source::CommandSource;
-use crate::global::Global;
 use crate::operator::restart;
 use crate::server::Server;
 
@@ -22,13 +21,13 @@ pub(super) fn run(
     op: SoulshaleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let seconds = parsed.args.int("seconds").copied();
     let reason = parsed.args.string("reason").cloned().unwrap_or_default();
     match op {
-        SoulshaleOp::RestartCancel => on_server(global, source, |server, source| {
-            let line = match restart::cancel(server.global()) {
+        SoulshaleOp::RestartCancel => on_server(frame, source, |server, source| {
+            let line = match restart::cancel(server.global(), server.frame()) {
                 Some(_) => {
                     style::success(t("restart.cancelled", "The restart was cancelled", vec![]))
                 }
@@ -36,8 +35,8 @@ pub(super) fn run(
             };
             reply(source, line);
         }),
-        SoulshaleOp::RestartUpdate => update(seconds, reason, source, global),
-        _ => on_server(global, source, move |server, source| {
+        SoulshaleOp::RestartUpdate => update(seconds, reason, source, frame),
+        _ => on_server(frame, source, move |server, source| {
             schedule(server, source, seconds, &reason, None);
         }),
     }
@@ -61,7 +60,7 @@ fn schedule(
         Some(checked) if reason.is_empty() => format!("Update to {}", checked.version),
         _ => reason.to_owned(),
     };
-    if !restart::schedule(server.global(), seconds, &reason) {
+    if !restart::schedule(server.global(), &source.frame, seconds, &reason) {
         reply(
             source,
             style::error(t(
@@ -135,9 +134,9 @@ fn update(
     seconds: Option<i32>,
     reason: String,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
-    on_server(global, source, move |server, source| {
+    on_server(frame, source, move |server, source| {
         let keep = server.config().server.restart.keep_players;
         let host = &server.global().host;
         let program = host.program.clone().filter(|_| keep && host.hands_over());

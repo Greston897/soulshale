@@ -162,7 +162,8 @@ fn enchantment_set(tag: &Tag, env: &Env<'_>) -> Option<Vec<u32>> {
             Some(t) => Some(
                 env.global
                     .systems
-                    .game.tags()
+                    .game
+                    .tags()
                     .get("minecraft:enchantment")
                     .and_then(|tags| tags.get(&qualified(t)))
                     .map(|members| members.iter().filter_map(|m| id(m)).collect())
@@ -379,7 +380,8 @@ pub(crate) fn accepted_items_of(
         Some(ResourceOrTag::Tag(tag)) => Some(
             env.global
                 .systems
-                .game.tags()
+                .game
+                .tags()
                 .get("minecraft:item")
                 .and_then(|t| t.get(tag))
                 .map(|entries| entries.iter().filter_map(|e| ITEM.id(e)).collect())

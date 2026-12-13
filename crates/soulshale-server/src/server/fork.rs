@@ -82,7 +82,8 @@ impl Server {
     /// Whether the extra world `world` is a fork (backups may leave it out).
     pub(crate) fn is_fork(&self, world: WorldId) -> bool {
         self.global
-            .world.dimensions
+            .world
+            .dimensions
             .folder(world)
             .is_some_and(|f| self.dir.join(f).join(fork::MARKER).is_file())
     }
@@ -135,7 +136,7 @@ impl Server {
         };
         let id = opened.map_err(|e| e.to_string())?;
         if let Ok(key) = crate::worlds::dimension_key(&info.name) {
-            self.global.operator.forks.set_creative(&key, info.creative);
+            self.frame.operator.forks.set_creative(&key, info.creative);
         }
         Ok(id)
     }
@@ -149,7 +150,7 @@ impl Server {
         creative: bool,
         report: &Report,
     ) {
-        let forks = &self.global.operator.forks;
+        let forks = &self.frame.operator.forks;
         if !forks.begin() {
             report(Step::Failed {
                 error: "another fork is being copied or deleted".to_owned(),
@@ -173,7 +174,7 @@ impl Server {
         match job {
             Ok(job) => self.copy_fork(source, job, report),
             Err(error) => {
-                self.global.operator.forks.end();
+                self.frame.operator.forks.end();
                 report(Step::Failed { error });
             }
         }
@@ -182,7 +183,7 @@ impl Server {
     /// `fork reset <name>`: unloads the fork (fails with players in it) and copies its source
     /// again.
     pub(crate) fn reset_fork(&mut self, name: &str, report: &Report) {
-        if !self.global.operator.forks.begin() {
+        if !self.frame.operator.forks.begin() {
             report(Step::Failed {
                 error: "another fork is being copied or deleted".to_owned(),
             });
@@ -192,7 +193,7 @@ impl Server {
         match job {
             Ok((source, job)) => self.copy_fork(source, job, report),
             Err(error) => {
-                self.global.operator.forks.end();
+                self.frame.operator.forks.end();
                 report(Step::Failed { error });
             }
         }
@@ -202,7 +203,8 @@ impl Server {
         let (_, old) = fork::check_fork(&self.dir, &self.fork_reserved(), name)?;
         let source = self
             .global
-            .world.dimensions
+            .world
+            .dimensions
             .world(&old.source)
             .filter(|&w| self.global.world.dimensions.is_loaded(w))
             .ok_or_else(|| format!("its source {} is not loaded", old.source))?;
@@ -225,7 +227,7 @@ impl Server {
     /// `fork delete <name> confirm`: unloads the fork (fails with players in it) and deletes
     /// its folder on a thread of its own.
     pub(crate) fn delete_fork(&mut self, name: &str, report: Report) {
-        let forks = &self.global.operator.forks;
+        let forks = &self.frame.operator.forks;
         if !forks.begin() {
             report(Step::Failed {
                 error: "another fork is being copied or deleted".to_owned(),
@@ -237,12 +239,12 @@ impl Server {
         let dir = match checked {
             Ok(dir) => dir,
             Err(error) => {
-                self.global.operator.forks.end();
+                self.frame.operator.forks.end();
                 report(Step::Failed { error });
                 return;
             }
         };
-        let global = Arc::clone(&self.global);
+        let frame = Arc::clone(&self.frame);
         let name = name.to_owned();
         let spawned =
             soulshale_platform::thread::named(format!("Delete fork {name}")).spawn(move || {
@@ -255,10 +257,10 @@ impl Server {
                         error: format!("cannot delete {}: {e}", dir.display()),
                     }),
                 }
-                global.operator.forks.end();
+                frame.operator.forks.end();
             });
         if let Err(e) = spawned {
-            self.global.operator.forks.end();
+            self.frame.operator.forks.end();
             log::error!("Cannot start the thread deleting a fork: {e}");
         }
     }
@@ -273,7 +275,7 @@ impl Server {
         if self.preparing.contains_key(&key) {
             return Err(format!("{name} is still loading"));
         }
-        self.global.operator.forks.set_creative(&key, false);
+        self.frame.operator.forks.set_creative(&key, false);
         Ok(())
     }
 
@@ -349,7 +351,6 @@ impl Server {
         let writer = self.global.world.level.writer().clone();
         let handle = self.handle();
         let dir = self.dir.clone();
-        let global = Arc::clone(&self.global);
         let name = job.info.name.clone();
         let thread_report = Arc::clone(report);
         let spawned = soulshale_platform::thread::named(format!("Fork {name}")).spawn(move || {
@@ -362,7 +363,7 @@ impl Server {
             });
         });
         if let Err(e) = spawned {
-            global.operator.forks.end();
+            self.frame.operator.forks.end();
             report(Step::Failed {
                 error: format!("cannot start the copy: {e}"),
             });
@@ -389,7 +390,7 @@ impl Server {
             self.open_fork(&job.info, true)?;
             Ok(bytes)
         });
-        self.global.operator.forks.end();
+        self.frame.operator.forks.end();
         match result {
             Ok(bytes) => {
                 let took = job.started.elapsed();

@@ -23,12 +23,14 @@ impl Server {
         self.hosted_jars_pinned()?;
         let global = Arc::clone(&self.global);
         let id = global
-            .plugin.plugins
+            .plugin
+            .plugins
             .plugin_manager()
             .ok_or("no installed plugin hosts plugins that can be reloaded")?;
         log::info!("Reloading the plugins of {id}");
         global
-            .plugin.plugins
+            .plugin
+            .plugins
             .restart(&id, &mut lent::LentWorlds::new(self))?;
         self.plugin_reload = Some(Pending { reply, log });
         Ok(())
@@ -53,7 +55,8 @@ impl Server {
         if self.plugin_reload.is_some() {
             let global = Arc::clone(&self.global);
             if let Some(done) = global
-                .plugin.plugins
+                .plugin
+                .plugins
                 .finish_restart(&mut lent::LentWorlds::new(self))
             {
                 self.rebuild_commands();
@@ -87,11 +90,12 @@ impl Server {
         );
         *self
             .global
-            .systems.commands
+            .systems
+            .commands
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(commands);
         for player in self.global.roster.players.snapshot() {
-            crate::commands::permissions_changed(&self.global, player.uuid.0);
+            crate::commands::permissions_changed(&self.global, &self.frame, player.uuid.0);
         }
     }
 }

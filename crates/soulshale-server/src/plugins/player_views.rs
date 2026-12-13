@@ -251,7 +251,8 @@ pub(super) fn set_list_entry(
         }
     });
     if let Some(entry) = global
-        .roster.players
+        .roster
+        .players
         .info_entries()
         .into_iter()
         .find(|e| e.uuid == player)
@@ -339,12 +340,12 @@ pub(super) fn open_book(w: &mut PluginWorld<'_>, player: u128, book: Handle) -> 
     }
     let world = w.0.id();
     let global = w.1;
-    let level = w.0.level_mut();
+    let (level, w_frame) = w.0.level_and_frame();
     let id = level
         .entities
         .player_by_uuid(player)
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
-    crate::commands::resolve_book_stack(level, global, id, world, &mut stack);
+    crate::commands::resolve_book_stack(level, global, w_frame, id, world, &mut stack);
     let p = level
         .entities
         .player(id)

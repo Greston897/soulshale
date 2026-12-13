@@ -135,6 +135,7 @@ impl Server {
                 deadline,
                 &self.compute,
                 &self.global,
+                &self.frame,
                 outbox,
             )
             .with_others(before, after);
@@ -199,7 +200,7 @@ impl Server {
     /// permission level and command tree.
     pub fn op_player(&self, uuid: u128, name: &str) {
         if self.global.roster.access.op(uuid, name) {
-            crate::commands::permissions_changed(&self.global, uuid);
+            crate::commands::permissions_changed(&self.global, &self.frame, uuid);
         }
     }
 
@@ -207,7 +208,8 @@ impl Server {
     /// set on its entity directly (`setGameMode` updates both): commands and respawns read it.
     pub fn set_listed_game_mode(&self, uuid: u128, mode: soulshale_config::GameMode) {
         self.global
-            .roster.players
+            .roster
+            .players
             .update_info(crate::player_list::Uuid(uuid), |e| e.game_mode = mode);
     }
 
@@ -221,7 +223,8 @@ impl Server {
     /// rain, thunder)`, then the rain and thunder levels of every world with weather in full).
     pub fn set_weather(&mut self, rain: bool, thunder: bool) {
         self.global
-            .world.level
+            .world
+            .level
             .weather()
             .set(0, if rain { 1_000_000 } else { 0 }, rain, thunder);
         if let Worlds::Sequential(worlds) = &mut self.worlds {
@@ -234,7 +237,8 @@ impl Server {
     /// Sets the game time of the server and every world (the overworld data's `setGameTime`).
     pub fn set_game_time(&mut self, time: i64) {
         self.global
-            .world.level
+            .world
+            .level
             .game_time
             .store(time, std::sync::atomic::Ordering::Relaxed);
         if let Worlds::Sequential(worlds) = &mut self.worlds {

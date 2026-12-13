@@ -237,10 +237,10 @@ pub(crate) fn advancement(
         } else {
             let (uuid, targets) = (player.uuid, list.clone());
             let global = env.global.arc();
-            env.global
+            env.frame
                 .run_in_world(player.world, move |w: &mut ServerWorld| {
                     let world = w.id();
-                    let level = w.level_mut();
+                    let (level, frame) = w.level_and_frame();
                     let (Some(id), Some(global)) =
                         (select::find_uuid(&level.entities, uuid), global)
                     else {
@@ -248,6 +248,7 @@ pub(crate) fn advancement(
                     };
                     perform_on(level, id, action, &targets, criterion_index, show);
                     let mut env = Env {
+                        frame,
                         level,
                         global: &global,
                         world,

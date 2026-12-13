@@ -49,7 +49,11 @@ impl ServerWorld {
 pub(super) fn respawn_dimension(global: &Global) -> (WorldId, f32) {
     global.world.level.spawn().map_or((OVERWORLD, 0.0), |s| {
         (
-            global.world.dimensions.world(&s.dimension).unwrap_or(OVERWORLD),
+            global
+                .world
+                .dimensions
+                .world(&s.dimension)
+                .unwrap_or(OVERWORLD),
             s.pitch,
         )
     })

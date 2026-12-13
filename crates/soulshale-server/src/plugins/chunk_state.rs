@@ -150,7 +150,8 @@ impl PluginTickets {
 /// Adds or removes a plugin's ticket on a chunk.
 pub(super) fn chunk_ticket(w: &mut PluginWorld<'_>, plugin: &str, x: i32, z: i32, add: bool) {
     if add {
-        w.1.plugin.plugin_chunk_work
+        w.1.plugin
+            .plugin_chunk_work
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
     let mut tickets = std::mem::take(&mut w.0.plugin_tickets);
@@ -159,10 +160,14 @@ pub(super) fn chunk_ticket(w: &mut PluginWorld<'_>, plugin: &str, x: i32, z: i32
 }
 
 /// Drops a disabled plugin's chunk tickets in every world, each on its own thread.
-pub(super) fn plugin_disabled(global: &crate::global::Global, plugin: &str) {
+pub(super) fn plugin_disabled(
+    global: &crate::global::Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    plugin: &str,
+) {
     for id in global.world.dimensions.worlds() {
         let plugin = plugin.to_owned();
-        global.run_in_world(id, move |w| {
+        frame.run_in_world(id, move |w| {
             let mut tickets = std::mem::take(&mut w.plugin_tickets);
             tickets.drop_plugin(w.chunks_mut(), &plugin);
             w.plugin_tickets = tickets;

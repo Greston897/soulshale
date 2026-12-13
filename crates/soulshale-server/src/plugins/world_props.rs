@@ -169,11 +169,13 @@ fn set_difficulty(w: &mut PluginWorld<'_>, value: &Value) -> Result<()> {
         return Ok(());
     }
     global.world.level.set_difficulty(difficulty);
-    global
-        .roster.players
-        .broadcast(&crate::survival::change_difficulty(&global.world.level), None);
+    global.roster.players.broadcast(
+        &crate::survival::change_difficulty(&global.world.level),
+        None,
+    );
     if global
-        .plugin.plugins
+        .plugin
+        .plugins
         .wants(soulshale_abi::events::event::DIFFICULTY_CHANGE)
     {
         let mut ev = soulshale_game::hooks::Event {
@@ -283,7 +285,8 @@ fn named(c: &Compound) -> Result<Vec<u8>> {
 fn world_data(global: &Global, dimension: &str) -> Option<Compound> {
     if dimension == "minecraft:overworld" {
         return global
-            .world.level
+            .world
+            .level
             .legacy(WORLD_KEY)
             .and_then(|t| t.as_compound().cloned());
     }

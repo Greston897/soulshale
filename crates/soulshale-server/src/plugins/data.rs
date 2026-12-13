@@ -22,7 +22,8 @@ impl Services {
     fn loaded_packs(&self) -> Result<std::sync::Arc<soulshale_datapack::LoadedPacks>> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
         global
-            .systems.packs
+            .systems
+            .packs
             .loaded()
             .cloned()
             .ok_or_else(|| Error::new(status::WRONG_PHASE, "the data packs are not loaded yet"))

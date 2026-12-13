@@ -22,7 +22,8 @@ pub(crate) fn hook(global: &Arc<Global>) -> Arc<dyn StatusHook> {
 impl StatusHook for PingHook {
     fn wants(&self) -> bool {
         self.0.upgrade().is_some_and(|g| {
-            g.plugin.plugins
+            g.plugin
+                .plugins
                 .wants(soulshale_abi::events::event::SERVER_LIST_PING)
         })
     }

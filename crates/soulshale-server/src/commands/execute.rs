@@ -84,7 +84,8 @@ pub(crate) fn store(store: &Store, env: &mut Env<'_>, success: bool, result: i32
             let mut out = Vec::new();
             env.global
                 .systems
-                .game.set_bossbar_value(id, *max, value, &mut out);
+                .game
+                .set_bossbar_value(id, *max, value, &mut out);
             crate::bossbars::send(env.global, out);
         }
     }
@@ -194,7 +195,8 @@ fn facing(source: &CommandSource, at: Vec3) -> CommandSource {
 fn teleport_scale(global: &crate::global::Global, from: WorldId, to: WorldId) -> f64 {
     let scale = |w: WorldId| {
         global
-            .world.dimensions
+            .world
+            .dimensions
             .facts(w)
             .map_or(1.0, |t| t.coordinate_scale)
     };
@@ -612,7 +614,9 @@ pub(crate) fn summon_for(
                 continue;
             };
             if let Some(rider) = rider.entity {
-                super::entities_cmd::mount(env.level, env.global, dimension, rider, vehicle);
+                super::entities_cmd::mount(
+                    env.level, env.global, env.frame, dimension, rider, vehicle,
+                );
                 // `startRiding` leaves the passenger where it was made: its first `rideTick`
                 // places it on the vehicle.
                 if let Some(mut e) = env.level.entities.store.get_mut(rider) {
@@ -1075,7 +1079,8 @@ fn test(
             let biome = env.level.biome(pos);
             let name = env
                 .global
-                .world.registries
+                .world
+                .registries
                 .get("minecraft:worldgen/biome")
                 .and_then(|b| b.get(usize::from(biome)))
                 .cloned()
@@ -1088,7 +1093,8 @@ fn test(
                 ResourceOrTag::Tag(tag) => {
                     env.global
                         .systems
-                        .game.in_tag("minecraft:worldgen/biome", tag, &name)
+                        .game
+                        .in_tag("minecraft:worldgen/biome", tag, &name)
                 }
             })
         }
@@ -1110,7 +1116,8 @@ fn test(
             let board_check = |holder: &str, objective: &str| {
                 env.global
                     .systems
-                    .game.scoreboard()
+                    .game
+                    .scoreboard()
                     .score(holder, objective)
                     .map(|s| s.value)
             };
@@ -1138,7 +1145,8 @@ fn test(
             let value = env
                 .global
                 .systems
-                .game.scoreboard()
+                .game
+                .scoreboard()
                 .score(&target, &target_objective)
                 .map(|s| s.value);
             i32::from(value.is_some_and(|v| range.matches(v)))
@@ -1178,12 +1186,17 @@ fn test(
         ExecuteCondition::Stopwatch => {
             let id = args.identifier("id").ok_or_else(|| missing("id"))?;
             let range = args.float_range("range").ok_or_else(|| missing("range"))?;
-            let elapsed = env.global.systems.game.stopwatch_seconds(id).ok_or_else(|| {
-                CommandError::new(
-                    "commands.stopwatch.does_not_exist",
-                    vec![ErrArg::Str(id.clone())],
-                )
-            })?;
+            let elapsed = env
+                .global
+                .systems
+                .game
+                .stopwatch_seconds(id)
+                .ok_or_else(|| {
+                    CommandError::new(
+                        "commands.stopwatch.does_not_exist",
+                        vec![ErrArg::Str(id.clone())],
+                    )
+                })?;
             i32::from(range.matches(elapsed))
         }
         ExecuteCondition::Data(_) => {

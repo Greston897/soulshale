@@ -47,7 +47,8 @@ impl Board {
         if !packets.is_empty() && !self.sync.receivers.is_empty() {
             let receivers = &self.sync.receivers;
             global
-                .roster.players
+                .roster
+                .players
                 .broadcast_all_to(&packets, |p| receivers.contains(&p.0));
         }
     }

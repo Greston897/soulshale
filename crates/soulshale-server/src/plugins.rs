@@ -296,6 +296,8 @@ pub(super) fn component(text: Text<'_>) -> Component {
 /// The server-wide services plugins call from any thread.
 pub(crate) struct Services {
     pub(crate) global: Weak<Global>,
+    /// The server's handle and operator tools.
+    pub(crate) frame: Weak<crate::frame::Frame>,
     pub(crate) compute: Compute,
     /// `soulshale.toml` rules as TOML text, by key (server rules and the overworld's).
     pub(crate) rules: HashMap<String, String>,
@@ -314,6 +316,7 @@ pub(crate) struct Services {
 impl Services {
     pub(crate) fn new(
         global: &Arc<Global>,
+        frame: &Arc<crate::frame::Frame>,
         compute: &Compute,
         config: &Config,
         dir: &std::path::Path,
@@ -334,6 +337,7 @@ impl Services {
         }
         Services {
             global: Arc::downgrade(global),
+            frame: Arc::downgrade(frame),
             compute: compute.clone(),
             rules,
             dir: dir.to_owned(),
@@ -376,7 +380,8 @@ impl Services {
         };
         let seed = saved.as_ref().map_or(0, |s| s.world_gen.seed);
         let world = global
-            .world.dimensions
+            .world
+            .dimensions
             .register(
                 &key,
                 &kind,
@@ -388,7 +393,8 @@ impl Services {
                 log::warn!("Cannot load world {}: {e}", spec.name);
                 status::INVALID_ARGUMENT
             })?;
-        let handle = global.handle.get().ok_or(status::WRONG_PHASE)?;
+        let frame = self.frame.upgrade().ok_or(status::WRONG_PHASE)?;
+        let handle = frame.handle.get().ok_or(status::WRONG_PHASE)?;
         handle.run_global(move |server| {
             if let Err(e) = server.open_world_in_background(&spec, create) {
                 log::error!("Cannot load the world {}: {e}", spec.name);
@@ -401,7 +407,11 @@ impl Services {
 impl Services {
     /// The connection of an online player.
     fn connection(&self, player: u128) -> Option<crate::player_list::Receiver> {
-        self.global.upgrade()?.roster.players.connection(Uuid(player))
+        self.global
+            .upgrade()?
+            .roster
+            .players
+            .connection(Uuid(player))
     }
 }
 
@@ -919,7 +929,8 @@ pub(crate) fn fire_detached(
 /// The world of a dimension name (the overworld when unknown).
 pub(crate) fn world_of(global: &Global, dimension: &str) -> crate::world::WorldId {
     global
-        .world.dimensions
+        .world
+        .dimensions
         .worlds()
         .find(|&w| global.world.dimensions.name(w) == Some(dimension))
         .unwrap_or(crate::world::WorldId(0))

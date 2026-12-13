@@ -92,7 +92,7 @@ pub(crate) fn on_player(
         return true;
     }
     let uuid = target.uuid;
-    env.global.run_in_world(target.world, move |world| {
+    env.frame.run_in_world(target.world, move |world| {
         let level = world.level_mut();
         if let Some(id) = select::find_uuid(&level.entities, uuid) {
             f(level, id);
@@ -242,8 +242,12 @@ pub(crate) fn encode_component(
         },
         _ => {
             let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;
-            return components_nbt::from_nbt_message(type_id, value, &ServerNames(global.world.game()))
-                .map(Vec::from);
+            return components_nbt::from_nbt_message(
+                type_id,
+                value,
+                &ServerNames(global.world.game()),
+            )
+            .map(Vec::from);
         }
     }
     let type_id = DATA_COMPONENT_TYPE.id(name).ok_or_else(malformed)?;

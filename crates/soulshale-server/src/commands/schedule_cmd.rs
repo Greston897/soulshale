@@ -16,7 +16,6 @@ use soulshale_protocol::text::{ClickEvent, Component, NamedColor};
 use super::admin_cmd::{on_server, page, reply};
 use super::soulshale_cmd::{arg, err, name, t, value};
 use super::source::CommandSource;
-use crate::global::Global;
 use crate::operator::schedule::{self as scheduler, clock};
 use crate::server::Server;
 
@@ -38,13 +37,13 @@ pub(super) fn run(
     op: ScheduleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let task = parsed.args.string("task").cloned().unwrap_or_default();
     match op {
         ScheduleOp::List => {
             let page = page(parsed);
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 for line in list(server, page) {
                     reply(source, line);
                 }
@@ -53,21 +52,21 @@ pub(super) fn run(
         ScheduleOp::AddRestart
         | ScheduleOp::AddBackup
         | ScheduleOp::AddAnnounce
-        | ScheduleOp::AddCommand => add(op, parsed, source, global),
-        ScheduleOp::Remove => on_server(global, source, move |server, source| {
+        | ScheduleOp::AddCommand => add(op, parsed, source, frame),
+        ScheduleOp::Remove => on_server(frame, source, move |server, source| {
             for line in remove(server, &task) {
                 reply(source, line);
             }
         }),
-        ScheduleOp::Run => on_server(global, source, move |server, source| {
+        ScheduleOp::Run => on_server(frame, source, move |server, source| {
             reply(source, run_now(server, &task));
         }),
-        ScheduleOp::Skip => on_server(global, source, move |server, source| {
+        ScheduleOp::Skip => on_server(frame, source, move |server, source| {
             reply(source, skip(server, &task));
         }),
         ScheduleOp::Pause | ScheduleOp::Resume => {
             let pausing = op == ScheduleOp::Pause;
-            on_server(global, source, move |server, source| {
+            on_server(frame, source, move |server, source| {
                 for line in pause(server, &task, pausing) {
                     reply(source, line);
                 }
@@ -77,8 +76,8 @@ pub(super) fn run(
 }
 
 /// The task names for the suggestions.
-pub(super) fn names(global: &Global) -> Vec<String> {
-    global.operator.schedule.names()
+pub(super) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
+    frame.operator.schedule.names()
 }
 
 /// The `<when>` examples for the suggestions; quoted where the argument needs it.
@@ -128,7 +127,7 @@ fn add(
     op: ScheduleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let task = parsed.args.string("name").cloned().unwrap_or_default();
     let when = parsed.args.string("when").cloned().unwrap_or_default();
@@ -146,7 +145,7 @@ fn add(
         ScheduleOp::AddAnnounce => ("announce", Some("text")),
         _ => ("command", Some("command")),
     };
-    on_server(global, source, move |server, source| {
+    on_server(frame, source, move |server, source| {
         if server.config().schedule.task(&task).is_some() {
             reply(
                 source,
@@ -202,10 +201,10 @@ fn written(
 fn next_line(server: &Server, task: &str) -> Option<Component> {
     let schedule = Arc::clone(&server.config().schedule);
     let (views, tz) = server
-        .global()
+        .frame()
         .operator
         .schedule
-        .view(&schedule, server.global().operator.dir());
+        .view(&schedule, server.frame().operator.dir());
     let view = views.into_iter().find(|v| v.name == task)?;
     Some(style::text(t(
         "schedule.next",
@@ -249,10 +248,10 @@ fn list(server: &Server, page_no: usize) -> Vec<Component> {
         ];
     }
     let (views, tz) = server
-        .global()
+        .frame()
         .operator
         .schedule
-        .view(&schedule, server.global().operator.dir());
+        .view(&schedule, server.frame().operator.dir());
     let now = Timestamp::now();
     let (entries, page_no, pages) = style::page(&views, page_no, PER_PAGE);
     let mut lines = vec![
@@ -271,7 +270,7 @@ fn list(server: &Server, page_no: usize) -> Vec<Component> {
         ),
     ];
     let countdown = server
-        .global()
+        .frame()
         .operator
         .restart
         .plan()
@@ -494,7 +493,7 @@ fn skip(server: &mut Server, task: &str) -> Component {
         ));
     }
     let schedule = Arc::clone(&server.config().schedule);
-    let operator = &server.global().operator;
+    let operator = &server.frame().operator;
     match operator
         .schedule
         .toggle_skip(&schedule, operator.dir(), task)

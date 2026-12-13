@@ -123,6 +123,8 @@ pub(crate) fn build_dispatcher(
 pub(crate) struct Env<'a> {
     pub(crate) level: &'a mut soulshale_game::level::Level,
     pub(crate) global: &'a Global,
+    /// The server's handle and operator tools.
+    pub(crate) frame: &'a std::sync::Arc<crate::frame::Frame>,
     /// The world of `level`.
     pub(crate) world: WorldId,
     /// The levels of the other worlds, when the execution has them at hand.
@@ -293,19 +295,25 @@ impl LentLevels {
 
 /// Loads the functions and advancements of the selected data packs once the server exists
 /// (`ServerFunctionLibrary.reload`, `ServerAdvancementManager`).
-pub(crate) fn load_game_systems(global: &Global, packs: &[soulshale_datapack::OpenedPack]) {
+pub(crate) fn load_game_systems(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    packs: &[soulshale_datapack::OpenedPack],
+) {
     // Read when the first player logs in, or when a function names one: `advancement`
     // arguments parse against the packs' advancements (a reloadable registry, loaded before
     // the functions).
     global
         .systems
-        .game.set_advancement_roots(packs.iter().flat_map(|p| p.layers.clone()).collect());
+        .game
+        .set_advancement_roots(packs.iter().flat_map(|p| p.layers.clone()).collect());
     global
         .systems
-        .game.set_functions(functions::load(global, packs, None, None, None));
-    global
-        .systems
-        .game.load(&global.world.level.data, &|key| global.world.level.legacy(key));
+        .game
+        .set_functions(functions::load(global, frame, packs, None, None, None));
+    global.systems.game.load(&global.world.level.data, &|key| {
+        global.world.level.legacy(key)
+    });
 }
 
 /// The advancements of the packs (`ServerAdvancementManager.apply`).
@@ -345,10 +353,12 @@ pub(crate) fn load_advancements_from(
 pub(crate) fn tick_functions<'a>(
     level: &'a mut soulshale_game::level::Level,
     global: &'a Global,
+    frame: &'a std::sync::Arc<crate::frame::Frame>,
     world: WorldId,
     others: OtherLevels<'a>,
 ) {
     let mut env = Env {
+        frame: frame,
         level,
         global,
         world,
@@ -361,10 +371,12 @@ pub(crate) fn tick_functions<'a>(
 pub(crate) fn tick_scheduled<'a>(
     level: &'a mut soulshale_game::level::Level,
     global: &'a Global,
+    frame: &'a std::sync::Arc<crate::frame::Frame>,
     world: WorldId,
     others: OtherLevels<'a>,
 ) {
     let mut env = Env {
+        frame: frame,
         level,
         global,
         world,
@@ -422,6 +434,7 @@ pub(crate) enum BookAt {
 pub(crate) fn resolve_book_stack(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     id: EntityId,
     world: WorldId,
     stack: &mut soulshale_game::item::ItemStack,
@@ -429,10 +442,11 @@ pub(crate) fn resolve_book_stack(
     if !soulshale_game::book::needs_resolving(stack) {
         return;
     }
-    let Some(source) = player_source(&level.entities, global, id, world) else {
+    let Some(source) = player_source(&level.entities, global, frame, id, world) else {
         return;
     };
     let env = Env {
+        frame: frame,
         level,
         global,
         world,
@@ -447,6 +461,7 @@ pub(crate) fn resolve_book_stack(
 pub(crate) fn resolve_book(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     id: EntityId,
     world: WorldId,
     at: BookAt,
@@ -460,6 +475,7 @@ pub(crate) fn resolve_book(
             let name = soulshale_protocol::text::Component::text("Lectern");
             CommandSource::new(
                 arc,
+                std::sync::Arc::clone(frame),
                 SourceKind::CommandBlock(Arc::new(source::BlockOutput::new(false, name))),
                 2,
                 world,
@@ -472,7 +488,7 @@ pub(crate) fn resolve_book(
                 None,
             )
         }
-        _ => match player_source(&level.entities, global, id, world) {
+        _ => match player_source(&level.entities, global, frame, id, world) {
             Some(source) => source,
             None => return,
         },
@@ -503,6 +519,7 @@ pub(crate) fn resolve_book(
         || permission_level(global, level.entities.store.get(id).map_or(0, |e| e.uuid())) >= 2;
     if may_resolve && soulshale_game::book::needs_resolving(&stack) {
         let env = Env {
+            frame: frame,
             level: &mut *level,
             global,
             world,
@@ -549,6 +566,7 @@ pub(crate) fn permission_level(global: &Global, uuid: u128) -> u8 {
 pub(crate) fn player_source(
     entities: &Entities,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     id: EntityId,
     world: WorldId,
 ) -> Option<CommandSource> {
@@ -559,6 +577,7 @@ pub(crate) fn player_source(
     let target = select::local(entities, world, id)?;
     Some(CommandSource::new(
         global.arc()?,
+        std::sync::Arc::clone(frame),
         SourceKind::Player {
             uuid,
             name,
@@ -596,6 +615,7 @@ pub(crate) fn send_permissions(
 )]
 pub(crate) fn send_traveller_permissions(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     sink: &Arc<dyn soulshale_game::player::PacketSink>,
     entity_id: i32,
     uuid: u128,
@@ -609,6 +629,7 @@ pub(crate) fn send_traveller_permissions(
     };
     let source = CommandSource::new(
         global_arc,
+        std::sync::Arc::clone(frame),
         SourceKind::Player {
             uuid,
             name,
@@ -624,9 +645,14 @@ pub(crate) fn send_traveller_permissions(
 }
 
 /// `PlayerList.sendPlayerPermissionLevel` after `op`/`deop`: on the player's world.
-pub(crate) fn permissions_changed(global: &Global, uuid: u128) {
+pub(crate) fn permissions_changed(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    uuid: u128,
+) {
     let Some(entry) = global
-        .roster.players
+        .roster
+        .players
         .snapshot()
         .into_iter()
         .find(|p| p.uuid.0 == uuid)
@@ -638,13 +664,14 @@ pub(crate) fn permissions_changed(global: &Global, uuid: u128) {
     let Some(global_arc) = global.arc() else {
         return;
     };
-    global.run_in_world(world, move |w: &mut ServerWorld| {
+    frame.run_in_world(world, move |w: &mut ServerWorld| {
+        let frame = Arc::clone(w.frame());
         let entities = w.entities();
         let Some(id) = exec::find_player(entities, uuid) else {
             return;
         };
         let (Some(source), Some(entity)) = (
-            player_source(entities, &global_arc, id, w.id()),
+            player_source(entities, &global_arc, &frame, id, w.id()),
             entities.store.get(id),
         ) else {
             return;
@@ -785,13 +812,14 @@ pub(crate) type SignedArguments = HashMap<String, ChatMessage>;
 pub(crate) fn run_player_command(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     id: EntityId,
     world: WorldId,
     command: &str,
     signed: Option<&SignedCommand>,
 ) -> Option<Component> {
     let entities = &mut level.entities;
-    let source = player_source(entities, global, id, world)?;
+    let source = player_source(entities, global, frame, id, world)?;
     let uuid = source.uuid()?;
     let name = source.text_name().to_owned();
     let commands = global.systems.commands();
@@ -837,7 +865,8 @@ pub(crate) fn run_player_command(
         let hooks = crate::plugins::Hooks::of_world(global, world);
         let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
         global
-            .plugin.plugins
+            .plugin
+            .plugins
             .player_command(Some(&mut view), uuid, &name, command)
     };
     if decision.cancelled {
@@ -859,6 +888,7 @@ pub(crate) fn run_player_command(
     let command = replaced.as_deref().unwrap_or(command);
     log::info!("{name} issued server command: /{}", logged_command(command));
     let mut env = Env {
+        frame: frame,
         level,
         global,
         world,
@@ -964,6 +994,7 @@ pub(crate) fn command_text(line: &str) -> &str {
 /// `result <success> <value>` per result, in order.
 pub fn run_command_on_level(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     level: &mut soulshale_game::level::Level,
     pos: soulshale_base::Vec3,
     line: &str,
@@ -971,7 +1002,16 @@ pub fn run_command_on_level(
 ) -> Result<Vec<String>, String> {
     let arc = global.arc().ok_or("the server is gone")?;
     let world = WorldId(0);
-    let mut source = CommandSource::new(arc, SourceKind::Console, 4, world, pos, (0.0, 0.0), None);
+    let mut source = CommandSource::new(
+        arc,
+        std::sync::Arc::clone(frame),
+        SourceKind::Console,
+        4,
+        world,
+        pos,
+        (0.0, 0.0),
+        None,
+    );
     let feedback = Arc::new(std::sync::Mutex::new(Vec::new()));
     source.feedback = Some(Arc::clone(&feedback));
     source.callback = engine::Callback::Record(Arc::clone(&feedback));
@@ -989,6 +1029,7 @@ pub fn run_command_on_level(
         Err(e) => return Err(format!("`{line}`: {}", error_message(&e).plain())),
     };
     let mut env = Env {
+        frame: frame,
         level,
         global,
         world,
@@ -1011,9 +1052,13 @@ pub fn run_command_on_level(
 
 /// Installs the overworld's command block dispatcher on `level`, outside a running server
 /// (parity scenarios).
-pub fn install_command_runner(global: &Global, level: &mut soulshale_game::level::Level) {
+pub fn install_command_runner(
+    global: &Global,
+    frame: &Arc<crate::frame::Frame>,
+    level: &mut soulshale_game::level::Level,
+) {
     if let Some(arc) = global.arc() {
-        level.set_command_runner(Arc::new(BlockCommands::new(&arc, WorldId(0))));
+        level.set_command_runner(Arc::new(BlockCommands::new(&arc, frame, WorldId(0))));
         level.set_loot_access(Arc::new(crate::progress::ServerLootAccess::new(&arc)));
     }
 }
@@ -1064,6 +1109,7 @@ pub(crate) fn run_replay_command(world: &mut ServerWorld, global: &Global, bot: 
     };
     let source = CommandSource::new(
         arc,
+        std::sync::Arc::clone(world.frame()),
         SourceKind::Server,
         soulshale_game::commands::level::GAMEMASTERS,
         id,
@@ -1074,8 +1120,10 @@ pub(crate) fn run_replay_command(world: &mut ServerWorld, global: &Global, bot: 
     let Ok(parsed) = global.systems.commands().parse_command(command, &source) else {
         return;
     };
+    let (level, frame) = world.level_and_frame();
     let mut env = Env {
-        level: world.level_mut(),
+        frame,
+        level,
         global,
         world: id,
         others: Vec::new(),
@@ -1145,14 +1193,20 @@ const RCON_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// (`BaseCommandBlock.performCommand`).
 pub(crate) struct BlockCommands {
     global: std::sync::Weak<Global>,
+    frame: std::sync::Weak<crate::frame::Frame>,
     world: WorldId,
     lent: Arc<LentLevels>,
 }
 
 impl BlockCommands {
-    pub(crate) fn new(global: &Arc<Global>, world: WorldId) -> Self {
+    pub(crate) fn new(
+        global: &Arc<Global>,
+        frame: &Arc<crate::frame::Frame>,
+        world: WorldId,
+    ) -> Self {
         Self {
             global: Arc::downgrade(global),
+            frame: Arc::downgrade(frame),
             world,
             lent: Arc::default(),
         }
@@ -1170,7 +1224,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         level: &mut soulshale_game::level::Level,
         run: &soulshale_game::block::technical::command_block::CommandRun<'_>,
     ) -> soulshale_game::block::technical::command_block::CommandOutcome {
-        let Some(global) = self.global.upgrade() else {
+        let (Some(global), Some(frame)) = (self.global.upgrade(), self.frame.upgrade()) else {
             return soulshale_game::block::technical::command_block::CommandOutcome::default();
         };
         let output = Arc::new(source::BlockOutput::new(run.track_output, run.name.clone()));
@@ -1181,6 +1235,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         let successes = Arc::new(std::sync::atomic::AtomicI32::new(0));
         let source = CommandSource::new(
             Arc::clone(&global),
+            std::sync::Arc::clone(&frame),
             SourceKind::CommandBlock(Arc::clone(&output)),
             2,
             self.world,
@@ -1195,6 +1250,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         // lender waits for the command before it takes them back.
         let lent = self.lent.hold();
         let mut env = Env {
+            frame: &frame,
             level,
             global: &global,
             world: self.world,
@@ -1236,10 +1292,11 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         component: &soulshale_protocol::text::Component,
         pos: soulshale_base::Vec3,
     ) -> Option<soulshale_protocol::text::Component> {
-        let global = self.global.upgrade()?;
+        let (global, frame) = (self.global.upgrade()?, self.frame.upgrade()?);
         let name = soulshale_protocol::text::Component::text("Sign");
         let source = CommandSource::new(
             Arc::clone(&global),
+            std::sync::Arc::clone(&frame),
             SourceKind::CommandBlock(Arc::new(source::BlockOutput::new(false, name))),
             soulshale_game::commands::level::GAMEMASTERS,
             self.world,
@@ -1249,6 +1306,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         );
         let lent = self.lent.hold();
         let env = Env {
+            frame: &frame,
             level,
             global: &global,
             world: self.world,
@@ -1277,7 +1335,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         pos: soulshale_base::Vec3,
         rot: (f32, f32),
     ) -> bool {
-        let Some(global) = self.global.upgrade() else {
+        let (Some(global), Some(frame)) = (self.global.upgrade(), self.frame.upgrade()) else {
             return false;
         };
         let Some(function) = global.systems.game.functions().get(id).cloned() else {
@@ -1290,6 +1348,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
             select::local(&level.entities, self.world, entity).map(|t| t.source_entity(&global));
         let mut source = CommandSource::new(
             Arc::clone(&global),
+            std::sync::Arc::clone(&frame),
             SourceKind::Server,
             soulshale_game::commands::level::GAMEMASTERS,
             self.world,
@@ -1300,6 +1359,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         source.silent = true;
         let lent = self.lent.hold();
         let mut env = Env {
+            frame: &frame,
             level,
             global: &global,
             world: self.world,
@@ -1386,14 +1446,25 @@ fn run_server_command_at(
         SourceKind::Rcon(out) => out.level(),
         _ => 4,
     };
-    let mut source = CommandSource::new(arc, kind, level, world.id(), pos, (0.0, 0.0), None);
+    let mut source = CommandSource::new(
+        arc,
+        std::sync::Arc::clone(world.frame()),
+        kind,
+        level,
+        world.id(),
+        pos,
+        (0.0, 0.0),
+        None,
+    );
     source.feedback = feedback;
     if let Some(out) = &source.feedback {
         source.callback = engine::Callback::Record(Arc::clone(out));
     }
     let id = world.id();
+    let (level, frame) = world.level_and_frame();
     let mut env = Env {
-        level: world.level_mut(),
+        frame,
+        level,
         global,
         world: id,
         others,
@@ -1406,7 +1477,7 @@ fn run_server_command_at(
             };
             run_line(&mut env, line, source);
             drop(env);
-            world.pair_added(global);
+            world.pair_added(global, &Arc::clone(world.frame()));
         }
         Err(e) => {
             if matches!(source.kind, SourceKind::Console | SourceKind::Rcon(_)) {
@@ -1414,7 +1485,8 @@ fn run_server_command_at(
                 // logs them translated, like `MinecraftServer.sendSystemMessage`).
                 let unknown = || {
                     global
-                        .systems.commands()
+                        .systems
+                        .commands()
                         .parse(command, &source)
                         .nodes()
                         .next()
@@ -1439,19 +1511,29 @@ fn run_server_command_at(
 /// Tab completion of the server console: the start (byte offset in `input`, the command without
 /// a slash) of the range the suggestions replace, and their texts. The same tree and providers
 /// as for players (native plugins and the Open Bukkit Layer included), from the console's level 4.
-pub fn console_suggestions(global: &Global, input: &str) -> (usize, Vec<String>) {
-    suggestions_at(global, input, 4)
+pub fn console_suggestions(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    input: &str,
+) -> (usize, Vec<String>) {
+    suggestions_at(global, frame, input, 4)
 }
 
 /// [`console_suggestions`] at the permission `level` (the control socket's `admin` source sees
 /// the blocked commands).
-pub(crate) fn suggestions_at(global: &Global, input: &str, level: u8) -> (usize, Vec<String>) {
+pub(crate) fn suggestions_at(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    input: &str,
+    level: u8,
+) -> (usize, Vec<String>) {
     let Some(arc) = global.arc() else {
         return (input.len(), Vec::new());
     };
     let pos = global.systems.game.spawn();
     let source = CommandSource::new(
         arc,
+        std::sync::Arc::clone(frame),
         SourceKind::Console,
         level,
         WorldId(0),

@@ -53,7 +53,8 @@ const END_DIMENSION: &str = "minecraft:the_end";
 /// the nether environment (Bukkit's `getTypeKey() == LevelStem.NETHER`).
 fn is_nether(global: &Global, world: WorldId) -> bool {
     global
-        .world.dimensions
+        .world
+        .dimensions
         .extra_environment(world)
         .map_or(world == NETHER, |e| e == Environment::Nether)
 }
@@ -385,6 +386,7 @@ impl ServerWorld {
         arrival: PearlArrival,
         handed: Option<&HandOver>,
     ) {
+        let frame = Arc::clone(&self.frame);
         let Some(id) = self.level.entities.player_by_uuid(uuid) else {
             return;
         };
@@ -429,7 +431,10 @@ impl ServerWorld {
             self.arrive(global, traveller);
             return;
         }
-        global.roster.players.set_world(Uuid(traveller.uuid), target);
+        global
+            .roster
+            .players
+            .set_world(Uuid(traveller.uuid), target);
         let traveller = match handed {
             Some(h) => h.give(traveller),
             None => Some(traveller),
@@ -438,7 +443,7 @@ impl ServerWorld {
             return;
         };
         let global_arc = Arc::clone(global);
-        global.run_in_world(target, move |world: &mut ServerWorld| {
+        frame.run_in_world(target, move |world: &mut ServerWorld| {
             world.arrive(&global_arc, traveller);
         });
     }
@@ -449,6 +454,7 @@ impl ServerWorld {
     fn pearl_landed(
         &mut self,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         id: EntityId,
         arrival: PearlArrival,
         from: (Vec3, f32),
@@ -494,7 +500,7 @@ impl ServerWorld {
         }
         ender_pearl::land(entities, &mut env, id);
         self.level.restore_random(random);
-        self.survival.deliver(&mut self.level, global);
+        self.survival.deliver(&mut self.level, global, frame);
     }
 }
 

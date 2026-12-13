@@ -64,7 +64,11 @@ impl Server {
     /// Counts the ticks the server is empty, towards `pause-when-empty-seconds`. Plugins'
     /// chunk work (pregeneration) counts as activity; without plugins it never is.
     pub(super) fn count_empty_tick(&mut self) {
-        let plugin_work = self.global.plugin.plugin_chunk_work.swap(false, Ordering::Relaxed);
+        let plugin_work = self
+            .global
+            .plugin
+            .plugin_chunk_work
+            .swap(false, Ordering::Relaxed);
         if self.global.roster.players.count() == 0
             && !self.global.ticking.tick_rate().is_sprinting()
             && !plugin_work
@@ -228,7 +232,7 @@ impl Server {
         }
         // Asleep there is no connection to the relay: the tunnel (#673) keeps the server awake.
         // A scheduled restart would be lost in the sleep: it runs first.
-        if self.tunnel().is_some() || self.global.operator.restart.plan().is_some() {
+        if self.tunnel().is_some() || self.frame.operator.restart.plan().is_some() {
             return;
         }
         if self
@@ -236,7 +240,7 @@ impl Server {
             .as_ref()
             .is_some_and(|backup| !backup.is_finished())
             || self
-                .global
+                .frame
                 .operator
                 .pregen
                 .list()
@@ -257,10 +261,10 @@ impl Server {
         let schedule = std::sync::Arc::clone(&self.config.schedule);
         if !schedule.tasks.is_empty() {
             handover.wake_at = self
-                .global
+                .frame
                 .operator
                 .schedule
-                .wake_at(&schedule, self.global.operator.dir());
+                .wake_at(&schedule, self.frame.operator.dir());
         }
         log::info!(
             "Server empty for {} seconds, going to sleep until a player joins{}",

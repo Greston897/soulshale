@@ -79,13 +79,15 @@ pub(crate) fn run(
     source.send_system(global, started(code, &target));
     if code == manager_op::DISABLE {
         global
-            .plugin.plugins
+            .plugin
+            .plugins
             .manage(code, &target, &source.plugin_sender())
             .map_err(|e| err("unavailable", UNAVAILABLE, vec![Arg::String(e)]))?;
         return Ok(1);
     }
     // What loads jars from disk checks `plugins.openbukkit.pins` first, with the server's settings.
-    let handle = global
+    let handle = source
+        .frame
         .handle
         .get()
         .ok_or_else(|| err("not_running", "The server is not running", vec![]))?;
@@ -94,7 +96,8 @@ pub(crate) fn run(
         let managed = server.hosted_jars_pinned().and_then(|()| {
             source
                 .global
-                .plugin.plugins
+                .plugin
+                .plugins
                 .manage(code, &target, &source.plugin_sender())
         });
         if let Err(e) = managed {
@@ -185,7 +188,11 @@ const PER_PAGE: usize = 10;
 /// ones by group, each with version and state.
 fn list(source: &CommandSource, global: &Global, page: usize) -> i32 {
     let entries = global.plugin.plugins.list();
-    for line in list_lines(&entries, global.plugin.plugins.plugin_manager().is_some(), page) {
+    for line in list_lines(
+        &entries,
+        global.plugin.plugins.plugin_manager().is_some(),
+        page,
+    ) {
         source.send_system(global, line);
     }
     i32::try_from(entries.len()).unwrap_or(i32::MAX)
@@ -300,7 +307,8 @@ fn reload_all(source: &CommandSource, global: &Global) -> Result<i32, CommandErr
             vec![],
         ));
     }
-    let handle = global
+    let handle = source
+        .frame
         .handle
         .get()
         .ok_or_else(|| err("not_running", "The server is not running", vec![]))?;

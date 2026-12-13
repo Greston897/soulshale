@@ -181,6 +181,7 @@ pub(super) fn explode(
         None => (None, None),
     };
     let dimension = w.0.dimension().to_owned();
+    let w_frame = std::sync::Arc::clone(w.0.frame());
     let (level, survival, mobs) = w.0.level_systems();
     let interaction = if flags & explode_flag::BREAK_BLOCKS == 0 {
         BlockInteraction::Keep
@@ -201,7 +202,7 @@ pub(super) fn explode(
         interaction,
         style,
     );
-    mobs.after_explosion(level, survival, global, &dimension);
+    mobs.after_explosion(level, survival, global, &w_frame, &dimension);
     Ok(())
 }
 

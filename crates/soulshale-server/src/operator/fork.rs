@@ -428,16 +428,17 @@ impl Forks {
 /// [`Forks::mode_in`] for the world `to` of the server.
 pub(crate) fn visitor_mode(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     to: WorldId,
     uuid: u128,
     mode: GameMode,
 ) -> Option<GameMode> {
-    let forks = &global.operator.forks;
+    let forks = &frame.operator.forks;
     if !forks.active.load(Ordering::Relaxed) {
         return None;
     }
     let key = global.world.dimensions.name_or_overworld(to);
-    forks.mode_in(global.operator.dir(), key, uuid, mode)
+    forks.mode_in(frame.operator.dir(), key, uuid, mode)
 }
 
 fn save_visitors(dir: &Path, visitors: &HashMap<u128, GameMode>) {

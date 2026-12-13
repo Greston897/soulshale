@@ -38,7 +38,11 @@ pub(crate) fn start(config: &Config, global: &Global) {
         log::warn!("Voice chat: {why}");
         let _ = global.edge.voice.set(VoiceState::Off(why));
     };
-    if global.plugin.plugins.wants_channel(wire::channel::REQUEST_SECRET) {
+    if global
+        .plugin
+        .plugins
+        .wants_channel(wire::channel::REQUEST_SECRET)
+    {
         off(
             "a plugin serves the Simple Voice Chat channels (the Simple Voice Chat plugin?), \
              so the built-in voice chat stays off"

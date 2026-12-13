@@ -160,7 +160,11 @@ fn console_completion_suggests_from_the_tree() {
         let (tx, rx) = mpsc::channel();
         let input = input.to_owned();
         server.handle().run_global(move |s| {
-            let _ = tx.send(crate::commands::console_suggestions(s.global(), &input));
+            let _ = tx.send(crate::commands::console_suggestions(
+                s.global(),
+                s.frame(),
+                &input,
+            ));
         });
         step(server);
         rx.recv_timeout(Duration::from_secs(5)).expect("an answer")
@@ -338,6 +342,7 @@ fn schedule_commands_change_the_file_and_answer() {
     server.handle().run_global(move |s| {
         let _ = tx.send(crate::commands::console_suggestions(
             s.global(),
+            s.frame(),
             "soul schedule run ",
         ));
     });

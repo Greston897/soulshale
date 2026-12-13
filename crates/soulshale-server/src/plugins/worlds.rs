@@ -100,7 +100,8 @@ pub(super) unsafe fn str_of<'a>(s: Str) -> Option<&'a str> {
 /// registry.
 fn bounds(global: &Global, kind: &str) -> (i32, u32) {
     let json: Option<serde_json::Value> = global
-        .systems.packs
+        .systems
+        .packs
         .loaded()
         .and_then(|p| p.registry("minecraft:dimension_type"))
         .and_then(|r| r.get(kind))
@@ -229,10 +230,17 @@ impl WorldsGlobal for Services {
                 "the default world's dimensions stay loaded",
             ));
         }
-        if global.roster.players.snapshot().iter().any(|p| p.world == id) {
+        if global
+            .roster
+            .players
+            .snapshot()
+            .iter()
+            .any(|p| p.world == id)
+        {
             return Err(Error::invalid("players are in the world"));
         }
-        let handle = global.handle.get().ok_or_else(Error::wrong_phase)?;
+        let frame = self.live_frame()?;
+        let handle = frame.handle.get().ok_or_else(Error::wrong_phase)?;
         handle.run_global(move |server| {
             if let Err(e) = server.unload_world(id, save) {
                 log::warn!("Cannot unload a world: {e}");
@@ -303,7 +311,7 @@ impl WorldsGlobal for Services {
     ) -> Result<()> {
         let global = global(self)?;
         current(&global, world)?;
-        Ok(set_game_rule(&global, rule, value)?)
+        Ok(set_game_rule(&global, &self.live_frame()?, rule, value)?)
     }
 
     fn view_distance(&self, _caller: &Caller<'_>, world: WorldHandle) -> Result<i32> {
@@ -323,7 +331,8 @@ impl WorldsGlobal for Services {
         let distance = distance_of(distance)?;
         distances(&global, id)?;
         global.world.dimensions.set_view_distance(id, distance);
-        global.run_in_world(id, move |w| w.set_rule_view_distance(distance));
+        self.live_frame()?
+            .run_in_world(id, move |w| w.set_rule_view_distance(distance));
         Ok(())
     }
 
@@ -343,8 +352,12 @@ impl WorldsGlobal for Services {
         let id = current(&global, world)?;
         let distance = distance_of(distance)?;
         distances(&global, id)?;
-        global.world.dimensions.set_simulation_distance(id, distance);
-        global.run_in_world(id, move |w| w.set_rule_simulation_distance(distance));
+        global
+            .world
+            .dimensions
+            .set_simulation_distance(id, distance);
+        self.live_frame()?
+            .run_in_world(id, move |w| w.set_rule_simulation_distance(distance));
         Ok(())
     }
 
@@ -376,7 +389,8 @@ impl WorldsGlobal for Services {
 /// The view and simulation distance of a loaded world.
 fn distances(global: &Global, id: WorldId) -> Result<(u8, u8)> {
     global
-        .world.dimensions
+        .world
+        .dimensions
         .distances(id)
         .filter(|_| global.world.dimensions.is_loaded(id))
         .ok_or_else(|| Error::not_found("the world is not loaded"))
@@ -927,7 +941,8 @@ impl WorldsWrite for LevelView<'_> {
 /// The default clock of a world (`getDefaultClock`).
 fn world_clock(global: &Global, world: u32) -> Option<usize> {
     global
-        .world.dimensions
+        .world
+        .dimensions
         .default_clock(WorldId(u16::try_from(world).ok()?))
 }
 
@@ -935,14 +950,16 @@ fn world_clock(global: &Global, world: u32) -> Option<usize> {
 /// (`Level.getDefaultClockTime`: the Nether, the End).
 pub(super) fn world_time(global: &Global, world: u32) -> Option<i64> {
     global
-        .world.dimensions
+        .world
+        .dimensions
         .name(WorldId(u16::try_from(world).ok()?))?;
     let Some(clock) = world_clock(global, world) else {
         return Some(0);
     };
     Some(
         global
-            .world.level
+            .world
+            .level
             .clocks()
             .clocks
             .get(clock)
@@ -993,6 +1010,7 @@ pub(super) fn game_rule(global: &Global, name: &str) -> Option<String> {
 /// `/gamerule <rule> <value>`.
 pub(super) fn set_game_rule(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     name: &str,
     value: &str,
 ) -> std::result::Result<(), i32> {
@@ -1010,6 +1028,6 @@ pub(super) fn set_game_rule(
             .ok_or(status::INVALID_ARGUMENT)?,
     };
     global.world.level.rules_mut().set(rule, value);
-    crate::commands::on_game_rule_changed(global, rule, value);
+    crate::commands::on_game_rule_changed(global, frame, rule, value);
     Ok(())
 }

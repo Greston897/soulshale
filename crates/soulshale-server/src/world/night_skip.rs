@@ -25,13 +25,15 @@ impl ServerWorld {
             // `modifyClock` sends the clock whatever the marker did; a skip a plugin
             // cancelled changes nothing.
             let moved = if global
-                .plugin.plugins
+                .plugin
+                .plugins
                 .wants(soulshale_abi::events::event::TIME_SKIP)
             {
                 self.time_skip(global, clock) == soulshale_game::survival::clock::MoveResult::Moved
             } else {
                 global
-                    .world.level
+                    .world
+                    .level
                     .clocks()
                     .move_to_marker(clock, "minecraft:wake_up_from_sleep");
                 true

@@ -9,8 +9,6 @@ use std::sync::{Arc, OnceLock, Weak};
 use crate::access::Access;
 use crate::clock::Clock;
 use crate::player_list::PlayerList;
-use crate::server::ServerHandle;
-use crate::world::{ServerWorld, WorldId};
 
 /// Server-wide state shared with all worlds: named parts, each with one owner that changes
 /// it, and the server frame's own fields. Everything else reads the parts.
@@ -33,10 +31,6 @@ pub struct Global {
     pub edge: Edge,
     /// The program around the server ([`crate::ServerBuilder::host`]).
     pub(crate) host: crate::Host,
-    /// A handle to the server for work on other worlds and `/stop`; set once the server runs.
-    pub handle: OnceLock<ServerHandle>,
-    /// The operator tools of `/soulshale`: maintenance mode, restarts, backups, pregeneration.
-    pub(crate) operator: crate::operator::OperatorState,
     /// This value itself, for work handed to other worlds.
     pub(crate) this: Weak<Global>,
 }
@@ -65,7 +59,7 @@ pub struct Roster {
 pub struct WorldState {
     /// Game time, clocks, game rules, weather and the survival registries.
     pub(crate) level: crate::level::LevelState,
-    /// The dimensions; a world's index here is its [`WorldId`].
+    /// The dimensions; a world's index here is its [`WorldId`](crate::world::WorldId).
     pub dimensions: crate::dimensions::Dimensions,
     /// The world seed (`/seed`).
     pub(crate) seed: i64,
@@ -235,26 +229,6 @@ impl Global {
     /// A shared reference to this value (for tasks on other worlds).
     pub fn arc(&self) -> Option<Arc<Global>> {
         self.this.upgrade()
-    }
-
-    /// Runs `task` on another world between its ticks (cross-world command effects). Dropped
-    /// before the server runs; `false` when it was dropped (also for an unknown world or a
-    /// stopped server).
-    pub fn run_in_world(
-        &self,
-        world: WorldId,
-        task: impl FnOnce(&mut ServerWorld) + Send + 'static,
-    ) -> bool {
-        self.handle
-            .get()
-            .is_some_and(|handle| handle.run_in_world(world, task))
-    }
-
-    /// Asks the server to stop after the current tick (`/stop`).
-    pub fn stop(&self) {
-        if let Some(handle) = self.handle.get() {
-            handle.stop();
-        }
     }
 }
 

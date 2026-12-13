@@ -76,7 +76,8 @@ pub(super) fn update(
     let mut out = Vec::new();
     let result = global
         .systems
-        .game.bossbars()
+        .game
+        .bossbars()
         .get_mut(key)
         .ok_or_else(|| Error::not_found("no such boss bar"))
         .and_then(|bar| f(bar, &mut out));
@@ -187,7 +188,8 @@ impl BossBarsGlobal for Services {
         // Copied before the plugin's sink runs: it may call back into the boss bars.
         let ids: Vec<String> = global
             .systems
-            .game.bossbars()
+            .game
+            .bossbars()
             .events()
             .map(|bar| bar.custom_id.clone())
             .collect();

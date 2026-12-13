@@ -117,10 +117,11 @@ impl ServerWorld {
     pub(super) fn take_over_entries(
         &mut self,
         global: &crate::global::Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
     ) -> Vec<(EntityId, Pairing)> {
         if self.level.entities.has_ghosts() {
             // Their tracking effects before their removal.
-            self.survival.deliver(&mut self.level, global);
+            self.survival.deliver(&mut self.level, global, frame);
         }
         let pending = self.level.entities.take_pending();
         self.level.entities.send_ghosts();

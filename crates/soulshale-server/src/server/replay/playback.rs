@@ -23,7 +23,8 @@ impl Server {
             _ => Vec::new(),
         };
         self.global
-            .roster.players
+            .roster
+            .players
             .snapshot()
             .into_iter()
             .filter(|p| !bots.contains(&p.uuid.0))
@@ -36,7 +37,8 @@ impl Server {
         let prefixed = line(vec![text("[Replay] ", NamedColor::Gold), message]);
         log::info!("{}", prefixed.plain());
         self.global
-            .roster.players
+            .roster
+            .players
             .broadcast_system_to(prefixed, |n| names.iter().any(|v| v == n));
     }
 
@@ -458,7 +460,8 @@ impl Server {
             State::Clearing { world, next, ticks } => {
                 let occupied = self
                     .global
-                    .roster.players
+                    .roster
+                    .players
                     .snapshot()
                     .iter()
                     .any(|p| p.world == world);

@@ -12,23 +12,23 @@ impl ServerHost for Services {
 
     fn shutdown(&self, reason: &str) {
         log::error!("Stopping the server: {reason}");
-        if let Some(global) = self.global.upgrade() {
-            global.stop();
+        if let Some(frame) = self.frame.upgrade() {
+            frame.stop();
         }
     }
 
     fn run_on_world(&self, world: u32, task: WorldTask) -> bool {
-        self.batches.run(&self.global, world, task)
+        self.batches.run(&self.global, &self.frame, world, task)
     }
 
     fn plugin_disabled(&self, plugin: &str) {
-        if let Some(global) = self.global.upgrade() {
-            chunk_state::plugin_disabled(&global, plugin);
+        if let (Some(global), Some(frame)) = (self.global.upgrade(), self.frame.upgrade()) {
+            chunk_state::plugin_disabled(&global, &frame, plugin);
             crate::client_views::plugin_disabled(&global, plugin);
-            super::permission_grants::plugin_disabled(&global, plugin);
+            super::permission_grants::plugin_disabled(&global, &frame, plugin);
             super::structures::plugin_disabled(self, plugin);
             if global.systems.packs.plugin_recipes.remove_namespace(plugin) {
-                crate::plugin_recipes::changed(&global);
+                crate::plugin_recipes::changed(&global, &frame);
             }
         }
     }
@@ -41,7 +41,12 @@ impl ServerHost for Services {
             .global
             .upgrade()
             .ok_or(soulshale_abi::status::WRONG_PHASE)?;
-        super::chunk_requests::queue(&global, r.world, r.plugin, (r.x, r.z), r.generate, r.token)
+        let frame = self
+            .frame
+            .upgrade()
+            .ok_or(soulshale_abi::status::WRONG_PHASE)?;
+        let at = (r.x, r.z);
+        super::chunk_requests::queue(&global, &frame, r.world, r.plugin, at, r.generate, r.token)
     }
 
     fn is_operator(&self, player: u128) -> bool {

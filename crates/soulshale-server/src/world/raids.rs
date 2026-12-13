@@ -30,7 +30,8 @@ impl ServerWorld {
         soulshale_game::raid::start_pending_raids(
             &mut ents,
             global
-                .world.level
+                .world
+                .level
                 .rules()
                 .bool(soulshale_game::survival::rules::Rule::RAIDS),
             &can_start,

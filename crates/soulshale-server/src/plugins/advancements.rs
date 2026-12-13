@@ -126,19 +126,23 @@ impl AdvancementsGlobal for Services {
         let id = qualified(key);
         let added = global
             .systems
-            .game.add_plugin_advancement(&id, json)
+            .game
+            .add_plugin_advancement(&id, json)
             .map_err(|e| Error::invalid(format!("the advancement is invalid: {e}")))?;
         if added {
-            crate::progress::reload_advancements(&global);
+            crate::progress::reload_advancements(&global, &self.live_frame()?);
         }
         Ok(added)
     }
 
     fn remove(&self, _caller: &Caller<'_>, key: &str) -> Result<bool> {
         let global = self.live()?;
-        let removed = global.systems.game.remove_plugin_advancement(&qualified(key));
+        let removed = global
+            .systems
+            .game
+            .remove_plugin_advancement(&qualified(key));
         if removed {
-            crate::progress::reload_advancements(&global);
+            crate::progress::reload_advancements(&global, &self.live_frame()?);
         }
         Ok(removed)
     }

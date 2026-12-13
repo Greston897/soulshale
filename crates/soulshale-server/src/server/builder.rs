@@ -323,13 +323,20 @@ impl ServerBuilder {
             level_setup: &level_setup,
             spawn_table: spawn_table.as_ref(),
         };
-        let (global, clock, random_sequences) = new_global(env, &mut phases, global_parts);
+        let (global, frame, clock, random_sequences) = new_global(env, &mut phases, global_parts);
         let (watch, heartbeat) = watch_state(&config);
         let (sender, receiver) = mpsc::channel();
         phases.lap("watchdog state");
 
         let listen = (self.network, self.inherited, self.handed);
-        let net = start_net(env, prepared.configuration, listen, &global, &sender)?;
+        let net = start_net(
+            env,
+            prepared.configuration,
+            listen,
+            &global,
+            &frame,
+            &sender,
+        )?;
         phases.lap("network");
 
         let factory_parts = FactoryParts {
@@ -348,7 +355,7 @@ impl ServerBuilder {
             upgrades: &upgrades,
             spawn_known,
         };
-        let (factory, worlds) = create_worlds(env, &global, &mut phases, factory_parts)?;
+        let (factory, worlds) = create_worlds(env, &global, &frame, &mut phases, factory_parts)?;
         let parts = ServerParts {
             dir,
             config,
@@ -356,6 +363,7 @@ impl ServerBuilder {
             compute,
             budget,
             global,
+            frame,
             worlds,
             sender,
             receiver,
@@ -961,7 +969,12 @@ fn new_global(
     env: StartEnv<'_>,
     phases: &mut crate::startup::StartupPhases,
     parts: GlobalParts<'_>,
-) -> (Arc<Global>, Clock, RandomSequences) {
+) -> (
+    Arc<Global>,
+    Arc<crate::frame::Frame>,
+    Clock,
+    RandomSequences,
+) {
     let (config, dir, level_dir) = (env.config, env.dir, env.level_dir);
     let packs = parts.packs.map(Arc::as_ref);
     let clock = Clock::new();
@@ -1084,28 +1097,30 @@ fn new_global(
             broadcast_rcon_to_ops: config.properties.broadcast_rcon_to_ops,
         },
         host: parts.host.clone(),
-        handle: std::sync::OnceLock::new(),
-        operator,
         this: this.clone(),
     });
     phases.lap("global");
+    let frame = Arc::new(crate::frame::Frame::new(operator));
     let services =
-        crate::plugins::Services::new(&global, env.compute, config, dir, env.player_store);
+        crate::plugins::Services::new(&global, &frame, env.compute, config, dir, env.player_store);
     global.plugin.plugins.set_server(Arc::new(services));
     if let Some(packs) = packs {
-        global.systems.game.set_tags(crate::packs::registry_tags(packs));
+        global
+            .systems
+            .game
+            .set_tags(crate::packs::registry_tags(packs));
     }
     phases.lap("registry tags");
     global.systems.game.set_spawn(parts.level_setup.spawn.0);
     if let Some(table) = parts.spawn_table {
         let _ = global.systems.game.mob_spawns.set(Arc::clone(table));
     }
-    crate::commands::load_game_systems(&global, parts.opened_packs);
+    crate::commands::load_game_systems(&global, &frame, parts.opened_packs);
     phases.lap("game systems");
     crate::commands::install_map_explorer(&global);
     crate::commands::install_local_time();
     phases.lap("map explorer");
-    (global, clock, random_sequences)
+    (global, frame, clock, random_sequences)
 }
 
 /// The watchdog's state with the server thread's heartbeat registered.
@@ -1130,6 +1145,7 @@ fn start_net(
         Option<soulshale_net::handover::Package>,
     ),
     global: &Arc<Global>,
+    frame: &Arc<crate::frame::Frame>,
     sender: &Sender<ServerMsg>,
 ) -> Result<NetState, StartError> {
     let (config, budget) = (env.config, env.budget);
@@ -1176,9 +1192,10 @@ fn start_net(
     }
     if let Some((frontend, _)) = &net.bedrock {
         let forms = frontend.forms();
-        forms.set_handler(Arc::new(crate::plugins::BedrockForms(Arc::downgrade(
-            global,
-        ))));
+        forms.set_handler(Arc::new(crate::plugins::BedrockForms(
+            Arc::downgrade(global),
+            Arc::downgrade(frame),
+        )));
         let _ = global.edge.bedrock.set(forms);
     }
     let wake = sender.clone();
@@ -1212,6 +1229,7 @@ struct FactoryParts<'a> {
 fn create_worlds(
     env: StartEnv<'_>,
     global: &Arc<Global>,
+    frame: &Arc<crate::frame::Frame>,
     phases: &mut crate::startup::StartupPhases,
     parts: FactoryParts<'_>,
 ) -> Result<(crate::worlds::WorldFactory, Vec<ServerWorld>), StartError> {
@@ -1291,7 +1309,15 @@ fn create_worlds(
             generator,
             keep_without_generator: spawn_known && !dimension.starts_with("minecraft:"),
         };
-        worlds.push(factory.build(global, config, id, (dimension, kind), &place, players)?);
+        worlds.push(factory.build(
+            global,
+            frame,
+            config,
+            id,
+            (dimension, kind),
+            &place,
+            players,
+        )?);
         phases.lap("build world");
     }
     // An existing world stores its choice at once; a new one with its first save, which
@@ -1348,6 +1374,7 @@ struct ServerParts {
     compute: Compute,
     budget: Arc<Budget>,
     global: Arc<Global>,
+    frame: Arc<crate::frame::Frame>,
     worlds: Vec<ServerWorld>,
     sender: Sender<ServerMsg>,
     receiver: Receiver<ServerMsg>,
@@ -1374,7 +1401,8 @@ impl Server {
         started: Instant,
     ) -> Result<Server, StartError> {
         let parallel = parts.config.server.tick.parallel_dimensions;
-        let (compute, budget, global) = (parts.compute, parts.budget, parts.global);
+        let (compute, budget, global, frame) =
+            (parts.compute, parts.budget, parts.global, parts.frame);
         let (sender, watch) = (parts.sender, parts.watch);
         let (worlds, routes) = attach_worlds(
             parallel,
@@ -1391,7 +1419,7 @@ impl Server {
             Arc::clone(&watch),
             parts.clock,
             parts.config.properties.max_tick_time,
-            crash::emergency_save(Arc::clone(&routes), Arc::clone(&global)),
+            crash::emergency_save(Arc::clone(&routes), Arc::clone(&global), Arc::clone(&frame)),
             crash::EMERGENCY_SAVE_TIME,
         )
         .map_err(|e| StartError::io(&parts.dir, &e))?;
@@ -1403,6 +1431,7 @@ impl Server {
             compute,
             budget,
             global,
+            frame,
             worlds,
             routes,
             sender,
@@ -1456,14 +1485,17 @@ impl Server {
     fn finish_start(&mut self, phases: &mut crate::startup::StartupPhases) {
         self.init_backups();
         self.ticks_until_autosave = self.autosave_interval();
-        let _ = self.global.handle.set(self.handle());
+        let _ = self.frame.handle.set(self.handle());
         if let Some(net) = &self.net {
             crate::admin::start_rcon(&self.config, &net.network, self.handle());
             crate::admin::start_query(&self.config, &net.network, Arc::clone(&net.query));
         }
         self.open_extra_worlds();
         let global = Arc::clone(&self.global);
-        global.plugin.plugins.enable_all(&mut lent::LentWorlds::new(self));
+        global
+            .plugin
+            .plugins
+            .enable_all(&mut lent::LentWorlds::new(self));
         crate::voice::start(&self.config, &global);
         phases.lap("extra worlds, plugins");
         let bots = self.config.server.debug.test_bots;

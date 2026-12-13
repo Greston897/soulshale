@@ -198,7 +198,8 @@ pub(crate) fn score_of(
     };
     global
         .systems
-        .game.scoreboard()
+        .game
+        .scoreboard()
         .score(&holder, objective)
         .map(|s| s.value)
 }
@@ -207,7 +208,8 @@ pub(crate) fn score_of(
 fn named_score(global: &crate::global::Global, holder: &str, objective: &str) -> Option<i32> {
     global
         .systems
-        .game.scoreboard()
+        .game
+        .scoreboard()
         .score(holder, objective)
         .map(|s| s.value)
 }
@@ -347,7 +349,8 @@ fn roll_arg(
     let (id, inline) = resource_or_inline(args, "loot_table")?;
     let sequence = id.as_deref().and_then(|id| {
         env.global
-            .world.game()
+            .world
+            .game()
             .loot
             .random_sequence(id)
             .map(str::to_owned)

@@ -419,7 +419,8 @@ impl WorldSurvival {
         if self.can_have_weather {
             if advance
                 && global
-                    .plugin.plugins
+                    .plugin
+                    .plugins
                     .wants(soulshale_abi::events::event::WEATHER_CHANGE)
             {
                 weather_change_event(global, dimension, random);
@@ -513,6 +514,7 @@ impl WorldSurvival {
         &mut self,
         world: &mut soulshale_game::level::Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
         let mut ids = std::mem::take(&mut self.ticking);
@@ -527,7 +529,7 @@ impl WorldSurvival {
         if ids.is_empty() {
             // Nobody moved (a world without players): nothing to lend.
             self.ticking = ids;
-            self.deliver(world, global);
+            self.deliver(world, global, frame);
             return;
         }
         let level = &global.world.level;
@@ -583,7 +585,7 @@ impl WorldSurvival {
         self.ticking = ids;
         world.entities = ents;
         world.restore_random(random);
-        self.deliver(world, global);
+        self.deliver(world, global, frame);
     }
 
     /// `ServerPlayer.tick`'s `wardenSpawnTracker.tick()` of every player, in the entity tick
@@ -612,6 +614,7 @@ impl WorldSurvival {
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
@@ -621,6 +624,7 @@ impl WorldSurvival {
             chunks,
             random,
             global,
+            frame,
             dimension,
             id,
             events,
@@ -646,6 +650,7 @@ impl WorldSurvival {
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
@@ -663,6 +668,7 @@ impl WorldSurvival {
             chunks,
             random,
             global,
+            frame,
             dimension,
             id,
             events,
@@ -677,6 +683,7 @@ impl WorldSurvival {
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         source: soulshale_game::survival::damage::DamageSource,
@@ -692,10 +699,12 @@ impl WorldSurvival {
         };
         // The causing and direct entities for the plugins' damage and death events.
         let attackers = if global
-            .plugin.plugins
+            .plugin
+            .plugins
             .wants(soulshale_abi::events::event::ENTITY_DAMAGE)
             || global
-                .plugin.plugins
+                .plugin
+                .plugins
                 .wants(soulshale_abi::events::event::PLAYER_DEATH)
         {
             (names.cause_uuid, uuid_of(source.direct))
@@ -707,6 +716,7 @@ impl WorldSurvival {
             chunks,
             random,
             global,
+            frame,
             dimension,
             id,
             events,
@@ -720,6 +730,7 @@ impl WorldSurvival {
     pub(crate) fn with_entities<R>(
         level: &mut soulshale_game::level::Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         f: impl FnOnce(
             &soulshale_game::level::Level,
@@ -806,7 +817,15 @@ impl WorldSurvival {
         level.tracking_effects.extend(tracking);
         let mut random = level.lend_random();
         level.with_spawn_world(|entities, level, network_ids| {
-            deliver_simple(&out, entities, level, network_ids, &mut random, global);
+            deliver_simple(
+                &out,
+                entities,
+                level,
+                network_ids,
+                &mut random,
+                global,
+                frame,
+            );
         });
         level.restore_random(random);
         for effect in &out {
@@ -831,6 +850,7 @@ impl WorldSurvival {
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
@@ -896,7 +916,15 @@ impl WorldSurvival {
         let Some(done) = done else {
             return false;
         };
-        deliver_simple(&out, entities, None, &global.roster.network_ids, random, global);
+        deliver_simple(
+            &out,
+            entities,
+            None,
+            &global.roster.network_ids,
+            random,
+            global,
+            frame,
+        );
         collect_game_events(&out, events);
         done
     }
@@ -932,7 +960,10 @@ fn send_departed(
     packet: &Arc<SharedPacket>,
 ) {
     if let Some(uuid) = entities.departed_uuid(player)
-        && let Some((sink, _)) = global.roster.players.connection(crate::player_list::Uuid(uuid))
+        && let Some((sink, _)) = global
+            .roster
+            .players
+            .connection(crate::player_list::Uuid(uuid))
     {
         sink.send_shared(packet);
     }
@@ -946,14 +977,19 @@ pub(crate) fn broadcast_all<P: soulshale_protocol::Packet>(global: &Global, pack
 /// Sends a clock packet to all players, with their own time to those that have one.
 pub(crate) fn broadcast_time(global: &Global, packet: &SetTime) {
     global
-        .roster.players
+        .roster
+        .players
         .broadcast_time(packet, |world| global.world.dimensions.default_clock(world));
 }
 
 /// The clock packet for a player in `world`, with its own time if it has one.
 pub(crate) fn time_for(global: &Global, uuid: u128, world: crate::world::WorldId) -> SetTime {
     let packet = full_time_sync(&global.world.level);
-    match global.roster.players.own_view(crate::player_list::Uuid(uuid)) {
+    match global
+        .roster
+        .players
+        .own_view(crate::player_list::Uuid(uuid))
+    {
         Some((Some(time), _)) => time.apply(&packet, global.world.dimensions.default_clock(world)),
         _ => packet,
     }
@@ -962,7 +998,11 @@ pub(crate) fn time_for(global: &Global, uuid: u128, world: crate::world::WorldId
 /// The weather packets of a player entering a world with `world` (the world's own), or its
 /// own weather.
 pub(crate) fn weather_for(global: &Global, uuid: u128, world: Vec<GameEvent>) -> Vec<GameEvent> {
-    match global.roster.players.own_view(crate::player_list::Uuid(uuid)) {
+    match global
+        .roster
+        .players
+        .own_view(crate::player_list::Uuid(uuid))
+    {
         Some((_, Some(downfall))) => own_weather_packets(downfall),
         _ => world,
     }

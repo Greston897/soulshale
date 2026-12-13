@@ -250,17 +250,17 @@ impl Backups {
 /// A backup ended: its result for the waiters, then `SERVER_BACKUP_FINISH` on the global
 /// owner.
 pub(crate) fn backup_finished(
-    global: &std::sync::Arc<crate::global::Global>,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     archive: Result<PathBuf, String>,
     took: Duration,
 ) {
     let path = archive.as_ref().ok().map(|p| p.display().to_string());
-    global.operator.backups.finished(&BackupResult {
+    frame.operator.backups.finished(&BackupResult {
         at: soulshale_platform::time::wall(),
         archive,
         took,
     });
-    if let Some(handle) = global.handle.get() {
+    if let Some(handle) = frame.handle.get() {
         handle.run_global(move |server| {
             events::backup_finish(server.global(), path.as_deref());
         });
@@ -279,11 +279,11 @@ pub(crate) fn resume(server: &mut crate::server::Server) {
 pub(crate) fn tick(server: &mut crate::server::Server, tick: u64) {
     restart::tick(server, tick);
     schedule::tick(server);
-    generator_notices::tick(server.global(), tick);
-    pregen::report(server.global(), tick);
+    generator_notices::tick(server.global(), server.frame(), tick);
+    pregen::report(server.global(), server.frame(), tick);
     trim::tick(server, tick);
     if tick.is_multiple_of(6000) {
-        let operator = &server.global().operator;
+        let operator = &server.frame().operator;
         if !operator.pregen.list().is_empty() {
             operator.pregen.save(operator.dir());
         }

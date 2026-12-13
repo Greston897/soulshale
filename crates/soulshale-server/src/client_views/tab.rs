@@ -122,7 +122,8 @@ impl Tab {
 /// Sends a packet to the players that see an entry.
 fn send_audience(global: &Global, audience: &Audience, packet: &std::sync::Arc<SharedPacket>) {
     global
-        .roster.players
+        .roster
+        .players
         .broadcast_all_to(std::slice::from_ref(packet), |p| audience.sees(p.0));
 }
 

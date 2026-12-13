@@ -261,6 +261,7 @@ impl StructureCaches {
 pub(crate) fn tick(
     level: &mut Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     world: WorldId,
     dimension: &str,
     compute: &crate::compute::Compute,
@@ -269,7 +270,8 @@ pub(crate) fn tick(
     let tags = global.systems.game.tags();
     let no_biomes = Vec::new();
     let biomes = global
-        .world.registries
+        .world
+        .registries
         .get("minecraft:worldgen/biome")
         .unwrap_or(&no_biomes);
     // Statistics, triggers and recipes block code awarded during the tick.
@@ -353,6 +355,7 @@ pub(crate) fn tick(
     fire_scores(level, &hooks, &mut scores, fire);
     apply_scores(global, scores);
     let mut env = Env {
+        frame: frame,
         level,
         global,
         world,
@@ -414,6 +417,7 @@ pub(crate) fn inventory_listeners(env: &mut Env<'_>, dimension: &str, ids: &[Ent
 pub(crate) fn tick_location(
     level: &mut Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     world: WorldId,
     dimension: &str,
     compute: &crate::compute::Compute,
@@ -441,7 +445,8 @@ pub(crate) fn tick_location(
     let tags = global.systems.game.tags();
     let no_biomes = Vec::new();
     let biomes = global
-        .world.registries
+        .world
+        .registries
         .get("minecraft:worldgen/biome")
         .unwrap_or(&no_biomes);
     let spectators: Vec<EntityId> = level
@@ -481,6 +486,7 @@ pub(crate) fn tick_location(
     level.entities.restore_players(players);
     drop(tags);
     let mut env = Env {
+        frame: frame,
         level,
         global,
         world,
@@ -531,7 +537,8 @@ pub(crate) fn settle(env: &mut Env<'_>, dimension: &str) {
         let tags = global.systems.game.tags();
         let no_biomes = Vec::new();
         let biomes = global
-            .world.registries
+            .world
+            .registries
             .get("minecraft:worldgen/biome")
             .unwrap_or(&no_biomes);
         let spectators: Vec<EntityId> = env
@@ -655,7 +662,8 @@ fn process_events(
         let name = &player.profile.name;
         let team = global
             .systems
-            .game.scoreboard()
+            .game
+            .scoreboard()
             .team_of(name)
             .map(|t| t.name.clone());
         let PlayerData {
@@ -887,14 +895,18 @@ fn announcement(
     uuid: u128,
 ) -> Option<Component> {
     let display = a.display.as_ref()?;
-    (display.announce_to_chat && global.world.level.rules().bool(Rule::SHOW_ADVANCEMENT_MESSAGES)).then(
-        || {
-            Component::translatable(
-                format!("chat.type.advancement.{}", display.frame.name()),
-                vec![display_name(name, uuid), a.name()],
-            )
-        },
-    )
+    (display.announce_to_chat
+        && global
+            .world
+            .level
+            .rules()
+            .bool(Rule::SHOW_ADVANCEMENT_MESSAGES))
+    .then(|| {
+        Component::translatable(
+            format!("chat.type.advancement.{}", display.frame.name()),
+            vec![display_name(name, uuid), a.name()],
+        )
+    })
 }
 
 pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
@@ -918,7 +930,8 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
         let json = message.as_ref().map(Component::to_json_string);
         let message =
             match global
-                .plugin.plugins
+                .plugin
+                .plugins
                 .advancement_done(uuid, &a.id, json.as_deref().unwrap_or(""))
             {
                 None => message,
@@ -933,7 +946,13 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
             let library = global.systems.game.functions();
             if let (Some(f), Some(mut source)) = (
                 library.get(function),
-                crate::commands::player_source(&env.level.entities, global, id, env.world),
+                crate::commands::player_source(
+                    &env.level.entities,
+                    global,
+                    env.frame,
+                    id,
+                    env.world,
+                ),
             ) {
                 // `withSuppressedOutput().withPermission(GAMEMASTER)`.
                 source.silent = true;
@@ -949,12 +968,12 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
 
 /// `PlayerAdvancements.reload` of every online player after `/reload`: the progress kept for
 /// the advancements that still exist, sent again as a full update.
-pub(crate) fn reload_advancements(global: &Global) {
+pub(crate) fn reload_advancements(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>) {
     for index in global.world.dimensions.worlds().map(|w| w.0) {
         let Some(arc) = global.arc() else {
             return;
         };
-        global.run_in_world(WorldId(index), move |w| {
+        frame.run_in_world(WorldId(index), move |w| {
             let set = arc.systems.game.advancements();
             let entities = w.entities_mut();
             let ids: Vec<EntityId> = entities.all_players().map(|(id, _)| id).collect();
@@ -998,7 +1017,8 @@ impl LootLevel<'_> {
                 .world
                 .global
                 .systems
-                .game.scoreboard()
+                .game
+                .scoreboard()
                 .team_of(&p.profile.name)
                 .map(|t| t.name.clone());
             let mut v = player_view(
@@ -1233,7 +1253,8 @@ pub(crate) fn with_loot_world<R>(
     let tags = global.systems.game.tags();
     let no_biomes = Vec::new();
     let biomes = global
-        .world.registries
+        .world
+        .registries
         .get("minecraft:worldgen/biome")
         .unwrap_or(&no_biomes);
     let structures = RefCell::new(StructureIndex::default());

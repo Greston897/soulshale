@@ -78,7 +78,8 @@ pub(crate) fn clock_changed(global: &Global, clock: usize) {
 /// (`None` when a plugin cancelled it).
 fn time_skip_event(source: &CommandSource, global: &Global, ticks: i64) -> Option<i64> {
     if !global
-        .plugin.plugins
+        .plugin
+        .plugins
         .wants(soulshale_abi::events::event::TIME_SKIP)
     {
         return Some(ticks);
@@ -113,7 +114,8 @@ pub(crate) fn time_set(
             return Ok(0);
         };
         global
-            .world.level
+            .world
+            .level
             .clocks()
             .set_total_ticks(clock, current.saturating_add(skip));
     }
@@ -289,7 +291,8 @@ pub(crate) fn time_query(
     (clock, name): (usize, String),
 ) -> i32 {
     let total = global
-        .world.level
+        .world
+        .level
         .clocks()
         .clocks
         .get(clock)
@@ -400,7 +403,8 @@ fn weather_command_event(
     before: &soulshale_game::survival::weather::WeatherData,
 ) {
     if !global
-        .plugin.plugins
+        .plugin
+        .plugins
         .wants(soulshale_abi::events::event::WEATHER_CHANGE)
     {
         return;
@@ -463,6 +467,7 @@ pub(crate) fn game_rule_query(source: &CommandSource, global: &Global, rule: Rul
 pub(crate) fn game_rule_set(
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     rule: Rule,
     value: i32,
 ) -> Result<i32, CommandError> {
@@ -474,7 +479,8 @@ pub(crate) fn game_rule_set(
     // `GAME_RULE_CHANGE` (Paper's `WorldGameRuleChangeEvent`): cancelled, nothing changes; a
     // plugin may set another value.
     if global
-        .plugin.plugins
+        .plugin
+        .plugins
         .wants(soulshale_abi::events::event::GAME_RULE_CHANGE)
     {
         let player = match &source.kind {
@@ -517,7 +523,7 @@ pub(crate) fn game_rule_set(
         }
         rules.set(rule, value);
     }
-    on_game_rule_changed(global, rule, value);
+    on_game_rule_changed(global, frame, rule, value);
     source.send_success(
         global,
         Component::translatable_args(
@@ -533,12 +539,17 @@ pub(crate) fn game_rule_set(
 }
 
 /// `MinecraftServer.onGameRuleChanged`: what the clients learn of a changed rule.
-pub(crate) fn on_game_rule_changed(global: &Global, rule: Rule, value: i32) {
+pub(crate) fn on_game_rule_changed(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    rule: Rule,
+    value: i32,
+) {
     if rule == Rule::REDUCED_DEBUG_INFO {
         // Entity event 22 or 23 to every player about itself.
         let event: i8 = if value != 0 { 22 } else { 23 };
         for index in global.world.dimensions.worlds().map(|w| w.0) {
-            global.run_in_world(crate::world::WorldId(index), move |w| {
+            frame.run_in_world(crate::world::WorldId(index), move |w| {
                 let entities = w.entities();
                 for (id, player) in entities.all_players() {
                     if let Some(e) = entities.store.get(id) {
@@ -577,16 +588,16 @@ pub(crate) fn kill(source: &CommandSource, env: &mut Env<'_>, victims: &[Target]
         match victim.entity {
             Some(id) if victim.world == env.world => {
                 let dimension = global.world.dimensions.name_or_overworld(victim.world);
-                super::entities_cmd::kill_any(env.level, global, dimension, id);
+                super::entities_cmd::kill_any(env.level, global, env.frame, dimension, id);
             }
             _ => {
                 let uuid = victim.uuid;
                 super::entities_cmd::on_level(
                     env,
                     victim.world,
-                    move |level, global, dimension| {
+                    move |level, global, frame, dimension| {
                         if let Some(id) = super::select::find_uuid(&level.entities, uuid) {
-                            super::entities_cmd::kill_any(level, global, dimension, id);
+                            super::entities_cmd::kill_any(level, global, frame, dimension, id);
                         }
                     },
                 );

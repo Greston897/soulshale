@@ -120,7 +120,7 @@ impl Inner {
 }
 
 /// The plugin recipes changed: rebuilds the recipes off the tick and swaps them in.
-pub(crate) fn changed(global: &Global) {
+pub(crate) fn changed(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>) {
     if !global.systems.packs.plugin_recipes.start() {
         return;
     }
@@ -128,6 +128,7 @@ pub(crate) fn changed(global: &Global) {
         return;
     };
     let synchronous = global.systems.packs.is_synchronous();
+    let frame = Arc::clone(frame);
     let work = move || {
         while let Some(extra) = global.systems.packs.plugin_recipes.next() {
             // Reloads and rebuilds load one at a time, so they are applied in order.
@@ -140,12 +141,12 @@ pub(crate) fn changed(global: &Global) {
                 &extra,
             );
             let recipes = Arc::new(recipes);
-            match global.handle.get() {
+            match frame.handle.get() {
                 Some(handle) => {
                     let applied = Arc::clone(&global);
-                    handle.run_global(move |_| apply(&applied, recipes));
+                    handle.run_global(move |server| apply(&applied, server.frame(), recipes));
                 }
-                None => apply(&global, recipes),
+                None => apply(&global, &frame, recipes),
             }
         }
     };
@@ -159,23 +160,24 @@ pub(crate) fn changed(global: &Global) {
 }
 
 /// Installs new recipes into the current game data and tells every player.
-fn apply(global: &Global, recipes: Arc<Recipes>) {
+fn apply(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>, recipes: Arc<Recipes>) {
     let game = global.world.game().with_recipes(recipes);
     let packet = soulshale_protocol::SharedPacket::of(&game.recipes.update_packet());
     global.world.set_game(Arc::new(game));
     *global
-        .world.recipes_packet
+        .world
+        .recipes_packet
         .write()
         .unwrap_or_else(PoisonError::into_inner) = Arc::clone(&packet);
     global.roster.players.broadcast_shared(&packet, None);
-    send_recipe_books(global);
+    send_recipe_books(global, frame);
 }
 
 /// `ServerRecipeBook.sendInitialRecipeBook` for every player: the recipe book of the current
 /// recipes (their displays change with the recipes).
-pub(crate) fn send_recipe_books(global: &Global) {
+pub(crate) fn send_recipe_books(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>) {
     for index in global.world.dimensions.worlds().map(|w| w.0) {
-        global.run_in_world(crate::world::WorldId(index), |w| {
+        frame.run_in_world(crate::world::WorldId(index), |w| {
             let Some(data) = soulshale_game::player::play::game_data() else {
                 return;
             };

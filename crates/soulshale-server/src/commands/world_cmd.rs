@@ -246,7 +246,14 @@ fn wrap_degrees(v: f32) -> f32 {
 
 /// `MinecraftServer.setRespawnData`: `level.dat`, the server's command position, every world's
 /// spawn and the clients (`/setworldspawn`, plugins' `world_set_spawn`).
-pub(crate) fn set_respawn(global: &Global, dimension: &str, pos: BlockPos, yaw: f32, pitch: f32) {
+pub(crate) fn set_respawn(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    dimension: &str,
+    pos: BlockPos,
+    yaw: f32,
+    pitch: f32,
+) {
     let spawn = Spawn {
         dimension: dimension.to_owned(),
         pos: [pos.x, pos.y, pos.z],
@@ -260,7 +267,8 @@ pub(crate) fn set_respawn(global: &Global, dimension: &str, pos: BlockPos, yaw: 
     }
     // `SPAWN_CHANGE` (Bukkit's `SpawnChangeEvent`): also for the same spawn, as on Paper.
     if global
-        .plugin.plugins
+        .plugin
+        .plugins
         .wants(soulshale_abi::events::event::SPAWN_CHANGE)
     {
         let from = old.map_or(soulshale_game::hooks::Place::default(), |s| {
@@ -295,7 +303,7 @@ pub(crate) fn set_respawn(global: &Global, dimension: &str, pos: BlockPos, yaw: 
         );
         global.systems.game.set_spawn(at);
         for index in global.world.dimensions.worlds().map(|w| w.0) {
-            global.run_in_world(WorldId(index), move |w| w.players.level.spawn = (at, yaw));
+            frame.run_in_world(WorldId(index), move |w| w.players.level.spawn = (at, yaw));
         }
         if let Ok(dimension) = Identifier::new(dimension) {
             global.roster.players.broadcast(
@@ -329,7 +337,7 @@ pub(super) fn set_world_spawn(
     let (yaw, pitch) = (wrap_degrees(yaw), pitch.clamp(-90.0, 90.0));
     let dimension = dimension_name(env.global, source.world);
     let global = env.global;
-    set_respawn(global, dimension, pos, yaw, pitch);
+    set_respawn(global, env.frame, dimension, pos, yaw, pitch);
     source.send_success(
         global,
         Component::translatable_args(
@@ -372,7 +380,7 @@ pub(super) fn spawn_point(
             player.survival.respawn = Some(config.clone());
         } else {
             let (uuid, config) = (target.uuid, config.clone());
-            env.global.run_in_world(target.world, move |w| {
+            env.frame.run_in_world(target.world, move |w| {
                 let entities = w.entities_mut();
                 if let Some(id) = exec::find_player(entities, uuid)
                     && let Some(player) = entities.player_mut(id)
@@ -442,13 +450,15 @@ pub(super) fn difficulty_set(
     }
     let previous = global.world.level.difficulty();
     global.world.level.set_difficulty(difficulty);
-    global
-        .roster.players
-        .broadcast(&crate::survival::change_difficulty(&global.world.level), None);
+    global.roster.players.broadcast(
+        &crate::survival::change_difficulty(&global.world.level),
+        None,
+    );
     // `DIFFICULTY_CHANGE` (Paper's `WorldDifficultyChangeEvent`) of the source's world, by a
     // command.
     if global
-        .plugin.plugins
+        .plugin
+        .plugins
         .wants(soulshale_abi::events::event::DIFFICULTY_CHANGE)
     {
         let player = match &source.kind {
@@ -489,12 +499,13 @@ pub(super) fn default_game_mode(
     );
     let global = env.global;
     global
-        .world.level
+        .world
+        .level
         .set_default_game_type(crate::players::game_mode_id(mode));
     let mut count = 0i32;
     if global.roster.force_game_mode {
         for target in select::online_players(&env.level.entities, global, env.world) {
-            if exec::enforce_game_mode(env.level, global, &target, mode) {
+            if exec::enforce_game_mode(env.level, global, env.frame, &target, mode) {
                 count = count.saturating_add(1);
             }
         }
@@ -649,7 +660,8 @@ pub(super) fn spread_players(
             .then(|| {
                 env.global
                     .systems
-                    .game.scoreboard()
+                    .game
+                    .scoreboard()
                     .team_of(&t.name)
                     .map(|team| team.name.clone())
             })
@@ -752,6 +764,7 @@ fn move_entity(env: &mut Env<'_>, target: &Target, pos: Vec3) -> Result<(), Comm
         return exec::teleport_local(
             env.level,
             env.global,
+            env.frame,
             target,
             pos,
             0,
@@ -869,10 +882,15 @@ fn broadcast_step(global: &Global) {
 }
 
 /// `finishTickSprint`'s report from the server's own source, and the restored freeze.
-pub(crate) fn sprint_finished(global: &Global, report: &SprintReport) {
+pub(crate) fn sprint_finished(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    report: &SprintReport,
+) {
     if let Some(arc) = global.arc() {
         let source = CommandSource::new(
             arc,
+            std::sync::Arc::clone(frame),
             SourceKind::Console,
             4,
             WorldId(0),
@@ -915,7 +933,8 @@ pub(super) fn tick(
         TickOp::Query => {
             let (samples, average) = {
                 let times = global
-                    .ticking.tick_times
+                    .ticking
+                    .tick_times
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 (*times.samples(), times.average_nanos())
@@ -1008,7 +1027,7 @@ pub(super) fn tick(
             let Some(report) = report else {
                 return Err(CommandError::new("commands.tick.sprint.stop.fail", vec![]));
             };
-            sprint_finished(global, &report);
+            sprint_finished(global, &source.frame, &report);
             say("commands.tick.sprint.stop.success", vec![], true);
             Ok(1)
         }
@@ -1024,7 +1043,7 @@ pub(super) fn tick(
                     }
                 };
                 if let Some(report) = report {
-                    sprint_finished(global, &report);
+                    sprint_finished(global, &source.frame, &report);
                 }
                 let stopped = {
                     let mut r = global.ticking.tick_rate();

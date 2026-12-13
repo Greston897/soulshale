@@ -97,7 +97,9 @@ fn send(
     let viewers = viewers
         .into_iter()
         .filter(|&v| {
-            world.is_none_or(|w| global.roster.players.world_of(crate::player_list::Uuid(v)) == Some(w))
+            world.is_none_or(|w| {
+                global.roster.players.world_of(crate::player_list::Uuid(v)) == Some(w)
+            })
         })
         .collect();
     crate::client_views::send_to(global, &viewers, std::slice::from_ref(packet));
@@ -306,7 +308,8 @@ fn level_event_viewers(global: &Global, world: WorldId, spec: &LevelEventSpec) -
     );
     let global_event = spec.flags & level_event_flag::GLOBAL != 0;
     global
-        .roster.players
+        .roster
+        .players
         .presences()
         .into_iter()
         .filter(|(_, w, presence)| {
@@ -516,14 +519,16 @@ impl ClientGlobal for Services {
     fn bar_create(&self, caller: &Caller<'_>, spec: &BarSpec) -> Result<u64> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .bar_create(caller.id(), bar_state(spec)?)
     }
 
     fn bar_set(&self, caller: &Caller<'_>, bar: u64, spec: &BarSpec) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .bar_set(&global, caller.id(), bar, &bar_state(spec)?)
     }
 
@@ -536,13 +541,17 @@ impl ClientGlobal for Services {
     ) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .bar_show(&global, caller.id(), bar, &uuids(viewers), shown)
     }
 
     fn bar_release(&self, caller: &Caller<'_>, bar: u64) -> Result<()> {
         let global = self.live()?;
-        global.plugin.client_views.bar_release(&global, caller.id(), bar)
+        global
+            .plugin
+            .client_views
+            .bar_release(&global, caller.id(), bar)
     }
 
     fn board_create(&self, caller: &Caller<'_>) -> Result<u64> {
@@ -552,7 +561,8 @@ impl ClientGlobal for Services {
     fn board_objective(&self, caller: &Caller<'_>, board: u64, spec: &ObjectiveSpec) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .with_board(&global, caller.id(), board, |b| set_objective(b, spec))
     }
 
@@ -565,7 +575,8 @@ impl ClientGlobal for Services {
         let global = self.live()?;
         let objective = name(objective)?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .with_board(&global, caller.id(), board, |b| {
                 if b.remove_objective(objective) {
                     Ok(())
@@ -589,7 +600,8 @@ impl ClientGlobal for Services {
             .ok_or_else(|| Error::invalid("unknown display slot"))?;
         let objective = (!objective.is_empty()).then_some(objective);
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .with_board(&global, caller.id(), board, |b| {
                 if objective.is_some_and(|o| b.objective(o).is_none()) {
                     return Err(Error::not_found("no such objective"));
@@ -609,7 +621,8 @@ impl ClientGlobal for Services {
     ) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .with_board(&global, caller.id(), board, |b| {
                 set_score(b, objective, holder, spec)
             })
@@ -625,7 +638,8 @@ impl ClientGlobal for Services {
         let global = self.live()?;
         let holder = name(holder)?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .with_board(&global, caller.id(), board, |b| {
                 if objective.is_empty() {
                     b.reset_all(holder);
@@ -639,7 +653,8 @@ impl ClientGlobal for Services {
     fn board_team(&self, caller: &Caller<'_>, board: u64, spec: &TeamSpec) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .with_board(&global, caller.id(), board, |b| set_team(b, spec))
     }
 
@@ -647,7 +662,8 @@ impl ClientGlobal for Services {
         let global = self.live()?;
         let team = name(team)?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .with_board(&global, caller.id(), board, |b| {
                 if b.remove_team(team) {
                     Ok(())
@@ -675,7 +691,8 @@ impl ClientGlobal for Services {
             .map(|h| field_str(holders, *h).and_then(name))
             .collect::<Result<Vec<_>>>()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .with_board(&global, caller.id(), board, |b| {
                 if b.team(team).is_none() {
                     return Err(Error::not_found("no such team"));
@@ -694,14 +711,16 @@ impl ClientGlobal for Services {
     fn board_show(&self, caller: &Caller<'_>, player: AbiUuid, board: u64) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .board_show(&global, caller.id(), player.to_u128(), board)
     }
 
     fn board_release(&self, caller: &Caller<'_>, board: u64) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .board_release(&global, caller.id(), board)
     }
 
@@ -713,9 +732,12 @@ impl ClientGlobal for Services {
     ) -> Result<()> {
         let global = self.live()?;
         let border = border.map(|b| own_border(&global, b)).transpose()?;
-        global
-            .plugin.client_views
-            .set_border(&global, player.to_u128(), border)
+        global.plugin.client_views.set_border(
+            &global,
+            &self.live_frame()?,
+            player.to_u128(),
+            border,
+        )
     }
 
     fn animate(
@@ -904,7 +926,8 @@ impl ClientGlobal for Services {
         let global = self.live()?;
         let player = player.to_u128();
         let (world, _) = global
-            .roster.players
+            .roster
+            .players
             .presence(crate::player_list::Uuid(player))
             .ok_or_else(|| Error::not_found("the player is not online"))?;
         let event = u8::try_from(OP_LEVEL_EVENT + level)
@@ -912,7 +935,7 @@ impl ClientGlobal for Services {
             .cast_signed();
         // The player's network id lives in its world: sent from there, between its ticks.
         let sink = self.sink_of(player)?;
-        global.run_in_world(world, move |w| {
+        self.live_frame()?.run_in_world(world, move |w| {
             let ents = w.entities();
             if let Some(entity) = ents.store.by_uuid(player).and_then(|id| ents.store.get(id)) {
                 sink.send(&EntityEvent {
@@ -947,19 +970,26 @@ impl ClientGlobal for Services {
     fn fake_spawn(&self, caller: &Caller<'_>, spec: &FakeEntitySpec) -> Result<i32> {
         let global = self.live()?;
         let spec = fake_spec(&global, spec)?;
-        global.plugin.client_views.fake_spawn(&global, caller.id(), spec)
+        global
+            .plugin
+            .client_views
+            .fake_spawn(&global, caller.id(), spec)
     }
 
     fn fake_move(&self, caller: &Caller<'_>, id: i32, to: &Location) -> Result<()> {
         let global = self.live()?;
         let to = place(&global, to)?;
-        global.plugin.client_views.fake_move(&global, caller.id(), id, to)
+        global
+            .plugin
+            .client_views
+            .fake_move(&global, caller.id(), id, to)
     }
 
     fn fake_data(&self, caller: &Caller<'_>, id: i32, nbt: &[u8]) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .fake_data(&global, caller.id(), id, &compound(nbt)?)
     }
 
@@ -979,7 +1009,8 @@ impl ClientGlobal for Services {
             return Err(Error::invalid("too many equipment slots"));
         }
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .fake_equipment(&global, caller.id(), id, slots)
     }
 
@@ -992,27 +1023,33 @@ impl ClientGlobal for Services {
     ) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .fake_show(&global, caller.id(), id, &uuids(viewers), shown)
     }
 
     fn fake_remove(&self, caller: &Caller<'_>, id: i32) -> Result<()> {
         let global = self.live()?;
-        global.plugin.client_views.fake_remove(&global, caller.id(), id)
+        global
+            .plugin
+            .client_views
+            .fake_remove(&global, caller.id(), id)
     }
 
     fn tab_entry(&self, caller: &Caller<'_>, entry: &TabEntry, viewers: &[AbiUuid]) -> Result<()> {
         let global = self.live()?;
         let item = tab_item(entry)?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .tab_entry(&global, caller.id(), item, &uuids(viewers))
     }
 
     fn tab_remove(&self, caller: &Caller<'_>, uuid: AbiUuid, viewers: &[AbiUuid]) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .tab_remove(&global, caller.id(), uuid.to_u128(), &uuids(viewers))
     }
 
@@ -1025,7 +1062,8 @@ impl ClientGlobal for Services {
     ) -> Result<()> {
         let global = self.live()?;
         global
-            .plugin.client_views
+            .plugin
+            .client_views
             .tab_listed(&global, viewer.to_u128(), player.to_u128(), listed)
     }
 
@@ -1066,7 +1104,11 @@ impl ClientGlobal for Services {
         let uuid = player.to_u128();
         let sink = self.sink_of(uuid)?;
         let global = self.live()?;
-        if !global.plugin.plugins.cookie_requested(uuid, &key.to_string()) {
+        if !global
+            .plugin
+            .plugins
+            .cookie_requested(uuid, &key.to_string())
+        {
             return Err(Error::invalid("too many cookie requests are open"));
         }
         sink.send(&CookieRequest { key });

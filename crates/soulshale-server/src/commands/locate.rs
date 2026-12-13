@@ -163,7 +163,8 @@ pub(super) fn locate(
                         ResourceOrTag::Tag(tag) => {
                             env.global
                                 .systems
-                                .game.in_tag("minecraft:worldgen/biome", tag, name)
+                                .game
+                                .in_tag("minecraft:worldgen/biome", tag, name)
                         }
                     }
                 };

@@ -209,7 +209,8 @@ impl LoadRates {
 /// The `spectatorsGenerateChunks` rule (`ChunkMap.skipPlayer`).
 pub(super) fn spectators_generate_chunks(global: &crate::global::Global) -> bool {
     global
-        .world.level
+        .world
+        .level
         .rules()
         .bool(soulshale_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS)
 }

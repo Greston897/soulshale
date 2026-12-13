@@ -38,14 +38,15 @@ pub(super) fn debug(
     let target = super::select::single(env, source, selector)?;
     let global = env.global;
     let entry = global
-        .roster.players
+        .roster
+        .players
         .snapshot()
         .into_iter()
         .find(|p| p.uuid == Uuid(target.uuid))
         .ok_or_else(|| CommandError::new("argument.entity.notfound.player", vec![]))?;
     let source = source.clone();
     let world = entry.world;
-    let queued = global.run_in_world(world, move |w| {
+    let queued = env.frame.run_in_world(world, move |w| {
         let view = w
             .level()
             .entities

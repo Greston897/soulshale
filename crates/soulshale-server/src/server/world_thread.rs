@@ -60,6 +60,7 @@ pub(super) fn spawn_world_thread(
     let name = format!("World {}", world.dimension());
     let crash_context = format!("Ticking world {}", world.dimension());
     let id = world.id();
+    let frame = Arc::clone(world.frame());
     // Boxed and in an `Option`, so a lend can move it to the server thread and back cheaply.
     let mut world = Some(Box::new(world));
     let thread_compute = compute.clone();
@@ -75,13 +76,14 @@ pub(super) fn spawn_world_thread(
                 &thread_compute,
                 &budget,
                 &global,
+                &frame,
                 &heartbeat,
             );
         }));
         if let Err(payload) = result {
             heartbeat.leave();
             crash::report(
-                global.operator.dir(),
+                frame.operator.dir(),
                 &global.edge.version,
                 &crash_context,
                 payload.as_ref(),
@@ -108,6 +110,7 @@ fn world_loop(
     compute: &Compute,
     budget: &Budget,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     heartbeat: &Heartbeat,
 ) {
     for msg in receiver {
@@ -131,6 +134,7 @@ fn world_loop(
                     deadline,
                     compute,
                     global,
+                    frame,
                     &mut outbox,
                 );
                 world.tick(&mut ctx);
@@ -143,7 +147,7 @@ fn world_loop(
                 }
             }
             WorldMsg::Stop { save } => {
-                world.stop(global, save);
+                world.stop(global, frame, save);
                 heartbeat.leave();
                 return;
             }
@@ -172,7 +176,7 @@ fn crashed_loop(
             // A dropped reply tells the server the world is not lent.
             WorldMsg::Task(_) | WorldMsg::Lend(_) => {}
             WorldMsg::Stop { save } => {
-                world.stop(global, save);
+                world.stop(global, &Arc::clone(world.frame()), save);
                 return;
             }
         }

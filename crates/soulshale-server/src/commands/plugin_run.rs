@@ -69,8 +69,8 @@ pub(crate) fn run(
     }
     // Paper's commands exist as soon as a plugin registers them: trees added since the tick
     // began join the tree now.
-    add_late_plugin_commands(global);
-    let source = source(world, global, sender).ok_or(Refused::NoSender)?;
+    add_late_plugin_commands(global, world.frame());
+    let source = source(world, global, world.frame(), sender).ok_or(Refused::NoSender)?;
     DEPTH.set(depth + 1);
     let outcome = run_as(world, global, &source, line);
     DEPTH.set(depth);
@@ -79,13 +79,17 @@ pub(crate) fn run(
 
 /// Adds the command trees plugins registered since the last call and sends every player its
 /// tree again; under the tree's lock, so concurrent callers add each tree once.
-pub(crate) fn add_late_plugin_commands(global: &Global) {
+pub(crate) fn add_late_plugin_commands(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) {
     if !global.plugin.plugins.late_commands_pending() {
         return;
     }
     {
         let mut tree = global
-            .systems.commands
+            .systems
+            .commands
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(late) = global.plugin.plugins.late_command_trees() else {
@@ -100,11 +104,16 @@ pub(crate) fn add_late_plugin_commands(global: &Global) {
         *tree = Arc::new(next);
     }
     for player in global.roster.players.snapshot() {
-        super::permissions_changed(global, player.uuid.0);
+        super::permissions_changed(global, frame, player.uuid.0);
     }
 }
 
-fn source(world: &ServerWorld, global: &Global, sender: Sender) -> Option<CommandSource> {
+fn source(
+    world: &ServerWorld,
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    sender: Sender,
+) -> Option<CommandSource> {
     let id = world.id();
     let entities = world.entities();
     let arc = global.arc()?;
@@ -121,6 +130,7 @@ fn source(world: &ServerWorld, global: &Global, sender: Sender) -> Option<Comman
     match sender {
         Sender::Console => Some(CommandSource::new(
             arc,
+            std::sync::Arc::clone(frame),
             SourceKind::Console,
             4,
             id,
@@ -129,12 +139,13 @@ fn source(world: &ServerWorld, global: &Global, sender: Sender) -> Option<Comman
             None,
         )),
         Sender::Player(uuid) => {
-            super::player_source(entities, global, entities.store.by_uuid(uuid)?, id)
+            super::player_source(entities, global, frame, entities.store.by_uuid(uuid)?, id)
         }
         Sender::Entity(uuid) => {
             let (pos, rot, entity) = at_entity(uuid)?;
             Some(CommandSource::new(
                 arc,
+                std::sync::Arc::clone(frame),
                 SourceKind::Server,
                 0,
                 id,
@@ -145,6 +156,7 @@ fn source(world: &ServerWorld, global: &Global, sender: Sender) -> Option<Comman
         }
         Sender::Block(pos) => Some(CommandSource::new(
             arc,
+            std::sync::Arc::clone(frame),
             SourceKind::CommandBlock(Arc::new(super::source::BlockOutput::new(
                 false,
                 Component::text("@"),
@@ -184,8 +196,10 @@ fn run_as(world: &mut ServerWorld, global: &Global, source: &CommandSource, line
     );
     let source = source.with_callback(Callback::chain(&source.callback, &callback));
     let id = world.id();
+    let (level, frame) = world.level_and_frame();
     let mut env = Env {
-        level: world.level_mut(),
+        frame,
+        level,
         global,
         world: id,
         others: Vec::new(),

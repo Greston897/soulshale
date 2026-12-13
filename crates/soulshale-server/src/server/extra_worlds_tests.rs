@@ -59,7 +59,10 @@ impl Server {
         while !self.global.world.dimensions.is_loaded(id) && Instant::now() < deadline {
             self.step_once();
         }
-        assert!(self.global.world.dimensions.is_loaded(id), "world {id:?} loads");
+        assert!(
+            self.global.world.dimensions.is_loaded(id),
+            "world {id:?} loads"
+        );
     }
 
     fn sync_loads_to_report(&self, id: WorldId) -> (u64, u64) {
@@ -75,6 +78,7 @@ impl Server {
     fn services(&self) -> crate::plugins::Services {
         crate::plugins::Services::new(
             &self.global,
+            &self.frame,
             &self.compute,
             &self.config,
             &self.dir,
@@ -84,7 +88,8 @@ impl Server {
 
     fn world_of(&self, uuid: u128) -> Option<WorldId> {
         self.global
-            .roster.players
+            .roster
+            .players
             .snapshot()
             .iter()
             .find(|p| p.uuid.0 == uuid)

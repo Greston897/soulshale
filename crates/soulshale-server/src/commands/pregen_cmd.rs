@@ -3,7 +3,6 @@
 //! progress with buttons to pause, continue and cancel.
 
 use std::fmt::Write as _;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use soulshale_command::Parsed;
@@ -31,17 +30,18 @@ pub(super) fn run(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let world = world_arg(parsed, global)?;
-    let jobs = &global.operator.pregen;
+    let jobs = &frame.operator.pregen;
     let none = || style::text(t("pregen.none", "No pregeneration is running", vec![]));
     let n = match op {
-        SoulshaleOp::PregenStart => return start(parsed, source, global, world),
-        SoulshaleOp::PregenConfirm => return confirm(source, global),
+        SoulshaleOp::PregenStart => return start(parsed, source, global, frame, world),
+        SoulshaleOp::PregenConfirm => return confirm(source, frame),
         SoulshaleOp::PregenPause | SoulshaleOp::PregenResume => {
             let pause = op == SoulshaleOp::PregenPause;
             let n = jobs.set_paused(world, pause);
-            jobs.save(global.operator.dir());
+            jobs.save(frame.operator.dir());
             let line = if n == 0 {
                 none()
             } else if pause {
@@ -187,10 +187,11 @@ fn start(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     world: Option<WorldId>,
 ) -> Result<i32, CommandError> {
     let world = world.unwrap_or(source.world);
-    if global.operator.pregen.of(world).is_some() {
+    if frame.operator.pregen.of(world).is_some() {
         return Err(err(
             "pregen.running",
             "This world is being pregenerated already",
@@ -237,7 +238,7 @@ fn start(
     };
     let border = has("worldborder");
     let source = source.clone();
-    let queued = global.run_in_world(world, move |w| {
+    let queued = frame.run_in_world(world, move |w| {
         let level_border = &w.level().border;
         // The border's square, or the radius in blocks (or chunks); both to whole chunks.
         let (center, blocks, shape) = if border {
@@ -270,7 +271,7 @@ fn start(
             SourceKind::Player { uuid, .. } => Some(*uuid),
             _ => None,
         };
-        source.global.operator.pregen.ask(who, spec);
+        source.frame.operator.pregen.ask(who, spec);
         let anvil = pregen::is_anvil(&w.data.dir().join("region"));
         for line in estimate_lines(&source.global, &spec, center, anvil) {
             reply(&source, line);
@@ -329,20 +330,22 @@ fn estimate_lines(global: &Global, spec: &Spec, center: (i32, i32), anvil: bool)
 }
 
 /// `soulshale pregen confirm`: starts what `start` showed this source.
-fn confirm(source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
+fn confirm(
+    source: &CommandSource,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Result<i32, CommandError> {
     let who = match &source.kind {
         SourceKind::Player { uuid, .. } => Some(*uuid),
         _ => None,
     };
-    let spec = global.operator.pregen.confirm(who).ok_or_else(|| {
+    let spec = frame.operator.pregen.confirm(who).ok_or_else(|| {
         err(
             "pregen.unconfirmed",
             "Nothing to confirm: run /soulshale pregen start first",
         )
     })?;
     let source = source.clone();
-    let global = Arc::clone(&source.global);
-    let handle = global
+    let handle = frame
         .handle
         .get()
         .ok_or_else(super::soulshale_cmd::not_running)?;

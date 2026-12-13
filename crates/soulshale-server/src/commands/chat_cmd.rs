@@ -195,7 +195,8 @@ fn team_msg(
             return Err(CommandError::new("commands.teammsg.failed.noteam", vec![]));
         };
         let receivers: Vec<_> = global
-            .roster.players
+            .roster
+            .players
             .snapshot()
             .into_iter()
             .filter(|p| {
@@ -313,7 +314,8 @@ fn dialog(
             Some(GameValue::InlineOrId(InlineOrId::Id(id))) => {
                 let index = env
                     .global
-                    .world.registries
+                    .world
+                    .registries
                     .get("minecraft:dialog")
                     .and_then(|entries| entries.iter().position(|e| e == id))
                     .and_then(|i| i32::try_from(i).ok())

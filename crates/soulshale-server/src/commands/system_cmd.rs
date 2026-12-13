@@ -147,7 +147,8 @@ fn random(
             let offset = match args.identifier("sequence") {
                 Some(id) => global
                     .systems
-                    .game.random_sequences()
+                    .game
+                    .random_sequences()
                     .get(id)
                     .next_int_bounded(bound),
                 None => env.level.random().next_int_bounded(bound),
@@ -213,7 +214,8 @@ fn random(
 /// The profile of an online player as `ResolvableProfile` NBT (`id`, `name`, `properties`).
 pub(crate) fn profile_nbt(global: &crate::global::Global, uuid: u128) -> Option<Tag> {
     let entry = global
-        .roster.players
+        .roster
+        .players
         .snapshot()
         .into_iter()
         .find(|p| p.uuid.0 == uuid)?;
@@ -483,9 +485,10 @@ fn spectate(
         let network_id = camera
             .and_then(|id| env.level.entities.store.get(id))
             .map(|e| e.network_id().0);
-        if let (Some(camera_id), Some((sink, _))) =
-            (network_id, env.global.roster.players.connection(Uuid(player.uuid)))
-        {
+        if let (Some(camera_id), Some((sink, _))) = (
+            network_id,
+            env.global.roster.players.connection(Uuid(player.uuid)),
+        ) {
             sink.send(&SetCamera { camera_id });
         }
     }
@@ -532,7 +535,11 @@ fn stopwatch(
             Ok(1)
         }
         StopwatchOp::Query => {
-            let elapsed = global.systems.game.stopwatch_seconds(id).ok_or_else(not_found)?;
+            let elapsed = global
+                .systems
+                .game
+                .stopwatch_seconds(id)
+                .ok_or_else(not_found)?;
             let scale = parsed.args.double("scale").copied().unwrap_or(1.0);
             source.send_success(
                 global,

@@ -21,6 +21,7 @@ impl WorldMobs {
         ents: &mut Entities,
         survival: &mut WorldSurvival,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
     ) {
@@ -36,14 +37,14 @@ impl WorldMobs {
         if falling {
             // The entities a landing block hurts take the damage before it lands.
             if let Some(resume) = falling::tick_until_hurt(level, id, in_end, &mut self.cx) {
-                self.apply_explosion_hurts(level, survival, global, dimension);
+                self.apply_explosion_hurts(level, survival, global, frame, dimension);
                 falling::resume_tick(level, id, resume, in_end, &mut self.cx);
             }
         } else {
             soulshale_game::entities::tick_entity(level, id, ids::TNT);
         }
-        self.apply_explosion_hurts(level, survival, global, dimension);
-        self.apply_actions(level, survival, global, dimension);
+        self.apply_explosion_hurts(level, survival, global, frame, dimension);
+        self.apply_actions(level, survival, global, frame, dimension);
         std::mem::swap(&mut level.entities, ents);
         if !falling {
             portal::enter_portals(level, &mut *ents, id, &mut self.cx.gateways);

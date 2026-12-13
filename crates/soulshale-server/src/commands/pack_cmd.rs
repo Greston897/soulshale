@@ -64,11 +64,11 @@ pub(crate) fn run(
 ) -> Result<i32, CommandError> {
     let global = env.global;
     match parsed.command {
-        CommandId::Reload => Ok(reload(source, global)),
+        CommandId::Reload => Ok(reload(source, global, env.frame)),
         CommandId::DataPack(DataPackOp::Enable(position)) => {
-            enable(parsed, position, source, global)
+            enable(parsed, position, source, global, env.frame)
         }
-        CommandId::DataPack(DataPackOp::Disable) => disable(parsed, source, global),
+        CommandId::DataPack(DataPackOp::Disable) => disable(parsed, source, global, env.frame),
         CommandId::DataPack(DataPackOp::List) => {
             Ok(list_enabled(source, global).saturating_add(list_available(source, global)))
         }
@@ -80,7 +80,11 @@ pub(crate) fn run(
 }
 
 /// `ReloadCommand`: the selected packs and every new pack that is not disabled.
-fn reload(source: &CommandSource, global: &Global) -> i32 {
+fn reload(
+    source: &CommandSource,
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> i32 {
     let ids = {
         let mut repo = global.systems.packs.repository();
         // `discoverNewPacks`.
@@ -97,6 +101,7 @@ fn reload(source: &CommandSource, global: &Global) -> i32 {
     source.send_success(global, tr("commands.reload.success", vec![]), true);
     crate::packs::reload(
         global,
+        frame,
         &ids,
         source,
         soulshale_abi::events::reload_cause::COMMAND,
@@ -168,6 +173,7 @@ fn enable(
     position: PackPosition,
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let (pack, selected) = {
         let repo = global.systems.packs.repository();
@@ -210,6 +216,7 @@ fn enable(
     let size = count(selected.len());
     crate::packs::reload(
         global,
+        frame,
         &selected,
         source,
         soulshale_abi::events::reload_cause::COMMAND,
@@ -222,6 +229,7 @@ fn disable(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     let (pack, selected) = {
         let repo = global.systems.packs.repository();
@@ -243,6 +251,7 @@ fn disable(
     let size = count(selected.len());
     crate::packs::reload(
         global,
+        frame,
         &selected,
         source,
         soulshale_abi::events::reload_cause::COMMAND,

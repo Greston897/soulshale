@@ -33,14 +33,14 @@ pub(crate) fn run(
     match op {
         SoulshaleOp::Players => Ok(players(source, global, page(parsed))),
         SoulshaleOp::Ping => ping(parsed, source, env),
-        SoulshaleOp::Worlds => worlds(source, global),
-        SoulshaleOp::BackupSave => save_status(source, global),
+        SoulshaleOp::Worlds => worlds(source, env.frame),
+        SoulshaleOp::BackupSave => save_status(source, env.frame),
         SoulshaleOp::Maintenance
         | SoulshaleOp::MaintenanceOn
         | SoulshaleOp::MaintenanceKick
-        | SoulshaleOp::MaintenanceOff => maintenance_cmd(op, parsed, source, global),
+        | SoulshaleOp::MaintenanceOff => maintenance_cmd(op, parsed, source, env.frame),
         SoulshaleOp::Restart | SoulshaleOp::RestartCancel | SoulshaleOp::RestartUpdate => {
-            super::restart_cmd::run(op, parsed, source, global)
+            super::restart_cmd::run(op, parsed, source, env.frame)
         }
         SoulshaleOp::BackupNow
         | SoulshaleOp::BackupStatus
@@ -48,13 +48,15 @@ pub(crate) fn run(
         | SoulshaleOp::BackupRestore
         | SoulshaleOp::BackupRestoreConfirm
         | SoulshaleOp::BackupRestoreCancel
-        | SoulshaleOp::BackupExport => super::backup_cmd::run(op, parsed, source, global),
+        | SoulshaleOp::BackupExport => super::backup_cmd::run(op, parsed, source, env.frame),
         SoulshaleOp::PregenStart
         | SoulshaleOp::PregenConfirm
         | SoulshaleOp::PregenStatus
         | SoulshaleOp::PregenPause
         | SoulshaleOp::PregenResume
-        | SoulshaleOp::PregenCancel => super::pregen_cmd::run(op, parsed, source, global),
+        | SoulshaleOp::PregenCancel => {
+            super::pregen_cmd::run(op, parsed, source, global, env.frame)
+        }
         SoulshaleOp::TrimStart
         | SoulshaleOp::TrimConfirm
         | SoulshaleOp::TrimStatus
@@ -62,19 +64,19 @@ pub(crate) fn run(
         | SoulshaleOp::TrimResume
         | SoulshaleOp::TrimCancel
         | SoulshaleOp::TrimUndo
-        | SoulshaleOp::TrimPurge => super::trim_cmd::run(op, parsed, source, global),
-        SoulshaleOp::Dump => dump(source, global),
+        | SoulshaleOp::TrimPurge => super::trim_cmd::run(op, parsed, source, global, env.frame),
+        SoulshaleOp::Dump => dump(source, env.frame),
         _ => Err(err("unknown", "Unknown subcommand")),
     }
 }
 
 /// Runs `task` on the global owner with the source.
 pub(super) fn on_server(
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     source: &CommandSource,
     task: impl FnOnce(&mut Server, &CommandSource) + Send + 'static,
 ) -> Result<i32, CommandError> {
-    let handle = global.handle.get().ok_or_else(not_running)?;
+    let handle = frame.handle.get().ok_or_else(not_running)?;
     let source = source.clone();
     handle.run_global(move |server| task(server, &source));
     Ok(1)
@@ -203,7 +205,8 @@ fn ping(
             .ok_or_else(|| err("ping.player", "Only players have a ping"))?,
     };
     let entry = global
-        .roster.players
+        .roster
+        .players
         .snapshot()
         .into_iter()
         .find(|p| p.uuid == Uuid(uuid))
@@ -266,8 +269,11 @@ fn save_text(save: (usize, Option<usize>, usize)) -> String {
 }
 
 /// `soulshale worlds`: the loaded worlds; a click teleports to the center of a world.
-fn worlds(source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
-    on_server(global, source, |server, source| {
+fn worlds(
+    source: &CommandSource,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Result<i32, CommandError> {
+    on_server(frame, source, |server, source| {
         server.gather_worlds(world_facts, {
             let source = source.clone();
             move |facts| {
@@ -282,7 +288,8 @@ fn worlds(source: &CommandSource, global: &Global) -> Result<i32, CommandError> 
                 );
                 for f in facts {
                     let kind = global.world.dimensions.kind(f.id).unwrap_or("?").to_owned();
-                    let (view, simulation) = global.world.dimensions.distances(f.id).unwrap_or((0, 0));
+                    let (view, simulation) =
+                        global.world.dimensions.distances(f.id).unwrap_or((0, 0));
                     let hover = format!(
                         "{}\nType: {kind}\nFull chunks: {}\nView distance: {view}, simulation \
                          distance: {simulation}\nSaving: {}\nClick to teleport to its center",
@@ -318,11 +325,15 @@ fn worlds(source: &CommandSource, global: &Global) -> Result<i32, CommandError> 
 }
 
 /// `soulshale backup save`: what the worlds still have to write.
-fn save_status(source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
-    on_server(global, source, |server, source| {
+fn save_status(
+    source: &CommandSource,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Result<i32, CommandError> {
+    on_server(frame, source, |server, source| {
         let auto = server
             .global()
-            .world.level
+            .world
+            .level
             .auto_save
             .load(std::sync::atomic::Ordering::Relaxed);
         let next = Duration::from_millis(
@@ -390,10 +401,10 @@ fn maintenance_cmd(
     op: SoulshaleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
     if op == SoulshaleOp::Maintenance {
-        let on = global.operator.maintenance();
+        let on = frame.operator.maintenance();
         let label = t("maintenance", "Maintenance mode", vec![]);
         reply(source, style::header(label.clone()));
         let (state, button) = match &on {
@@ -428,12 +439,12 @@ fn maintenance_cmd(
             );
         }
         reply(source, button);
-        return Ok(i32::from(global.operator.maintenance_on()));
+        return Ok(i32::from(frame.operator.maintenance_on()));
     }
     let reason = (op != SoulshaleOp::MaintenanceOff)
         .then(|| parsed.args.string("reason").cloned().unwrap_or_default());
     let kick = op == SoulshaleOp::MaintenanceKick;
-    on_server(global, source, move |server, source| {
+    on_server(frame, source, move |server, source| {
         let on = reason.is_some();
         let line = match maintenance::set(server, reason.as_deref(), kick) {
             maintenance::Outcome::Cancelled => {
@@ -520,8 +531,11 @@ pub(super) fn took_text(took: Duration) -> String {
 }
 
 /// `soulshale dump`: a zip for bug reports in `dumps/`.
-fn dump(source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
-    on_server(global, source, |server, source| {
+fn dump(
+    source: &CommandSource,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Result<i32, CommandError> {
+    on_server(frame, source, |server, source| {
         reply(
             source,
             style::text(t("dump.writing", "Writing the dump...", vec![])),

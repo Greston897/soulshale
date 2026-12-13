@@ -29,7 +29,12 @@ use std::sync::Arc;
 impl ServerWorld {
     /// `loadAndSpawnEnderPearls` of a joining player: each pearl into its world, with an
     /// ender pearl ticket.
-    pub(crate) fn load_pearls(&mut self, global: &Global, pearls: Vec<soulshale_nbt::Compound>) {
+    pub(crate) fn load_pearls(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        pearls: Vec<soulshale_nbt::Compound>,
+    ) {
         for tag in pearls {
             let dimension = match tag.get(ender_pearl::DIMENSION_TAG) {
                 Some(soulshale_nbt::Tag::String(d)) => d.clone(),
@@ -45,7 +50,7 @@ impl ServerWorld {
                 );
                 continue;
             };
-            global.run_in_world(world, move |world: &mut ServerWorld| {
+            frame.run_in_world(world, move |world: &mut ServerWorld| {
                 world.load_pearl(&tag);
             });
         }
@@ -97,7 +102,11 @@ impl ServerWorld {
             .insert(chunk, (until, ticket, simulation));
     }
 
-    pub(super) fn place_arrivals(&mut self, global: &Global) {
+    pub(super) fn place_arrivals(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+    ) {
         for wait in std::mem::take(&mut self.entity_arrivals) {
             if let Some((center, radius, ticket)) = wait.area {
                 if !self.area_loaded(center, radius) {
@@ -106,7 +115,7 @@ impl ServerWorld {
                 }
                 self.level.chunks.remove_ticket(ticket);
             }
-            self.place_entity(global, wait.traveller);
+            self.place_entity(global, frame, wait.traveller);
         }
         if self.arrivals.is_empty() {
             return;
@@ -121,7 +130,7 @@ impl ServerWorld {
                 }
                 self.level.chunks.remove_ticket(ticket);
             }
-            if let Some(traveller) = self.place(global, wait.traveller) {
+            if let Some(traveller) = self.place(global, frame, wait.traveller) {
                 back.push(traveller);
             }
         }
@@ -131,12 +140,15 @@ impl ServerWorld {
             traveller.route = Route::Back;
             let target = traveller.from;
             if target == self.id {
-                self.place(global, traveller);
+                self.place(global, frame, traveller);
                 continue;
             }
-            global.roster.players.set_world(Uuid(traveller.uuid), target);
+            global
+                .roster
+                .players
+                .set_world(Uuid(traveller.uuid), target);
             if let Some(global_arc) = global.arc() {
-                global.run_in_world(target, move |world: &mut ServerWorld| {
+                frame.run_in_world(target, move |world: &mut ServerWorld| {
                     world.arrive(&global_arc, traveller);
                 });
             }
@@ -153,7 +165,12 @@ impl ServerWorld {
 
     /// Finds or builds the destination and places the traveller; returns it when there is no
     /// place for it here.
-    fn place(&mut self, global: &Global, mut traveller: Traveller) -> Option<Traveller> {
+    fn place(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        mut traveller: Traveller,
+    ) -> Option<Traveller> {
         let keep_all = match traveller.route {
             Route::Respawn { keep_all } => Some(keep_all),
             _ => None,
@@ -184,7 +201,7 @@ impl ServerWorld {
             self.place_back(traveller);
             return None;
         }
-        self.arrival_data(global, &mut traveller, keep_all);
+        self.arrival_data(global, frame, &mut traveller, keep_all);
         let data = &mut traveller.data;
         // A respawn position that is gone (`NO_RESPAWN_BLOCK_AVAILABLE`): cleared, the world
         // spawn stands in.
@@ -198,6 +215,7 @@ impl ServerWorld {
         let sink = Arc::clone(&data.connection.sink);
         let body = self.send_arrival(
             global,
+            frame,
             &mut traveller,
             &landing,
             &sink,
@@ -255,6 +273,7 @@ impl ServerWorld {
             .add_dirty_attributes(&mut self.level.entities, id, attributes);
         let anchor = self.send_placed(
             global,
+            frame,
             id,
             network_id.0,
             keep_all,
@@ -274,9 +293,9 @@ impl ServerWorld {
             self.place_portal_ticket(pos);
         }
         if let Some((arrival, from)) = pearl {
-            self.pearl_landed(global, id, arrival, from);
+            self.pearl_landed(global, frame, id, arrival, from);
         }
-        self.finish_arrival(global, id, mount, finish_tick);
+        self.finish_arrival(global, frame, id, mount, finish_tick);
         // Plugins see the player in its place: a respawn, or the arrival in another world.
         let respawned = keep_all.is_some();
         if respawned || from_world != self.id {
@@ -301,6 +320,7 @@ impl ServerWorld {
     fn send_placed(
         &mut self,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         id: EntityId,
         network_id: i32,
         keep_all: Option<bool>,
@@ -313,6 +333,7 @@ impl ServerWorld {
             // abilities.
             let dimension = global.world.dimensions.name_or_overworld(self.id);
             let mut env = crate::commands::Env {
+                frame: &self.frame,
                 level: &mut self.level,
                 global,
                 world: self.id,
@@ -327,7 +348,7 @@ impl ServerWorld {
         // (a dimension change sent them before the player moved).
         if keep_all.is_some()
             && let Some(source) =
-                crate::commands::player_source(&self.level.entities, global, id, self.id)
+                crate::commands::player_source(&self.level.entities, global, frame, id, self.id)
         {
             crate::commands::send_permissions(global, sink.as_ref(), network_id, &source);
         }
@@ -380,7 +401,13 @@ impl ServerWorld {
 
     /// `teleport(TeleportTransition)`'s dimension change triggers, a respawn's `restoreFrom`
     /// and the creative fork's game mode: the traveller's data before it is placed.
-    fn arrival_data(&self, global: &Global, traveller: &mut Traveller, keep_all: Option<bool>) {
+    fn arrival_data(
+        &self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        traveller: &mut Traveller,
+        keep_all: Option<bool>,
+    ) {
         let traveller_uuid = traveller.uuid;
         let rules = global.world.level.rules();
         let data = &mut traveller.data;
@@ -434,8 +461,13 @@ impl ServerWorld {
         drop(rules);
         // Creative forks (#717): creative inside, the game mode from before back outside.
         if traveller.from != self.id
-            && let Some(mode) =
-                crate::operator::fork::visitor_mode(global, self.id, traveller_uuid, data.game_mode)
+            && let Some(mode) = crate::operator::fork::visitor_mode(
+                global,
+                frame,
+                self.id,
+                traveller_uuid,
+                data.game_mode,
+            )
         {
             data.previous_game_mode = Some(data.game_mode);
             data.game_mode = mode;
@@ -448,6 +480,7 @@ impl ServerWorld {
     fn send_arrival(
         &self,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         traveller: &mut Traveller,
         landing: &Landing,
         sink: &Arc<dyn PacketSink>,
@@ -529,6 +562,7 @@ impl ServerWorld {
             // `sendPlayerPermissionLevel`: the operator level and the command tree.
             crate::commands::send_traveller_permissions(
                 global,
+                frame,
                 sink,
                 traveller.network_id.0,
                 traveller_uuid,
@@ -610,6 +644,7 @@ impl ServerWorld {
     fn finish_arrival(
         &mut self,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         id: EntityId,
         mount: Option<u128>,
         finish_tick: bool,
@@ -620,6 +655,7 @@ impl ServerWorld {
             crate::survival::WorldSurvival::with_entities(
                 &mut self.level,
                 global,
+                frame,
                 &dimension,
                 |_, ents, env, _| {
                     soulshale_game::riding::start_riding(ents, env, id, vehicle, true)
@@ -631,6 +667,7 @@ impl ServerWorld {
                 &mut self.level,
                 self.mobs.cx_mut(),
                 global,
+                frame,
                 &self.dimension,
                 id,
             );
@@ -638,6 +675,7 @@ impl ServerWorld {
                 &mut self.level,
                 &mut self.survival,
                 global,
+                frame,
                 &self.dimension,
             );
         }
@@ -751,7 +789,8 @@ impl ServerWorld {
                 let (spawn, yaw) =
                     super::super::effective_spawn(&self.level, self.players.level.spawn);
                 let radius = global
-                    .world.level
+                    .world
+                    .level
                     .rules()
                     .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
                 let pos = soulshale_game::survival::respawn::find_spawn(
@@ -846,7 +885,8 @@ impl ServerWorld {
                 return None;
             }
             let logical_height = global
-                .world.dimensions
+                .world
+                .dimensions
                 .facts(self.id)
                 .map_or(256, |t| t.logical_height);
             let created =

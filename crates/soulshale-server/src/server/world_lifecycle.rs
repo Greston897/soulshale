@@ -223,7 +223,13 @@ impl Server {
         )?;
         self.global.world.dimensions.set_loaded(id, true);
         self.extra_locks.insert(id, lock);
-        let name = self.global.world.dimensions.folder(id).unwrap_or(key).to_owned();
+        let name = self
+            .global
+            .world
+            .dimensions
+            .folder(id)
+            .unwrap_or(key)
+            .to_owned();
         crate::startup::log_loaded_world(&name, key);
         Ok(id)
     }
@@ -339,7 +345,8 @@ impl Server {
             });
         let levels = self
             .global
-            .world.dimensions
+            .world
+            .dimensions
             .names()
             .chain(std::iter::once(key))
             .filter_map(|d| soulshale_protocol::types::Identifier::new(d).ok())
@@ -366,9 +373,15 @@ impl Server {
             generator,
             keep_without_generator: false,
         };
-        let world =
-            self.factory
-                .build(&self.global, &self.config, id, (key, kind), &place, players)?;
+        let world = self.factory.build(
+            &self.global,
+            &self.frame,
+            &self.config,
+            id,
+            (key, kind),
+            &place,
+            players,
+        )?;
         let prep = WorldPrep {
             spawn: saved_spawn.is_none().then(|| NewSpawn {
                 flat_height: world_gen.flat_spawn_height_of(key),
@@ -394,7 +407,14 @@ impl Server {
         if !dims.is_loaded(id) {
             return Err(format!("world {name} is not loaded"));
         }
-        if self.global.roster.players.snapshot().iter().any(|p| p.world == id) {
+        if self
+            .global
+            .roster
+            .players
+            .snapshot()
+            .iter()
+            .any(|p| p.world == id)
+        {
             return Err(format!("players are in world {name}"));
         }
         let key = dims.name_or_overworld(id).to_owned();
@@ -420,7 +440,7 @@ impl Server {
         match &mut self.worlds {
             Worlds::Sequential(worlds) => {
                 if let Some(mut world) = worlds.get_mut(id.index()).and_then(Option::take) {
-                    world.stop(&self.global, save);
+                    world.stop(&self.global, &self.frame, save);
                 }
             }
             Worlds::Parallel(threads) => {

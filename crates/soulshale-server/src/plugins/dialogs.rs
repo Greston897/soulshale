@@ -17,7 +17,8 @@ pub(super) fn show(w: &mut PluginWorld<'_>, player: u128, dialog: &str) -> Resul
     } else {
         let id = qualified(dialog);
         let index =
-            w.1.world.registries
+            w.1.world
+                .registries
                 .get("minecraft:dialog")
                 .and_then(|entries| entries.iter().position(|e| *e == *id))
                 .and_then(|i| i32::try_from(i).ok())

@@ -233,6 +233,8 @@ pub struct Server {
     compute: Compute,
     budget: Arc<Budget>,
     global: Arc<Global>,
+    /// The handle and the operator tools ([`crate::frame`]).
+    frame: Arc<crate::frame::Frame>,
     worlds: Worlds,
     routes: Routes,
     sender: Sender<ServerMsg>,
@@ -361,6 +363,11 @@ impl Server {
         &self.global
     }
 
+    /// The server's handle and operator tools ([`crate::frame`]).
+    pub fn frame(&self) -> &Arc<crate::frame::Frame> {
+        &self.frame
+    }
+
     /// The compute pool.
     pub fn compute(&self) -> &Compute {
         &self.compute
@@ -424,7 +431,7 @@ impl Server {
         let code = if crashed {
             1
         } else {
-            self.global.operator.restart.exit_code()
+            self.frame.operator.restart.exit_code()
         };
         let handover = self.sleep.handover.take().filter(|_| !crashed);
         let package = self.shutdown_keeping(!crashed && handover.is_none());
@@ -447,7 +454,7 @@ impl Server {
                 (sprint, rate.take_finished_sprint(), rate.nanos_per_tick())
             };
             if let Some(report) = finished {
-                crate::commands::sprint_finished(&self.global, &report);
+                crate::commands::sprint_finished(&self.global, &self.frame, &report);
             }
             let this_tick = if sprint_tick {
                 self.next_tick = now;
@@ -553,12 +560,17 @@ impl Server {
         }
 
         self.tick_count += 1;
-        self.global
-            .diagnostics.session
-            .begin_server_tick(self.tick_count, &self.loaded_worlds(), &self.global);
+        self.global.diagnostics.session.begin_server_tick(
+            self.tick_count,
+            &self.loaded_worlds(),
+            &self.global,
+        );
         self.global.ticking.tick_rate().tick();
         if self.global.plugin.plugins.wants_ticks() {
-            self.global.plugin.plugins.tick_event(false, self.tick_count, 0, 0);
+            self.global
+                .plugin
+                .plugins
+                .tick_event(false, self.tick_count, 0, 0);
         }
         // `/soulshale profile`: the laps are taken only while a profile runs.
         let profiling = self.global.diagnostics.stats.profiler.is_active();
@@ -575,7 +587,10 @@ impl Server {
         self.accept_joins();
         let before_worlds = profiling.then(|| clock.now());
         self.tick_worlds();
-        self.global.diagnostics.session.end_server_tick(&self.global);
+        self.global
+            .diagnostics
+            .session
+            .end_server_tick(&self.global);
         let after_worlds = profiling.then(|| clock.now());
         self.global_post_phase();
 
@@ -585,7 +600,8 @@ impl Server {
             let remaining = i64::try_from(interval).unwrap_or(i64::MAX)
                 - i64::try_from(elapsed_nanos).unwrap_or(i64::MAX);
             self.global
-                .plugin.plugins
+                .plugin
+                .plugins
                 .tick_event(true, self.tick_count, elapsed_nanos, remaining);
         }
         if let (Some(before), Some(after)) = (before_worlds, after_worlds) {
@@ -598,7 +614,8 @@ impl Server {
             });
         }
         self.global
-            .ticking.tick_times
+            .ticking
+            .tick_times
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .record_tick(self.tick_count, started, elapsed_nanos);
@@ -649,16 +666,17 @@ impl Server {
         let global = Arc::clone(&self.global);
         let tick = self.tick_count;
         global
-            .plugin.plugins
+            .plugin
+            .plugins
             .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
-        crate::plugins::permission_grants::expire(&global, tick);
+        crate::plugins::permission_grants::expire(&global, &self.frame, tick);
         self.plugin_reload_tick();
     }
 
     /// Commands plugins registered after the start (Bukkit plugins in `onEnable`), collected
     /// over the tick: a new tree with them appended, sent to every player again.
     fn add_late_plugin_commands(&self) {
-        crate::commands::plugin_run::add_late_plugin_commands(&self.global);
+        crate::commands::plugin_run::add_late_plugin_commands(&self.global, &self.frame);
     }
 
     /// `tickChildren`'s clocks and the game time sync every second (by default).
@@ -717,9 +735,19 @@ impl Server {
                 break;
             };
             self.joins_this_tick += 1;
-            if self.global.roster.players.contains(Uuid(joined.profile.id.0)) {
+            if self
+                .global
+                .roster
+                .players
+                .contains(Uuid(joined.profile.id.0))
+            {
                 // `disconnectAllPlayersWithProfile`: the older session goes, the new one waits.
-                if let Some((sink, _)) = self.global.roster.players.connection(Uuid(joined.profile.id.0)) {
+                if let Some((sink, _)) = self
+                    .global
+                    .roster
+                    .players
+                    .connection(Uuid(joined.profile.id.0))
+                {
                     sink.kick(soulshale_protocol::text::Component::translatable(
                         "multiplayer.disconnect.duplicate_login",
                         vec![],
@@ -735,7 +763,12 @@ impl Server {
     /// A join waiting for its older session to leave: accepted once it has left, refused with
     /// `slow_login` after Vanilla's login limit of 600 ticks.
     fn accept_waiting(&mut self, joined: soulshale_net::Joined, since: u64) {
-        if !self.global.roster.players.contains(Uuid(joined.profile.id.0)) {
+        if !self
+            .global
+            .roster
+            .players
+            .contains(Uuid(joined.profile.id.0))
+        {
             self.accept(joined);
         } else if self.tick_count.saturating_sub(since) >= 600 {
             let properties = &self.config.properties;
@@ -774,8 +807,9 @@ impl Server {
         let saved = records.data;
         let properties = &self.config.properties;
         // `getDefaultGameType`: `level.dat`'s game type, which `/defaultgamemode` changes.
-        let default_mode = crate::players::game_mode_by_id(self.global.world.level.default_game_type())
-            .unwrap_or(properties.gamemode);
+        let default_mode =
+            crate::players::game_mode_by_id(self.global.world.level.default_game_type())
+                .unwrap_or(properties.gamemode);
         let overridden = joined.login_overridden;
         let (mut arrival, sink) = crate::net::arrival(joined, saved, default_mode, properties);
         crate::commands::sync_rate_exempt(&self.global, uuid, arrival.details.as_deref());
@@ -879,7 +913,9 @@ impl Server {
         let global = Arc::clone(&self.global);
         self.run_in_world(
             world,
-            Box::new(move |w: &mut ServerWorld| w.join_player(&global, arrival)),
+            Box::new(move |w: &mut ServerWorld| {
+                w.join_player(&global, &Arc::clone(w.frame()), arrival)
+            }),
         );
     }
 
@@ -913,6 +949,7 @@ impl Server {
                         deadline,
                         &self.compute,
                         &self.global,
+                        &self.frame,
                         outbox,
                     )
                     .with_others(before, after);
@@ -965,15 +1002,18 @@ impl Server {
             net.set_max_players(self.global.roster.players.max_players());
             let motd = self
                 .global
-                .edge.motd
+                .edge
+                .motd
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .take();
             if let Some(motd) = motd {
-                let data = crate::admin::server_data(motd.clone(), self.global.edge.server_icon.clone());
+                let data =
+                    crate::admin::server_data(motd.clone(), self.global.edge.server_icon.clone());
                 *self
                     .global
-                    .edge.server_data
+                    .edge
+                    .server_data
                     .write()
                     .unwrap_or_else(std::sync::PoisonError::into_inner) = data;
                 net.set_motd(motd);
@@ -1084,7 +1124,8 @@ impl Server {
         self.last_tick_nanos = now;
         let receivers = self
             .global
-            .roster.players
+            .roster
+            .players
             .debug_subscribers(debug_subscription::DEDICATED_SERVER_TICK_TIME);
         if receivers.is_empty() {
             return;

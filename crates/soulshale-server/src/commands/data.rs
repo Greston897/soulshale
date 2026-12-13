@@ -125,7 +125,8 @@ pub(crate) fn read(target: &DataTarget, env: &Env<'_>) -> Result<Compound, Comma
         DataTarget::Storage(id) => Ok(env
             .global
             .systems
-            .game.storage()
+            .game
+            .storage()
             .get(id)
             .cloned()
             .unwrap_or_default()),

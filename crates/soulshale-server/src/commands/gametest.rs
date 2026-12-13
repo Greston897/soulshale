@@ -657,6 +657,7 @@ impl Deferred {
             };
             let mut source = CommandSource::new(
                 arc,
+                std::sync::Arc::clone(env.frame),
                 SourceKind::Console,
                 soulshale_game::commands::level::GAMEMASTERS,
                 env.world,
@@ -740,9 +741,13 @@ fn say(global: &Global, color: NamedColor, text: String) {
 }
 
 /// The server as a source (`createCommandSourceStack`).
-fn server_source(global: &Global) -> Option<CommandSource> {
+fn server_source(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Option<CommandSource> {
     Some(CommandSource::new(
         global.arc()?,
+        std::sync::Arc::clone(frame),
         SourceKind::Console,
         4,
         WorldId(0),
@@ -801,7 +806,7 @@ fn activate(def: &EnvDef, registry: &Registry, step: &mut Step<'_, '_>) -> Activ
                 let current = global.world.level.rules();
                 rules.iter().map(|(r, _)| (*r, current.get(*r))).collect()
             };
-            set_rules(global, &rules);
+            set_rules(global, step.env.frame, &rules);
             Activation::Rules(previous)
         }
         // Environment attribute timelines are not modelled.
@@ -841,26 +846,30 @@ fn teardown(activation: Activation, step: &mut Step<'_, '_>) {
                 step.deferred.functions.push(f);
             }
         }
-        Activation::Rules(rules) => set_rules(global, &rules),
+        Activation::Rules(rules) => set_rules(global, step.env.frame, &rules),
         Activation::None => {}
         Activation::Weather(w) => w.apply(global),
     }
 }
 
 fn clock_changed(global: &Global, clock: usize) {
-    crate::survival::broadcast_time(global, &crate::survival::clock_update(&global.world.level, clock));
+    crate::survival::broadcast_time(
+        global,
+        &crate::survival::clock_update(&global.world.level, clock),
+    );
 }
 
 /// `MinecraftServer.setDifficulty(difficulty, true)`.
 fn set_difficulty(global: &Global, difficulty: Difficulty) {
     global.world.level.set_difficulty(difficulty);
-    global
-        .roster.players
-        .broadcast(&crate::survival::change_difficulty(&global.world.level), None);
+    global.roster.players.broadcast(
+        &crate::survival::change_difficulty(&global.world.level),
+        None,
+    );
 }
 
 /// `GameRules.setAll(map, server)` with the rules' change callbacks.
-fn set_rules(global: &Global, rules: &[(Rule, i32)]) {
+fn set_rules(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>, rules: &[(Rule, i32)]) {
     for &(rule, value) in rules {
         let changed = {
             let mut current = global.world.level.rules_mut();
@@ -871,7 +880,7 @@ fn set_rules(global: &Global, rules: &[(Rule, i32)]) {
         if !changed {
             continue;
         }
-        super::survival::on_game_rule_changed(global, rule, value);
+        super::survival::on_game_rule_changed(global, frame, rule, value);
     }
 }
 
@@ -1064,7 +1073,7 @@ fn run_test_block(env: &mut Env<'_>, pos: BlockPos, feedback: &mut dyn FnMut(Com
         let world = step.env.world;
         let mut info = Info::new(Arc::clone(&test), world, rotation, Retry::NONE);
         info.pos = Some(pos);
-        let Some(source) = server_source(step.env.global) else {
+        let Some(source) = server_source(step.env.global, env.frame) else {
             return;
         };
         let runner = Runner::from_infos(

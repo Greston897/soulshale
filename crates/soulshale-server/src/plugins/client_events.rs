@@ -24,7 +24,11 @@ pub(crate) fn spawn_location(global: &Global, arrival: &mut Arrival) {
         return;
     }
     let (world, pos, yaw, pitch) = if let Some(s) = &arrival.saved {
-        let world = global.world.dimensions.world(&s.dimension).unwrap_or(WorldId(0));
+        let world = global
+            .world
+            .dimensions
+            .world(&s.dimension)
+            .unwrap_or(WorldId(0));
         (world, s.pos, s.rotation[0], s.rotation[1])
     } else {
         let spawn = global.systems.game.spawn();
@@ -55,7 +59,8 @@ pub(crate) fn spawn_location(global: &Global, arrival: &mut Arrival) {
         return;
     };
     let Some(dimension) = global
-        .world.dimensions
+        .world
+        .dimensions
         .is_loaded(world)
         .then(|| global.world.dimensions.name(world))
         .flatten()

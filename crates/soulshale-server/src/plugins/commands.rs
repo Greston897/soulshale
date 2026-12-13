@@ -9,8 +9,8 @@ use crate::commands::plugin_run::{self, Refused};
 
 impl CommandsGlobal for Services {
     fn run_console(&self, caller: &Caller<'_>, line: &str) -> Result<()> {
-        let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
-        let handle = global.handle.get().ok_or_else(Error::wrong_phase)?;
+        let frame = self.live_frame()?;
+        let handle = frame.handle.get().ok_or_else(Error::wrong_phase)?;
         log::debug!("[{}] runs the console command: {line}", caller.id());
         handle.console(line.to_owned());
         Ok(())
@@ -20,13 +20,14 @@ impl CommandsGlobal for Services {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
         let player = player.to_u128();
         if global
-            .roster.players
+            .roster
+            .players
             .connection(crate::player_list::Uuid(player))
             .is_none()
         {
             return Err(Error::not_found("the player is offline"));
         }
-        crate::commands::permissions_changed(&global, player);
+        crate::commands::permissions_changed(&global, &self.live_frame()?, player);
         Ok(())
     }
 
@@ -39,12 +40,14 @@ impl CommandsGlobal for Services {
         ticks: u32,
     ) -> Result<u64> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
-        super::permission_grants::grant(&global, caller.id(), player, node, value, ticks)
+        let frame = self.live_frame()?;
+        super::permission_grants::grant(&global, &frame, caller.id(), player, node, value, ticks)
     }
 
     fn revoke(&self, caller: &Caller<'_>, grant: u64) -> Result<()> {
         let global = self.global.upgrade().ok_or_else(Error::wrong_phase)?;
-        super::permission_grants::revoke(&global, caller.id(), grant)
+        let frame = self.live_frame()?;
+        super::permission_grants::revoke(&global, &frame, caller.id(), grant)
     }
 
     fn server_commands(

@@ -69,6 +69,7 @@ impl Function {
         &self,
         arguments: Option<&Compound>,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
     ) -> Result<Arc<Instantiated>, Box<Component>> {
         let m = match &self.body {
             Body::Plain(i) => return Ok(Arc::clone(i)),
@@ -100,7 +101,7 @@ impl Function {
                 return Ok(found);
             }
         }
-        let source = compile_source(global);
+        let source = compile_source(global, frame);
         let mut lines = Vec::with_capacity(m.entries.len());
         for entry in &m.entries {
             match entry {
@@ -124,7 +125,8 @@ impl Function {
                         .ok_or_else(|| Box::new(Component::text("server stopped")))
                         .and_then(|s| {
                             global
-                                .systems.commands()
+                                .systems
+                                .commands()
                                 .parse_function_line(&command, s)
                                 .map_err(|e| {
                                     Box::new(Component::translatable_args(
@@ -215,9 +217,13 @@ impl FunctionLibrary {
 }
 
 /// The source functions are parsed with (`createCompilationContext`).
-fn compile_source(global: &Global) -> Option<CommandSource> {
+fn compile_source(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Option<CommandSource> {
     Some(CommandSource::new(
         global.arc()?,
+        std::sync::Arc::clone(frame),
         SourceKind::Server,
         global.systems.game.function_level,
         WorldId(0),
@@ -276,12 +282,13 @@ pub(crate) fn list(roots: &[PathBuf], dir: &str, ext: &str) -> BTreeMap<String, 
 /// commands are checked against (`None`: the server's).
 pub(crate) fn load(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     packs: &[OpenedPack],
     game: Option<Arc<soulshale_game::player::play::GameData>>,
     tags: Option<Arc<crate::systems::RegistryTags>>,
     advancements: Option<Arc<soulshale_game::advancements::Advancements>>,
 ) -> FunctionLibrary {
-    let Some(mut source) = compile_source(global) else {
+    let Some(mut source) = compile_source(global, frame) else {
         return FunctionLibrary::default();
     };
     source.game = game;
@@ -381,7 +388,8 @@ fn compile(
             }
             _ => {
                 let parsed = global
-                    .systems.commands()
+                    .systems
+                    .commands()
                     .parse_function_line(&line, source)
                     .map_err(|e| {
                         format!(
@@ -686,9 +694,13 @@ pub(crate) fn function_sender(source: &CommandSource) -> CommandSource {
 }
 
 /// `getGameLoopSender`: the server at the overworld spawn, game master level, silent.
-pub(crate) fn game_loop_sender(global: &Global) -> Option<CommandSource> {
+pub(crate) fn game_loop_sender(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+) -> Option<CommandSource> {
     let mut source = CommandSource::new(
         global.arc()?,
+        std::sync::Arc::clone(frame),
         SourceKind::Server,
         soulshale_game::commands::level::GAMEMASTERS,
         WorldId(0),
@@ -706,7 +718,7 @@ pub(crate) fn tick(env: &mut Env<'_>) {
     let global = env.global;
     let library = global.systems.game.functions();
     let load = global.systems.game.take_post_reload();
-    let Some(sender) = game_loop_sender(global) else {
+    let Some(sender) = game_loop_sender(global, env.frame) else {
         return;
     };
     if load && let Some(functions) = library.tag("minecraft:load") {
@@ -723,7 +735,7 @@ pub(crate) fn tick(env: &mut Env<'_>) {
 
 /// `ServerFunctionManager.execute`.
 pub(crate) fn run_function(function: &Function, sender: &CommandSource, env: &mut Env<'_>) {
-    let Ok(instantiated) = function.instantiate(None, env.global) else {
+    let Ok(instantiated) = function.instantiate(None, env.global, env.frame) else {
         return;
     };
     let mut engine = new_engine(env.global);

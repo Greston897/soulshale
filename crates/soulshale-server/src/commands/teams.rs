@@ -71,7 +71,8 @@ fn team_arg(env: &Env<'_>, args: &Args) -> Result<Team, CommandError> {
     let name = args.string("team").ok_or_else(|| missing("team"))?;
     env.global
         .systems
-        .game.scoreboard()
+        .game
+        .scoreboard()
         .team(name)
         .cloned()
         .ok_or_else(|| CommandError::new("team.notFound", vec![ErrArg::Str(name.clone())]))

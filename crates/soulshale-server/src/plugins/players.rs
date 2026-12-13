@@ -36,6 +36,11 @@ impl Services {
         self.global.upgrade().ok_or_else(Error::wrong_phase)
     }
 
+    /// The server's handle and operator tools while it runs.
+    pub(super) fn live_frame(&self) -> Result<Arc<crate::frame::Frame>> {
+        self.frame.upgrade().ok_or_else(Error::wrong_phase)
+    }
+
     /// An online player's entry.
     fn entry(&self, player: AbiUuid) -> Result<PlayerEntry> {
         self.with_entry(player, PlayerEntry::clone)
@@ -44,7 +49,8 @@ impl Services {
     /// `f` on an online player's entry, without copying the list (plugins ask per packet).
     fn with_entry<R>(&self, player: AbiUuid, f: impl FnOnce(&PlayerEntry) -> R) -> Result<R> {
         self.live()?
-            .roster.players
+            .roster
+            .players
             .with(Uuid(player.to_u128()), f)
             .ok_or_else(|| Error::not_found("the player is not online"))
     }
@@ -57,7 +63,8 @@ impl Services {
     /// An online player's connection.
     fn sink(&self, player: AbiUuid) -> Result<Arc<dyn PacketSink>> {
         self.live()?
-            .roster.players
+            .roster
+            .players
             .connection(Uuid(player.to_u128()))
             .map(|(sink, _)| sink)
             .ok_or_else(|| Error::not_found("the player is not online"))
@@ -169,7 +176,8 @@ impl PlayersGlobal for Services {
         let global = self.live()?;
         let uuid = Uuid(player.to_u128());
         global
-            .roster.players
+            .roster
+            .players
             .presence(uuid)
             .and_then(|(world, presence)| position_of(&global, uuid, world, &presence))
             .ok_or_else(|| Error::not_found("the player is not online in a world"))
@@ -194,7 +202,8 @@ impl PlayersGlobal for Services {
 
     fn find(&self, _caller: &Caller<'_>, name: &str) -> Result<AbiUuid> {
         self.live()?
-            .roster.players
+            .roster
+            .players
             .snapshot()
             .iter()
             .find(|p| p.name.eq_ignore_ascii_case(name))
@@ -216,7 +225,8 @@ impl PlayersGlobal for Services {
                 .unwrap_or(WorldHandle::NONE),
             game_mode: super::plugin_game_mode(game_mode),
             op_level: global
-                .roster.access
+                .roster
+                .access
                 .op_level(player.to_u128())
                 .map_or(0, u32::from),
             ping: i32::try_from(latency).unwrap_or(i32::MAX),
@@ -268,7 +278,8 @@ impl PlayersGlobal for Services {
         if entry.bedrock {
             info.edition = client_edition::BEDROCK;
             if let Some(b) = global
-                .edge.bedrock
+                .edge
+                .bedrock
                 .get()
                 .and_then(|f| f.player(player.to_u128()))
             {
@@ -313,7 +324,8 @@ impl PlayersGlobal for Services {
             global.roster.chat_types.raw
         } else {
             global
-                .systems.packs
+                .systems
+                .packs
                 .loaded()
                 .and_then(|p| {
                     p.registry("minecraft:chat_type")
@@ -446,9 +458,12 @@ impl PlayersGlobal for Services {
         let global = self.live()?;
         let entry = self.entry(player)?;
         let world = u32::from(entry.world.0);
-        if let Some(reason) =
-            super::player_kick(&global.plugin.plugins, world, player.to_u128(), component(reason))
-        {
+        if let Some(reason) = super::player_kick(
+            &global.plugin.plugins,
+            world,
+            player.to_u128(),
+            component(reason),
+        ) {
             entry.sink.kick(reason);
         }
         Ok(())
@@ -485,9 +500,10 @@ impl PlayersGlobal for Services {
         let player = player.to_u128();
         let cause = soulshale_abi::events::teleport_cause::PLUGIN;
         let (g, rotation) = (Arc::clone(&global), (to.yaw, to.pitch));
-        global.run_in_world(from, move |w| {
+        self.live_frame()?.run_in_world(from, move |w| {
+            let frame = Arc::clone(w.frame());
             if dest != w.id() {
-                w.teleport_to_world(&g, player, dest, pos, Some(rotation), Some(cause));
+                w.teleport_to_world(&g, &frame, player, dest, pos, Some(rotation), Some(cause));
                 return;
             }
             let entities = w.entities();
@@ -497,6 +513,7 @@ impl PlayersGlobal for Services {
                 let _ = crate::commands::exec::teleport_local(
                     w.level_mut(),
                     &g,
+                    &frame,
                     &target,
                     pos,
                     0,
@@ -964,7 +981,12 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn refresh(&mut self, player: AbiUuid, respawn: bool) -> Result<()> {
-        if self.0.refresh_player(self.1, player.to_u128(), respawn) {
+        if self.0.refresh_player(
+            self.1,
+            &std::sync::Arc::clone(self.0.frame()),
+            player.to_u128(),
+            respawn,
+        ) {
             Ok(())
         } else {
             Err(Error::not_found("no such player in this world"))
@@ -977,7 +999,8 @@ impl PlayersWrite for PluginWorld<'_> {
 
     fn load_data(&mut self, player: AbiUuid) -> Result<()> {
         let player = player.to_u128();
-        match self.0.reload_player(self.1, player) {
+        let frame = Arc::clone(self.0.frame());
+        match self.0.reload_player(self.1, &frame, player) {
             Ok(true) => Ok(()),
             Ok(false) => Err(Error::not_found("no such player in this world")),
             Err(e) => {

@@ -121,8 +121,12 @@ impl ServerHandle {
                     4
                 };
                 self.run_global(move |server| {
-                    let (start, list) =
-                        crate::commands::suggestions_at(server.global(), &line, level);
+                    let (start, list) = crate::commands::suggestions_at(
+                        server.global(),
+                        server.frame(),
+                        &line,
+                        level,
+                    );
                     let start = line.get(..start).map_or(0, |s| s.chars().count());
                     reply(json!({"ok": true, "start": start, "suggestions": list}));
                 });
@@ -192,7 +196,8 @@ impl Server {
     fn control_state(&mut self, reply: ControlReply) {
         let global = self.global();
         let window = global
-            .ticking.tick_times
+            .ticking
+            .tick_times
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .window(100);
@@ -247,7 +252,9 @@ impl Server {
                     .map(|b| b.name)
                     .collect::<Vec<_>>(),
             ),
-            "difficulty" => Value::from(crate::level::difficulty_name(global.world.level.difficulty())),
+            "difficulty" => Value::from(crate::level::difficulty_name(
+                global.world.level.difficulty(),
+            )),
             "gamerules" => {
                 let rules = global.world.level.rules().to_nbt();
                 let map: serde_json::Map<String, Value> = rules

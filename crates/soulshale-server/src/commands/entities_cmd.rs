@@ -77,7 +77,7 @@ fn on_entity(
     };
     let uuid = target.uuid;
     let dimension = dimension.to_owned();
-    env.global.run_in_world(target.world, move |w| {
+    env.frame.run_in_world(target.world, move |w| {
         let entities = w.entities_mut();
         if let Some(id) = select::find_uuid(entities, uuid) {
             f(entities, id, &global, &dimension);
@@ -471,7 +471,7 @@ fn ride_mount(
             ));
         }
         let (tu, vu) = (target.uuid, vehicle.uuid);
-        on_level(env, target.world, move |level, global, dimension| {
+        on_level(env, target.world, move |level, global, frame, dimension| {
             let (Some(t), Some(v)) = (
                 select::find_uuid(&level.entities, tu),
                 select::find_uuid(&level.entities, vu),
@@ -479,7 +479,7 @@ fn ride_mount(
                 return;
             };
             if level.entities.vehicle_of(t).is_none() {
-                WorldSurvival::with_entities(level, global, dimension, |_, ents, e, _| {
+                WorldSurvival::with_entities(level, global, frame, dimension, |_, ents, e, _| {
                     soulshale_game::riding::start_riding(ents, e, t, v, true)
                 });
             }
@@ -511,7 +511,7 @@ fn ride_mount(
         ));
     }
     let dimension = dimension_of(env.global, env.world);
-    if !mount(env.level, env.global, dimension, t, v) {
+    if !mount(env.level, env.global, env.frame, dimension, t, v) {
         return Err(CommandError::new(
             "commands.ride.mount.failure.generic",
             vec![
@@ -557,11 +557,12 @@ pub(crate) fn mount_refusal(
 pub(crate) fn mount(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     dimension: &str,
     target: EntityId,
     vehicle: EntityId,
 ) -> bool {
-    WorldSurvival::with_entities(level, global, dimension, |_, ents, e, _| {
+    WorldSurvival::with_entities(level, global, frame, dimension, |_, ents, e, _| {
         soulshale_game::riding::start_riding(ents, e, target, vehicle, true)
     })
 }
@@ -570,10 +571,11 @@ pub(crate) fn mount(
 pub(crate) fn dismount(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     dimension: &str,
     target: EntityId,
 ) {
-    WorldSurvival::with_entities(level, global, dimension, |_, ents, e, _| {
+    WorldSurvival::with_entities(level, global, frame, dimension, |_, ents, e, _| {
         soulshale_game::riding::stop_riding(ents, e, target);
     });
 }
@@ -583,15 +585,22 @@ pub(crate) fn dismount(
 pub(crate) fn hurt_any(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     dimension: &str,
     id: EntityId,
     source: DamageSource,
     amount: f32,
 ) -> bool {
     if level.entities.player(id).is_none() {
-        return WorldSurvival::with_entities(level, global, dimension, |level, ents, e, cx| {
-            soulshale_game::mob::combat::hurt(level, ents, e, cx, id, source, amount)
-        });
+        return WorldSurvival::with_entities(
+            level,
+            global,
+            frame,
+            dimension,
+            |level, ents, e, cx| {
+                soulshale_game::mob::combat::hurt(level, ents, e, cx, id, source, amount)
+            },
+        );
     }
     // `resolvePlayerResponsibleForDamage`: a causing player.
     let mut source = source;
@@ -604,6 +613,7 @@ pub(crate) fn hurt_any(
         Some(&level.chunks),
         &mut random,
         global,
+        frame,
         dimension,
         id,
         source,
@@ -622,6 +632,7 @@ pub(crate) fn hurt_any(
 pub(crate) fn kill_any(
     level: &mut soulshale_game::level::Level,
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     dimension: &str,
     id: EntityId,
 ) {
@@ -633,6 +644,7 @@ pub(crate) fn kill_any(
             Some(&level.chunks),
             &mut random,
             global,
+            frame,
             dimension,
             id,
             &mut events,
@@ -646,13 +658,13 @@ pub(crate) fn kill_any(
         .mob(id)
         .is_some_and(|m| m.kind == soulshale_game::mob::Kind::EnderDragon)
     {
-        WorldSurvival::with_entities(level, global, dimension, |_, ents, _, cx| {
+        WorldSurvival::with_entities(level, global, frame, dimension, |_, ents, _, cx| {
             soulshale_game::mob::boss::dragon::kill(ents, cx, id)
         });
     } else if level.entities.mob(id).is_some() {
         let source = DamageSource::of(global.world.level.damage_types.generic_kill);
-        hurt_any(level, global, dimension, id, source, f32::MAX);
-    } else if !WorldSurvival::with_entities(level, global, dimension, |_, ents, e, cx| {
+        hurt_any(level, global, frame, dimension, id, source, f32::MAX);
+    } else if !WorldSurvival::with_entities(level, global, frame, dimension, |_, ents, e, cx| {
         soulshale_game::mob::boss::dragon::crystal::kill_crystal(ents, e, cx, id)
     }) {
         level.entities.despawn(id);
@@ -664,20 +676,23 @@ pub(crate) fn kill_any(
 pub(crate) fn on_level(
     env: &mut Env<'_>,
     world: crate::world::WorldId,
-    f: impl FnOnce(&mut soulshale_game::level::Level, &Global, &str) + Send + 'static,
+    f: impl FnOnce(&mut soulshale_game::level::Level, &Global, &Arc<crate::frame::Frame>, &str)
+    + Send
+    + 'static,
 ) {
-    let global = env.global;
+    let (global, frame) = (env.global, env.frame);
     if let Some(level) = env.level_of(world) {
         let dimension = global.world.dimensions.name_or_overworld(world);
-        f(level, global, dimension);
+        f(level, global, frame, dimension);
         return;
     }
     let Some(global) = global.arc() else {
         return;
     };
-    env.global.run_in_world(world, move |w| {
+    frame.run_in_world(world, move |w| {
         let dimension = w.dimension().to_owned();
-        f(w.level_mut(), &global, &dimension);
+        let frame = Arc::clone(w.frame());
+        f(w.level_mut(), &global, &frame, &dimension);
     });
 }
 
@@ -701,7 +716,7 @@ fn ride_dismount(
     };
     let vehicle_name = display_of(env, vehicle).unwrap_or_else(|| Component::text(""));
     let dimension = dimension_of(env.global, env.world);
-    dismount(env.level, env.global, dimension, t);
+    dismount(env.level, env.global, env.frame, dimension, t);
     source.send_success(
         env.global,
         Component::translatable(
@@ -952,7 +967,15 @@ fn damage(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
     };
     let hurt = if let Some(id) = target.entity {
         let dimension = env.global.world.dimensions.name_or_overworld(target.world);
-        hurt_any(env.level, env.global, dimension, id, damage_source, amount)
+        hurt_any(
+            env.level,
+            env.global,
+            env.frame,
+            dimension,
+            id,
+            damage_source,
+            amount,
+        )
     } else {
         // Entity ids of this world mean nothing in the target's world.
         let remote = DamageSource {
@@ -961,9 +984,9 @@ fn damage(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32,
             ..damage_source
         };
         let uuid = target.uuid;
-        on_level(env, target.world, move |level, global, dimension| {
+        on_level(env, target.world, move |level, global, frame, dimension| {
             if let Some(id) = select::find_uuid(&level.entities, uuid) {
-                hurt_any(level, global, dimension, id, remote, amount);
+                hurt_any(level, global, frame, dimension, id, remote, amount);
             }
         });
         true

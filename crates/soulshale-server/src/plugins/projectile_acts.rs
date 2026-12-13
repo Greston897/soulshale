@@ -51,7 +51,8 @@ fn run(
 ) -> Result<Value> {
     let id = any_entity(w.0.entities(), entity)?;
     let dimension = w.0.dimension().to_owned();
-    WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |l, e, env, cx| {
+    let (w_level, w_frame) = w.0.level_and_frame();
+    WorldSurvival::with_entities(w_level, w.1, w_frame, &dimension, |l, e, env, cx| {
         f(l, e, env, cx, id)
     })
     .ok_or(status::INVALID_ARGUMENT)

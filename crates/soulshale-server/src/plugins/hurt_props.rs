@@ -231,13 +231,13 @@ pub(super) fn damage(
         cause_name: cause_kind.map(soulshale_game::mob::Kind::translation_key),
         ..soulshale_game::survival::damage::DamageSource::of(kind)
     };
-    let dimension = global.world.dimensions.name_or_overworld(w.0.id()).to_owned();
+    let dimension = global
+        .world
+        .dimensions
+        .name_or_overworld(w.0.id())
+        .to_owned();
+    let (w_level, w_frame) = w.0.level_and_frame();
     Ok(crate::commands::hurt_any(
-        w.0.level_mut(),
-        global,
-        &dimension,
-        target,
-        source,
-        amount,
+        w_level, global, w_frame, &dimension, target, source, amount,
     ))
 }

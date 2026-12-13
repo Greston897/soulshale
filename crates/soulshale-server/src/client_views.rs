@@ -184,7 +184,8 @@ trait Owned {
 /// An online player's connection.
 fn sink_of(global: &Global, player: u128) -> Option<Arc<dyn PacketSink>> {
     global
-        .roster.players
+        .roster
+        .players
         .connection(Uuid(player))
         .map(|(sink, _)| sink)
 }
@@ -198,7 +199,8 @@ pub(crate) fn require(global: &Global, player: u128) -> Result<Arc<dyn PacketSin
 pub(crate) fn send_to(global: &Global, viewers: &HashSet<u128>, packets: &[Arc<SharedPacket>]) {
     if !viewers.is_empty() {
         global
-            .roster.players
+            .roster
+            .players
             .broadcast_all_to(packets, |p| viewers.contains(&p.0));
     }
 }
@@ -210,7 +212,13 @@ pub(crate) fn viewers(global: &Global, named: &[u128]) -> Result<Vec<u128>> {
         require(global, *one)?;
         return Ok(vec![*one]);
     }
-    let online: HashSet<u128> = global.roster.players.uuids().into_iter().map(|u| u.0).collect();
+    let online: HashSet<u128> = global
+        .roster
+        .players
+        .uuids()
+        .into_iter()
+        .map(|u| u.0)
+        .collect();
     Ok(named
         .iter()
         .copied()
@@ -394,10 +402,11 @@ impl ClientViews {
     pub(crate) fn set_border(
         &self,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         player: u128,
         border: Option<OwnBorder>,
     ) -> Result<()> {
-        borders::set(&mut self.lock(), global, player, border)
+        borders::set(&mut self.lock(), global, frame, player, border)
     }
 
     // --- Fake entities --------------------------------------------------------------------

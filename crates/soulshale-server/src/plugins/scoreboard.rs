@@ -370,7 +370,8 @@ impl ScoreboardGlobal for Services {
         // Copied before the plugin's sink runs: it may call back into the scoreboard.
         let names: Vec<String> = global
             .systems
-            .game.scoreboard()
+            .game
+            .scoreboard()
             .teams()
             .map(|t| t.name.clone())
             .collect();
@@ -544,7 +545,8 @@ impl ScoreboardGlobal for Services {
         // Copied before the plugin's sink runs: it may call back into the scoreboard.
         let holders: Vec<String> = global
             .systems
-            .game.scoreboard()
+            .game
+            .scoreboard()
             .holders()
             .map(ToString::to_string)
             .collect();

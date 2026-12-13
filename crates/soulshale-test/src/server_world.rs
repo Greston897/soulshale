@@ -167,7 +167,8 @@ fn is_uuid(holder: &str) -> bool {
 fn world_id(server: &Server, dimension: &str) -> Result<WorldId, String> {
     server
         .global()
-        .world.dimensions
+        .world
+        .dimensions
         .world(dimension)
         .ok_or_else(|| format!("unknown dimension {dimension}"))
 }
@@ -629,12 +630,17 @@ impl ServerWorld {
 
     /// The network id of the entity `uuid` in any world.
     fn network_id_of(&self, uuid: u128) -> Option<i32> {
-        self.server.global().world.dimensions.worlds().find_map(|id| {
-            let store = &self.server.world_ref(id).level().entities.store;
-            let columns = store.columns();
-            let row = columns.uuid.iter().position(|&u| u == uuid)?;
-            columns.network_id.get(row).map(|n| n.0)
-        })
+        self.server
+            .global()
+            .world
+            .dimensions
+            .worlds()
+            .find_map(|id| {
+                let store = &self.server.world_ref(id).level().entities.store;
+                let columns = store.columns();
+                let row = columns.uuid.iter().position(|&u| u == uuid)?;
+                columns.network_id.get(row).map(|n| n.0)
+            })
     }
 
     /// The network id and UUID of a packet target: a scenario entity, `uuid:<hex>` or `none`
@@ -832,7 +838,8 @@ impl ScenarioWorld for ServerWorld {
         let dimension = self
             .server
             .global()
-            .world.dimensions
+            .world
+            .dimensions
             .name_or_overworld(self.selected);
         let ents = &level.entities;
         let core = ents.store.columns();

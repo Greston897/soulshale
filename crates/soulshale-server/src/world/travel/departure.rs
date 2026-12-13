@@ -148,7 +148,8 @@ impl ServerWorld {
                 // `isAllowedToEnterPortal`.
                 if target == NETHER
                     && !global
-                        .world.level
+                        .world
+                        .level
                         .rules()
                         .bool(Rule::ALLOW_ENTERING_NETHER_USING_PORTALS)
                 {
@@ -184,7 +185,8 @@ impl ServerWorld {
             // environment (Bukkit's `getTypeKey`).
             PortalKind::End
                 if global
-                    .world.dimensions
+                    .world
+                    .dimensions
                     .extra_environment(self.id)
                     .map_or(self.id == END, |e| e == Environment::TheEnd) =>
             {
@@ -247,6 +249,7 @@ impl ServerWorld {
             crate::survival::WorldSurvival::with_entities(
                 &mut self.level,
                 ctx.global,
+                ctx.frame,
                 &dimension,
                 |_, ents, env, _| soulshale_game::riding::eject_passengers(ents, env, id),
             );
@@ -272,7 +275,10 @@ impl ServerWorld {
             if self.level.entities.player(p).is_some() {
                 if let Some(mut rider) = self.take_player(p, Route::Back) {
                     rider.mount = soulshale_game::mob::nbt::uuid_of(&nbt);
-                    ctx.global.roster.players.set_world(Uuid(rider.uuid), target);
+                    ctx.global
+                        .roster
+                        .players
+                        .set_world(Uuid(rider.uuid), target);
                     riders.push(rider);
                 }
             } else if let Some(mut tag) = self.level.save_entity(p) {
@@ -318,12 +324,17 @@ impl ServerWorld {
             (center, radius, self.level.chunks.add_ticket(center, level))
         });
         self.entity_arrivals.push(EntityWaiting { traveller, area });
-        self.place_arrivals(global);
+        self.place_arrivals(global, &std::sync::Arc::clone(&self.frame));
     }
 
     /// Finds or builds the destination of an entity and adds it there; it is lost when there
     /// is no place for it (Vanilla's `teleport` returns `null`).
-    pub(super) fn place_entity(&mut self, global: &Global, traveller: EntityTraveller) {
+    pub(super) fn place_entity(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        traveller: EntityTraveller,
+    ) {
         let EntityTraveller {
             mut nbt,
             width,
@@ -337,7 +348,7 @@ impl ServerWorld {
         let Some(mut landing) = landing else {
             // No place for the vehicle: its riders go back where they came from.
             for rider in riders {
-                self.send_back(global, rider);
+                self.send_back(global, &std::sync::Arc::clone(&self.frame), rider);
             }
             return;
         };
@@ -383,7 +394,7 @@ impl ServerWorld {
         });
         let Some(id) = placed else {
             for rider in riders {
-                self.send_back(global, rider);
+                self.send_back(global, &std::sync::Arc::clone(&self.frame), rider);
             }
             return;
         };
@@ -419,6 +430,7 @@ impl ServerWorld {
             crate::survival::WorldSurvival::with_entities(
                 &mut self.level,
                 global,
+                frame,
                 &dimension,
                 |_, ents, env, _| soulshale_game::riding::start_riding(ents, env, p, id, true),
             );
@@ -517,7 +529,12 @@ impl ServerWorld {
     }
 
     /// Sends a traveller back to the world it left (its destination had no place for it).
-    fn send_back(&mut self, global: &Global, mut traveller: Traveller) {
+    fn send_back(
+        &mut self,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        mut traveller: Traveller,
+    ) {
         traveller.route = Route::Back;
         traveller.mount = None;
         let target = traveller.from;
@@ -525,9 +542,12 @@ impl ServerWorld {
             self.place_back(traveller);
             return;
         }
-        global.roster.players.set_world(Uuid(traveller.uuid), target);
+        global
+            .roster
+            .players
+            .set_world(Uuid(traveller.uuid), target);
         if let Some(global_arc) = global.arc() {
-            global.run_in_world(target, move |world: &mut ServerWorld| {
+            frame.run_in_world(target, move |world: &mut ServerWorld| {
                 world.arrive(&global_arc, traveller);
             });
         }
@@ -554,7 +574,12 @@ impl ServerWorld {
         // `removePlayerImmediately(KILLED)` → `triggerOnDeathMobEffects` of a player that
         // respawns before `tickDeath` removed it.
         if !keep_all && !removed {
-            let cramming = ctx.global.world.level.rules().get(Rule::MAX_ENTITY_CRAMMING);
+            let cramming = ctx
+                .global
+                .world
+                .level
+                .rules()
+                .get(Rule::MAX_ENTITY_CRAMMING);
             soulshale_game::effect::living::player_death_effects(&mut self.level, id, cramming);
         }
         // `Player.remove(KILLED)`: the open menu closes; the carried stack and the crafting grid
@@ -593,6 +618,7 @@ impl ServerWorld {
     pub(crate) fn teleport_to_world(
         &mut self,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         uuid: u128,
         target: WorldId,
         pos: Vec3,
@@ -659,9 +685,12 @@ impl ServerWorld {
                 self.arrive(global, traveller);
                 return;
             }
-            global.roster.players.set_world(Uuid(traveller.uuid), target);
+            global
+                .roster
+                .players
+                .set_world(Uuid(traveller.uuid), target);
             if let Some(global_arc) = global.arc() {
-                global.run_in_world(target, move |world: &mut ServerWorld| {
+                frame.run_in_world(target, move |world: &mut ServerWorld| {
                     world.arrive(&global_arc, traveller);
                 });
             }
@@ -670,7 +699,7 @@ impl ServerWorld {
         let Some(nbt) = Self::take_entity(&mut self.level, id, pos, y_rot, x_rot) else {
             return;
         };
-        global.run_in_world(target, move |world: &mut ServerWorld| {
+        frame.run_in_world(target, move |world: &mut ServerWorld| {
             Self::load_moved(&mut world.level, nbt);
         });
     }
@@ -736,7 +765,10 @@ impl ServerWorld {
             self.arrive(ctx.global, traveller);
             return;
         }
-        ctx.global.roster.players.set_world(Uuid(traveller.uuid), target);
+        ctx.global
+            .roster
+            .players
+            .set_world(Uuid(traveller.uuid), target);
         let Some(global) = ctx.global.arc() else {
             return;
         };
@@ -837,13 +869,13 @@ impl ServerWorld {
             (center, radius, self.level.chunks.add_ticket(center, level))
         });
         self.arrivals.push(Waiting { traveller, area });
-        self.place_arrivals(global);
+        self.place_arrivals(global, &std::sync::Arc::clone(&self.frame));
     }
 
     /// Places the travellers whose destination is loaded, moves players through gateways
     /// whose exit is loaded and lets portal tickets expire.
     pub(crate) fn tick_travel(&mut self, global: &Global) {
-        self.place_arrivals(global);
+        self.place_arrivals(global, &std::sync::Arc::clone(&self.frame));
         let mut waits = std::mem::take(&mut self.gateway_waits);
         waits.retain_mut(|wait| {
             let done =

@@ -135,7 +135,8 @@ impl<'a> LentWorlds<'a> {
         }
         let was_loaded = self
             .global
-            .world.dimensions
+            .world
+            .dimensions
             .world(&key)
             .is_some_and(|w| self.global.world.dimensions.is_loaded(w));
         let id = self

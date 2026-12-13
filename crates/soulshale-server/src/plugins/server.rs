@@ -28,6 +28,7 @@ pub(super) fn access_get(global: &Global, list: u32, player: u128, name: &str) -
 /// Adds an entry to an access list or removes it; whether the list changed.
 pub(super) fn access_set(
     global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     list: u32,
     player: u128,
     name: &str,
@@ -44,7 +45,7 @@ pub(super) fn access_set(
                 access.deop(player)
             };
             if changed {
-                crate::commands::permissions_changed(global, player);
+                crate::commands::permissions_changed(global, frame, player);
             }
             changed
         }
@@ -73,7 +74,13 @@ pub(super) fn access_set(
                 ip: name.to_owned(),
                 ban: Ban::now("Server", reason),
             });
-            for p in global.roster.players.snapshot().iter().filter(|p| p.ip == name) {
+            for p in global
+                .roster
+                .players
+                .snapshot()
+                .iter()
+                .filter(|p| p.ip == name)
+            {
                 p.sink.kick(Component::translatable(
                     "multiplayer.disconnect.ip_banned",
                     vec![],
@@ -90,7 +97,7 @@ pub(super) fn access_set(
         _ => return Err(Error::invalid("unknown access list")),
     };
     if list == access_list::OPERATOR && changed {
-        crate::commands::permissions_changed(global, player);
+        crate::commands::permissions_changed(global, frame, player);
     }
     let unlisted = if add {
         access_list::WHITELIST_ON
@@ -108,7 +115,8 @@ impl ServerGlobal for Services {
         let global = self.live()?;
         let (tick, nanos) = {
             let times = global
-                .ticking.tick_times
+                .ticking
+                .tick_times
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             (times.ticks(), times.average_nanos())
@@ -138,7 +146,8 @@ impl ServerGlobal for Services {
     fn set_motd(&self, _caller: &Caller<'_>, motd: Text<'_>) -> Result<()> {
         *self
             .live()?
-            .edge.motd
+            .edge
+            .motd
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(component(motd));
         Ok(())
@@ -159,6 +168,7 @@ impl ServerGlobal for Services {
         );
         access_set(
             &*self.live()?,
+            &self.live_frame()?,
             entry.list,
             entry.player.to_u128(),
             name,
@@ -214,7 +224,8 @@ impl ServerGlobal for Services {
 
     fn set_pause_allowed(&self, caller: &Caller<'_>, allowed: bool) -> Result<()> {
         self.live()?
-            .ticking.tick_rate()
+            .ticking
+            .tick_rate()
             .set_pause_allowed(caller.id(), allowed);
         Ok(())
     }
@@ -222,9 +233,10 @@ impl ServerGlobal for Services {
     fn save_players(&self, _caller: &Caller<'_>) -> Result<()> {
         let global = self.live()?;
         for index in global.world.dimensions.worlds().map(|w| w.0) {
-            global.run_in_world(crate::world::WorldId(index), |w| {
-                w.players.save_all(w.level());
-            });
+            self.live_frame()?
+                .run_in_world(crate::world::WorldId(index), |w| {
+                    w.players.save_all(w.level());
+                });
         }
         Ok(())
     }
@@ -243,7 +255,8 @@ impl ServerGlobal for Services {
     fn spawn_protection(&self, _caller: &Caller<'_>) -> Result<i32> {
         Ok(self
             .live()?
-            .world.spawn_protection
+            .world
+            .spawn_protection
             .load(std::sync::atomic::Ordering::Relaxed))
     }
 
@@ -252,7 +265,8 @@ impl ServerGlobal for Services {
             return Err(Error::invalid("the radius is negative"));
         }
         self.live()?
-            .world.spawn_protection
+            .world
+            .spawn_protection
             .store(radius, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
@@ -261,7 +275,8 @@ impl ServerGlobal for Services {
         let global = self.live()?;
         // `MinecraftServer.findRespawnDimension`: the respawn data's world when it is loaded.
         let world = global
-            .world.level
+            .world
+            .level
             .spawn()
             .and_then(|s| global.world.dimensions.world(&s.dimension))
             .unwrap_or(crate::world::WorldId(0));
@@ -270,34 +285,39 @@ impl ServerGlobal for Services {
     }
 
     fn maintenance(&self, _caller: &Caller<'_>) -> Result<bool> {
-        Ok(self.live()?.operator.maintenance_on())
+        Ok(self.live_frame()?.operator.maintenance_on())
     }
 
     fn set_maintenance(&self, _caller: &Caller<'_>, on: bool, reason: &str) -> Result<()> {
         let reason = on.then(|| reason.to_owned());
-        on_server(&*self.live()?, move |server| {
+        on_server(&self.live_frame()?, move |server| {
             crate::operator::maintenance::set(server, reason.as_deref(), false);
         })
     }
 
     fn schedule_restart(&self, _caller: &Caller<'_>, seconds: u32, reason: &str) -> Result<()> {
         let reason = reason.to_owned();
-        on_server(&*self.live()?, move |server| {
-            crate::operator::restart::schedule(server.global(), u64::from(seconds), &reason);
+        on_server(&self.live_frame()?, move |server| {
+            crate::operator::restart::schedule(
+                server.global(),
+                server.frame(),
+                u64::from(seconds),
+                &reason,
+            );
         })
     }
 
     fn cancel_restart(&self, _caller: &Caller<'_>) -> Result<bool> {
-        let global = self.live()?;
-        let scheduled = global.operator.restart.plan().is_some();
-        on_server(&global, |server| {
-            crate::operator::restart::cancel(server.global());
+        let frame = self.live_frame()?;
+        let scheduled = frame.operator.restart.plan().is_some();
+        on_server(&frame, |server| {
+            crate::operator::restart::cancel(server.global(), server.frame());
         })?;
         Ok(scheduled)
     }
 
     fn start_backup(&self, _caller: &Caller<'_>) -> Result<()> {
-        on_server(&*self.live()?, |server| {
+        on_server(&self.live_frame()?, |server| {
             server.start_backup(None);
         })
     }
@@ -317,7 +337,8 @@ impl ServerGlobal for Services {
         let global = self.live()?;
         let world = super::owners::world_of(&global, world)
             .ok_or_else(|| Error::not_found("the world is not loaded"))?;
-        if global.operator.pregen.of(world).is_some() {
+        let frame = self.live_frame()?;
+        if frame.operator.pregen.of(world).is_some() {
             return Err(Error::new(
                 status::LIMIT,
                 "the world is being pregenerated already",
@@ -331,7 +352,7 @@ impl ServerGlobal for Services {
                 shape: pregen::Shape::Square,
             },
         );
-        on_server(&global, move |server| {
+        on_server(&frame, move |server| {
             let _ = pregen::start(server, spec, None);
         })
     }
@@ -340,13 +361,14 @@ impl ServerGlobal for Services {
         let global = self.live()?;
         let world = super::owners::world_of(&global, world)
             .ok_or_else(|| Error::not_found("the world is not loaded"))?;
-        Ok(global.operator.pregen.cancel(Some(world)) > 0)
+        Ok(self.live_frame()?.operator.pregen.cancel(Some(world)) > 0)
     }
 
     fn tick_times(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&i64)) -> Result<()> {
         let samples = *self
             .live()?
-            .ticking.tick_times
+            .ticking
+            .tick_times
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .samples();
@@ -363,7 +385,7 @@ impl ServerGlobal for Services {
     }
 
     fn set_pause_when_empty(&self, _caller: &Caller<'_>, seconds: i32) -> Result<()> {
-        on_server(&*self.live()?, move |server| {
+        on_server(&self.live_frame()?, move |server| {
             server.set_pause_when_empty(seconds);
         })
     }
@@ -375,7 +397,7 @@ impl ServerGlobal for Services {
         let dimension = global.world.dimensions.name_or_overworld(id).to_owned();
         let shared = std::sync::Arc::clone(&global);
         // The respawn data moves to the world's own spawn (`setRespawnData` with its position).
-        global.run_in_world(id, move |w| {
+        self.live_frame()?.run_in_world(id, move |w| {
             let spawn = super::block_spawn::spawn_of(w, &shared);
             let [x, y, z] = spawn.pos;
             #[allow(
@@ -385,6 +407,7 @@ impl ServerGlobal for Services {
             let pos = soulshale_base::BlockPos::new(x as i32, y as i32, z as i32);
             crate::commands::world_cmd::set_respawn(
                 &shared,
+                w.frame(),
                 &dimension,
                 pos,
                 spawn.yaw,
@@ -399,6 +422,7 @@ impl ServerGlobal for Services {
         let ids = global.systems.packs.repository().selected().to_vec();
         let mut source = crate::commands::CommandSource::new(
             std::sync::Arc::clone(&global),
+            std::sync::Arc::clone(&self.live_frame()?),
             crate::commands::SourceKind::Server,
             4,
             crate::world::WorldId(0),
@@ -409,6 +433,7 @@ impl ServerGlobal for Services {
         source.silent = true;
         crate::packs::reload(
             &global,
+            &self.live_frame()?,
             &ids,
             &source,
             soulshale_abi::events::reload_cause::PLUGIN,
@@ -428,10 +453,10 @@ impl ServerGlobal for Services {
 
 /// Runs `task` on the global owner with the next tick.
 fn on_server(
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
     task: impl FnOnce(&mut crate::server::Server) + Send + 'static,
 ) -> Result<()> {
-    let handle = global
+    let handle = frame
         .handle
         .get()
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the server is not running"))?;

@@ -25,6 +25,8 @@ use crate::survival::{WorldBlocks, WorldSurvival, raining_at};
 pub(super) struct PhaseRun<'a> {
     pub(super) survival: &'a mut WorldSurvival,
     pub(super) global: &'a Global,
+    /// The server's handle and operator tools.
+    pub(super) frame: &'a std::sync::Arc<crate::frame::Frame>,
     pub(super) state: &'a crate::level::LevelState,
     pub(super) dimension: &'a str,
     pub(super) rules: &'a GameRules,
@@ -53,8 +55,14 @@ impl WorldMobs {
         ents: &mut Entities,
         id: EntityId,
     ) {
-        let (global, state, dimension, rules, hooks) =
-            (run.global, run.state, run.dimension, run.rules, run.hooks);
+        let (global, frame, state, dimension, rules, hooks) = (
+            run.global,
+            run.frame,
+            run.state,
+            run.dimension,
+            run.rules,
+            run.hooks,
+        );
         let (in_end, activation, items) = (run.in_end, run.activation, &run.items);
         let survival = &mut *run.survival;
         let tnt_left = &mut run.tnt_left;
@@ -74,7 +82,7 @@ impl WorldMobs {
                 return;
             }
             std::mem::swap(&mut level.entities, ents);
-            self.tick_bolt(level, survival, global, dimension, id);
+            self.tick_bolt(level, survival, global, frame, dimension, id);
             std::mem::swap(&mut level.entities, ents);
             return;
         }
@@ -143,7 +151,7 @@ impl WorldMobs {
                 }
                 *left -= 1;
             }
-            self.tick_gravity_entity(level, ents, survival, global, dimension, id);
+            self.tick_gravity_entity(level, ents, survival, global, frame, dimension, id);
             return;
         }
         if kind == ids::PLAYER {
@@ -285,7 +293,7 @@ impl WorldMobs {
         self.cx.ai_throttled = false;
         if !self.cx.actions.is_empty() || !self.cx.dragon_events.is_empty() {
             std::mem::swap(&mut level.entities, ents);
-            self.apply_actions(level, survival, global, dimension);
+            self.apply_actions(level, survival, global, frame, dimension);
             std::mem::swap(&mut level.entities, ents);
         }
         if !throwable && !think {

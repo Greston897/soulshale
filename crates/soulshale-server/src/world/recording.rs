@@ -14,7 +14,10 @@ impl ServerWorld {
         if !global.diagnostics.session.is_on() {
             return;
         }
-        let duties = global.diagnostics.session.duties(self.id(), self.dimension());
+        let duties = global
+            .diagnostics
+            .session
+            .duties(self.id(), self.dimension());
         let overworld = self.dimension() == "minecraft:overworld";
         if let Some(target) = duties.snapshot {
             self.save(true, false);
@@ -22,7 +25,8 @@ impl ServerWorld {
             self.data.flush();
             let start = overworld.then(|| self.session_start(global));
             global
-                .diagnostics.session
+                .diagnostics
+                .session
                 .snapshot(self.level.chunks.info(), &target, start.as_ref());
         }
         let Some(part) = duties.checkpoint else {
@@ -64,7 +68,8 @@ impl ServerWorld {
     /// The state of the world a session recording keeps besides its chunks.
     pub(super) fn session_start(&self, global: &Global) -> crate::session_recording::SessionStart {
         let day_time = global
-            .world.level
+            .world
+            .level
             .clocks()
             .clocks
             .iter()
@@ -99,7 +104,11 @@ impl ServerWorld {
     /// has operators (spawn protection only applies then).
     fn session_settings(&self, global: &Global) -> String {
         use soulshale_game::survival::rules::{RULES, Rule};
-        let (view, simulation) = global.world.dimensions.distances(self.id()).unwrap_or((0, 0));
+        let (view, simulation) = global
+            .world
+            .dimensions
+            .distances(self.id())
+            .unwrap_or((0, 0));
         let spawn = global.world.level.spawn().map(|s| {
             serde_json::json!({"dimension": s.dimension, "pos": s.pos, "yaw": s.yaw, "pitch": s.pitch})
         });

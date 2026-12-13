@@ -234,7 +234,8 @@ fn allowed(source: &CommandSource) -> Vec<(&'static Sub, &'static str)> {
     let commands = Arc::clone(
         &source
             .global
-            .systems.commands
+            .systems
+            .commands
             .read()
             .unwrap_or_else(PoisonError::into_inner),
     );

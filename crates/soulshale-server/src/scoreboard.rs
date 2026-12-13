@@ -260,7 +260,8 @@ pub(crate) fn flush(global: &Global) {
         sync.packets(&board, events)
     };
     global
-        .roster.players
+        .roster
+        .players
         .broadcast_all_to(&packets, |p| sync.receivers.contains(&p.0));
 }
 
@@ -275,7 +276,8 @@ pub(crate) fn send_all(global: &Global, sink: &dyn PacketSink, uuid: u128) {
         (pending, sync.entire(&board))
     };
     global
-        .roster.players
+        .roster
+        .players
         .broadcast_all_to(&pending, |p| sync.receivers.contains(&p.0));
     for packet in &packets {
         sink.send_shared(packet);
@@ -295,7 +297,8 @@ pub(crate) fn take_from(global: &Global, sink: &dyn PacketSink, uuid: u128) {
         (pending, sync.removal(&board))
     };
     global
-        .roster.players
+        .roster
+        .players
         .broadcast_all_to(&pending, |p| sync.receivers.contains(&p.0));
     if sync.receivers.remove(&uuid) {
         for packet in &packets {
@@ -306,7 +309,12 @@ pub(crate) fn take_from(global: &Global, sink: &dyn PacketSink, uuid: u128) {
 
 /// A player left the player list: no more scoreboard changes for it.
 pub(crate) fn left(global: &Global, uuid: u128) {
-    global.systems.game.scoreboard_sync().receivers.remove(&uuid);
+    global
+        .systems
+        .game
+        .scoreboard_sync()
+        .receivers
+        .remove(&uuid);
 }
 
 /// `Player.getDisplayName` of an online player: its name in its team's format.
@@ -439,7 +447,8 @@ pub(crate) fn died(
         let broadcast = || {
             log::info!("System chat: {}", global.edge.english(message));
             global
-                .roster.players
+                .roster
+                .players
                 .broadcast_system(message.clone(), false, None);
         };
         match &team {
@@ -449,13 +458,17 @@ pub(crate) fn died(
                 Visibility::Never => {}
                 // `broadcastSystemToTeam`: the other members.
                 Visibility::HideForOtherTeams => {
-                    global.roster.players.broadcast_system_to(message.clone(), |p| {
-                        p != name && t.players.iter().any(|m| m == p)
-                    });
+                    global
+                        .roster
+                        .players
+                        .broadcast_system_to(message.clone(), |p| {
+                            p != name && t.players.iter().any(|m| m == p)
+                        });
                 }
                 // `broadcastSystemToAllExceptTeam`.
                 Visibility::HideForOwnTeam => global
-                    .roster.players
+                    .roster
+                    .players
                     .broadcast_system_to(message.clone(), |p| !t.players.iter().any(|m| m == p)),
             },
         }

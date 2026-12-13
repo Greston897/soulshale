@@ -270,7 +270,8 @@ type Positions = HashMap<u128, (WorldId, Vec3)>;
 
 fn positions(global: &Global) -> Positions {
     global
-        .roster.players
+        .roster
+        .players
         .presences()
         .into_iter()
         .filter_map(|(uuid, world, presence)| Some((uuid.0, (world, presence.latest()?.pos))))

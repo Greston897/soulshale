@@ -42,11 +42,15 @@ fn player_chunks(w: &ServerWorld) -> Vec<ChunkPos> {
 }
 
 /// The world's store, codec and facts, from the world thread; `None` if the world is gone.
-pub(super) fn target(global: &Global, world: WorldId) -> Option<(Target, Facts)> {
-    let watch = global.operator.trim.watch(world)?;
+pub(super) fn target(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    world: WorldId,
+) -> Option<(Target, Facts)> {
+    let watch = frame.operator.trim.watch(world)?;
     let name = global.world.dimensions.name_or_overworld(world).to_owned();
     let (tx, rx) = mpsc::channel();
-    let queued = global.run_in_world(world, move |w| {
+    let queued = frame.run_in_world(world, move |w| {
         // A chunk far outside the world is never in memory: its capture names the store.
         let far = ChunkPos::new(i32::MAX / 2, i32::MAX / 2);
         if let ChunkCapture::Stored {
@@ -81,6 +85,7 @@ pub(super) fn target(global: &Global, world: WorldId) -> Option<(Target, Facts)>
 /// distance and two chunks.
 pub(super) struct Online {
     pub(super) global: Arc<Global>,
+    pub(super) frame: Arc<crate::frame::Frame>,
     pub(super) world: WorldId,
 }
 
@@ -88,7 +93,8 @@ pub(super) struct Online {
 fn ticks_have_room(global: &Global) -> bool {
     let budget_ms = 1000.0 / f64::from(global.ticking.tick_rate().tick_rate()).max(0.1);
     global
-        .ticking.tick_times
+        .ticking
+        .tick_times
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .window(20)
@@ -110,7 +116,7 @@ impl Guard for Online {
 
     fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Vec<ChunkPos>> {
         let (tx, rx) = mpsc::channel();
-        let queued = self.global.run_in_world(self.world, move |w| {
+        let queued = self.frame.run_in_world(self.world, move |w| {
             let margin = w.chunks().settings().view_distance + 2;
             let players = player_chunks(w);
             let free: Vec<ChunkPos> = candidates
@@ -127,7 +133,7 @@ impl Guard for Online {
         if !queued {
             return None;
         }
-        let jobs = &self.global.operator.trim;
+        let jobs = &self.frame.operator.trim;
         loop {
             match rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(changed) => return Some(changed),

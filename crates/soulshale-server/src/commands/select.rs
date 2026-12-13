@@ -181,7 +181,8 @@ pub(crate) fn online_players(entities: &Entities, global: &Global, world: WorldI
         })
         .collect();
     let mut all: Vec<Target> = global
-        .roster.players
+        .roster
+        .players
         .snapshot()
         .into_iter()
         .map(|p| {
@@ -343,7 +344,10 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
         }
         Filter::Type { id, inverted } => (target.kind.name() == id) != *inverted,
         Filter::TypeTag { tag, inverted } => {
-            systems.game.in_tag("minecraft:entity_type", tag, target.kind.name()) != *inverted
+            systems
+                .game
+                .in_tag("minecraft:entity_type", tag, target.kind.name())
+                != *inverted
         }
         Filter::Tag { tag, inverted } => {
             let tags = target.entity.map_or(&[][..], |id| ctx.entities.tags_of(id));

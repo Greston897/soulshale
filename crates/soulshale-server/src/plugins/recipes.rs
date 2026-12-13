@@ -221,7 +221,12 @@ fn recipe_json(r: &Recipe, result: &ItemStack) -> Result<Value> {
 
 /// `Bukkit.addRecipe`: checks the recipe with the recipe manager and adds it; the recipes are
 /// rebuilt at the next tick.
-pub(super) fn add(global: &Global, id: String, json: Value) -> Result<bool> {
+pub(super) fn add(
+    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
+    id: String,
+    json: Value,
+) -> Result<bool> {
     let game = global.world.game();
     if game.recipes.contains(&id) || global.systems.packs.plugin_recipes.contains(&id) {
         return Ok(false);
@@ -234,7 +239,7 @@ pub(super) fn add(global: &Global, id: String, json: Value) -> Result<bool> {
     if !global.systems.packs.plugin_recipes.insert(id, json) {
         return Ok(false);
     }
-    crate::plugin_recipes::changed(global);
+    crate::plugin_recipes::changed(global, frame);
     Ok(true)
 }
 
@@ -475,7 +480,12 @@ impl RecipesGlobal for Services {
         // SAFETY: the plugin's key is valid for the call.
         let id = qualified(unsafe { generate::str_arg(recipe.key) }?, caller.id())?;
         let result = self.stacks.get(recipe.result)?;
-        add(&*self.live()?, id, recipe_json(recipe, &result)?)
+        add(
+            &*self.live()?,
+            &self.live_frame()?,
+            id,
+            recipe_json(recipe, &result)?,
+        )
     }
 
     fn remove(&self, caller: &Caller<'_>, key: &str) -> Result<bool> {
@@ -491,14 +501,14 @@ impl RecipesGlobal for Services {
                 return Ok(false);
             }
         }
-        crate::plugin_recipes::changed(&global);
+        crate::plugin_recipes::changed(&global, &self.live_frame()?);
         Ok(true)
     }
 
     fn clear(&self, _caller: &Caller<'_>) -> Result<()> {
         let global = self.live()?;
         global.systems.packs.plugin_recipes.clear();
-        crate::plugin_recipes::changed(&global);
+        crate::plugin_recipes::changed(&global, &self.live_frame()?);
         Ok(())
     }
 }

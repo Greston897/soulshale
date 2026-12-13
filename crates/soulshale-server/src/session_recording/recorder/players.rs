@@ -248,7 +248,10 @@ impl Session {
                 return true;
             }
             p.world = None;
-            let online = global.roster.players.contains(crate::player_list::Uuid(p.uuid));
+            let online = global
+                .roster
+                .players
+                .contains(crate::player_list::Uuid(p.uuid));
             if !online {
                 gone.push(format!("{{\"tick\":{tick},\"leave\":\"{}\"}}", p.name));
             }
@@ -265,8 +268,11 @@ impl Session {
         let tick = self.tick;
         let mut gone = Vec::new();
         self.players.retain(|p| {
-            let here =
-                p.world.is_some() || global.roster.players.contains(crate::player_list::Uuid(p.uuid));
+            let here = p.world.is_some()
+                || global
+                    .roster
+                    .players
+                    .contains(crate::player_list::Uuid(p.uuid));
             if !here {
                 gone.push(format!("{{\"tick\":{tick},\"leave\":\"{}\"}}", p.name));
             }
@@ -407,7 +413,8 @@ impl Session {
             return None;
         }
         let names: Vec<(String, String)> = global
-            .roster.players
+            .roster
+            .players
             .snapshot()
             .into_iter()
             .map(|p| {

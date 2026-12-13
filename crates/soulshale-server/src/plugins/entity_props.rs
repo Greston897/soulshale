@@ -427,7 +427,8 @@ fn set_item_use(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64) ->
         return Ok(());
     }
     let dimension = w.0.dimension().to_owned();
-    WorldSurvival::with_entities(w.0.level_mut(), w.1, &dimension, |level, ents, env, _| {
+    let (w_level, w_frame) = w.0.level_and_frame();
+    WorldSurvival::with_entities(w_level, w.1, w_frame, &dimension, |level, ents, env, _| {
         let network_ids = level.network_ids();
         if prop == p::ITEM_USE_START {
             let hand = if code == hand::OFF {
@@ -461,15 +462,19 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
                 .mob(id)
                 .is_some_and(|m| m.kind == soulshale_game::mob::Kind::EnderDragon);
         if dragon {
-            crate::commands::kill_any(w.0.level_mut(), w.1, &dimension, id);
+            let (w_level, w_frame) = w.0.level_and_frame();
+            crate::commands::kill_any(w_level, w.1, w_frame, &dimension, id);
             return Ok(());
         }
         // CraftBukkit: `setHealth(0)`, then `die(generic)` at once (no damage, as Paper).
-        let source =
-            soulshale_game::survival::damage::DamageSource::of(w.1.world.level.damage_types.generic);
+        let source = soulshale_game::survival::damage::DamageSource::of(
+            w.1.world.level.damage_types.generic,
+        );
+        let (w_level, w_frame) = w.0.level_and_frame();
         crate::survival::WorldSurvival::with_entities(
-            w.0.level_mut(),
+            w_level,
             w.1,
+            w_frame,
             &dimension,
             |level, ents, e, cx| {
                 match ents.mob_mut(id) {
@@ -639,7 +644,8 @@ pub(super) fn mount(w: &mut PluginWorld<'_>, passenger: u128, vehicle: u128) -> 
         return Err(status::INVALID_ARGUMENT);
     }
     let dimension = w.0.dimension().to_owned();
-    if crate::commands::mount(w.0.level_mut(), w.1, &dimension, t, v) {
+    let (w_level, w_frame) = w.0.level_and_frame();
+    if crate::commands::mount(w_level, w.1, w_frame, &dimension, t, v) {
         Ok(())
     } else {
         Err(status::ERROR)
@@ -654,7 +660,8 @@ pub(super) fn dismount(w: &mut PluginWorld<'_>, passenger: u128) -> Result<()> {
         return Err(status::NOT_FOUND);
     }
     let dimension = w.0.dimension().to_owned();
-    crate::commands::dismount(w.0.level_mut(), w.1, &dimension, t);
+    let (w_level, w_frame) = w.0.level_and_frame();
+    crate::commands::dismount(w_level, w.1, w_frame, &dimension, t);
     Ok(())
 }
 

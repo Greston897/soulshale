@@ -68,9 +68,11 @@ pub(super) fn teleport(w: &mut PluginWorld<'_>, entity: u128, to: Location) -> R
     let target =
         crate::commands::local_target(w.0.entities(), world, id).ok_or(status::NOT_FOUND)?;
     if to.world == u32::from(world.0) {
+        let (w_level, w_frame) = w.0.level_and_frame();
         return exec::teleport_local(
-            w.0.level_mut(),
+            w_level,
             w.1,
+            w_frame,
             &target,
             pos,
             0,
@@ -86,6 +88,7 @@ pub(super) fn teleport(w: &mut PluginWorld<'_>, entity: u128, to: Location) -> R
     }
     exec::move_to_world(
         w.1,
+        w.0.frame(),
         &target,
         destination,
         pos,
@@ -234,7 +237,8 @@ pub(super) fn entity_nbt(w: &impl ReadWorld, entity: u128) -> Result<Compound> {
             && let Ok(world) = u16::try_from(w.world_id())
         {
             let dimension = global
-                .world.dimensions
+                .world
+                .dimensions
                 .name_or_overworld(crate::world::WorldId(world));
             nbt.insert(
                 "Dimension",

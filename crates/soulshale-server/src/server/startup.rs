@@ -37,7 +37,11 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
                 continue;
             }
             let dimension = global.world.dimensions.name_or_overworld(id).to_owned();
-            let has_ceiling = global.world.dimensions.facts(id).is_some_and(|f| f.has_ceiling);
+            let has_ceiling = global
+                .world
+                .dimensions
+                .facts(id)
+                .is_some_and(|f| f.has_ceiling);
             let keys = global.world.extra_data;
             searches.push(scope.spawn(move || {
                 let pos = world.search_dimension_spawn(has_ceiling);
@@ -122,12 +126,15 @@ pub(super) fn initial_spawn(
         spawn.y,
         spawn.z
     );
-    global.world.level.set_spawn(soulshale_storage::level_dat::Spawn {
-        dimension: "minecraft:overworld".to_owned(),
-        pos: [spawn.x, spawn.y, spawn.z],
-        yaw: 0.0,
-        pitch: 0.0,
-    });
+    global
+        .world
+        .level
+        .set_spawn(soulshale_storage::level_dat::Spawn {
+            dimension: "minecraft:overworld".to_owned(),
+            pos: [spawn.x, spawn.y, spawn.z],
+            yaw: 0.0,
+            pitch: 0.0,
+        });
     let at = soulshale_base::Vec3::new(
         f64::from(spawn.x) + 0.5,
         f64::from(spawn.y),

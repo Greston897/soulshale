@@ -317,7 +317,7 @@ pub(crate) fn tick(server: &mut Server) {
         return;
     }
     let now = Timestamp::now();
-    let scheduler = &server.global().operator.schedule;
+    let scheduler = &server.frame().operator.schedule;
     if scheduler
         .last_check
         .swap(now.as_second(), Ordering::Relaxed)
@@ -326,7 +326,7 @@ pub(crate) fn tick(server: &mut Server) {
         return;
     }
     let schedule = Arc::clone(&server.config().schedule);
-    let dir = server.global().operator.dir().to_owned();
+    let dir = server.frame().operator.dir().to_owned();
     for due in scheduler.due(&schedule, now, &dir) {
         if let Some(task) = schedule.task(&due.name) {
             // `run` logs why a task did not run.
@@ -343,10 +343,11 @@ pub(crate) fn run(
     task: &Task,
     restart_in: Option<u64>,
 ) -> Result<(), String> {
+    let frame = std::sync::Arc::clone(server.frame());
     let result = match &task.action {
         Action::Restart { reason } => {
             let global = server.global();
-            if global.operator.restart.plan().is_some() {
+            if frame.operator.restart.plan().is_some() {
                 Err("a restart is scheduled already".to_owned())
             } else {
                 let steps = schedule.countdown_of(task);
@@ -362,6 +363,7 @@ pub(crate) fn run(
                 };
                 if restart::schedule_with(
                     global,
+                    server.frame(),
                     seconds,
                     &reason,
                     Some(steps.into()),
@@ -384,7 +386,10 @@ pub(crate) fn run(
             let line = announcement(text);
             let global = server.global();
             log::info!("[Announcement] {}", global.edge.console_text(&line));
-            global.roster.players.broadcast_system(line, *action_bar, None);
+            global
+                .roster
+                .players
+                .broadcast_system(line, *action_bar, None);
             Ok(())
         }
         Action::Command { command } => {
@@ -405,13 +410,14 @@ pub(crate) fn run(
 
 /// Cancels the restart countdown `name` started; whether one ran.
 pub(crate) fn cancel_countdown(server: &Server, name: &str) -> bool {
+    let frame = std::sync::Arc::clone(server.frame());
     let global = server.global();
-    let ours = global
+    let ours = frame
         .operator
         .restart
         .plan()
         .is_some_and(|plan| plan.task.as_deref() == Some(name));
-    ours && restart::cancel(global).is_some()
+    ours && restart::cancel(global, server.frame()).is_some()
 }
 
 /// The text of an announcement: a JSON text component (`{...}`, `[...]`, `"..."`), else text

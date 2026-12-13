@@ -16,11 +16,12 @@ impl WorldPlayers {
         level: &mut Level,
         tick: u64,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
         blocks: &mut WorldBlocks<'_>,
         compute: &Compute,
     ) {
-        crate::commands::answer_suggestions(&mut level.entities, global, world);
+        crate::commands::answer_suggestions(&mut level.entities, global, frame, world);
         for (uuid, reconfigured) in std::mem::take(&mut self.left) {
             crate::scoreboard::left(global, uuid);
             crate::client_views::left(global, uuid, reconfigured);
@@ -28,17 +29,19 @@ impl WorldPlayers {
             if let Some(entry) = global.roster.players.remove(Uuid(uuid)) {
                 crate::voice::leave(global, uuid);
                 global
-                    .roster.players
+                    .roster
+                    .players
                     .broadcast(&join::player_info_remove(uuid), None);
                 if !reconfigured {
                     crate::plugins::connection_close(global, &entry);
                 }
             }
         }
-        self.tick_players(level, global, world, blocks);
+        self.tick_players(level, global, frame, world, blocks);
         crate::progress::tick_location(
             level,
             global,
+            frame,
             world,
             self.level.dimension.as_str(),
             compute,
@@ -68,7 +71,7 @@ impl WorldPlayers {
             player.connection.chat.chat_spam.tick();
             player.connection.chat.command_spam.tick();
         }
-        self.kick_floating(level, global, world, floating);
+        self.kick_floating(level, global, frame, world, floating);
         let entities = &mut level.entities;
         self.waypoints
             .tick(entities, global, compute, &global.plugin.packet_tap, tick);
@@ -97,12 +100,14 @@ impl WorldPlayers {
         &mut self,
         level: &mut Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
         compute: &Compute,
     ) {
         crate::progress::tick(
             level,
             global,
+            frame,
             world,
             self.level.dimension.as_str(),
             compute,
@@ -118,6 +123,7 @@ impl WorldPlayers {
         &mut self,
         level: &mut Level,
         global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
         floating: Vec<EntityId>,
     ) {
@@ -135,10 +141,13 @@ impl WorldPlayers {
             let Some(uuid) = level.entities.store.get(id).map(|e| e.uuid()) else {
                 continue;
             };
-            if let Some(reason) =
-                crate::plugins::player_kick(&global.plugin.plugins, u32::from(world.0), uuid, *reason)
-            {
-                self.leave(level, global, id, Some(Box::new(reason)));
+            if let Some(reason) = crate::plugins::player_kick(
+                &global.plugin.plugins,
+                u32::from(world.0),
+                uuid,
+                *reason,
+            ) {
+                self.leave(level, global, frame, id, Some(Box::new(reason)));
             }
         }
     }

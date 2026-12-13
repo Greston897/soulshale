@@ -36,11 +36,13 @@ pub(super) fn set_profile(
     let profile = p.profile.clone();
     let global = w.1;
     global
-        .roster.players
+        .roster
+        .players
         .update_info(Uuid(player), |e| e.profile = profile);
     // The tab list entry again (`ClientboundPlayerInfoRemovePacket` and the add).
     if let Some(entry) = global
-        .roster.players
+        .roster
+        .players
         .info_entries()
         .into_iter()
         .find(|e| e.uuid == player)

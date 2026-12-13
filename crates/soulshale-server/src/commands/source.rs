@@ -211,6 +211,8 @@ fn plugin_sender_kind(kind: &SourceKind, entity: Option<&SourceEntity>) -> (u32,
 pub(crate) struct CommandSource {
     /// The server, for suggestions.
     pub(crate) global: Arc<Global>,
+    /// The server's handle and operator tools, for the suggestions of the operator commands.
+    pub(crate) frame: Arc<crate::frame::Frame>,
     pub(crate) kind: SourceKind,
     /// Permission level 0..=4.
     pub(crate) level: u8,
@@ -256,7 +258,8 @@ impl soulshale_command::Source for CommandSource {
 
     fn online_player_names(&self) -> Vec<String> {
         self.global
-            .roster.players
+            .roster
+            .players
             .snapshot()
             .into_iter()
             .map(|p| p.name)
@@ -267,7 +270,10 @@ impl soulshale_command::Source for CommandSource {
         match &self.kind {
             SourceKind::Player { uuid, .. } => {
                 let operator = self.global.roster.access.op_level(*uuid).is_some();
-                self.global.plugin.plugins.has_permission(*uuid, node, operator)
+                self.global
+                    .plugin
+                    .plugins
+                    .has_permission(*uuid, node, operator)
             }
             SourceKind::Console
             | SourceKind::Rcon(_)
@@ -280,7 +286,10 @@ impl soulshale_command::Source for CommandSource {
         match &self.kind {
             SourceKind::Player { uuid, .. } => {
                 let operator = self.global.roster.access.op_level(*uuid).is_some();
-                self.global.plugin.plugins.permission_answer(*uuid, node, operator)
+                self.global
+                    .plugin
+                    .plugins
+                    .permission_answer(*uuid, node, operator)
             }
             SourceKind::Console
             | SourceKind::Rcon(_)
@@ -332,9 +341,9 @@ impl soulshale_command::Source for CommandSource {
             suggest::WHITELISTED => access.whitelisted_names(),
             suggest::PLUGINS => super::plugins_cmd::names(&self.global),
             suggest::PLUGIN_FILES => super::plugin_manager::files(&self.global),
-            suggest::SOULSHALE_BACKUPS => super::backup_cmd::names(&self.global),
-            suggest::SOULSHALE_FORKS => super::fork_cmd::names(&self.global),
-            suggest::SOULSHALE_SCHEDULE_TASKS => super::schedule_cmd::names(&self.global),
+            suggest::SOULSHALE_BACKUPS => super::backup_cmd::names(&self.frame),
+            suggest::SOULSHALE_FORKS => super::fork_cmd::names(&self.frame),
+            suggest::SOULSHALE_SCHEDULE_TASKS => super::schedule_cmd::names(&self.frame),
             suggest::SOULSHALE_SCHEDULE_WHEN => super::schedule_cmd::when_examples(false),
             suggest::SOULSHALE_SCHEDULE_WHEN_QUOTED => super::schedule_cmd::when_examples(true),
             suggest::SOULSHALE_SECONDS | suggest::SOULSHALE_RADIUS | suggest::SOULSHALE_REPLAY => {
@@ -345,7 +354,8 @@ impl soulshale_command::Source for CommandSource {
                 names.extend(
                     self.global
                         .systems
-                        .game.scoreboard()
+                        .game
+                        .scoreboard()
                         .holders()
                         .filter(|h| !names.iter().any(|n| n == h))
                         .map(str::to_owned)
@@ -356,7 +366,8 @@ impl soulshale_command::Source for CommandSource {
             suggest::TRIGGER_OBJECTIVES => self
                 .global
                 .systems
-                .game.scoreboard()
+                .game
+                .scoreboard()
                 .objectives()
                 .filter(|o| o.criteria == soulshale_game::scoreboard::CriteriaKind::Trigger)
                 .map(|o| o.name.clone())
@@ -395,7 +406,10 @@ impl soulshale_command::Source for CommandSource {
         let Some(set) = ParamSet::by_name(context) else {
             return true;
         };
-        let game = self.game.clone().unwrap_or_else(|| self.global.world.game());
+        let game = self
+            .game
+            .clone()
+            .unwrap_or_else(|| self.global.world.game());
         let (id, json) = match value {
             InlineOrId::Id(id) => (Some(id.as_str()), None),
             InlineOrId::Inline(tag) => (None, Some(crate::world_setup::nbt_to_json(tag))),
@@ -414,7 +428,10 @@ impl soulshale_command::Source for CommandSource {
 
     fn resource_exists(&self, registry: &str, id: &str) -> bool {
         // The reloadable registries of the data packs.
-        let game = self.game.clone().unwrap_or_else(|| self.global.world.game());
+        let game = self
+            .game
+            .clone()
+            .unwrap_or_else(|| self.global.world.game());
         match registry {
             "minecraft:loot_table" => return game.loot.contains(id),
             "minecraft:predicate" => return game.loot.has_predicate(id),
@@ -439,7 +456,8 @@ impl soulshale_command::Source for CommandSource {
             return self
                 .global
                 .systems
-                .game.functions()
+                .game
+                .functions()
                 .tag_names()
                 .map(str::to_owned)
                 .collect();
@@ -461,7 +479,8 @@ impl soulshale_command::Source for CommandSource {
     fn objective_names(&self) -> Vec<String> {
         self.global
             .systems
-            .game.scoreboard()
+            .game
+            .scoreboard()
             .objectives()
             .map(|o| o.name.clone())
             .collect()
@@ -470,7 +489,8 @@ impl soulshale_command::Source for CommandSource {
     fn team_names(&self) -> Vec<String> {
         self.global
             .systems
-            .game.scoreboard()
+            .game
+            .scoreboard()
             .teams()
             .map(|t| t.name.clone())
             .collect()
@@ -523,7 +543,8 @@ impl CommandSource {
             suggest::RANDOM_SEQUENCES => self
                 .global
                 .systems
-                .game.random_sequences()
+                .game
+                .random_sequences()
                 .ids()
                 .map(str::to_owned)
                 .collect(),
@@ -581,7 +602,10 @@ impl CommandSource {
             }
             suggest::LEARNABLE_RECIPES => {
                 // The book holds the recipes with displays: special recipes have none.
-                let game = self.game.clone().unwrap_or_else(|| self.global.world.game());
+                let game = self
+                    .game
+                    .clone()
+                    .unwrap_or_else(|| self.global.world.game());
                 builder.suggest_resource_ids(game.recipes.book.recipe_ids());
                 return None;
             }
@@ -612,6 +636,7 @@ impl CommandSource {
     /// A source with the defaults of `CommandSourceStack`'s constructor.
     pub(crate) fn new(
         global: Arc<Global>,
+        frame: Arc<crate::frame::Frame>,
         kind: SourceKind,
         level: u8,
         world: WorldId,
@@ -621,6 +646,7 @@ impl CommandSource {
     ) -> CommandSource {
         CommandSource {
             global,
+            frame,
             kind,
             level,
             world,
@@ -701,7 +727,12 @@ impl CommandSource {
             (None, _) => None,
         };
         player
-            .and_then(|uuid| global.roster.players.chat_name(crate::player_list::Uuid(uuid)))
+            .and_then(|uuid| {
+                global
+                    .roster
+                    .players
+                    .chat_name(crate::player_list::Uuid(uuid))
+            })
             .unwrap_or_else(|| self.display_name())
     }
 
@@ -733,15 +764,17 @@ impl CommandSource {
         }
         match &self.kind {
             SourceKind::Player { uuid, sink, .. } => {
-                let accepts = global
-                    .roster.players
-                    .connection(Uuid(*uuid))
-                    .is_none_or(|(_, inbox)| {
-                        inbox
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .accepts_system(false)
-                    });
+                let accepts =
+                    global
+                        .roster
+                        .players
+                        .connection(Uuid(*uuid))
+                        .is_none_or(|(_, inbox)| {
+                            inbox
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .accepts_system(false)
+                        });
                 if accepts {
                     sink.send(&SystemChat {
                         content: message,
@@ -824,7 +857,9 @@ impl CommandSource {
         let own = self.receiver_uuid();
         if feedback {
             for entry in global.roster.players.snapshot() {
-                if Some(entry.uuid.0) != own && global.roster.access.op_level(entry.uuid.0).is_some() {
+                if Some(entry.uuid.0) != own
+                    && global.roster.access.op_level(entry.uuid.0).is_some()
+                {
                     let accepts = entry
                         .inbox
                         .lock()

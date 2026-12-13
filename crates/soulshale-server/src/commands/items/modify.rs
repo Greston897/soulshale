@@ -234,7 +234,8 @@ fn full_name(
     let curse = env
         .global
         .systems
-        .game.in_tag("minecraft:enchantment", "minecraft:curse", name);
+        .game
+        .in_tag("minecraft:enchantment", "minecraft:curse", name);
     let mut out = description.clone();
     if out.style.color.is_none() {
         out.style.color = Some(Color::Named(if curse {

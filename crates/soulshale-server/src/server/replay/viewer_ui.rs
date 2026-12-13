@@ -21,7 +21,8 @@ impl Server {
             return Vec::new();
         };
         self.global
-            .roster.players
+            .roster
+            .players
             .snapshot()
             .into_iter()
             .filter(|p| guard.is_viewer(p.uuid.0))
@@ -30,7 +31,10 @@ impl Server {
 
     fn tell(&self, name: &str, lines: Vec<Component>) {
         for l in lines {
-            self.global.roster.players.broadcast_system_to(l, |n| n == name);
+            self.global
+                .roster
+                .players
+                .broadcast_system_to(l, |n| n == name);
         }
     }
 
@@ -188,7 +192,8 @@ impl Server {
         };
         let op = self.global.roster.access.op_level(uuid);
         self.global
-            .plugin.plugins
+            .plugin
+            .plugins
             .permission_answer(uuid, node, op.is_some())
             .unwrap_or(op.unwrap_or(0) >= level)
     }

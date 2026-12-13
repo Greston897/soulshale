@@ -519,7 +519,7 @@ pub(crate) fn run_tag(
                     Some(id) => env.level.entities.remove_tag(id, &name),
                     None => {
                         let (uuid, name) = (target.uuid, name.clone());
-                        env.global.run_in_world(target.world, move |world| {
+                        env.frame.run_in_world(target.world, move |world| {
                             let entities = world.entities_mut();
                             if let Some(id) = select::find_uuid(entities, uuid) {
                                 if add {

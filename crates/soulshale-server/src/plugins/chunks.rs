@@ -86,7 +86,8 @@ fn light(level: &soulshale_game::level::Level, x: i32, z: i32) -> Result<Vec<u8>
 /// tick. Without subscribers it costs one mask test and the world tracks nothing.
 pub(crate) fn report_saved(world: &mut crate::world::ServerWorld, global: &crate::global::Global) {
     let wants = global
-        .plugin.plugins
+        .plugin
+        .plugins
         .wants(soulshale_abi::events::event::CHUNKS_SAVED);
     let Some(saved) = world.chunks_mut().track_saved(wants) else {
         return;

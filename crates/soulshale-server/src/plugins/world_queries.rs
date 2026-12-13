@@ -68,7 +68,8 @@ pub(super) fn poi(
 fn clock_index(global: &Global, clock: Key) -> Result<usize> {
     let id = keys::require(clock)?;
     global
-        .world.level
+        .world
+        .level
         .clocks()
         .index(id)
         .ok_or_else(|| Error::not_found("no such world clock"))

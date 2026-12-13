@@ -41,9 +41,9 @@ pub(super) fn run(
     op: SoulshaleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &std::sync::Arc<crate::frame::Frame>,
 ) -> Result<i32, CommandError> {
-    let handle = global.handle.get().ok_or_else(not_running)?;
+    let handle = frame.handle.get().ok_or_else(not_running)?;
     let arg = |name: &str| parsed.args.string(name).map_or("", String::as_str).trim();
     let task: Task = match op {
         SoulshaleOp::ConfigList => {
@@ -96,7 +96,8 @@ pub(super) fn run(
 fn dimensions(server: &Server) -> Vec<String> {
     server
         .global_arc()
-        .world.dimensions
+        .world
+        .dimensions
         .names()
         .map(str::to_owned)
         .collect()

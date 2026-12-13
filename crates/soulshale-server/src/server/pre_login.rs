@@ -80,7 +80,8 @@ impl Server {
         let max = self.config.server.security.max_joins_per_tick;
         let pre = self
             .global
-            .plugin.plugins
+            .plugin
+            .plugins
             .wants(soulshale_abi::events::event::PLAYER_PRE_LOGIN);
         let mut verified = 0;
         while verified < max {
@@ -130,7 +131,8 @@ impl Server {
         let (reason, refusal) = self.can_player_login(uuid, &ip, check.memory);
         let decided = if self
             .global
-            .plugin.plugins
+            .plugin
+            .plugins
             .wants(soulshale_abi::events::event::PLAYER_LOGIN)
         {
             let name = check.profile.name.clone();
