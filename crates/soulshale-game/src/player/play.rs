@@ -746,6 +746,9 @@ pub struct Digging {
     swing_server: bool,
     /// The item of the stack in the hand when the use on a block started.
     use_before: u16,
+    /// A plugin cancelled the use or the placement the client already predicted: the
+    /// inventory is sent again so the client shows the stack the use left untouched.
+    plugin_denied: bool,
 }
 
 /// `getDestroyProgress` of `state` for the actor.
