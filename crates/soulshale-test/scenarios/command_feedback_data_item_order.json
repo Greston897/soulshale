@@ -1,0 +1,39 @@
+{
+  "description": "Key order of compounds built from codecs in /data get output: item stacks in container Items (Slot, id, count, components), a player's Inventory and equipment, armor stand equipment, item components, block entity data (dispenser, sign, banner) and storage copies of them, all in java.util.HashMap order like Vanilla.",
+  "tier": "fast",
+  "dimensions": true,
+  "feedback": true,
+  "region": [[-16, -61, -16], [31, -58, 31]],
+  "ticks": 4,
+  "rules": {"spawn_monsters": "false"},
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [1.5, -60.0, 2.5]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "setblock 0 -60 0 minecraft:dispenser[facing=up]"},
+    {"tick": 1, "op": "command", "command": "setblock 2 -60 0 minecraft:oak_sign"},
+    {"tick": 1, "op": "command", "command": "setblock 4 -60 0 minecraft:white_banner"},
+    {"tick": 1, "op": "command", "command": "summon minecraft:armor_stand 6.5 -60 6.5 {NoGravity:1b,equipment:{head:{id:\"minecraft:iron_helmet\"},mainhand:{id:\"minecraft:stone\",count:2}}}"},
+    {"tick": 2, "op": "command", "command": "item replace block 0 -60 0 container.0 with minecraft:diamond 5"},
+    {"tick": 2, "op": "command", "command": "item replace block 0 -60 0 container.4 with minecraft:diamond_sword[minecraft:damage=3,minecraft:custom_name=\"x\",minecraft:enchantments={\"minecraft:sharpness\":2},minecraft:custom_data={b:1,a:2,Slot:3}]"},
+    {"tick": 2, "op": "command", "command": "item replace block 0 -60 0 container.8 with minecraft:white_banner[minecraft:banner_patterns=[{pattern:\"minecraft:stripe_top\",color:\"red\"}]]"},
+    {"tick": 2, "op": "command", "command": "item replace entity steve hotbar.0 with minecraft:apple 3"},
+    {"tick": 2, "op": "command", "command": "item replace entity steve hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:\"minecraft:healing\",custom_color:255}]"},
+    {"tick": 2, "op": "command", "command": "item replace entity steve armor.head with minecraft:iron_helmet[minecraft:trim={material:\"minecraft:gold\",pattern:\"minecraft:coast\"}]"},
+    {"tick": 2, "op": "command", "command": "item replace entity steve weapon.offhand with minecraft:shield"},
+    {"tick": 2, "op": "command", "command": "data merge block 2 -60 0 {front_text:{messages:[\"a\",\"b\",\"\",\"\"],color:\"red\"}}"},
+    {"tick": 2, "op": "command", "command": "data merge block 4 -60 0 {patterns:[{pattern:\"minecraft:stripe_top\",color:\"red\"}]}"},
+    {"tick": 3, "op": "command", "command": "data get block 0 -60 0 Items"},
+    {"tick": 3, "op": "command", "command": "data get block 0 -60 0 Items[1].components"},
+    {"tick": 3, "op": "command", "command": "data get block 0 -60 0"},
+    {"tick": 3, "op": "command", "command": "data get block 2 -60 0"},
+    {"tick": 3, "op": "command", "command": "data get block 4 -60 0"},
+    {"tick": 3, "op": "command", "command": "data get entity steve Inventory"},
+    {"tick": 3, "op": "command", "command": "data get entity steve equipment"},
+    {"tick": 3, "op": "command", "command": "data get entity @e[type=minecraft:armor_stand,limit=1] equipment"},
+    {"tick": 3, "op": "command", "command": "data modify storage t:i a set from block 0 -60 0 Items[1]"},
+    {"tick": 3, "op": "command", "command": "data modify storage t:i b set from entity steve Inventory"},
+    {"tick": 3, "op": "command", "command": "data modify storage t:i c set from block 2 -60 0 front_text"},
+    {"tick": 3, "op": "command", "command": "data get storage t:i"}
+  ]
+}
