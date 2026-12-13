@@ -46,6 +46,7 @@ pub mod scoreboard;
 pub mod server;
 pub mod slots;
 pub mod structures;
+pub mod trim;
 pub mod worldgen;
 pub mod worlds;
 
@@ -72,6 +73,7 @@ pub use scheduler::SchedulerGlobal;
 pub use scoreboard::ScoreboardGlobal;
 pub use server::ServerGlobal;
 pub use structures::{StructuresGlobal, StructuresRead, StructuresWrite};
+pub use trim::TrimGlobal;
 pub use worldgen::{StructureDecision, StructureHook, StructurePart, StructureTransformers};
 pub use worlds::{WorldsGlobal, WorldsRead, WorldsWrite};
 
@@ -263,7 +265,7 @@ super_traits! {
     Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal,
         ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
         MapsGlobal, NetworkGlobal, PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal,
-        ServerGlobal, StructuresGlobal, WorldsGlobal, WorldHandles
+        ServerGlobal, StructuresGlobal, TrimGlobal, WorldsGlobal, WorldHandles
 }
 
 super_traits! {

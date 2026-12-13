@@ -104,6 +104,7 @@ pub mod structure_hook;
 mod structures;
 #[cfg(test)]
 mod test_level;
+mod trim;
 mod world_broadcast;
 mod world_effects;
 mod world_extras;
@@ -126,6 +127,7 @@ pub use player_events::{
     plugin_game_mode, virtual_host,
 };
 pub use populators::with_populators;
+pub use trim::{StoredRun, TrimPorts};
 
 /// Loads the plugins of `dir/plugins` with the `plugins.*` settings, with the packet tap the
 /// network layer asks about every packet. `vanilla_jar` is where plugins get Mojang's server

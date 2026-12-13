@@ -4,6 +4,7 @@ members = [
     "crates/*",
     "crates/soulshale-plugin-host/tests/plugins/*",
     "examples/*",
+    "plugins/*",
     "tools/loadbot",
     "tools/microbench",
     "tools/packet-bench",

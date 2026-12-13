@@ -1,0 +1,9 @@
+# The package description the server reads before it loads the library.
+id = "soulshale-trim"
+name = "Trim"
+version = "1.0.0"
+api = "1.0"
+library = "soulshale_trim"
+threading = "concurrent"
+uses = ["files"]
+description = "Removes chunks players only passed by to save disk space, with an undo store (/trim)."

@@ -35,7 +35,7 @@ pub(crate) struct OperatorState {
     pub(crate) schedule: schedule::Scheduler,
     /// What the players were told about failed plugin world generators.
     pub(crate) generator_notices: generator_notices::Notices,
-    /// Trims of barely visited chunks (#715).
+    /// The world storage of trims (`soulshale.trim`).
     pub(crate) trim: trim::Trims,
     /// What removed tools (maintenance mode, forks of worlds) left in the server folder.
     pub(crate) retired: retired::Retired,
@@ -190,10 +190,10 @@ pub(crate) fn backup_finished(
     }
 }
 
-/// At the start: goes on with the pregenerations and trims of the last run.
+/// At the start: goes on with the pregenerations of the last run; the trims' folders.
 pub(crate) fn resume(server: &mut crate::server::Server) {
     pregen::resume(server);
-    trim::resume(server);
+    trim::start(server);
 }
 
 /// Runs once per tick on the server: the restart countdown, the scheduled tasks, the block
@@ -204,7 +204,6 @@ pub(crate) fn tick(server: &mut crate::server::Server, tick: u64) {
     schedule::tick(server);
     generator_notices::tick(server.global(), server.frame(), tick);
     pregen::report(server.global(), server.frame(), tick);
-    trim::tick(server, tick);
     if tick.is_multiple_of(6000) {
         let operator = &server.frame().operator;
         if !operator.pregen.list().is_empty() {

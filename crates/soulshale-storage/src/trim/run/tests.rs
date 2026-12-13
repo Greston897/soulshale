@@ -8,13 +8,12 @@ use crate::service::{IoPool, RegionStore, StoreSettings};
 use crate::trim::WatchedStore;
 use crate::{AnvilCodec, Compression, WorldFormat, blocking};
 
-const RULES: Settings = Settings {
-    rules: Rules {
-        max_inhabited_ticks: 200,
-    },
-    protect_radius: 1,
-    spawn_radius: 2,
+const RULES: Rules = Rules {
+    max_inhabited_ticks: 200,
 };
+
+/// The chunks to remove of one region, with their stamps.
+type RegionChunks = ((i32, i32), Vec<(ChunkPos, u64)>);
 
 /// The chunk and entities records of a chunk.
 type Records = (Arc<[u8]>, Option<Arc<[u8]>>);
@@ -141,51 +140,94 @@ impl World {
         }
     }
 
-    fn plan(&self, protected: &Protected) -> Plan {
-        scan(
-            &self.target,
-            &RULES,
-            protected,
-            &Control::default(),
-            &Offline,
-        )
-        .unwrap()
-        .unwrap()
+    /// What a scan says about every stored chunk.
+    fn scan(&self) -> Vec<Scanned> {
+        region_files(&self.target.dir, "region")
+            .into_iter()
+            .flat_map(|region| scan_region(&self.target, RULES, region).unwrap())
+            .collect()
     }
 
-    fn start(&self, plan: &Plan) -> RunDir {
+    /// The chunks to remove by region (what the rules let go, but `protected`), with stamps.
+    fn plan(&self, protected: &[ChunkPos]) -> Vec<RegionChunks> {
+        let mut out: Vec<RegionChunks> = Vec::new();
+        for chunk in self.scan() {
+            if chunk.keep.is_some() || protected.contains(&chunk.pos) {
+                continue;
+            }
+            let region = (chunk.pos.x >> 5, chunk.pos.z >> 5);
+            match out.last_mut() {
+                Some((r, chunks)) if *r == region => chunks.push((chunk.pos, chunk.stamp)),
+                _ => out.push((region, vec![(chunk.pos, chunk.stamp)])),
+            }
+        }
+        out
+    }
+
+    fn start(&self) -> RunDir {
         let run = RunDir::create(&self.trash(), "minecraft:overworld").unwrap();
-        state(plan).save(&run).unwrap();
+        run.write_meta(&serde_json::json!({"format": "anvil"}))
+            .unwrap();
         run
     }
 
-    fn apply(
+    /// Removes the planned chunks from region index `from` on: removed and freed, or `None`
+    /// with the index of the region where the owner was gone.
+    fn trim(
         &self,
-        protected: &Protected,
+        plan: &[RegionChunks],
         run: &RunDir,
         from: usize,
         guard: &dyn Guard,
-    ) -> Applied {
-        let plan = RunState::load(run).unwrap().plan;
-        let control = Control::default();
-        apply(
-            &self.target,
-            &RULES,
-            protected,
-            &plan,
-            run,
-            from,
-            &control,
-            guard,
-            &mut |next, done| {
-                let mut s = RunState::load(run).unwrap();
-                s.next = next;
-                s.removed = done.removed;
-                s.save(run).unwrap();
-            },
-        )
-        .unwrap()
+    ) -> Result<(u64, u64), usize> {
+        let (mut removed, mut freed) = (0, 0);
+        for (i, (region, chunks)) in plan.iter().enumerate().skip(from) {
+            let Some((r, f)) =
+                remove_region(&self.target, RULES, (*region, chunks), run, guard).unwrap()
+            else {
+                return Err(i);
+            };
+            removed += r;
+            freed += f;
+        }
+        Ok((removed, freed))
     }
+
+    /// Puts back every undo file of `run`: restored and present.
+    fn undo(&self, run: &RunDir) -> (u64, u64) {
+        let (mut restored, mut present) = (0, 0);
+        for file in run.batches().unwrap() {
+            match restore_file(&self.target, &file, &Offline).unwrap() {
+                FileRestored::Done {
+                    restored: r,
+                    present: p,
+                } => {
+                    restored += r;
+                    present += p;
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        blocking::commit(&*self.target.store).unwrap();
+        (restored, present)
+    }
+}
+
+/// Bytes of the region, entities and POI files of a dimension.
+fn stored_bytes(dir: &Path) -> u64 {
+    ["region", "entities", "poi"]
+        .iter()
+        .map(|folder| {
+            soulshale_platform::fs::read_dir(dir.join(folder)).map_or(0, |entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter_map(|e| e.metadata().ok())
+                    .filter(soulshale_platform::fs::Metadata::is_file)
+                    .map(|m| m.len())
+                    .sum::<u64>()
+            })
+        })
+        .sum()
 }
 
 impl Drop for World {
@@ -205,27 +247,27 @@ fn positions() -> Vec<ChunkPos> {
     out
 }
 
-fn state(plan: &Plan) -> RunState {
-    RunState {
-        plan: plan.clone(),
-        settings: RULES,
-        format: "anvil".to_owned(),
-        state: "running".to_owned(),
-        next: 0,
-        removed: 0,
-        freed: 0,
-    }
-}
-
 /// Every third chunk was inhabited, one holds a named mob, one is protected: the rest is
 /// planned, removed, compacted away and put back by undo exactly as it was.
 #[test]
 fn trim_and_undo_round_trip() {
     let world = World::new("round-trip");
-    let mut protected = Protected::default();
-    protected.add(ChunkPos::new(34, 1), 0, Keep::Protected);
-    let plan = world.plan(&protected);
-    let mut planned: Vec<ChunkPos> = plan.regions.iter().flat_map(|r| r.chunks.clone()).collect();
+    let scanned = world.scan();
+    assert_eq!(scanned.len(), positions().len());
+    let kept = |why: Keep| scanned.iter().filter(|c| c.keep == Some(why)).count();
+    assert_eq!(kept(Keep::Inhabited), 7);
+    assert_eq!(kept(Keep::Entity), 1);
+    assert!(scanned.iter().all(|c| c.stamp != 0 && c.bytes > 0));
+    assert!(
+        scanned
+            .iter()
+            .all(|c| c.inhabited_ticks == 40 || c.inhabited_ticks == 100_000)
+    );
+    let plan = world.plan(&[ChunkPos::new(34, 1)]);
+    let mut planned: Vec<ChunkPos> = plan
+        .iter()
+        .flat_map(|(_, c)| c.iter().map(|&(pos, _)| pos))
+        .collect();
     planned.sort_unstable();
     let mut expected: Vec<ChunkPos> = positions()
         .into_iter()
@@ -235,23 +277,17 @@ fn trim_and_undo_round_trip() {
         .collect();
     expected.sort_unstable();
     assert_eq!(planned, expected);
-    assert_eq!(plan.scanned, positions().len() as u64);
-    assert!(plan.kept.contains(&(Keep::Inhabited, 7)), "{:?}", plan.kept);
-    assert!(plan.kept.contains(&(Keep::Entity, 1)), "{:?}", plan.kept);
-    assert!(plan.kept.contains(&(Keep::Protected, 1)), "{:?}", plan.kept);
-    assert_eq!(Plan::from_json(&plan.to_json()).unwrap(), plan);
 
-    let before = crate::trim::stored_bytes(&world.dir);
-    let run = world.start(&plan);
-    let applied = world.apply(&protected, &run, 0, &Offline);
-    assert_eq!(applied.removed, expected.len() as u64);
-    assert!(!applied.stopped);
+    let before = stored_bytes(&world.dir);
+    let run = world.start();
+    let (removed, freed) = world.trim(&plan, &run, 0, &Offline).unwrap();
+    assert_eq!(removed, expected.len() as u64);
     for pos in &expected {
         assert_eq!(world.chunk(*pos), None, "{pos:?}");
     }
-    let after = crate::trim::stored_bytes(&world.dir);
+    let after = stored_bytes(&world.dir);
     assert!(after < before, "{before} -> {after}");
-    assert_eq!(applied.freed, before - after);
+    assert_eq!(freed, before - after);
     world.check_nothing_lost();
 
     // A chunk generated again meanwhile stays as it is.
@@ -263,9 +299,9 @@ fn trim_and_undo_round_trip() {
             world.records[&expected[1]].0.clone(),
         )],
     );
-    let undone = undo(&world.target, &run, &Control::default(), &Offline).unwrap();
-    assert_eq!(undone.restored, expected.len() as u64 - 1);
-    assert_eq!(undone.present, 1);
+    let (restored, present) = world.undo(&run);
+    assert_eq!(restored, expected.len() as u64 - 1);
+    assert_eq!(present, 1);
     for (pos, (bytes, _)) in &world.records {
         if *pos != regenerated {
             assert_eq!(world.chunk(*pos).as_ref(), Some(bytes), "{pos:?}");
@@ -296,28 +332,26 @@ impl Guard for CrashGuard {
 #[test]
 fn killed_during_a_trim() {
     let world = World::new("crash");
-    let protected = Protected::default();
-    let plan = world.plan(&protected);
-    assert_eq!(plan.regions.len(), 2);
+    let plan = world.plan(&[]);
+    assert_eq!(plan.len(), 2);
     for crash_at in [1, 2] {
-        let run = world.start(&plan);
+        let run = world.start();
         let guard = CrashGuard {
             region: Mutex::new(0),
             crash_at,
         };
-        let applied = world.apply(&protected, &run, 0, &guard);
-        assert!(applied.stopped);
+        let stopped = world.trim(&plan, &run, 0, &guard).unwrap_err();
+        assert_eq!(stopped, crash_at - 1);
         world.check_nothing_lost();
-        // The run goes on where its progress says.
-        let next = RunState::load(&run).unwrap().next;
-        assert_eq!(next, crash_at - 1);
-        world.apply(&protected, &run, next, &Offline);
+        // A resumed trim redoes the region it was in, with the stamps of its scan: the
+        // chunks removed before the crash are gone (their stamp differs), the rest goes.
+        world.trim(&plan, &run, stopped, &Offline).unwrap();
         world.check_nothing_lost();
         for runs in RunDir::list(&world.trash(), "minecraft:overworld")
             .iter()
             .rev()
         {
-            undo(&world.target, runs, &Control::default(), &Offline).unwrap();
+            world.undo(runs);
         }
         for (pos, (bytes, _)) in &world.records {
             assert_eq!(world.chunk(*pos).as_ref(), Some(bytes), "{pos:?}");
@@ -352,20 +386,85 @@ impl Guard for SavingGuard {
 #[test]
 fn chunks_saved_meanwhile_stay() {
     let world = World::new("saved");
-    let protected = Protected::default();
-    let plan = world.plan(&protected);
-    let run = world.start(&plan);
+    let plan = world.plan(&[]);
+    let run = world.start();
     let saved = world.records[&ChunkPos::new(0, 0)].0.clone();
     let guard = SavingGuard {
         store: Arc::clone(&world.target.store),
         saved: Arc::clone(&saved),
     };
-    let applied = world.apply(&protected, &run, 0, &guard);
-    let firsts: Vec<ChunkPos> = plan.regions.iter().map(|r| r.chunks[0]).collect();
-    assert_eq!(applied.removed, plan.chunks() - firsts.len() as u64);
+    let (removed, _) = world.trim(&plan, &run, 0, &guard).unwrap();
+    let firsts: Vec<ChunkPos> = plan.iter().map(|(_, c)| c[0].0).collect();
+    let planned: usize = plan.iter().map(|(_, c)| c.len()).sum();
+    assert_eq!(removed, (planned - firsts.len()) as u64);
     for pos in firsts {
         assert_eq!(world.chunk(pos), Some(Arc::clone(&saved)), "{pos:?}");
     }
+}
+
+/// The owner says a chunk is loaded (or has a player near): it stays.
+struct LoadedGuard(ChunkPos);
+
+impl Guard for LoadedGuard {
+    fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Vec<ChunkPos>> {
+        Some(change(
+            candidates.into_iter().filter(|&p| p != self.0).collect(),
+        ))
+    }
+}
+
+/// A chunk loaded or changed after the scan is never removed: one the world saved again since
+/// the scan (other bytes, still barely visited) keeps its new records, one the owner reports
+/// as loaded stays as it is; the others go. Without a stamp (a plan from before stamps) the
+/// changed chunk is judged again and goes.
+#[test]
+fn chunks_loaded_or_changed_after_the_scan_stay() {
+    let world = World::new("after-scan");
+    let plan = world.plan(&[]);
+    let (_, chunks) = &plan[0];
+    let changed = chunks[0].0;
+    let loaded = chunks[1].0;
+    // Saved again: players passed by once more, still barely.
+    let golden = crate::chunk_nbt::tests::golden();
+    let codec = AnvilCodec {
+        codec: crate::chunk_nbt::tests::codec(&golden),
+        compression: Compression::Deflate,
+    };
+    let mut root = golden[1].2.clone();
+    root.insert("xPos", changed.x);
+    root.insert("zPos", changed.z);
+    root.insert("InhabitedTime", 41_i64);
+    for key in ["block_entities", "block_ticks", "fluid_ticks"] {
+        root.insert(key, List::new());
+    }
+    let (meta, resaved) = codec.write_root(&root, 12).unwrap();
+    blocking::run(
+        &*world.target.store,
+        vec![StoreOp::Put {
+            key: RecordKey::chunk(DimensionId(0), changed),
+            meta,
+            bytes: Arc::clone(&resaved),
+        }],
+    );
+    blocking::commit(&*world.target.store).unwrap();
+    let run = world.start();
+    let (removed, _) = world
+        .trim(&plan[..1], &run, 0, &LoadedGuard(loaded))
+        .unwrap();
+    assert_eq!(removed, chunks.len() as u64 - 2);
+    assert_eq!(world.chunk(changed), Some(Arc::clone(&resaved)));
+    assert_eq!(world.chunk(loaded), Some(world.records[&loaded].0.clone()));
+    for &(pos, _) in &chunks[2..] {
+        assert_eq!(world.chunk(pos), None, "{pos:?}");
+    }
+
+    let unstamped: Vec<(ChunkPos, u64)> = vec![(changed, 0)];
+    let run = world.start();
+    let (removed, _) = world
+        .trim(&[(plan[0].0, unstamped)], &run, 0, &Offline)
+        .unwrap();
+    assert_eq!(removed, 1);
+    assert_eq!(world.chunk(changed), None);
 }
 
 /// Compaction keeps every record of a file and its format readable; the own format too.

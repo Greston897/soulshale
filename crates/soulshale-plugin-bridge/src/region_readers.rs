@@ -17,7 +17,7 @@ const REGION_READERS: &[(&str, &str)] = &[
     ("dynmap", "its full render finds no saved chunks"),
     (
         "Chunky",
-        "`/chunky trim` finds nothing to trim (`/soulshale trim` works on both formats)",
+        "`/chunky trim` finds nothing to trim (the `soulshale-trim` plugin's `/trim` works on both formats)",
     ),
 ];
 

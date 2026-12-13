@@ -150,6 +150,9 @@ pub trait PluginFrame: CommandFrame {
 
     /// Sets `pause-when-empty-seconds`; false when the server does not run.
     fn set_pause_when_empty(&self, seconds: i32) -> bool;
+
+    /// The world storage of trims (`soulshale.trim`).
+    fn trim(&self) -> &dyn crate::TrimPorts;
 }
 
 impl std::fmt::Debug for dyn PluginFrame {

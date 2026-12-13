@@ -22,6 +22,7 @@ mod overrides;
 pub mod properties;
 mod rule;
 pub mod schedule;
+mod trim_section;
 
 pub use catalogue::*;
 pub use overrides::{KEEP, Override, property_override};
@@ -347,6 +348,7 @@ impl Config {
         };
         let text = if write {
             let text = drop_retired_keys(&toml_path, text);
+            let text = trim_section::move_to_plugin(dir, &toml_path, text);
             migrate_retired_profile(&toml_path, text)
         } else {
             text

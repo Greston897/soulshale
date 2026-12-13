@@ -2279,6 +2279,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-trim"
+version = "0.1.0-beta.31"
+dependencies = [
+ "serde_json",
+ "soulshale-plugin",
+]
+
+[[package]]
 name = "soulshale-web"
 version = "0.1.0-beta.31"
 dependencies = [

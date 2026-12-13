@@ -22,6 +22,12 @@ version shows its section.
   `soulshale.toml` on the next start. A server that was in maintenance mode logs a warning and
   lets everyone join. Fork folders stay untouched but no longer load (the log names them); a
   player who was inside a fork joins at the spawn with their own inventory.
+- Trimming barely visited chunks moved out of the server into the plugin `soulshale-trim`
+  (package `<release>-trim.vlp`): the command is now `/trim` instead of `/soulshale trim`, and
+  the offline command `soulshale trim` was removed. A `[trim]` section of `soulshale.toml` moves
+  once into `plugins/soulshale-trim/config.toml`; an unfinished trim goes on and existing undo
+  stores stay usable once the plugin is installed. The server still does the removal itself:
+  only chunks that are not loaded, have no player near and were not saved since the scan.
 
 ## 0.1.0-beta.31
 
