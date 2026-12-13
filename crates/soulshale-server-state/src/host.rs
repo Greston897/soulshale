@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-/// What the program around the server lets it do with the process ([`crate::ServerBuilder::host`]).
+/// What the program around the server lets it do with the process (`ServerBuilder::host` of `soulshale-server`).
 /// The default is an embedding application: the server replaces no program and keeps no
 /// players across a restart.
 #[derive(Clone, Debug, Default)]

@@ -15,7 +15,7 @@ pub use soulshale_game::survival::player::PlayerTime;
 use soulshale_protocol::text::Component;
 use soulshale_protocol::{Packet, SharedPacket};
 
-use crate::world::WorldId;
+use crate::WorldId;
 
 /// A player UUID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -119,42 +119,6 @@ impl fmt::Debug for PlayerEntry {
 }
 
 impl PlayerEntry {
-    /// The entry of a player that joins into `world`.
-    pub(crate) fn joining(
-        arrival: &crate::players::Arrival,
-        world: WorldId,
-        address: std::net::SocketAddr,
-    ) -> Self {
-        PlayerEntry {
-            uuid: Uuid(arrival.uuid),
-            name: arrival.profile.name.clone(),
-            world,
-            info: InfoEntry {
-                uuid: arrival.uuid,
-                profile: arrival.profile.clone(),
-                game_mode: arrival.game_mode,
-                latency: arrival.sink.latency_ms(),
-                model_customisation: arrival.client.model_customisation,
-                chat_session: None,
-                display_name: None,
-                list_order: 0,
-            },
-            sink: Arc::clone(&arrival.sink),
-            inbox: Arc::clone(&arrival.inbox),
-            ip: address.ip().to_string(),
-            port: address.port(),
-            allows_listing: arrival.client.allows_listing,
-            details: arrival.details.clone(),
-            bedrock: arrival.virtual_connection && !arrival.memory_connection,
-            debug_subscriptions: 0,
-            presence: Arc::default(),
-            own_time: None,
-            own_weather: None,
-            hidden: Vec::new(),
-            chat_name: None,
-        }
-    }
-
     /// `ServerPlayer.sendChatMessage` to this player (see [`PlayerList::send_chat`]).
     pub fn send_chat(&self, message: &ChatMessage, chat_type: &ChatTypeBound, max_pending: usize) {
         let listed = PlayerList::lists(self, message.sender);
@@ -697,39 +661,5 @@ impl PlayerList {
         for sink in sinks {
             sink.send_shared(shared);
         }
-    }
-}
-
-/// The players one world finds in the other worlds (`getPlayerInAnyDimension`): their
-/// presence as published before the world's current tick.
-pub(crate) struct WorldElsewhere {
-    global: std::sync::Weak<crate::global::Global>,
-    world: WorldId,
-    tick: std::sync::atomic::AtomicU64,
-}
-
-impl WorldElsewhere {
-    /// For the world `world`.
-    pub(crate) fn new(global: &Arc<crate::global::Global>, world: WorldId) -> WorldElsewhere {
-        WorldElsewhere {
-            global: Arc::downgrade(global),
-            world,
-            tick: std::sync::atomic::AtomicU64::new(0),
-        }
-    }
-}
-
-impl soulshale_game::presence::PlayersElsewhere for WorldElsewhere {
-    fn find(&self, uuid: u128) -> Option<soulshale_game::presence::RemotePlayer> {
-        let global = self.global.upgrade()?;
-        let (world, presence) = global.roster.players.presence(Uuid(uuid))?;
-        if world == self.world {
-            return None;
-        }
-        presence.read(self.tick.load(std::sync::atomic::Ordering::Relaxed))
-    }
-
-    fn set_tick(&self, tick: u64) {
-        self.tick.store(tick, std::sync::atomic::Ordering::Relaxed);
     }
 }

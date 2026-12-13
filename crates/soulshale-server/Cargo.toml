@@ -23,6 +23,7 @@ tokio.workspace = true
 soulshale-game.workspace = true
 soulshale-command.workspace = true
 soulshale-world.workspace = true
+soulshale-server-state.workspace = true
 soulshale-protocol.workspace = true
 soulshale-nbt.workspace = true
 soulshale-net.workspace = true

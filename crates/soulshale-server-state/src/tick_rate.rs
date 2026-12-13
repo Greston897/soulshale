@@ -14,7 +14,7 @@ pub const NANOS_PER_SECOND: u64 = 1_000_000_000;
 pub const DEFAULT_TICK_RATE: f32 = 20.0;
 
 /// Tick rate, freeze, step and sprint state of the server, as in Vanilla
-/// (`ServerTickRateManager`). Shared in [`Global`](crate::global::Global): the server loop
+/// (`ServerTickRateManager`). Shared in `Global`: the server loop
 /// reads it once per tick, `/tick` changes it.
 #[derive(Debug)]
 pub struct TickRateManager {

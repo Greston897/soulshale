@@ -30,7 +30,7 @@ use soulshale_world::tracking::{ChunkTrackerProvider, EntityTrackerProvider};
 use crate::compute::{Compute, ComputePool, Scheduler};
 use crate::global::Global;
 use crate::net::{NetState, VanillaPack};
-use crate::player_list::{PlayerEntry, PlayerList, Uuid};
+use crate::player_list::{PlayerList, Uuid};
 use crate::slot::{Origin, Slot, SlotError};
 use crate::tick_rate::{NANOS_PER_SECOND, TickRateManager};
 use crate::watchdog::{Heartbeat, WatchState, Watchdog};
@@ -38,13 +38,7 @@ use crate::world::{ServerWorld, TickContext, WorldId, WorldTask};
 use crate::{budget::Budget, clock::Clock};
 use soulshale_net::VirtualOpener;
 
-/// Vanilla's built-in dimensions, in tick order; every server has them, data packs add more
-/// ([`crate::dimensions::Dimensions`]).
-pub const VANILLA_DIMENSIONS: [&str; 3] = [
-    "minecraft:overworld",
-    "minecraft:the_nether",
-    "minecraft:the_end",
-];
+pub use soulshale_server_state::VANILLA_DIMENSIONS;
 
 /// How far behind the server must be before "Can't keep up!" (plus 20 ticks).
 const OVERLOADED_THRESHOLD: u64 = NANOS_PER_SECOND;
@@ -908,7 +902,7 @@ impl Server {
         let world = (arrival.dimension())
             .and_then(|d| self.global.world.dimensions.world(d))
             .unwrap_or(WorldId(0));
-        players.add(PlayerEntry::joining(&arrival, world, from));
+        players.add(crate::players::player_entry(&arrival, world, from));
         crate::voice::join(&self.global, &arrival);
         let global = Arc::clone(&self.global);
         self.run_in_world(

@@ -36,15 +36,15 @@ const BRAND: &str = "soulshale";
 
 /// What `level.dat` gets from the server's settings.
 #[derive(Clone, Debug)]
-pub(crate) struct LevelSetup {
+pub struct LevelSetup {
     /// `level-name`.
-    pub(crate) level_name: String,
+    pub level_name: String,
     /// `gamemode`: the default game mode id.
-    pub(crate) game_type: i32,
+    pub game_type: i32,
     /// `hardcore`, for a new world.
-    pub(crate) hardcore: bool,
+    pub hardcore: bool,
     /// The spawn the server uses when `level.dat` has none.
-    pub(crate) spawn: (soulshale_base::Vec3, f32),
+    pub spawn: (soulshale_base::Vec3, f32),
 }
 
 /// What the server needs of a dimension type beyond the world's height and sky light.
@@ -107,9 +107,9 @@ pub struct LevelState {
     /// `level.dat`.
     level_data: Mutex<LevelData>,
     /// The world-wide saved data (`<world>/data/`).
-    pub(crate) data: SavedDataStore,
+    pub data: SavedDataStore,
     /// The maps of all worlds (`data/minecraft/maps/`).
-    pub(crate) maps: std::sync::Arc<soulshale_game::map::Maps>,
+    pub maps: std::sync::Arc<soulshale_game::map::Maps>,
     /// The files of clocks, rules and weather as they were read: fields this server does not
     /// know (rules of other servers, clocks of removed data packs) are written back.
     loaded: [Compound; 3],
@@ -117,11 +117,11 @@ pub struct LevelState {
     /// (Paper 26 keeps them per world): they are written there too, so Paper reads them back.
     per_world: Option<SavedDataStore>,
     /// `false` after `/save-off`: autosaves skip the worlds' chunks (Vanilla's `noSave`).
-    pub(crate) auto_save: AtomicBool,
+    pub auto_save: AtomicBool,
     /// The game time of this tick's sync (`forceGameTimeSynchronization`, before the levels
     /// tick), `i64::MIN` when none is due: each world sends it to its players once their
     /// packets are handled.
-    pub(crate) time_sync: AtomicI64,
+    pub time_sync: AtomicI64,
     writer: FileWriter,
 }
 
@@ -131,7 +131,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl LevelState {
     /// Loads the level data of `level_dir` with the registries of `packs`.
-    pub(crate) fn load(
+    pub fn load(
         level_dir: &Path,
         packs: Option<&LoadedPacks>,
         difficulty: Difficulty,
@@ -267,7 +267,7 @@ impl LevelState {
     }
 
     /// `MinecraftServer.setDifficulty`: kept in `level.dat`; hardcore worlds stay hard.
-    pub(crate) fn set_difficulty(&self, difficulty: Difficulty) {
+    pub fn set_difficulty(&self, difficulty: Difficulty) {
         let mut data = lock(&self.level_data);
         let difficulty = if data.hardcore {
             Difficulty::Hard
@@ -279,13 +279,13 @@ impl LevelState {
     }
 
     /// A field of `level.dat` the server does not model (fields of older versions).
-    pub(crate) fn legacy(&self, key: &str) -> Option<Tag> {
+    pub fn legacy(&self, key: &str) -> Option<Tag> {
         lock(&self.level_data).other.get(key).cloned()
     }
 
     /// Replaces (or with `None` removes) a field of `level.dat` the server does not model
     /// (plugin data); written with the next save of `level.dat`.
-    pub(crate) fn set_other(&self, key: &str, tag: Option<Tag>) {
+    pub fn set_other(&self, key: &str, tag: Option<Tag>) {
         let mut data = lock(&self.level_data);
         match tag {
             Some(tag) => data.other.insert(key, tag),
@@ -296,37 +296,37 @@ impl LevelState {
     }
 
     /// `WorldData.isDifficultyLocked`.
-    pub(crate) fn difficulty_locked(&self) -> bool {
+    pub fn difficulty_locked(&self) -> bool {
         lock(&self.level_data).difficulty_locked
     }
 
     /// `MinecraftServer.setDifficultyLocked`.
-    pub(crate) fn set_difficulty_locked(&self, locked: bool) {
+    pub fn set_difficulty_locked(&self, locked: bool) {
         lock(&self.level_data).difficulty_locked = locked;
     }
 
     /// `level.dat`'s `GameType`: the default game mode id.
-    pub(crate) fn default_game_type(&self) -> i32 {
+    pub fn default_game_type(&self) -> i32 {
         lock(&self.level_data).game_type
     }
 
     /// `setDefaultGameType`.
-    pub(crate) fn set_default_game_type(&self, game_type: i32) {
+    pub fn set_default_game_type(&self, game_type: i32) {
         lock(&self.level_data).game_type = game_type;
     }
 
     /// `level.dat`'s `spawn` (`LevelData.RespawnData`).
-    pub(crate) fn spawn(&self) -> Option<Spawn> {
+    pub fn spawn(&self) -> Option<Spawn> {
         lock(&self.level_data).spawn.clone()
     }
 
     /// `setRespawnData`.
-    pub(crate) fn set_spawn(&self, spawn: Spawn) {
+    pub fn set_spawn(&self, spawn: Spawn) {
         lock(&self.level_data).spawn = Some(spawn);
     }
 
     /// `getDataConfiguration().dataPacks().getDisabled()`.
-    pub(crate) fn disabled_packs(&self) -> Vec<String> {
+    pub fn disabled_packs(&self) -> Vec<String> {
         lock(&self.level_data)
             .data_packs()
             .map(|(_, disabled)| disabled)
@@ -334,7 +334,7 @@ impl LevelState {
     }
 
     /// `setDataConfiguration`: `level.dat`'s `DataPacks` and, when given, `enabled_features`.
-    pub(crate) fn set_data_configuration(
+    pub fn set_data_configuration(
         &self,
         packs: &soulshale_datapack::repository::DataPackConfig,
         features: Option<&[String]>,
@@ -357,7 +357,7 @@ impl LevelState {
     }
 
     /// The weather timers to share (the worlds' plugin hooks).
-    pub(crate) fn weather_cell(&self) -> &std::sync::Arc<Mutex<WeatherData>> {
+    pub fn weather_cell(&self) -> &std::sync::Arc<Mutex<WeatherData>> {
         &self.weather
     }
 
@@ -372,7 +372,7 @@ impl LevelState {
     }
 
     /// The background writer of small files.
-    pub(crate) fn writer(&self) -> &FileWriter {
+    pub fn writer(&self) -> &FileWriter {
         &self.writer
     }
 
@@ -392,7 +392,7 @@ impl LevelState {
 
     /// Queues the writes of `level.dat`, the clocks, rules and weather and of every
     /// registered world-wide saved data (Vanilla saves these also with `/save-off`).
-    pub(crate) fn save(&self) {
+    pub fn save(&self) {
         let files = [
             (WORLD_CLOCKS, self.clocks().save()),
             (GAME_RULES, self.game_rules_nbt()),
@@ -416,17 +416,17 @@ impl LevelState {
     }
 
     /// The generator choice `level.dat` stores for `dimension`.
-    pub(crate) fn generator(&self, dimension: &str) -> Option<GeneratorRecord> {
+    pub fn generator(&self, dimension: &str) -> Option<GeneratorRecord> {
         lock(&self.level_data).generator(dimension)
     }
 
     /// Stores the generator choice of `dimension` in `level.dat` (written with the next save).
-    pub(crate) fn set_generator(&self, dimension: &str, record: &GeneratorRecord) {
+    pub fn set_generator(&self, dimension: &str, record: &GeneratorRecord) {
         lock(&self.level_data).set_generator(dimension, record);
     }
 
     /// Writes `level.dat` in the background.
-    pub(crate) fn save_level_dat(&self) {
+    pub fn save_level_dat(&self) {
         let level_data = {
             let mut level_data = lock(&self.level_data);
             level_data.game_time = self.game_time();
@@ -442,7 +442,7 @@ impl LevelState {
 }
 
 /// The name of a difficulty in `level.dat`.
-pub(crate) fn difficulty_name(difficulty: Difficulty) -> &'static str {
+pub fn difficulty_name(difficulty: Difficulty) -> &'static str {
     match difficulty {
         Difficulty::Peaceful => "peaceful",
         Difficulty::Easy => "easy",

@@ -965,3 +965,39 @@ pub(crate) use game_mode::{game_mode_by_id, game_mode_id};
 
 #[cfg(test)]
 mod gate_tests;
+
+/// The entry of a player that joins into `world`.
+pub(crate) fn player_entry(
+    arrival: &Arrival,
+    world: crate::world::WorldId,
+    address: std::net::SocketAddr,
+) -> crate::player_list::PlayerEntry {
+    crate::player_list::PlayerEntry {
+        uuid: crate::player_list::Uuid(arrival.uuid),
+        name: arrival.profile.name.clone(),
+        world,
+        info: soulshale_game::player::join::InfoEntry {
+            uuid: arrival.uuid,
+            profile: arrival.profile.clone(),
+            game_mode: arrival.game_mode,
+            latency: arrival.sink.latency_ms(),
+            model_customisation: arrival.client.model_customisation,
+            chat_session: None,
+            display_name: None,
+            list_order: 0,
+        },
+        sink: Arc::clone(&arrival.sink),
+        inbox: Arc::clone(&arrival.inbox),
+        ip: address.ip().to_string(),
+        port: address.port(),
+        allows_listing: arrival.client.allows_listing,
+        details: arrival.details.clone(),
+        bedrock: arrival.virtual_connection && !arrival.memory_connection,
+        debug_subscriptions: 0,
+        presence: Arc::default(),
+        own_time: None,
+        own_weather: None,
+        hidden: Vec::new(),
+        chat_name: None,
+    }
+}

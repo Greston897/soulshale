@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::Value;
 use soulshale_datapack::LoadedPacks;
 
+use crate::WorldId;
 use crate::level::{DimensionFacts, DimensionTimelines};
-use crate::world::WorldId;
 
 /// Worlds per segment of the registry.
 const SEGMENT: usize = 16;
@@ -119,7 +119,7 @@ impl Environment {
 impl Dimensions {
     /// The dimensions `(key, dimension type, seed)` in tick order, with the facts of their
     /// types from `packs` (Vanilla's overworld values without packs).
-    pub(crate) fn new(dimensions: Vec<(String, String, i64)>, packs: Option<&LoadedPacks>) -> Self {
+    pub fn new(dimensions: Vec<(String, String, i64)>, packs: Option<&LoadedPacks>) -> Self {
         let this = Dimensions(Arc::new(Registry {
             segments: std::array::from_fn(|_| OnceLock::new()),
             len: AtomicUsize::new(0),
@@ -134,7 +134,7 @@ impl Dimensions {
     /// Vanilla's three dimensions with their own dimension types.
     pub fn vanilla() -> Self {
         Self::new(
-            crate::server::VANILLA_DIMENSIONS
+            crate::VANILLA_DIMENSIONS
                 .iter()
                 .map(|d| ((*d).to_owned(), (*d).to_owned(), 0))
                 .collect(),
@@ -153,7 +153,7 @@ impl Dimensions {
     /// Adds a dimension (not yet loaded unless it belongs to the default world, `folder`
     /// `None`) or finds the unloaded slot of an extra world with this key again. Fails when
     /// the key is loaded, its slot has another dimension type, or the registry is full.
-    pub(crate) fn register(
+    pub fn register(
         &self,
         id: &str,
         kind: &str,
@@ -208,7 +208,7 @@ impl Dimensions {
     }
 
     /// Marks an extra world loaded or unloaded.
-    pub(crate) fn set_loaded(&self, world: WorldId, loaded: bool) {
+    pub fn set_loaded(&self, world: WorldId, loaded: bool) {
         if let Some(d) = self.get(world)
             && d.loaded.swap(loaded, Ordering::AcqRel)
             && !loaded
@@ -249,14 +249,14 @@ impl Dimensions {
     }
 
     /// Records a world's view distance (its world applies it).
-    pub(crate) fn set_view_distance(&self, world: WorldId, distance: u8) {
+    pub fn set_view_distance(&self, world: WorldId, distance: u8) {
         if let Some(d) = self.get(world) {
             d.view_distance.store(distance, Ordering::Release);
         }
     }
 
     /// Records a world's simulation distance (its world applies it).
-    pub(crate) fn set_simulation_distance(&self, world: WorldId, distance: u8) {
+    pub fn set_simulation_distance(&self, world: WorldId, distance: u8) {
         if let Some(d) = self.get(world) {
             d.simulation_distance.store(distance, Ordering::Release);
         }
@@ -325,7 +325,7 @@ impl Dimensions {
 
     /// Records the folder of the world's chunks when it is built. A world that loads again
     /// has the same folder ([`Self::register`] refuses another one).
-    pub(crate) fn set_dir(&self, world: WorldId, dir: &Path) {
+    pub fn set_dir(&self, world: WorldId, dir: &Path) {
         if let Some(d) = self.get(world) {
             let _ = d.dir.set(dir.to_owned());
         }
@@ -533,13 +533,13 @@ fn vanilla_environment(kind: &str) -> DimensionFacts {
 }
 
 /// The facts of dimension type `kind` (Vanilla's values without data packs).
-pub(crate) fn facts_of(packs: Option<&LoadedPacks>, kind: &str) -> DimensionFacts {
+pub fn facts_of(packs: Option<&LoadedPacks>, kind: &str) -> DimensionFacts {
     type_facts(packs, kind).0
 }
 
 /// Vanilla's `DimensionType` checks of the build height: both multiples of 16, a height of
 /// 16 to 4064 blocks, and `min_y` .. `min_y + height` within -2032 .. 2032.
-pub(crate) fn check_bounds(min_y: i32, height: u32) -> Result<(), String> {
+pub fn check_bounds(min_y: i32, height: u32) -> Result<(), String> {
     const Y_SIZE: i64 = 4064;
     const MAX_Y: i64 = Y_SIZE / 2 - 1;
     const MIN_Y: i64 = MAX_Y - Y_SIZE + 1;

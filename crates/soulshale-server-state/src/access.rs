@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-pub(crate) use soulshale_base::date::{parse_date, utc};
+pub use soulshale_base::date::{parse_date, utc};
 
 use crate::player_list::Uuid;
 
@@ -667,7 +667,7 @@ impl Access {
 
 /// The entry `name` finds among `entries`: the one spelt exactly like it, else the only
 /// player (by `key`) spelt like it in another case.
-pub(crate) fn unique_name<T, I: Iterator<Item = T>>(
+pub fn unique_name<T, I: Iterator<Item = T>>(
     entries: impl Fn() -> I,
     name: &str,
     name_of: impl Fn(&T) -> &str,

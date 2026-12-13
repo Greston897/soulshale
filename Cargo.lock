@@ -2131,12 +2131,33 @@ dependencies = [
  "soulshale-platform",
  "soulshale-plugin-host",
  "soulshale-protocol",
+ "soulshale-server-state",
  "soulshale-storage",
  "soulshale-world",
  "soulshale-worldgen",
  "tar",
  "tokio",
  "zip",
+]
+
+[[package]]
+name = "soulshale-server-state"
+version = "0.1.0-beta.29"
+dependencies = [
+ "log",
+ "serde_json",
+ "soulshale-base",
+ "soulshale-config",
+ "soulshale-data",
+ "soulshale-datapack",
+ "soulshale-game",
+ "soulshale-nbt",
+ "soulshale-net",
+ "soulshale-platform",
+ "soulshale-protocol",
+ "soulshale-storage",
+ "soulshale-world",
+ "soulshale-worldgen",
 ]
 
 [[package]]

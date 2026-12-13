@@ -69,9 +69,7 @@ mod travel;
 mod viewers;
 use tracker_overload::Overload;
 
-/// A world (dimension): its index in Vanilla's tick order (overworld, nether, end, others).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct WorldId(pub u16);
+pub use soulshale_server_state::WorldId;
 
 /// `Level.getWorldBorderAdjustedRespawnData`: a world spawn outside the world border moves to
 /// the top of the border's centre column (`MOTION_BLOCKING`).
@@ -100,13 +98,6 @@ pub(crate) fn effective_spawn(
         ),
         yaw,
     )
-}
-
-impl WorldId {
-    /// The index into the server's world list.
-    pub fn index(self) -> usize {
-        usize::from(self.0)
-    }
 }
 
 /// Work that runs on a world's owner with exclusive access to it.
