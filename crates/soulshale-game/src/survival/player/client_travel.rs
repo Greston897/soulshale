@@ -308,15 +308,7 @@ pub(super) fn travel_motion(
     }
     step_emission(entity, player, env, vertical, Vec3::new(v.x, fall, v.z));
     let m = if fluids.in_water() {
-        let slow_down = if player
-            .survival
-            .effects
-            .has(crate::effect::MobEffect::DOLPHINS_GRACE)
-        {
-            0.96_f32
-        } else {
-            0.8
-        };
+        let slow_down = super::travel::player_water_slow_down(player, flags);
         Vec3::new(
             v.x * f64::from(slow_down),
             fall * f64::from(0.8_f32) - gravity / 16.0,

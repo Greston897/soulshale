@@ -141,3 +141,15 @@ fn level_changes_force_set_experience() {
     s.sync_experience(&sink);
     assert_eq!(sink.take(), 0);
 }
+
+/// `travelInWater`: a sprinting (also a swimming) player keeps 0.9 of its horizontal motion
+/// in water, otherwise 0.8. The server's own step of a swimming player used 0.8, which moved
+/// its `moveDist` and swim sounds (drawn from its random) away from Vanilla's.
+#[test]
+fn sprinting_player_slows_down_less_in_water() {
+    let p = crate::player::PlayerData::placeholder();
+    let slow = |flags| travel::player_water_slow_down(&p, flags);
+    assert_eq!(slow(EntityFlags::EMPTY), 0.8);
+    assert_eq!(slow(EntityFlags::SPRINTING), 0.9);
+    assert_eq!(slow(EntityFlags::SPRINTING | EntityFlags::ON_GROUND), 0.9);
+}
