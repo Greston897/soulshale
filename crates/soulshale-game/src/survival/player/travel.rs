@@ -326,13 +326,17 @@ fn simulate_move(
     let was_on_ground = entity.as_ref().flags().contains(EntityFlags::ON_GROUND);
     let blocks = MoveBlocks(env.blocks, env.border);
     let mut scratch = Vec::new();
-    let movement = crate::mob::physics::collide(
+    // `CollisionContext.of(player)`: scaffolding beside the player lets it through.
+    let movement = crate::mob::physics::collide_in_context(
         &blocks,
         entity.as_ref().aabb(),
         delta,
         0.6,
         was_on_ground,
         &mut scratch,
+        false,
+        crate::mob::physics::SnowCollision::None,
+        true,
     );
     let length = movement.length_sqr();
     if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {

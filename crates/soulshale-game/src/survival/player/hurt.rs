@@ -673,19 +673,14 @@ fn actually_hurt(
     }
 }
 
-/// The armour and armour toughness of a player's equipment (`getArmorValue`,
-/// `ARMOR_TOUGHNESS`).
+/// The armour and armour toughness of a player (`getArmorValue`, `ARMOR_TOUGHNESS`): the
+/// attribute values with the modifiers its equipment had at the last `detectEquipmentUpdates`,
+/// so armour put on or taken off this tick counts from the player's next tick on.
 pub fn armor_values(player: &PlayerData) -> (f32, f32) {
-    let mut armor = Vec::new();
-    let mut toughness = Vec::new();
-    for slot in crate::player::encode::EQUIPMENT_SLOTS {
-        let stack = player.inventory.equipment(slot);
-        crate::item::attribute_modifiers(stack, slot, "minecraft:armor", &mut armor);
-        crate::item::attribute_modifiers(stack, slot, "minecraft:armor_toughness", &mut toughness);
-    }
+    use crate::mob::attack::player_data_attribute;
     (
-        crate::item::attribute_value(0.0, &armor, 0.0, 30.0) as f32,
-        crate::item::attribute_value(0.0, &toughness, 0.0, 20.0) as f32,
+        player_data_attribute(player, "minecraft:armor", 0.0, 0.0, 30.0).floor() as f32,
+        player_data_attribute(player, "minecraft:armor_toughness", 0.0, 0.0, 20.0) as f32,
     )
 }
 

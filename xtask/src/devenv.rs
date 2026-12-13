@@ -503,10 +503,16 @@ fn remote_run(root: &Path, host: &str, args: &[&str]) -> Result<()> {
     let owner = format!("xtask {} from {who}", xargs.join(" "));
     let _lock = crate::loadtest::Lock::take_with(host, "soulshale-lock", &owner)?;
     println!("copying {} to {host}:{WORK_SRC}", root.display());
+    // The work checkout and its target directory are shared by every checkout that runs
+    // here: copied files get the time of the copy (not the local one, which may be older
+    // than the build of another checkout's version) so cargo rebuilds what changed;
+    // unchanged files are recognised by content and keep their time.
     run(Command::new("rsync")
         .current_dir(root)
         .args([
             "-a",
+            "--no-times",
+            "--checksum",
             "--delete",
             "--exclude=/target",
             "--exclude=/.git",

@@ -197,6 +197,11 @@ o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value */entities/r.mca@/Entities[U]*
 # Two Soulshale runs: whether a retrogen chunk is full again at the save depends on timing.
 o12111x-o12111s value */region/r.mca@/LastUpdate
 o12111x-o12111s only * */region/r.mca@/retrogen
+# Two Soulshale runs: which scheduled ticks of the upgraded chunks already ran at the save, and
+# in which order the rest were scheduled, depends on when each chunk became ticking; Vanilla's
+# own two upgrades differ the same way (o12111v-o12111w: count and order of the fluid ticks).
+o12111x-o12111s * */region/r.mca@/fluid_ticks*
+o12111x-o12111s * */region/r.mca@/block_ticks*
 # Saved data is written in the version that saves it: Vanilla keeps the upgraded file of 4772
 # until it changes, Soulshale writes weather and clocks on each save and the upgraded files at
 # once. Vanilla 26.4 leaves out fields at their default value (boss bar flags, objective

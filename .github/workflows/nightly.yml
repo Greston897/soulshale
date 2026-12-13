@@ -206,8 +206,11 @@ jobs:
           ssh-key: ${{ secrets.RELAY_DEPLOY_KEY }}
       - if: ${{ !cancelled() }}
         name: Web runtime end to end
+        # Built outside this checkout: inside it, cargo takes the relay for a member of this
+        # workspace and refuses to build it.
         run: |
-          cargo build --locked --manifest-path relay/Cargo.toml --target-dir "$RUNNER_TEMP/relay-target"
+          mv relay "$RUNNER_TEMP/relay"
+          cargo build --locked --manifest-path "$RUNNER_TEMP/relay/Cargo.toml" --target-dir "$RUNNER_TEMP/relay-target"
           cargo xtask web --e2e "$RUNNER_TEMP/relay-target/debug/soulshale-relay" --chrome google-chrome
 
   fuzz:

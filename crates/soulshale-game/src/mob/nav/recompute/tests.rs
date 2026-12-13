@@ -36,6 +36,8 @@ struct World {
     reach: i32,
     blocked: Option<i32>,
     recent: fn(i32) -> bool,
+    /// Mobs that are off the ground once they walk (they cannot update their path).
+    in_air: fn(i32) -> bool,
 }
 
 fn stone() -> BlockState {
@@ -100,6 +102,13 @@ impl World {
                 }
             }
         });
+        for (tunnel, &id) in (0..).zip(&ids) {
+            if (self.in_air)(tunnel)
+                && let Some(mut cow) = level.entities.store.get_mut(id)
+            {
+                cow.set_flags(EntityFlags::ON_GROUND, false);
+            }
+        }
         (level, ids)
     }
 }
@@ -160,6 +169,7 @@ fn a_path_closed_early_is_not_delayed_by_blocks_near_its_old_course() {
         reach: 14,
         blocked: None,
         recent: |_| false,
+        in_air: |_| false,
     };
     let (level, ids) = same_as_single(&world, |level| {
         fill_tunnels(level, &[4, 11, 12, 13], stone());
@@ -184,6 +194,7 @@ fn a_path_opened_early_is_delayed_by_blocks_on_its_new_course() {
         reach: 14,
         blocked: Some(5),
         recent: |_| false,
+        in_air: |_| false,
     };
     let (level, ids) = same_as_single(&world, |level| {
         level.block_batch(|level| {
@@ -206,12 +217,36 @@ fn recent_paths_are_delayed_and_the_others_recomputed() {
         reach: 12,
         blocked: None,
         recent: |tunnel| tunnel % 2 == 0,
+        in_air: |_| false,
     };
     let (level, ids) = same_as_single(&world, |level| fill_tunnels(level, &[3, 8, 12], stone()));
     for (tunnel, nav) in (0..).zip(mobs(&level, &ids)) {
         if tunnel % 2 == 0 {
             assert!(
                 nav.has_delayed_recomputation && nav.time_last_recompute == NOW - 5,
+                "mob {tunnel}"
+            );
+        } else {
+            assert_eq!(nav.time_last_recompute, NOW, "mob {tunnel}");
+        }
+    }
+}
+
+/// A mob in the air cannot update its path (`recomputePath`: `!canUpdatePath()`): a block on
+/// its path only delays the recomputation; the mobs on the ground recompute.
+#[test]
+fn paths_of_mobs_in_the_air_are_delayed() {
+    let world = World {
+        reach: 12,
+        blocked: None,
+        recent: |_| false,
+        in_air: |tunnel| tunnel % 2 == 0,
+    };
+    let (level, ids) = same_as_single(&world, |level| fill_tunnels(level, &[8], stone()));
+    for (tunnel, nav) in (0..).zip(mobs(&level, &ids)) {
+        if tunnel % 2 == 0 {
+            assert!(
+                nav.has_delayed_recomputation && nav.time_last_recompute == 0,
                 "mob {tunnel}"
             );
         } else {
@@ -228,6 +263,7 @@ fn an_explosion_changes_the_paths_like_its_blocks_one_by_one() {
         reach: 14,
         blocked: Some(6),
         recent: |tunnel| tunnel == 3,
+        in_air: |_| false,
     };
     let (level, ids) = same_as_single(&world, |level| {
         // In the tunnel at z 4, in front of its block.
