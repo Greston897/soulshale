@@ -55,8 +55,9 @@
 # - soulshale-upstream-watch (timer, every 3 hours): new Minecraft versions and a beta/stable Paper
 #   API of the targeted version as signals (scripts/upstream-watch.sh, state in /var/lib/soulshale-status).
 # - soulshale-plugin-index (timer, Sundays 13:30 Berlin time): the Open Bukkit Layer's weekly
-#   renewal of its top-500 plugin list and internals scan (its scripts/plugin-index-update.sh);
-#   what changed as signals.
+#   renewal of its top-500 plugin list and internals scan (its scripts/plugin-index-update.sh),
+#   then every new or updated plugin started once on Paper and once on Soulshale (its
+#   scripts/plugin-start-compare.sh); what changed and what fails only on Soulshale as signals.
 # - soulshale-incidents (service): saves every crash and suspicious disconnect of the Soulshale
 #   instances and the proxy as a bundle in /var/lib/soulshale-incidents (`soulshale-incidents
 #   list|show`, `cargo xtask testserver incidents`).
@@ -3504,7 +3505,7 @@ write_if_changed /usr/local/bin/soulshale-autodeploy 755 <<'EOF'
 # Usage: soulshale-autodeploy [run | status [<lines>]]
 # run (soulshale-autodeploy.timer, every 30 minutes): takes the newest dev commit whose CI
 # workflow passed (dev lands often, so the head itself is often still running or cancelled) and
-# that has the artifact testserver-bin (job "Binary size": soulshale, soulshale-proxy and the
+# that has the artifact testserver-bin (job "Binary size": soulshale, soulshale-proxy, loadbot and the
 # native example plugins, release-fast, plus openbukkit.txt). If it is newer than the deployed
 # one, downloads it (SHA-256 checked against the artifact's digest, the commit against the
 # run's) and, when the pinned Open Bukkit Layer release changed, that release's archive (SHA-256
@@ -3560,7 +3561,8 @@ signal_failure() {
 # Test servers that would not come back after a reboot: every service listening on a TCP port in
 # 30000-30999 must be an enabled unit file, not a transient (systemd-run) or disabled unit or a
 # process in a login session. 30900/30901 only run during benchmarks; hosted servers are started
-# by soulshale-agent.
+# by soulshale-agent; the weekly plugin start comparison runs short-lived test servers inside its
+# timer's service.
 unit_warnings() {
     local port pid unit state
     ss -Hltnp 2> /dev/null | awk '{print $4, $NF}' | while read -r addr proc; do
@@ -3571,7 +3573,7 @@ unit_warnings() {
         unit=$(ps -o unit= -p "$pid" 2> /dev/null | tr -d ' ')
         echo "$port ${unit:-?}"
     done | sort -u -k2,2 | while read -r port unit; do
-        case $unit in soulshale-hosted@* | testrun-*) continue ;; esac
+        case $unit in soulshale-hosted@* | testrun-* | soulshale-plugin-index.service) continue ;; esac
         state=$(systemctl is-enabled "$unit" 2> /dev/null)
         case $state in
             enabled | indirect | alias) ;;
@@ -3770,6 +3772,8 @@ is_deferred() { [[ "$deferred" == *" $1 "* ]]; }
 commit_state() {
     echo "$sha" > "$state/deployed"
     $layer_new && echo "$bver" > "$state/bukkit-deployed"
+    # The deployed build's load bot, for the weekly plugin start comparison (soulshale-plugin-index).
+    if [ -f "$incoming/bin/loadbot" ]; then install -m 755 "$incoming/bin/loadbot" "$state/loadbot"; fi
     rm -rf "$plugins_cur"
     mv "$plugins_new" "$plugins_cur"
     local port dir
@@ -4767,9 +4771,16 @@ echo "== plugin index (soulshale-plugin-index: weekly renewal of the layer's top
 # test.slice: it renews the pinned list of the ~500 most downloaded plugins, downloads only the
 # jars its persistent cache lacks (slowly, official APIs only), reruns the internals scan and
 # compares with the last run. What changed (new/dropped plugins, new versions, new/closed gaps)
-# and a cache over its cap go to the signal inbox; a failed run as an error with its log. It
+# and a cache over its cap go to the signal inbox; a failed run as an error with its log. Then
+# its scripts/plugin-start-compare.sh starts every plugin that is new or got a new version since
+# its last comparison once on Paper and once on Soulshale (the newest green dev of 30001 with the
+# layer release it pins, the load bot of that build), one server at a time, with the plugins it
+# needs from the cache, and compares enabled plugins, errors, exceptions and warnings: one signal
+# per run with the ranked differences only Soulshale has (and what also fails on Paper). It starts
+# no plugin after 02:30 Berlin time (the rest waits for the next week) and is stopped by 03:00. It
 # never pushes. `soulshale-plugin-index print` runs it without sending. Cache and state in
-# /var/lib/soulshale-plugins/.cache/soulshale, log of the last run in /var/lib/soulshale-plugins/last.log.
+# /var/lib/soulshale-plugins/.cache/soulshale, logs of the last run in /var/lib/soulshale-plugins/
+# last.log and start.log, the comparison's report in repo/build/plugin-start/report.md.
 plugins_home=/var/lib/soulshale-plugins
 id soulshale-plugins > /dev/null 2>&1 ||
     useradd --system --home-dir "$plugins_home" --create-home --shell /usr/sbin/nologin soulshale-plugins
@@ -4801,25 +4812,61 @@ runuser -u soulshale-plugins -- env HOME="$home" GITHUB_TOKEN="$token" \
     timeout 8h bash scripts/plugin-index-update.sh > "$home/last.log" 2>&1
 rc=$?
 cat "$home/repo/build/plugin-index/summary.md" 2> /dev/null
-[ "$mode" = print ] && exit 0
+signals() { # <source> <signals.tsv> <report>
+    [ "$mode" = print ] && return 0
+    while IFS=$'\t' read -r severity key title text; do
+        timeout 120 soulshale-signal --file "$3" "$severity" plugins "$1" "$key" "$title" "${text//\\n/$'\n'}" || true
+    done < "$2" 2> /dev/null
+}
+failed() { # <source> <log> <title>
+    [ "$mode" = print ] && return 0
+    timeout 120 soulshale-signal --file "$2" error plugins "$1" "$1:run-failed" "$3" "$(tail -n 20 "$2")" || true
+}
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
-    timeout 120 soulshale-signal --file "$home/last.log" error plugins plugin-index plugin-index:run-failed \
-        "Plugin index: the weekly run failed (exit $rc)" "$(tail -n 20 "$home/last.log")" || true
+    failed plugin-index "$home/last.log" "Plugin index: the weekly run failed (exit $rc)"
+    exit 0
 fi
-while IFS=$'\t' read -r severity key title text; do
-    timeout 120 soulshale-signal "$severity" plugins plugin-index "$key" "$title" "${text//\\n/$'\n'}" || true
-done < "$home/repo/build/plugin-index/signals.tsv" 2> /dev/null
+signals plugin-index "$home/repo/build/plugin-index/signals.tsv" "$home/repo/build/plugin-index/summary.md"
+
+# The start comparison: the newest green dev (30001) with the layer release it pins and its load bot.
+work=$home/start
+rm -rf "$work"
+install -d -o soulshale-plugins -g soulshale-plugins "$work"
+layer=/var/lib/soulshale-autodeploy/plugins-30040/openbukkit
+loadbot=/var/lib/soulshale-autodeploy/loadbot
+if [ ! -x /opt/soulshale/30001/soulshale ] || [ ! -f "$layer/plugin.toml" ] || [ ! -x "$loadbot" ]; then
+    echo "no Soulshale build, layer or load bot of the newest green dev yet" > "$home/start.log"
+    failed plugin-start "$home/start.log" "Plugin start comparison: no Soulshale build, layer or load bot to compare with"
+    exit 0
+fi
+install -o soulshale-plugins -m 755 /opt/soulshale/30001/soulshale "$loadbot" "$work/"
+cp -r "$layer" "$work/openbukkit"
+chown -R soulshale-plugins: "$work"
+# No plugin starts after 02:30 Berlin time; the run ends by 03:00, before the nightly runs.
+deadline=$(TZ=Europe/Berlin date -d 02:30 +%s)
+[ "$deadline" -gt "$(date +%s)" ] || deadline=$((deadline + 86400))
+runuser -u soulshale-plugins -- env HOME="$home" EULA=true SOULSHALE_BIN="$work/soulshale" LOADBOT_BIN="$work/loadbot" \
+    timeout $((deadline - $(date +%s) + 1800)) bash scripts/plugin-start-compare.sh --layer "$work/openbukkit" \
+    --deadline "$deadline" > "$home/start.log" 2>&1
+crc=$?
+cat "$home/repo/build/plugin-start/report.md" 2> /dev/null
+rm -rf "$work"
+if [ "$crc" -ne 0 ]; then
+    failed plugin-start "$home/start.log" "Plugin start comparison: the weekly run failed (exit $crc)"
+    exit 0
+fi
+signals plugin-start "$home/repo/build/plugin-start/signals.tsv" "$home/repo/build/plugin-start/report.md"
 exit 0
 EOF
 write_if_changed /etc/systemd/system/soulshale-plugin-index.service <<'EOF'
 [Unit]
-Description=Weekly renewal of the Open Bukkit Layer's plugin index and internals scan (soulshale-plugin-index)
+Description=Weekly renewal of the Open Bukkit Layer's plugin index and internals scan, start comparison of new plugins (soulshale-plugin-index)
 After=network-online.target
 Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/soulshale-plugin-index run
-TimeoutStartSec=9h
+TimeoutStartSec=15h
 Slice=test.slice
 MemoryMax=4G
 MemorySwapMax=0
