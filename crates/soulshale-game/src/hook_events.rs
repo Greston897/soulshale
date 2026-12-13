@@ -437,3 +437,25 @@ fn affected_event(
         .collect();
     Some(changed)
 }
+
+/// Bukkit's `EntityDropItemEvent`: `dropper` (UUID and type) drops the stack of the item entity
+/// `item`, made but not yet in the world. Whether it may join the world; the caller removes it
+/// again when not (the stack is not dropped, as on Paper).
+pub fn entity_drop_item(
+    hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
+    (dropper, kind): (u128, soulshale_data::entity::EntityTypeId),
+    item: u128,
+    stack: soulshale_data::item::ItemId,
+) -> bool {
+    let mut ev = Event {
+        entity: dropper,
+        entity_type: kind.name().to_owned(),
+        other: item,
+        other_type: "minecraft:item".to_owned(),
+        key: stack.name().to_owned(),
+        ..Event::new(EventKind::EntityDropItem)
+    };
+    hooks.event(world, &mut ev);
+    !ev.cancelled
+}

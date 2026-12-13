@@ -712,6 +712,7 @@ fn hit_entity(
                 env,
                 Vec3::new(pos.x, pos.y + f64::from(0.1_f32), pos.z),
                 h.a.item.clone(),
+                None,
             );
         }
         dropped = true;

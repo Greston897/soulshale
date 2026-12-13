@@ -183,6 +183,7 @@ pub fn drop_from_player(
     }
     let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
     env.out.push(Effect::DropItem {
+        dropper: None,
         random: item_random,
         uuid,
         pos: Vec3::new(pos.x, eye_y, pos.z),

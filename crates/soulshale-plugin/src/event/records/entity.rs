@@ -806,6 +806,12 @@ impl<'a> EntityDropItemEvent<'a> {
     pub fn item(&self) -> abi::Key {
         self.raw.item
     }
+
+    ///  Since 1.32. The item entity, made but not yet in the world (Bukkit's
+    ///  `getItemDrop`; its stack is the drop); cancelled, it goes again.
+    pub fn drop(&self) -> abi::Uuid {
+        self.raw.drop
+    }
 }
 
 ///  `ENTITY_ATTRIBUTE_CHANGE` (not for the transient modifiers of effects and

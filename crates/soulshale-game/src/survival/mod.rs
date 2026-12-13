@@ -72,8 +72,10 @@ pub enum Effect {
         packet: Arc<SharedPacket>,
     },
     /// A new item entity (a dropped stack): its UUID, position, motion, yaw, pickup delay and
-    /// the state of its own random.
+    /// the state of its own random. `dropper` is the entity that drops it on its own (its
+    /// UUID and type; Bukkit's `EntityDropItemEvent`), `None` for other drops.
     DropItem {
+        dropper: Option<(u128, soulshale_data::entity::EntityTypeId)>,
         uuid: u128,
         random: i64,
         pos: Vec3,

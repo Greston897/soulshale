@@ -880,6 +880,7 @@ fn drop_horn(t: &mut Tick<'_, '_>) -> bool {
     let (uuid, y_rot, item_random) = crate::mob::new_item_entity_with_motion();
     let stack = create_horn(t.core().uuid(), state(t.mob_ref()).screaming);
     t.env.out.push(crate::survival::Effect::DropItem {
+        dropper: None,
         random: item_random,
         uuid,
         pos,

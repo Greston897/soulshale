@@ -453,6 +453,7 @@ impl GameWorld {
                 self.level.award_experience_by(pos, amount, cause);
             }
             if let Effect::DropItem {
+                dropper: _,
                 uuid,
                 random: item_random,
                 pos,

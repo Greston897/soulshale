@@ -406,6 +406,7 @@ fn drop_at(env: &mut Env<'_>, pos: Vec3, stack: ItemStack) {
     }
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     env.out.push(Effect::DropItem {
+        dropper: None,
         random: item_random,
         uuid,
         pos,
@@ -440,6 +441,7 @@ pub fn throw_item(
     let v = Vec3::new(dir.x * velocity.x, dir.y * velocity.y, dir.z * velocity.z);
     let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
     env.out.push(Effect::DropItem {
+        dropper: Some((e.uuid(), e.kind())),
         random: item_random,
         uuid,
         pos: from,

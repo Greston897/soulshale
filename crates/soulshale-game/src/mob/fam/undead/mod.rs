@@ -430,12 +430,18 @@ pub fn spawn_extras(
 }
 
 /// `spawnAtLocation`: an item entity at `pos` with the default random motion.
-pub fn drop_item(env: &mut Env<'_>, pos: Vec3, stack: crate::item::ItemStack) {
+pub fn drop_item(
+    env: &mut Env<'_>,
+    pos: Vec3,
+    stack: crate::item::ItemStack,
+    dropper: Option<(u128, soulshale_data::entity::EntityTypeId)>,
+) {
     if stack.is_empty() || crate::item::is_broken(&stack) {
         return;
     }
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     env.out.push(crate::survival::Effect::DropItem {
+        dropper,
         random: item_random,
         uuid,
         pos,

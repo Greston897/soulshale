@@ -81,6 +81,7 @@ typedef struct SoulHarvestBlockEvent SoulHarvestBlockEvent;
 typedef struct SoulItemFrameChangeEvent SoulItemFrameChangeEvent;
 typedef struct SoulCookieEvent SoulCookieEvent;
 typedef struct SoulPermissionsEvent SoulPermissionsEvent;
+typedef struct SoulPickItemEvent SoulPickItemEvent;
 typedef struct SoulEntityDamageEvent SoulEntityDamageEvent;
 typedef struct SoulEntityDeathEvent SoulEntityDeathEvent;
 typedef struct SoulEntitySpawnEvent SoulEntitySpawnEvent;
@@ -2692,6 +2693,49 @@ struct SoulPermissionsEvent {
 };
 
 /**
+ * `PLAYER_PICK_BLOCK` and `PLAYER_PICK_ENTITY`. Since 1.32.
+ */
+struct SoulPickItemEvent {
+    /**
+     * Header; cancellable: nothing is picked.
+     */
+    SoulEventHeader header;
+    /**
+     * The world.
+     */
+    SoulWorldHandle world;
+    /**
+     * The player.
+     */
+    SoulUuid player;
+    /**
+     * `PLAYER_PICK_BLOCK`: the block.
+     */
+    SoulBlockPos pos;
+    /**
+     * `PLAYER_PICK_ENTITY`: the entity.
+     */
+    SoulUuid entity;
+    /**
+     * The stack the player picks.
+     */
+    SoulItemStack item;
+    /**
+     * Whether the client asked for the block's or entity's data with it.
+     */
+    SoulBool include_data;
+    /**
+     * The hotbar slot (0 to 8) the stack goes to and that is selected; changeable.
+     */
+    int32_t target_slot;
+    /**
+     * The inventory slot (0 to 35) that holds the stack, -1 for none (a player with
+     * infinite materials gets a new one); changeable.
+     */
+    int32_t source_slot;
+};
+
+/**
  * `ENTITY_DAMAGE`.
  */
 struct SoulEntityDamageEvent {
@@ -3097,6 +3141,11 @@ struct SoulEntityDropItemEvent {
      * The item type.
      */
     SoulKey item;
+    /**
+     * Since 1.32. The item entity, made but not yet in the world (Bukkit's
+     * `getItemDrop`; its stack is the drop); cancelled, it goes again.
+     */
+    SoulUuid drop;
 };
 
 /**
@@ -10932,7 +10981,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 31
+#define SOUL_EVENTS_MINOR 32
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -14248,6 +14297,8 @@ struct SoulStructures {
 #define SOUL_EVENT_PLAYER_ITEM_FRAME_CHANGE 315u
 #define SOUL_EVENT_COOKIE_RESPONSE 316u
 #define SOUL_EVENT_PERMISSIONS_CHANGED 317u
+#define SOUL_EVENT_PLAYER_PICK_BLOCK 318u
+#define SOUL_EVENT_PLAYER_PICK_ENTITY 319u
 #define SOUL_EVENT_ENTITIES_LOAD 1816u
 #define SOUL_EVENT_ENTITIES_UNLOAD 1817u
 #define SOUL_EVENT_SERVER_LIST_PING 2566u
