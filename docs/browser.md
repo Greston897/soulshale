@@ -110,6 +110,13 @@ Errors are `RuntimeError`s with a `code` (`eula`, `busy`, `another-running`, `ru
   stop before they are written loses them), `storage-ok` (every kept record is written
   again), `stats {…}` (below), `stopping`, and `stopped {code}` (the shell ended, also after
   a failed start). Unknown fields and events are to be ignored: more come.
+- **Console completion.** A line `\u0001complete <id> <text>` on standard input asks for the
+  Tab completion of the console line `text` (the suggestions players get, from the console's
+  level 4, an optional `/` first); the shell answers with the event
+  `completion {id, start, matches}`, `start` the index in `text` (UTF-16 units) where the
+  matches replace the rest. The runtime's `session.complete(text)` sends it and resolves to
+  `{start, matches}`, or `null` without an answer within 2 s; `session.send` turns control
+  characters into spaces. Console output keeps the `§` colour codes of the server's messages.
 - **Stats.** Every 20 ticks (a second at the normal tick rate) while the server ticks, nothing
   while it is paused: `tps` (over those ticks, at most the tick rate), `mspt` and `msptMax`
   (mean and longest tick in ms), `ticks` (the ms of each of those ticks, oldest first, for a

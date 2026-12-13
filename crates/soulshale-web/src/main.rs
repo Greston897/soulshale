@@ -5,7 +5,8 @@
 //! own on the internet.
 //!
 //! The host passes the server folder in `SOULSHALE_DIR` (default `/server`), the console lines
-//! on standard input, and reads the log from standard output. `SOULSHALE_LOG` sets the log level
+//! on standard input, and reads the log from standard output. A line `\u{1}complete <id> <text>`
+//! on standard input asks for the Tab completion of `text` instead ([`complete`]). `SOULSHALE_LOG` sets the log level
 //! like the native server's (default `info`). The server's status events go to the host's
 //! `soulshale_web.event` ([`events`]); `settings get|set` reads or writes the settings of the
 //! stopped server instead of starting it ([`settings`]). The browser's defaults apply to every
@@ -74,6 +75,33 @@ fn allocator(builder: &mut ServerBuilder) {
 #[cfg(not(target_os = "wasi"))]
 fn allocator(_builder: &mut ServerBuilder) {}
 
+/// The start of a completion request on standard input: no console command starts with a
+/// control character.
+const COMPLETE: &str = "\u{1}complete ";
+
+/// Answers the completion request `<id> <text>` with the event `completion{id, start, matches}`:
+/// the suggestions players get for the console's command (behind an optional `/`), `start` the
+/// offset in `text` (in UTF-16 units, as JavaScript counts) of the range they replace. Asked in
+/// the server's next pre-phase.
+fn complete(handle: &soulshale_server::ServerHandle, request: &str) {
+    let (id, text) = request.split_once(' ').unwrap_or((request, ""));
+    let Ok(id) = id.parse::<u64>() else { return };
+    let text = text.to_owned();
+    handle.run_global(move |server| {
+        let command = text.strip_prefix('/').unwrap_or(&text);
+        let slash = text.len() - command.len();
+        let (start, matches) = soulshale_server::console_suggestions(
+            &server.global().parts(),
+            &**server.frame(),
+            command,
+        );
+        let start = text
+            .get(..slash + start.min(command.len()))
+            .map_or(text.encode_utf16().count(), |s| s.encode_utf16().count());
+        events::completion(id, start, &matches);
+    });
+}
+
 fn main() -> ExitCode {
     if log::set_logger(&LOGGER).is_ok() {
         let level = soulshale_platform::env::var("SOULSHALE_LOG")
@@ -121,6 +149,10 @@ fn main() -> ExitCode {
         soulshale_platform::thread::named("Server console handler".to_owned()).spawn(move || {
             for line in std::io::stdin().lock().lines() {
                 let Ok(line) = line else { break };
+                if let Some(request) = line.strip_prefix(COMPLETE) {
+                    complete(&handle, request);
+                    continue;
+                }
                 let line = line.trim();
                 if !line.is_empty() {
                     handle.console(line.to_owned());

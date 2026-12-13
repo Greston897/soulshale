@@ -11,7 +11,7 @@
 //   folder.attach(id, handle) / detach(id) / sync(id) / status(id) / permit(id) / resolve(id, keep, { backup })
 //   tunnel.captcha(id)                     null, or { url, ticket, solved() } before a start
 //   start(id, { eulaAccepted, memoryMiB, tunnelTicket, onOutput, onEvent, onExit }) → session
-//   session.send(line) / stop() / save() / kill() / running
+//   session.send(line) / complete(text) / stop() / save() / kill() / running
 //   defaults({ memoryMiB })                the memory (512/1024/1536/2048), cores, view distance
 //
 // Layout in the origin private file system:
@@ -37,6 +37,8 @@ const PAGE = 65536;
 // Free space below this (or below a tenth of the quota) counts as low.
 const LOW_FREE = 500 * MiB;
 // How often a running server's folder mirror is synced, and its storage estimated.
+// How long a console completion waits for the server's answer (it comes with the next tick).
+const COMPLETE_TIMEOUT_MS = 2000;
 const MIRROR_EVERY_MS = 5 * 60 * 1000;
 const ESTIMATE_EVERY_MS = 60 * 1000;
 // The longest a save barrier waits for the server to confirm `save-all flush`.
@@ -505,10 +507,32 @@ async function launch(value, { pages, tunnelTicket, compiledModule, limits, onOu
   const timers = [];
   let barrier = Promise.resolve();
   let server;
+  // Open completion requests by id: their resolve functions.
+  const completions = new Map();
+  let completionId = 0;
   const session = {
     id,
     running: true,
-    send: (line) => server.send(line),
+    // Control characters would end or forge the line (`complete` requests start with one).
+    send: (line) => server.send(String(line).replace(/[\u0000-\u001f\u007f]/g, ' ')),
+    // The Tab completion of the console line `text` (players' suggestions, an optional `/`
+    // first): { start, matches }, `start` the index in `text` where the matches replace the
+    // rest; null when the server does not answer in time.
+    complete: (text) => {
+      const id = ++completionId;
+      server.send(`\u0001complete ${id} ${String(text).replace(/[\u0000-\u001f\u007f]/g, ' ')}`);
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          completions.delete(id);
+          resolve(null);
+        }, COMPLETE_TIMEOUT_MS);
+        completions.set(id, (answer) => {
+          clearTimeout(timer);
+          completions.delete(id);
+          resolve(answer);
+        });
+      });
+    },
     stop: () => server.stop(),
     kill: () => server.kill(),
     // The save barrier (Vanilla's backup protocol): `save-off`, `save-all flush`, `work()`
@@ -537,6 +561,10 @@ async function launch(value, { pages, tunnelTicket, compiledModule, limits, onOu
       onOutput(text, stream);
     },
     onEvent: (event) => {
+      if (event.event === 'completion') {
+        completions.get(event.id)?.({ start: event.start, matches: event.matches ?? [] });
+        return;
+      }
       notify('event', event);
       onEvent(event);
     },
