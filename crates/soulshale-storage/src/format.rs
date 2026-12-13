@@ -274,9 +274,40 @@ fn finish(
     }
 }
 
+/// Whether the dimension folder `dir` is a world of its own (it has its own world settings):
+/// one Paper 26 or Soulshale created there for a plugin (Multiverse), which is converted when
+/// it is opened, not with the default world.
+fn separate_world(dir: &Path) -> bool {
+    crate::saved_data_path(dir, "minecraft:world_gen_settings").is_file()
+}
+
+/// The dimension folders of the worlds `level_dirs` that are [`separate_world`]s and not among
+/// `dimensions`.
+fn separate_worlds(level_dirs: &[PathBuf], dimensions: &[WorldInfo]) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for level in level_dirs {
+        let Ok(namespaces) = fs::read_dir(level.join("dimensions")) else {
+            continue;
+        };
+        for namespace in namespaces.filter_map(Result::ok) {
+            let Ok(paths) = fs::read_dir(namespace.path()) else {
+                continue;
+            };
+            found.extend(
+                paths
+                    .filter_map(Result::ok)
+                    .map(|e| e.path())
+                    .filter(|dir| separate_world(dir) && !dimensions.iter().any(|d| &d.dir == dir)),
+            );
+        }
+    }
+    found
+}
+
 /// Dimension folders of the worlds `level_dirs` (`<level>/dimensions/<namespace>/<path>/`)
 /// with region files of `format` that are not among `dimensions`: dimensions of data packs that
-/// are no longer enabled, which a conversion cannot leave behind in the old format.
+/// are no longer enabled, which a conversion cannot leave behind in the old format (worlds of
+/// their own there are not the default world's: [`separate_world`]).
 fn unknown_dimensions(
     level_dirs: &[PathBuf],
     dimensions: &[WorldInfo],
@@ -294,6 +325,7 @@ fn unknown_dimensions(
             for dir in paths.filter_map(Result::ok).map(|e| e.path()) {
                 if dir.is_dir()
                     && !dimensions.iter().any(|d| d.dir == dir)
+                    && !separate_world(&dir)
                     && count_files(&dir, format) > 0
                 {
                     unknown.push(dir.display().to_string());
@@ -836,8 +868,11 @@ pub fn export_world(
         }
     }
     unknown_dimensions(level_dirs, dimensions, from)?;
+    // Worlds of their own in the default world's dimension folders stay out, as those in
+    // folders beside it.
+    let separate = separate_worlds(level_dirs, dimensions);
     for level in level_dirs {
-        copy_tree(level, &target.join(relative(level)), from)?;
+        copy_tree(level, &target.join(relative(level)), from, &separate)?;
     }
     let mut jobs = Vec::new();
     for (index, info) in dimensions.iter().enumerate() {
@@ -987,8 +1022,8 @@ pub fn upgrade_world(
 }
 
 /// Copies a folder without the region files of `format` (they are converted), the lock,
-/// temporary files and the own format's `soulshale/` folder.
-fn copy_tree(from: &Path, to: &Path, format: WorldFormat) -> io::Result<()> {
+/// temporary files, the own format's `soulshale/` folder and the folders `skip`.
+fn copy_tree(from: &Path, to: &Path, format: WorldFormat, skip: &[PathBuf]) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
@@ -1007,11 +1042,12 @@ fn copy_tree(from: &Path, to: &Path, format: WorldFormat) -> io::Result<()> {
             || name == HINT_FILE
             || name.ends_with(".tmp")
             || (name == "soulshale" && path.join("format").exists())
+            || skip.contains(&path)
         {
             continue;
         }
         if entry.file_type()?.is_dir() {
-            copy_tree(&path, &to.join(&*name), format)?;
+            copy_tree(&path, &to.join(&*name), format, skip)?;
         } else {
             fs::copy(&path, to.join(&*name))?;
         }

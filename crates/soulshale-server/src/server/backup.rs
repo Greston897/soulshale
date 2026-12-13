@@ -219,12 +219,17 @@ impl Server {
         let mut sources: Vec<PathBuf> = Vec::new();
         for world in self.global.world.dimensions.worlds() {
             let key = self.global.world.dimensions.name_or_overworld(world);
-            let dir = match self.global.world.dimensions.folder(world) {
-                Some(folder) => crate::worlds::plugin_key_dir(&self.dir.join(&level_name), key)
-                    .unwrap_or_else(|| self.dir.join(folder)),
+            let level_dir = self.dir.join(&level_name);
+            let dims = &self.global.world.dimensions;
+            let dir = match dims.folder(world) {
+                Some(folder) => match dims.dir(world) {
+                    Some(dir) if dir.starts_with(&level_dir) => dir.to_owned(),
+                    _ => crate::worlds::plugin_key_dir(&level_dir, key)
+                        .unwrap_or_else(|| self.dir.join(folder)),
+                },
                 None => self.layout.world_dir(&self.dir, &level_name, key),
             };
-            // A world Paper created lies inside the default world's folder.
+            // A world in a dimension folder lies inside the default world's folder.
             if !sources.iter().any(|s| dir.starts_with(s)) {
                 sources.push(dir);
             }
