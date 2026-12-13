@@ -828,3 +828,30 @@ jobs:
       # The third-party licences the releases ship (scripts/release/third-party-licenses.py):
       # fails when a dependency of the server has no readable or no allowed licence.
       - run: python3 scripts/release/third-party-licenses.py --output "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+
+  # The repository's Actions cache holds 10 GB; beyond that GitHub evicts the entries read least
+  # recently, first the release dry runs' (read only by those runs), which then compiled every
+  # dependency again. rust-cache restores only the newest entry of a key prefix (all but the
+  # Cargo.lock hash), so the older ones of dev, left behind by every lock change, are deleted.
+  # Beside the checks, not before them; sccache entries are not touched.
+  caches:
+    name: Cache cleanup
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete superseded rust-cache entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --ref refs/heads/dev --key v0-rust- --limit 1000 --json id,key,createdAt |
+              jq -r 'group_by(.key | sub("-[^-]*$"; ""))[] | sort_by(.createdAt) | .[:-1][]
+                  | "\(.id) \(.key)"' |
+              while read -r id key; do
+                  echo "deleting $key"
+                  # A concurrent run may have deleted it already.
+                  gh cache delete "$id" || echo "::warning::could not delete $key"
+              done
