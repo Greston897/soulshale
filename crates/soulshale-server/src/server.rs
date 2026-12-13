@@ -107,25 +107,6 @@ enum ServerMsg {
     Arrivals,
 }
 
-enum WorldMsg {
-    Tick {
-        tick: u64,
-        /// The game time when the tick began ([`TickContext::packet_time`]).
-        packet_time: i64,
-        runs_normally: bool,
-        /// When the tick should end (clock nanoseconds).
-        deadline: u64,
-    },
-    Task(WorldTask),
-    /// Lends the world to the server thread for global plugin callbacks and waits until it is
-    /// given back ([`lent`]).
-    Lend(Sender<lent::LentWorld>),
-    /// Saves (chunks only with `save`) and ends the thread.
-    Stop {
-        save: bool,
-    },
-}
-
 #[derive(Clone)]
 enum Route {
     Server,
@@ -1455,6 +1436,7 @@ mod shutdown;
 #[cfg(feature = "test-support")]
 use builder::GeneratorWrap;
 pub use builder::ServerBuilder;
+use world_thread::WorldMsg;
 mod harness;
 mod world_lifecycle;
 pub use idle::Ended;
