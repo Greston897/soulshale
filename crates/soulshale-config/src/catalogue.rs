@@ -185,7 +185,7 @@ rules! {
             /// be converted safely refuses the start with a list of the chunks and changes
             /// nothing. Off: such worlds are refused.
             upgrade_old_worlds: bool = "upgrade-old-worlds", Setting, restart = true,
-                vanilla = false;
+                vanilla = true;
             /// After a conversion the original files are moved into
             /// `world-format-backup/<time>/` in the server folder instead of being deleted.
             keep_converted_files: bool = "keep-converted-files", Setting, restart = true,
