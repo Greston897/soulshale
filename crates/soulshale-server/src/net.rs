@@ -406,6 +406,8 @@ pub(crate) struct NetState {
     /// The check for new releases (`updates`); only the server binary turns it on
     /// ([`crate::Server::check_updates`]).
     pub(crate) updates: Option<crate::updates::Updates>,
+    /// The embedder's status events, for the tunnel's states.
+    pub(crate) events: crate::events::Events,
 }
 
 impl NetState {
@@ -562,7 +564,7 @@ impl NetState {
         } else {
             None
         };
-        let mut state = NetState {
+        let state = NetState {
             adoption,
             network,
             arrivals,
@@ -573,8 +575,8 @@ impl NetState {
             bedrock,
             tunnel: None,
             updates: None,
+            events: crate::events::Events::default(),
         };
-        crate::tunnel::apply(&mut state, config, dir);
         Ok(state)
     }
 

@@ -23,7 +23,7 @@ export const CALLS = [
   'fd_renumber', 'fd_seek', 'fd_sync', 'fd_tell', 'fd_write', 'path_create_directory',
   'path_filestat_get', 'path_filestat_set_times', 'path_link', 'path_open', 'path_readlink',
   'path_remove_directory', 'path_rename', 'path_symlink', 'path_unlink_file', 'poll_oneoff',
-  'sock_accept', 'sock_recv', 'sock_send', 'sock_shutdown', 'web_connect', 'web_http',
+  'sock_accept', 'sock_recv', 'sock_send', 'sock_shutdown', 'web_connect', 'web_http', 'web_event',
 ];
 
 // The control block of one thread worker: Int32 0 = state (0 idle, 1 asked, 2 answered),

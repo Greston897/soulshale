@@ -719,19 +719,52 @@ fn flatten(table: &toml::Table) -> Vec<(String, &toml::Value)> {
     out
 }
 
-/// Loads `server.properties` and writes it back with every known key (Vanilla does the same).
-fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigError> {
+/// The bytes of `server.properties` and its text (`None` while it does not exist).
+fn read_properties(path: &Path) -> Result<(Option<Vec<u8>>, Option<String>), ConfigError> {
     let raw = match fs::read(path) {
         Ok(bytes) => Some(bytes),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(ConfigError::io(path, &e)),
     };
     // Java reads `.properties` as ISO-8859-1 unless escaped; accept UTF-8 as well.
-    let text_ok = raw.as_ref().is_none_or(|b| std::str::from_utf8(b).is_ok());
-    let existing: Option<String> = raw.as_ref().map(|bytes| match std::str::from_utf8(bytes) {
+    let text = raw.as_ref().map(|bytes| match std::str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),
         Err(_) => bytes.iter().copied().map(char::from).collect(),
     });
+    Ok((raw, text))
+}
+
+/// Sets keys of `server.properties` in `dir` (written atomically with every known key, like
+/// the start does), for programs that edit the settings of a stopped server (the web shell's
+/// `settings set`). Every key must be a known one and every value valid as written: a value
+/// the server would replace or clamp is refused, and nothing is written.
+pub fn set_properties(dir: &Path, values: &[(&str, String)]) -> Result<(), ConfigError> {
+    let path = dir.join(PROPERTIES_FILE);
+    let (_, text) = read_properties(&path)?;
+    let mut map = text.as_deref().map(properties::parse).unwrap_or_default();
+    for (key, value) in values {
+        if !ServerProperties::KEYS.contains(key) {
+            return Err(ConfigError::new(&path, format!("unknown key {key}")));
+        }
+        map.insert((*key).to_owned(), value.clone());
+    }
+    let mut written = map.clone();
+    ServerProperties::from_map(&map).write_to_map(&mut written);
+    for (key, value) in values {
+        if written.get(*key) != Some(value) {
+            return Err(ConfigError::new(
+                &path,
+                format!("invalid value for {key}: {value:?}"),
+            ));
+        }
+    }
+    edit::write_atomic(&path, &properties::render(&written)).map_err(|e| ConfigError::io(&path, &e))
+}
+
+/// Loads `server.properties` and writes it back with every known key (Vanilla does the same).
+fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigError> {
+    let (raw, existing) = read_properties(path)?;
+    let text_ok = raw.as_ref().is_none_or(|b| std::str::from_utf8(b).is_ok());
     let read = existing
         .as_deref()
         .map(properties::parse)
@@ -995,6 +1028,13 @@ impl ConfigError {
         ConfigError {
             path: path.to_owned(),
             message: error.to_string(),
+        }
+    }
+
+    fn new(path: &Path, message: String) -> ConfigError {
+        ConfigError {
+            path: path.to_owned(),
+            message,
         }
     }
 }

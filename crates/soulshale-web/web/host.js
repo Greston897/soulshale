@@ -72,9 +72,11 @@ export function hostCores(maximum) {
 }
 
 // Starts the server in `bytes` (the module). `spawn(kind)` starts `kernel.js` or `thread.js`
-// as a worker, `channel()` makes a pair of message ports. Calls `onOutput(text, stream)` with
-// the console output and `onExit(code, error)` once when the server ended.
-export async function startServer({ bytes, spawn, channel, storage, env, gateway, apiRelay, onOutput, onExit }) {
+// as a worker, `channel()` makes a pair of message ports. `args` follow the program name
+// (`['settings', 'get']` runs the settings mode instead of the server). Calls
+// `onOutput(text, stream)` with the console output, `onEvent(object)` with each status event
+// (`{event: 'ready'}`, …, see `src/events.rs`) and `onExit(code, error)` once when it ended.
+export async function startServer({ bytes, spawn, channel, storage, env, args = [], gateway, apiRelay, onOutput, onEvent = () => {}, onExit }) {
   // Threads std starts without a size (`thread::scope`) get 1 MiB on WASI, and WebAssembly has
   // no guard page below a stack: an overflow silently overwrites the heap. They get the size
   // of the server's own threads (`soulshale_platform::thread::STACK`).
@@ -93,6 +95,7 @@ export async function startServer({ bytes, spawn, channel, storage, env, gateway
     onMessage(kernel, (message) => {
       if (message.ready) ready();
       else if (message.out !== undefined) onOutput(message.out, message.stream);
+      else if (message.event !== undefined) onEvent(JSON.parse(message.event));
     });
     if (kernel.addEventListener) kernel.addEventListener('error', failed);
     else if (kernel.on) kernel.on('error', failed);
@@ -124,7 +127,7 @@ export async function startServer({ bytes, spawn, channel, storage, env, gateway
     if (worker.addEventListener) worker.addEventListener('error', failed);
     else if (worker.on) worker.on('error', failed);
     worker.postMessage(
-      { module, memory, kernel: threadSide, tid, arg, argv: ['soulshale-web'], env, ids },
+      { module, memory, kernel: threadSide, tid, arg, argv: ['soulshale-web', ...args], env, ids },
       [threadSide],
     );
   }
