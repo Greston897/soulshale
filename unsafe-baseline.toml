@@ -14,7 +14,9 @@
 # 52: + the fatal fault handlers and the library loading (`fault`, `dylib`), moved from
 # soulshale-plugin-host (which lost 28); the four more are the WASI backend's `Library` and
 # the symbol lookup every backend offers.
-"crates/soulshale-platform" = 52
+# 80: + the WASI build's allocator (`wasi/alloc.rs`): a global allocator over the C library's
+# `malloc`, its intrusive free lists and the thread key that returns them when a thread ends.
+"crates/soulshale-platform" = 80
 # 125: + the SDK's player data store (`slots::player_data`): its five C callbacks and the
 # reads of the host's records and sinks in them.
 "crates/soulshale-plugin" = 125

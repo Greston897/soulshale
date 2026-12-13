@@ -28,6 +28,7 @@ Vanilla data from Mojang like everywhere else.
 |---|---|
 | The server | `soulshale-web` (`src/main.rs`): the server with a console on standard input and output. |
 | Threads | One Web Worker per thread (`thread.js`), on one shared memory (`wasi-threads`). |
+| Memory | `soulshale-platform`'s WASI allocator (`alloc`): each thread keeps freed blocks of up to 4 KiB in its own lists, so the threads seldom wait on the C library's `malloc` and its one lock (with eight busy threads about three times the allocations per second). The caches stay small (128 KiB per thread, 1 MiB shared) and go back after bursts of work: WebAssembly memory never shrinks. |
 | WASI preview 1 | The kernel worker (`kernel.js`): descriptors, files, clocks, randomness, `poll_oneoff`. The threads call it synchronously over shared memory. |
 | Files | OPFS with synchronous access handles in the browser (`storage-opfs.js`), the machine's folder under Node (`storage-node.js`). |
 | Network | `soulshale-platform`'s `browser` feature: streams to other hosts are WebSockets to the relay's gateway (`wss://<relay>:25581/`), HTTP goes through `fetch`. |

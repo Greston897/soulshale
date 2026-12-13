@@ -2,6 +2,7 @@
 //! `wasi-threads`. The host (wasmtime, or the browser's JS host) provides the clocks and the
 //! files; it sets no limits the process could read, and threads have no scheduling classes.
 
+pub mod alloc;
 #[cfg(feature = "browser")]
 mod browser;
 pub(crate) mod dylib;
