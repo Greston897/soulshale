@@ -347,3 +347,64 @@ fn tablist_plugin_runs_without_interventions() {
     assert_eq!(host.interventions(), 0, "the tab-list plugin intervened");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The distant terrain plugin (`plugins/soulshale-distant`) loads through the ABI, starts its
+/// worker, answers a Distant Horizons client's session settings, level key question and
+/// terrain request, and stops again without a single plugin intervention: it only reads
+/// chunks, so servers that record their sessions for replays can run it.
+#[test]
+fn distant_plugin_runs_without_interventions() {
+    build(&["soulshale-distant".to_owned()]);
+    let dir = std::env::temp_dir().join(format!("soulshale-plugin-distant-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let plugins = dir.join("plugins");
+    let folder = root().join("plugins/soulshale-distant");
+    let library = target()
+        .join("debug")
+        .join(loader::library_file(&library_name(&folder)));
+    let id = install(&plugins, &folder, &library);
+    let host = PluginHost::load(
+        &plugins,
+        Settings {
+            enabled: true,
+            skip_crashed: false,
+            data_version: 1,
+            ..Settings::default()
+        },
+    );
+    assert_eq!(host.plugins(), [id]);
+    host.enable_all(&mut NoWorlds);
+    let channel = "distant_horizons:msg";
+    assert!(host.wants_channel(channel));
+    let message = |id: u16, body: &[u8]| {
+        let mut out = vec![0, 17];
+        out.extend_from_slice(&id.to_be_bytes());
+        out.extend_from_slice(body);
+        out
+    };
+    // The client's session settings (39 bytes), its dimension's level key and a section.
+    let mut config = vec![0u8];
+    for v in [4096i32, 0, 0, 0, 20] {
+        config.extend_from_slice(&v.to_be_bytes());
+    }
+    config.push(1);
+    config.extend_from_slice(&256i32.to_be_bytes());
+    config.push(1);
+    for v in [4096i32, 50, 500] {
+        config.extend_from_slice(&v.to_be_bytes());
+    }
+    host.plugin_message(1, channel, &message(4, &config));
+    host.plugin_message(1, channel, &message(3, b"\0\x13minecraft:overworld"));
+    let mut request = 1i32.to_be_bytes().to_vec();
+    request.extend_from_slice(b"\0\x01x");
+    request.extend_from_slice(&6i64.to_be_bytes());
+    request.push(0);
+    host.plugin_message(1, channel, &message(7, &request));
+    host.disable_all(&mut NoWorlds);
+    assert_eq!(
+        host.interventions(),
+        0,
+        "the distant terrain plugin intervened"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
