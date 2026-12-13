@@ -589,7 +589,7 @@ public final class ScenarioRecorder {
         // `LevelTicks.nextTickForContainer` iterates, so which chunk's ticks run first among
         // ticks of the same sub-tick order.
         ParityHooks.deferEntityLoads(true);
-        ParityHooks.deferTicking(orderedTicking);
+        deferTicking(level);
         // Missing chunks of the overworld come from the normal generator (Soulshale's scenario
         // world decorates them in this order too); the Nether and the End are flat.
         if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
@@ -633,7 +633,7 @@ public final class ScenarioRecorder {
             // Like the region of a snapshot: without game ticks.
             Area loading = new Area(w.min, w.max);
             ParityHooks.deferEntityLoads(true);
-            ParityHooks.deferTicking(orderedTicking);
+            deferTicking(viewLevel);
             for (int cx = loading.minX; cx <= loading.maxX; cx++) {
               for (int cz = loading.minZ; cz <= loading.maxZ; cz++) {
                 viewLevel.setChunkForced(cx, cz, true);
@@ -821,7 +821,7 @@ public final class ScenarioRecorder {
             acted = true;
             String op = action.get("op").getAsString();
             if (op.equals("force") || op.equals("unforce")) {
-              ParityHooks.deferTicking(orderedTicking);
+              deferTicking(level);
               for (JsonElement c : action.getAsJsonArray("chunks")) {
                 JsonArray xz = c.getAsJsonArray();
                 area.add(xz.get(0).getAsInt(), xz.get(1).getAsInt());
@@ -1195,7 +1195,7 @@ public final class ScenarioRecorder {
     // Chunk entity loads wait until every chunk is loaded or unloaded, then run in chunk order:
     // the entities take their ids (which `ItemEntity.tick` reads) in the same order every run.
     ParityHooks.deferEntityLoads(true);
-    ParityHooks.deferTicking(orderedTicking);
+    deferTicking(level);
     try {
       while (true) {
         runChunkSystem(server, level);
@@ -1230,7 +1230,61 @@ public final class ScenarioRecorder {
       ParityHooks.flushEntityLoads();
       ParityHooks.deferTicking(false);
       ParityHooks.flushTicking();
+      orderNewTickers(level);
     }
+  }
+
+  /**
+   * The size of each level's {@code blockEntityTickers} when its chunks were last held back
+   * from ticking ({@link #deferTicking}): the tickers after it were added by the chunks that
+   * became full since.
+   */
+  private static final Map<ServerLevel, Integer> tickerMarks = new java.util.IdentityHashMap<>();
+
+  /**
+   * Holds back the start of ticking of the chunks that load from now on ({@link
+   * ParityHooks#deferTicking}) and, in a snapshot, marks where the block entity tickers of
+   * {@code level} stand.
+   */
+  private static void deferTicking(ServerLevel level) throws ReflectiveOperationException {
+    ParityHooks.deferTicking(orderedTicking);
+    if (orderedTicking) {
+      tickerMarks.putIfAbsent(level, blockEntityTickers(level).size());
+    }
+  }
+
+  /**
+   * Puts the block entity tickers that chunks added since {@link #deferTicking} in the order of
+   * their chunks, by x, then z (stable: a chunk's own tickers keep their order). Vanilla adds a
+   * chunk's tickers when the chunk becomes full ({@code registerAllBlockEntitiesAfterLevelLoad}
+   * in the main thread task of {@code ChunkStatusTasks.full}), in the order the loading threads
+   * complete the chunks; the order decides which hopper of two chunks moves its items first and
+   * so the sub-tick order of the comparator ticks they schedule. Soulshale's scenario world
+   * does the same ({@code Level::order_new_tickers}).
+   */
+  private static void orderNewTickers(ServerLevel level) throws ReflectiveOperationException {
+    Integer mark = tickerMarks.remove(level);
+    if (mark == null) {
+      return;
+    }
+    List<net.minecraft.world.level.block.entity.TickingBlockEntity> tickers =
+        blockEntityTickers(level);
+    tickers
+        .subList(Math.min(mark, tickers.size()), tickers.size())
+        .sort(
+            Comparator.comparingInt(
+                    (net.minecraft.world.level.block.entity.TickingBlockEntity t) ->
+                        SectionPos.blockToSectionCoord(t.getPos().getX()))
+                .thenComparingInt(t -> SectionPos.blockToSectionCoord(t.getPos().getZ())));
+  }
+
+  /** {@code Level.blockEntityTickers}. */
+  @SuppressWarnings("unchecked")
+  private static List<net.minecraft.world.level.block.entity.TickingBlockEntity>
+      blockEntityTickers(ServerLevel level) throws ReflectiveOperationException {
+    Field field = net.minecraft.world.level.Level.class.getDeclaredField("blockEntityTickers");
+    field.setAccessible(true);
+    return (List<net.minecraft.world.level.block.entity.TickingBlockEntity>) field.get(level);
   }
 
   /**

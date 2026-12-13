@@ -25,6 +25,7 @@ use soulshale_protocol::text::Component;
 
 mod item_components;
 mod nbt;
+mod order;
 mod pass;
 pub use item_components::*;
 pub use nbt::*;
@@ -225,6 +226,8 @@ pub struct BlockEntities {
     tickers: Vec<(BlockPos, u32)>,
     /// `pendingBlockEntityTickers`.
     pending: Vec<(BlockPos, u32)>,
+    /// Where [`Self::pending`] stood when chunks were held back from ticking (`order.rs`).
+    order_mark: Option<usize>,
     /// Ticker slots that died (block entity removed or replaced by one that does not tick)
     /// since the last pass that looked up every slot.
     ticker_deaths: usize,
