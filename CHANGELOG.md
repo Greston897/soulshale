@@ -3,13 +3,50 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
-## Unreleased
+## 0.1.0-beta.33
 
 ### Important
 
 - Native plugin packages now have the file extension `.soul` instead of `.vlp`. The server loads
   only `.soul` files from `plugins/`: rename an installed `<name>.vlp` to `<name>.soul` (or
   download the package of the new release). Plugin folders with `plugin.toml` load as before.
+- Release downloads no longer include the single zip with every platform; download the package
+  for your platform.
+
+### Fixes
+
+- Data packs that name a tag without a namespace (`#logs` instead of `#minecraft:logs`) load
+  again, like in Vanilla. Recipes, enchantments, bone meal features, dimension timelines and
+  item tags are all covered.
+- A recipe whose ingredient is an existing but empty item tag loads like in Vanilla and never
+  matches; only a missing tag stops the pack from loading.
+- Mobs look at a player's eyes at the right height when the player stands in scaffolding, and a
+  falling player crouches under a block like in Vanilla.
+- With the default profile, the Nether and the End no longer run one tick behind the Overworld
+  when dimensions tick in parallel (scheduled block and fluid ticks, mob timers).
+- A player sent back to the configuration phase is no longer kicked for sending too many packets.
+- Creating a world from a plugin no longer hangs the server for up to a minute.
+- Saving the world copes with file systems that lack some functions and leaves no temporary
+  files behind when a save fails; the current state is never lost.
+- The dragon fight no longer stalls the server while the End's arena is generated
+  (`performance.chunks.dragon-arena-in-background`, off in the `vanilla` profile).
+
+### Performance
+
+- The Vanilla data is kept in one file in the cache instead of thousands, so the server starts
+  much faster on SD cards and slow disks.
+- Biome sampling during world generation is faster, with identical results.
+
+### Browser server
+
+- Tab completes commands in the console.
+- A server with 512 MB uses its memory properly and no longer drops to view distance 2.
+
+### Plugins
+
+- Bundles the Open Bukkit Layer 0.1.37: plugins like Veinminer can change player attributes and
+  potion effects while a block is being mined, and more Paper plugin internals.
+- The distant terrain plugin reads 26.4 chunks, so Distant Horizons shows far terrain.
 
 ## 0.1.0-beta.32
 
