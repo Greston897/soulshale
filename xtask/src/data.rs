@@ -30,6 +30,16 @@ pub fn store_full(root: &Path, x: &Extracted) -> Result<PathBuf> {
     })
 }
 
+/// The pin of the native version `x` (`data/vanilla/version.toml`): its info and the SHA-256 of
+/// its inner server jar, without which the server downloads the whole jar on a first start.
+pub fn pin_toml(x: &Extracted) -> Result<String> {
+    let inner_sha256 = sha256_file(&x.inner_jar)?;
+    Ok(format!(
+        "{}server_inner_jar_sha256 = \"{inner_sha256}\"\n",
+        x.info.to_toml()
+    ))
+}
+
 /// `cargo xtask vanilla update [<version>] [--jar <server.jar>]`: extracts a version, stores
 /// its data in the cache, pins it in `data/vanilla/version.toml` and prints a change report.
 pub fn update(root: &Path, version: Option<&str>, local_jar: Option<&Path>) -> Result<()> {
@@ -45,14 +55,7 @@ pub fn update(root: &Path, version: Option<&str>, local_jar: Option<&Path>) -> R
         None,
     )?;
     let dir = store_full(root, &x)?;
-    let inner_sha256 = sha256_file(&x.inner_jar)?;
-    write(
-        &root.join("data/vanilla/version.toml"),
-        &format!(
-            "{}server_inner_jar_sha256 = \"{inner_sha256}\"\n",
-            x.info.to_toml()
-        ),
-    )?;
+    write(&root.join("data/vanilla/version.toml"), &pin_toml(&x)?)?;
     let after = Snapshot::load(&dir);
 
     let report = normalize::change_report(&before, &after);

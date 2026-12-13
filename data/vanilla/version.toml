@@ -7,3 +7,4 @@ data_pack_version = [129, 0]
 java_version = 25
 server_jar_url = "https://piston-data.mojang.com/v1/objects/61082a6d523bb729ae1e775a0c3c74bdee576c27/server.jar"
 server_jar_sha1 = "61082a6d523bb729ae1e775a0c3c74bdee576c27"
+server_inner_jar_sha256 = "1f599a361965ad5026d7398d4109713217d0507e1b7b13acb8192a0a860279c7"

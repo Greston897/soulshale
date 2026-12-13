@@ -1,5 +1,8 @@
-//! Downloads one entry of a zip file on a web server with HTTP range requests: the end of the
-//! file (its central directory), then only the bytes of that entry. Mojang's server jar is a
+//! Downloads one entry of a zip file on a web server with HTTP range requests: the file's size
+//! (`HEAD`), the end of the file (its central directory), then only the bytes of that entry. The
+//! ranges have a first and a last byte and the answers need no `Content-Range`, so a browser
+//! sends them without asking the server first (CORS) and the answers count where it hides the
+//! header; the entry's SHA-256 checks the bytes in the end. Mojang's server jar is a
 //! bundler whose inner server jar, the part with the data pack, is a third of its size.
 //!
 //! The entry is unpacked while it downloads: the inner jar's files are found one after another
@@ -15,6 +18,7 @@ use std::sync::{Mutex, mpsc};
 
 use sha2::{Digest, Sha256};
 
+use super::Sink;
 use crate::Error;
 
 /// Bytes fetched from the end of the file: the end record (at most 64 KiB of comment) and the
@@ -30,29 +34,28 @@ const QUEUE: usize = 512;
 const CHUNK: usize = 256 * 1024;
 
 /// Downloads the entry `name` of the zip file at `url` and writes its files that `wanted`
-/// accepts (by their name in the entry) below `dir`, while it downloads, with `threads` writing
+/// accepts (by their name in the entry) into `sink`, while it downloads, with `threads` writing
 /// threads; returns how many files it wrote. Fails (and the files must not be used) when the
 /// entry does not have the SHA-256 `sha256`.
 pub(super) fn extract_entry(
     url: &str,
     name: &str,
     sha256: &str,
-    dir: &Path,
+    sink: &Sink,
     wanted: fn(&str) -> bool,
     threads: usize,
 ) -> Result<usize, Error> {
     let fail = |e: String| Error::Download(format!("{url}: {e}"));
-    let tail = get_range(url, &format!("bytes=-{TAIL}"))?;
-    let (offset, compressed) = find_entry(&tail.bytes, tail.start, name)
+    let total = file_size(url)?;
+    let tail_start = total.saturating_sub(TAIL);
+    let tail = get_range(url, tail_start, total)?;
+    let (offset, compressed) = find_entry(&tail, tail_start, name)
         .ok_or_else(|| fail(format!("{name} not found in the central directory")))?;
     let end = offset
         .saturating_add(LOCAL_HEADER + name.len() as u64 + MAX_EXTRA)
         .saturating_add(compressed)
-        .min(tail.total);
-    let (start, _, body) = open_range(url, &format!("bytes={offset}-{}", end.saturating_sub(1)))?;
-    if start != offset {
-        return Err(fail(format!("asked for byte {offset}, got byte {start}")));
-    }
+        .min(total);
+    let body = open_range(url, offset, end)?;
     let body = crate::download::Progress::new(
         body,
         format!(
@@ -61,7 +64,7 @@ pub(super) fn extract_entry(
         ),
         Some(end.saturating_sub(offset)),
     );
-    extract_stream(body, name, sha256, dir, wanted, threads).map_err(fail)
+    extract_stream(body, name, sha256, sink, wanted, threads).map_err(fail)
 }
 
 /// [`extract_entry`] on the bytes of the zip file from the local header of `name` on.
@@ -73,7 +76,7 @@ fn extract_stream(
     body: impl Read + Send,
     name: &str,
     sha256: &str,
-    dir: &Path,
+    sink: &Sink,
     wanted: fn(&str) -> bool,
     threads: usize,
 ) -> Result<usize, String> {
@@ -84,13 +87,13 @@ fn extract_stream(
     std::thread::scope(|scope| {
         let download = scope.spawn(move || inflate_entry(body, name, &send_chunk));
         let writers: Vec<_> = (0..threads.max(1))
-            .map(|_| scope.spawn(|| write_files(&files, &failed)))
+            .map(|_| scope.spawn(|| write_files(&files, sink, &failed)))
             .collect();
         let mut inner = Inner {
             chunks,
             bytes: Vec::new(),
         };
-        let read = read_entries(&mut inner, dir, wanted, &send_file, &failed);
+        let read = read_entries(&mut inner, sink.dir(), wanted, &send_file, &failed);
         if read.is_ok() {
             // The central directory and whatever follows count for the checksum too.
             inner.drain();
@@ -276,7 +279,11 @@ fn read_entries(
 
 /// Inflates, checks and writes the queued files until the queue closes. After a failure it
 /// takes the rest off the queue without writing it, so the reading side never waits.
-fn write_files(receive: &Mutex<mpsc::Receiver<Packed>>, failed: &AtomicBool) -> Result<(), String> {
+fn write_files(
+    receive: &Mutex<mpsc::Receiver<Packed>>,
+    sink: &Sink,
+    failed: &AtomicBool,
+) -> Result<(), String> {
     let mut result = Ok(());
     let mut bytes = Vec::new();
     loop {
@@ -290,14 +297,15 @@ fn write_files(receive: &Mutex<mpsc::Receiver<Packed>>, failed: &AtomicBool) -> 
         if result.is_err() {
             continue;
         }
-        result = write_file(&file, &mut bytes).map_err(|e| format!("{}: {e}", file.to.display()));
+        result =
+            write_file(&file, sink, &mut bytes).map_err(|e| format!("{}: {e}", file.to.display()));
         if result.is_err() {
             failed.store(true, Ordering::Relaxed);
         }
     }
 }
 
-fn write_file(file: &Packed, bytes: &mut Vec<u8>) -> std::io::Result<()> {
+fn write_file(file: &Packed, sink: &Sink, bytes: &mut Vec<u8>) -> std::io::Result<()> {
     let bytes: &[u8] = match file.method {
         STORED => &file.data,
         DEFLATED => {
@@ -316,15 +324,7 @@ fn write_file(file: &Packed, bytes: &mut Vec<u8>) -> std::io::Result<()> {
     if crc.sum() != file.crc || bytes.len() != file.size {
         return Err(std::io::Error::other("CRC-32 or size does not match"));
     }
-    soulshale_platform::fs::write(&file.to, bytes).or_else(|e| {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            return Err(e);
-        }
-        if let Some(parent) = file.to.parent() {
-            soulshale_platform::fs::create_dir_all(parent)?;
-        }
-        soulshale_platform::fs::write(&file.to, bytes)
-    })
+    sink.put(&file.to, bytes)
 }
 
 /// `name` below `dir`, unless it is absolute or leaves `dir`.
@@ -390,36 +390,53 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// Bytes of a file on a web server.
-struct Range {
-    /// Where they start in the file.
-    start: u64,
-    bytes: Vec<u8>,
-    /// The size of the whole file.
-    total: u64,
-}
-
-fn get_range(url: &str, range: &str) -> Result<Range, Error> {
-    let (start, total, mut body) = open_range(url, range)?;
+/// The bytes `start..end` of the file at `url`.
+fn get_range(url: &str, start: u64, end: u64) -> Result<Vec<u8>, Error> {
+    let mut body = open_range(url, start, end)?;
     let mut bytes = Vec::new();
     body.read_to_end(&mut bytes)
-        .map_err(|e| Error::Download(format!("{url} ({range}): {e}")))?;
-    Ok(Range {
-        start,
-        bytes,
-        total,
-    })
+        .map_err(|e| Error::Download(format!("{url} (bytes {start}-{end}): {e}")))?;
+    Ok(bytes)
 }
 
-/// The response to a range request: where it starts in the file, the file's size and the body.
+/// The size of the file at `url` (`Content-Length` of a `HEAD` request).
 #[cfg(feature = "fetch")]
-fn open_range(url: &str, range: &str) -> Result<(u64, u64, impl Read + use<>), Error> {
+fn file_size(url: &str) -> Result<u64, Error> {
+    let response =
+        soulshale_platform::http::Client::new(&soulshale_platform::http::Config::default())
+            .head(url)
+            .call()
+            .map_err(|e| Error::Download(format!("{url} (HEAD): {e}")))?;
+    if response.status() != 200 {
+        return Err(Error::Download(format!(
+            "{url} (HEAD): status {}",
+            response.status()
+        )));
+    }
+    response
+        .header("content-length")
+        .and_then(|v| v.trim().parse().ok())
+        .ok_or_else(|| Error::Download(format!("{url} (HEAD): no Content-Length")))
+}
+
+#[cfg(not(feature = "fetch"))]
+fn file_size(url: &str) -> Result<u64, Error> {
+    Err(Error::Download(format!(
+        "built without the `fetch` feature; download {url} and pass it as a local jar"
+    )))
+}
+
+/// The body of the bytes `start..end` (not empty) of the file at `url`. A `Content-Range` must
+/// start at `start` and a `Content-Length` match, where the answer shows them.
+#[cfg(feature = "fetch")]
+fn open_range(url: &str, start: u64, end: u64) -> Result<impl Read + use<>, Error> {
+    let range = format!("bytes={start}-{}", end.saturating_sub(1));
     let fail = |e: String| Error::Download(format!("{url} ({range}): {e}"));
     let client =
         soulshale_platform::http::Client::new(&soulshale_platform::http::Config::default());
     let response = client
         .get(url)
-        .header("Range", range)
+        .header("Range", &range)
         .call()
         .map_err(|e| fail(e.to_string()))?;
     if response.status() != 206 {
@@ -429,23 +446,30 @@ fn open_range(url: &str, range: &str) -> Result<(u64, u64, impl Read + use<>), E
         )));
     }
     // `bytes <first>-<last>/<total>`
-    let content_range = response
-        .header("content-range")
-        .ok_or_else(|| fail("no Content-Range".into()))?;
-    let (start, total) = content_range
-        .strip_prefix("bytes ")
-        .and_then(|r| r.split_once('/'))
-        .and_then(|(span, total)| {
-            let (first, _) = span.split_once('-')?;
-            Some((first.parse::<u64>().ok()?, total.parse::<u64>().ok()?))
-        })
-        .ok_or_else(|| fail(format!("bad Content-Range {content_range:?}")))?;
-    let body = response.into_reader(u64::MAX);
-    Ok((start, total, body))
+    if let Some(content_range) = response.header("content-range") {
+        let first = content_range
+            .strip_prefix("bytes ")
+            .and_then(|r| r.split_once('-'))
+            .and_then(|(first, _)| first.parse::<u64>().ok())
+            .ok_or_else(|| fail(format!("bad Content-Range {content_range:?}")))?;
+        if first != start {
+            return Err(fail(format!("asked for byte {start}, got byte {first}")));
+        }
+    }
+    let length = response
+        .header("content-length")
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    if length.is_some_and(|length| length != end.saturating_sub(start)) {
+        return Err(fail(format!(
+            "{length:?} bytes instead of {}",
+            end.saturating_sub(start)
+        )));
+    }
+    Ok(response.into_reader(u64::MAX))
 }
 
 #[cfg(not(feature = "fetch"))]
-fn open_range(url: &str, _range: &str) -> Result<(u64, u64, std::io::Empty), Error> {
+fn open_range(url: &str, _start: u64, _end: u64) -> Result<std::io::Empty, Error> {
     Err(Error::Download(format!(
         "built without the `fetch` feature; download {url} and pass it as a local jar"
     )))
@@ -557,7 +581,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("soulshale-partial-{}", std::process::id()));
         let _ = soulshale_platform::fs::remove_dir_all(&dir);
         let wanted = |name: &str| name.starts_with("data/") || name.ends_with("en_us.json");
-        let files = extract_stream(body, "inner.jar", &sha256, &dir, wanted, 3);
+        let sink = Sink::new(&dir, &dir).expect("sink");
+        let files = extract_stream(body, "inner.jar", &sha256, &sink, wanted, 3);
         assert_eq!(files, Ok(3));
         let read = |path: &str| soulshale_platform::fs::read(dir.join(path)).ok();
         assert_eq!(
@@ -568,7 +593,7 @@ mod tests {
         assert!(read("assets/minecraft/lang/en_us.json").is_some());
         assert!(!dir.join("net").exists() && !dir.join("escape.json").exists());
 
-        let wrong = extract_stream(body, "inner.jar", &"0".repeat(64), &dir, wanted, 1);
+        let wrong = extract_stream(body, "inner.jar", &"0".repeat(64), &sink, wanted, 1);
         assert!(wrong.is_err_and(|e| e.contains("SHA-256")));
         let _ = soulshale_platform::fs::remove_dir_all(&dir);
     }

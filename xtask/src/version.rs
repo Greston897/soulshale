@@ -195,7 +195,10 @@ pub fn update(root: &Path, args: &[&str]) -> Result<()> {
     let mut data = None;
     let data_ok = steps.run("normalise the data", || {
         data = Some(crate::data::store_full(root, &new)?);
-        write(&tree.join("data/vanilla/version.toml"), &new.info.to_toml())?;
+        write(
+            &tree.join("data/vanilla/version.toml"),
+            &crate::data::pin_toml(&new)?,
+        )?;
         // The port this switch finishes no longer needs the version check's exemption.
         if finalise && port(root)?.as_deref() == Some(id.as_str()) {
             let path = root.join("data/vanilla/port.toml");

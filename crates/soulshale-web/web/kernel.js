@@ -4,10 +4,13 @@
 // call is answered when it is done; the calling thread waits meanwhile, the kernel never does.
 //
 // Files live in a storage backend (`storage-opfs.js` in the browser, `storage-node.js` for the
-// tests). Streams to other hosts are WebSockets to the relay's gateway. The listening socket
+// tests). A file `<dir>.folder.zip` there is the read-only folder `<dir>`, served from memory
+// (`soulshale_platform::fs::folder_archive`): the Vanilla data's ten thousand small files are one
+// file in the storage, which writes and opens each file slowly. Streams to other hosts are WebSockets to the relay's gateway. The listening socket
 // the server takes at the start never accepts a connection: players come through the tunnel.
 
 import { CALLS, CTL_ARGS, E, EVENT, FDFLAGS, FILETYPE, OFLAGS, RIGHTS_ALL, nowNanos, onMessage, parentPort, text, utf8 } from './wasi.js';
+import { unzip } from './zip.js';
 
 const port = await parentPort();
 
@@ -287,11 +290,111 @@ const typeOf = (entry) =>
   FILETYPE.CHAR;
 
 async function pathStat(path) {
+  const hit = archiveOf(path);
+  if (hit) return archiveStat(hit);
   const shared = files.get(path);
   if (shared && shared.handle) {
     return { type: 'file', size: shared.handle.size(), mtimeMs: shared.mtimeMs ?? Date.now() };
   }
-  return storage.stat(path);
+  const stat = await storage.stat(path);
+  if (stat) return stat;
+  const found = await findArchive(path);
+  return found && archiveStat(found);
+}
+
+// ----- folder archives -----
+
+// The name ending of a folder archive (`FOLDER_ARCHIVE` in soulshale-platform's `browser.rs`).
+const FOLDER_ARCHIVE = '.folder.zip';
+// The folders served from their archives, by path: { files: Map, dirs: Map, mtimeMs }.
+const archives = new Map();
+// The paths that were looked at for an archive and have none.
+const probed = new Set();
+
+// The archive that serves `path`, and `path` inside it.
+function archiveOf(path) {
+  for (const [root, archive] of archives) {
+    if (path === root) return { archive, rel: '' };
+    if (path.startsWith(`${root}/`)) return { archive, rel: path.slice(root.length + 1) };
+  }
+  return null;
+}
+
+function archiveStat({ archive, rel }) {
+  const file = archive.files.get(rel);
+  if (file) return { type: 'file', size: file.length, mtimeMs: archive.mtimeMs };
+  return archive.dirs.has(rel) ? { type: 'dir', size: 0, mtimeMs: archive.mtimeMs } : null;
+}
+
+// Looks for an archive that serves the missing `path` (at it or at one of its parents), once per
+// folder until an archive is written there.
+async function findArchive(path) {
+  const parts = path.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const dir = parts.slice(0, i).join('/');
+    if (probed.has(dir)) continue;
+    probed.add(dir);
+    const stat = await storage.stat(dir + FOLDER_ARCHIVE).catch(() => null);
+    if (stat && stat.type === 'file') {
+      archives.set(dir, await loadArchive(dir + FOLDER_ARCHIVE, stat.mtimeMs));
+      return archiveOf(path);
+    }
+  }
+  return null;
+}
+
+async function loadArchive(file, mtimeMs) {
+  const shared = files.get(file);
+  const handle = shared ? shared.handle : await storage.open(file, {});
+  let data;
+  try {
+    data = readAll(handle);
+  } finally {
+    if (!shared) handle.close();
+  }
+  const archive = { files: new Map(), dirs: new Map([['', new Map()]]), mtimeMs };
+  for (const [name, bytes] of await unzip(data.buffer)) {
+    const parts = name.split('/').filter((p) => p && p !== '.' && p !== '..');
+    for (let i = 0; i < parts.length; i++) {
+      const dir = parts.slice(0, i).join('/');
+      if (!archive.dirs.has(dir)) archive.dirs.set(dir, new Map());
+      archive.dirs.get(dir).set(parts[i], i === parts.length - 1 ? 'file' : 'dir');
+    }
+    archive.files.set(parts.join('/'), bytes);
+  }
+  for (const [dir, names] of archive.dirs) {
+    const list = [...names].map(([name, type]) => ({ name, type }));
+    archive.dirs.set(dir, list.sort((a, b) => (a.name < b.name ? -1 : 1)));
+  }
+  return archive;
+}
+
+// Forgets the folder of the archive `file` when it is written, renamed or removed.
+function forgetArchive(file) {
+  if (!file.endsWith(FOLDER_ARCHIVE)) return;
+  const dir = file.slice(0, -FOLDER_ARCHIVE.length);
+  archives.delete(dir);
+  probed.delete(dir);
+}
+
+// Fails a change inside a folder served from its archive.
+function writable(...paths) {
+  if (paths.some((path) => archiveOf(path))) fail(E.ROFS);
+}
+
+// The entries of the folder `path`; a folder archive shows as its folder too.
+async function listFolder(path) {
+  const hit = archiveOf(path);
+  if (hit) return hit.archive.dirs.get(hit.rel) ?? fail(E.NOTDIR);
+  const list = await storage.readdir(path);
+  const names = new Set(list.map((item) => item.name));
+  for (const item of [...list]) {
+    const dir = item.name.slice(0, -FOLDER_ARCHIVE.length);
+    if (item.type === 'file' && item.name.endsWith(FOLDER_ARCHIVE) && dir && !names.has(dir)) {
+      list.push({ name: dir, type: 'dir' });
+    }
+  }
+  return list.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
 // ----- sockets -----
@@ -616,7 +719,7 @@ const handlers = {
     if (entry.kind === 'dir') {
       filestat(ptr, FILETYPE.DIR, 0, nowNanos());
     } else if (entry.kind === 'file' || entry.kind === 'mem') {
-      const mtime = BigInt(Math.round((entry.shared?.mtimeMs ?? Date.now()) * 1e6));
+      const mtime = BigInt(Math.round((entry.shared?.mtimeMs ?? entry.mtimeMs ?? Date.now()) * 1e6));
       filestat(ptr, FILETYPE.FILE, sizeOf(entry), mtime);
     } else {
       filestat(ptr, typeOf(entry), 0, nowNanos());
@@ -666,7 +769,7 @@ const handlers = {
   fd_readdir: async (n, buf, len, cookie, usedPtr) => {
     const entry = fd(n, 'dir');
     if (cookie === 0n || !entry.listing) {
-      entry.listing = await storage.readdir(entry.path);
+      entry.listing = await listFolder(entry.path);
     }
     const b = bytes();
     const start = u32(buf);
@@ -730,7 +833,9 @@ const handlers = {
     return E.SUCCESS;
   },
   path_create_directory: async (dirFd, ptr, len) => {
-    await storage.mkdir(resolve(dirFd, ptr, len));
+    const path = resolve(dirFd, ptr, len);
+    writable(path);
+    await storage.mkdir(path);
     return E.SUCCESS;
   },
   path_filestat_get: async (dirFd, flags, ptr, len, out) => {
@@ -755,6 +860,15 @@ const handlers = {
     if (o & OFLAGS.DIRECTORY) return stat ? E.NOTDIR : E.NOENT;
     if (!stat && !(o & OFLAGS.CREAT)) return E.NOENT;
     if (stat && o & OFLAGS.EXCL) return E.EXIST;
+    const hit = archiveOf(path);
+    if (hit) {
+      // Rights without `fd_write` (bit 6): opened for reading.
+      if (o & (OFLAGS.CREAT | OFLAGS.TRUNC) || BigInt.asUintN(64, base) & 64n) return E.ROFS;
+      const data = hit.archive.files.get(hit.rel);
+      setU32(fdPtr, allocate({ kind: 'mem', data, pos: 0, flags: u32(fdflags), mtimeMs: hit.archive.mtimeMs }));
+      return E.SUCCESS;
+    }
+    if (o & OFLAGS.CREAT) forgetArchive(path);
     const shared = await openShared(path, {
       create: (o & OFLAGS.CREAT) !== 0,
       exclusive: (o & OFLAGS.EXCL) !== 0,
@@ -765,13 +879,18 @@ const handlers = {
   },
   path_readlink: () => E.INVAL,
   path_remove_directory: async (dirFd, ptr, len) => {
-    await storage.rmdir(resolve(dirFd, ptr, len));
+    const path = resolve(dirFd, ptr, len);
+    writable(path);
+    await storage.rmdir(path);
     return E.SUCCESS;
   },
   path_rename: async (fromFd, fromPtr, fromLen, toFd, toPtr, toLen) => {
     const from = resolve(fromFd, fromPtr, fromLen);
     const to = resolve(toFd, toPtr, toLen);
     if (from === to) return E.SUCCESS;
+    writable(from, to);
+    forgetArchive(from);
+    forgetArchive(to);
     const target = files.get(to);
     if (target) {
       // The file renamed over stays open under no name: its descriptors keep their bytes.
@@ -789,6 +908,8 @@ const handlers = {
   path_symlink: () => E.NOTSUP,
   path_unlink_file: async (dirFd, ptr, len) => {
     const path = resolve(dirFd, ptr, len);
+    writable(path);
+    forgetArchive(path);
     const shared = files.get(path);
     if (shared) {
       shared.data = readAll(shared.handle);

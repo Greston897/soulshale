@@ -283,3 +283,14 @@ impl Read for Limited {
         Ok(n)
     }
 }
+
+/// The name ending of a folder archive (`folder_archive`): `kernel.js` serves the file
+/// `<dir>.folder.zip` as the read-only folder `<dir>`.
+const FOLDER_ARCHIVE: &str = ".folder.zip";
+
+/// The archive the host serves as the folder `dir` (`soulshale_platform::fs::folder_archive`).
+pub(super) fn folder_archive(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let mut name = dir.file_name()?.to_os_string();
+    name.push(FOLDER_ARCHIVE);
+    Some(dir.with_file_name(name))
+}

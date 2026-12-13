@@ -9,7 +9,7 @@
 pub use std::fs::*;
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::Current;
 
@@ -34,6 +34,11 @@ pub trait Files {
     fn free_space(path: &Path) -> Option<u64>;
     /// Takes the exclusive lock of `file` for this process without waiting.
     fn try_lock(file: &File) -> Result<(), TryLockError>;
+    /// The archive whose files the target serves as the read-only folder `dir`, where it has
+    /// such folders ([`folder_archive`]).
+    fn folder_archive(_dir: &Path) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// Fills `buf` from `file` at `offset`, without moving a shared cursor (several threads may
@@ -81,6 +86,14 @@ pub fn copy_owner(like: &Metadata, file: &Path) {
 /// the target has no file locks, the host gives the folder to one server and this succeeds.
 pub fn try_lock(file: &File) -> Result<(), TryLockError> {
     <Current as Files>::try_lock(file)
+}
+
+/// Where the target serves folders straight from a ZIP archive of stored (uncompressed) entries:
+/// the archive file that makes `dir` such a folder once it exists, read-only, with the archive's
+/// files. The web shell's host does, since its browser storage writes and opens each small file
+/// slowly; `None` elsewhere, where a folder of many files is written as one.
+pub fn folder_archive(dir: &Path) -> Option<PathBuf> {
+    <Current as Files>::folder_archive(dir)
 }
 
 /// Bytes free on the disk of `path` (or of its nearest existing parent); `None` where the

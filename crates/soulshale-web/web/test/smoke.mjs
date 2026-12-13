@@ -20,6 +20,7 @@ const deadline = setTimeout(() => {
   process.exit(1);
 }, Number(seconds) * 1000);
 
+const started = performance.now();
 let stopping = false;
 let output = '';
 const server = await startServer({
@@ -41,6 +42,7 @@ const server = await startServer({
     output += text;
     if (!stopping && /Done \(/.test(output)) {
       stopping = true;
+      console.error(`\nsmoke: Done after ${((performance.now() - started) / 1000).toFixed(1)} s`);
       server.stop();
     }
   },

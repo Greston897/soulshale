@@ -5,12 +5,13 @@
 //! own on the internet.
 //!
 //! The host passes the server folder in `SOULSHALE_DIR` (default `/server`), the console lines
-//! on standard input, and reads the log from standard output.
+//! on standard input, and reads the log from standard output. `SOULSHALE_LOG` sets the log level
+//! like the native server's (default `info`).
 
 use std::io::{BufRead as _, Write as _};
 use std::process::ExitCode;
 
-use log::{Level, LevelFilter, Log, Metadata, Record};
+use log::{LevelFilter, Log, Metadata, Record};
 use soulshale_server::{ServerBuilder, StartError};
 
 /// The log as the console shows it: `[hh:mm:ss] [thread/LEVEL]: message` on standard output.
@@ -18,7 +19,7 @@ struct Console;
 
 impl Log for Console {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        metadata.level() <= Level::Info
+        metadata.level() <= log::max_level()
     }
 
     fn log(&self, record: &Record<'_>) {
@@ -68,7 +69,11 @@ fn allocator(_builder: &mut ServerBuilder) {}
 
 fn main() -> ExitCode {
     if log::set_logger(&LOGGER).is_ok() {
-        log::set_max_level(LevelFilter::Info);
+        let level = soulshale_platform::env::var("SOULSHALE_LOG")
+            .ok()
+            .and_then(|l| l.parse().ok())
+            .unwrap_or(LevelFilter::Info);
+        log::set_max_level(level);
     }
     let dir = soulshale_platform::env::var("SOULSHALE_DIR").unwrap_or_else(|_| "/server".into());
     let mut builder = ServerBuilder::new(dir);
