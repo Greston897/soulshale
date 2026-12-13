@@ -104,6 +104,8 @@ impl WorldUpdates {
         let before = output.before_chunks.min(output.order.len());
         send_events_in_order(&output, &mut done, (0, before), &targets);
         if !self.per_chunk.is_empty() {
+            let changed = ChangedChunks::new(&self.per_chunk);
+            let mut near = Vec::new();
             for (_, player) in entities.all_players() {
                 let chunks = &player.connection.chunks;
                 let Some(view) = chunks.view() else {
@@ -111,7 +113,7 @@ impl WorldUpdates {
                 };
                 // `ChunkMap.isChunkTracked`.
                 let tracked = |pos: ChunkPos| view.contains(pos, true) && !chunks.is_pending(pos);
-                for (&pos, updates) in &self.per_chunk {
+                for (pos, updates) in changed.near(view, &mut near) {
                     if !tracked(pos) {
                         continue;
                     }
@@ -689,6 +691,51 @@ impl<'a> EventTargets<'a> {
 /// Sends the events `output.order[from..to]` names, each the next of its kind: Vanilla sends
 /// them as they happen (level events, particles, explosions, sounds, entity packets and the
 /// block events that ran).
+/// The chunks with block or light updates of a broadcast, in the map's order, in cells of
+/// [`ChangedChunks::CELL`] chunks, so each player looks only at those near its view.
+struct ChangedChunks<'a> {
+    list: Vec<(ChunkPos, &'a ChunkUpdates)>,
+    cells: FxHashMap<(i32, i32), Vec<usize>>,
+}
+
+impl<'a> ChangedChunks<'a> {
+    /// Cells of 16 × 16 chunks (`pos >> 4`).
+    const CELL: u32 = 4;
+
+    fn new(per_chunk: &'a FxHashMap<ChunkPos, ChunkUpdates>) -> Self {
+        let list: Vec<(ChunkPos, &ChunkUpdates)> = per_chunk.iter().map(|(&p, u)| (p, u)).collect();
+        let mut cells: FxHashMap<(i32, i32), Vec<usize>> = FxHashMap::default();
+        for (i, (pos, _)) in list.iter().enumerate() {
+            cells
+                .entry((pos.x >> Self::CELL, pos.z >> Self::CELL))
+                .or_default()
+                .push(i);
+        }
+        Self { list, cells }
+    }
+
+    /// The changed chunks [`ChunkView::contains`] (with neighbours) may accept, in the map's
+    /// order: those in the cells overlapping the view's square grown by the neighbour buffer.
+    fn near<'s>(
+        &'s self,
+        view: soulshale_game::player::ChunkView,
+        near: &'s mut Vec<usize>,
+    ) -> impl Iterator<Item = (ChunkPos, &'a ChunkUpdates)> + 's {
+        near.clear();
+        let reach = view.view_distance.max(0).saturating_add(2);
+        let cell = |v: i32, d: i32| v.saturating_add(d) >> Self::CELL;
+        for x in cell(view.center.x, -reach)..=cell(view.center.x, reach) {
+            for z in cell(view.center.z, -reach)..=cell(view.center.z, reach) {
+                if let Some(found) = self.cells.get(&(x, z)) {
+                    near.extend_from_slice(found);
+                }
+            }
+        }
+        near.sort_unstable();
+        near.iter().filter_map(|&i| self.list.get(i).copied())
+    }
+}
+
 fn send_events_in_order(
     output: &LevelOutput,
     sent: &mut Sent,

@@ -244,14 +244,26 @@ impl<'a> TileRun<'a> {
     /// `chunks`; a tile's job sorts them ([`sort_chunks`]) so the result does not depend on it.
     pub(crate) fn group(&self, chunks: &[ChunkPos]) -> Vec<(TilePos, Vec<ChunkPos>)> {
         let size = self.size.max(1);
+        // Two passes, so each tile's list is allocated once at its size.
         let mut index: FxHashMap<TilePos, usize> = FxHashMap::default();
-        let mut tiles: Vec<(TilePos, Vec<ChunkPos>)> = Vec::new();
-        for &chunk in chunks {
-            let tile = TilePos::of(chunk, size);
-            let i = *index.entry(tile).or_insert_with(|| {
-                tiles.push((tile, Vec::new()));
-                tiles.len() - 1
-            });
+        let mut counts: Vec<(TilePos, usize)> = Vec::new();
+        let of: Vec<usize> = chunks
+            .iter()
+            .map(|&chunk| {
+                let tile = TilePos::of(chunk, size);
+                let i = *index.entry(tile).or_insert_with(|| {
+                    counts.push((tile, 0));
+                    counts.len() - 1
+                });
+                counts[i].1 += 1;
+                i
+            })
+            .collect();
+        let mut tiles: Vec<(TilePos, Vec<ChunkPos>)> = counts
+            .into_iter()
+            .map(|(tile, n)| (tile, Vec::with_capacity(n)))
+            .collect();
+        for (&chunk, &i) in chunks.iter().zip(&of) {
             tiles[i].1.push(chunk);
         }
         tiles.sort_unstable_by_key(|t| t.0);

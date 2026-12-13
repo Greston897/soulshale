@@ -308,10 +308,12 @@ impl StatsCounter {
 
     /// `ServerPlayer.awardStat`: adds `count` (saturating) and to the scores of its criterion.
     pub fn award(&mut self, stat: Stat, count: i32) {
-        let value = i64::from(self.get(stat))
+        let current = self.values.entry(stat).or_insert(0);
+        let value = i64::from(*current)
             .saturating_add(i64::from(count))
             .min(i64::from(i32::MAX));
-        self.set(stat, i32::try_from(value).unwrap_or(i32::MIN));
+        *current = i32::try_from(value).unwrap_or(i32::MIN);
+        self.dirty.insert(stat);
         self.scores.push((stat, ScoreChange::Add(count)));
     }
 
@@ -325,6 +327,15 @@ impl StatsCounter {
     pub fn reset(&mut self, stat: Stat) {
         self.set(stat, 0);
         self.scores.push((stat, ScoreChange::Reset));
+    }
+
+    /// [`StatsCounter::take_score_changes`] followed by [`StatsCounter::prepare_increases`]
+    /// without a listening plugin, for changes nobody reads (no statistic objective): drops
+    /// them and keeps the buffer for the next awards.
+    pub fn discard_score_changes(&mut self) {
+        self.scores.clear();
+        self.fired = 0;
+        self.taken_fired = 0;
     }
 
     /// The score changes since the last call, in order.
