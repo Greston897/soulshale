@@ -5,10 +5,10 @@
 # `java` of the layer's plugin.toml, the oldest Java the layer runs on: auto-setup and the
 # server jar read it from here, no other place names it.
 # Written by scripts/release/pin-openbukkit.sh <version> (checks the release's attestation).
-version 0.1.34
+version 0.1.35
 java 25
-2626e482690926e9c07de567416a201af001d8b0984bd7f68e9fc8d6220a1de0  openbukkit-0.1.34-aarch64-apple-darwin.tar.gz
-c281463b3e508f17f9ade6861a710711ecde79a97c65f443f1623441308d6410  openbukkit-0.1.34-aarch64-unknown-linux-gnu.tar.gz
-bb2bf25a77c69aa8c67c780531f3b02068d9b5dc6013d0fe94efbedf52061e84  openbukkit-0.1.34-x86_64-apple-darwin.tar.gz
-4b48442b706d223ab1daedd4e8a8924ceac18b34ddcf33c0d23dc013586641b2  openbukkit-0.1.34-x86_64-pc-windows-msvc.tar.gz
-e22121d0b1822810ef9fe4de696ffeb6289b04cf0ddbbae02fc1f3b7cc5fd7ad  openbukkit-0.1.34-x86_64-unknown-linux-gnu.tar.gz
+2da592c28a46d58f9f4382f874cfa841c28fe113c485261c74e1a28b8dfb53cd  openbukkit-0.1.35-aarch64-apple-darwin.tar.gz
+8ec80f79b23c1aa1a203f5fb3ff1b3305fe87b7c79095f0d64749b5d0bb47a8d  openbukkit-0.1.35-aarch64-unknown-linux-gnu.tar.gz
+f17fb33615fba715726be1277421f15447d665c376ad025125dd69d96d720449  openbukkit-0.1.35-x86_64-apple-darwin.tar.gz
+c3c33554cb340a7c2bb8f3b9efd23af92430f03be7dba2d5ad066dc948b58392  openbukkit-0.1.35-x86_64-pc-windows-msvc.tar.gz
+a0cb04f48218ae5a9903346f910638814d00be609e3561960908e4f6a87aa9b2  openbukkit-0.1.35-x86_64-unknown-linux-gnu.tar.gz

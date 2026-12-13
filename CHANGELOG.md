@@ -3,6 +3,43 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.30
+
+### Fixes
+
+- Data packs whose functions grant or revoke the pack's own advancements load completely again;
+  such functions were dropped at startup since the 26.4 builds.
+- Data pack files that are not saved as UTF-8 load like in Vanilla, function files also split
+  lines at a lone carriage return, and files with invalid names are skipped with a warning.
+- Fall damage follows Minecraft 26.4: water on the way down cancels it, lava halves it, and
+  climbing, cobwebs, berry bushes and portals reset the fall height.
+- The Ender Dragon aims its fireballs and turns its head like in Vanilla.
+- Flowing water and lava, riding, vehicles, dying players, minecart pushes, explosion drops,
+  portal passengers and the floating kick behave like Vanilla in more cases.
+- Command output lists compound keys in the same order as Vanilla.
+- Worlds from before Minecraft 1.20 are never regenerated or saved over by accident.
+
+### Plugins
+
+- Plugins can change the world directly inside event handlers, like on Paper.
+- Calling a plugin event costs much less (about a third of the time before).
+- Plugins get more of the server: structure templates, more server and player events, slots
+  of any container, binary NBT and block entity data.
+- Bundles the Open Bukkit Layer 0.1.35.
+
+### Performance
+
+- Ticks with many players are faster again: chunk packets are recompressed only at the lowest
+  priority (with 500 players about 25 % shorter ticks and 14 % less memory in our tests).
+- Less per-tick bookkeeping on the world thread with many players; hoppers sleep at busy
+  blocks; points of interest are indexed per chunk column.
+- Shorter startup log: details moved to the debug level.
+
+### Other
+
+- Soulshale runs in a browser tab (experimental) and the core builds for WebAssembly and Windows.
+- Session recordings cover the Nether and the End.
+
 ## 0.1.0-beta.29
 
 ### Fixes
