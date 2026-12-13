@@ -1,6 +1,6 @@
 //! `cargo xtask web`: builds the web shell (`soulshale-web` for `wasm32-wasip1-threads` and
 //! its JavaScript host) into `target/web/`, serves it locally with the headers its threads need,
-//! and runs the host's smoke test under Node.
+//! and runs the host's smoke test under Node, if asked several times with a fresh world each.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -25,33 +25,94 @@ const HOST_FILES: [&str; 11] = [
     "package.json",
 ];
 
-/// `web [--serve <addr>] [--smoke <server folder>]`.
+/// `web [--serve <addr>] [--smoke <server folder> [--runs <n>]]`.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let mut serve = None;
     let mut smoke = None;
+    let mut runs = 1;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match *arg {
             "--serve" => serve = Some(it.next().copied().unwrap_or("127.0.0.1:8080")),
             "--smoke" => smoke = Some(*it.next().ok_or("--smoke needs a server folder")?),
+            "--runs" => {
+                runs = it
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .ok_or("--runs needs a number")?;
+            }
             other => return Err(format!("web: unknown argument {other}")),
         }
     }
     let out = build(root)?;
     println!("web: the page is in {}", out.display());
     if let Some(folder) = smoke {
-        let status = Command::new("node")
-            .arg(root.join("crates/soulshale-web/web/test/smoke.mjs"))
-            .arg(out.join("soulshale-web.wasm"))
-            .arg(folder)
-            .status()
-            .map_err(|e| format!("node: {e}"))?;
-        if !status.success() {
-            return Err(format!("web: the smoke test failed ({status})"));
-        }
+        smoke_runs(
+            root,
+            &out.join("soulshale-web.wasm"),
+            Path::new(folder),
+            runs,
+        )?;
     }
     if let Some(addr) = serve {
         serve_dir(&out, addr)?;
+    }
+    Ok(())
+}
+
+/// Runs the smoke test `runs` times: the first in `folder`, the others each in a fresh world in
+/// `folder/again/` with the Vanilla data the first run left in `folder/server/cache` (no new
+/// download). Every run goes on after a failed one, so the count shows how often it fails.
+fn smoke_runs(root: &Path, wasm: &Path, folder: &Path, runs: u32) -> Result<()> {
+    let again = folder.join("again");
+    let mut failed = 0;
+    for run in 1..=runs {
+        let dir = if run == 1 {
+            folder.to_owned()
+        } else {
+            fresh_world(folder, &again)?;
+            again.clone()
+        };
+        let status = Command::new("node")
+            .arg(root.join("crates/soulshale-web/web/test/smoke.mjs"))
+            .arg(wasm)
+            .arg(&dir)
+            .status()
+            .map_err(|e| format!("node: {e}"))?;
+        if !status.success() {
+            failed += 1;
+            eprintln!("web: smoke run {run} of {runs} failed ({status})");
+        }
+    }
+    if runs > 1 {
+        let _ = std::fs::remove_dir_all(&again);
+    }
+    match failed {
+        0 => Ok(()),
+        _ => Err(format!("web: {failed} of {runs} smoke runs failed")),
+    }
+}
+
+/// Makes `again` an empty server folder with a copy of `folder`'s Vanilla data cache.
+fn fresh_world(folder: &Path, again: &Path) -> Result<()> {
+    if again.exists() {
+        std::fs::remove_dir_all(again).map_err(|e| format!("{}: {e}", again.display()))?;
+    }
+    copy_tree(&folder.join("server/cache"), &again.join("server/cache"))
+}
+
+/// Copies the folder `from` with everything in it to `to`.
+fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let entries = std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("{}: {e}", from.display()))?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            copy_tree(&source, &target)?;
+        } else {
+            copy(&source, &target)?;
+        }
     }
     Ok(())
 }

@@ -3,6 +3,7 @@
 //! files; it sets no limits the process could read, and threads have no scheduling classes.
 
 pub mod alloc;
+mod brk;
 #[cfg(feature = "browser")]
 mod browser;
 pub(crate) mod dylib;
