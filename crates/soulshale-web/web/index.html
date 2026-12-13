@@ -9,18 +9,30 @@
 </head>
 <body>
   <main>
-    <h1>Soulshale <small>in the browser</small></h1>
+    <h1>Soulshale <small>in the browser (developer page)</small></h1>
     <p id="unsupported" hidden></p>
     <section id="setup">
+      <div class="buttons">
+        <select id="server" aria-label="Server"></select>
+        <button id="create">New</button>
+        <button id="rename" disabled>Rename</button>
+        <button id="remove" disabled>Remove</button>
+        <button id="settings" disabled>Settings</button>
+      </div>
       <label><input type="checkbox" id="eula"> I accept the
         <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">Minecraft EULA</a></label>
-      <label><input type="checkbox" id="tunnel" checked> Let friends join through the tunnel
-        (the console shows the address)</label>
+      <label>Memory <select id="memory">
+        <option value="">default</option><option>512</option><option>1024</option><option>1536</option><option>2048</option>
+      </select> MiB</label>
       <div class="buttons">
         <button id="start" disabled>Start</button>
         <button id="stop" disabled>Stop</button>
-        <button id="export">Export world (ZIP)</button>
-        <label class="button">Import world (ZIP)<input type="file" id="import" accept=".zip" hidden></label>
+        <button id="export-server" disabled>Export server (ZIP)</button>
+        <button id="export-world" disabled>Export world (ZIP)</button>
+        <label class="button">Import (ZIP)<input type="file" id="import" accept=".zip" hidden></label>
+        <button id="attach" disabled>Attach folder</button>
+        <button id="detach" disabled>Detach folder</button>
+        <button id="sync" disabled>Sync folder</button>
       </div>
       <p id="captcha" hidden>Before friends can join, confirm once that a person runs this
         server: <a id="captcha-link" target="_blank" rel="noopener">open the check</a> (a window

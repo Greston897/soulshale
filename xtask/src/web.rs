@@ -3,6 +3,8 @@
 //! and runs the host's smoke test under Node, if asked several times with a fresh world each,
 //! or in a headless Chrome/Chromium (`--smoke-browser`) with the tab's own file system (OPFS).
 //! Both print the time each start took to "Done"; the browser smoke fails above its limits.
+//! `--e2e <relay>` runs the runtime's end-to-end test in a headless Chrome/Chromium
+//! (`web_e2e.rs`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
@@ -15,10 +17,14 @@ use crate::Result;
 
 const TARGET: &str = "wasm32-wasip1-threads";
 /// The host's files copied next to the module.
-const HOST_FILES: [&str; 11] = [
+const HOST_FILES: [&str; 15] = [
     "index.html",
     "style.css",
     "app.js",
+    "runtime.js",
+    "store.js",
+    "mirror.js",
+    "files-worker.js",
     "host.js",
     "kernel.js",
     "thread.js",
@@ -36,11 +42,14 @@ const BROWSER_SECOND_LIMIT: Duration = Duration::from_secs(30);
 /// The longest the whole browser smoke may take before it counts as hung.
 const BROWSER_TIMEOUT: Duration = Duration::from_mins(25);
 
-/// `web [--serve <addr>] [--smoke <server folder> [--runs <n>]] [--smoke-browser [<chrome>]]`.
+/// `web [--serve <addr>] [--smoke <server folder> [--runs <n>]] [--smoke-browser [<chrome>]]
+/// [--e2e <relay binary> [--chrome <chrome>]]`.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let mut serve = None;
     let mut smoke = None;
     let mut browser = None;
+    let mut e2e = None;
+    let mut chrome = None;
     let mut runs = 1;
     let mut it = args.iter().peekable();
     while let Some(arg) = it.next() {
@@ -50,6 +59,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             "--smoke-browser" => {
                 browser = Some(it.next_if(|a| !a.starts_with("--")).copied());
             }
+            "--e2e" => e2e = Some(*it.next().ok_or("--e2e needs the relay binary")?),
+            "--chrome" => chrome = Some(*it.next().ok_or("--chrome needs a browser")?),
             "--runs" => {
                 runs = it
                     .next()
@@ -71,6 +82,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
     if let Some(chrome) = browser {
         smoke_browser(root, &out, chrome)?;
+    }
+    if let Some(relay) = e2e {
+        crate::web_e2e::run(root, &out, Path::new(relay), chrome)?;
     }
     if let Some(addr) = serve {
         serve_dir(&out, addr)?;
@@ -169,7 +183,7 @@ pub(crate) fn build(root: &Path) -> Result<PathBuf> {
     Ok(out)
 }
 
-fn copy(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy(from: &Path, to: &Path) -> Result<()> {
     std::fs::copy(from, to)
         .map(|_| ())
         .map_err(|e| format!("{} -> {}: {e}", from.display(), to.display()))
@@ -196,7 +210,7 @@ fn answer(dir: &Path, stream: &TcpStream) -> std::io::Result<()> {
 }
 
 /// Answers a GET of `path` with the file of `dir`.
-fn serve_file(dir: &Path, path: &str, mut stream: &TcpStream) -> std::io::Result<()> {
+pub(crate) fn serve_file(dir: &Path, path: &str, mut stream: &TcpStream) -> std::io::Result<()> {
     let path = path
         .split('?')
         .next()
@@ -255,14 +269,7 @@ fn smoke_browser(root: &Path, out: &Path, chrome: Option<&str>) -> Result<()> {
     });
     let profile = out.join("smoke-profile");
     let _ = std::fs::remove_dir_all(&profile);
-    let chrome = match chrome {
-        Some(chrome) => chrome.to_owned(),
-        None => ["google-chrome", "chromium", "chromium-browser", "chrome"]
-            .into_iter()
-            .find(|c| Command::new(c).arg("--version").output().is_ok())
-            .ok_or("smoke: no Chrome or Chromium found; name one after --smoke-browser")?
-            .to_owned(),
-    };
+    let chrome = find_chrome(chrome)?;
     let mut browser = Command::new(&chrome)
         .args([
             "--headless",
@@ -288,6 +295,18 @@ fn smoke_browser(root: &Path, out: &Path, chrome: Option<&str>) -> Result<()> {
         )
     })?;
     browser_verdict(&answer)
+}
+
+/// `chrome`, else the first of Chrome and Chromium on the `PATH`.
+pub(crate) fn find_chrome(chrome: Option<&str>) -> Result<String> {
+    match chrome {
+        Some(chrome) => Ok(chrome.to_owned()),
+        None => ["google-chrome", "chromium", "chromium-browser", "chrome"]
+            .into_iter()
+            .find(|c| Command::new(c).arg("--version").output().is_ok())
+            .map(str::to_owned)
+            .ok_or_else(|| "web: no Chrome or Chromium found; name one".into()),
+    }
 }
 
 /// Prints the times of the browser smoke's result `answer` and checks them.
@@ -337,7 +356,34 @@ fn browser_verdict(answer: &str) -> Result<()> {
 /// Serves `dir` like [`answer`], and takes the smoke page's console output (`POST /smoke/log`)
 /// and result (`POST /smoke/result`, sent to `results`).
 fn answer_smoke(dir: &Path, stream: &TcpStream, results: &mpsc::Sender<String>) -> Result<()> {
-    let err = |e: std::io::Error| format!("smoke: {e}");
+    let Some((path, body)) = read_post(dir, stream)? else {
+        return Ok(());
+    };
+    match path.as_str() {
+        "/smoke/log" => {
+            let mut out = std::io::stdout().lock();
+            let _ = out.write_all(body.as_bytes());
+            let _ = out.flush();
+        }
+        "/smoke/result" => {
+            let _ = results.send(body);
+        }
+        _ => {}
+    }
+    no_content(stream)
+}
+
+/// Answers `204 No Content`.
+pub(crate) fn no_content(mut stream: &TcpStream) -> Result<()> {
+    stream
+        .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+        .map_err(|e| format!("web: {e}"))
+}
+
+/// Reads a request of a test page: a GET is answered with the file of `dir` (`None`), a POST
+/// gives its path and body.
+pub(crate) fn read_post(dir: &Path, stream: &TcpStream) -> Result<Option<(String, String)>> {
+    let err = |e: std::io::Error| format!("web: {e}");
     let mut reader = BufReader::new(stream);
     let mut request = String::new();
     reader.read_line(&mut request).map_err(err)?;
@@ -356,24 +402,13 @@ fn answer_smoke(dir: &Path, stream: &TcpStream, results: &mpsc::Sender<String>) 
     let mut parts = request.split_whitespace();
     let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or("/"));
     if method != "POST" {
-        return serve_file(dir, path, stream).map_err(err);
+        serve_file(dir, path, stream).map_err(err)?;
+        return Ok(None);
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body).map_err(err)?;
-    let body = String::from_utf8_lossy(&body).into_owned();
-    match path {
-        "/smoke/log" => {
-            let mut out = std::io::stdout().lock();
-            let _ = out.write_all(body.as_bytes());
-            let _ = out.flush();
-        }
-        "/smoke/result" => {
-            let _ = results.send(body);
-        }
-        _ => {}
-    }
-    let mut stream = stream;
-    stream
-        .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
-        .map_err(err)
+    Ok(Some((
+        path.to_owned(),
+        String::from_utf8_lossy(&body).into_owned(),
+    )))
 }

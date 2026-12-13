@@ -1,7 +1,7 @@
 //! Load bot: many headless offline-mode clients in one process, one tokio task per bot.
 //!
 //! ```text
-//! loadbot --host <host> --port <port> [--join-rate <per s>] [--join-concurrency <n>]
+//! loadbot --host <host> --port <port> [--address <host>] [--join-rate <per s>] [--join-concurrency <n>]
 //!         [--source-ips <n>] [--radius <blocks>] [--chat-interval <s>] [--view-distance <chunks>]
 //!         [--prefix <name>] [--seed <n>] [--movement <spec>] [--check]
 //! ```
@@ -81,6 +81,9 @@ use tokio::sync::{Semaphore, watch};
 pub struct Config {
     pub host: String,
     pub port: u16,
+    /// The server address the bots name in their handshake (a relay routes by it); empty =
+    /// `host`.
+    pub address: String,
     /// Bot joins started per second.
     pub join_rate: f64,
     /// Bots logging in at the same time (servers limit pending connections per address).
@@ -465,6 +468,7 @@ fn parse_args() -> Result<(Config, bool), String> {
     let mut config = Config {
         host: "127.0.0.1".into(),
         port: 25565,
+        address: String::new(),
         join_rate: 20.0,
         join_concurrency: 32,
         source_ips: 64,
@@ -485,6 +489,7 @@ fn parse_args() -> Result<(Config, bool), String> {
         match arg.as_str() {
             "--host" => config.host.clone_from(value()?),
             "--port" => config.port = value()?.parse().map_err(|e| bad(&e))?,
+            "--address" => config.address.clone_from(value()?),
             "--join-rate" => config.join_rate = value()?.parse().map_err(|e| bad(&e))?,
             "--join-concurrency" => {
                 config.join_concurrency = value()?.parse().map_err(|e| bad(&e))?;

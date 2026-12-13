@@ -151,6 +151,7 @@ jobs:
   # growing memory) turns the night red instead of slipping through one lucky run. Then a first
   # and a second start in the runner's headless Chrome with the tab's own storage (OPFS): their
   # times to "Done" are printed and a start over its limit (xtask/src/web.rs) turns it red.
+  # Last the runtime's browser end-to-end test (xtask/src/web_e2e.rs).
   web-smoke:
     name: Web shell smoke runs
     runs-on: ubuntu-latest
@@ -193,6 +194,19 @@ jobs:
       - run: cargo xtask web --smoke "$RUNNER_TEMP/web-server" --runs 5
       - if: ${{ !cancelled() }}
         run: cargo xtask web --smoke-browser google-chrome
+      # The runtime end to end: a server started through the runtime API in headless Chrome,
+      # its tunnel on a local relay, a bot joining through it, the export/import round trip.
+      - if: ${{ !cancelled() }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hthoene/soulshale-relay
+          ref: dev
+          path: relay
+      - if: ${{ !cancelled() }}
+        name: Web runtime end to end
+        run: |
+          cargo build --locked --manifest-path relay/Cargo.toml --target-dir "$RUNNER_TEMP/relay-target"
+          cargo xtask web --e2e "$RUNNER_TEMP/relay-target/debug/soulshale-relay" --chrome google-chrome
 
   fuzz:
     name: Fuzzing

@@ -17,10 +17,14 @@ use sha2::Digest as _;
 
 use crate::Result;
 
-/// The runtime (`host.js` and what it loads) followed by the developer page, which imports the
-/// runtime relatively and so sits next to it.
-const FILES: [&str; 10] = [
+/// The runtime (`runtime.js`, the page's one import, and what it loads) followed by the
+/// developer page, which imports the runtime relatively and so sits next to it.
+const FILES: [&str; 14] = [
     "soulshale-web.wasm",
+    "runtime.js",
+    "store.js",
+    "mirror.js",
+    "files-worker.js",
     "host.js",
     "kernel.js",
     "thread.js",
@@ -105,9 +109,9 @@ fn manifest(root: &Path, files: &[(&str, usize, String)]) -> Result<serde_json::
         "commit": commit(root)?,
         "target": "wasm32-wasip1-threads",
         "hash": &hash[..16],
-        "entry": "host.js",
+        "entry": "runtime.js",
         "wasm": "soulshale-web.wasm",
-        "workers": { "kernel": "kernel.js", "thread": "thread.js" },
+        "workers": { "kernel": "kernel.js", "thread": "thread.js", "files": "files-worker.js" },
         "storage": "storage-opfs.js",
         "page": "index.html",
         "files": list,
