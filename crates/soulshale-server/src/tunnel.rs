@@ -15,6 +15,11 @@ pub(crate) fn apply(net: &mut NetState, config: &Config, dir: &Path) {
     if !rules.enabled {
         if net.tunnel.take().is_some() {
             log::info!("Tunnel off");
+            net.events.emit(|| crate::ServerEvent::Tunnel {
+                state: crate::TunnelStatus::Offline,
+                address: String::new(),
+                message: String::new(),
+            });
         }
         return;
     }
@@ -36,8 +41,22 @@ pub(crate) fn apply(net: &mut NetState, config: &Config, dir: &Path) {
     // The old connection closes before the new one starts.
     net.tunnel = None;
     log::info!("Tunnel: connecting to {}", settings.relay);
-    match Tunnel::start(&net.network.stream_acceptor(), settings) {
+    // Told before the tunnel's own states, which its task sends from now on.
+    net.events.emit(|| crate::ServerEvent::Tunnel {
+        state: crate::TunnelStatus::Connecting,
+        address: String::new(),
+        message: String::new(),
+    });
+    let observer = net.events.tunnel_observer();
+    match Tunnel::start_observed(&net.network.stream_acceptor(), settings, observer) {
         Ok(tunnel) => net.tunnel = Some(tunnel),
-        Err(e) => log::error!("Tunnel: {e}"),
+        Err(e) => {
+            log::error!("Tunnel: {e}");
+            net.events.emit(|| crate::ServerEvent::Tunnel {
+                state: crate::TunnelStatus::Offline,
+                address: String::new(),
+                message: e,
+            });
+        }
     }
 }

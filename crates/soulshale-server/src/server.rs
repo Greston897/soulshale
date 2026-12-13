@@ -65,6 +65,8 @@ struct SaveDone {
     /// Waited for before the follow-up when the save flushes.
     writer: Option<FileWriter>,
     then: Mutex<Option<AfterSave>>,
+    /// Told when every world saved ([`crate::ServerEvent::Saved`]).
+    events: crate::events::Events,
 }
 
 impl SaveDone {
@@ -83,6 +85,7 @@ impl SaveDone {
         if let Some(then) = then {
             then();
         }
+        self.events.saved(self.writer.is_some());
     }
 }
 
@@ -294,6 +297,12 @@ pub struct Server {
     backup: Option<JoinHandle<()>>,
     /// The disk IO threads of the storage service.
     io: IoPool,
+    /// The embedder's status events ([`ServerBuilder::events`]).
+    events: crate::events::Events,
+    /// The players [`crate::ServerEvent::Players`] last told.
+    players_seen: crate::events::PlayersSeen,
+    /// The embedder's changes to every configuration it loads ([`ServerBuilder::configure`]).
+    configure: Option<fn(&mut Config)>,
     _session_lock: File,
 }
 
@@ -1053,6 +1062,12 @@ impl Server {
                 }
             }
         }
+        if self.events.on() && self.tick_count.is_multiple_of(20) {
+            let names = self.global.roster.players.snapshot();
+            let names = names.into_iter().map(|p| p.name).collect();
+            let max = self.global.roster.players.max_players();
+            self.players_seen.update(&self.events, names, max);
+        }
         // Player list maintenance (latency updates, idle kicks) comes with players.
         self.ticks_until_autosave -= 1;
         if self.ticks_until_autosave <= 0 {
@@ -1210,6 +1225,9 @@ impl Server {
         new.properties = self.config.properties.clone();
         self.hardware.adapt(&mut new);
         crate::hardware::fixed_savings(&mut new, self.config.server.hardware.fixed_savings);
+        if let Some(configure) = self.configure {
+            configure(&mut new);
+        }
         let mut report = ReloadReport::default();
         changed_rules(&self.config.server, &new.server, None, &mut report);
         for dimension in self.global.world.dimensions.names() {
@@ -1366,6 +1384,7 @@ impl Server {
             remaining: AtomicUsize::new(loaded.len()),
             writer: flush.then(|| self.global.world.level.writer().clone()),
             then: Mutex::new(then),
+            events: self.events.clone(),
         });
         for id in loaded {
             let done = Arc::clone(&done);

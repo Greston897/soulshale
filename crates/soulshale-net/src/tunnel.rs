@@ -125,6 +125,9 @@ pub enum TunnelState {
     },
 }
 
+/// Hears the states a tunnel enters ([`Tunnel::start_observed`]).
+pub type StateObserver = Arc<dyn Fn(&TunnelState) + Send + Sync>;
+
 /// A running tunnel; stops when dropped.
 #[derive(Debug)]
 pub struct Tunnel {
@@ -137,6 +140,16 @@ pub struct Tunnel {
 impl Tunnel {
     /// Loads (or creates) the key and starts connecting on the network's runtime.
     pub fn start(acceptor: &StreamAcceptor, settings: TunnelSettings) -> Result<Self, String> {
+        Self::start_observed(acceptor, settings, None)
+    }
+
+    /// [`Tunnel::start`] that tells `observer` every state the tunnel enters, on the network
+    /// runtime's threads as it happens (an embedder's status display).
+    pub fn start_observed(
+        acceptor: &StreamAcceptor,
+        settings: TunnelSettings,
+        observer: Option<StateObserver>,
+    ) -> Result<Self, String> {
         let key = Arc::new(load_or_create_key(&settings.dir)?);
         let state = Arc::new(Mutex::new(TunnelState::Connecting { attempt: 0 }));
         let joins = Arc::new(AtomicU64::new(0));
@@ -152,6 +165,7 @@ impl Tunnel {
             state: Arc::clone(&state),
             joins: Arc::clone(&joins),
             previous: Mutex::new(String::new()),
+            observer,
             captcha: Mutex::new(Captcha {
                 // A pass or a ticket from the page: this relay asks for captchas.
                 known: pass.is_some() || ticket.is_some(),
@@ -325,6 +339,8 @@ struct Task {
     previous: Mutex<String>,
     /// Pass and ticket for relays with a captcha.
     captcha: Mutex<Captcha>,
+    /// Hears every state change ([`Tunnel::start_observed`]).
+    observer: Option<StateObserver>,
 }
 
 impl Task {
@@ -336,6 +352,9 @@ impl Task {
     }
 
     fn set(&self, state: TunnelState) {
+        if let Some(observer) = &self.observer {
+            observer(&state);
+        }
         *self.state.lock().unwrap_or_else(PoisonError::into_inner) = state;
     }
 

@@ -11,13 +11,19 @@ use soulshale_protocol::text::style;
 pub(crate) struct StartupPhases {
     last: Instant,
     laps: Vec<(&'static str, Duration)>,
+    /// Told each finished step ([`crate::ServerEvent::Starting`]).
+    events: crate::events::Events,
 }
 
+/// About the steps a start takes ([`StartupPhases::lap`] calls), for the progress in percent.
+const STEPS: usize = 36;
+
 impl StartupPhases {
-    pub(crate) fn new() -> StartupPhases {
+    pub(crate) fn new(events: crate::events::Events) -> StartupPhases {
         StartupPhases {
             last: soulshale_platform::time::now(),
             laps: Vec::with_capacity(32),
+            events,
         }
     }
 
@@ -26,6 +32,11 @@ impl StartupPhases {
         let now = soulshale_platform::time::now();
         self.laps.push((name, now - self.last));
         self.last = now;
+        let done = self.laps.len();
+        self.events.emit(|| crate::ServerEvent::Starting {
+            step: name,
+            percent: u8::try_from((done * 100 / STEPS).min(99)).unwrap_or(99),
+        });
     }
 
     /// Logs every step that took at least a millisecond.

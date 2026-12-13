@@ -2283,6 +2283,8 @@ name = "soulshale-web"
 version = "0.1.0-beta.31"
 dependencies = [
  "log",
+ "serde_json",
+ "soulshale-config",
  "soulshale-platform",
  "soulshale-server",
 ]

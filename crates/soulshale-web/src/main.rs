@@ -6,7 +6,14 @@
 //!
 //! The host passes the server folder in `SOULSHALE_DIR` (default `/server`), the console lines
 //! on standard input, and reads the log from standard output. `SOULSHALE_LOG` sets the log level
-//! like the native server's (default `info`).
+//! like the native server's (default `info`). The server's status events go to the host's
+//! `soulshale_web.event` ([`events`]); `settings get|set` reads or writes the settings of the
+//! stopped server instead of starting it ([`settings`]). The browser's defaults apply to every
+//! configuration the server loads ([`defaults`]).
+
+mod defaults;
+mod events;
+mod settings;
 
 use std::io::{BufRead as _, Write as _};
 use std::process::ExitCode;
@@ -76,16 +83,36 @@ fn main() -> ExitCode {
         log::set_max_level(level);
     }
     let dir = soulshale_platform::env::var("SOULSHALE_DIR").unwrap_or_else(|_| "/server".into());
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some((mode, rest)) = args.split_first() {
+        let done = if mode == "settings" {
+            settings::run(std::path::Path::new(&dir), rest)
+        } else {
+            Err(format!(
+                "unknown mode {mode:?}: settings get | settings set <json>"
+            ))
+        };
+        return match done {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut builder = ServerBuilder::new(dir);
     allocator(&mut builder);
+    builder.events(events::sink()).configure(defaults::browser);
     let server = match builder.start() {
         Ok(server) => server,
         Err(e @ StartError::Eula(_)) => {
             log::error!("{e}");
+            events::stopped(2);
             return ExitCode::from(2);
         }
         Err(e) => {
             log::error!("Failed to start the server: {e}");
+            events::stopped(1);
             return ExitCode::FAILURE;
         }
     };
@@ -103,5 +130,7 @@ fn main() -> ExitCode {
     if let Err(e) = console {
         log::warn!("Cannot start the console reader: {e}");
     }
-    ExitCode::from(server.run())
+    let code = server.run();
+    events::stopped(code);
+    ExitCode::from(code)
 }

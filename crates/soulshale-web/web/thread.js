@@ -142,6 +142,7 @@ function run({ module, memory, kernel, tid, arg, argv, env, ids }) {
       connect: (host, len, portNumber, fdPtr) => call('web_connect', host, len, portNumber, fdPtr),
       http: (req, reqLen, head, headCap, headLen, body) =>
         call('web_http', req, reqLen, head, headCap, headLen, body),
+      event: (json, len) => call('web_event', json, len),
     },
   };
   WebAssembly.instantiate(module, imports).then((instance) => {

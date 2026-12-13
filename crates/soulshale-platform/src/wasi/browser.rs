@@ -32,6 +32,9 @@ unsafe extern "C" {
         head_len: *mut usize,
         body: *mut u32,
     ) -> u32;
+    /// Hands one status event (a JSON object of `len` bytes at `json`) to the page.
+    #[link_name = "event"]
+    fn host_event(json: *const u8, len: usize) -> u32;
 }
 
 /// The names [`lookup`] handed out addresses for; an address's last two bytes are the index.
@@ -39,6 +42,12 @@ static NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// The first byte of the addresses that stand for names.
 const NAME_NET: u8 = 240;
+
+/// Hands one status event to the page (`soulshale_web.event`).
+pub(crate) fn event(json: &str) -> bool {
+    // SAFETY: the host reads `json.len()` bytes at `json.as_ptr()` before it returns.
+    unsafe { host_event(json.as_ptr(), json.len()) == 0 }
+}
 
 /// Takes over a descriptor the host just opened for an import call.
 fn adopt<T: FromRawFd>(fd: u32) -> io::Result<T> {
