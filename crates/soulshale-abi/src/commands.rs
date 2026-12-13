@@ -263,7 +263,7 @@ output_by_pointer!(CommandResult);
 
 interface! {
     /// Command trees, running commands and permissions.
-    pub interface Commands = "soulshale.commands" (1, 4), export soulshale_commands {
+    pub interface Commands = "soulshale.commands" (1, 5), export soulshale_commands {
         /// Adds a command tree, also after `load`: the server adds the trees registered during
         /// a tick at its next tick and sends every player its command tree again. A top-level
         /// name of a server command replaces it (the server's stays as `minecraft:<name>`), one
@@ -314,6 +314,18 @@ interface! {
         /// replaced comes back under its name); every player gets its command tree again.
         /// Writes whether the plugin had a command of that name.
         fn remove(plugin: PluginId, name: Str) -> Bool [host];
+        /// Since 1.5. The command storage compound of an id (`CommandStorage.get`, what
+        /// `/data get storage` reads): uncompressed NBT with a named root compound, an empty
+        /// one when the id has none. [`status::INVALID`] for an id that is no resource location.
+        fn storage(plugin: PluginId, id: Str) -> Bytes [global];
+        /// Since 1.5. Replaces the command storage compound of an id (`CommandStorage.set`,
+        /// saved with the world): `nbt` is uncompressed NBT with a named root compound, an
+        /// empty one removes the id. [`status::INVALID`] for an id that is no resource location
+        /// or data that is no compound.
+        fn set_storage(plugin: PluginId, id: Str, nbt: Bytes) [global];
+        /// Since 1.5. The ids of the command storage that hold a compound
+        /// (`CommandStorage.keys`).
+        fn storage_keys(plugin: PluginId) -> Each<Str> [global];
     }
 }
 

@@ -11033,7 +11033,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 4
+#define SOUL_COMMANDS_MINOR 5
 struct SoulCommands {
     uint32_t size;
     uint16_t major;
@@ -11108,6 +11108,24 @@ struct SoulCommands {
      * Writes whether the plugin had a command of that name.
      */
     SoulStatus (*remove)(SoulPluginId plugin, SoulStr name, SoulBool *out);
+    /**
+     * Since 1.5. The command storage compound of an id (`CommandStorage.get`, what
+     * `/data get storage` reads): uncompressed NBT with a named root compound, an empty
+     * one when the id has none. `status::INVALID` for an id that is no resource location.
+     */
+    SoulStatus (*storage)(SoulPluginId plugin, SoulStr id, const SoulByteSink *out);
+    /**
+     * Since 1.5. Replaces the command storage compound of an id (`CommandStorage.set`,
+     * saved with the world): `nbt` is uncompressed NBT with a named root compound, an
+     * empty one removes the id. `status::INVALID` for an id that is no resource location
+     * or data that is no compound.
+     */
+    SoulStatus (*set_storage)(SoulPluginId plugin, SoulStr id, SoulBytes nbt);
+    /**
+     * Since 1.5. The ids of the command storage that hold a compound
+     * (`CommandStorage.keys`).
+     */
+    SoulStatus (*storage_keys)(SoulPluginId plugin, const SoulListSink_Str *out);
 };
 
 /**
