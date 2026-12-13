@@ -19,6 +19,7 @@ mod entity_storage;
 pub use entity_storage::load_detached;
 use soulshale_base::jcast;
 pub mod explosion;
+pub mod fluid_shapes;
 pub mod forced;
 pub mod game_event;
 mod generation;
@@ -367,6 +368,9 @@ pub struct Level {
     next_entity_seed: Option<i64>,
     /// `randValue` of `getBlockRandomPos`.
     rand_value: i32,
+    /// The server's fluid shapes for clips (`FlowingFluid.shapes`): shared by the levels that
+    /// tick one after another, the level's own otherwise ([`fluid_shapes`]).
+    fluid_shapes: Arc<fluid_shapes::FluidShapes>,
     /// The server's named random sequences (loot tables).
     random_sequences: Arc<std::sync::Mutex<crate::random_sequences::RandomSequences>>,
     /// Rain and thunder levels (`Level.rainLevel`, `thunderLevel`), set by the world's weather.
@@ -553,6 +557,7 @@ impl Level {
             sound_seeds: LegacyRandom::new(seed ^ 0x50_4E_44_53),
             next_entity_seed: None,
             rand_value: LegacyRandom::new(seed ^ 0x5DEE_CE66).next_int(),
+            fluid_shapes: Arc::default(),
             random_sequences: Arc::new(std::sync::Mutex::new(
                 crate::random_sequences::RandomSequences::new(seed),
             )),
@@ -867,6 +872,17 @@ impl Level {
         self.random = random;
     }
 
+    /// Makes the level clip fluids with `shapes` (the server's, shared with its other levels).
+    pub fn set_fluid_shapes(&mut self, shapes: Arc<fluid_shapes::FluidShapes>) {
+        self.fluid_shapes = shapes;
+    }
+
+    /// The fluid shapes the level's clips use ([`fluid_shapes`]).
+    #[inline]
+    pub fn fluid_shapes(&self) -> &fluid_shapes::FluidShapes {
+        &self.fluid_shapes
+    }
+
     /// Shares the server's random sequences (every world of a server draws from the same).
     pub fn set_random_sequences(
         &mut self,
@@ -1021,6 +1037,7 @@ impl Level {
             self.chunks.view(),
             &self.border,
             &self.block_entities,
+            &self.fluid_shapes,
             self.min_y,
             self.max_y,
         )

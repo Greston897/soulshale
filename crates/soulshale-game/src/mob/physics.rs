@@ -13,11 +13,13 @@
 use soulshale_base::math::{floor, frac};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockState, CollisionGrid, Shape, flags, ids};
+use soulshale_data::fluid::FluidState;
 
 use soulshale_worldgen::behaviour::StateExt;
 
 use crate::level::Level;
 use crate::level::border::WorldBorder;
+use crate::level::fluid_shapes::FluidShapes;
 
 /// `Shapes.EPSILON`.
 const EPSILON: f64 = 1.0e-7;
@@ -83,6 +85,28 @@ pub trait Blocks {
     /// when that cannot be told (work done ahead never holds).
     fn stamp(&self) -> Option<Stamp> {
         None
+    }
+    /// The server's fluid shapes for clips (`FlowingFluid.shapes`, [`fluid_shape_height`]);
+    /// `None` (tests): every clip takes the height at its position.
+    fn fluid_shapes(&self) -> Option<&FluidShapes> {
+        None
+    }
+}
+
+/// The height of the shape of `fluid` (not empty) at `pos` as `ClipContext.getFluidShape` asks
+/// `FluidState.getShape`: the one the server keeps for the state ([`FluidShapes`]), else the
+/// height there (a full block below the same fluid, else its own height).
+pub fn fluid_shape_height(blocks: &dyn Blocks, fluid: FluidState, pos: BlockPos) -> f64 {
+    let full_here = || {
+        let above = blocks
+            .state(BlockPos::new(pos.x, pos.y + 1, pos.z))
+            .fluid_state();
+        !above.is_empty() && above.info().fluid == fluid.info().fluid
+    };
+    match blocks.fluid_shapes() {
+        Some(shapes) => shapes.height(fluid, full_here),
+        None if full_here() => 1.0,
+        None => f64::from(fluid.info().own_height),
     }
 }
 
@@ -156,6 +180,11 @@ impl Blocks for Level {
     #[inline]
     fn border(&self) -> Option<&WorldBorder> {
         Some(&self.border)
+    }
+
+    #[inline]
+    fn fluid_shapes(&self) -> Option<&FluidShapes> {
+        Some(self.fluid_shapes())
     }
 
     fn moving_piston_boxes(
@@ -1329,14 +1358,7 @@ fn clip_with(
             Fluids::Water => super::is_water(state),
         };
         let liquid = if takes {
-            let above = blocks
-                .state(BlockPos::new(pos.x, pos.y + 1, pos.z))
-                .fluid_state();
-            let height = if !above.is_empty() && above.info().fluid == fluid.info().fluid {
-                1.0
-            } else {
-                f64::from(fluid.info().own_height)
-            };
+            let height = fluid_shape_height(blocks, fluid, pos);
             shape_clip(from, to, pos, &[[0.0, 0.0, 0.0, 1.0, height, 1.0]])
         } else {
             None

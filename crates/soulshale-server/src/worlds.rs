@@ -291,6 +291,9 @@ pub(crate) struct WorldFactory {
     pub(crate) writer: FileWriter,
     pub(crate) random_sequences:
         Arc<std::sync::Mutex<soulshale_game::random_sequences::RandomSequences>>,
+    /// The server's fluid shapes for clips, shared by its worlds when they tick one after
+    /// another ([`soulshale_game::level::fluid_shapes`]).
+    pub(crate) fluid_shapes: Arc<soulshale_game::level::fluid_shapes::FluidShapes>,
     pub(crate) spawn_table: Option<Arc<soulshale_game::mob::spawn::SpawnTable>>,
     /// The tree features of the default world's seed.
     pub(crate) trees: Option<Arc<soulshale_game::block::tree::TreeFeatures>>,
@@ -482,7 +485,8 @@ impl WorldFactory {
         }
     }
 
-    /// Sets the level's time, generation, border, random sequences and tree features.
+    /// Sets the level's time, generation, border, random sequences, fluid shapes and tree
+    /// features.
     fn restore_level(
         &self,
         level: &mut Level,
@@ -505,6 +509,10 @@ impl WorldFactory {
             config.properties.max_world_size,
         );
         level.set_random_sequences(Arc::clone(&self.random_sequences));
+        // In parallel each world keeps its own: the first clip must not depend on the threads.
+        if !config.server.tick.parallel_dimensions {
+            level.set_fluid_shapes(Arc::clone(&self.fluid_shapes));
+        }
         let trees = if seed == self.seed {
             self.trees.clone()
         } else {

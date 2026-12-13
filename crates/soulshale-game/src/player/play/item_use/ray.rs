@@ -89,11 +89,15 @@ fn clip_outline(
         let block_hit = clip_boxes(&boxes, from, to);
         let fluid = state.fluid_state();
         let fluid_hit = if source_fluids && !fluid.is_empty() && fluid.info().source {
-            let above = level.block(pos.relative(Direction::Up)).fluid_state();
-            let height = if !above.is_empty() && above.info().fluid == fluid.info().fluid {
-                1.0
-            } else {
-                f64::from(fluid.info().own_height)
+            // `FluidState.getShape`: the server's shape of the state once one is kept.
+            let full_here = || {
+                let above = level.block(pos.relative(Direction::Up)).fluid_state();
+                !above.is_empty() && above.info().fluid == fluid.info().fluid
+            };
+            let height = match level.level() {
+                Some(l) => crate::mob::physics::fluid_shape_height(l, fluid, pos),
+                None if full_here() => 1.0,
+                None => f64::from(fluid.info().own_height),
             };
             clip_boxes(
                 &[Aabb::new(ox, oy, oz, ox + 1.0, oy + height, oz + 1.0)],

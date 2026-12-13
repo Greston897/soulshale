@@ -29,6 +29,7 @@ pub struct LevelView<'a> {
     chunks: ChunkView<'a>,
     border: &'a WorldBorder,
     block_entities: &'a super::block_entity::BlockEntities,
+    fluid_shapes: &'a super::fluid_shapes::FluidShapes,
     min_y: i32,
     max_y: i32,
 }
@@ -43,6 +44,7 @@ impl<'a> LevelView<'a> {
         chunks: ChunkView<'a>,
         border: &'a WorldBorder,
         block_entities: &'a super::block_entity::BlockEntities,
+        fluid_shapes: &'a super::fluid_shapes::FluidShapes,
         min_y: i32,
         max_y: i32,
     ) -> LevelView<'a> {
@@ -50,6 +52,7 @@ impl<'a> LevelView<'a> {
             chunks,
             border,
             block_entities,
+            fluid_shapes,
             min_y,
             max_y,
         }
@@ -109,6 +112,11 @@ impl Blocks for LevelView<'_> {
     #[inline]
     fn border(&self) -> Option<&WorldBorder> {
         Some(self.border)
+    }
+
+    #[inline]
+    fn fluid_shapes(&self) -> Option<&super::fluid_shapes::FluidShapes> {
+        Some(self.fluid_shapes)
     }
 
     fn moving_piston_boxes(
