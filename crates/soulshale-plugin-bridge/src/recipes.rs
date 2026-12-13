@@ -9,7 +9,9 @@ use soulshale_abi::recipes::{
 use soulshale_abi::{ItemStack as Handle, Items, Str, Uuid as AbiUuid, WorldHandle, status};
 use soulshale_data::registry::ITEM;
 use soulshale_game::item::ItemStack;
-use soulshale_game::recipe::{CookingKind, Crafting, CraftingInput, Ingredient, Recipes, Smithing};
+use soulshale_game::recipe::{
+    CookingKind, Crafting, CraftingInput, EXACT_STACKS, Ingredient, Recipes, Smithing,
+};
 use soulshale_nbt::Tag;
 use soulshale_plugin_host::api::{
     Caller, Error, RecipesGlobal, RecipesRead, RecipesWrite, Result, generate,
@@ -69,28 +71,55 @@ fn template(stack: &ItemStack) -> Result<Value> {
     Ok(json_of(&Tag::Compound(super::items::compound_of(stack))))
 }
 
-/// An ingredient: `"item"`, `["item", ...]` or `"#tag"`.
+/// An ingredient: `"item"`, `["item", ...]`, `"#tag"` or exact stacks
+/// (`{"soulshale:stacks": ["snbt", ...]}`).
 fn ingredient_json(ingredient: &RecipeIngredient) -> Result<Value> {
     // SAFETY: the plugin's choices and their strings are valid for the call.
     let choices = unsafe { ingredient.choices.as_slice() };
     let mut items = Vec::new();
+    let mut stacks = Vec::new();
     for choice in choices {
         // SAFETY: as above.
-        let key = qualified(unsafe { generate::str_arg(choice.key) }?, "minecraft")?;
+        let key = unsafe { generate::str_arg(choice.key) }?;
         match choice.kind {
-            choice_kind::TAG if choices.len() == 1 => return Ok(Value::from(format!("#{key}"))),
+            choice_kind::STACK => stacks.push(Value::from(exact_stack(key)?)),
+            choice_kind::TAG if choices.len() == 1 => {
+                return Ok(Value::from(format!("#{}", qualified(key, "minecraft")?)));
+            }
             choice_kind::TAG => {
                 return Err(Error::invalid("a tag is an ingredient's only choice"));
             }
-            choice_kind::ITEM => items.push(Value::from(key)),
+            choice_kind::ITEM => items.push(Value::from(qualified(key, "minecraft")?)),
             _ => return Err(Error::invalid("unknown choice kind")),
         }
+    }
+    if !stacks.is_empty() {
+        if !items.is_empty() {
+            return Err(Error::invalid("an ingredient mixes stacks and items"));
+        }
+        let mut m = Map::new();
+        m.insert(EXACT_STACKS.to_owned(), Value::Array(stacks));
+        return Ok(Value::Object(m));
     }
     match items.len() {
         0 => Err(Error::invalid("an ingredient without choices")),
         1 => Ok(items.remove(0)),
         _ => Ok(Value::Array(items)),
     }
+}
+
+/// An exact stack's SNBT as the server writes it (checked, its count 1).
+fn exact_stack(snbt: &str) -> Result<String> {
+    let mut stack = super::items::stack_of(&super::items::snbt_compound(snbt)?)?;
+    if stack.is_empty() {
+        return Err(Error::invalid("an exact stack is empty"));
+    }
+    stack.count = 1;
+    Ok(stack_snbt(&stack))
+}
+
+fn stack_snbt(stack: &ItemStack) -> String {
+    soulshale_nbt::snbt::to_string(&Tag::Compound(super::items::compound_of(stack)))
 }
 
 fn category_name(category: u32, cooking: bool) -> Option<&'static str> {
@@ -246,17 +275,24 @@ struct Described {
     kind: u32,
     result: ItemStack,
     pattern: Vec<String>,
-    keys: Vec<(u32, Vec<String>)>,
-    ingredients: Vec<Vec<String>>,
+    keys: Vec<(u32, Vec<(u32, String)>)>,
+    ingredients: Vec<Vec<(u32, String)>>,
     experience: f32,
     cooking_time: i32,
     trim_pattern: String,
 }
 
-fn names(i: &Ingredient) -> Vec<String> {
+/// An ingredient's choices: its items, or its exact stacks.
+fn names(i: &Ingredient) -> Vec<(u32, String)> {
+    if let Some(exact) = i.exact() {
+        return exact
+            .iter()
+            .map(|s| (choice_kind::STACK, stack_snbt(s)))
+            .collect();
+    }
     i.items()
         .iter()
-        .filter_map(|&id| ITEM.name(id).map(str::to_owned))
+        .filter_map(|&id| Some((choice_kind::ITEM, ITEM.name(id)?.to_owned())))
         .collect()
 }
 
@@ -387,11 +423,11 @@ fn describe(recipes: &Recipes, id: &str) -> Option<Described> {
     })
 }
 
-fn choices(items: &[String]) -> Vec<RecipeChoice> {
+fn choices(items: &[(u32, String)]) -> Vec<RecipeChoice> {
     items
         .iter()
-        .map(|key| RecipeChoice {
-            kind: choice_kind::ITEM,
+        .map(|(kind, key)| RecipeChoice {
+            kind: *kind,
             key: Str::new(key),
         })
         .collect()

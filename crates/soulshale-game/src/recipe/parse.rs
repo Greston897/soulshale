@@ -19,8 +19,48 @@ pub(super) fn count_of(v: &Value) -> i32 {
         .unwrap_or(1)
 }
 
-/// An `Ingredient` (a holder set of items): `"id"`, `"#tag"` or a list of ids.
+/// The ingredient key of plugin recipes' exact stacks (Bukkit's `ExactChoice`), which no
+/// Vanilla recipe file has: `{"soulshale:stacks": ["<item stack SNBT>", ...]}`. SNBT keeps the
+/// components' NBT types, which matching compares.
+pub const EXACT_STACKS: &str = "soulshale:stacks";
+
+/// The most exact stacks of one ingredient.
+const MAX_EXACT_STACKS: usize = 256;
+
+/// An ingredient of exact stacks ([`EXACT_STACKS`]).
+fn exact_ingredient(list: &Value) -> Result<Ingredient, String> {
+    let list = list.as_array().ok_or("bad exact stacks")?;
+    if list.is_empty() || list.len() > MAX_EXACT_STACKS {
+        return Err("bad number of exact stacks".to_owned());
+    }
+    let mut stacks = Vec::with_capacity(list.len());
+    for e in list {
+        let snbt = e.as_str().ok_or("bad exact stack")?;
+        let c = soulshale_nbt::snbt::parse_compound(snbt)
+            .map_err(|e| format!("exact stack SNBT: {e}"))?;
+        let stack = crate::item_nbt::stack_from_nbt(&c);
+        if stack.is_empty() {
+            return Err("empty or unknown exact stack".to_owned());
+        }
+        stacks.push(stack);
+    }
+    let mut items: Vec<u16> = stacks.iter().map(|s| s.item).collect();
+    items.sort_unstable();
+    items.dedup();
+    Ok(Ingredient {
+        items: items.into_boxed_slice(),
+        tag: None,
+        listed: None,
+        exact: Some(stacks.into_boxed_slice()),
+    })
+}
+
+/// An `Ingredient` (a holder set of items): `"id"`, `"#tag"` or a list of ids; for plugin
+/// recipes also exact stacks ([`EXACT_STACKS`]).
 pub(super) fn ingredient(v: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<Ingredient, String> {
+    if let Some(list) = v.get(EXACT_STACKS) {
+        return exact_ingredient(list);
+    }
     let mut name = None;
     let mut items: Vec<u16> = match v {
         Value::String(s) => match s.strip_prefix('#') {
@@ -58,6 +98,7 @@ pub(super) fn ingredient(v: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<In
             .map(Vec::into_boxed_slice),
         items: items.into_boxed_slice(),
         tag: name,
+        exact: None,
     })
 }
 
@@ -290,5 +331,21 @@ mod tests {
         assert!(shovel < pickaxe);
         assert_eq!(&*ingredient.wire().items, &[pickaxe, shovel]);
         assert_eq!(ingredient.items(), &[shovel, pickaxe]);
+    }
+
+    /// Exact stacks (plugins' `ExactChoice`) match the same item with the same components,
+    /// whatever its count, and not the plain item.
+    #[test]
+    fn exact_stacks_match_their_components() {
+        let named =
+            r#"{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{eco:1b}}}"#;
+        let exact = serde_json::json!({ "soulshale:stacks": [named] });
+        let ingredient = ingredient(&exact, &|_| Vec::new()).unwrap();
+        let compound = soulshale_nbt::snbt::parse_compound(named).unwrap();
+        let mut stack = crate::item_nbt::stack_from_nbt(&compound);
+        stack.count = 5;
+        assert!(ingredient.test(&stack));
+        assert!(!ingredient.test(&ItemStack::new(stack.item, 1)));
+        assert_eq!(ingredient.items(), &[stack.item]);
     }
 }
