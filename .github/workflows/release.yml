@@ -79,7 +79,9 @@ jobs:
   # run and handed to every build as an artifact (SOULSHALE_DATA_DIR, checked against the pins
   # by the build): builds that each fetched the jars, a JDK and ASM at the same moment ran into
   # rate limits. Not restored from a cache in a publishing run: a restored entry is trusted
-  # unchecked, so the release extracts its data itself.
+  # unchecked, so the release extracts its data itself. A dry run shares the entry of the CI
+  # workflow (same key and path), which every dev push keeps in the cache: its own entry was
+  # evicted between two dry runs, and the extraction took four of their minutes.
   vanilla-data:
     name: Vanilla data
     needs: meta
@@ -91,12 +93,25 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: needs.meta.outputs.publish != 'true'
         with:
-          path: ${{ runner.temp }}/soulshale-cache/vanilla-data
-          key: vanilla-data-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', 'crates/soulshale-datagen/src/**') }}
-          restore-keys: vanilla-data-
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      # xtask through sccache, like the CI workflow builds it: the export starts without
+      # compiling it first.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        if: needs.meta.outputs.publish != 'true'
+        with:
+          version: v0.19.0
+      - name: Compile through sccache
+        if: needs.meta.outputs.publish != 'true'
+        run: |
+          echo SCCACHE_GHA_ENABLED=true >> "$GITHUB_ENV"
+          echo RUSTC_WRAPPER=sccache >> "$GITHUB_ENV"
       - name: Extract
         env:
-          SOULSHALE_CACHE_DIR: ${{ runner.temp }}/soulshale-cache
+          # As in the CI workflow, so sccache finds its xtask (it hashes the CARGO_ variables).
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: cargo xtask vanilla export "$RUNNER_TEMP/vanilla-data"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -170,11 +185,25 @@ jobs:
           name: vanilla-data
           path: ${{ runner.temp }}/vanilla-data
       # Dry runs only: a publishing run compiles everything from source (restored build output
-      # would go into the signed binaries unchecked).
+      # would go into the signed binaries unchecked). Saved only by dev's runs: a dry run of
+      # another branch restores dev's entries, and its own would only push them out of the cache.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.meta.outputs.publish != 'true'
         with:
           key: release-${{ matrix.target }}-${{ matrix.file }}
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
+      # Windows: the crates through sccache (GitHub cache), dry runs only like rust-cache above.
+      # rust-cache keeps no build output here (target/ is a junction to the Dev Drive, its entry
+      # held only the registry), so every dry run compiled all dependencies again.
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        if: needs.meta.outputs.publish != 'true' && runner.os == 'Windows'
+        with:
+          version: v0.19.0
+      - name: Compile through sccache
+        if: needs.meta.outputs.publish != 'true' && runner.os == 'Windows'
+        run: |
+          echo SCCACHE_GHA_ENABLED=true >> "$GITHUB_ENV"
+          echo RUSTC_WRAPPER=sccache >> "$GITHUB_ENV"
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         if: matrix.zig
         with:
@@ -329,11 +358,12 @@ jobs:
         with:
           name: vanilla-data
           path: ${{ runner.temp }}/vanilla-data
-      # Dry runs only, like the platform builds.
+      # Dry runs only and saved only by dev's, like the platform builds.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.meta.outputs.publish != 'true'
         with:
           key: release-web
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-about
