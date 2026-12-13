@@ -433,8 +433,11 @@ const SCENARIOS: &[Scenario] = &[
         name: "dense",
         title: "Many players close together",
         what: "Bots walk randomly within 48 blocks of the spawn, 60 s per step (measured over \
-               the last 50 s), up to 5 000. A server that stops answering or drops the bots \
-               ends its ramp there.",
+               the last 50 s), up to 2 500: the load bots' 2 CPUs of the benchmark machine \
+               reach no more (at 3 000 they used 183 %, at 5 000 only about 3 500 got online). A \
+               server that stops answering or drops the bots ends its ramp there. A step with \
+               fewer than 95 % of the bots online or the bots at 90 % of their CPUs measured the \
+               bots, not the server: it is marked invalid and never compared.",
         servers: WORLD_SERVERS,
         headline: (
             "most players with MSPT p95 under 50 ms",
@@ -447,7 +450,7 @@ const SCENARIOS: &[Scenario] = &[
                 (500, "random", None),
                 (1000, "random", None),
                 (2000, "random", None),
-                (5000, "random", None),
+                (2500, "random", None),
             ],
             settle: 10,
             hold: 50,
@@ -1282,5 +1285,5 @@ fn nightly(root: &Path, args: &[&str]) -> Result<()> {
     );
     // Its results stay on the test server (/opt/soulshale/bench/results); a regression of the
     // gate fails the nightly run after the suite results are committed.
-    xtask(&["loadtest", "--steps", "1000,2000,5000"])
+    xtask(&["loadtest", "--steps", "1000,2000,2500"])
 }

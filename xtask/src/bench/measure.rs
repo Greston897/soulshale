@@ -6,7 +6,8 @@ use super::{
 };
 use crate::Result;
 use crate::loadtest::{
-    self, Options, Session, Target, bench_cmd, bench_json, install, round, show,
+    self, BOTS_SATURATED_PERCENT, Options, Session, Target, bench_cmd, bench_json, install, round,
+    show,
 };
 use serde_json::{Value, json};
 use servers::target_of;
@@ -19,9 +20,6 @@ const EXTRA_RUNS: usize = 2;
 /// Repeated runs whose headlines differ by more than this share of their median (max − min) are
 /// marked unreliable: the benchmark server (a VM on a shared host) did not hold still.
 const MAX_DEVIATION_PERCENT: f64 = 30.0;
-/// Load bots busier than this share (in percent) of each of their CPUs cannot drive more
-/// players: what a step then measures is the load generator.
-const BOTS_SATURATED_PERCENT: f64 = 90.0;
 
 /// One run of a scenario on a server: the result with its limits, the host load during it and
 /// the headline; the instance is stopped afterwards.
@@ -274,6 +272,7 @@ fn weak(
             .iter()
             .filter_map(|s| s["bots"]["teleports"].as_u64())
             .sum();
+        let bot_cpus = ctx.hardware["bots"]["cpus"].as_f64();
         let mut result = json!({
             "cpu_quota_percent": ctx.limits["cpu_quota_percent"],
             "memory_limit_mib": ctx.limits["memory_max_mib"],
@@ -282,7 +281,7 @@ fn weak(
             "idle_cpu_percent": idle["cpu_percent"],
             "max_mspt": round(max_mspt),
             "teleports": teleports,
-            "steps": measured.iter().map(compact_step).collect::<Vec<_>>(),
+            "steps": measured.iter().map(|s| compact_step(s, bot_cpus)).collect::<Vec<_>>(),
         });
         if measured.len() < o.steps.len() {
             result["status"] = json!("failed");
@@ -491,9 +490,10 @@ fn players(
     let last = measured.last().cloned().unwrap_or_default();
     let wanted = *o.steps.last().unwrap_or(&0);
     let reached = last["players"].as_u64().unwrap_or(0);
+    let bot_cpus = ctx.hardware["bots"]["cpus"].as_f64();
     let mut result = json!({
-        "max_players_under_50ms": loadtest::max_players_under(&measured, 50.0),
-        "steps": measured.iter().map(compact_step).collect::<Vec<_>>(),
+        "max_players_under_50ms": loadtest::max_players_under(&measured, 50.0, bot_cpus),
+        "steps": measured.iter().map(|s| compact_step(s, bot_cpus)).collect::<Vec<_>>(),
     });
     if measured.len() < o.steps.len() || reached * 100 < wanted * 95 {
         let failed_at = o
@@ -505,7 +505,7 @@ fn players(
         // crashed or dropped them has none left).
         let peak = last["peak_players"].as_u64().unwrap_or(reached);
         // The steps before stand when the load generator was the limit: the server did not fail.
-        if let Some(why) = generator_limit(&last, ctx.hardware["bots"]["cpus"].as_f64()) {
+        if let Some(why) = generator_limit(&last, bot_cpus) {
             result["note"] = json!(format!(
                 "ramp ended at {failed_at} players ({peak} online): {why}, a limit of the \
                  benchmark machine, not of the server"
@@ -562,8 +562,9 @@ fn generator_limit(step: &Value, bot_cpus: Option<f64>) -> Option<String> {
         .then(|| format!("the load bots used {busiest:.0} % of their {cpus} CPUs"))
 }
 
-/// The step metrics kept in the published results.
-fn compact_step(step: &Value) -> Value {
+/// The step metrics kept in the published results; `invalid` says why the step measured the
+/// load bots instead of the server ([`loadtest::step_invalid`]).
+fn compact_step(step: &Value, bot_cpus: Option<f64>) -> Value {
     let pick = |path: &[&str]| {
         let mut v = step;
         for p in path {
@@ -628,6 +629,7 @@ fn compact_step(step: &Value) -> Value {
         "ramp_bots_cpu_percent": step["ramp_bots_cpu_percent"],
         "bots_ended": step["bots_ended"],
         "bots_saturated": step["bots_saturated"],
+        "invalid": loadtest::step_invalid(step, bot_cpus),
         "errors": step["errors"],
     })
 }

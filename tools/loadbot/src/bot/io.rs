@@ -21,6 +21,9 @@ const MAX_FILL: usize = 4 * READ_CHUNK;
 /// Inflated bytes of a chunk packet: its position and heightmaps come first, the sections and
 /// light after them are never read.
 const CHUNK_PREFIX: usize = 4096;
+/// Inflated bytes of a chunk packet read first: its id and position, enough to decide whether
+/// its heightmaps are read too.
+const CHUNK_PEEK: usize = 16;
 /// Capacity of the inflate buffer kept after a large packet.
 const KEEP_INFLATED: usize = 256 * 1024;
 
@@ -32,11 +35,34 @@ pub(super) struct Inflater {
     stream: Option<flate2::Decompress>,
     head: Vec<u8>,
     full: Vec<u8>,
+    /// The area whose chunks' heightmaps the bot reads (the ground it walks on, see
+    /// [`GroundArea::wants`]): of the other chunks only the position is inflated.
+    pub(super) ground: GroundArea,
+}
+
+/// Around which point and how far the bot reads the ground of the chunks.
+#[derive(Default, Clone, Copy)]
+pub(super) struct GroundArea {
+    pub(super) home: (f64, f64),
+    pub(super) reach: f64,
+}
+
+impl GroundArea {
+    pub(super) const EVERYWHERE: Self = Self {
+        home: (0.0, 0.0),
+        reach: f64::INFINITY,
+    };
+
+    /// Whether the bot keeps the heightmaps of chunk `(cx, cz)`.
+    pub(super) fn wants(self, (cx, cz): (i32, i32)) -> bool {
+        (f64::from(cx) * 16.0 + 8.0 - self.home.0).abs() < self.reach
+            && (f64::from(cz) * 16.0 + 8.0 - self.home.1).abs() < self.reach
+    }
 }
 
 impl Inflater {
     /// The packet (`id` + body) of a compressed frame; a chunk packet may be cut after
-    /// [`CHUNK_PREFIX`] bytes.
+    /// [`CHUNK_PREFIX`] bytes, or after its position outside the ground area.
     pub(super) fn packet(
         &mut self,
         zlib: &[u8],
@@ -48,16 +74,29 @@ impl Inflater {
                 .get_or_insert_with(|| flate2::Decompress::new(true));
             stream.reset(true);
             self.head.resize(CHUNK_PREFIX, 0);
+            let peek = self.head.get_mut(..CHUNK_PEEK).unwrap_or_default();
             if stream
-                .decompress(zlib, &mut self.head, flate2::FlushDecompress::None)
+                .decompress(zlib, peek, flate2::FlushDecompress::None)
                 .is_ok()
             {
-                let n = usize::try_from(stream.total_out()).unwrap_or(0);
-                let head = self.head.get(..n).unwrap_or_default();
-                if Reader::new(head).varint().ok()
-                    == Some(ids::play::clientbound::LEVEL_CHUNK_WITH_LIGHT)
-                {
-                    return Ok(head);
+                let mut n = usize::try_from(stream.total_out()).unwrap_or(0);
+                let mut r = Reader::new(self.head.get(..n).unwrap_or_default());
+                if r.varint().ok() == Some(ids::play::clientbound::LEVEL_CHUNK_WITH_LIGHT) {
+                    if let (Ok(x), Ok(z)) = (r.i32(), r.i32())
+                        && n == CHUNK_PEEK
+                        && self.ground.wants((x, z))
+                    {
+                        let used = usize::try_from(stream.total_in()).unwrap_or(0);
+                        let rest = self.head.get_mut(CHUNK_PEEK..).unwrap_or_default();
+                        let more = zlib.get(used..).unwrap_or_default();
+                        if stream
+                            .decompress(more, rest, flate2::FlushDecompress::None)
+                            .is_ok()
+                        {
+                            n = usize::try_from(stream.total_out()).unwrap_or(0);
+                        }
+                    }
+                    return Ok(self.head.get(..n).unwrap_or_default());
                 }
             }
         }
@@ -69,7 +108,76 @@ impl Inflater {
     }
 }
 
+/// A set of play packet ids below 256 (the ids above are not in it).
+pub(super) struct IdSet([u64; 4]);
+
+impl IdSet {
+    pub(super) const fn of(ids: &[i32]) -> Self {
+        let mut bits = [0u64; 4];
+        let mut i = 0;
+        while i < ids.len() {
+            let id = ids[i];
+            if id >= 0 && id < 256 {
+                bits[(id / 64) as usize] |= 1 << (id % 64);
+            }
+            i += 1;
+        }
+        Self(bits)
+    }
+
+    fn contains(&self, id: usize) -> bool {
+        self.0
+            .get(id / 64)
+            .is_some_and(|word| word & (1 << (id % 64)) != 0)
+    }
+}
+
+/// The length of the complete uncompressed frames at the start of `buf` whose packet id is not
+/// in `read`, and their number. Stops at the first other frame: incomplete, compressed, with a
+/// length prefix or id longer than two bytes, or one that is read; [`FrameDecoder::next_raw`]
+/// takes that one with all its checks. `compressed`: the frames carry a data length (0 for an
+/// uncompressed packet).
+fn unread_frames(buf: &[u8], compressed: bool, read: &IdSet) -> (usize, u64) {
+    let varint2 = |b: &[u8]| -> Option<(usize, usize)> {
+        match *b {
+            [b0, ..] if b0 < 0x80 => Some((usize::from(b0), 1)),
+            [b0, b1, ..] if b1 < 0x80 => Some((usize::from(b0 & 0x7F) | usize::from(b1) << 7, 2)),
+            _ => None,
+        }
+    };
+    let (mut at, mut frames) = (0usize, 0u64);
+    while let Some((len, header)) = buf.get(at..).and_then(varint2) {
+        let start = at + header;
+        let Some(body) = buf.get(start..start + len).filter(|b| !b.is_empty()) else {
+            break;
+        };
+        let packet = match (compressed, body) {
+            (false, _) => body,
+            (true, [0, packet @ ..]) => packet,
+            (true, _) => break,
+        };
+        match varint2(packet) {
+            Some((id, _)) if !read.contains(id) && id < 256 => {}
+            _ => break,
+        }
+        at = start + len;
+        frames += 1;
+    }
+    (at, frames)
+}
+
 impl Conn {
+    /// Skips the buffered frames of packets the bot does not read ([`unread_frames`]) without
+    /// splitting and checking each like [`FrameDecoder::next_raw`]: at thousands of players
+    /// nearly all packets are other players' moves, and that framing was most of the bots' CPU
+    /// time. Returns the number of frames skipped.
+    pub(super) fn skip_unread(&mut self, read: &IdSet) -> u64 {
+        let compressed = self.encoder.threshold().is_some();
+        let (bytes, frames) = unread_frames(self.decoder.pending(), compressed, read);
+        self.decoder.consume(bytes);
+        frames
+    }
+
     pub(super) fn new(stream: TcpStream, metrics: Arc<Metrics>) -> Self {
         let mut decoder = FrameDecoder::new();
         decoder.set_limits(State::Play.limits());

@@ -18,11 +18,11 @@ use tokio::sync::{OwnedSemaphorePermit, watch};
 
 use super::{
     ATTACK_EVERY, ATTACK_RANGE, Action, BUILD_EVERY, BotResult, Build, CHASE_RANGE, CLIMB_STEP,
-    CheatState, Conn, DIG_TICKS, Ground, MAX_CLIMB, MAX_DROP, NEAR, Rng, SPREAD_SPEED, Seen,
-    WALK_SPEED, body, climb, ground_at, lower, micros_since, nearest_mob, next, raise, tick_period,
-    tracks_entities, turn_deadline,
+    CheatState, Conn, DIG_TICKS, Ground, GroundArea, MAX_CLIMB, MAX_DROP, NEAR, Rng, SPREAD_SPEED,
+    Seen, WALK_SPEED, body, climb, ground_at, lower, micros_since, nearest_mob, next, raise,
+    tick_period, tracks_entities, turn_deadline,
 };
-use crate::{Config, Metrics, Movement};
+use crate::{ChunkMap, Config, Metrics, Movement};
 
 /// The parts of the bot the play loop uses besides its connection.
 pub(super) struct BotRefs<'a> {
@@ -48,15 +48,15 @@ pub(super) struct PlayState {
     /// Spread: the point this bot flies to (picked when the mode starts).
     pub(super) goal: Option<(f64, f64)>,
     /// The chunks the bot has, with the time each arrived.
-    pub(super) loaded: HashMap<(i32, i32), Instant>,
+    pub(super) loaded: ChunkMap<Instant>,
     /// The ground of the chunks the random walk can reach.
-    pub(super) ground: HashMap<(i32, i32), Ground>,
+    pub(super) ground: ChunkMap<Ground>,
     /// Full view: every chunk within the view distance (a circle) has arrived.
     pub(super) full_view: bool,
     pub(super) view: i32,
     /// Chunks that entered the view after the full view and did not arrive yet, with the time
     /// they entered.
-    pub(super) wanted: HashMap<(i32, i32), Instant>,
+    pub(super) wanted: ChunkMap<Instant>,
     /// The chunk the bot stood in when `wanted` was last updated.
     pub(super) wanted_center: Option<(i32, i32)>,
     pub(super) near_wait: crate::near::NearWait,
@@ -119,16 +119,8 @@ pub(super) async fn handle_action(
             bot.metrics.chunks_forgotten.fetch_add(1, Ordering::Relaxed);
         }
         Action::Chunk(cx, cz, heights) => {
-            // Chunks within the walk radius around home (the walk turns
-            // back at the radius, so it reaches a bit beyond).
-            let reach = bot.config.radius + 32.0;
-            let (dx, dz) = (
-                (f64::from(cx) * 16.0 + 8.0 - st.home.0).abs(),
-                (f64::from(cz) * 16.0 + 8.0 - st.home.1).abs(),
-            );
             if let Some(heights) = heights
-                && dx < reach
-                && dz < reach
+                && ground_area(st, bot).wants((cx, cz))
             {
                 st.ground.insert((cx, cz), heights);
             }
@@ -220,6 +212,15 @@ pub(super) async fn handle_action(
         }
     }
     Ok(())
+}
+
+/// The chunks whose ground the bot keeps: within the walk radius around home (the walk turns
+/// back at the radius, so it reaches a bit beyond).
+pub(super) fn ground_area(st: &PlayState, bot: &BotRefs<'_>) -> GroundArea {
+    GroundArea {
+        home: st.home,
+        reach: bot.config.radius + 32.0,
+    }
 }
 
 /// Counts chunk `arrived` as out of order when a chunk within [`crate::ORDER_NEAR`] of the bot

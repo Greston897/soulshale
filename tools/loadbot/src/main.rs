@@ -76,6 +76,39 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::{Semaphore, watch};
 
+/// A map keyed by chunk position, with a cheap hash: SipHash was a noticeable share of the
+/// bots' CPU time at thousands of bots, and the keys come from the benchmarked server, not from
+/// an attacker.
+pub type ChunkMap<V> = HashMap<(i32, i32), V, std::hash::BuildHasherDefault<ChunkHasher>>;
+
+/// The hasher of [`ChunkMap`]: multiply and rotate per word, like the compiler's own maps.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ChunkHasher(u64);
+
+impl ChunkHasher {
+    const K: u64 = 0xf135_7aea_2e62_a9c5;
+
+    fn add(&mut self, word: u64) {
+        self.0 = self.0.wrapping_add(word).wrapping_mul(Self::K);
+    }
+}
+
+impl std::hash::Hasher for ChunkHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.add(u64::from(*b));
+        }
+    }
+
+    fn write_i32(&mut self, i: i32) {
+        self.add(u64::from(i as u32));
+    }
+
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+}
+
 /// Bot settings shared by all bots.
 #[derive(Debug, Clone)]
 pub struct Config {

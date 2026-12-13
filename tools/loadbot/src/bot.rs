@@ -31,13 +31,13 @@ use soulshale_protocol::types::{BlockPos, Uuid};
 use tokio::net::TcpStream;
 use tokio::sync::{OwnedSemaphorePermit, watch};
 
-use crate::{Cheat, Config, Metrics, Movement};
+use crate::{Cheat, ChunkMap, Config, Metrics, Movement};
 
 mod io;
 mod pattern;
 mod play;
 
-use io::Inflater;
+use io::{GroundArea, IdSet, Inflater};
 use play::{BotRefs, PlayState};
 
 /// Walking speed in blocks per tick (Vanilla's 4.317 blocks per second).
@@ -281,16 +281,16 @@ impl Bot {
         let next_turn = turn_deadline(movement);
         // Spread: the point this bot flies to (picked when the mode starts).
         let goal: Option<(f64, f64)> = None;
-        let loaded: HashMap<(i32, i32), Instant> = HashMap::new();
+        let loaded: ChunkMap<Instant> = ChunkMap::default();
         // The ground of the chunks the random walk can reach: bots walk on the terrain
         // instead of into it, which the server would answer with a setback.
-        let ground: HashMap<(i32, i32), Ground> = HashMap::new();
+        let ground: ChunkMap<Ground> = ChunkMap::default();
         // Full view: every chunk within the view distance (a circle) has arrived.
         let full_view = false;
         let view = i32::from(self.config.view_distance.max(1));
         // Chunks that entered the view after the full view and did not arrive yet, with the
         // time they entered; the chunk the bot stood in when they were last updated.
-        let wanted: HashMap<(i32, i32), Instant> = HashMap::new();
+        let wanted: ChunkMap<Instant> = ChunkMap::default();
         let wanted_center: Option<(i32, i32)> = None;
         let near_wait = crate::near::NearWait::default();
         let mut tick = tokio::time::interval_at(
@@ -361,6 +361,13 @@ impl Bot {
                 ready = conn.stream.readable() => {
                     ready.map_err(|e| format!("read: {e}"))?;
                     conn.fill()?;
+                    // A teleport in this read may set home before its chunks are handled:
+                    // until home is known, the ground of every chunk is read.
+                    conn.inflater.ground = if pos.is_none() || st.home_reset {
+                        GroundArea::EVERYWHERE
+                    } else {
+                        play::ground_area(&st, &bot)
+                    };
                     conn.drain_play(&mut actions, tracks_entities(st.movement), bot.config.log_chat)?;
                     for action in actions.drain(..) {
                         play::handle_action(&mut st, &mut bot, conn, &mut pos, *joined, action).await?;
@@ -462,7 +469,7 @@ impl CheatState {
         kind: Cheat,
         conn: &mut Conn,
         seen: &HashMap<i32, Seen>,
-        ground: &HashMap<(i32, i32), Ground>,
+        ground: &ChunkMap<Ground>,
         (x, y, z): (&mut f64, &mut f64, &mut f64),
     ) -> BotResult<()> {
         self.ticks += 1;
@@ -560,7 +567,7 @@ impl CheatState {
     fn walk_line(
         &mut self,
         speed: f64,
-        ground: &HashMap<(i32, i32), Ground>,
+        ground: &ChunkMap<Ground>,
         (x, y, z): (&mut f64, &mut f64, &mut f64),
     ) {
         let rad = self.heading.to_radians();
@@ -596,7 +603,7 @@ impl CheatState {
 
 /// Raises the known ground of block column `x`, `z` by one (a block placed on top); returns
 /// the y of the new block, `None` if the chunk is not known.
-fn raise(ground: &mut HashMap<(i32, i32), Ground>, x: i32, z: i32) -> Option<i32> {
+fn raise(ground: &mut ChunkMap<Ground>, x: i32, z: i32) -> Option<i32> {
     let heights = ground.get_mut(&(x >> 4, z >> 4))?;
     let h = &mut heights[((x & 15) + 16 * (z & 15)) as usize];
     let top = MIN_Y as i32 + i32::from(*h);
@@ -605,7 +612,7 @@ fn raise(ground: &mut HashMap<(i32, i32), Ground>, x: i32, z: i32) -> Option<i32
 }
 
 /// Lowers the known ground of the column of `pos` back to below `pos` (the block was broken).
-fn lower(ground: &mut HashMap<(i32, i32), Ground>, pos: BlockPos) {
+fn lower(ground: &mut ChunkMap<Ground>, pos: BlockPos) {
     if let Some(heights) = ground.get_mut(&(pos.x >> 4, pos.z >> 4)) {
         let h = u16::try_from(pos.y - MIN_Y as i32).unwrap_or(0);
         let cell = &mut heights[((pos.x & 15) + 16 * (pos.z & 15)) as usize];
@@ -633,7 +640,7 @@ fn delta_blocks(delta: &VecDelta) -> [f64; 3] {
 }
 
 /// The highest ground under a player's box at `x`, `z` (`None`: a chunk is not known).
-fn ground_at(ground: &HashMap<(i32, i32), Ground>, x: f64, z: f64) -> Option<f64> {
+fn ground_at(ground: &ChunkMap<Ground>, x: f64, z: f64) -> Option<f64> {
     let mut top = 0u16;
     for (dx, dz) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
         let bx = (x + dx * HALF_WIDTH).floor() as i32;
@@ -849,7 +856,11 @@ impl Conn {
         packets: &mut u64,
     ) -> Result<(), soulshale_protocol::Error> {
         use ids::play::clientbound as id;
+        let read = if entities { &READ_ENTITIES } else { &READ };
         loop {
+            if !chat {
+                *packets += self.skip_unread(read);
+            }
             let frame = match self.decoder.next_raw()? {
                 None => break,
                 Some(RawFrame::Packet(packet)) => packet,
@@ -982,6 +993,50 @@ impl Conn {
         Ok(())
     }
 }
+
+/// The play packets [`Conn::drain_frames`] reads without `entities` and `chat` (its match arms
+/// without a condition); the others are skipped unread ([`Conn::skip_unread`]).
+const READ_IDS: [i32; 11] = {
+    use ids::play::clientbound as id;
+    [
+        id::KEEP_ALIVE,
+        id::PING,
+        id::PONG_RESPONSE,
+        id::PLAYER_POSITION,
+        id::CHUNK_BATCH_FINISHED,
+        id::LEVEL_CHUNK_WITH_LIGHT,
+        id::FORGET_LEVEL_CHUNK,
+        id::START_CONFIGURATION,
+        id::SET_HEALTH,
+        id::RESPAWN,
+        id::DISCONNECT,
+    ]
+};
+const READ: IdSet = IdSet::of(&READ_IDS);
+/// [`READ_IDS`] and the entity packets read with `entities`.
+const READ_ENTITIES: IdSet = {
+    use ids::play::clientbound as id;
+    let mut all = [0; 17];
+    let mut i = 0;
+    while i < READ_IDS.len() {
+        all[i] = READ_IDS[i];
+        i += 1;
+    }
+    let entity = [
+        id::ADD_ENTITY,
+        id::MOVE_ENTITY_POS,
+        id::MOVE_ENTITY_POS_ROT,
+        id::ENTITY_POSITION_SYNC,
+        id::TELEPORT_ENTITY,
+        id::REMOVE_ENTITIES,
+    ];
+    let mut j = 0;
+    while j < entity.len() {
+        all[i + j] = entity[j];
+        j += 1;
+    }
+    IdSet::of(&all)
+};
 
 /// SplitMix64: deterministic per bot, so runs are comparable.
 struct Rng(u64);

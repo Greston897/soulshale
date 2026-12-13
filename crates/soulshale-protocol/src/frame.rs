@@ -146,6 +146,13 @@ impl FrameDecoder {
         self.buf.capacity().saturating_add(self.inflated.capacity())
     }
 
+    /// Drops the first `n` bytes of [`FrameDecoder::pending`]: whole frames a reader split off
+    /// those bytes itself (a load generator that skips the packets it does not read without
+    /// the checks of [`FrameDecoder::next_raw`]).
+    pub fn consume(&mut self, n: usize) {
+        self.pos = self.pos.saturating_add(n).min(self.end);
+    }
+
     /// Bytes received but not yet returned as frames.
     pub fn buffered(&self) -> usize {
         self.end.saturating_sub(self.pos)
