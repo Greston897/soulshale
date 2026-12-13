@@ -483,6 +483,9 @@ pub struct Chunks {
     /// Moves on with every change that can change [`Chunks::is_block_ticking`] of a chunk
     /// ([`Chunks::ticking_epoch`]).
     ticking_epoch: u64,
+    /// Test harnesses ([`Chunks::set_defer_ticking`]): chunks start ticking only through
+    /// [`Chunks::ticking_starts`].
+    defer_ticking: bool,
     /// Chunks that passed the spawn step since the last [`Self::take_generated`].
     generated: Vec<ChunkPos>,
     /// Chunks that became live since the last [`Chunks::take_promoted`].
@@ -682,6 +685,7 @@ impl Chunks {
             unpack_ticks: Vec::new(),
             ticking_changed: false,
             ticking_epoch: 0,
+            defer_ticking: false,
             generated: Vec::new(),
             promoted: Vec::new(),
             ready: ready::ReadyLog::default(),
@@ -989,7 +993,7 @@ impl Chunks {
     pub fn is_idle(&self) -> bool {
         self.system.as_ref().is_none_or(|s| s.is_idle())
             && self.save.is_idle()
-            && (!self.ticking_changed || self.unpack_ticks.is_empty())
+            && (self.defer_ticking || !self.ticking_changed || self.unpack_ticks.is_empty())
             && self.unload_candidates.is_empty()
             && self.visibility_changes.is_empty()
     }

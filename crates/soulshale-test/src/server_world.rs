@@ -403,6 +403,13 @@ impl ServerWorld {
         areas: &[(WorldId, Vec<ChunkPos>)],
     ) -> Result<(), String> {
         let mut settled = false;
+        // In a snapshot the recorder starts the chunks ticking once everything is loaded, by
+        // x, then z (`ScenarioRecorder.settle`).
+        let ordered = spec.snapshot.is_some();
+        for (id, _) in areas {
+            let level = self.server.world(*id).level_mut();
+            level.chunks.set_defer_ticking(ordered);
+        }
         for _ in 0..SETTLE_LIMIT {
             if spec.snapshot.is_some() {
                 // A snapshot loads without game ticks (`ScenarioRecorder.settle`): its scheduled
@@ -426,6 +433,13 @@ impl ServerWorld {
             });
             if settled {
                 break;
+            }
+        }
+        if ordered {
+            for (id, _) in areas {
+                let level = self.server.world(*id).level_mut();
+                level.chunks.set_defer_ticking(false);
+                level.start_ticking_in_order();
             }
         }
         if !settled {
@@ -468,9 +482,11 @@ impl ServerWorld {
     /// became visible since the last tick have their entities before the next one (Soulshale
     /// would load them at the end of that tick).
     fn settle_chunks(&mut self) {
+        let ordered = self.spec.snapshot.is_some();
         let worlds: Vec<WorldId> = self.server.global().world.dimensions.worlds().collect();
         for id in worlds {
             let level = self.server.world(id).level_mut();
+            level.chunks.set_defer_ticking(ordered);
             for _ in 0..SETTLE_LIMIT {
                 level.tick_chunk_runtime();
                 level.load_pending_entities();
@@ -478,6 +494,10 @@ impl ServerWorld {
                 if level.chunks.is_idle() {
                     break;
                 }
+            }
+            if ordered {
+                level.chunks.set_defer_ticking(false);
+                level.start_ticking_in_order();
             }
         }
     }

@@ -453,6 +453,7 @@ public final class ScenarioRecorder {
       snapshot = scenarioDir.resolve(snapshot);
     }
     boolean snapshotEntities = world.has("entities") && world.get("entities").getAsBoolean();
+    orderedTicking = snapshot != null;
     List<ParityServer.Layer> layers = snapshot != null ? null : new ArrayList<>();
     if (snapshot != null) {
       // No layers.
@@ -1172,6 +1173,13 @@ public final class ScenarioRecorder {
    * its entities loaded up to full level, otherwise not accessible and without entities, and
    * dropped above the highest loaded level.
    */
+  /**
+   * Whether the settles start the chunks ticking by x, then z once everything is loaded
+   * ({@link ParityHooks#tickingExecutor}): in a snapshot, whose chunks' generation left
+   * post-processing and stored ticks behind. Soulshale's scenario world does the same.
+   */
+  private static boolean orderedTicking;
+
   private static void settle(ParityServer server, ServerLevel level, Area area) throws Exception {
     Method holder = ChunkMap.class.getDeclaredMethod("getVisibleChunkIfPresent", long.class);
     holder.setAccessible(true);
@@ -1180,6 +1188,7 @@ public final class ScenarioRecorder {
     // Chunk entity loads wait until every chunk is loaded or unloaded, then run in chunk order:
     // the entities take their ids (which `ItemEntity.tick` reads) in the same order every run.
     ParityHooks.deferEntityLoads(true);
+    ParityHooks.deferTicking(orderedTicking);
     try {
       while (true) {
         runChunkSystem(server, level);
@@ -1187,11 +1196,21 @@ public final class ScenarioRecorder {
           ParityHooks.flushEntityLoads();
           continue;
         }
+        // Not waiting for the entities: a chunk whose ticking promotion waits holds back the
+        // status change that asks for its entities.
+        if (ParityHooks.hasDeferredTicking()
+            && chunksLoaded(level, source, area, false)
+            && !ticketsPending(source)) {
+          ParityHooks.flushTicking();
+          continue;
+        }
         String reason = unsettled(level, source, holder, area);
         if (reason == null && ticketsPending(source)) {
           reason = "player tickets pending";
         }
-        if (reason == null && !ParityHooks.hasDeferredEntityLoads()) {
+        if (reason == null
+            && !ParityHooks.hasDeferredEntityLoads()
+            && !ParityHooks.hasDeferredTicking()) {
           return;
         }
         if (System.nanoTime() > deadline) {
@@ -1202,6 +1221,8 @@ public final class ScenarioRecorder {
     } finally {
       ParityHooks.deferEntityLoads(false);
       ParityHooks.flushEntityLoads();
+      ParityHooks.deferTicking(false);
+      ParityHooks.flushTicking();
     }
   }
 
@@ -1271,6 +1292,15 @@ public final class ScenarioRecorder {
    * the others, and the entity ids would depend on the worker timing.
    */
   private static boolean chunksSettled(ServerLevel level, ServerChunkCache source, Area area) {
+    return chunksLoaded(level, source, area, true);
+  }
+
+  /**
+   * Whether every chunk around the area is accessible as its ticket level says, and with {@code
+   * entities} also has its entities loaded (or held back) up to full level.
+   */
+  private static boolean chunksLoaded(
+      ServerLevel level, ServerChunkCache source, Area area, boolean entities) {
     int margin = SETTLE_MARGIN;
     for (int x = area.minX - margin; x <= area.maxX + margin; x++) {
       for (int z = area.minZ - margin; z <= area.maxZ + margin; z++) {
@@ -1279,7 +1309,8 @@ public final class ScenarioRecorder {
         if ((source.getChunkNow(x, z) != null) != full) {
           return false;
         }
-        if (full
+        if (entities
+            && full
             && !level.areEntitiesLoaded(ChunkPos.pack(x, z))
             && !ParityHooks.isEntityLoadDeferred(x, z)) {
           return false;

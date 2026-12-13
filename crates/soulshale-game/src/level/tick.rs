@@ -82,27 +82,43 @@ impl Level {
         let mut ready = Vec::new();
         self.chunks.take_post_processing(&mut ready);
         for (_, marks) in ready {
-            for pos in marks {
-                let state = self.block(pos);
-                let fluid = state.fluid_state();
-                if !fluid.is_empty() {
-                    fluid::tick(self, pos, state, fluid);
+            self.post_process_marks(marks);
+        }
+    }
+
+    /// Test harnesses (the recorder's settle of a snapshot,
+    /// [`Chunks::set_defer_ticking`](soulshale_world::chunks::Chunks::set_defer_ticking)):
+    /// `ChunkMap.prepareTickingChunk` of every chunk that waits to start ticking, one after
+    /// another by x, then z: its post-processing, then its stored ticks join the queues.
+    pub fn start_ticking_in_order(&mut self) {
+        for pos in self.chunks.ticking_starts() {
+            let marks = self.chunks.take_post_processing_of(pos);
+            self.post_process_marks(marks);
+            self.chunks.start_ticking_chunk(pos);
+        }
+    }
+
+    fn post_process_marks(&mut self, marks: Vec<BlockPos>) {
+        for pos in marks {
+            let state = self.block(pos);
+            let fluid = state.fluid_state();
+            if !fluid.is_empty() {
+                fluid::tick(self, pos, state, fluid);
+            }
+            if block::is_liquid(state) {
+                if let Some(tick) = self.behaviours.get(state.block()).tick {
+                    tick(self, state, pos);
                 }
-                if block::is_liquid(state) {
-                    if let Some(tick) = self.behaviours.get(state.block()).tick {
-                        tick(self, state, pos);
-                    }
-                } else {
-                    let new = shared::update_from_neighbour_shapes(self, state, pos);
-                    if new != state {
-                        self.set_block(
-                            pos,
-                            new,
-                            update::INVISIBLE
-                                | update::KNOWN_SHAPE
-                                | update::SKIP_BLOCK_ENTITY_SIDEEFFECTS,
-                        );
-                    }
+            } else {
+                let new = shared::update_from_neighbour_shapes(self, state, pos);
+                if new != state {
+                    self.set_block(
+                        pos,
+                        new,
+                        update::INVISIBLE
+                            | update::KNOWN_SHAPE
+                            | update::SKIP_BLOCK_ENTITY_SIDEEFFECTS,
+                    );
                 }
             }
         }
