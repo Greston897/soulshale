@@ -44,8 +44,10 @@ Vanilla data from Mojang like everywhere else.
   `tunnel {state, address, message}` (`state`: `connecting`, `online`, `reconnecting`,
   `captcha`, `offline`), `captcha {url}`, `players {online, max, names}` (on changes, checked
   once a second), `saved {generation, flushed}` (every world saved; `flushed`: on disk, as
-  after `save-all flush`), `stopping`, and `stopped {code}` (the shell ended, also after a
-  failed start). Unknown fields and events are to be ignored: more come.
+  after `save-all flush`), `storage-full {unwritten, message}` (writes fail, e.g. the
+  browser storage quota is used up: the unsaved records stay in memory and are retried, a
+  stop before they are written loses them), `storage-ok` (every kept record is written
+  again), `stopping`, and `stopped {code}` (the shell ended, also after a failed start). Unknown fields and events are to be ignored: more come.
 - **Settings.** `startServer({args: ['settings', 'get']})` prints one JSON object on standard
   output and exits 0: `level-name`, `level-seed`, `gamemode`, `difficulty`, `view-distance`,
   `simulation-distance`, `max-players`, `white-list`, `enforce-whitelist`, `motd` (booleans and
