@@ -1,0 +1,34 @@
+{
+  "description": "Key order of compounds in command output: /data get and nbt text components list keys in java.util.HashMap order (same hashCode, 13 keys, nine and ten keys in one bucket growing the table early), plain nbt components without colours, and the sorted keys of a tag in an error message (Tag.toString).",
+  "tier": "fast",
+  "dimensions": true,
+  "feedback": true,
+  "region": [[-16, -61, -16], [31, -58, 31]],
+  "ticks": 3,
+  "rules": {"spawn_monsters": "false"},
+  "entities": [
+    {"name": "steve", "type": "minecraft:player", "pos": [1.5, -60.0, 2.5]}
+  ],
+  "actions": [
+    {"tick": 1, "op": "command", "command": "data modify storage t:o a set value {\"blocklocker:u\":1b,\"blocklocker:n\":2b}"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:o b set value {BB:1,Aa:2,x:3}"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:o c set value {Aa:1,BB:2,x:3}"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:o d set value {id:1,Count:2,Slot:3,tag:4,components:5,Pos:6,Motion:7,Rotation:8,Health:9,UUID:10,Air:11,Fire:12,OnGround:13}"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:o e set value {k120:1,k0:2,k70:3,k81:4,k92:5,k131:6,k142:7,k153:8,k164:9}"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:o f set value {k120:1,k0:2,k70:3,k81:4,k92:5,k131:6,k142:7,k153:8}"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:o g set value {q8:1,q1080:2,q1091:3,q1190:4,q2070:5,q2081:6,q2092:7,q2180:8,q2191:9,q2290:10}"},
+    {"tick": 1, "op": "command", "command": "data modify storage t:o h set value {q8:1,q1080:2,q1091:3,q1190:4,q2070:5,q2081:6,q2092:7,q2180:8,q2191:9,q2290:10,q3009:11,a:12}"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o a"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o b"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o c"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o d"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o e"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o f"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o g"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o h"},
+    {"tick": 2, "op": "command", "command": "data get storage t:o"},
+    {"tick": 2, "op": "command", "command": "data modify storage t:o s set string storage t:o d"},
+    {"tick": 2, "op": "command", "command": "bossbar add t:r {nbt:\"g\",storage:\"t:o\"}"},
+    {"tick": 2, "op": "command", "command": "bossbar add t:p {nbt:\"h\",storage:\"t:o\",plain:true}"}
+  ]
+}
