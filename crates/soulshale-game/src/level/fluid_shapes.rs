@@ -90,27 +90,26 @@ mod tests {
         }
     }
 
-    /// Where a vertical clip down at x/z 0.5 meets the surface of the upper water, in
-    /// millionths.
-    fn surface(pool: &Pool) -> Option<i64> {
+    /// Whether a vertical clip down at x/z 0.5 meets the surface of the upper water at `y`.
+    fn surface_at(pool: &Pool, y: f64) -> bool {
         clip_fluids(pool, Vec3::new(0.5, 3.0, 0.5), Vec3::new(0.5, 1.2, 0.5))
-            .map(|(_, p)| (p.y * 1e6).round() as i64)
+            .is_some_and(|(_, p)| (p.y - y).abs() < 1.0e-9)
     }
 
     #[test]
     fn first_fluid_clip_decides_the_shape_of_the_state() {
         let own_height = ids::WATER.default_state().fluid_state().info().own_height;
-        let own = ((1.0 + f64::from(own_height)) * 1e6).round() as i64;
-        assert_eq!(surface(&Pool(None)), Some(own));
+        let own = 1.0 + f64::from(own_height);
+        assert!(surface_at(&Pool(None), own));
         // A source below a source first: every source clips as a full block from then on.
         let pool = Pool(Some(FluidShapes::default()));
         let into_lower = clip_fluids(&pool, Vec3::new(-0.5, 0.5, 0.5), Vec3::new(0.5, 0.5, 0.5));
         assert!(into_lower.is_some());
-        assert_eq!(surface(&pool), Some(2_000_000));
+        assert!(surface_at(&pool, 2.0));
         // The upper source first: its own height stays.
         let pool = Pool(Some(FluidShapes::default()));
-        assert_eq!(surface(&pool), Some(own));
-        assert_eq!(surface(&pool), Some(own));
+        assert!(surface_at(&pool, own));
+        assert!(surface_at(&pool, own));
     }
 
     /// `cargo test -p soulshale-game --release --lib fluid_shapes -- --ignored --nocapture`:
