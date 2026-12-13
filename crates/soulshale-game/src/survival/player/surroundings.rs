@@ -14,7 +14,15 @@ pub(super) fn update_fluids(
     let e = entity.as_ref();
     let pos = e.pos();
     let eye = Vec3::new(pos.x, pos.y + player_eye(e.pose(), player), pos.z);
-    let contact = blocks::fluid_contact(env.blocks, env.facts, e.aabb(), eye);
+    let (aabb, row) = (
+        e.aabb(),
+        usize::try_from(e.kind_row()).unwrap_or(usize::MAX),
+    );
+    let contact = env
+        .ahead
+        .get(row)
+        .and_then(|a| a.fluids(env.blocks, aabb, eye))
+        .unwrap_or_else(|| blocks::fluid_contact(env.blocks, env.facts, aabb, eye));
     let was_in_water = player.survival.fluids.in_water();
     player.survival.fluids = contact;
     player.survival.water_touched_while_moving = false;
@@ -518,9 +526,9 @@ pub(super) fn apply_block_effects(
     let fast_fall = player.survival.fall_distance > 2.5;
     let (access, facts) = (env.blocks, env.facts);
     let ahead = env
-        .inside_ahead
+        .ahead
         .get(row)
-        .and_then(|a| a.get(access, dims, fast_fall, &path));
+        .and_then(|a| a.inside.get(access, dims, fast_fall, &path));
     let way = (dims, fast_fall);
     let inside_block =
         crate::gameplay_actions::kind_of(crate::gameplay_actions::action::INSIDE_BLOCK);

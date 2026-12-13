@@ -436,6 +436,8 @@ pub fn do_tick_end(
             || entity.as_ref().flags().contains(EntityFlags::PASSENGER);
         let blocks = MoveBlocks(env.blocks, env.border);
         let scratch = &mut player.survival.pose_scratch;
+        let row = usize::try_from(entity.as_ref().kind_row()).unwrap_or(usize::MAX);
+        let ahead = env.ahead.get(row);
         crate::elytra::update_player_pose(
             entity,
             player.survival.spin_attack.is_some(),
@@ -443,8 +445,10 @@ pub fn do_tick_end(
             exempt,
             crate::effect::attribute_map::scale_of(&player.survival.effects.modifiers),
             &mut |pos, dims| {
-                let aabb = dims.bounding_box(pos).inflate(-1.0e-7, -1.0e-7, -1.0e-7);
-                crate::mob::physics::no_collision(&blocks, &aabb, scratch)
+                let aabb = super::ahead::pose_box(pos, dims);
+                ahead
+                    .and_then(|a| a.fits(env.blocks, &aabb))
+                    .unwrap_or_else(|| crate::mob::physics::no_collision(&blocks, &aabb, scratch))
             },
         );
     }

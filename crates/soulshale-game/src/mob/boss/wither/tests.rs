@@ -162,7 +162,7 @@ fn with_tick<R>(
         entity_team: &|_| None,
         random: &mut random,
         out: &mut out,
-        inside_ahead: &[],
+        ahead: &[],
         lend: None,
     };
     let mut ents = std::mem::take(&mut level.entities);
@@ -266,7 +266,7 @@ fn skull_hit_withers_by_difficulty() {
             entity_team: &|_| None,
             random: &mut random,
             out: &mut out,
-            inside_ahead: &[],
+            ahead: &[],
             lend: None,
         };
         let mut ents = std::mem::take(&mut level.entities);
@@ -375,7 +375,7 @@ fn powered_wither_ignores_arrows() {
             entity_team: &|_| None,
             random: &mut random,
             out: &mut out,
-            inside_ahead: &[],
+            ahead: &[],
             lend: None,
         };
         let mut ents = std::mem::take(&mut level.entities);

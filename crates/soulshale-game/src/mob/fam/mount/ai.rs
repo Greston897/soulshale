@@ -871,7 +871,7 @@ mod tests {
                 out: &mut out,
                 hooks: &hooks,
                 hook_world: crate::hooks::HookWorld::NONE,
-                inside_ahead: &[],
+                ahead: &[],
                 lend: None,
             };
             let mut cx = crate::mob::MobContext {

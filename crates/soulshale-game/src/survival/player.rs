@@ -56,6 +56,8 @@ fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
 }
 
 /// Entity event ids (`EntityEvent`).
+mod ahead;
+pub use ahead::{AheadWorld, PlayerAhead};
 mod air;
 pub mod client_travel;
 mod defaults;
@@ -647,9 +649,9 @@ pub struct Env<'a> {
     /// `Entity.getTeam` by score holder (a player's name, another entity's UUID string): its
     /// scoreboard team.
     pub entity_team: &'a dyn Fn(&str) -> Option<crate::scoreboard::TeamFacts>,
-    /// The players' walks through the blocks of this tick (`applyEffectsFromBlocks`) worked
-    /// out ahead, by player row ([`blocks::inside_blocks_ahead`]); empty: none.
-    pub inside_ahead: &'a [blocks::InsideAhead],
+    /// What the players' ticks ask of the blocks, worked out ahead by player row
+    /// ([`PlayerAhead::work_out`]); empty: none.
+    pub ahead: &'a [PlayerAhead],
 }
 
 impl Env<'_> {
@@ -676,7 +678,7 @@ impl Env<'_> {
             lend: Some(lend),
             display_name: self.display_name,
             entity_team: self.entity_team,
-            inside_ahead: self.inside_ahead,
+            ahead: self.ahead,
         }
     }
 }
