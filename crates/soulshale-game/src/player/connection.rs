@@ -243,6 +243,9 @@ pub struct Connection {
     /// This tick's packets are in `taken` already ([`Connection::take_ahead`]): whether the
     /// client was gone then.
     taken_ahead: Option<bool>,
+    /// A chat packet handled ahead ([`Connection::handle_chat_ahead`]) kicks the player: the
+    /// tick's other packets are not handled.
+    kick_ahead: Option<Kick>,
     /// `taken` holds packets of this tick that wait for the queued entity actions
     /// ([`Connection::waits_for_actions`]); [`Connection::resume_packets`] handles them.
     waiting: bool,
@@ -342,6 +345,7 @@ impl Connection {
             inbound,
             taken: Vec::new(),
             taken_ahead: None,
+            kick_ahead: None,
             waiting: false,
             movement: Movement::new(pos),
             chunks: PlayerChunks::new(memory_connection),
@@ -416,9 +420,7 @@ impl Connection {
         ctx: MoveContext<'_>,
         out: &mut super::movement::MovesAhead,
     ) {
-        self.put_back_waiting();
-        self.taken.clear();
-        self.taken_ahead = Some(self.inbound.take(budget, &mut self.taken).is_err());
+        self.take_tick(budget);
         let ctx = MoveContext {
             chunks: Some(&self.chunks),
             ..ctx
@@ -653,14 +655,9 @@ impl Connection {
         Ok(())
     }
 
-    /// The chat, input and entity interaction packets.
-    fn handle_chat_entity_packet(
-        &mut self,
-        packet: ServerboundPlay,
-        state: &mut PlayerState,
-        chat: ChatContext<'_>,
-        play: &mut PlayContext<'_>,
-    ) -> Result<(), Kick> {
+    /// `handleChat`, `handleChatCommand`, `handleSignedChatCommand` and `handleChatAck`: the
+    /// requests they queue run before the tick's other packets ([`Connection::handle_chat_ahead`]).
+    fn handle_chat(&mut self, packet: ServerboundPlay, chat: ChatContext<'_>) -> Result<(), Kick> {
         match packet {
             ServerboundPlay::Chat(p) => {
                 let last_seen = self.apply_last_seen(p.last_seen, chat)?;
@@ -706,6 +703,24 @@ impl Connection {
                     return Err(chat_validation_failed());
                 }
             }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The chat, input and entity interaction packets.
+    fn handle_chat_entity_packet(
+        &mut self,
+        packet: ServerboundPlay,
+        state: &mut PlayerState,
+        chat: ChatContext<'_>,
+        play: &mut PlayContext<'_>,
+    ) -> Result<(), Kick> {
+        match packet {
+            p @ (ServerboundPlay::Chat(_)
+            | ServerboundPlay::ChatCommand(_)
+            | ServerboundPlay::ChatCommandSigned(_)
+            | ServerboundPlay::ChatAck(_)) => self.handle_chat(p, chat)?,
             ServerboundPlay::ChatSessionUpdate(p) => self.update_chat_session(p.0, chat)?,
             ServerboundPlay::CommandSuggestion(p) => {
                 self.chat.suggestion = Some((p.id, p.command));

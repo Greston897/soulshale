@@ -158,7 +158,7 @@ pub struct PlayerData {
 }
 
 /// A sink that drops everything ([`PlayerData::placeholder`]).
-struct NoSink;
+pub(crate) struct NoSink;
 
 impl sink::PacketSink for NoSink {
     fn send_body(&self, _: Vec<u8>) -> bool {
