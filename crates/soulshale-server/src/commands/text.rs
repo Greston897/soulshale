@@ -139,10 +139,16 @@ impl Context<'_, '_> {
             Content::Nbt {
                 path,
                 interpret,
+                plain,
                 separator,
                 source,
-                ..
-            } => self.nbt(path, *interpret, separator.as_deref(), source, depth),
+            } => self.nbt(
+                path,
+                (*interpret, *plain),
+                separator.as_deref(),
+                source,
+                depth,
+            ),
             other => Ok(Component::new(other.clone())),
         }
     }
@@ -192,11 +198,12 @@ impl Context<'_, '_> {
         })
     }
 
-    /// `NbtContents.resolve` for storage and entities; values are shown as plain SNBT.
+    /// `NbtContents.resolve` for storage and entities; values are shown like `/data get`
+    /// (`TextComponentTagVisitor`), uncoloured when `plain`.
     fn nbt(
         &mut self,
         path: &str,
-        interpret: bool,
+        (interpret, plain): (bool, bool),
         separator: Option<&Component>,
         source: &NbtSource,
         depth: u32,
@@ -246,7 +253,7 @@ impl Context<'_, '_> {
                     parts.push(self.resolve(&c, depth)?);
                 }
             } else {
-                parts.push(Component::text(soulshale_nbt::snbt::to_string(value)));
+                parts.push(super::data_cmd::tag_text(value, !plain));
             }
         }
         Ok(join(parts, Some(separator)))

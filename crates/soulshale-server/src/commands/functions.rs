@@ -166,7 +166,7 @@ fn stringify(tag: &Tag) -> String {
         Tag::Long(v) => v.to_string(),
         Tag::Int(v) => v.to_string(),
         Tag::String(s) => s.clone(),
-        other => soulshale_nbt::snbt::to_string(other),
+        other => soulshale_nbt::snbt::to_sorted_string(other),
     }
 }
 

@@ -138,7 +138,7 @@ pub(crate) fn encode_component(
     value: &Tag,
     global: &crate::global::Global,
 ) -> Result<Vec<u8>, String> {
-    let shown = |tag: &Tag| soulshale_nbt::snbt::to_string(tag);
+    let shown = |tag: &Tag| soulshale_nbt::snbt::to_sorted_string(tag);
     let malformed = || shown(value);
     // `Codec.INT`: any number, narrowed like `Number.intValue`.
     let number = |tag: &Tag| -> Result<i32, String> {
