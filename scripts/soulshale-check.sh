@@ -28,16 +28,21 @@ case $top in /workspaces/*/*/*) member=$(echo "$top" | cut -d/ -f4) ;; *) member
 cache=$HOME/.cache/soulshale
 build=$HOME/soulshale-build
 
-# Makes the build folder (again, after a cleanup) and keeps a process in it while this check runs
-# here: PlainBoard's cleanup counts a folder with a process working in it as busy. The process
-# ends at the latest 5 s after this script, however it ends.
+# Makes the build folder (again, after a cleanup) and keeps a process in it and in each folder
+# given (the target directories this check builds in) while this check runs here: PlainBoard's
+# cleanup counts a folder with a process working in it as busy, also each target directory
+# (CACHEDIR.TAG) on its own, so one in the build folder alone did not keep them. The processes
+# end at the latest 5 s after this script, however it ends.
 local_build() {
-    mkdir -p "$build" || exit 75
+    local dir
+    mkdir -p "$build" "$@" || exit 75
     [ -f "$build/CACHEDIR.TAG" ] || printf '%s\n' 'Signature: 8a477f597d28d172789f06886806bc55' \
         '# Build folders of the Soulshale checks (soulshale-check); deleted, they are made again.' \
         >"$build/CACHEDIR.TAG"
-    (cd "$build" && exec -a soulshale-check-busy bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 5; done' hold $$) \
-        </dev/null >/dev/null 2>&1 &
+    for dir in "$build" "$@"; do
+        (cd "$dir" && exec -a soulshale-check-busy bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 5; done' hold $$) \
+            </dev/null >/dev/null 2>&1 &
+    done
 }
 # One-time move of a folder of the old place (~/.cache/soulshale) when no check uses it: keeps
 # the builds warm. $1: name; the rest: the old locks that must all be free.
@@ -137,7 +142,7 @@ quick)
     exit $?
     ;;
 train)
-    local_build
+    local_build "$build"/train-target{,-lint,-port,-size}
     # Train checks run one at a time; a lock file deleted and made anew while it was waited for
     # is taken again.
     while :; do

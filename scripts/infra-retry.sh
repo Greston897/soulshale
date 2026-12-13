@@ -49,9 +49,11 @@ reason() {
         return
     fi
     # A file missing below the target directory or the data cache: the folder is being deleted
-    # right now (it goes last) or something in it was. Only for the first run: a second run that
-    # shows nothing more than this is reported as the check failure it then is.
-    if [ "${2:-}" = first ] && grep -E 'No such file or directory|os error 2\)' "$log" \
+    # right now (it goes last) or something in it was. Cargo names the file a few lines above
+    # the error ("could not parse/generate dep info at: <file>", then "Caused by: No such file
+    # or directory"). Only for the first run: a second run that shows nothing more than this is
+    # reported as the check failure it then is.
+    if [ "${2:-}" = first ] && grep -E -B3 'No such file or directory|os error 2\)' "$log" \
         | grep -qF -e "$target/" -e "$data_cache/"; then
         echo "a file below $target or $data_cache vanished (No such file or directory)"
     fi
