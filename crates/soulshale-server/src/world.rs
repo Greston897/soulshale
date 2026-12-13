@@ -1113,6 +1113,12 @@ impl ServerWorld {
         self.level.chunks.pending_full()
     }
 
+    /// Takes the running save round's chunks for at most `budget` in a tick that runs no
+    /// world (paused, plugin reload), as the world tick does after its work.
+    pub(crate) fn step_save_round(&mut self, budget: Duration) {
+        self.level.chunks.autosave_step(budget);
+    }
+
     /// Saves the world like Vanilla (`saveEverything`): the players always, the chunks and the
     /// dimension's saved data unless `skip_chunks` (`/save-off`). `flush` waits until the
     /// chunks are written and committed (shutdown, `/save-all flush`); otherwise a save round

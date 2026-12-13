@@ -169,15 +169,16 @@ impl Listener {
 }
 
 async fn accept_loop(listener: TcpListener, shared: Arc<Listener>) {
+    let mut retry = crate::accept_retry::AcceptRetry::default();
     loop {
         let (socket, addr) = match listener.accept().await {
             Ok(v) => v,
             Err(e) => {
-                log::debug!("RCON accept failed: {e}");
-                tokio::time::sleep(Duration::from_millis(50)).await;
+                retry.failed("RCON", log::Level::Debug, &e).await;
                 continue;
             }
         };
+        retry.succeeded();
         if shared
             .failures
             .blocked(addr.ip(), shared.config.max_failed_logins)
