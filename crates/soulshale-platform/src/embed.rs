@@ -13,3 +13,10 @@ pub fn host_event(json: &str) -> bool {
 pub fn memory_size() -> Option<u64> {
     crate::backend::memory_size()
 }
+
+/// The bytes the process has allocated and not freed (WASI, counted by
+/// `alloc::ThreadCache` as the global allocator): what is in use of
+/// [`memory_size`]. `None` on native targets.
+pub fn allocated_memory() -> Option<u64> {
+    crate::backend::allocated_memory()
+}

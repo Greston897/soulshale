@@ -44,6 +44,11 @@ pub(crate) fn memory_size() -> Option<u64> {
         .checked_mul(65536)
 }
 
+/// The bytes allocated through [`alloc::ThreadCache`] ([`crate::embed::allocated_memory`]).
+pub(crate) fn allocated_memory() -> Option<u64> {
+    u64::try_from(alloc::allocated()).ok()
+}
+
 /// The WASI backend.
 #[derive(Clone, Copy, Debug)]
 pub struct Wasi;

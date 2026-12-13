@@ -13,6 +13,11 @@ mod stack;
 pub(crate) mod thread;
 mod time;
 
+/// Native processes count no allocations ([`crate::embed::allocated_memory`]).
+pub(crate) fn allocated_memory() -> Option<u64> {
+    None
+}
+
 /// The native backend.
 #[derive(Clone, Copy, Debug)]
 pub struct Native;
