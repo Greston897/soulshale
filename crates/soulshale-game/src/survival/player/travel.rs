@@ -189,18 +189,11 @@ fn travel_in_fluid(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
         Vec3::new(movement.x, y, movement.z)
     };
     let v = entity.as_ref().velocity();
+    let slow_down = player_water_slow_down(player, entity.as_ref().flags());
     simulate_move(entity, player, env, v);
     let movement = entity.as_ref().velocity();
     if player.survival.fluids.in_water() {
-        // `travelInWater`: the player's water slow down; no input, no Depth Strider here.
-        let mut slow_down = 0.8_f32;
-        if player
-            .survival
-            .effects
-            .has(crate::effect::MobEffect::DOLPHINS_GRACE)
-        {
-            slow_down = 0.96;
-        }
+        // `travelInWater` without input.
         let m = movement.multiply(
             f64::from(slow_down),
             f64::from(0.8_f32),
@@ -237,6 +230,39 @@ fn travel_in_fluid(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
             entity.set_velocity(Vec3::new(v.x, f64::from(0.3_f32), v.z));
         }
     }
+}
+
+/// `travelInWater`'s horizontal slow down of a player, taken before the move: 0.9 while
+/// sprinting (a swimming player sprints) instead of the player's 0.8, pulled towards 0.546 by
+/// the water movement efficiency (Depth Strider, halved off the ground), 0.96 with Dolphin's
+/// Grace.
+pub(super) fn player_water_slow_down(player: &PlayerData, flags: EntityFlags) -> f32 {
+    let mut slow_down = if flags.contains(EntityFlags::SPRINTING) {
+        0.9_f32
+    } else {
+        0.8
+    };
+    let mut walker = crate::mob::attack::player_data_attribute(
+        player,
+        "minecraft:water_movement_efficiency",
+        0.0,
+        0.0,
+        1.0,
+    ) as f32;
+    if !flags.contains(EntityFlags::ON_GROUND) {
+        walker *= 0.5;
+    }
+    if walker > 0.0 {
+        slow_down += (0.546_000_06 - slow_down) * walker;
+    }
+    if player
+        .survival
+        .effects
+        .has(crate::effect::MobEffect::DOLPHINS_GRACE)
+    {
+        slow_down = 0.96;
+    }
+    slow_down
 }
 
 /// The world's blocks for [`crate::mob::physics`] (air where nothing is loaded).

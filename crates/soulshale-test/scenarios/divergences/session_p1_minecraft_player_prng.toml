@@ -1,3 +1,0 @@
-tick = 249
-cause = "Real-player session replays: the player's own random (Entity.random of the player) is drawn a different number of times than in Vanilla after hundreds to thousands of ticks; still with the server step's block effects, the lava and extinguish sound pitches from the player's random and the edge back-off fixed: p0 30100/2026-11-29_21-11-43 tick 249, 2026-11-29_17-12-25 tick 4860; p1 2026-12-01_20-19-35 tick 4298, 2026-12-05_20-03-12 tick 2507; p2 2026-12-01_20-51-07 tick 6081; p3 2026-12-02_19-56-47 tick 687. Repros shrink only to 300 to 8000 actions; not analysed further"
-owner = "gameplay-developer (player random draws)"
