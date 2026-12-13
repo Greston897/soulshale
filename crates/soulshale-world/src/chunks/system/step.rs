@@ -9,7 +9,7 @@ use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
 use super::{ChunkSystem, LivePort, SystemDone};
 use crate::chunks::order::{job_priority, urgency};
-use crate::chunks::{DoneSender, finished, guard};
+use crate::chunks::{DoneSender, Executor, finished, guard};
 
 impl ChunkSystem {
     pub(super) fn run_step(
@@ -65,7 +65,9 @@ impl ChunkSystem {
         match next {
             ChunkStatus::InitializeLight => {
                 let light = Arc::clone(&self.slots.light);
-                self.slots.executor.spawn(
+                spawn_step(
+                    &*self.slots.executor,
+                    urgent,
                     priority,
                     Box::new(move || {
                         if skip(&tx, &mut written) {
@@ -85,7 +87,9 @@ impl ChunkSystem {
             }
             ChunkStatus::Light => {
                 let light = Arc::clone(&self.slots.light);
-                self.slots.executor.spawn(
+                spawn_step(
+                    &*self.slots.executor,
+                    urgent,
                     priority,
                     Box::new(move || {
                         if skip(&tx, &mut written) {
@@ -121,7 +125,9 @@ impl ChunkSystem {
             _ => {
                 let generator = Arc::clone(&self.slots.generator);
                 let light = Arc::clone(&self.slots.light);
-                self.slots.executor.spawn(
+                spawn_step(
+                    &*self.slots.executor,
+                    urgent,
                     priority,
                     Box::new(move || {
                         if skip(&tx, &mut written) {
@@ -328,5 +334,20 @@ fn retrogen_biomes(
         soulshale_chunk::biome_zoom::retrogen(target, seed, |pos| {
             neighbours.iter().find(|n| n.pos == pos).map(|n| &**n)
         });
+    }
+}
+
+/// Queues a step's job: one of a chunk in an urgent area as a job a player waits for
+/// ([`Executor::spawn_awaited`]).
+pub(super) fn spawn_step(
+    executor: &dyn Executor,
+    urgent: bool,
+    priority: u32,
+    job: Box<dyn FnOnce() + Send>,
+) {
+    if urgent {
+        executor.spawn_awaited(priority, job);
+    } else {
+        executor.spawn(priority, job);
     }
 }

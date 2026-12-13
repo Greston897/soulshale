@@ -14,6 +14,12 @@
 //! idle-class worker gets next to no CPU: a job it started would hold the wait up for seconds,
 //! and the waiting thread alone would generate a new chunk and its neighbours one job after the
 //! other (a plugin's synchronous loads of far chunks stalled the server for a minute).
+//!
+//! The jobs a player waits for without blocking a thread (the chunks of a join's spawn or a
+//! traveller's destination, [`Executor::spawn_awaited`]) are taken only by turns on the pool's
+//! plugin threads, at the normal priority, up to one thread less than the workers (and by
+//! waiting threads): on such a host a teleport into another world would otherwise wait seconds
+//! or minutes for its destination, also behind a job an idle-class worker started.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -37,6 +43,17 @@ pub(crate) struct ComputeExecutor {
     plugin: bool,
     open: Arc<Mutex<OpenJobs>>,
     lend: Arc<Lend>,
+    prompt: Arc<Prompt>,
+}
+
+/// The jobs players wait for ([`Executor::spawn_awaited`]) and the turns that take them at the
+/// normal priority.
+#[derive(Debug, Default)]
+struct Prompt {
+    /// Awaited jobs queued that no thread has started yet.
+    open: AtomicUsize,
+    /// Turns queued or running on the plugin threads.
+    turns: AtomicUsize,
 }
 
 /// The waits for this executor's jobs and the tick helpers lent to them.
@@ -69,6 +86,7 @@ impl ComputeExecutor {
             plugin,
             open: Arc::new(Mutex::new(OpenJobs::default())),
             lend: Arc::new(Lend::default()),
+            prompt: Arc::new(Prompt::default()),
         }
     }
 
@@ -83,6 +101,18 @@ impl ComputeExecutor {
         } else {
             self.compute.spawn_background(priority, move || slot.run());
         }
+    }
+
+    /// Puts `job` with the spawner's game data among the open jobs ([`run_open`]).
+    fn open_slot(&self, priority: u32, job: Box<dyn FnOnce() + Send>) -> JobSlot {
+        let game = soulshale_game::player::play::bound_game_data();
+        let job: crate::compute::Job = Box::new(move || {
+            let _game = soulshale_game::player::play::bind_game_data(game);
+            job();
+        });
+        let slot = Slot::new(job);
+        lock(&self.open).push(priority, Arc::clone(&slot));
+        slot
     }
 
     /// Lends idle tick helpers to a waiting thread, one per queued job beyond the one it runs
@@ -285,16 +315,66 @@ fn lent_job(compute: Compute, open: Arc<Mutex<OpenJobs>>, lend: Arc<Lend>) {
     }));
 }
 
+/// Turns at the normal priority (on the plugin threads) that run the queued jobs, lowest
+/// priority number first, while an awaited job waits: at most one less than the workers, so a
+/// core stays for the tick threads.
+fn lend_prompt(compute: &Compute, open: &Arc<Mutex<OpenJobs>>, prompt: &Arc<Prompt>) {
+    let most = compute.scheduler().workers().saturating_sub(1).max(1);
+    let want = most.min(prompt.open.load(AtomicOrdering::Acquire));
+    let mut turns = prompt.turns.load(AtomicOrdering::Acquire);
+    while turns < want {
+        match prompt.turns.compare_exchange_weak(
+            turns,
+            turns + 1,
+            AtomicOrdering::AcqRel,
+            AtomicOrdering::Acquire,
+        ) {
+            Ok(_) => {
+                prompt_turn(compute.clone(), Arc::clone(open), Arc::clone(prompt));
+                turns += 1;
+            }
+            Err(now) => turns = now,
+        }
+    }
+}
+
+/// Queues one turn of [`lend_prompt`] on the plugin threads: it runs one queued job and queues
+/// its next turn behind the plugin jobs queued meanwhile, until no awaited job waits.
+fn prompt_turn(compute: Compute, open: Arc<Mutex<OpenJobs>>, prompt: Arc<Prompt>) {
+    let scheduler = compute.clone();
+    scheduler.spawn_plugin(0, move || {
+        if prompt.open.load(AtomicOrdering::Acquire) > 0 && run_open(&open) {
+            prompt_turn(compute, open, prompt);
+            return;
+        }
+        prompt.turns.fetch_sub(1, AtomicOrdering::AcqRel);
+        // An awaited job queued while this turn ended found it still counted.
+        lend_prompt(&compute, &open, &prompt);
+    });
+}
+
 impl Executor for ComputeExecutor {
+    fn spawn_awaited(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
+        if self.plugin || !self.budget.lowers_workers() {
+            self.spawn(priority, job);
+            return;
+        }
+        // Only the turns (and waiting threads) take it, never an idle-class worker: one that
+        // started it could hold it for seconds on a busy host.
+        let prompt = Arc::clone(&self.prompt);
+        prompt.open.fetch_add(1, AtomicOrdering::AcqRel);
+        self.open_slot(
+            priority,
+            Box::new(move || {
+                prompt.open.fetch_sub(1, AtomicOrdering::AcqRel);
+                job();
+            }),
+        );
+        lend_prompt(&self.compute, &self.open, &self.prompt);
+    }
+
     fn spawn(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
-        // The spawner's game data, for whichever thread runs it.
-        let game = soulshale_game::player::play::bound_game_data();
-        let job: crate::compute::Job = Box::new(move || {
-            let _game = soulshale_game::player::play::bind_game_data(game);
-            job();
-        });
-        let slot = Slot::new(job);
-        lock(&self.open).push(priority, Arc::clone(&slot));
+        let slot = self.open_slot(priority, job);
         self.queue_slot(priority, slot);
     }
 

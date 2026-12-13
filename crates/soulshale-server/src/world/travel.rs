@@ -550,6 +550,17 @@ impl HandOver {
     }
 }
 
+impl ServerWorld {
+    /// The areas the waiting travellers need full before they are placed (centre, radius):
+    /// they go before the other chunk work like a join's ([`ServerWorld::update_urgent_spawns`]).
+    pub(super) fn arrival_areas(&self) -> impl Iterator<Item = (ChunkPos, u8)> + '_ {
+        self.arrivals.iter().filter_map(|wait| {
+            wait.area
+                .map(|(center, radius, _)| (center, u8::try_from(radius).unwrap_or(u8::MAX)))
+        })
+    }
+}
+
 impl Traveller {
     fn route_is_back(&self) -> bool {
         matches!(self.route, Route::Back)

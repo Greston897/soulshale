@@ -122,6 +122,7 @@ impl ServerWorld {
         }
         let waiting = std::mem::take(&mut self.arrivals);
         let mut back = Vec::new();
+        let mut urgent_done = false;
         for wait in waiting {
             if let Some((center, radius, ticket)) = wait.area {
                 if !self.area_loaded(center, radius) {
@@ -129,10 +130,14 @@ impl ServerWorld {
                     continue;
                 }
                 self.level.chunks.remove_ticket(ticket);
+                urgent_done = true;
             }
             if let Some(traveller) = self.place(global, frame, wait.traveller) {
                 back.push(traveller);
             }
+        }
+        if urgent_done {
+            self.update_urgent_spawns();
         }
         // Travellers without a place return to their world (this one for a failed respawn,
         // which cannot happen).

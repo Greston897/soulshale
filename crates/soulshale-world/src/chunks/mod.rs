@@ -128,6 +128,14 @@ pub trait Executor: Send + Sync {
     /// Queues a job; lower `priority` runs first.
     fn spawn(&self, priority: u32, job: Box<dyn FnOnce() + Send>);
 
+    /// Queues a job a player waits for: a step or load of a chunk in an urgent area
+    /// ([`Chunks::set_urgent`]: a join's spawn, a traveller's destination). An executor whose
+    /// workers run below the tick threads' OS priority may also run it at the normal priority,
+    /// so it does not wait for cores that other processes keep busy.
+    fn spawn_awaited(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
+        self.spawn(priority, job);
+    }
+
     /// The owner thread starts (`true`) or stops (`false`) waiting for jobs (a synchronous
     /// load): an executor that holds background work back during ticks must run it now.
     fn blocked(&self, _blocked: bool) {}
