@@ -1,0 +1,106 @@
+{
+  "description": "ServerLevel.sendBlockUpdated for a herd: four hurt pigs panic along paths to random spots; one /fill builds a wall across the pen through several of their paths (its blocks change shapes early and late along each path), a later /fill opens a gap in it. Every pig whose remaining path passes near a changed block recomputes at once or, within 20 ticks of its last recomputation, on its next navigation tick, in the order of the fill's blocks (the batch of one command).",
+  "tier": "fast",
+  "level_rng": true,
+  "time": 6000,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      24,
+      -57,
+      24
+    ]
+  ],
+  "ticks": 60,
+  "entities": [
+    {
+      "name": "pig0",
+      "type": "minecraft:pig",
+      "pos": [
+        6.5,
+        -60.0,
+        6.5
+      ],
+      "seed": 3,
+      "finalize": false
+    },
+    {
+      "name": "pig1",
+      "type": "minecraft:pig",
+      "pos": [
+        18.5,
+        -60.0,
+        6.5
+      ],
+      "seed": 4,
+      "finalize": false
+    },
+    {
+      "name": "pig2",
+      "type": "minecraft:pig",
+      "pos": [
+        6.5,
+        -60.0,
+        18.5
+      ],
+      "seed": 5,
+      "finalize": false
+    },
+    {
+      "name": "pig3",
+      "type": "minecraft:pig",
+      "pos": [
+        18.5,
+        -60.0,
+        18.5
+      ],
+      "seed": 6,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "hurt",
+      "entity": "pig0",
+      "amount": 1
+    },
+    {
+      "tick": 2,
+      "op": "hurt",
+      "entity": "pig1",
+      "amount": 1
+    },
+    {
+      "tick": 2,
+      "op": "hurt",
+      "entity": "pig2",
+      "amount": 1
+    },
+    {
+      "tick": 2,
+      "op": "hurt",
+      "entity": "pig3",
+      "amount": 1
+    },
+    {
+      "tick": 5,
+      "op": "command",
+      "command": "fill 1 -60 12 23 -60 12 minecraft:stone"
+    },
+    {
+      "tick": 6,
+      "op": "command",
+      "command": "fill 12 -60 1 12 -60 23 minecraft:stone"
+    },
+    {
+      "tick": 12,
+      "op": "command",
+      "command": "fill 9 -60 12 15 -60 12 minecraft:air"
+    }
+  ]
+}

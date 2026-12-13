@@ -140,6 +140,10 @@ impl Level {
         level: impl Fn(&mut C) -> &mut Level,
         f: impl FnOnce(&mut C) -> R,
     ) -> R {
+        #[cfg(test)]
+        if tests::SINGLE_CHANGES.get() {
+            return f(context);
+        }
         if level(context).path_batch.is_some() {
             return f(context);
         }
