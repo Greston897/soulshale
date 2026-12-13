@@ -354,7 +354,7 @@ pub fn load_advancements_from(
     let mut files = functions::list(roots, "advancement", ".json")
         .into_iter()
         .filter_map(
-            |(id, file)| match soulshale_platform::fs::read_to_string(&file) {
+            |(id, file)| match soulshale_datapack::resource::read_text(&file) {
                 Ok(text) => Some((id, text)),
                 Err(e) => {
                     log::error!("Couldn't read advancement {id}: {e}");

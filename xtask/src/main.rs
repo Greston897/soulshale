@@ -45,7 +45,7 @@
 //! cargo xtask bench gate <results.json> [--baseline <latest.json>] [--history <history.json>] [--steps <done.txt>] [--present-only | --scenarios <a,b>]
 //! cargo xtask bench commands <scenario>
 //! cargo xtask bench pins [<minecraft version>]
-//! cargo xtask lints [--since <rev>] | affected <rev> | unsafe-count | platform-check [--where <crate dir>]
+//! cargo xtask lints [--since <rev> | --target <triple> -p <package>...] | affected <rev> | unsafe-count | platform-check [--where <crate dir>]
 //! cargo xtask size [--update] | size --binary <file> --key <os-arch/file> [--update] [--warn]
 //! cargo xtask idle-cpu [--binary <file>] [--loadbot <file>] [--seconds N]
 //! cargo xtask join-stall [--binary <file>] [--loadbot <file>]
@@ -554,6 +554,10 @@ pub const USAGE: &str = "usage:
       The clean-code check (#502): runs clippy over the workspace and fails on any warning
       and on any source file longer than 1500 lines. --since lints only the packages a
       change since <rev> can affect (the quick check; see `affected`).
+  cargo xtask lints --target <triple> -p <package>...
+      Clippy with the same rules over the libraries and binaries of the packages built for
+      another target (wasm32-wasip1-threads in CI's portability job): code behind
+      `cfg(target_os = ...)` is linted only there.
   cargo xtask unsafe-count
       The unsafe-code ratchet alone (part of `lints`): the `unsafe` keywords of every crate
       against unsafe-baseline.toml. Seconds, no build; the quick check runs it first, so a

@@ -95,3 +95,41 @@ pub fn sleep(duration: Duration) {
 pub fn os_name() -> Option<String> {
     <Current as Threads>::os_name()
 }
+
+/// The most cores a host may name ([`parse_cores`]): more is no real machine but a broken host.
+#[cfg(any(target_os = "wasi", test))]
+pub(crate) const MAX_CORES: usize = 1024;
+
+/// A number of cores a host passes as text: a whole number in `1..=MAX_CORES`, else `None`.
+#[cfg(any(target_os = "wasi", test))]
+pub(crate) fn parse_cores(value: &str) -> Option<NonZeroUsize> {
+    value
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .filter(|n| *n <= MAX_CORES)
+        .and_then(NonZeroUsize::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_cores;
+
+    #[test]
+    fn parse_cores_takes_whole_numbers_in_range() {
+        assert_eq!(parse_cores("8").map(usize::from), Some(8));
+        assert_eq!(parse_cores(" 3\n").map(usize::from), Some(3));
+        assert_eq!(parse_cores("1024").map(usize::from), Some(1024));
+        for bad in [
+            "0",
+            "-2",
+            "",
+            "four",
+            "1.5",
+            "1025",
+            "99999999999999999999999",
+        ] {
+            assert_eq!(parse_cores(bad), None, "{bad:?}");
+        }
+    }
+}

@@ -373,7 +373,7 @@ fn parse_particle(r: &mut StringReader<'_>, ctx: ParseCtx<'_>) -> Result<ArgValu
                     "particle.invalidOptions",
                     vec![Arg::from(format!(
                         "Not a map: {}",
-                        soulshale_nbt::snbt::to_string(&other)
+                        soulshale_nbt::snbt::to_sorted_string(&other)
                     ))],
                 ));
             }

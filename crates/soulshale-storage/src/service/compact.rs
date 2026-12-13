@@ -227,6 +227,13 @@ fn write_copy(format: WorldFormat, tmp: &Path, records: &[Stored]) -> io::Result
 }
 
 /// Makes a rename or removal in the folder of `path` durable.
+#[cfg_attr(
+    not(unix),
+    allow(
+        clippy::unnecessary_wraps,
+        reason = "fails only where folders can be synced (Unix)"
+    )
+)]
 fn sync_dir(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     if let Some(dir) = path.parent() {
