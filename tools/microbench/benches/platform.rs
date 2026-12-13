@@ -93,6 +93,10 @@ impl Drop for TempFile {
     }
 }
 
+/// The file the file benchmarks work on: 64 blocks of 4 KiB, like chunk records in a region file.
+const FILE_BLOCKS: u64 = 64;
+const BLOCK: u64 = 4096;
+
 fn files(c: &mut Bench) {
     let mut group = c.benchmark_group("platform/file");
     let path = std::env::temp_dir().join(format!("microbench-{}.bin", std::process::id()));
@@ -102,31 +106,45 @@ fn files(c: &mut Bench) {
         .create(true)
         .truncate(true)
         .open(&path)
-        .unwrap();
+        .unwrap_or_else(|e| panic!("create {}: {e}", path.display()));
     let temp = TempFile(path, file);
     let block = vec![7u8; 4096];
     let mut read = vec![0u8; 4096];
+    // Every block written before the first read, so each benchmark finds the whole file
+    // however often (or rarely, in a smoke run) the ones before it ran.
+    for i in 0..FILE_BLOCKS {
+        write_block(&temp, &block, i * BLOCK);
+    }
     let mut offset = 0u64;
-    // 64 blocks of 4 KiB, like chunk records in a region file, rewritten in turn.
     group.bench_function("write_at_4k", |b| {
         b.iter(|| {
-            temp.1.write_all_at(&block, offset).unwrap();
-            offset = (offset + 4096) % (64 * 4096);
+            write_block(&temp, &block, offset);
+            offset = (offset + BLOCK) % (FILE_BLOCKS * BLOCK);
         });
     });
     group.bench_function("read_at_4k", |b| {
         b.iter(|| {
-            temp.1.read_exact_at(&mut read, offset).unwrap();
-            offset = (offset + 4096) % (64 * 4096);
+            temp.1
+                .read_exact_at(&mut read, offset)
+                .unwrap_or_else(|e| panic!("read 4 KiB at {offset} of {}: {e}", temp.0.display()));
+            offset = (offset + BLOCK) % (FILE_BLOCKS * BLOCK);
         });
     });
     group.bench_function("write_4k_sync_data", |b| {
         b.iter(|| {
-            temp.1.write_all_at(&block, 0).unwrap();
-            temp.1.sync_data().unwrap();
+            write_block(&temp, &block, 0);
+            temp.1
+                .sync_data()
+                .unwrap_or_else(|e| panic!("sync {}: {e}", temp.0.display()));
         });
     });
     group.finish();
+}
+
+fn write_block(temp: &TempFile, block: &[u8], offset: u64) {
+    temp.1
+        .write_all_at(block, offset)
+        .unwrap_or_else(|e| panic!("write 4 KiB at {offset} of {}: {e}", temp.0.display()));
 }
 
 bench_group!(benches, clocks, threads, atomics, files);
