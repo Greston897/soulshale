@@ -252,7 +252,10 @@ fn recipe_json(r: &Recipe, result: &ItemStack) -> Result<Value> {
 /// rebuilt at the next tick.
 pub(super) fn add(global: &dyn PluginFrame, id: String, json: Value) -> Result<bool> {
     let game = global.parts().world.game();
-    if game.recipes.contains(&id) || global.parts().systems.packs.plugin_recipes.contains(&id) {
+    let plugin = &global.parts().systems.packs.plugin_recipes;
+    // The loaded recipes keep a plugin recipe that was just removed until the rebuild: adding
+    // it again (remove then add, as plugins replace a recipe) must not see it as a data pack's.
+    if plugin.contains(&id) || game.recipes.contains(&id) && !plugin.ever_added(&id) {
         return Ok(false);
     }
     let tags = std::sync::Arc::clone(&game.item_tags);
@@ -521,6 +524,7 @@ impl RecipesGlobal for Services {
             // Bukkit's `removeRecipe` of a data pack recipe: gone until the server stops.
             let id = qualified(key, "minecraft")?;
             if recipes.contains(&id)
+                || recipes.ever_added(&id)
                 || !global.parts().world.game().recipes.contains(&id)
                 || !recipes.remove_data_pack(&id)
             {

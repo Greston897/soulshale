@@ -16,6 +16,9 @@ pub struct PluginRecipes {
 struct Inner {
     /// Recipe file JSON by recipe id (`<plugin-id>:<name>`).
     recipes: BTreeMap<String, Value>,
+    /// Every id a plugin added since the start: the loaded recipes may still hold one after
+    /// its removal until the rebuild, which must not count as a data pack recipe.
+    added: std::collections::BTreeSet<String>,
     /// The data packs' recipes plugins removed (`removeRecipe`).
     removed: std::collections::BTreeSet<String>,
     /// A plugin removed every data pack recipe (`clearRecipes`).
@@ -41,12 +44,18 @@ impl PluginRecipes {
         self.lock().recipes.contains_key(id)
     }
 
+    /// Whether a plugin ever added a recipe of this id (also one it removed since).
+    pub fn ever_added(&self, id: &str) -> bool {
+        self.lock().added.contains(id)
+    }
+
     /// Adds a recipe; false when one of this id exists.
     pub fn insert(&self, id: String, json: Value) -> bool {
         let mut inner = self.lock();
         if inner.recipes.contains_key(&id) {
             return false;
         }
+        inner.added.insert(id.clone());
         inner.recipes.insert(id, json);
         true
     }
