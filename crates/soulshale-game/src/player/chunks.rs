@@ -456,6 +456,27 @@ impl PlayerChunks {
         }
     }
 
+    /// Calls `f` with the chunks of `sorted` (by x, then z, as [`ReadyChanges::chunks`]) this
+    /// player waits for; reads only.
+    pub fn for_each_pending_in(&self, sorted: &[ChunkPos], mut f: impl FnMut(ChunkPos)) {
+        let Some(view) = self.view else {
+            return;
+        };
+        if self.pending.is_empty() {
+            return;
+        }
+        let (min_z, max_z) = (view.min_z(), view.max_z());
+        let from = sorted.partition_point(|p| p.x < view.min_x());
+        for &pos in sorted.get(from..).unwrap_or_default() {
+            if pos.x > view.max_x() {
+                break;
+            }
+            if pos.z >= min_z && pos.z <= max_z && self.pending.contains(&pos) {
+                f(pos);
+            }
+        }
+    }
+
     /// `dropChunk`.
     fn drop_chunk(&mut self, pos: ChunkPos, sink: &dyn PacketSink) {
         self.sent_radius = None;

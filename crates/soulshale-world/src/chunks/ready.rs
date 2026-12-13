@@ -46,6 +46,12 @@ impl ReadyLog {
         self.chunks.push(pos);
     }
 
+    /// What was logged since the last take, unsorted and with duplicates; `None` after an
+    /// overflow.
+    pub(super) fn peek(&self) -> Option<&[ChunkPos]> {
+        (!self.overflow).then_some(self.chunks.as_slice())
+    }
+
     /// Moves what was logged into `out` and starts a new log.
     pub(super) fn take(&mut self, out: &mut ReadyChanges) {
         out.chunks.clear();
