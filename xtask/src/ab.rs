@@ -755,10 +755,21 @@ fn metrics(kind: &str, result: &Value) -> Vec<(String, Option<f64>)> {
             out.push((format!("{n}: RSS MiB"), s["server"]["rss_mib"].as_f64()));
             let full_view = s["bots"]["full_view_ms_p95"].as_f64();
             out.push((format!("{n}: full view ms p95"), full_view));
+            let near_wait = s["bots"]["near_chunk_ms_p95"].as_f64();
+            out.push((format!("{n}: near chunk wait ms p95"), near_wait));
+            // Only the hop pattern measures the wait after a teleport.
+            if let Some(hop) = s["bots"]["hop_ms_p95"].as_f64() {
+                out.push((format!("{n}: hop ms p95"), Some(hop)));
+            }
             // Shares near zero: shown, but outside the stopping rule (see `widest_interval`).
             let work = &s["server"]["chunk_work"];
             for (label, value) in [
                 ("near chunks missing", &s["bots"]["near_missing_percent"]),
+                ("chunks sent twice", &s["bots"]["chunks_duplicate_percent"]),
+                (
+                    "chunks dropped within 1 s",
+                    &s["bots"]["chunks_short_lived_percent"],
+                ),
                 ("chunk work wasted", &work["wasted_percent"]),
                 ("chunks reloaded", &work["reloaded_percent"]),
             ] {
