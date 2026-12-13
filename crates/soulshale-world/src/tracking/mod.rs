@@ -497,6 +497,10 @@ pub struct TrackerOutput {
     /// Entities with [`crate::entity::EntityFlags::ATTRIBUTES_DIRTY`] this update sent
     /// movement or data of: their attribute changes go out now.
     attributes_due: Vec<EntityId>,
+    /// Entities whose synched data this update sent to no viewer (`packDirty` clears the
+    /// dirty values also without viewers): the game notes their values as sent, so a later
+    /// change reaches viewers that paired in between.
+    data_packed: Vec<EntityId>,
 }
 
 impl TrackerOutput {
@@ -506,6 +510,7 @@ impl TrackerOutput {
         self.viewers = Vec::new();
         self.steps_sent = Vec::new();
         self.attributes_due = Vec::new();
+        self.data_packed = Vec::new();
     }
 
     /// Empties the output, keeping its capacity.
@@ -514,6 +519,7 @@ impl TrackerOutput {
         self.viewers.clear();
         self.steps_sent.clear();
         self.attributes_due.clear();
+        self.data_packed.clear();
     }
 
     /// Records that the pending minecart steps of `entity` went out.
@@ -524,6 +530,16 @@ impl TrackerOutput {
     /// Records that the attribute changes of `entity` are due.
     pub fn push_attributes_due(&mut self, entity: EntityId) {
         self.attributes_due.push(entity);
+    }
+
+    /// Records that the synched data of `entity` went out to no viewer.
+    pub fn push_data_packed(&mut self, entity: EntityId) {
+        self.data_packed.push(entity);
+    }
+
+    /// The entities whose synched data this update sent to no viewer.
+    pub fn data_packed(&self) -> &[EntityId] {
+        &self.data_packed
     }
 
     /// The entities whose attribute changes go out with this update, in update order.

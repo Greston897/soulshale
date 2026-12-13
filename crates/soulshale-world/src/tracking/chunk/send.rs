@@ -6,8 +6,8 @@ use soulshale_base::math::{java_round, pack_degrees};
 use super::{FORCE_POS_INTERVAL, MIN_MOVE_SQR, Spans, SyncState, TELEPORT_DELAY, Tracked, sends};
 use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
 
-use crate::entity::{CoreColumns, EntityFlags, EntityId, Rotation};
-use crate::tracking::{EntityUpdate, PathStep, TrackerOutput};
+use crate::entity::{CoreColumns, EntityFlags, EntityId, NetworkId, Rotation};
+use crate::tracking::{EntityUpdate, PathStep, TrackerOutput, ViewerSpan};
 
 /// The position sync of an entity with [`EntityFlags::POSITION_SYNC`].
 #[inline]
@@ -196,6 +196,17 @@ fn full_precision_required(
             && (has_dx && loses(pos.z) || has_dz && loses(pos.x)))
 }
 
+/// `sendDirtyEntityData`: the data to its viewers, or noted as sent when there are none
+/// (`packDirty` clears the dirty values without viewers too; a value that later changes back
+/// is still sent to those who paired in between).
+fn push_data(out: &mut TrackerOutput, id: EntityId, network_id: NetworkId, span: ViewerSpan) {
+    if span.is_empty() {
+        out.push_data_packed(id);
+    } else {
+        out.push(id, network_id, EntityUpdate::Data, span);
+    }
+}
+
 /// `ServerEntity.sendChanges` (passengers' list and maps aside). Movement goes to `movers`
 /// instead of all viewers if given (the near tier of crowd mode).
 pub(super) fn send_changes(
@@ -233,9 +244,8 @@ pub(super) fn send_changes(
         let rot_changed = y_rot != sync.y_rot || x_rot != sync.x_rot;
         // Values set after an entity was created are dirty until its first update sends them
         // (`packDirty`), also when pairing sent them already: the encoder sends those that
-        // differ from their defaults (to no one without viewers).
-        let mut send_data = flags.contains(EntityFlags::DATA_DIRTY)
-            || (sync.tick_count == 0 && (is_viewer || !seen_by.is_empty()));
+        // differ from their defaults. Without viewers they count as sent all the same.
+        let mut send_data = flags.contains(EntityFlags::DATA_DIRTY) || sync.tick_count == 0;
         let step = take_step(sync, stepped, flags);
 
         if flags.contains(EntityFlags::PASSENGER) {
@@ -257,7 +267,7 @@ pub(super) fn send_changes(
             // `handleMinecartPosRot`: the data first; `lastSentMovement` stays as it is.
             if send_data {
                 let span = spans.with_self(out, seen_by, id, is_viewer);
-                out.push(id, network_id, EntityUpdate::Data, span);
+                push_data(out, id, network_id, span);
                 send_data = false;
             }
             let pending = flags.contains(EntityFlags::PENDING_STEPS);
@@ -314,7 +324,7 @@ pub(super) fn send_changes(
             }
             if send_data {
                 let span = spans.with_self(out, seen_by, id, is_viewer);
-                out.push(id, network_id, EntityUpdate::Data, span);
+                push_data(out, id, network_id, span);
                 send_data = false;
             }
             if sent_pos {
@@ -328,7 +338,7 @@ pub(super) fn send_changes(
         }
         if send_data {
             let span = spans.with_self(out, seen_by, id, is_viewer);
-            out.push(id, network_id, EntityUpdate::Data, span);
+            push_data(out, id, network_id, span);
         }
         if flags.contains(EntityFlags::ATTRIBUTES_DIRTY) {
             out.push_attributes_due(id);

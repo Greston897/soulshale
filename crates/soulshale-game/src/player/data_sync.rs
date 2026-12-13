@@ -90,6 +90,22 @@ impl DataSync {
         self.sent.insert(id, sent.0);
     }
 
+    /// Notes the entity's values as sent although no one saw them (an update without viewers):
+    /// a later change is compared with these, not with what was sent before or the defaults.
+    pub fn packed(&mut self, entities: &Entities, id: EntityId) {
+        if let Some(now) = all_items(entities, id) {
+            self.note(entities, id, now);
+        }
+    }
+
+    /// Keeps `now` as the values sent of `id`.
+    fn note(&mut self, entities: &Entities, id: EntityId, now: Sent) {
+        if self.sent.len() >= entities.store.len().saturating_mul(2).saturating_add(64) {
+            self.sent.retain(|&id, _| entities.store.get(id).is_some());
+        }
+        self.sent.insert(id, now);
+    }
+
     /// The `set_entity_data` of an entity whose data changed: the values that differ from
     /// those sent last (from their defaults the first time); `None` when none does.
     pub fn changes(
@@ -98,6 +114,15 @@ impl DataSync {
         id: EntityId,
         network_id: i32,
     ) -> Option<Arc<SharedPacket>> {
+        let items = self.changed_items(entities, id)?;
+        Some(SharedPacket::of(&SetEntityData {
+            entity_id: network_id,
+            items: RawBytes(items),
+        }))
+    }
+
+    /// The items of [`Self::changes`] with their terminator.
+    fn changed_items(&mut self, entities: &Entities, id: EntityId) -> Option<Vec<u8>> {
         let now = all_items(entities, id)?;
         let items = match self.sent.get(&id) {
             None => {
@@ -117,20 +142,51 @@ impl DataSync {
                 })
             }
         };
-        if self.sent.len() >= entities.store.len().saturating_mul(2).saturating_add(64) {
-            self.sent.retain(|&id, _| entities.store.get(id).is_some());
-        }
-        self.sent.insert(id, now);
-        Some(SharedPacket::of(&SetEntityData {
-            entity_id: network_id,
-            items: RawBytes(items?),
-        }))
+        self.note(entities, id, now);
+        items
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use soulshale_base::Vec3;
+    use soulshale_world::entity::{NetworkId, NewEntity};
+
     use super::*;
+    use crate::mob::fam::wildlife::st_mut;
+    use crate::mob::{Kind, MobData};
+
+    /// A bat's resting flag going back to its default reaches the viewers that paired while it
+    /// rested: its values count as sent also when its updates went to no one, whether it was
+    /// never seen before or seen flying earlier.
+    #[test]
+    fn values_sent_to_no_viewer_are_the_base_of_later_changes() {
+        let mut ents = Entities::new();
+        let new = NewEntity::new(
+            Kind::Bat.type_id(),
+            NetworkId(1),
+            0,
+            Vec3::new(0.5, 64.0, 0.5),
+        );
+        let bat = ents.spawn_mob(new, MobData::new(Kind::Bat, 1));
+        let set_resting = |ents: &mut Entities, on: bool| {
+            if let Some(m) = ents.mob_mut(bat) {
+                st_mut(m).resting = on;
+            }
+        };
+        let woke = Some(vec![16, 0, 0, 0xFF]);
+        let mut sync = DataSync::default();
+        // Created resting, its first update without viewers; a viewer pairs, it wakes.
+        sync.packed(&ents, bat);
+        set_resting(&mut ents, false);
+        assert_eq!(sync.changed_items(&ents, bat), woke);
+        // Its viewers leave, it rests unseen; another viewer pairs, it wakes again.
+        set_resting(&mut ents, true);
+        sync.packed(&ents, bat);
+        set_resting(&mut ents, false);
+        assert_eq!(sync.changed_items(&ents, bat), woke);
+        assert_eq!(sync.changed_items(&ents, bat), None);
+    }
 
     #[test]
     fn sent_items_split_at_their_starts() {
