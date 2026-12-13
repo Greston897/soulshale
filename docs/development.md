@@ -236,7 +236,9 @@ see [Build profiles](#build-profiles)):
 `cargo bench -p <crate> --bench <name> [-- <filter>]` measures: every benchmark warms up,
 calibrates its iterations per sample and prints min, median and max time per iteration
 (`MICROBENCH_MEASURE_MS`, default 3000, sets the measuring time). `cargo test --bench '*'`
-runs every routine once; CI does that for every bench, so they keep compiling and working.
+runs every routine once; CI and the train check do that for every bench, the quick check for
+the benches whose file a change touches (`scripts/bench-smoke.sh`), so they keep compiling and
+working.
 Under `cargo xtask callgrind -p <crate> --bench <name> -- <filter>`, `--set
 MICROBENCH_SMOKE_ITERS=N --set MICROBENCH_SMOKE_ITERS=2N` gives the instructions of N iterations
 without the setup. The `tick`, `worldgen` benches need the Vanilla data pack
@@ -669,6 +671,22 @@ scenarios (`-p soulshale-test`, built with the world crate at opt-level 1, in th
 `SOULSHALE_SCENARIO_SHARD=<k>/3`) and all
 other crates (`--workspace` with those four excluded). A crate added to the workspace lands in
 the last job by itself.
+
+**A change to a workflow is finished only when the changed step has demonstrably done its job in
+a GitHub run** (its asserting step passed, the tool it installs runs in the log): the quick check
+and the train check run no workflow, so a branch that only changes ci.yml lands green unproven.
+Guards against the mistakes that slip past both checks:
+
+- Every job ends its installs with a `Tools present` step (`scripts/ci-tools.sh <tool>...`): a
+  tool an install step did not really install fails there, by name, not steps later.
+- `scripts/ci-lint.py` (quick check and the format job): actionlint over the workflows, `rustup
+  toolchain install --component` without a toolchain name (rustup then ignores the component;
+  use `rustup component add`) and keys Cargo ignores in a `Cargo.toml` (a dependency line a
+  merge moved into a `[[bench]]` table).
+- The train check runs the tests with `--all-features` and the micro benchmarks' smoke run, like
+  ci.yml. What only ci.yml checks (portability builds, binary size, the Vanilla light worlds,
+  cargo-deny) is watched on dev: the test server's `soulshale-ci-watch` (every 10 minutes,
+  `scripts/dev-ci-status.sh`) sends a red CI run of dev to the signal inbox.
 ### Binary size
 
 The `size` job of ci.yml (`cargo xtask size`) builds the server with the `release-fast` profile

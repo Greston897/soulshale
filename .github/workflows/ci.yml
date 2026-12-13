@@ -135,7 +135,16 @@ jobs:
             ~/.rustup/toolchains/1.*
             ~/.rustup/update-hashes/1.*
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
-      - run: rustup toolchain install --profile minimal --component rustfmt
+      # rustfmt and clippy are components in rust-toolchain.toml: `rustup toolchain install`
+      # without a toolchain name installs those and ignores any `--component` (ci-lint.py).
+      - run: rustup toolchain install --profile minimal
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-fmt
+      # The workflows (actionlint, with shellcheck over every `run:`), rustup installs that
+      # silently skip components and keys Cargo ignores in a Cargo.toml; about 1 s.
+      - run: python3 scripts/ci-lint.py
       - run: cargo fmt --all --check
       - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
       # No foreign licence headers, decompiler artefacts or Minecraft assets (#534); about 1 s.
@@ -159,7 +168,7 @@ jobs:
             ~/.rustup/toolchains/1.*
             ~/.rustup/update-hashes/1.*
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
-      - run: rustup toolchain install --profile minimal --component clippy
+      - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
       # vanilla-data before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -171,6 +180,10 @@ jobs:
         with:
           # Dev (and manual runs, to measure a branch warm) write the cache; others read it.
           save-if: ${{ github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch' }}
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-clippy
       # Clippy with the clean-code rules: no warning (#502).
       - run: cargo xtask lints
 
@@ -219,6 +232,10 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-nextest
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest sccache
       - name: Tests
         run: cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --no-tests=warn
       # The micro benchmarks (`[[bench]]` targets on tools/microbench) run every routine once, so
@@ -295,6 +312,10 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-nextest
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest sccache
       - name: Tests
         run: >-
           cargo nextest run -p soulshale-game -p soulshale-world --all-features --locked --profile ci
@@ -364,6 +385,10 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-nextest
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest sccache
       # The scenarios tick mobs in chunk levels: with the world crate at opt-level 1 they run
       # about a third faster for no longer build. Same code and the same checks: debug
       # assertions and overflow checks stay on.
@@ -420,6 +445,10 @@ jobs:
         with:
           path: target/vanilla-cache
           key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh sccache
       - name: Generated code is current
         run: cargo xtask codegen --check
       - name: Pterodactyl egg is current
@@ -502,6 +531,10 @@ jobs:
             ~/.cache/wasi-sdk
             ~/.cache/cargo-xwin
           key: portability-sdks-${{ env.WASI_SDK }}-xwin-v1
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh llvm-ar cargo-xwin "$HOME/.cache/wasi-sdk/$WASI_SDK/bin/clang" "$HOME/.cache/wasi-sdk/$WASI_SDK/bin/llvm-ar"
       - name: wasm32-wasip1-threads
         run: |
           sdk=~/.cache/wasi-sdk/$WASI_SDK
@@ -572,6 +605,10 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-nextest
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest sccache
       - name: Tests
         run: >-
           cargo nextest run -p soulshale-worldgen --all-features --locked --profile ci --no-tests=warn
@@ -622,6 +659,10 @@ jobs:
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.19.0
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh sccache
       # The other release-fast builds of this job start in the background before the server's:
       # the load bot for the idle-CPU guard and, for the test server, the proxy and the native
       # example plugins. The server build spends most of its time in a few large crates that
@@ -742,6 +783,10 @@ jobs:
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.19.0
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh java sccache
       - run: cargo xtask parity kit target/replay-kit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -770,6 +815,10 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-deny,cargo-about
+      # The tools the steps below rely on (scripts/ci-tools.sh): one that an install step
+      # above did not really install fails here, by name.
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-deny cargo-about
       - run: cargo deny --log-level warn --all-features check
       # Every publishable crate packages against crates.io: none depends, even optionally, on a
       # crate that is never published (scripts/package-check.sh, also in the quick check).
