@@ -48,8 +48,7 @@ onMessage(port, async (message) => {
     memory = init.memory;
     gateway = init.gateway || gateway;
     apiRelay = init.apiRelay || '';
-    const backend = await import(init.storage.module);
-    storage = await backend.create(init.storage);
+    storage = await mounted(init.storage, init.mounts ?? []);
     fds.set(0, { kind: 'stdin' });
     fds.set(1, { kind: 'out', stream: 'stdout' });
     fds.set(2, { kind: 'out', stream: 'stderr' });
@@ -58,6 +57,12 @@ onMessage(port, async (message) => {
     port.postMessage({ ready: true });
   } else if (message.thread) {
     serveThread(message.thread);
+  } else if (message.files) {
+    const { id, op, args } = message.files;
+    filesCall(op, args).then(
+      (result) => port.postMessage({ answer: { id, result } }),
+      (error) => port.postMessage({ answer: { id, error: { message: String(error && error.message), errno: errnoOf(error) } } }),
+    );
   } else if (message.stdin !== undefined) {
     if (message.stdin === null) stdin.closed = true;
     else stdin.chunks.push(utf8(message.stdin));
@@ -103,6 +108,93 @@ function errnoOf(error) {
   if (error && typeof error.errno === 'number') return error.errno;
   console.error('kernel:', error);
   return E.IO;
+}
+
+// ----- storage -----
+
+// The storage the descriptors see: the backend `root` (the server folder), with the backends of
+// `mounts` ([{ at, storage }]) as the folders `at` in it (the shared Vanilla data cache, the
+// temporary files), so a run never names files of another server.
+async function mounted(root, mounts) {
+  const open = async (options) => (await import(options.module)).create(options);
+  const base = await open(root);
+  const table = [];
+  for (const mount of mounts) table.push({ at: mount.at.split('/').filter(Boolean).join('/'), backend: await open(mount.storage) });
+  table.sort((a, b) => b.at.length - a.at.length);
+  const route = (path) => {
+    for (const { at, backend } of table) {
+      if (path === at) return { backend, rel: '', at };
+      if (path.startsWith(`${at}/`)) return { backend, rel: path.slice(at.length + 1), at };
+    }
+    return { backend: base, rel: path, at: null };
+  };
+  const via = (name) => (path, ...rest) => {
+    const { backend, rel } = route(path);
+    return backend[name](rel, ...rest);
+  };
+  const point = (path) => {
+    const { rel, at } = route(path);
+    if (at !== null && rel === '') throw Object.assign(new Error('mount point'), { errno: E.BUSY });
+  };
+  return {
+    stat: via('stat'),
+    open: via('open'),
+    async mkdir(path) {
+      if (route(path).at === path) throw Object.assign(new Error('exists'), { errno: E.EXIST });
+      return via('mkdir')(path);
+    },
+    async rmdir(path) {
+      point(path);
+      return via('rmdir')(path);
+    },
+    unlink: via('unlink'),
+    async rename(from, to) {
+      point(from);
+      point(to);
+      const source = route(from);
+      const target = route(to);
+      if (source.backend !== target.backend) throw Object.assign(new Error('other mount'), { errno: E.XDEV });
+      return source.backend.rename(source.rel, target.rel);
+    },
+    async readdir(path) {
+      const list = await via('readdir')(path);
+      const prefix = path ? `${path}/` : '';
+      for (const { at } of table) {
+        const name = at.slice(prefix.length);
+        if ((at.startsWith(prefix) && name && !name.includes('/')) && !list.some((e) => e.name === name)) {
+          list.push({ name, type: 'dir' });
+        }
+      }
+      return list.sort((a, b) => (a.name < b.name ? -1 : 1));
+    },
+    // Whether `path` is a mount point or inside one (left out of exports and mirrors).
+    mountedAt: (path) => route(path).at,
+  };
+}
+
+// The runtime's file calls while the server runs (`host.js` `files`): the server folder as the
+// storage has it, without the mounts; files the server holds open are read through its handle.
+async function filesCall(op, [path, at, length]) {
+  if (op === 'list') {
+    const list = await storage.readdir(path);
+    return list.filter((entry) => storage.mountedAt(path ? `${path}/${entry.name}` : entry.name) === null);
+  }
+  if (op === 'stat') {
+    const shared = files.get(path);
+    if (shared && shared.handle) return { type: 'file', size: shared.handle.size(), mtimeMs: shared.mtimeMs ?? Date.now() };
+    return storage.stat(path);
+  }
+  if (op === 'read') {
+    const shared = await openShared(path, {});
+    try {
+      const buffer = new Uint8Array(length);
+      const n = shared.handle.read(buffer, at);
+      return buffer.subarray(0, n);
+    } finally {
+      release({ path, shared });
+    }
+  }
+  throw new Error(`unknown file call ${op}`);
 }
 
 // ----- memory -----
@@ -187,8 +279,14 @@ function resolve(dirFd, ptr, len) {
 // The shared handle of an open file: one per path (OPFS allows one), counted by descriptors.
 async function openShared(path, options) {
   let shared = files.get(path);
+  let before = null;
   if (!shared) {
-    shared = { refs: 0, ready: storage.open(path, options) };
+    // The file's time before the server writes to it (the runtime's mirror compares it).
+    before = await storage.stat(path).catch(() => null);
+    shared = files.get(path);
+  }
+  if (!shared) {
+    shared = { refs: 0, ready: storage.open(path, options), mtimeMs: options.truncate || !before ? Date.now() : before.mtimeMs };
     files.set(path, shared);
     try {
       shared.handle = await shared.ready;
@@ -199,7 +297,10 @@ async function openShared(path, options) {
   } else {
     shared.handle = await shared.ready;
     if (options.exclusive) fail(E.EXIST);
-    if (options.truncate) shared.handle.truncate(0);
+    if (options.truncate) {
+      shared.handle.truncate(0);
+      shared.mtimeMs = Date.now();
+    }
   }
   shared.refs++;
   return shared;

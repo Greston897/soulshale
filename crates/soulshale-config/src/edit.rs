@@ -631,8 +631,12 @@ pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     // A leftover of an interrupted write would keep its own permissions.
     let _ = fs::remove_file(&temp);
     write_private(&temp, text)?;
-    if let Ok(meta) = fs::metadata(path) {
-        fs::set_permissions(&temp, meta.permissions())?;
+    if let Ok(meta) = fs::metadata(path)
+        && let Err(e) = fs::set_permissions(&temp, meta.permissions())
+        // Systems without permissions (WASI in a browser tab) have nothing to keep.
+        && e.kind() != io::ErrorKind::Unsupported
+    {
+        return Err(e);
     }
     // Flushing needs a handle with write access: on Windows `FlushFileBuffers` on a read-only
     // handle fails with "access denied" (os error 5).
