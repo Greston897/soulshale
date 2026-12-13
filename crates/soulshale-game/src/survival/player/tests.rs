@@ -88,3 +88,56 @@ fn keep_inventory_override_is_saved() {
         assert_eq!(Survival::load(&nbt).keep_inventory_override, None);
     }
 }
+
+/// A client that counts the packets it gets.
+#[derive(Default)]
+struct CountSink(std::sync::atomic::AtomicUsize);
+
+impl CountSink {
+    fn take(&self) -> usize {
+        self.0.swap(0, std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl crate::player::PacketSink for CountSink {
+    fn send_body(&self, _: Vec<u8>) -> bool {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
+    fn send_shared(&self, _: &std::sync::Arc<soulshale_protocol::SharedPacket>) -> bool {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
+    }
+    fn close(&self) {}
+    fn is_closed(&self) -> bool {
+        false
+    }
+    fn latency_ms(&self) -> u32 {
+        0
+    }
+}
+
+/// Level costs (anvil, enchanting) keep the total but must still reach the client, like
+/// Vanilla's `lastSentExp = -1`.
+#[test]
+fn level_changes_force_set_experience() {
+    let sink = CountSink::default();
+    let mut s = Survival::default();
+    s.xp.give_levels(30);
+    s.sync_experience(&sink);
+    assert_eq!(sink.take(), 1);
+    s.sync_experience(&sink);
+    assert_eq!(sink.take(), 0);
+    // Anvil `onTake`.
+    s.xp.give_levels(-2);
+    s.sync_experience(&sink);
+    assert_eq!((sink.take(), s.xp.level), (1, 28));
+    // Enchanting table `onEnchantmentPerformed`.
+    s.xp.enchantment_performed(3, 7);
+    s.sync_experience(&sink);
+    assert_eq!((sink.take(), s.xp.level, s.xp.seed), (1, 25, 7));
+    // Nothing changed: nothing sent.
+    s.xp.give_levels(0);
+    s.sync_experience(&sink);
+    assert_eq!(sink.take(), 0);
+}
