@@ -4871,6 +4871,77 @@ EOF
 systemctl daemon-reload
 systemctl enable --quiet --now soulshale-status-report.timer
 
+echo "== dev CI watch (soulshale-ci-watch: a red CI run of dev as a signal within 10 minutes)"
+# The check that lands branches runs the tests, not every job of ci.yml: dev can turn red on
+# GitHub (a portability build, the binary size) while every landing passes. Every 10 minutes
+# scripts/dev-ci-status.sh of the newest dev (from the status report's clone above, as the user
+# soulshale-status with the auto-deploy's read-only token) reads the newest finished CI run of
+# dev; a red one goes to the signal inbox once per run under one dedupe key per red streak, the
+# first green run after red as info. `soulshale-ci-watch print` shows the status without sending.
+write_if_changed /usr/local/bin/soulshale-ci-watch 755 <<'EOF'
+#!/usr/bin/env bash
+# Usage: soulshale-ci-watch [run | print]
+# run (soulshale-ci-watch.timer, every 10 minutes): scripts/dev-ci-status.sh of the newest dev as
+# the user soulshale-status; a red CI run of dev goes to the signal inbox (soulshale-signal) once
+# per run, one dedupe key per red streak, and the first green run after red as info.
+# print: the status only, nothing is sent. Installed by scripts/testserver/provision.sh.
+set -uo pipefail
+home=/var/lib/soulshale-status
+sent=$home/ci-watch.sent
+mode=${1:-run}
+case $mode in run | print) ;; *) echo "usage: soulshale-ci-watch [run | print]" >&2; exit 2 ;; esac
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+install -d -o soulshale-status "$work/scripts"
+cd "$home/repo" || exit 1
+runuser -u soulshale-status -- git fetch -q origin dev 2> /dev/null || true
+# Installed before the script landed on dev: nothing to watch with yet.
+if [ "$(runuser -u soulshale-status -- git ls-tree --name-only origin/dev scripts/dev-ci-status.sh 2> /dev/null)" = "" ] \
+    && runuser -u soulshale-status -- git rev-parse -q --verify origin/dev > /dev/null; then
+    echo "scripts/dev-ci-status.sh is not on dev yet"
+    exit 0
+fi
+if ! runuser -u soulshale-status -- git show origin/dev:scripts/dev-ci-status.sh > "$work/scripts/dev-ci-status.sh"; then
+    [ "$mode" = run ] && soulshale-signal warn ci ci-watch ci-watch:script \
+        "dev CI watch cannot read its script" "git show origin/dev:scripts/dev-ci-status.sh failed in $home/repo on the test server."
+    exit 1
+fi
+chown -R soulshale-status: "$work"
+# The token travels in the environment, never on a command line.
+GH_TOKEN=$(cat /etc/soulshale-test/github-token 2> /dev/null)
+export GH_TOKEN DEV_CI_REPO=hthoene/soulshale
+runuser -u soulshale-status -- bash "$work/scripts/dev-ci-status.sh" --signal "$work/signal.tsv"
+status=$?
+[ "$mode" = print ] && exit "$status"
+IFS=$'\t' read -r severity key run title text < "$work/signal.tsv" 2> /dev/null || exit 0
+[ -n "$key" ] && [ "$run" != "$(cat "$sent" 2> /dev/null)" ] || exit 0
+soulshale-signal "$severity" ci dev-ci "$key" "$title" "${text//\\n/$'\n'}"
+echo "$run" > "$sent"
+exit 0
+EOF
+write_if_changed /etc/systemd/system/soulshale-ci-watch.service <<'EOF'
+[Unit]
+Description=A red CI run of dev as a signal (soulshale-ci-watch)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/soulshale-ci-watch run
+TimeoutStartSec=5min
+Nice=10
+EOF
+write_if_changed /etc/systemd/system/soulshale-ci-watch.timer <<'EOF'
+[Unit]
+Description=A red CI run of dev as a signal, every 10 minutes
+[Timer]
+OnCalendar=*:0/10
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --quiet --now soulshale-ci-watch.timer
+
 echo "== players (whitelisted and OP 4 on Paper; copied into Soulshale instances on deploy)"
 for _ in $(seq 60); do
     paper-rcon list > /dev/null 2>&1 && break

@@ -4,7 +4,10 @@
 # goldens, the ABI snapshots with the C header and the plugin SDK's event views) and clippy with
 # the clean-code rules over the packages the change can affect (`cargo xtask lints --since`,
 # see `cargo xtask affected`): what the change since its merge base with origin/dev touches and
-# every package depending on it. Keep in sync with ci.yml, which lints the whole workspace.
+# every package depending on it, the CI configuration lint (scripts/ci-lint.py: actionlint,
+# rustup installs that skip components, keys Cargo ignores) and the smoke run of every micro
+# benchmark whose file the change touches (scripts/bench-smoke.sh). Keep in sync with ci.yml,
+# which lints the whole workspace and smoke-runs every benchmark.
 # Not here, only in the full check (the train's test suite and ci.yml): the tests, among them
 # the parity scenarios (`cargo xtask parity quick` runs their quick tier by hand), and the
 # binary size check (`cargo xtask size`). QUICK_CHECK_BASE=<rev> sets the base; when no base
@@ -223,6 +226,7 @@ fmt_log=$(mktemp)
     step python3 scripts/provenance.py headers
     step bash scripts/names.sh
     step bash scripts/release-guard.sh
+    step python3 scripts/ci-lint.py
     [ $late = 1 ] && exit 124
     [ $status = 0 ] && [ $infra = 1 ] && exit 75
     exit $status
@@ -243,6 +247,8 @@ if [ -n "${QUICK_CHECK_BASE:-}" ]; then
 else
     step cargo xtask lints
 fi
+# The micro benchmarks the change touches, each routine once; nothing when no bench file changed.
+step bash scripts/bench-smoke.sh "${QUICK_CHECK_BASE:-}"
 wait "$fmt"
 case $? in
 0) ;;
