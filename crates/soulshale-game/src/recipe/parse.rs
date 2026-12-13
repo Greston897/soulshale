@@ -78,12 +78,15 @@ pub(super) fn ingredient(v: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<In
             .iter()
             .map(|e| {
                 e.as_str()
-                    .ok_or("bad ingredient")
-                    .map_err(str::to_owned)
+                    .ok_or_else(|| format!("ingredient is not an item id: {e}"))
                     .and_then(item_id)
             })
             .collect::<Result<_, _>>()?,
-        _ => return Err("bad ingredient".to_owned()),
+        _ => {
+            return Err(format!(
+                "ingredient is not an item id, a #tag or a list of item ids: {v}"
+            ));
+        }
     };
     items.retain(|&i| i != 0);
     let stored = name.is_none().then(|| items.clone());

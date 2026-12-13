@@ -445,8 +445,9 @@ pub struct Recipes {
     pub smithing: Vec<(String, Smithing)>,
     /// Brewing recipes in id order.
     pub brewing: Vec<Brewing>,
-    /// Recipes that could not be loaded, with the reason.
-    pub broken: Vec<String>,
+    /// Data pack recipes that could not be loaded, with the reason (registry loading errors:
+    /// the caller fails the load). Plugin recipes that fail are only logged.
+    pub broken: Vec<crate::registry_errors::ElementError>,
     /// The recipe book displays.
     pub book: book::Book,
     /// Group, category and notification of every loaded recipe, by id.
@@ -523,12 +524,17 @@ impl Recipes {
                 );
             }
         }
+        let mut broken = Vec::new();
         let mut parsed: Vec<(String, Value)> = crate::loot::read_files(&recipe_files)
             .into_iter()
             .filter_map(|(id, r)| match r {
                 Ok(v) => Some((id, v)),
                 Err(e) => {
-                    log::warn!("recipe {id}: {e}");
+                    broken.push(crate::registry_errors::ElementError::new(
+                        "minecraft:recipe",
+                        &id,
+                        e,
+                    ));
                     None
                 }
             })
@@ -542,14 +548,24 @@ impl Recipes {
             };
             split(a).cmp(&split(b))
         });
-        let mut recipes = Recipes::default();
-        let mut unsupported = 0usize;
+        let mut recipes = Recipes {
+            broken,
+            ..Recipes::default()
+        };
         let mut info = HashMap::new();
         for (id, json) in parsed {
             if let Err(e) = recipes.add(&id, &json, tag) {
-                unsupported += 1;
-                log::debug!("recipe {id}: {e}");
-                recipes.broken.push(format!("{id}: {e}"));
+                if recipe_files.contains_key(&id) {
+                    recipes
+                        .broken
+                        .push(crate::registry_errors::ElementError::new(
+                            "minecraft:recipe",
+                            &id,
+                            e,
+                        ));
+                } else {
+                    log::warn!("plugin recipe {id}: {e}");
+                }
             } else {
                 info.insert(id, book::RecipeInfo::of(&json));
             }
@@ -557,9 +573,6 @@ impl Recipes {
         recipes.crafting.shrink_to_fit();
         recipes.book = book::Book::build(&recipes, &info);
         recipes.info = info;
-        if unsupported > 0 {
-            log::warn!("{unsupported} recipes could not be loaded");
-        }
         let ints: HashMap<String, Value> = crate::loot::read_files(&int_files)
             .into_iter()
             .filter_map(|(id, r)| Some((id, r.ok()?)))

@@ -807,6 +807,91 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A data pack with a broken element of a reloadable registry (here an advancement) stops the
+/// start (`RegistryDataLoader`), `safe_mode` starts with the Vanilla pack only, and `/reload`
+/// fails as a whole and keeps the previous data until the file is fixed.
+#[test]
+fn registry_errors_fail_the_start_and_the_reload() {
+    let dir =
+        std::env::temp_dir().join(format!("soulshale-registry-errors-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let pack = dir.join("world/datapacks/test");
+    std::fs::create_dir_all(pack.join("data/t/function")).unwrap();
+    std::fs::create_dir_all(pack.join("data/t/advancement")).unwrap();
+    std::fs::write(
+        pack.join("pack.mcmeta"),
+        r#"{"pack": {"description": "Test", "min_format": 121, "max_format": 121}}"#,
+    )
+    .unwrap();
+    std::fs::write(pack.join("data/t/function/hello.mcfunction"), "say hi\n").unwrap();
+    let advancement = pack.join("data/t/advancement/adv.json");
+    std::fs::write(&advancement, r#"{"criteria": {}}"#).unwrap();
+    std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
+    std::fs::write(
+        dir.join("ops.json"),
+        format!(
+            r#"[{{"uuid":"{}","name":"Alice","level":4,"bypassesPlayerLimit":false}}]"#,
+            Uuid::offline("Alice")
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    let Err(error) = builder.start() else {
+        panic!("a pack with a broken advancement must stop the start");
+    };
+    assert!(error.to_string().contains("--safeMode"), "{error}");
+
+    let mut builder = ServerBuilder::new(&dir);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .safe_mode(true);
+    let server = builder.start().expect("server starts in safe mode");
+    let opener = server.virtual_opener().expect("network");
+    let handle = server.handle();
+    let thread = std::thread::spawn(move || server.run());
+    let mut a = connect(&opener, "Alice");
+    join(&mut a);
+    let command = |a: &mut Player, line: &str, keys: &[&'static str]| {
+        a.send(&ChatCommand {
+            command: line.to_owned(),
+        });
+        a.until(line, |p| system_keys(p, keys))
+    };
+    let function = [
+        "commands.function.scheduled.single",
+        "arguments.function.unknown",
+    ];
+    assert_eq!(command(&mut a, "function t:hello", &function), function[1]);
+    // The reload finds the pack, fails on the advancement and keeps the old data.
+    let failure = ["commands.reload.failure"];
+    assert_eq!(command(&mut a, "reload", &failure), failure[0]);
+    assert_eq!(command(&mut a, "function t:hello", &function), function[1]);
+
+    std::fs::write(
+        &advancement,
+        r#"{"criteria": {"a": {"trigger": "minecraft:impossible"}}}"#,
+    )
+    .unwrap();
+    let reload = ["commands.reload.success"];
+    assert_eq!(command(&mut a, "reload", &reload), reload[0]);
+    let mut loaded = false;
+    for _ in 0..100 {
+        if command(&mut a, "function t:hello", &function) == function[0] {
+            loaded = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(loaded, "the fixed pack never loaded");
+    handle.stop();
+    thread.join().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Waits for the respawn packet into `dimension` and returns how much data the client keeps.
 fn respawns_in(player: &mut Player, dimension: &str) -> u8 {
     player.until("respawn", |p| match p {

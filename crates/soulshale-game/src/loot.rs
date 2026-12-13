@@ -673,7 +673,7 @@ pub struct LootTables {
     /// The JSON of the named predicates (advancement predicates refer to them by id).
     predicate_json: HashMap<String, Value>,
     /// Files that failed to parse, with the reason.
-    broken: Vec<String>,
+    broken: Vec<crate::registry_errors::ElementError>,
     /// Unsupported features met while parsing, with the first file using each.
     unsupported: Vec<String>,
     /// The block tags of the same packs (sorted block ids by tag id), for block predicates

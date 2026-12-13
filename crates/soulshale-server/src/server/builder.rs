@@ -42,6 +42,8 @@ pub struct ServerBuilder {
     events: crate::events::Events,
     /// [`ServerBuilder::configure`].
     configure: Option<fn(&mut Config)>,
+    /// [`ServerBuilder::safe_mode`].
+    safe_mode: bool,
 }
 
 /// A wrapper around the provider that fills the `chunk-generator` slot.
@@ -80,6 +82,7 @@ impl ServerBuilder {
             host: crate::Host::default(),
             events: crate::events::Events::default(),
             configure: None,
+            safe_mode: false,
             version: format!(
                 "Soulshale {} (Minecraft {})",
                 env!("CARGO_PKG_VERSION"),
@@ -139,6 +142,13 @@ impl ServerBuilder {
     /// the server binary adds its commit.
     pub fn version(&mut self, version: impl Into<String>) -> &mut Self {
         self.version = version.into();
+        self
+    }
+
+    /// Loads the world with the Vanilla data pack only (`--safeMode`): the way to start a world
+    /// whose data packs have registry loading errors, which otherwise stop the start.
+    pub fn safe_mode(&mut self, on: bool) -> &mut Self {
+        self.safe_mode = on;
         self
     }
 
@@ -287,7 +297,7 @@ impl ServerBuilder {
             layout,
             compute: &compute,
         };
-        let vanilla = (&self.vanilla_pack, vanilla, &plugins);
+        let vanilla = (&self.vanilla_pack, vanilla, &plugins, self.safe_mode);
         let (prepared, services_keys) = prepare(env, vanilla, self.network, &mut phases)?;
         // The dimensions come from the data packs and `world_gen_settings.dat`; the layout and
         // the format are settled for all of them before a chunk is read.
@@ -345,7 +355,7 @@ impl ServerBuilder {
             level_setup: &level_setup,
             spawn_table: spawn_table.as_ref(),
         };
-        let (global, frame, clock, random_sequences) = new_global(env, &mut phases, global_parts);
+        let (global, frame, clock, random_sequences) = new_global(env, &mut phases, global_parts)?;
         let (watch, heartbeat) = watch_state(&config);
         let (sender, receiver) = soulshale_platform::thread::mailbox::channel();
         phases.lap("watchdog state");
@@ -482,6 +492,7 @@ fn prepare(
         &VanillaPack,
         crate::net::VanillaRoot,
         &soulshale_plugin_host::PluginHost,
+        bool,
     ),
     network: bool,
     phases: &mut crate::startup::StartupPhases,
@@ -901,17 +912,21 @@ struct GlobalParts<'a> {
 type RandomSequences = Arc<std::sync::Mutex<soulshale_game::random_sequences::RandomSequences>>;
 
 /// Builds the commands, the game data and the level state, and [`Global`] of them, and loads
-/// the game systems; also its clock and the random sequences.
+/// the game systems; also its clock and the random sequences. Registry loading errors of the
+/// data packs stop the start, like Vanilla's.
 fn new_global(
     env: StartEnv<'_>,
     phases: &mut crate::startup::StartupPhases,
     parts: GlobalParts<'_>,
-) -> (
-    Arc<Global>,
-    Arc<crate::frame::Frame>,
-    Clock,
-    RandomSequences,
-) {
+) -> Result<
+    (
+        Arc<Global>,
+        Arc<crate::frame::Frame>,
+        Clock,
+        RandomSequences,
+    ),
+    StartError,
+> {
     let (config, dir, level_dir) = (env.config, env.dir, env.level_dir);
     let packs = parts.packs.map(Arc::as_ref);
     let clock = Clock::new();
@@ -923,7 +938,7 @@ fn new_global(
         soulshale_game::commands::CommandId::Plugin,
     );
     phases.lap("commands");
-    let game = Arc::new(crate::blocks::game_data(packs));
+    let game = Arc::new(crate::packs::checked_game_data(packs, parts.opened_packs)?);
     let game_slot = crate::global::GameSlot::new(Arc::clone(&game), parts.harness);
     phases.lap("game data");
     let recipes_packet = soulshale_protocol::SharedPacket::of(&game.recipes.update_packet());
@@ -1054,7 +1069,7 @@ fn new_global(
     crate::commands::install_map_explorer(&global.parts());
     crate::commands::install_local_time();
     phases.lap("map explorer");
-    (global, frame, clock, random_sequences)
+    Ok((global, frame, clock, random_sequences))
 }
 
 /// The watchdog's state with the server thread's heartbeat registered.

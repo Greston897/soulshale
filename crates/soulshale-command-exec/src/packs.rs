@@ -55,13 +55,15 @@ pub struct Selected {
 /// `MinecraftServer.configurePackRepository`): `level.dat`'s `DataPacks` and
 /// `enabled_features`, or `initial-enabled-packs`/`initial-disabled-packs` for a new world.
 /// `plugin_packs` are the plugin packages that are data packs too
-/// ([`soulshale_plugin_host::PluginHost::data_packs`]).
+/// ([`soulshale_plugin_host::PluginHost::data_packs`]). `safe_mode` (`--safeMode`) selects
+/// the Vanilla pack only.
 pub fn select(
     vanilla: Option<PathBuf>,
     level_dir: &Path,
     cache: &Path,
     initial: (&str, &str),
     plugin_packs: Vec<(String, PathBuf)>,
+    safe_mode: bool,
 ) -> Selected {
     let defaults = || -> Vec<String> {
         repository::DEFAULT_FEATURES
@@ -92,7 +94,12 @@ pub fn select(
     };
     let mut repo = PackRepository::new(vanilla, level_dir.join("datapacks"));
     repo.set_plugin_packs(plugin_packs);
-    let (config, features) = repository::configure(&mut repo, &config, &features, init);
+    let (config, features) = if safe_mode {
+        log::warn!("Safe mode active, only vanilla datapack will be loaded");
+        repository::configure_safe_mode(&mut repo, &features, init)
+    } else {
+        repository::configure(&mut repo, &config, &features, init)
+    };
     let cache = cache.join("datapacks");
     let opened = open(&repo.packs(repo.selected()), &cache);
     Selected {

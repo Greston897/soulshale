@@ -185,7 +185,7 @@ pub(crate) fn load_world_packs(
     let Some(root) = vanilla_root(pack, &cache)? else {
         return Ok(None);
     };
-    let selected = crate::packs::select(Some(root), level_dir, &cache, initial, Vec::new());
+    let selected = crate::packs::select(Some(root), level_dir, &cache, initial, Vec::new(), false);
     let packs = soulshale_datapack::load_opened(&selected.opened)
         .map_err(|e| StartError::Io(format!("data packs: {e}")))?;
     Ok(Some(packs))
@@ -209,15 +209,17 @@ fn load_packs(
     Ok(packs)
 }
 
-/// Selects and loads the data packs and prepares each world's players' side.
+/// Selects and loads the data packs (only the Vanilla pack in safe mode) and prepares each
+/// world's players' side.
 pub(crate) fn prepare(
     config: &Config,
     dir: &Path,
     level_dir: &Path,
-    (pack, vanilla, plugins): (
+    (pack, vanilla, plugins, safe_mode): (
         &VanillaPack,
         VanillaRoot,
         &soulshale_plugin_host::PluginHost,
+        bool,
     ),
     player_store: &PlayerDataStore,
     phases: &mut crate::startup::StartupPhases,
@@ -241,6 +243,7 @@ pub(crate) fn prepare(
             &properties.initial_disabled_packs,
         ),
         plugins.data_packs(),
+        safe_mode,
     );
     phases.lap("select packs");
     let packs = if loads_registries {

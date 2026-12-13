@@ -186,6 +186,8 @@ pub struct Advancements {
     by_id: HashMap<String, u32>,
     /// Indices in tree insertion order.
     tree_order: Vec<u32>,
+    /// The files that failed to parse (registry loading errors: the caller fails the load).
+    errors: Vec<crate::registry_errors::ElementError>,
 }
 
 /// `DisplayInfo.CODEC`.
@@ -357,7 +359,7 @@ fn parse(id: &str, text: &str) -> Res<Advancement> {
 
 impl Advancements {
     /// Parses the advancement files (id → JSON) in id order, builds the tree and lays out the
-    /// tabs. Invalid files are logged and left out, like a failed registry entry.
+    /// tabs. Invalid files are left out and listed in [`Advancements::errors`].
     pub fn load(files: &BTreeMap<String, String>) -> Advancements {
         let mut set = Advancements {
             list: Vec::with_capacity(files.len()),
@@ -370,7 +372,11 @@ impl Advancements {
                     set.by_id.insert(id.clone(), index);
                     set.list.push(a);
                 }
-                Err(e) => log::error!("Couldn't parse advancement {id}: {e}"),
+                Err(e) => set.errors.push(crate::registry_errors::ElementError::new(
+                    "minecraft:advancement",
+                    id,
+                    e,
+                )),
             }
         }
         set.list.shrink_to_fit();
@@ -378,6 +384,11 @@ impl Advancements {
         set.reposition();
         log::debug!("Loaded {} advancements", set.tree_order.len());
         set
+    }
+
+    /// The files [`Advancements::load`] could not parse, with the reason.
+    pub fn errors(&self) -> &[crate::registry_errors::ElementError] {
+        &self.errors
     }
 
     /// This set with the advancement `id` parsed from `text` (replacing one of that id), the
