@@ -52,7 +52,7 @@ an option Soulshale does not have).
   with its spawn from Paper's `data/paper/level_overrides.dat`.
 
 - **Worlds older than 1.20** (Spigot and Paper 1.12 to 1.19) are upgraded at the first start
-  when `storage.upgrade-old-worlds = true`; the original is kept as a backup. See
+  (`storage.upgrade-old-worlds`, on by default); the original is kept as a backup. See
   [worlds of older Minecraft versions](worlds.md#worlds-of-older-minecraft-versions).
 
 ## Plugins

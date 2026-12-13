@@ -20,10 +20,6 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 
 impl Digging {
     /// `BlockItem.place`.
-    #[allow(
-        clippy::unused_self,
-        reason = "Vanilla instance method, kept as a method of its type like in Java"
-    )]
     pub(super) fn place_block(
         &mut self,
         ctx: &mut PlayContext<'_>,
@@ -102,6 +98,8 @@ impl Digging {
         }
         buildable = buildable && ctx.level.is_unobstructed(state, target);
         if !dig_events::can_build(ctx, target, state, hand_index(hand), buildable) {
+            // Bukkit's `BlockCanBuildEvent` turned a placement the client predicted down.
+            self.plugin_denied |= buildable;
             return false;
         }
         let placed = crate::hooks::BlockPlaced {
@@ -113,6 +111,7 @@ impl Digging {
             .hooks
             .block_place(ctx.hook_world(), ctx.actor.uuid, target, state, &placed)
         {
+            self.plugin_denied = true;
             return false;
         }
         if !ctx.level.set_block(target, state, update::ALL_IMMEDIATE) {
@@ -279,11 +278,13 @@ impl Digging {
         x_rot: f32,
     ) -> bool {
         self.ack(sequence.max(0));
+        self.plugin_denied = false;
         if ctx.actor.game_mode == GameMode::Spectator {
             return false;
         }
         if !ctx.interact_event(crate::hooks::codes::interact::USE_ITEM, hand, None) {
             // A plugin cancelled the use: nothing uses the item.
+            self.plugin_denied = true;
             return true;
         }
         let y_rot = soulshale_base::math::wrap_degrees_f(y_rot);
@@ -291,6 +292,7 @@ impl Digging {
         match item_use::use_item(ctx, hand, y_rot, x_rot) {
             None => false,
             Some(item_use::UseAir::Done(result)) => {
+                self.plugin_denied |= result == item_use::Used::Cancelled;
                 if result == item_use::Used::Success {
                     ctx.swings.push((hand, Swing::Use));
                 }
@@ -319,6 +321,12 @@ impl Digging {
                 true
             }
         }
+    }
+
+    /// Whether a plugin cancelled the last use the client predicted (once): the inventory is
+    /// sent again then.
+    pub fn take_plugin_denied(&mut self) -> bool {
+        std::mem::take(&mut self.plugin_denied)
     }
 
     /// `drop(boolean all)` (Q / Ctrl+Q).

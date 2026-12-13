@@ -47,7 +47,7 @@ const CORE: &[&str] = &[
 ];
 
 /// The interfaces of [`Tier::Extension`].
-const EXTENSION: &[&str] = &["soulshale.hosting", "soulshale.bedrock"];
+const EXTENSION: &[&str] = &["soulshale.hosting", "soulshale.bedrock", "soulshale.trim"];
 
 /// The functions of [`Tier::Extension`] in interfaces of the other tiers.
 const EXTENSION_FUNCTIONS: &[(&str, &[&str])] = &[

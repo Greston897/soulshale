@@ -5,8 +5,8 @@ use soulshale_protocol::codec::{Encode, write_str, write_varint};
 use soulshale_protocol::ids;
 use soulshale_protocol::packets::play::serverbound::{
     Attack, CommandSuggestion, ContainerClick, ContainerClose, ContainerInput, DigAction, Hand,
-    HashedStack, Input, Interact, MoveFlags, MovePlayerPosRot, PlayerAction, PlayerActionPacket,
-    PlayerCommand, PlayerInput, Punch, SetCarriedItem, UseItem, UseItemOn,
+    HashedStack, Input, Interact, MoveFlags, MovePlayerPosRot, PickItemFromBlock, PlayerAction,
+    PlayerActionPacket, PlayerCommand, PlayerInput, Punch, SetCarriedItem, UseItem, UseItemOn,
 };
 use soulshale_protocol::types::{BlockPos, LpVec3, Vec3};
 
@@ -35,7 +35,8 @@ pub(crate) fn log_text(bot: &str, kind: &str, json: &str, name: Option<&str>) {
     println!("{line}");
 }
 
-/// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`), a click into the menu
+/// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`, `!pick <x> <y> <z>`: a
+/// middle click on the block), a click into the menu
 /// `screen` opened last (`!click <slot> [button]`, `!shift <slot>`, `!close`), a tab completion
 /// request (`!tab <line>`, the answer in the view's effects), a player action (see
 /// [`player_action`]), a command or chat.
@@ -60,6 +61,14 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
                     pos,
                     direction: 1,
                     sequence: next(sequence),
+                })?;
+            }
+        }
+        Some("!pick") => {
+            if let Some(pos) = pos() {
+                conn.queue(&PickItemFromBlock {
+                    pos,
+                    include_data: false,
                 })?;
             }
         }

@@ -664,5 +664,27 @@ decl! {
             /// One of [`permission_change`].
             pub change: u32,
         }
+        /// `PLAYER_PICK_BLOCK` and `PLAYER_PICK_ENTITY`. Since 1.32.
+        pub struct PickItemEvent {
+            /// Header; cancellable: nothing is picked.
+            pub header: EventHeader,
+            /// The world.
+            pub world: WorldHandle,
+            /// The player.
+            pub player: Uuid,
+            /// `PLAYER_PICK_BLOCK`: the block.
+            pub pos: BlockPos,
+            /// `PLAYER_PICK_ENTITY`: the entity.
+            pub entity: Uuid,
+            /// The stack the player picks.
+            pub item: ItemStack,
+            /// Whether the client asked for the block's or entity's data with it.
+            pub include_data: Bool,
+            /// The hotbar slot (0 to 8) the stack goes to and that is selected; changeable.
+            pub target_slot: i32,
+            /// The inventory slot (0 to 35) that holds the stack, -1 for none (a player with
+            /// infinite materials gets a new one); changeable.
+            pub source_slot: i32,
+        }
     }
 }

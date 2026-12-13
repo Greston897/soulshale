@@ -504,7 +504,9 @@ pub fn save(p: &ThrownPotion, out: &mut Compound) {
             ]),
         );
     }
-    out.insert("LeftOwner", p.left_owner);
+    if p.left_owner {
+        out.insert("LeftOwner", true);
+    }
     out.insert("HasBeenShot", p.has_been_shot);
     out.insert(
         "Item",

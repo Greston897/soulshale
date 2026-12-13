@@ -192,8 +192,11 @@ fn entity_action(
                 crate::spectator::spectate(ents, &level.border, env.hooks, player, target);
             }
         }
-        EntityAction::PickItem { entity, .. } => {
-            pick_item_from_entity(ents, player, entity);
+        EntityAction::PickItem {
+            entity,
+            include_data,
+        } => {
+            pick_item_from_entity(env.hooks, ents, player, (entity, include_data));
         }
         EntityAction::OpenVehicleInventory => {
             // `openCustomInventoryScreen` of a chest boat or mount the player
@@ -501,18 +504,46 @@ fn pick_result(ents: &Entities, target: EntityId) -> Option<ItemStack> {
 }
 
 /// `handlePickItemFromEntity` + `tryPickItem`: the entity's item goes to the hotbar.
-fn pick_item_from_entity(ents: &mut Entities, player: EntityId, network_id: i32) {
+fn pick_item_from_entity(
+    hooks: &dyn soulshale_game::hooks::GameHooks,
+    ents: &mut Entities,
+    player: EntityId,
+    (network_id, include_data): (i32, bool),
+) {
     let Some(target) = in_reach(ents, player, network_id) else {
         return;
     };
     let Some(stack) = pick_result(ents, target) else {
         return;
     };
+    let (Some(uuid), Some(picked)) = (
+        ents.store.get(player).map(|e| e.uuid()),
+        ents.store
+            .get(target)
+            .map(|t| soulshale_game::player::Picked::Entity(t.uuid(), t.kind())),
+    ) else {
+        return;
+    };
+    let Some(slots) = ents.player(player).map(|p| p.inventory.pick_slots(&stack)) else {
+        return;
+    };
+    let Some((target_slot, source)) = soulshale_game::player::pick_event(
+        hooks,
+        soulshale_game::hooks::HookWorld::entities(ents),
+        uuid,
+        picked,
+        &stack,
+        include_data,
+        slots,
+    ) else {
+        return;
+    };
     let Some(p) = ents.player_mut(player) else {
         return;
     };
     let infinite = p.game_mode == GameMode::Creative;
-    p.inventory.pick_item(stack, infinite);
+    p.inventory
+        .pick_item_at(stack, infinite, target_slot, source);
     let slot = i32::try_from(p.inventory.selected).unwrap_or(0);
     let sink = Arc::clone(&p.connection.sink);
     sink.send(&soulshale_protocol::packets::play::clientbound::SetHeldSlot { slot });

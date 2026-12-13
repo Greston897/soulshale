@@ -77,6 +77,7 @@ pub(super) fn spawn_drops(
             }
         }
         if let Effect::DropItem {
+            dropper,
             uuid,
             random: item_random,
             pos,
@@ -99,6 +100,12 @@ pub(super) fn spawn_drops(
                     *item_random,
                 ),
             );
+            if let Some(dropper) = *dropper
+                && !drop_event(entities, level, *uuid, dropper, stack)
+            {
+                entities.despawn_unspawned(id);
+                continue;
+            }
             entities.spawned(level, id, soulshale_abi::events::spawn_reason::DEFAULT, 0);
         }
         if let Effect::DyingPose(id) = *effect {
@@ -149,4 +156,31 @@ pub(super) fn award_experience(
             );
         });
     }
+}
+
+/// Bukkit's `EntityDropItemEvent` of the item entity `uuid` (made, not yet in the world) that `dropper` drops: whether it may
+/// join the world. Without a listener one check.
+fn drop_event(
+    entities: &Entities,
+    level: Option<&Level>,
+    uuid: u128,
+    dropper: (u128, soulshale_data::entity::EntityTypeId),
+    stack: &soulshale_game::item::ItemStack,
+) -> bool {
+    let Some(hooks) = entities.hooks_for(soulshale_game::hooks::EventKind::EntityDropItem) else {
+        return true;
+    };
+    let world = soulshale_game::hooks::HookWorld {
+        level,
+        entities: Some(entities),
+        player: None,
+        attributes: None,
+    };
+    soulshale_game::hook_events::entity_drop_item(
+        &*hooks,
+        world,
+        dropper,
+        uuid,
+        soulshale_game::item::item_id(stack),
+    )
 }

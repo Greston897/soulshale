@@ -1011,3 +1011,44 @@ fn tracking_range() -> u32 {
         .tracking_range
         .saturating_mul(16)
 }
+
+/// `FallingBlockEntity.addAdditionalSaveData`: the keys of a falling block's own data.
+pub fn save_data(d: &FallingBlockData, out: &mut soulshale_nbt::Compound) {
+    use soulshale_nbt::Tag;
+    out.insert(
+        "BlockState",
+        crate::level::block_entity::write_state_codec(d.state),
+    );
+    out.insert("Time", d.time);
+    out.insert("DropItem", d.drop_item);
+    out.insert("HurtEntities", d.hurt_entities);
+    out.insert("FallHurtAmount", Tag::Float(d.fall_hurt_amount));
+    out.insert("FallHurtMax", Tag::Int(d.fall_hurt_max));
+    if let Some(c) = &d.block_data {
+        out.insert("TileEntityData", Tag::Compound(c.as_ref().clone()));
+    }
+    out.insert("CancelDrop", d.cancel_drop);
+    out.insert("fall_distance", Tag::Double(d.fall_distance));
+}
+
+/// `FallingBlockEntity.readAdditionalSaveData` into a falling block: what [`save_data`]
+/// writes, with Vanilla's defaults for missing keys. The start, the random and the movement
+/// state are not saved and stay.
+pub fn load_data(d: &mut FallingBlockData, tag: &soulshale_nbt::Compound) {
+    use crate::mob::entity_nbt::{get_bool, get_double, get_float, get_int};
+    d.state = tag
+        .get("BlockState")
+        .and_then(crate::level::block_entity::read_state_codec)
+        .unwrap_or_else(|| ids::SAND.default_state());
+    d.time = get_int(tag, "Time").unwrap_or(0);
+    d.drop_item = get_bool(tag, "DropItem").unwrap_or(true);
+    d.hurt_entities = get_bool(tag, "HurtEntities").unwrap_or_else(|| is_anvil(d.state.block()));
+    d.fall_hurt_amount = get_float(tag, "FallHurtAmount").unwrap_or(0.0);
+    d.fall_hurt_max = get_int(tag, "FallHurtMax").unwrap_or(40);
+    d.cancel_drop = get_bool(tag, "CancelDrop").unwrap_or(false);
+    d.fall_distance = get_double(tag, "fall_distance").unwrap_or(0.0);
+    d.block_data = match tag.get("TileEntityData") {
+        Some(soulshale_nbt::Tag::Compound(c)) => Some(Box::new(c.clone())),
+        _ => None,
+    };
+}

@@ -1101,6 +1101,7 @@ fn retrieve(
             let fish = crate::player::play::game_data()
                 .is_some_and(|data| data.item_in_tag(stack.item, "minecraft:fishes"));
             env.out.push(crate::survival::Effect::DropItem {
+                dropper: None,
                 random: item_random,
                 uuid,
                 pos: bpos,

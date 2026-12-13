@@ -70,13 +70,52 @@ impl ChunkGenerator for Marked {
     fn generate(&self, _: ChunkStatus, _: &mut [ProtoChunk], _: &mut Neighbours<'_>) {}
 }
 
-/// An empty world (view distance 6) on a slow pool.
-fn world() -> (Chunks, Arc<Slow>) {
-    world_with(false)
+/// Each light step lights one cell of every chunk around its target, a different cell per
+/// target: a neighbour lit later changes the levels of a full chunk.
+struct Glow;
+
+impl LightEngine for Glow {
+    fn initialize_light(&self, _: &mut [ProtoChunk]) {}
+    fn light_chunks(&self, targets: &mut [ProtoChunk], area: &mut Neighbours<'_>) {
+        for target in targets.iter() {
+            let (x, z) = (target.pos.x.rem_euclid(16), target.pos.z.rem_euclid(16));
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    let pos = ChunkPos::new(target.pos.x + dx, target.pos.z + dz);
+                    if let Some(chunk) = area.get_mut(pos) {
+                        chunk.chunk.light_mut().block_mut()[1].set(
+                            x.cast_unsigned(),
+                            0,
+                            z.cast_unsigned(),
+                            15,
+                        );
+                    }
+                }
+            }
+        }
+    }
+    fn relight(&self, _: &[BlockPos], _: &Neighbours<'_>) -> Vec<(ChunkPos, ChunkLight)> {
+        Vec::new()
+    }
 }
 
-/// [`world`], with [`Marked`] chunks if `marked`.
-fn world_with(marked: bool) -> (Chunks, Arc<Slow>) {
+/// An empty world (view distance 6) on a slow pool.
+fn world() -> (Chunks, Arc<Slow>) {
+    world_from(false, Arc::new(NoLight))
+}
+
+/// [`world`], with [`Marked`] chunks.
+fn world_marked() -> (Chunks, Arc<Slow>) {
+    world_from(true, Arc::new(NoLight))
+}
+
+/// [`world`], lit by `light`.
+fn world_lit_by(light: Arc<dyn LightEngine>) -> (Chunks, Arc<Slow>) {
+    world_from(false, light)
+}
+
+/// [`world`], with [`Marked`] chunks if `marked`, lit by `light`.
+fn world_from(marked: bool, light: Arc<dyn LightEngine>) -> (Chunks, Arc<Slow>) {
     soulshale_chunk::facts::install_vanilla(&[], &[], 1);
     let info = WorldInfo {
         dimension: "minecraft:overworld".to_owned(),
@@ -98,7 +137,7 @@ fn world_with(marked: bool) -> (Chunks, Arc<Slow>) {
         } else {
             Arc::new(Blank(info.clone()))
         },
-        light: Arc::new(NoLight),
+        light,
         executor: pool.clone(),
     };
     let settings = ChunkSettings {
@@ -256,7 +295,7 @@ fn settle(
 /// the water its generation left flows a tick or more before Vanilla's.
 #[test]
 fn post_processing_waits_for_block_ticking() {
-    let (mut chunks, pool) = world_with(true);
+    let (mut chunks, pool) = world_marked();
     let center = ChunkPos::new(0, 0);
     // The 3 x 3 area full at level 33: the center is full, not block ticking.
     let _tickets: Vec<_> = (-1..=1)
@@ -277,7 +316,7 @@ fn post_processing_waits_for_block_ticking() {
 /// ticking wait, and then start ticking by x, then z, whatever order they became ticking in.
 #[test]
 fn deferred_ticking_starts_by_x_then_z() {
-    let (mut chunks, pool) = world_with(true);
+    let (mut chunks, pool) = world_marked();
     chunks.set_defer_ticking(true);
     let _far = chunks.add_ticket(ChunkPos::new(3, -2), 31);
     settle(&mut chunks, &pool, 1..=5, -4..=0);
@@ -300,4 +339,46 @@ fn deferred_ticking_starts_by_x_then_z() {
         chunks.start_ticking_chunk(pos);
     }
     assert_eq!(chunks.ticking_starts(), Vec::<ChunkPos>::new());
+}
+
+/// Once no light step of a full chunk's neighbours is still to come
+/// ([`Chunks::neighbours_lit`]), no neighbour's light step changes the chunk any more: the
+/// light updates held back until then are the last ones of the chunk's neighbours (a client
+/// that got the chunk early, with `fast-view-fill`, gets one light update instead of one per
+/// neighbour lit after it).
+#[test]
+fn neighbour_light_ends_once_neighbours_are_lit() {
+    let (mut chunks, pool) = world_lit_by(Arc::new(Glow));
+    let _ticket = chunks.add_ticket(ChunkPos::new(0, 0), 30);
+    let area: Vec<ChunkPos> = (-12..=12)
+        .flat_map(|x| (-12..=12).map(move |z| ChunkPos::new(x, z)))
+        .collect();
+    let mut settled = std::collections::HashSet::new();
+    let mut changes = Vec::new();
+    let mut noted = 0;
+    for step in 0_i32..3000 {
+        // Few jobs per tick: chunks become full while the ones around are still being lit.
+        pool.run(usize::try_from(step % 5 * 4).unwrap_or(1));
+        chunks.tick();
+        chunks.take_light_changes(&mut changes);
+        for (pos, _) in changes.drain(..) {
+            noted += 1;
+            assert!(
+                !settled.contains(&pos),
+                "{pos:?} got a neighbour's light after its neighbours were lit (step {step})"
+            );
+        }
+        settled.extend(
+            area.iter()
+                .copied()
+                .filter(|&p| chunks.is_loaded_full(p) && chunks.neighbours_lit(p)),
+        );
+    }
+    assert!(
+        chunks.is_ready_to_send(ChunkPos::new(0, 0)),
+        "the area loaded"
+    );
+    assert!(noted > 0, "neighbours' light steps changed full chunks");
+    // Ticket level 30: the 7 x 7 chunks around the ticket are full.
+    assert_eq!(settled.len(), 49, "chunks whose neighbours were lit");
 }

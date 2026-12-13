@@ -470,6 +470,7 @@ fn spawn_lead(ents: &Entities, env: &mut Env<'_>, mob: EntityId) {
     {
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         env.out.push(Effect::DropItem {
+            dropper: None,
             random: item_random,
             uuid,
             pos,
@@ -568,6 +569,7 @@ fn shear_equipment(
         });
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         env.out.push(crate::survival::Effect::DropItem {
+            dropper: None,
             random: item_random,
             uuid,
             pos: pos + offset,

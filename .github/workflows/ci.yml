@@ -716,16 +716,16 @@ jobs:
       - name: Join stall
         run: cargo xtask join-stall --loadbot "$SIDE_TARGET/release-fast/loadbot"
       # The test server deploys the newest green dev from these files instead of compiling on
-      # its own CPUs: the server binary built above, the proxy and the native example plugins
-      # (release-fast, from the side builds), with the pinned Open Bukkit Layer release. Only
-      # for dev pushes (and manual runs).
+      # its own CPUs: the server binary built above, the proxy, the load bot (for its weekly
+      # plugin start comparison) and the native example plugins (release-fast, from the side
+      # builds), with the pinned Open Bukkit Layer release. Only for dev pushes (and manual runs).
       - name: Test server binaries
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
         run: |
           out=target/testserver-bin
           mkdir -p "$out"
           cp target/release-fast/soulshale "$SIDE_TARGET/release-fast/soulshale-proxy" \
-            crates/soulshale-plugin-bridge/openbukkit.txt "$out/"
+            "$SIDE_TARGET/release-fast/loadbot" crates/soulshale-plugin-bridge/openbukkit.txt "$out/"
           echo "$GITHUB_SHA" > "$out/commit"
           for ex in hello packets; do
             mkdir -p "$out/examples/$ex"

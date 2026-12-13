@@ -163,8 +163,28 @@ impl CloudData {
     }
 }
 
+impl CloudData {
+    /// `readAdditionalSaveData` into a live cloud (`/data merge`, plugins): what [`Self::save`]
+    /// writes. Whether it waits and whom it affected stay; a new `Owner` is looked up by its
+    /// UUID.
+    pub fn apply(&mut self, tag: &Compound) {
+        let loaded = CloudData::load(tag);
+        let owner = if loaded.owner_uuid == self.owner_uuid {
+            self.owner
+        } else {
+            None
+        };
+        *self = CloudData {
+            owner,
+            waiting: self.waiting,
+            victims: std::mem::take(&mut self.victims),
+            ..loaded
+        };
+    }
+}
+
 /// `EntityDimensions.scalable(radius * 2, 0.5)`.
-fn dims_of(radius: f32) -> Dimensions {
+pub fn dims_of(radius: f32) -> Dimensions {
     Dimensions {
         width: radius * 2.0,
         height: 0.5,

@@ -301,6 +301,12 @@ impl Entities {
         }
     }
 
+    /// The UUID and type of `id` as the dropper of an item it drops on its own (Bukkit's
+    /// `EntityDropItemEvent`, [`crate::survival::Effect::DropItem`]).
+    pub fn dropper(&self, id: EntityId) -> Option<(u128, soulshale_data::entity::EntityTypeId)> {
+        self.store.get(id).map(|e| (e.uuid(), e.kind()))
+    }
+
     /// `addFreshEntity`'s spawn event (`crate::hooks::EventKind::EntitySpawn`) of an entity just
     /// added with a reason of `crate::hooks::codes::spawn_reason`; `parent` is the parent or spawner
     /// entity (0 for none). `level` is the level these entities were taken out of (plugins
@@ -314,13 +320,26 @@ impl Entities {
         reason: u32,
         parent: u128,
     ) -> bool {
+        self.spawned_by(level, id, reason, parent, 0)
+    }
+
+    /// [`Self::spawned`] of a boat or minecart `placer` (a player's UUID, 0 for none) placed
+    /// from its item: the placer goes with the vehicle's create event.
+    pub fn spawned_by(
+        &mut self,
+        level: Option<&crate::level::Level>,
+        id: EntityId,
+        reason: u32,
+        parent: u128,
+        placer: u128,
+    ) -> bool {
         let world = crate::hooks::HookWorld {
             level,
             entities: Some(self),
             player: None,
             attributes: None,
         };
-        if self.spawn_event(world, id, reason, parent) {
+        if self.spawn_event_by(world, id, reason, parent, placer) {
             self.added_fresh(id, reason);
             return true;
         }
@@ -334,6 +353,31 @@ impl Entities {
         self.hooks.0.is_some()
     }
 
+    /// The create event (`crate::hooks::EventKind::VehicleCreate`) of a boat or minecart `id`
+    /// about to enter the world by any `addFreshEntity` (its item, a dispenser, `/summon`, a
+    /// structure, a plugin), before its spawn event; `placer` is the player who placed it (0 for
+    /// none). Whether it may stay; other entities and no listener: `true` at one branch.
+    fn vehicle_created(
+        &self,
+        world: crate::hooks::HookWorld<'_>,
+        id: EntityId,
+        placer: u128,
+    ) -> bool {
+        let Some(hooks) = self.hooks_for(crate::hooks::EventKind::VehicleCreate) else {
+            return true;
+        };
+        let Some(e) = self.store.get(id) else {
+            return true;
+        };
+        let kind = e.kind();
+        if crate::vehicle::BoatKind::of(kind).is_none()
+            && crate::minecart::MinecartKind::of(kind).is_none()
+        {
+            return true;
+        }
+        crate::inventory_events::vehicle_create(&*hooks, world, e.uuid(), kind.name(), placer)
+    }
+
     /// The spawn event of [`Self::spawned`] with what plugins may read; whether the entity may
     /// stay (the caller removes it otherwise).
     pub(crate) fn spawn_event(
@@ -343,6 +387,21 @@ impl Entities {
         reason: u32,
         parent: u128,
     ) -> bool {
+        self.spawn_event_by(world, id, reason, parent, 0)
+    }
+
+    /// [`Self::spawn_event`] with the `placer` of a vehicle ([`Self::spawned_by`]).
+    fn spawn_event_by(
+        &self,
+        world: crate::hooks::HookWorld<'_>,
+        id: EntityId,
+        reason: u32,
+        parent: u128,
+        placer: u128,
+    ) -> bool {
+        if !self.vehicle_created(world, id, placer) {
+            return false;
+        }
         let Some(hooks) = self.hooks_for(crate::hooks::EventKind::EntitySpawn) else {
             return true;
         };

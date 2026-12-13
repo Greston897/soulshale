@@ -1,4 +1,4 @@
-abi 1.4
+abi 1.5
 type CommandFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,invocation:*constCommandInvocation,result:*muti32,)->Status
 type SuggestFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,request:*constSuggestRequest,sink:*constListSink<Str>,)->Status
 const node::LITERAL: u32 = 0
@@ -98,7 +98,7 @@ struct SuggestRequest size=48 align=8
   sender: *constSender @8
   remaining: Str @16
   args: Items<CommandArg> @32
-struct Commands size=88 align=8
+struct Commands size=112 align=8
   add(plugin:PluginId,spec:In<CommandSpec>) [host] @8
   run_console(plugin:PluginId,line:Str) [global] @16
   update(plugin:PluginId,player:Uuid) [global] @24
@@ -109,3 +109,6 @@ struct Commands size=88 align=8
   grant(plugin:PluginId,player:Uuid,node:Str,value:Bool,ticks:u32)->u64 [global] @64
   revoke(plugin:PluginId,grant:u64) [global] @72
   remove(plugin:PluginId,name:Str)->Bool [host] @80
+  storage(plugin:PluginId,id:Str)->Bytes [global] @88
+  set_storage(plugin:PluginId,id:Str,nbt:Bytes) [global] @96
+  storage_keys(plugin:PluginId)->Each<Str> [global] @104

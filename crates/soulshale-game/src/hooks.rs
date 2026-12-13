@@ -269,14 +269,29 @@ pub trait LentMenu {
     }
 }
 
+/// What the handlers of an event may change through a [`LentLevel`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LentWrites {
+    /// Blocks, block entities, block containers and the plugin data of loaded chunks. The
+    /// site re-validates its running action when [`crate::level::Level::plugin_writes`] moved.
+    World,
+    /// Only the plugin data of loaded chunks (`Chunk.getPersistentDataContainer`), which the
+    /// game never reads: the site's running action needs no re-validation, so any site that
+    /// holds the level exclusively may lend it this way (block change and fluid flow events).
+    /// Block writes stay `WRONG_OWNER`.
+    PluginData,
+}
+
 /// A level a hook site lends writable to the handlers of one event
-/// ([`GameHooks::event_level`], [`GameHooks::player_interact_level`]): plugin block, block
-/// entity and block container writes apply at once, as on Paper. The site owns the level for
-/// the event and re-validates its running action afterwards when
+/// ([`GameHooks::event_level`], [`GameHooks::player_interact_level`]): plugin writes within
+/// [`Self::writes`] apply at once, as on Paper. The site owns the level for the event and,
+/// lending [`LentWrites::World`], re-validates its running action afterwards when
 /// [`crate::level::Level::plugin_writes`] moved; nested events stay read-only.
 pub struct LentLevel<'a> {
     /// The level.
     pub level: &'a mut Level,
+    /// What the handlers may change.
+    pub writes: LentWrites,
     /// The acting player (UUID) and its inventory, out of the level while its own packets are
     /// handled: read only.
     pub player: Option<(u128, &'a crate::inventory::PlayerInventory)>,
@@ -287,6 +302,7 @@ pub struct LentLevel<'a> {
 impl std::fmt::Debug for LentLevel<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LentLevel")
+            .field("writes", &self.writes)
             .field("player", &self.player.map(|(uuid, _)| uuid))
             .finish_non_exhaustive()
     }
@@ -297,8 +313,18 @@ impl<'a> LentLevel<'a> {
     pub fn of(level: &'a mut Level) -> Self {
         LentLevel {
             level,
+            writes: LentWrites::World,
             player: None,
             attributes: None,
+        }
+    }
+
+    /// A level whose chunk plugin data alone the handlers change ([`LentWrites::PluginData`]),
+    /// no acting player.
+    pub fn plugin_data(level: &'a mut Level) -> Self {
+        LentLevel {
+            writes: LentWrites::PluginData,
+            ..Self::of(level)
         }
     }
 
@@ -800,26 +826,6 @@ pub trait GameHooks: Sync {
                 key: to_type.to_owned(),
                 cause,
                 ..Event::new(EventKind::EntityTransform)
-            },
-        )
-    }
-
-    /// `entity` of `entity_type` is about to drop `item` on its own (a chicken's egg; Paper's
-    /// `EntityDropItemEvent`). `false` cancels it: nothing drops.
-    fn entity_drop_item(
-        &self,
-        world: HookWorld<'_>,
-        entity: u128,
-        entity_type: &str,
-        item: &str,
-    ) -> bool {
-        self.cancellable(
-            world,
-            Event {
-                entity,
-                entity_type: entity_type.to_owned(),
-                key: item.to_owned(),
-                ..Event::new(EventKind::EntityDropItem)
             },
         )
     }

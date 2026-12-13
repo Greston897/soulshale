@@ -106,22 +106,6 @@ pub enum SoulshaleOp {
     PregenResume,
     /// `soulshale pregen cancel [<world>]`.
     PregenCancel,
-    /// `soulshale trim start [<world>] [inhabited <seconds>]`: scans and shows the plan.
-    TrimStart,
-    /// `soulshale trim confirm [<world>]`.
-    TrimConfirm,
-    /// `soulshale trim [status]`.
-    TrimStatus,
-    /// `soulshale trim pause [<world>]`.
-    TrimPause,
-    /// `soulshale trim continue [<world>]` (also `resume`).
-    TrimResume,
-    /// `soulshale trim cancel [<world>]`.
-    TrimCancel,
-    /// `soulshale trim undo [<world>]`.
-    TrimUndo,
-    /// `soulshale trim purge [<world>]`.
-    TrimPurge,
     /// `soulshale dump`: a zip for bug reports.
     Dump,
     /// `soulshale tunnel [status]`: the tunnel to the relay (#673).
@@ -154,11 +138,7 @@ impl SoulshaleOp {
             | Self::PluginsDisable
             | Self::PluginsLoad
             | Self::PregenConfirm
-            | Self::PregenResume
-            | Self::TrimConfirm
-            | Self::TrimResume
-            | Self::TrimUndo
-            | Self::TrimPurge => true,
+            | Self::PregenResume => true,
             Self::Help
             | Self::Version
             | Self::Status
@@ -198,10 +178,6 @@ impl SoulshaleOp {
             | Self::PregenStatus
             | Self::PregenPause
             | Self::PregenCancel
-            | Self::TrimStart
-            | Self::TrimStatus
-            | Self::TrimPause
-            | Self::TrimCancel
             | Self::Dump
             | Self::Tunnel
             | Self::TunnelOn
@@ -222,7 +198,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 23] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 22] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -335,12 +311,6 @@ impl SoulshaleOp {
             SoulshaleOp::PregenStatus,
             "pregen",
             "soulshale.command.pregen",
-            level::OWNERS,
-        ),
-        (
-            SoulshaleOp::TrimStatus,
-            "trim",
-            "soulshale.command.trim",
             level::OWNERS,
         ),
         (

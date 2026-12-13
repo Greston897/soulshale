@@ -1,0 +1,115 @@
+{
+  "description": "A survival player who is no operator places stone at the edge of the spawn protection (radius 16 around 8 -60 5, so x up to 24) of a server that has operators: on top of a protected block (denied: overlay message, the two block updates, no slot update), through the west face of an unprotected block into the protected column x = 24 (Vanilla checks only the clicked block: placed), through the east face of a protected block out to x = 25 (denied) and on top of an unprotected block (placed). The client view holds the inventory slots the client gets.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "dimensions": true,
+  "client_view": true,
+  "client_packets": true,
+  "server": {
+    "spawn_protection": 16,
+    "operators": true,
+    "spawn": [
+      8,
+      -60,
+      5
+    ]
+  },
+  "region": [
+    [
+      20,
+      -62,
+      2
+    ],
+    [
+      28,
+      -56,
+      9
+    ]
+  ],
+  "ticks": 16,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        26.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        90.0,
+        30.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:stone",
+          8
+        ]
+      ]
+    }
+  ],
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        25,
+        -60,
+        5
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "set",
+      "pos": [
+        24,
+        -60,
+        7
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "setworldspawn 8 -60 5"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "use_item_on",
+      "data": "000000060000005fc3013f0000003f8000003f000000000001",
+      "what": "UseItemOn { hand 0, 24 -61 5, up, hit (0.5, 1.0, 0.5) }"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "p",
+      "packet": "use_item_on",
+      "data": "000000064000005fc404000000003f0000003f000000000002",
+      "what": "UseItemOn { hand 0, 25 -60 5, west, hit (0.0, 0.5, 0.5) }"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "p",
+      "packet": "use_item_on",
+      "data": "000000060000007fc4053f8000003f0000003f000000000003",
+      "what": "UseItemOn { hand 0, 24 -60 7, east, hit (1.0, 0.5, 0.5) }"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p",
+      "packet": "use_item_on",
+      "data": "000000064000005fc4013f0000003f8000003f000000000004",
+      "what": "UseItemOn { hand 0, 25 -60 5, up, hit (0.5, 1.0, 0.5) }"
+    }
+  ]
+}

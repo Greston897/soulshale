@@ -312,6 +312,9 @@ impl Level {
             && ents
                 .hooks_for(crate::hooks::EventKind::ProjectileLaunch)
                 .is_none()
+            && ents
+                .hooks_for(crate::hooks::EventKind::VehicleCreate)
+                .is_none()
         {
             return f(&mut self.entities, None, &self.network_ids);
         }
@@ -331,6 +334,10 @@ impl Level {
             .entities
             .hooks_for(crate::hooks::EventKind::EntitySpawn)
             .is_some()
+            || self
+                .entities
+                .hooks_for(crate::hooks::EventKind::VehicleCreate)
+                .is_some()
         {
             for id in loaded {
                 if !self.spawned(id, reason, 0) {
@@ -775,21 +782,7 @@ impl Level {
                 nbt.insert("Item", crate::inventory::stack_to_nbt(&data.stack));
             }
         } else if kind == ids::FALLING_BLOCK {
-            let data = self.entities.falling_block(id)?;
-            nbt.insert(
-                "BlockState",
-                super::block_entity::write_state_codec(data.state),
-            );
-            nbt.insert("Time", data.time);
-            nbt.insert("DropItem", data.drop_item);
-            nbt.insert("HurtEntities", data.hurt_entities);
-            nbt.insert("FallHurtAmount", Tag::Float(data.fall_hurt_amount));
-            nbt.insert("FallHurtMax", Tag::Int(data.fall_hurt_max));
-            if let Some(c) = &data.block_data {
-                nbt.insert("TileEntityData", Tag::Compound(c.as_ref().clone()));
-            }
-            nbt.insert("CancelDrop", data.cancel_drop);
-            nbt.insert("fall_distance", Tag::Double(data.fall_distance));
+            crate::block::falling::save_data(self.entities.falling_block(id)?, &mut nbt);
         } else {
             let data = self.entities.primed_tnt(id)?;
             nbt.insert("fuse", data.fuse as i16);
@@ -1256,22 +1249,11 @@ fn create_entity_in(
             .unwrap_or_else(|| soulshale_data::block::ids::SAND.default_state());
         let mut data = FallingBlockData::new(
             state,
-            flag(&nbt, "DropItem").unwrap_or(true),
+            true,
             BlockPos::containing(base.pos.x, base.pos.y, base.pos.z),
             crate::mob::new_entity_seed(),
         );
-        data.time = int(&nbt, "Time").unwrap_or(0);
-        data.hurt_entities = flag(&nbt, "HurtEntities")
-            .unwrap_or_else(|| crate::block::falling::is_anvil(state.block()));
-        data.fall_hurt_amount =
-            crate::mob::entity_nbt::get_float(&nbt, "FallHurtAmount").unwrap_or(0.0);
-        data.fall_hurt_max = int(&nbt, "FallHurtMax").unwrap_or(40);
-        data.cancel_drop = flag(&nbt, "CancelDrop").unwrap_or(false);
-        data.fall_distance =
-            crate::mob::entity_nbt::get_double(&nbt, "fall_distance").unwrap_or(0.0);
-        if let Some(Tag::Compound(c)) = nbt.get("TileEntityData") {
-            data.block_data = Some(Box::new(c.clone()));
-        }
+        crate::block::falling::load_data(&mut data, &nbt);
         ents.spawn_falling_block(new, data)
     } else {
         let state = nbt
@@ -1302,10 +1284,6 @@ fn or_default(nbt: &mut Compound, name: &str, value: Tag) {
     if nbt.get(name).is_none() {
         nbt.insert(name, value);
     }
-}
-
-fn int(nbt: &Compound, name: &str) -> Option<i32> {
-    crate::mob::entity_nbt::get_int(nbt, name)
 }
 
 fn flag(nbt: &Compound, name: &str) -> Option<bool> {

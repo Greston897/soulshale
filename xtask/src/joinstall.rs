@@ -15,7 +15,12 @@
 //! The run fails when the watchdog warns (no tick finished for [`STALL_SECONDS`]), the
 //! server falls behind ("Can't keep up"), a player does not get in within [`JOIN_LIMIT`] or
 //! is disconnected. Linux only (`taskset`). Server folder and logs: `target/join-stall/`.
+//! A failure prints what explains it without the server folder (a build cleanup may remove it
+//! before anybody looks): the watchdog's reports with the tick thread's phase and stack, the
+//! guard's own steps in between, and per stall the threads that were runnable on the server's
+//! cores at that moment with the host's load.
 
+use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -47,6 +52,10 @@ const BURST: u32 = 4;
 const SEED: &str = "1088";
 /// Lines of the server log that fail the run.
 const STALL_SIGNS: [&str; 2] = ["has not responded for", "Can't keep up!"];
+/// Prefix of the guard's own step lines among the server's lines.
+const MARK: &str = "[join-stall]";
+/// Stalls whose runnable threads are listed (the first ones; later ones repeat the picture).
+const SNAPSHOTS: usize = 3;
 
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     if !cfg!(target_os = "linux") {
@@ -80,18 +89,12 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let mut run = Run::start(&soulshale, &out, &cores)?;
     let result = run.drive(&loadbot, &cores);
     run.end();
-    let stalls: Vec<&String> = run
-        .server
-        .seen
-        .iter()
-        .filter(|l| STALL_SIGNS.iter().any(|sign| l.contains(sign)))
-        .collect();
     let log = out.join("run.log");
-    if !stalls.is_empty() {
-        let lines: Vec<&str> = stalls.iter().map(|l| l.as_str()).collect();
+    if run.server.seen.iter().any(|l| is_stall(l)) {
         return Err(format!(
-            "join-stall: the server stalled for more than {STALL_SECONDS} s:\n{}\nsee {}",
-            lines.join("\n"),
+            "join-stall: the server stalled for more than {STALL_SECONDS} s (server cores {cores}):\n{}\n{}see {}",
+            report(&run.server.seen),
+            run.snapshots.join(""),
             log.display()
         ));
     }
@@ -103,6 +106,61 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         out.display()
     );
     Ok(())
+}
+
+fn is_stall(line: &str) -> bool {
+    STALL_SIGNS.iter().any(|sign| line.contains(sign))
+}
+
+/// The lines that explain a stall: the watchdog's (its warnings with the busy threads' phases
+/// and stacks), the server falling behind and the guard's steps.
+fn report(seen: &[String]) -> String {
+    let lines: Vec<&str> = seen
+        .iter()
+        .filter(|l| l.contains("[Server Watchdog/") || l.starts_with(MARK) || is_stall(l))
+        .map(String::as_str)
+        .collect();
+    lines.join("\n")
+}
+
+/// The threads runnable on `cores` right now (state R; the busy loops are among them) and the
+/// host's load: who took the server's CPU time while a tick stalled.
+fn snapshot(cores: &str, stall: &str) -> String {
+    let cores: Vec<&str> = cores.split(',').collect();
+    let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    let mut text = format!("while {stall:?}: load {}", load.trim());
+    let ps = Command::new("ps")
+        .args(["-eLo", "psr=,stat=,cls=,ni=,pid=,tid=,comm="])
+        .output();
+    match ps {
+        Ok(out) => {
+            let listing = String::from_utf8_lossy(&out.stdout);
+            let mut others = 0;
+            let _ = writeln!(text, "; runnable on cores {}:", cores.join(","));
+            for line in listing.lines() {
+                let mut fields = line.split_whitespace();
+                let (Some(psr), Some(stat)) = (fields.next(), fields.next()) else {
+                    continue;
+                };
+                if !stat.starts_with('R') {
+                    continue;
+                }
+                if cores.contains(&psr) {
+                    let _ = writeln!(text, "  {}", line.trim());
+                } else {
+                    others += 1;
+                }
+            }
+            let _ = writeln!(
+                text,
+                "  ({others} more runnable threads on the other cores)"
+            );
+        }
+        Err(e) => {
+            let _ = writeln!(text, "; ps: {e}");
+        }
+    }
+    text
 }
 
 /// The two last cores this process may run on (all of them if it has fewer), as a `taskset`
@@ -135,6 +193,12 @@ struct Run {
     port: u16,
     bots: Vec<(Child, ChildStdin)>,
     busy: Vec<Child>,
+    cores: String,
+    /// Server lines already looked at for stalls.
+    checked: usize,
+    /// Runnable threads and host load at the first stalls.
+    snapshots: Vec<String>,
+    start: Instant,
 }
 
 impl Run {
@@ -177,13 +241,49 @@ impl Run {
             port,
             bots: Vec::new(),
             busy: Vec::new(),
+            cores: cores.to_owned(),
+            checked: 0,
+            snapshots: Vec::new(),
+            start: Instant::now(),
         })
+    }
+
+    /// Reads the server's new lines; at the first stalls notes what ran on its cores.
+    fn pump(&mut self) -> bool {
+        let alive = self.server.pump();
+        for i in self.checked..self.server.seen.len() {
+            let line = &self.server.seen[i];
+            if self.snapshots.len() < SNAPSHOTS && is_stall(line) {
+                self.snapshots.push(snapshot(&self.cores, line));
+            }
+        }
+        self.checked = self.server.seen.len();
+        alive
+    }
+
+    fn pause(&mut self, d: Duration) {
+        let until = Instant::now() + d;
+        while Instant::now() < until {
+            self.pump();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Notes a step of the guard among the server's lines (for the failure report).
+    fn mark(&mut self, step: &str) {
+        self.pump();
+        let at = self.start.elapsed().as_secs_f64();
+        self.server
+            .seen
+            .push(format!("{MARK} {at:.1} s after Done: {step}"));
+        self.checked = self.server.seen.len();
     }
 
     /// Joins the players under load, then moves them around; returns the time until all were
     /// in.
     fn drive(&mut self, loadbot: &Path, cores: &str) -> Result<Duration> {
-        self.server.pause(WARM_TIME);
+        self.pause(WARM_TIME);
+        self.mark("busy loops start");
         for core in cores.split(',') {
             let busy = Command::new("taskset")
                 .args(["-c", core, "sh", "-c", "while :; do :; done"])
@@ -192,7 +292,8 @@ impl Run {
                 .map_err(|e| format!("busy loop: {e}"))?;
             self.busy.push(busy);
         }
-        self.server.pause(BUSY_LEAD);
+        self.pause(BUSY_LEAD);
+        self.mark("players join");
         let t = Instant::now();
         self.bots(loadbot, "s", STEADY, &["--join-rate", "1"])?;
         self.bots(
@@ -203,10 +304,11 @@ impl Run {
         )?;
         let players = usize::try_from(STEADY + BURST).unwrap_or(usize::MAX);
         loop {
-            if t.elapsed() >= BUSY_TIME {
+            if t.elapsed() >= BUSY_TIME && !self.busy.is_empty() {
                 self.stop_busy();
+                self.mark("busy loops stop");
             }
-            let alive = self.server.pump();
+            let alive = self.pump();
             let joined = self
                 .server
                 .seen
@@ -229,6 +331,7 @@ impl Run {
         }
         let joined = t.elapsed();
         self.stop_busy();
+        self.mark("all players in, busy loops off; dimension changes, teleport, deaths");
         for command in [
             "execute in minecraft:the_nether run tp s00000 0 100 0",
             "execute in minecraft:the_end run tp b00000 100 70 0",
@@ -238,7 +341,8 @@ impl Run {
         ] {
             writeln!(self.console, "{command}").map_err(|e| format!("console: {e}"))?;
         }
-        self.server.pause(WALK_TIME);
+        self.pause(WALK_TIME);
+        self.mark("walk ends");
         self.check_bots()?;
         Ok(joined)
     }
@@ -300,6 +404,6 @@ impl Run {
         // Killed, not stopped: the final save is no tick, and nothing of the world is needed.
         let _ = self.server.child.kill();
         let _ = self.server.child.wait();
-        self.server.pump();
+        self.pump();
     }
 }

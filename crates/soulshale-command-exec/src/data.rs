@@ -272,7 +272,8 @@ pub fn apply_entity_nbt(
     if soulshale_game::decoration::apply_nbt(entities, id, data) {
         return Ok(());
     }
-    // `readAdditionalSaveData` of mobs, minecarts, boats and primed TNT.
+    // `readAdditionalSaveData` of mobs, minecarts, boats, primed TNT and the other kinds
+    // ([`apply_object_nbt`]).
     let (game_time, day_time) = (entities.game_time, entities.day_time);
     if let Some(m) = entities.mob_mut(id) {
         let before = soulshale_game::mob::kinds::mob_dimensions(m);
@@ -296,6 +297,8 @@ pub fn apply_entity_nbt(
         if let Some(power) = soulshale_game::mob::entity_nbt::get_float(data, "explosion_power") {
             tnt.explosion_power = power.clamp(0.0, 128.0);
         }
+    } else {
+        apply_object_nbt(entities, id, data);
     }
     if data.get("angry_at").is_some() {
         soulshale_game::mob::common::target_anger_on_load(entities, id);
@@ -354,6 +357,32 @@ pub fn apply_entity_nbt(
         e.mark_data_dirty();
     }
     Ok(())
+}
+
+/// `readAdditionalSaveData` of the entities that are no mob, vehicle or TNT: experience
+/// orbs, arrows, area effect clouds (a new radius resizes it), falling blocks, projectiles
+/// and special entities.
+fn apply_object_nbt(entities: &mut Entities, id: EntityId, data: &Compound) {
+    let Some(kind) = entities.store.get(id).map(|e| e.kind()) else {
+        return;
+    };
+    if let Some(o) = entities.experience_orb_mut(id) {
+        soulshale_game::mob::nbt::apply_orb(o, data);
+    } else if let Some(a) = entities.arrow_mut(id) {
+        soulshale_game::mob::nbt::apply_arrow(a, kind, data);
+    } else if let Some(c) = entities.cloud_mut(id) {
+        c.apply(data);
+        let dims = soulshale_game::effect::cloud::dims_of(c.radius);
+        if let Some(mut e) = entities.store.get_mut(id) {
+            e.set_dims(dims);
+        }
+    } else if let Some(f) = entities.falling_block_mut(id) {
+        soulshale_game::block::falling::load_data(f, data);
+    } else if let Some(m) = entities.missile_mut(id) {
+        soulshale_game::mob::missile::apply(m, data);
+    } else if let Some(s) = entities.special_mut(id) {
+        soulshale_game::mob::boss::special::apply(s, kind, data);
+    }
 }
 
 fn e_kind_is_item(entities: &Entities, id: EntityId) -> bool {

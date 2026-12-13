@@ -1,6 +1,6 @@
 //! Commands: their execution lives in `soulshale-command-exec` and is re-exported here; the
 //! `/soulshale` subcommands that drive the server itself (administration, backups,
-//! restarts, schedules, pregeneration, trimming, plugins, the tunnel) live here, behind the
+//! restarts, schedules, pregeneration, plugins, the tunnel) live here, behind the
 //! server's command frame.
 
 pub use soulshale_command_exec::*;
@@ -17,7 +17,6 @@ mod restart_cmd;
 pub(crate) mod schedule_cmd;
 pub(crate) mod soulshale_cmd;
 mod soulshale_debug;
-mod trim_cmd;
 mod tunnel_cmd;
 mod voice_cmd;
 

@@ -1282,6 +1282,7 @@ pub fn hurt_boat(
         }
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         env.out.push(Effect::DropItem {
+            dropper: ents.dropper(id),
             random: item_random,
             uuid,
             pos,

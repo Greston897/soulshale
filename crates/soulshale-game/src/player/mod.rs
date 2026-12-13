@@ -494,6 +494,58 @@ pub fn player_event(
     Some(event)
 }
 
+/// What a player picks with a middle click: a block or an entity.
+#[derive(Debug, Clone, Copy)]
+pub enum Picked {
+    /// The block at the position (`PLAYER_PICK_BLOCK`).
+    Block(soulshale_base::BlockPos),
+    /// The entity of the UUID and its type (`PLAYER_PICK_ENTITY`).
+    Entity(u128, soulshale_data::entity::EntityTypeId),
+}
+
+/// Paper's `PlayerPickBlockEvent` and `PlayerPickEntityEvent` (`tryPickItem`) of `player`
+/// picking `stack` into the `slots` of [`crate::inventory::PlayerInventory::pick_slots`]: the
+/// slots to use as the handlers left them, `None` when cancelled. Without a listener the slots
+/// as they are, after one check.
+#[allow(clippy::too_many_arguments, reason = "the event's fields")]
+pub fn pick_event(
+    hooks: &dyn crate::hooks::GameHooks,
+    world: crate::hooks::HookWorld<'_>,
+    player: u128,
+    picked: Picked,
+    stack: &crate::item::ItemStack,
+    include_data: bool,
+    slots: (usize, Option<usize>),
+) -> Option<(usize, Option<usize>)> {
+    let kind = match picked {
+        Picked::Block(_) => crate::hooks::EventKind::PlayerPickBlock,
+        Picked::Entity(..) => crate::hooks::EventKind::PlayerPickEntity,
+    };
+    let source = |s: Option<usize>| s.and_then(|s| i64::try_from(s).ok()).unwrap_or(-1);
+    let event = player_event(hooks, world, kind, player, |e| {
+        e.player = player;
+        match picked {
+            Picked::Block(pos) => e.pos = pos,
+            Picked::Entity(uuid, kind) => {
+                e.other = uuid;
+                kind.name().clone_into(&mut e.other_type);
+            }
+        }
+        e.item = crate::hooks::item_snbt(stack);
+        e.flags = u32::from(include_data);
+        e.value = i64::try_from(slots.0).unwrap_or(0);
+        e.extra = source(slots.1);
+    });
+    let Some(event) = event else {
+        return Some(slots);
+    };
+    if event.cancelled {
+        return None;
+    }
+    let target = usize::try_from(event.value).unwrap_or(usize::MAX);
+    Some((target, usize::try_from(event.extra).ok()))
+}
+
 /// Paper's `PlayerLocaleChangeEvent` (`ServerPlayer.updateOptions`): the client reported
 /// another language than before (`PLAYER_LOCALE_CHANGE`).
 pub fn locale_change(

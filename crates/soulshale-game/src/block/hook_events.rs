@@ -33,7 +33,7 @@ pub fn state_text(state: BlockState) -> String {
 /// one). `true` when no plugin listens.
 #[inline]
 pub fn allows(
-    level: &Level,
+    level: &mut Level,
     kind: crate::hooks::EventKind,
     pos: BlockPos,
     new: BlockState,
@@ -47,7 +47,7 @@ pub fn allows(
                 state: Some(new),
                 ..Event::new(kind)
             };
-            hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+            hooks.event_level(&mut crate::hooks::LentLevel::plugin_data(level), &mut ev);
             !ev.cancelled
         }
     }

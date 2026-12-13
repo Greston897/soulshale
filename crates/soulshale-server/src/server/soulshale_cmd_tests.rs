@@ -51,11 +51,11 @@ fn soulshale_commands_answer() {
         step(&mut server);
     }
     let help = run(&mut server, "soulshale", "Page");
-    assert!(help.contains("--- Soulshale commands (1/4) ---"), "{help}");
+    assert!(help.contains("--- Soulshale commands (1/3) ---"), "{help}");
     assert!(help.contains("/soulshale profile [<seconds>] - "), "{help}");
     let page = run(&mut server, "soul help 3", "Page");
     assert!(
-        page.contains("(3/4)") && page.contains("/soulshale dump"),
+        page.contains("(3/3)") && page.contains("/soulshale dump"),
         "{page}"
     );
     let usage = run(&mut server, "soul debug", "Usage");

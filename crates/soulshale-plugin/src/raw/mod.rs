@@ -78,6 +78,7 @@ tables! {
     worldgen: worldgen::Worldgen [optional];
     client: client::Client [optional];
     structures: structures::Structures [optional];
+    trim: trim::Trim [optional];
 }
 
 /// One interface table from the host, or `None` when it has none of that version.

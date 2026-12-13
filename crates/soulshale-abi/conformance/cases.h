@@ -198,6 +198,9 @@ static void conf_push_ServerCommand(void *state, const SoulServerCommand *item) 
 static void conf_push_Str(void *state, const SoulStr *item) { conf_pushed(state, item); }
 static void conf_push_StructureRef(void *state, const SoulStructureRef *item) { conf_pushed(state, item); }
 static void conf_push_TeamInfo(void *state, const SoulTeamInfo *item) { conf_pushed(state, item); }
+static void conf_push_TrimArea(void *state, const SoulTrimArea *item) { conf_pushed(state, item); }
+static void conf_push_TrimChunk(void *state, const SoulTrimChunk *item) { conf_pushed(state, item); }
+static void conf_push_TrimRegion(void *state, const SoulTrimRegion *item) { conf_pushed(state, item); }
 static void conf_push_Uuid(void *state, const SoulUuid *item) { conf_pushed(state, item); }
 static void conf_push_WorldHandle(void *state, const SoulWorldHandle *item) { conf_pushed(state, item); }
 static void conf_push_WorldInfo(void *state, const SoulWorldInfo *item) { conf_pushed(state, item); }
@@ -1427,6 +1430,30 @@ static SoulStatus conf_call_Commands_remove(ConfCall *c, const void *table) {
     SoulBool *out = &o.v;
     conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
     return conf_done(c, t->remove(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Commands_storage(ConfCall *c, const void *table) {
+    const SoulCommands *t = (const SoulCommands *)table;
+    SoulStr a1;
+    a1 = conf_str(c);
+    const SoulByteSink *out = conf_bytesink(c);
+    return conf_done(c, t->storage(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Commands_set_storage(ConfCall *c, const void *table) {
+    const SoulCommands *t = (const SoulCommands *)table;
+    SoulStr a1;
+    a1 = conf_str(c);
+    SoulBytes a2;
+    a2 = conf_bytes(c);
+    return conf_done(c, t->set_storage(c->plugin, a1, a2));
+}
+
+static SoulStatus conf_call_Commands_storage_keys(ConfCall *c, const void *table) {
+    const SoulCommands *t = (const SoulCommands *)table;
+    SoulListSink_Str sink = {(uint32_t)sizeof sink, c, conf_push_Str};
+    const SoulListSink_Str *out = &sink;
+    return conf_done(c, t->storage_keys(c->plugin, out));
 }
 
 static SoulStatus conf_call_Players_online(ConfCall *c, const void *table) {
@@ -6256,7 +6283,208 @@ static SoulStatus conf_call_Structures_forget(ConfCall *c, const void *table) {
     return conf_done(c, t->forget(c->plugin, a1, a2));
 }
 
-#define CONF_INTERFACES 28
+static SoulStatus conf_call_Trim_world(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    struct { SoulTrimWorld v; uint8_t canary[CONF_CANARY]; } o;
+    SoulTrimWorld *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_SIZED);
+    return conf_done(c, t->world(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Trim_generator(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStrBuf *out = conf_strbuf(c);
+    return conf_done(c, t->generator(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Trim_dimension(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStrBuf *out = conf_strbuf(c);
+    return conf_done(c, t->dimension(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Trim_regions(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    uint32_t a2;
+    a2 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    SoulListSink_TrimRegion sink = {(uint32_t)sizeof sink, c, conf_push_TrimRegion};
+    const SoulListSink_TrimRegion *out = &sink;
+    return conf_done(c, t->regions(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Trim_scan_region(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    int32_t a2;
+    a2 = (int32_t)conf_int(c, sizeof(int32_t));
+    int32_t a3;
+    a3 = (int32_t)conf_int(c, sizeof(int32_t));
+    int64_t a4;
+    a4 = (int64_t)conf_int(c, sizeof(int64_t));
+    SoulListSink_TrimChunk sink = {(uint32_t)sizeof sink, c, conf_push_TrimChunk};
+    const SoulListSink_TrimChunk *out = &sink;
+    return conf_done(c, t->scan_region(c->plugin, a1, a2, a3, a4, out));
+}
+
+static SoulStatus conf_call_Trim_places(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    int32_t a2;
+    a2 = (int32_t)conf_int(c, sizeof(int32_t));
+    int32_t a3;
+    a3 = (int32_t)conf_int(c, sizeof(int32_t));
+    SoulListSink_TrimArea sink = {(uint32_t)sizeof sink, c, conf_push_TrimArea};
+    const SoulListSink_TrimArea *out = &sink;
+    return conf_done(c, t->places(c->plugin, a1, a2, a3, out));
+}
+
+static SoulStatus conf_call_Trim_poi_places(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    int32_t a2;
+    a2 = (int32_t)conf_int(c, sizeof(int32_t));
+    int32_t a3;
+    a3 = (int32_t)conf_int(c, sizeof(int32_t));
+    int32_t a4;
+    a4 = (int32_t)conf_int(c, sizeof(int32_t));
+    SoulListSink_TrimArea sink = {(uint32_t)sizeof sink, c, conf_push_TrimArea};
+    const SoulListSink_TrimArea *out = &sink;
+    return conf_done(c, t->poi_places(c->plugin, a1, a2, a3, a4, out));
+}
+
+static SoulStatus conf_call_Trim_run_create(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStrBuf *out = conf_strbuf(c);
+    return conf_done(c, t->run_create(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Trim_runs(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStrBuf *out = conf_strbuf(c);
+    return conf_done(c, t->runs(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Trim_run_info(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStr a2;
+    a2 = conf_str(c);
+    struct { SoulTrimRun v; uint8_t canary[CONF_CANARY]; } o;
+    SoulTrimRun *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_SIZED);
+    return conf_done(c, t->run_info(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Trim_run_read(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStr a2;
+    a2 = conf_str(c);
+    const SoulByteSink *out = conf_bytesink(c);
+    return conf_done(c, t->run_read(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Trim_run_write(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStr a2;
+    a2 = conf_str(c);
+    SoulBytes a3;
+    a3 = conf_bytes(c);
+    return conf_done(c, t->run_write(c->plugin, a1, a2, a3));
+}
+
+static SoulStatus conf_call_Trim_run_remove(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStr a2;
+    a2 = conf_str(c);
+    return conf_done(c, t->run_remove(c->plugin, a1, a2));
+}
+
+static SoulStatus conf_call_Trim_remove(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStr a2;
+    a2 = conf_str(c);
+    SoulItems_i64 a3;
+    { int64_t *e5 = (int64_t *)conf_alloc(c, 1 * sizeof *e5);
+    e5[0] = (int64_t)conf_int(c, sizeof(int64_t));
+    a3.ptr = e5; a3.len = conf_count(c, 1); }
+    SoulItems_u64 a4;
+    { uint64_t *e9 = (uint64_t *)conf_alloc(c, 1 * sizeof *e9);
+    e9[0] = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    a4.ptr = e9; a4.len = conf_count(c, 1); }
+    int64_t a5;
+    a5 = (int64_t)conf_int(c, sizeof(int64_t));
+    struct { SoulTrimRemoved v; uint8_t canary[CONF_CANARY]; } o;
+    SoulTrimRemoved *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_SIZED);
+    return conf_done(c, t->remove(c->plugin, a1, a2, a3, a4, a5, out));
+}
+
+static SoulStatus conf_call_Trim_undo_files(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStr a2;
+    a2 = conf_str(c);
+    struct { uint32_t v; uint8_t canary[CONF_CANARY]; } o;
+    uint32_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->undo_files(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Trim_restore(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulStr a2;
+    a2 = conf_str(c);
+    uint32_t a3;
+    a3 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    struct { SoulTrimRestored v; uint8_t canary[CONF_CANARY]; } o;
+    SoulTrimRestored *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_SIZED);
+    return conf_done(c, t->restore(c->plugin, a1, a2, a3, out));
+}
+
+static SoulStatus conf_call_Trim_backup(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    SoulStr a1;
+    a1 = conf_str(c);
+    return conf_done(c, t->backup(c->plugin, a1));
+}
+
+static SoulStatus conf_call_Trim_busy(ConfCall *c, const void *table) {
+    const SoulTrim *t = (const SoulTrim *)table;
+    struct { SoulBool v; uint8_t canary[CONF_CANARY]; } o;
+    SoulBool *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->busy(c->plugin, out));
+}
+
+#define CONF_INTERFACES 29
 static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.lifecycle", SOUL_LIFECYCLE_MAJOR, SOUL_LIFECYCLE_MINOR, sizeof(SoulLifecycle), CONF_TIER_CORE},
     {"soulshale.data", SOUL_DATA_MAJOR, SOUL_DATA_MINOR, sizeof(SoulData), CONF_TIER_CORE},
@@ -6286,9 +6514,10 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.worldgen", SOUL_WORLDGEN_MAJOR, SOUL_WORLDGEN_MINOR, sizeof(SoulWorldgen), CONF_TIER_COMMON},
     {"soulshale.client", SOUL_CLIENT_MAJOR, SOUL_CLIENT_MINOR, sizeof(SoulClient), CONF_TIER_COMMON},
     {"soulshale.structures", SOUL_STRUCTURES_MAJOR, SOUL_STRUCTURES_MINOR, sizeof(SoulStructures), CONF_TIER_COMMON},
+    {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 497
+#define CONF_FUNCTIONS 518
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -6335,6 +6564,9 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {3, "grant", offsetof(SoulCommands, grant), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Commands_grant},
     {3, "revoke", offsetof(SoulCommands, revoke), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Commands_revoke},
     {3, "remove", offsetof(SoulCommands, remove), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Commands_remove},
+    {3, "storage", offsetof(SoulCommands, storage), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_BYTES_OUT, conf_call_Commands_storage},
+    {3, "set_storage", offsetof(SoulCommands, set_storage), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Commands_set_storage},
+    {3, "storage_keys", offsetof(SoulCommands, storage_keys), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Commands_storage_keys},
     {4, "online", offsetof(SoulPlayers, online), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_online},
     {4, "find", offsetof(SoulPlayers, find), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Players_find},
     {4, "name", offsetof(SoulPlayers, name), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_OUT, conf_call_Players_name},
@@ -6787,4 +7019,22 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {27, "release", offsetof(SoulStructures, release), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Structures_release},
     {27, "store", offsetof(SoulStructures, store), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Structures_store},
     {27, "forget", offsetof(SoulStructures, forget), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Structures_forget},
+    {28, "world", offsetof(SoulTrim, world), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Trim_world},
+    {28, "generator", offsetof(SoulTrim, generator), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_generator},
+    {28, "dimension", offsetof(SoulTrim, dimension), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_dimension},
+    {28, "regions", offsetof(SoulTrim, regions), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_regions},
+    {28, "scan_region", offsetof(SoulTrim, scan_region), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_scan_region},
+    {28, "places", offsetof(SoulTrim, places), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_places},
+    {28, "poi_places", offsetof(SoulTrim, poi_places), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_poi_places},
+    {28, "run_create", offsetof(SoulTrim, run_create), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_run_create},
+    {28, "runs", offsetof(SoulTrim, runs), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_runs},
+    {28, "run_info", offsetof(SoulTrim, run_info), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_info},
+    {28, "run_read", offsetof(SoulTrim, run_read), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN | CONF_F_BYTES_OUT, conf_call_Trim_run_read},
+    {28, "run_write", offsetof(SoulTrim, run_write), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_write},
+    {28, "run_remove", offsetof(SoulTrim, run_remove), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_remove},
+    {28, "remove", offsetof(SoulTrim, remove), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_remove},
+    {28, "undo_files", offsetof(SoulTrim, undo_files), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_undo_files},
+    {28, "restore", offsetof(SoulTrim, restore), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_restore},
+    {28, "backup", offsetof(SoulTrim, backup), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Trim_backup},
+    {28, "busy", offsetof(SoulTrim, busy), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, 0, conf_call_Trim_busy},
 };

@@ -682,6 +682,16 @@ pub fn load_orb(tag: &Compound) -> Option<(Vec3, Vec3, u128, ExperienceOrbData)>
     ))
 }
 
+/// `ExperienceOrb.readAdditionalSaveData` into a live orb (`/data merge`, plugins): what
+/// [`save_orb`] writes; who it follows, its random and its movement state stay.
+pub fn apply_orb(o: &mut ExperienceOrbData, tag: &Compound) {
+    o.value = int(tag, "Value").unwrap_or(1);
+    o.count = int(tag, "Count").unwrap_or(1).max(1);
+    o.age = int(tag, "Age").unwrap_or(0);
+    o.health = int(tag, "Health").unwrap_or(5);
+    o.fall_distance = double(tag, "fall_distance").unwrap_or(0.0);
+}
+
 /// The common part of an entity loaded from NBT.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoadedEntity {
@@ -832,21 +842,7 @@ pub fn load_arrow(
     if !super::projectile::is_arrow_kind(kind) {
         return None;
     }
-    // The pickup item; a missing one is the kind's default item.
-    let item = match tag.get("item") {
-        Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
-        _ => crate::item::ItemStack::default(),
-    };
-    let item = if item.is_empty() {
-        let name = if kind == ids::SPECTRAL_ARROW {
-            "minecraft:spectral_arrow"
-        } else {
-            "minecraft:arrow"
-        };
-        crate::item::ItemStack::new(soulshale_data::registry::ITEM.id(name).unwrap_or(0), 1)
-    } else {
-        item
-    };
+    let item = arrow_item(kind, tag);
     let e = load_entity(tag)?;
     let damage = double(tag, "damage").unwrap_or(2.0);
     Some((
@@ -887,6 +883,54 @@ pub fn load_arrow(
             last_deflected: None,
         },
     ))
+}
+
+/// The pickup item of an arrow's NBT; a missing one is the kind's default item.
+fn arrow_item(kind: EntityTypeId, tag: &Compound) -> crate::item::ItemStack {
+    let item = match tag.get("item") {
+        Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
+        _ => crate::item::ItemStack::default(),
+    };
+    if !item.is_empty() {
+        return item;
+    }
+    let name = if kind == ids::SPECTRAL_ARROW {
+        "minecraft:spectral_arrow"
+    } else {
+        "minecraft:arrow"
+    };
+    crate::item::ItemStack::new(soulshale_data::registry::ITEM.id(name).unwrap_or(0), 1)
+}
+
+/// `AbstractArrow.readAdditionalSaveData` into a live arrow of `kind` (`/data merge`,
+/// plugins): what [`save_arrow`] writes, as [`load_arrow`] reads it. Its random, the
+/// entities it pierced and its flight state stay; a new `Owner` is looked up by its UUID.
+pub fn apply_arrow(a: &mut super::projectile::ArrowData, kind: EntityTypeId, tag: &Compound) {
+    let owner_uuid = uuid_key(tag, "Owner");
+    if owner_uuid != a.owner_uuid {
+        a.owner = None;
+    }
+    a.owner_uuid = owner_uuid;
+    a.base_damage = double(tag, "damage").unwrap_or(2.0);
+    a.in_ground = boolean(tag, "inGround");
+    a.life = int(tag, "life").unwrap_or(0);
+    a.shake = int(tag, "shake").unwrap_or(0);
+    a.crit = boolean(tag, "crit");
+    a.left_owner = boolean(tag, "LeftOwner");
+    a.pickup = u8::try_from(int(tag, "pickup").unwrap_or(0).clamp(0, 2)).unwrap_or(0);
+    a.fire = int(tag, "Fire").unwrap_or(0).max(0);
+    a.item = arrow_item(kind, tag);
+    a.spectral_duration = int(tag, "Duration").unwrap_or(200);
+    a.has_been_shot = boolean(tag, "HasBeenShot");
+    a.pierce_level = u8::try_from(int(tag, "PierceLevel").unwrap_or(0).clamp(0, 127)).unwrap_or(0);
+    a.crossbow_sound = matches!(
+        tag.get("SoundEvent"),
+        Some(Tag::String(s)) if s.as_str() == "minecraft:item.crossbow.hit"
+    );
+    a.weapon = match tag.get("weapon") {
+        Some(Tag::Compound(c)) => Some(crate::item_nbt::stack_from_nbt(c)),
+        _ => None,
+    };
 }
 
 /// A boat as entity NBT.

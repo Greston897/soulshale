@@ -263,6 +263,7 @@ fn drop_item(t: &mut Tick<'_, '_>) -> bool {
     let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
     let pos = Vec3::new(p.x, t.eye_y() - f64::from(0.3_f32), p.z);
     t.env.out.push(crate::survival::Effect::DropItem {
+        dropper: None,
         uuid,
         random: item_random,
         pos,

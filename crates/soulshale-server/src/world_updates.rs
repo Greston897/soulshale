@@ -37,6 +37,9 @@ pub(crate) struct WorldUpdates {
     /// chunk holders read them there, so a block an entity or block entity changes again
     /// later in the tick goes out with its new state only the next tick.
     ready_states: FxHashMap<BlockPos, BlockState>,
+    /// Light changes of chunks a neighbour's light step may still change, held back until
+    /// none can ([`Self::hold_light`]).
+    held: FxHashMap<ChunkPos, LightChange>,
 }
 
 /// Changed positions per section, each once, in change order.
@@ -217,6 +220,7 @@ impl WorldUpdates {
     /// Light updates first, then the changed blocks of each section, per chunk, each followed
     /// by the data of its block entities (`ChunkHolder.broadcastBlockEntityIfNeeded`).
     fn encode_chunks(&mut self, level: &Level, output: &mut LevelOutput) {
+        self.hold_light(level);
         for (pos, change) in self.light.drain(..) {
             // Kept layers that only came or went change no levels: nothing to send.
             if change.is_empty() {
@@ -278,6 +282,43 @@ impl WorldUpdates {
                 .block_entity_updates
                 .retain(|pos| !inline.contains(pos));
         }
+    }
+}
+
+impl WorldUpdates {
+    /// `fast-view-fill` sends a chunk once it is full, before the chunks around it are lit,
+    /// and each of their light steps then changes its light. Its light changes wait until no
+    /// neighbour's light step is still to come ([`Chunks::neighbours_lit`]) and go out as one
+    /// light update; Vanilla sends a chunk only once its neighbours are full and lit, so its
+    /// clients get none of these. When to send chunks stays as it is.
+    ///
+    /// [`Chunks::neighbours_lit`]: soulshale_world::chunks::Chunks::neighbours_lit
+    fn hold_light(&mut self, level: &Level) {
+        if self.light.is_empty() && self.held.is_empty() {
+            return;
+        }
+        let chunks = &level.chunks;
+        let (light, held) = (&mut self.light, &mut self.held);
+        light.retain_mut(|(pos, change)| {
+            if !chunks.neighbours_lit(*pos) {
+                held.entry(*pos).or_default().add(change);
+                return false;
+            }
+            if let Some(earlier) = held.remove(pos) {
+                change.add(&earlier);
+            }
+            true
+        });
+        held.retain(|&pos, change| {
+            if !chunks.is_loaded_full(pos) {
+                return false;
+            }
+            if chunks.neighbours_lit(pos) {
+                light.push((pos, *change));
+                return false;
+            }
+            true
+        });
     }
 }
 

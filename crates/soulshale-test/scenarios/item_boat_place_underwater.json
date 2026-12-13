@@ -1,0 +1,422 @@
+{
+  "description": "BoatItem.use underwater: the look is clipped from the eyes of the player's pose with Fluid.ANY, so eyes inside water hit it at once and the boat would go to the eyes, where it collides with the player's own box (a pushable entity): no boat is placed and the item stays, looking down, ahead, up, at a wall, just under the surface, from a bubble column, crouching (eyes 1.27 up, the boat no higher than standing eyes would put it) and sprinting. Standing in one-deep water the look down meets the surface inside the player's box as well; with a block above the eyes the boat collides with that too.",
+  "tier": "fast",
+  "player_state": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      -1,
+      -61,
+      -1
+    ],
+    [
+      25,
+      -46,
+      11
+    ]
+  ],
+  "ticks": 30,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        -1,
+        -60,
+        -1
+      ],
+      "to": [
+        25,
+        -50,
+        5
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        0
+      ],
+      "to": [
+        24,
+        -50,
+        4
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "set",
+      "pos": [
+        16,
+        -59,
+        2
+      ],
+      "block": "minecraft:stone"
+    },
+    {
+      "op": "fill",
+      "from": [
+        -1,
+        -60,
+        5
+      ],
+      "to": [
+        11,
+        -60,
+        11
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "fill",
+      "from": [
+        0,
+        -60,
+        6
+      ],
+      "to": [
+        10,
+        -60,
+        10
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "fill",
+      "from": [
+        13,
+        -60,
+        7
+      ],
+      "to": [
+        15,
+        -55,
+        9
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "set",
+      "pos": [
+        14,
+        -61,
+        8
+      ],
+      "block": "minecraft:soul_sand"
+    },
+    {
+      "op": "fill",
+      "from": [
+        14,
+        -60,
+        8
+      ],
+      "to": [
+        14,
+        -55,
+        8
+      ],
+      "block": "minecraft:bubble_column[drag=false]"
+    },
+    {
+      "op": "fill",
+      "from": [
+        17,
+        -60,
+        5
+      ],
+      "to": [
+        21,
+        -57,
+        11
+      ],
+      "block": "minecraft:glass"
+    },
+    {
+      "op": "fill",
+      "from": [
+        18,
+        -60,
+        6
+      ],
+      "to": [
+        20,
+        -57,
+        10
+      ],
+      "block": "minecraft:water"
+    },
+    {
+      "op": "set",
+      "pos": [
+        19,
+        -56,
+        8
+      ],
+      "block": "minecraft:stone"
+    }
+  ],
+  "entities": [
+    {
+      "name": "down",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -57.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        90
+      ]
+    },
+    {
+      "name": "ahead",
+      "type": "minecraft:player",
+      "pos": [
+        6.5,
+        -57.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "up",
+      "type": "minecraft:player",
+      "pos": [
+        10.5,
+        -57.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        -90
+      ]
+    },
+    {
+      "name": "wall",
+      "type": "minecraft:player",
+      "pos": [
+        14.5,
+        -60.0,
+        2.5
+      ],
+      "rot": [
+        -90,
+        0
+      ]
+    },
+    {
+      "name": "below_surface",
+      "type": "minecraft:player",
+      "pos": [
+        18.5,
+        -51.0,
+        2.5
+      ],
+      "rot": [
+        0,
+        -90
+      ]
+    },
+    {
+      "name": "swimmer",
+      "type": "minecraft:player",
+      "pos": [
+        22.5,
+        -57.0,
+        0.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "client": true,
+      "inventory": [
+        [
+          0,
+          "minecraft:oak_boat",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "croucher",
+      "type": "minecraft:player",
+      "pos": [
+        22.5,
+        -57.0,
+        3.5
+      ],
+      "rot": [
+        0,
+        0
+      ],
+      "client": true,
+      "inventory": [
+        [
+          0,
+          "minecraft:oak_boat",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "shallow",
+      "type": "minecraft:player",
+      "pos": [
+        2.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        0,
+        90
+      ]
+    },
+    {
+      "name": "shallow_ahead",
+      "type": "minecraft:player",
+      "pos": [
+        6.5,
+        -60.0,
+        8.5
+      ],
+      "rot": [
+        0,
+        45
+      ]
+    },
+    {
+      "name": "bubble",
+      "type": "minecraft:player",
+      "pos": [
+        14.5,
+        -58.0,
+        8.5
+      ],
+      "rot": [
+        0,
+        90
+      ],
+      "client": true,
+      "inventory": [
+        [
+          0,
+          "minecraft:oak_boat",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "blocked",
+      "type": "minecraft:player",
+      "pos": [
+        19.5,
+        -58.0,
+        8.5
+      ],
+      "rot": [
+        0,
+        -90
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "swimmer",
+      "packet": "player_command",
+      "target": "swimmer",
+      "data": "000100",
+      "what": "PlayerCommand { action: StartSprinting }"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "croucher",
+      "packet": "player_input",
+      "data": "20",
+      "what": "PlayerInput { shift: true }"
+    },
+    {
+      "tick": 3,
+      "op": "use_item",
+      "entity": "down",
+      "item": "minecraft:oak_boat"
+    },
+    {
+      "tick": 3,
+      "op": "use_item",
+      "entity": "ahead",
+      "item": "minecraft:oak_boat"
+    },
+    {
+      "tick": 3,
+      "op": "use_item",
+      "entity": "up",
+      "item": "minecraft:oak_boat"
+    },
+    {
+      "tick": 3,
+      "op": "use_item",
+      "entity": "wall",
+      "item": "minecraft:oak_boat"
+    },
+    {
+      "tick": 3,
+      "op": "use_item",
+      "entity": "below_surface",
+      "item": "minecraft:oak_boat"
+    },
+    {
+      "tick": 3,
+      "op": "use_item",
+      "entity": "shallow",
+      "item": "minecraft:oak_boat"
+    },
+    {
+      "tick": 3,
+      "op": "use_item",
+      "entity": "shallow_ahead",
+      "item": "minecraft:oak_boat"
+    },
+    {
+      "tick": 3,
+      "op": "use_item",
+      "entity": "blocked",
+      "item": "minecraft:oak_boat"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "swimmer",
+      "packet": "use_item",
+      "data": "00010000000000000000",
+      "what": "UseItem { hand: MainHand, sequence: 1, y_rot: 0.0, x_rot: 0.0 }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "croucher",
+      "packet": "use_item",
+      "data": "00010000000000000000",
+      "what": "UseItem { hand: MainHand, sequence: 1, y_rot: 0.0, x_rot: 0.0 }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "bubble",
+      "packet": "use_item",
+      "data": "00010000000042b40000",
+      "what": "UseItem { hand: MainHand, sequence: 1, y_rot: 0.0, x_rot: 90.0 }"
+    }
+  ]
+}

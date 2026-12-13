@@ -252,6 +252,9 @@ impl PluginFrame for Frame {
     fn set_pause_when_empty(&self, seconds: i32) -> bool {
         self.on_server(move |server| server.set_pause_when_empty(seconds))
     }
+    fn trim(&self) -> &dyn soulshale_plugin_bridge::TrimPorts {
+        self
+    }
 }
 
 impl PluginPorts for ServerWorld {

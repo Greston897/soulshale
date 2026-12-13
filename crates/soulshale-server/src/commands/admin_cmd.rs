@@ -52,14 +52,6 @@ pub(crate) fn run(
         | SoulshaleOp::PregenPause
         | SoulshaleOp::PregenResume
         | SoulshaleOp::PregenCancel => super::pregen_cmd::run(op, parsed, source, global, frame),
-        SoulshaleOp::TrimStart
-        | SoulshaleOp::TrimConfirm
-        | SoulshaleOp::TrimStatus
-        | SoulshaleOp::TrimPause
-        | SoulshaleOp::TrimResume
-        | SoulshaleOp::TrimCancel
-        | SoulshaleOp::TrimUndo
-        | SoulshaleOp::TrimPurge => super::trim_cmd::run(op, parsed, source, global, frame),
         SoulshaleOp::Dump => dump(source, frame),
         _ => Err(err("unknown", "Unknown subcommand")),
     }

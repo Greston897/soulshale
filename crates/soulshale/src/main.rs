@@ -40,15 +40,6 @@ Commands:
   backup export <backup> [--to <file>]
                    Write an incremental backup as one zip archive (default:
                    <backup folder>/exports/<backup>.zip)
-  trim [--confirm] [--world <dimension>] [--inhabited <seconds>]
-                   Show which barely visited chunks a trim would remove (players spent
-                   at most trim.max-inhabited-seconds near them and left nothing);
-                   with --confirm remove them while the server is stopped. Removed
-                   chunks go to the undo store trim/ first
-  trim undo [--world <dimension>]
-                   Put back the chunks of the newest trim
-  trim purge [--world <dimension>]
-                   Delete the undo stores (the trims cannot be undone afterwards)
   upgrade-world    Rewrite every chunk of an own-format world written by an older
                    Minecraft version in this version (otherwise chunks are upgraded
                    when they are saved)
@@ -56,7 +47,7 @@ Commands:
   license          Print the licence (LICENSE) and notices (NOTICE); with --third-party
                    the licences of the third-party software in the program
 
-Options of run, health, convert, export, backup, trim and upgrade-world:
+Options of run, health, convert, export, backup and upgrade-world:
   --dir <path>   Server folder with config files and worlds (default: current folder)
 
 Options of convert:
@@ -106,7 +97,6 @@ fn main() -> ExitCode {
         Some("export") => export(args),
         Some("upgrade-world") => upgrade_world(args),
         Some("backup") => backup(args),
-        Some("trim") => trim(args),
         // For the server it updates to: whether this program can take its players over.
         Some("handover-format") => {
             println!("{}", soulshale_net::handover::FORMAT);
@@ -563,51 +553,6 @@ fn backup(mut args: impl Iterator<Item = String>) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             log::error!("Backup {}: {e}", action.unwrap_or_default());
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// `soulshale trim [undo | purge] [--confirm] [--world <dimension>] [--inhabited <seconds>]
-/// [--dir <path>]`.
-fn trim(args: impl Iterator<Item = String>) -> ExitCode {
-    let mut args = args.peekable();
-    let action = match args.peek().map(String::as_str) {
-        Some("undo" | "purge") => args.next(),
-        _ => None,
-    };
-    let mut dir = PathBuf::from(".");
-    let mut world = None;
-    let mut seconds = None;
-    let mut confirm = false;
-    while let Some(arg) = args.next() {
-        if arg == "--confirm" {
-            confirm = true;
-            continue;
-        }
-        let value = args.next();
-        match (arg.as_str(), value) {
-            ("--dir", Some(path)) => dir = PathBuf::from(path),
-            ("--world", Some(name)) => world = Some(name),
-            ("--inhabited", Some(n)) if n.parse::<u32>().is_ok_and(|n| n <= 3600) => {
-                seconds = n.parse().ok();
-            }
-            _ => {
-                eprintln!("Invalid option {arg:?}\n\n{USAGE}");
-                return ExitCode::FAILURE;
-            }
-        }
-    }
-    let action = match action.as_deref() {
-        Some("undo") => soulshale_server::TrimAction::Undo,
-        Some("purge") => soulshale_server::TrimAction::Purge,
-        _ => soulshale_server::TrimAction::Trim { confirm, seconds },
-    };
-    logger::init();
-    match soulshale_server::trim_world(&dir, world.as_deref(), action) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            log::error!("Trim failed: {e}");
             ExitCode::FAILURE
         }
     }
