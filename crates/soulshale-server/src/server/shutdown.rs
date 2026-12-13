@@ -32,7 +32,13 @@ impl Server {
         self.events.emit(|| crate::ServerEvent::Stopping);
         self.frame.operator.pregen.save(self.frame.operator.dir());
         crate::operator::trim::stop(&self.frame);
-        self.global.plugin.plugins.disable_all();
+        // As at `enable`: the worlds are lent to the plugins' `disable` (between ticks), and
+        // go back to their threads before they stop.
+        let global = std::sync::Arc::clone(&self.global);
+        global
+            .plugin
+            .plugins
+            .disable_all(&mut super::lent::LentWorlds::new(&mut self));
         let message = crate::operator::restart::kick_message(&self.frame).unwrap_or_else(|| {
             soulshale_protocol::text::Component::translatable(
                 "multiplayer.disconnect.server_shutdown",

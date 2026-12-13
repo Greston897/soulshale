@@ -197,6 +197,6 @@ fn main() {
     }
     let chat = host.player_chat(Some(&mut world), PLAYER, NAME, "hello");
     println!("chat: {chat:?}");
-    host.disable_all();
+    host.disable_all(&mut Worlds(&mut world));
     server.take_writes().into_iter().for_each(apply);
 }
