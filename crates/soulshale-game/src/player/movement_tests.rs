@@ -17,10 +17,11 @@ use super::*;
 use crate::mob::physics::{Blocks, Stamp};
 
 /// A stone floor below y 64 (unless `no_floor` is set) and, when `wall` is set, a wall at
-/// x 2; reads are counted.
+/// x 2 (of scaffolding from y 64 up when `scaffolding` is set too); reads are counted.
 #[derive(Default)]
 struct World {
     wall: Cell<bool>,
+    scaffolding: Cell<bool>,
     no_floor: Cell<bool>,
     epoch: Cell<u64>,
     reads: Cell<usize>,
@@ -29,7 +30,9 @@ struct World {
 impl Blocks for World {
     fn state(&self, pos: BlockPos) -> BlockState {
         self.reads.set(self.reads.get() + 1);
-        if (pos.y < 64 && !self.no_floor.get()) || (self.wall.get() && pos.x == 2) {
+        if self.wall.get() && self.scaffolding.get() && pos.x == 2 && pos.y >= 64 {
+            soulshale_data::block::ids::SCAFFOLDING.default_state()
+        } else if (pos.y < 64 && !self.no_floor.get()) || (self.wall.get() && pos.x == 2) {
             soulshale_data::block::ids::STONE.default_state()
         } else {
             BlockState::AIR
@@ -226,6 +229,19 @@ fn a_block_change_after_working_out_ahead_collides_anew() {
     // Without the new stamp the old answers would let the player into the wall.
     world.epoch.set(0);
     assert_ne!(serial, handle(&world, &packets, Some(&ahead)));
+}
+
+/// A scaffolding at the player's height does not hold it (`CollisionContext.of(player)`:
+/// only from above): the move into it is taken, where a stone wall turns it back.
+#[test]
+fn moves_into_scaffolding_beside_the_player_are_taken() {
+    let world = World::default();
+    world.wall.set(true);
+    world.scaffolding.set(true);
+    let packets = [walk(1.2), walk(1.9)];
+    let (bodies, _, sent) = handle(&world, &packets, None);
+    assert_eq!(bodies.last().map(|b| b.pos.x), Some(1.9));
+    assert_eq!(sent.len(), 0, "no packets");
 }
 
 /// #365: ten moves of fast creative flight (1.09 blocks per client tick) handled in one

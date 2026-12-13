@@ -219,7 +219,7 @@ pub(super) fn server_collide(
         &mut Vec::new(),
         false,
         crate::mob::physics::SnowCollision::None,
-        false,
+        true,
         solid,
     );
     (delta, movement)

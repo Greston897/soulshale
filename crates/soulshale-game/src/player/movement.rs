@@ -1210,14 +1210,19 @@ impl CollideInput {
         let mut scratch = Vec::new();
         // `Entity.move(MoverType.PLAYER, delta)`: the entities around
         // `box.expandTowards(movement)`.
+        // The player's own collision context (`CollisionContext.of(player)`): scaffolding
+        // beside it lets it through.
         let movement = if solids.is_empty() {
-            physics::collide(
+            physics::collide_in_context(
                 blocks,
                 old_box,
                 delta,
                 PLAYER_STEP_HEIGHT,
                 self.on_ground,
                 &mut scratch,
+                false,
+                physics::SnowCollision::None,
+                true,
             )
         } else {
             let area = old_box
@@ -1237,7 +1242,7 @@ impl CollideInput {
                 &mut scratch,
                 false,
                 physics::SnowCollision::None,
-                false,
+                true,
                 &near,
             )
         };
