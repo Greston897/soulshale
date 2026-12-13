@@ -10,6 +10,14 @@
 //!
 //! The relay host may stand for several relays (#679): the server probes them, connects to the
 //! best one with room and fails over to the next (see `select`).
+//!
+//! A public relay may ask for a captcha once before a new tunnel: it refuses with a link to its
+//! captcha page that carries this server's random ticket. The owner opens it (the console and
+//! `/soulshale tunnel` show it), and the server, retrying every few seconds with the same
+//! ticket, is let in once it is solved. The relay then hands out a pass bound to the key and
+//! renews it while the tunnel is online; it is kept in `tunnel.pass`, so restarts and short
+//! drops reconnect without another captcha. A browser page may solve the ticket before the
+//! start and hand it over in `SOULSHALE_TUNNEL_TICKET`.
 
 mod select;
 
@@ -32,6 +40,12 @@ use crate::StreamAcceptor;
 
 /// The file of the key pair in the server folder.
 pub const KEY_FILE: &str = "tunnel.key";
+/// The file of the relay's latest pass in the server folder.
+pub const PASS_FILE: &str = "tunnel.pass";
+/// Environment variable with a captcha ticket a browser page solved before the start.
+pub const TICKET_ENV: &str = "SOULSHALE_TUNNEL_TICKET";
+/// Wait between attempts while the relay waits for its captcha.
+const CAPTCHA_RETRY: Duration = Duration::from_secs(5);
 const ALPN: &[u8] = b"soulshale-relay/1";
 const VERSION: u16 = 1;
 const STREAM_MAGIC: &[u8; 8] = b"SSRSTRM1";
@@ -93,6 +107,14 @@ pub enum TunnelState {
         /// When the next attempt starts.
         at: Instant,
     },
+    /// The relay wants a captcha solved once: the owner opens `link` in a browser; the server
+    /// keeps trying and connects by itself afterwards.
+    Captcha {
+        /// The relay's captcha page for this server (empty when the relay named none).
+        link: String,
+        /// The relay's message.
+        message: String,
+    },
     /// Stopped: the relay refused in a way only the operator can change (name taken or not
     /// allowed, banned, another protocol version, the same key elsewhere).
     Refused {
@@ -119,6 +141,10 @@ impl Tunnel {
         let state = Arc::new(Mutex::new(TunnelState::Connecting { attempt: 0 }));
         let joins = Arc::new(AtomicU64::new(0));
         let (stop, stopped) = watch::channel(false);
+        let ticket = soulshale_platform::env::var(TICKET_ENV)
+            .ok()
+            .filter(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit()));
+        let pass = load_pass(&settings.dir, &settings.relay, unix_now());
         let task = Task {
             acceptor: acceptor.clone(),
             settings: settings.clone(),
@@ -126,6 +152,13 @@ impl Tunnel {
             state: Arc::clone(&state),
             joins: Arc::clone(&joins),
             previous: Mutex::new(String::new()),
+            captcha: Mutex::new(Captcha {
+                // A pass or a ticket from the page: this relay asks for captchas.
+                known: pass.is_some() || ticket.is_some(),
+                pass: pass.unwrap_or_default(),
+                ticket: ticket.unwrap_or_else(|| hex(&crate::rand_bytes::<16>())),
+                shown: String::new(),
+            }),
         };
         acceptor.runtime().spawn(task.run(stopped));
         Ok(Self {
@@ -184,6 +217,71 @@ fn load_or_create_key(dir: &Path) -> Result<Ed25519KeyPair, String> {
     Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|e| fail(&e))
 }
 
+/// Now as Unix seconds.
+fn unix_now() -> u64 {
+    soulshale_platform::time::wall()
+        .duration_since(soulshale_platform::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(
+        String::with_capacity(bytes.len().saturating_mul(2)),
+        |mut s, b| {
+            let _ = std::fmt::Write::write_fmt(&mut s, format_args!("{b:02x}"));
+            s
+        },
+    )
+}
+
+/// The stored pass for `relay` when it is still valid at `now`.
+fn load_pass(dir: &Path, relay: &str, now: u64) -> Option<String> {
+    let text = soulshale_platform::fs::read_to_string(dir.join(PASS_FILE)).ok()?;
+    let mut lines = text.lines();
+    let (for_relay, pass, expires) = (lines.next()?, lines.next()?, lines.next()?);
+    let expires: u64 = expires.trim().parse().ok()?;
+    (for_relay == relay && now < expires && !pass.is_empty() && pass.len() <= 255)
+        .then(|| pass.to_owned())
+}
+
+/// Keeps the relay's newest pass (owner only): relay, pass, expiry.
+fn store_pass(dir: &Path, relay: &str, pass: &str, expires: u64) -> std::io::Result<()> {
+    let path = dir.join(PASS_FILE);
+    let tmp = dir.join(format!("{PASS_FILE}.tmp"));
+    let mut options = soulshale_platform::fs::OpenOptions::new();
+    soulshale_platform::fs::owner_only(options.write(true).create(true).truncate(true));
+    let mut file = options.open(&tmp)?;
+    std::io::Write::write_all(
+        &mut file,
+        format!("{relay}\n{pass}\n{expires}\n").as_bytes(),
+    )?;
+    file.sync_all()?;
+    drop(file);
+    soulshale_platform::fs::rename(&tmp, &path)
+}
+
+/// The link in a captcha refusal: the first word that is an http(s) URL.
+fn captcha_link(message: &str) -> String {
+    message
+        .split_whitespace()
+        .find(|w| w.starts_with("https://") || w.starts_with("http://"))
+        .map(|w| w.trim_end_matches(['.', ',', ')']).to_owned())
+        .unwrap_or_default()
+}
+
+/// What the server shows a relay with a captcha.
+#[derive(Debug)]
+struct Captcha {
+    /// The relay may ask for a captcha: the Hello carries pass and ticket.
+    known: bool,
+    /// The relay's newest pass (empty = none).
+    pass: String,
+    /// This server's ticket for the captcha page.
+    ticket: String,
+    /// The link logged last (each link is logged once).
+    shown: String,
+}
+
 /// How a session ended.
 enum End {
     /// Worth another attempt after at least this long.
@@ -191,6 +289,8 @@ enum End {
     /// This relay cannot take the tunnel now: try the next one at once, and when none can, wait
     /// at least this long.
     Next(String, Duration),
+    /// The relay wants a captcha solved first (its message with the link).
+    Captcha(String),
     /// Only the operator can change it (with the relay's code).
     Stop(u8, String),
 }
@@ -209,6 +309,8 @@ fn refusal(code: u8, message: String) -> End {
         9 => End::Next(message, Duration::ZERO),
         // The name registry or the name check cannot be reached.
         12 => End::Next(message, Duration::from_secs(30)),
+        // A captcha first.
+        13 => End::Captcha(message),
         _ => End::Stop(code, message),
     }
 }
@@ -221,9 +323,18 @@ struct Task {
     joins: Arc<AtomicU64>,
     /// Id of the relay used last.
     previous: Mutex<String>,
+    /// Pass and ticket for relays with a captcha.
+    captcha: Mutex<Captcha>,
 }
 
 impl Task {
+    fn state(&self) -> TunnelState {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     fn set(&self, state: TunnelState) {
         *self.state.lock().unwrap_or_else(PoisonError::into_inner) = state;
     }
@@ -231,7 +342,10 @@ impl Task {
     async fn run(self, mut stop: watch::Receiver<bool>) {
         let mut attempt: u32 = 0;
         loop {
-            self.set(TunnelState::Connecting { attempt });
+            // While the relay waits for its captcha, the link stays on show.
+            if !matches!(self.state(), TunnelState::Captcha { .. }) {
+                self.set(TunnelState::Connecting { attempt });
+            }
             let started = soulshale_platform::time::now();
             let end = tokio::select! {
                 end = self.session() => end,
@@ -239,6 +353,17 @@ impl Task {
             };
             let (error, min_wait) = match end {
                 End::Retry(error, min_wait) | End::Next(error, min_wait) => (error, min_wait),
+                End::Captcha(message) => {
+                    if !self.await_captcha(message) {
+                        // The relay is new to the server: at once again, with the ticket.
+                        continue;
+                    }
+                    tokio::select! {
+                        () = tokio::time::sleep(CAPTCHA_RETRY) => {}
+                        _ = stop.changed() => return,
+                    }
+                    continue;
+                }
                 End::Stop(code, message) => {
                     log::warn!("Tunnel stopped: {message}");
                     self.set(TunnelState::Refused { code, message });
@@ -266,6 +391,38 @@ impl Task {
                 _ = stop.changed() => return,
             }
         }
+    }
+
+    /// Shows the captcha link (logged once per link); the next attempts carry the ticket.
+    /// False when the attempt carried no ticket yet (nothing to show then).
+    fn await_captcha(&self, message: String) -> bool {
+        let link = captcha_link(&message);
+        let new = {
+            let mut captcha = self.captcha.lock().unwrap_or_else(PoisonError::into_inner);
+            if !captcha.known {
+                captcha.known = true;
+                return false;
+            }
+            captcha.pass.clear();
+            let new = captcha.shown != link;
+            captcha.shown.clone_from(&link);
+            new
+        };
+        if new {
+            log::warn!("Tunnel: {message}");
+        }
+        self.set(TunnelState::Captcha { link, message });
+        true
+    }
+
+    /// Keeps a pass the relay sent.
+    fn keep_pass(&self, pass: String, expires: u64) {
+        if let Err(e) = store_pass(&self.settings.dir, &self.settings.relay, &pass, expires) {
+            log::warn!("Tunnel: cannot keep the relay's pass in {PASS_FILE}: {e}");
+        }
+        let mut captcha = self.captcha.lock().unwrap_or_else(PoisonError::into_inner);
+        captcha.known = true;
+        captcha.pass = pass;
     }
 
     /// One connection to the best relay that takes it, from connecting to its end.
@@ -367,6 +524,14 @@ impl Task {
         hello.extend_from_slice(self.key.public_key().as_ref());
         put_str(&mut hello, &self.settings.name);
         put_str(&mut hello, &self.settings.software);
+        {
+            // Only for relays known to ask: older relays take no more fields.
+            let captcha = self.captcha.lock().unwrap_or_else(PoisonError::into_inner);
+            if captcha.known {
+                put_str(&mut hello, &captcha.pass);
+                put_str(&mut hello, &captcha.ticket);
+            }
+        }
         tls.write_all(&frame(1, &hello)?).await?;
         let mut buf = Vec::with_capacity(64);
         read_frame(tls, &mut buf).await?;
@@ -451,6 +616,16 @@ impl Task {
                         }
                     }
                     Some(0x86) => {}
+                    Some(0x87) => {
+                        let pass = r.str().filter(|p| !p.is_empty());
+                        let expires = r
+                            .bytes(8)
+                            .and_then(|b| <[u8; 8]>::try_from(b).ok())
+                            .map(u64::from_be_bytes);
+                        if let (Some(pass), Some(expires)) = (pass, expires) {
+                            self.keep_pass(pass, expires);
+                        }
+                    }
                     Some(0x83) => return refused(&mut r),
                     _ => return End::Retry("bad message from the relay".into(), Duration::ZERO),
                 }
@@ -773,10 +948,33 @@ mod tests {
         assert!(matches!(refusal(11, "names off".into()), End::Stop(11, _)));
         assert!(matches!(refusal(6, "full".into()), End::Next(..)));
         assert!(matches!(refusal(12, "registry".into()), End::Next(..)));
+        assert!(matches!(refusal(13, "captcha".into()), End::Captcha(_)));
+        assert_eq!(
+            captcha_link(
+                "Confirm: open https://relay.example.org:25581/captcha?t=ab12 in a browser."
+            ),
+            "https://relay.example.org:25581/captcha?t=ab12"
+        );
+        assert_eq!(captcha_link("update the server."), "");
         assert!(backoff(0) < Duration::from_secs(5));
         assert!(backoff(30) <= Duration::from_secs(MAX_BACKOFF_SECS + 3));
         assert!(client_config("zz").is_err());
         assert!(client_config("").is_ok());
+    }
+
+    #[test]
+    fn the_pass_is_kept_per_relay_until_it_expires() {
+        let dir =
+            std::env::temp_dir().join(format!("soulshale-tunnel-pass-{}", std::process::id()));
+        soulshale_platform::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(load_pass(&dir, "relay:25580", 10), None);
+        store_pass(&dir, "relay:25580", "00aa", 100).unwrap();
+        assert_eq!(load_pass(&dir, "relay:25580", 99).as_deref(), Some("00aa"));
+        assert_eq!(load_pass(&dir, "relay:25580", 100), None);
+        assert_eq!(load_pass(&dir, "other:25580", 10), None);
+        store_pass(&dir, "relay:25580", "00bb", 200).unwrap();
+        assert_eq!(load_pass(&dir, "relay:25580", 150).as_deref(), Some("00bb"));
+        soulshale_platform::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

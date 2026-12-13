@@ -8,6 +8,8 @@ const $ = (id) => document.getElementById(id);
 const ROOT = 'soulshale';
 const SERVER = 'server';
 const params = new URLSearchParams(location.search);
+// The relay's captcha page and its state (served by its gateway).
+const CAPTCHA = (params.get('captcha') ?? 'https://tunnel.soulshale.org:25581').replace(/\/$/, '');
 let server = null;
 
 function print(text) {
@@ -42,11 +44,63 @@ async function serverFolder(create) {
   return dir.getDirectoryHandle(SERVER, { create });
 }
 
+// A pass the relay gave the server earlier (`tunnel.pass`: relay, pass, expiry) that is still
+// valid for a while: the server shows it instead of a captcha.
+async function hasPass() {
+  try {
+    const file = await (await serverFolder(true)).getFileHandle('tunnel.pass');
+    const [, pass, expires] = (await (await file.getFile()).text()).split('\n');
+    return Boolean(pass) && Number(expires) > Date.now() / 1000 + 60;
+  } catch {
+    return false;
+  }
+}
+
+// When the relay asks for a captcha before a new tunnel: the check in a window of the relay's
+// page (this page is cross-origin isolated and cannot embed it), solved once before the start.
+// Returns the solved ticket for the server, '' when none is needed, null when it was not solved.
+async function captcha() {
+  if (!$('tunnel').checked || (await hasPass())) return '';
+  const ticket = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const state = async () => (await fetch(`${CAPTCHA}/captcha/state?t=${ticket}`, { cache: 'no-store' })).json();
+  let first;
+  try {
+    first = await state();
+  } catch {
+    return ''; // The relay is unreachable: the server reports that itself.
+  }
+  if (!first.enabled) return '';
+  const link = `${first.page}/captcha?t=${ticket}`;
+  $('captcha-link').href = link;
+  $('captcha').hidden = false;
+  window.open(link, '_blank', 'noopener,width=480,height=640');
+  try {
+    const until = Date.now() + 15 * 60 * 1000;
+    while (Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      try {
+        if ((await state()).solved) return ticket;
+      } catch {
+        // Try again.
+      }
+    }
+    return null;
+  } finally {
+    $('captcha').hidden = true;
+  }
+}
+
 async function start() {
   running(true);
   $('console').textContent = '';
   await serverFolder(true);
   await navigator.storage.persist?.();
+  const ticket = await captcha();
+  if (ticket === null) {
+    print('The check was not completed; press Start to try again.\n');
+    running(false);
+    return;
+  }
   const bytes = new Uint8Array(await (await fetch('soulshale-web.wasm')).arrayBuffer());
   const env = {
     SOULSHALE_DIR: `/${SERVER}`,
@@ -55,6 +109,7 @@ async function start() {
     SOULSHALE_TUNNEL__ENABLED: String($('tunnel').checked),
     TMPDIR: '/tmp',
   };
+  if (ticket) env.SOULSHALE_TUNNEL_TICKET = ticket;
   try {
     server = await startServer({
       bytes,

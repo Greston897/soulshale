@@ -48,6 +48,24 @@ shows them as well.
 - The relay limits players, bandwidth and new connections per server, so that it stays fair for
   everybody. When the relay is full, the server tries again by itself.
 
+## The captcha of a public relay
+
+A public relay may ask once, before the first tunnel, that a person confirms the server (a
+Cloudflare Turnstile check), so it cannot be misused by automated servers. No account is
+needed:
+
+- The console and `/soulshale tunnel` show a link (`https://<relay>/captcha?t=...`). Open it in
+  any browser, on any device, and solve the check. The server tries again every few seconds
+  and connects by itself as soon as it is done.
+- The relay then gives the server a pass, kept in `tunnel.pass` in the server folder and
+  renewed by the relay while the tunnel is online. A running tunnel is never asked again, and a
+  restart or a short drop (within 10 minutes, or within a day of the check) reconnects without
+  a new check. Do not share the file; it only works with this server's key.
+- In the browser version, the page opens the check in a small window before the start, and
+  skips it while the server still has a valid pass.
+
+Your own relay asks for no captcha unless you turn it on.
+
 The relay gives every server a readable generated name (`brave-otter-2741`); a relay may also
 turn own names off, then `/soulshale tunnel` says so and offers to go back to the generated name.
 
