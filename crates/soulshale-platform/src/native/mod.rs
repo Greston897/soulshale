@@ -16,3 +16,8 @@ mod time;
 /// The native backend.
 #[derive(Clone, Copy, Debug)]
 pub struct Native;
+
+/// Native processes have no host that takes status events ([`crate::embed::host_event`]).
+pub(crate) fn host_event(_json: &str) -> bool {
+    false
+}

@@ -53,6 +53,15 @@ Damaged data of which the store kept a copy starts the player anew, like Vanilla
 the plugins are disabled, the players saved, the writes flushed, and only then the store is
 closed.
 
+## Embedders (`ServerBuilder::events`, `ServerBuilder::configure`)
+
+A program around the server with a user interface of its own (the web shell) registers one
+`EventSink` for `ServerEvent`s (`events.rs`: start progress from the startup steps, ready, the
+tunnel's states through `Tunnel::start_observed`, players checked once a second in G2, every
+finished save round, stopping). Without a sink nothing is built. `configure(fn(&mut Config))`
+changes every configuration the server loads (start and reload, after the hardware adaptation):
+the embedder's defaults through `Config::adapt_default`, values it fixes by assignment.
+
 ## Threads and the tick loop
 
 - **Compute pool** (`compute.rs`, the `scheduler` slot): one pool, workers = cores (at least 1)

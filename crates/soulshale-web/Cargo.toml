@@ -12,6 +12,8 @@ homepage.workspace = true
 
 [dependencies]
 log.workspace = true
+serde_json.workspace = true
+soulshale-config.workspace = true
 soulshale-platform = { workspace = true, features = ["browser"] }
 soulshale-server.workspace = true
 

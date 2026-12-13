@@ -29,6 +29,7 @@ impl Server {
         // Saving may take long; the watchdog must not kill the process now.
         self.watch.progress.store(0, Ordering::Relaxed);
         log::info!("{}", style::console(style::WARNING, "Stopping server"));
+        self.events.emit(|| crate::ServerEvent::Stopping);
         self.frame.operator.pregen.save(self.frame.operator.dir());
         crate::operator::trim::stop(&self.frame);
         self.global.plugin.plugins.disable_all();

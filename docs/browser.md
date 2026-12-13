@@ -45,6 +45,32 @@ Vanilla data from Mojang like everywhere else.
 | Network | `soulshale-platform`'s `browser` feature: streams to other hosts are WebSockets to the relay's gateway (`wss://<relay>:25581/`), HTTP goes through `fetch`. |
 | Mojang's APIs | They answer browsers without CORS headers, so the session and services APIs go through the relay's gateway (`/fetch?url=`); the Vanilla data comes from Mojang directly. |
 
+### What the page gets from the shell
+
+- **Status events.** The shell registers `ServerBuilder::events` and hands each event as one
+  JSON object to the host import `soulshale_web.event`; the kernel passes it on in order with
+  the output, and `startServer` calls `onEvent(object)`. Events (`event` field):
+  `starting {step, percent}` (a step of the start finished), `ready`,
+  `tunnel {state, address, message}` (`state`: `connecting`, `online`, `reconnecting`,
+  `captcha`, `offline`), `captcha {url}`, `players {online, max, names}` (on changes, checked
+  once a second), `saved {generation, flushed}` (every world saved; `flushed`: on disk, as
+  after `save-all flush`), `stopping`, and `stopped {code}` (the shell ended, also after a
+  failed start). Unknown fields and events are to be ignored: more come.
+- **Settings.** `startServer({args: ['settings', 'get']})` prints one JSON object on standard
+  output and exits 0: `level-name`, `level-seed`, `gamemode`, `difficulty`, `view-distance`,
+  `simulation-distance`, `max-players`, `white-list`, `enforce-whitelist`, `motd` (booleans and
+  numbers typed), `profile`, `whitelist` (the names of `whitelist.json`) and `world-exists`.
+  `['settings', 'set', '<json object>']` writes those keys (not `whitelist` and
+  `world-exists`) into `server.properties` and `soulshale.toml` and exits 0, or writes nothing
+  and exits 1 with the reason on standard error. A new `level-name` renames an existing world
+  folder; `level-seed` cannot change once the world exists. No world is loaded.
+- **Browser defaults** (`src/defaults.rs`, applied at the start and on every config reload):
+  `online-mode` is always on (the relay carries only encrypted play traffic; the runtime sets
+  `SOULSHALE_WEB_TEST=1` for local end-to-end tests with offline bots only), and where
+  `soulshale.toml` does not set them: `storage.world-format = "anvil"` (an exported world opens
+  in Vanilla), `tunnel.enabled = true`, `performance.threads.tick-phases` at most 4 and
+  `storage.io-threads = 1` (every thread takes a 16 MiB stack of the tab's memory).
+
 URL parameters of the page: `gateway` (WebSocket address template, `{host}` and `{port}` are
 replaced; default `wss://{host}:25581/`) and `api-relay` (prefix for Mojang API requests; empty
 turns it off).

@@ -27,6 +27,16 @@ use crate::random::Random;
 use crate::thread::{STACK, ThreadClass, Threads};
 use crate::time::Clock;
 
+/// The browser's host takes status events ([`crate::embed::host_event`]).
+#[cfg(feature = "browser")]
+pub(crate) use browser::event as host_event;
+
+/// Plain WASI hosts take no status events ([`crate::embed::host_event`]).
+#[cfg(not(feature = "browser"))]
+pub(crate) fn host_event(_json: &str) -> bool {
+    false
+}
+
 /// The WASI backend.
 #[derive(Clone, Copy, Debug)]
 pub struct Wasi;

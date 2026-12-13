@@ -1,6 +1,6 @@
 // The kernel: the one worker that owns the server's descriptors. It serves the WASI preview 1
 // calls the thread workers forward (files, folders, sockets, polling) and the web shell's own
-// imports (`soulshale_web.connect`, `soulshale_web.http`), on the module's shared memory. A
+// imports (`soulshale_web.connect`, `soulshale_web.http`, `soulshale_web.event`), on the module's shared memory. A
 // call is answered when it is done; the calling thread waits meanwhile, the kernel never does.
 //
 // Files live in a storage backend (`storage-opfs.js` in the browser, `storage-node.js` for the
@@ -417,6 +417,12 @@ function socketEntry(ws) {
     wake();
   };
   return entry;
+}
+
+// A status event of the server (one JSON object), passed on in order with the output.
+function event(ptr, len) {
+  port.postMessage({ event: text(bytes().subarray(u32(ptr), u32(ptr) + u32(len))) });
+  return E.SUCCESS;
 }
 
 function connect(hostPtr, hostLen, portNumber, fdPtr) {
@@ -937,6 +943,7 @@ const handlers = {
   },
   web_connect: connect,
   web_http: http,
+  web_event: event,
 };
 
 function readAll(handle) {
