@@ -120,7 +120,11 @@ slot_check() {
     mkdir -p "$root" || return 76
     (
         flock 8
-        [ -d "$root/repo.git" ] || git init -q --bare "$root/repo.git"
+        # Also made anew when a cleanup deleted it only in part (a folder that is no repository).
+        if ! git --git-dir="$root/repo.git" rev-parse --git-dir >/dev/null 2>&1; then
+            rm -rf "$root/repo.git"
+            git init -q --bare "$root/repo.git"
+        fi
     ) 8>"$root/init.lock" || return 76
     order=$(slot_order "$root" "$count")
     while :; do
