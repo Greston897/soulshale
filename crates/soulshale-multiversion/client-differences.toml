@@ -74,11 +74,3 @@ versions = ["1.20.1"]
 key = "tags *: members the current version lacks"
 cause = "Comparison limit: 1.20.1 receives its synchronised registries inside the login packet, which the comparison does not read, so their tag members show as ids and cannot be classified."
 owner = "edge developer (harness)"
-
-# --- Core differences the current version's own client sees as well ---
-
-[[difference]]
-versions = ["*"]
-key = "play: count minecraft:light_update"
-cause = "Soulshale sends light updates for chunks whose light it already sent (on join, after the portal, while walking) where Vanilla sends them only for relit sections."
-owner = "world developer (light sending)"
