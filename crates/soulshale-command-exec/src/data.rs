@@ -272,8 +272,8 @@ pub fn apply_entity_nbt(
     if soulshale_game::decoration::apply_nbt(entities, id, data) {
         return Ok(());
     }
-    // `readAdditionalSaveData` of mobs, minecarts, boats, primed TNT, experience orbs, arrows,
-    // area effect clouds and falling blocks.
+    // `readAdditionalSaveData` of mobs, minecarts, boats, primed TNT and the other kinds
+    // ([`apply_object_nbt`]).
     let (game_time, day_time) = (entities.game_time, entities.day_time);
     if let Some(m) = entities.mob_mut(id) {
         let before = soulshale_game::mob::kinds::mob_dimensions(m);
@@ -360,7 +360,8 @@ pub fn apply_entity_nbt(
 }
 
 /// `readAdditionalSaveData` of the entities that are no mob, vehicle or TNT: experience
-/// orbs, arrows, area effect clouds (a new radius resizes it) and falling blocks.
+/// orbs, arrows, area effect clouds (a new radius resizes it), falling blocks, projectiles
+/// and special entities.
 fn apply_object_nbt(entities: &mut Entities, id: EntityId, data: &Compound) {
     let Some(kind) = entities.store.get(id).map(|e| e.kind()) else {
         return;
@@ -377,6 +378,10 @@ fn apply_object_nbt(entities: &mut Entities, id: EntityId, data: &Compound) {
         }
     } else if let Some(f) = entities.falling_block_mut(id) {
         soulshale_game::block::falling::load_data(f, data);
+    } else if let Some(m) = entities.missile_mut(id) {
+        soulshale_game::mob::missile::apply(m, data);
+    } else if let Some(s) = entities.special_mut(id) {
+        soulshale_game::mob::boss::special::apply(s, kind, data);
     }
 }
 

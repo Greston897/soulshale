@@ -750,15 +750,20 @@ fn uuid_ints(uuid: u128) -> Vec<i32> {
 /// A projectile as entity NBT: the entity, the owner, the item, then the kind's own data.
 pub fn save(core: &EntityRef<'_>, d: &MissileData, owner: Option<u128>) -> Compound {
     let mut out = super::nbt::save_entity_base(core);
-    if let Some(o) = owner.or(d.owner_uuid) {
+    // `EyeOfEnder` is no `Projectile`; `EvokerFangs` keep only their owner.
+    if let Some(o) = owner.or(d.owner_uuid)
+        && d.kind != MissileKind::EyeOfEnder
+    {
         out.insert("Owner", uuid_ints(o));
     }
-    if d.left_owner {
-        out.insert("LeftOwner", true);
+    if !matches!(d.kind, MissileKind::EyeOfEnder | MissileKind::EvokerFangs) {
+        if d.left_owner {
+            out.insert("LeftOwner", true);
+        }
+        out.insert("HasBeenShot", d.has_been_shot);
     }
-    out.insert("HasBeenShot", d.has_been_shot);
-    // Tridents keep theirs as `item` (`AbstractArrow`).
-    if !d.item.is_empty() && d.kind != MissileKind::Trident {
+    // Tridents keep theirs as `item` (`AbstractArrow`), rockets as `FireworksItem`.
+    if !d.item.is_empty() && !matches!(d.kind, MissileKind::Trident | MissileKind::FireworkRocket) {
         out.insert("Item", crate::inventory::stack_to_nbt(&d.item));
     }
     super::fam::missile_save(d, &mut out);
@@ -770,12 +775,52 @@ pub fn load(tag: &Compound) -> Option<(super::nbt::LoadedEntity, MissileData)> {
     let kind = MissileKind::of(super::nbt::type_of(tag)?)?;
     let e = super::nbt::load_entity_base(tag)?;
     let mut d = MissileData::new(kind);
+    read(&mut d, tag);
+    Some((e, d))
+}
+
+/// What [`save`] writes, read into `d`.
+fn read(d: &mut MissileData, tag: &Compound) {
     d.owner_uuid = super::nbt::uuid_key_of(tag, "Owner");
     d.left_owner = crate::mob::entity_nbt::get_bool(tag, "LeftOwner").unwrap_or(false);
     d.has_been_shot = crate::mob::entity_nbt::get_bool(tag, "HasBeenShot").unwrap_or(false);
-    if let Some(Tag::Compound(c)) = tag.get("Item") {
-        d.item = crate::inventory::stack_from_nbt(c);
+    d.item = match tag.get("Item") {
+        Some(Tag::Compound(c)) => crate::inventory::stack_from_nbt(c),
+        _ => default_item(d.kind).map_or_else(ItemStack::default, super::equipment::stack),
+    };
+    super::fam::missile_load(d, tag);
+}
+
+/// `getDefaultItem` of the kinds that read a missing `Item` as it (`ThrowableItemProjectile`,
+/// `EyeOfEnder`).
+fn default_item(kind: MissileKind) -> Option<&'static str> {
+    Some(match kind {
+        MissileKind::Snowball => "minecraft:snowball",
+        MissileKind::IceBall => "minecraft:ice_ball",
+        MissileKind::EnderPearl => "minecraft:ender_pearl",
+        MissileKind::Egg => "minecraft:egg",
+        MissileKind::ExperienceBottle => "minecraft:experience_bottle",
+        MissileKind::EyeOfEnder => "minecraft:ender_eye",
+        MissileKind::SplashPotion => "minecraft:splash_potion",
+        MissileKind::LingeringPotion => "minecraft:lingering_potion",
+        _ => return None,
+    })
+}
+
+/// `readAdditionalSaveData` into a live projectile (`/data merge`, plugins): what [`save`]
+/// writes. Its random, bobber, removal and deflection state, the fangs' life and spike flag
+/// stay, and the owner and the bullet's target while their UUIDs stay.
+pub fn apply(d: &mut MissileData, tag: &Compound) {
+    let (owner, target) = (d.owner_uuid, d.target_uuid);
+    let fangs = (d.kind == MissileKind::EvokerFangs).then_some((d.ints[1], d.ints[2]));
+    read(d, tag);
+    if d.owner_uuid != owner {
+        d.owner = None;
     }
-    super::fam::missile_load(&mut d, tag);
-    Some((e, d))
+    if d.target_uuid != target {
+        d.target = None;
+    }
+    if let Some((life, spiked)) = fangs {
+        (d.ints[1], d.ints[2]) = (life, spiked);
+    }
 }

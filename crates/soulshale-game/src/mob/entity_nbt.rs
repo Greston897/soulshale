@@ -629,7 +629,11 @@ fn save_stored(entities: &Entities, id: EntityId) -> Option<Compound> {
                 Some(super::nbt::save_arrow(&e, a, owner(a.owner)))
             } else {
                 let d = entities.missile(id)?;
-                Some(super::missile::save(&e, d, owner(d.owner)))
+                Some(with_entity_keys(super::missile::save(
+                    &e,
+                    d,
+                    owner(d.owner),
+                )))
             }
         })
         .or_else(|| {

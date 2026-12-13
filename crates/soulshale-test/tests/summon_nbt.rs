@@ -407,7 +407,8 @@ fn team_joins_the_entity() {
 /// A kind, the data merged into it and keys its live data then shows.
 type Merged<'a> = (EntityTypeId, &'a str, &'a [(&'a str, Tag)]);
 
-/// `/data merge entity` reaches the own data of orbs, arrows, clouds and falling blocks, and
+/// `/data merge entity` reaches the own data of orbs, arrows, clouds, falling blocks,
+/// projectiles and special entities, and
 /// their live data (what `/data get` and plugins read) shows it, as plugins set them through it.
 #[test]
 fn data_merge_reaches_the_kind_data_of_objects() {
@@ -434,7 +435,73 @@ fn data_merge_reaches_the_kind_data_of_objects() {
             &[("Time", Tag::Int(-100))],
         ),
     ];
-    for (kind, merge, shown) in cases {
+    let projectiles: [Merged<'_>; 11] = [
+        (
+            ids::SNOWBALL,
+            "{HasBeenShot:1b,LeftOwner:1b}",
+            &[("HasBeenShot", Tag::Byte(1)), ("LeftOwner", Tag::Byte(1))],
+        ),
+        (
+            ids::FIREBALL,
+            "{ExplosionPower:3b,acceleration_power:0.5d}",
+            &[
+                ("ExplosionPower", Tag::Byte(3)),
+                ("acceleration_power", Tag::Double(0.5)),
+            ],
+        ),
+        (
+            ids::WIND_CHARGE,
+            "{acceleration_power:0.2d}",
+            &[("acceleration_power", Tag::Double(0.2))],
+        ),
+        (
+            ids::TRIDENT,
+            "{DealtDamage:1b,damage:4.0d}",
+            &[("DealtDamage", Tag::Byte(1)), ("damage", Tag::Double(4.0))],
+        ),
+        (
+            ids::SHULKER_BULLET,
+            "{Steps:5,TXD:0.5d}",
+            &[("Steps", Tag::Int(5)), ("TXD", Tag::Double(0.5))],
+        ),
+        (
+            ids::EVOKER_FANGS,
+            "{Warmup:40}",
+            &[("Warmup", Tag::Int(40))],
+        ),
+        (
+            ids::WITHER_SKULL,
+            "{dangerous:1b,acceleration_power:0.3d}",
+            &[
+                ("dangerous", Tag::Byte(1)),
+                ("acceleration_power", Tag::Double(0.3)),
+            ],
+        ),
+        (
+            ids::END_CRYSTAL,
+            "{ShowBottom:0b,beam_target:[I;1,2,3]}",
+            &[
+                ("ShowBottom", Tag::Byte(0)),
+                ("beam_target", Tag::IntArray(vec![1, 2, 3])),
+            ],
+        ),
+        (
+            ids::DRAGON_FIREBALL,
+            "{HasBeenShot:1b}",
+            &[("HasBeenShot", Tag::Byte(1))],
+        ),
+        (
+            ids::SPLASH_POTION,
+            "{LeftOwner:1b}",
+            &[("LeftOwner", Tag::Byte(1))],
+        ),
+        (
+            ids::OMINOUS_ITEM_SPAWNER,
+            "{spawn_item_after_ticks:99L}",
+            &[("spawn_item_after_ticks", Tag::Long(99))],
+        ),
+    ];
+    for (kind, merge, shown) in cases.into_iter().chain(projectiles) {
         let id = summon(&mut world, kind, "{NoGravity:1b}");
         let target = format!("@e[type={},limit=1]", kind.name());
         run(&mut world, &format!("data merge entity {target} {merge}"));
@@ -453,9 +520,20 @@ fn data_merge_reaches_the_kind_data_of_objects() {
         } else if let Some(c) = ents.cloud(id) {
             assert_eq!((c.radius, c.duration), (2.0, 300));
             assert_eq!(ents.store.get(id).unwrap().dims().width, 4.0);
-        } else {
-            let f = ents.falling_block(id).unwrap();
+        } else if let Some(f) = ents.falling_block(id) {
             assert_eq!((f.drop_item, f.hurt_entities, f.time), (false, true, -100));
+        } else if let Some(m) = ents.missile(id) {
+            // As Vanilla shows them: the entity's keys and the kind's default item.
+            assert_eq!(live.get("Air"), Some(&Tag::Short(300)), "{}", kind.name());
+            let item = live.get("Item").or_else(|| live.get("item"));
+            let has_item = [ids::SNOWBALL, ids::FIREBALL, ids::TRIDENT].contains(&kind);
+            assert_eq!(item.is_some(), has_item, "{}", kind.name());
+            if kind == ids::EVOKER_FANGS {
+                // `lifeTicks` is not saved and stays.
+                assert_eq!((m.ints[0], m.ints[1]), (40, 22));
+            }
+        } else {
+            assert!(ents.special(id).is_some(), "{}", kind.name());
         }
         run(&mut world, &format!("kill {target}"));
     }

@@ -162,3 +162,40 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> Option<SpecialData> {
         dragon::crystal::load(kind, tag)
     }
 }
+
+/// `readAdditionalSaveData` into the live data of a special entity of `kind` (`/data merge`,
+/// plugins): what [`save`] writes, as [`load`] reads it. The tick count, the crystal's
+/// animation and removal, and the owner while its UUID stays, remain.
+pub fn apply(data: &mut SpecialData, kind: EntityTypeId, tag: &Compound) {
+    let Some(mut new) = load(kind, tag) else {
+        return;
+    };
+    let keep =
+        |owner: &mut Option<EntityId>, uuid: Option<u128>, old: Option<EntityId>, old_uuid| {
+            if uuid == old_uuid {
+                *owner = old;
+            }
+        };
+    match (&mut new, &*data) {
+        (SpecialData::WitherSkull(n), SpecialData::WitherSkull(o)) => {
+            keep(&mut n.owner, n.owner_uuid, o.owner, o.owner_uuid);
+            n.tick_count = o.tick_count;
+        }
+        (SpecialData::EndCrystal(n), SpecialData::EndCrystal(o)) => {
+            (n.time, n.removed) = (o.time, o.removed);
+        }
+        (SpecialData::DragonFireball(n), SpecialData::DragonFireball(o)) => {
+            keep(&mut n.owner, n.owner_uuid, o.owner, o.owner_uuid);
+            n.tick_count = o.tick_count;
+        }
+        (SpecialData::ThrownPotion(n), SpecialData::ThrownPotion(o)) => {
+            keep(&mut n.owner, n.owner_uuid, o.owner, o.owner_uuid);
+            n.tick_count = o.tick_count;
+        }
+        (SpecialData::OminousItemSpawner(n), SpecialData::OminousItemSpawner(o)) => {
+            n.tick_count = o.tick_count;
+        }
+        _ => return,
+    }
+    *data = new;
+}
