@@ -804,8 +804,7 @@ impl Movement {
         let reported_dy = delta.y;
         let stands_on_something = self.floating.player_below;
         let delta = self.stuck_move(body, delta, ctx.no_physics);
-        let (mut allowed, moved_to, collision, delta) =
-            self.collision_allows(body, target, delta, ctx);
+        let (mut allowed, moved_to, hit, delta) = self.collision_allows(body, target, delta, ctx);
         if on_ground && !stands_on_something {
             // After `player.move`: the box where it took the player (`noPhysics`: all of it).
             let at = moved_to.unwrap_or(if ctx.no_physics { target } else { from });
@@ -842,7 +841,7 @@ impl Movement {
                 sprinting: false,
                 y_rot: jump_y_rot,
                 known_movement: self.known_movement,
-                collision,
+                collision: hit,
             });
             return;
         }
@@ -884,7 +883,7 @@ impl Movement {
             accepted: true,
             sprinting: false,
             y_rot: jump_y_rot,
-            collision,
+            collision: hit,
             known_movement,
         });
     }

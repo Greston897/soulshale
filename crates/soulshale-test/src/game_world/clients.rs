@@ -135,10 +135,9 @@ impl GameWorld {
         let data = soulshale_game::player::play::game_data().ok_or("no game data")?;
         let chat = ChatSettings::default();
         // The scenario world runs the `vanilla` profile.
-        let movement_rules = WorldRules::for_profile(Profile::Vanilla).movement;
         let ctx = MoveContext {
             runs_normally: true,
-            rules: &movement_rules,
+            rules: &WorldRules::for_profile(Profile::Vanilla).movement,
             no_wrong_move_check: false,
             no_physics: false,
             dims: soulshale_world::entity::Dimensions::of(ids::PLAYER),
