@@ -731,6 +731,16 @@ impl ServerWorld {
         let started = self.tick_network_in(ctx);
         self.tick_level_state(ctx);
         self.tick_chunk_source(ctx);
+        // The packets of chunks that just became ready are encoded on the workers meanwhile.
+        self.packets.preencode(
+            self.level
+                .entities
+                .all_players()
+                .map(|(_, player)| &player.connection.chunks),
+            &self.level.chunks,
+            &self.level.block_entities,
+            ctx.compute,
+        );
         self.tick_entity_phase(ctx);
         // `ServerPlayer.tick` → `ServerPlayerGameMode.tick` in the entity ticks: the dig
         // particles and sounds go out before the tracking and the connection tick.

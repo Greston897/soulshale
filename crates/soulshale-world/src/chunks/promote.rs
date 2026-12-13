@@ -98,4 +98,10 @@ impl Chunks {
     pub fn take_ready_changes(&mut self, out: &mut super::ReadyChanges) {
         self.ready.take(out);
     }
+
+    /// The chunks [`Self::take_ready_changes`] would give now, unsorted and with duplicates;
+    /// `None` when any chunk may have become ready. Leaves them for the take.
+    pub fn peek_ready_changes(&self) -> Option<&[ChunkPos]> {
+        self.ready.peek()
+    }
 }
