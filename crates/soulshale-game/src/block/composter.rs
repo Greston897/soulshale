@@ -203,7 +203,7 @@ impl IntProvider {
 pub fn load_providers(roots: &[PathBuf]) -> HashMap<String, IntProvider> {
     let mut files = BTreeMap::new();
     for root in roots {
-        let Ok(namespaces) = soulshale_platform::fs::read_dir(root.join("data")) else {
+        let Ok(namespaces) = soulshale_datapack::files::read_dir(&root.join("data")) else {
             continue;
         };
         for ns in namespaces.flatten() {

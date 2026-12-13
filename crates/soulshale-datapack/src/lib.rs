@@ -3,8 +3,9 @@
 //!
 //! The Vanilla data pack is never shipped: [`vanilla::ensure_vanilla_pack`] fetches Mojang's
 //! server jar (pinned URL and SHA-1 from `soulshale_data::version`, or a local jar when offline)
-//! and extracts its `data/` tree into the cache on first start. [`load`] then reads the Vanilla
-//! pack and user packs the same way.
+//! and extracts its `data/` tree into the cache on first start, then also as one bundle file
+//! that slow storage reads much faster ([`files`]). [`load`] then reads the Vanilla pack and
+//! user packs the same way.
 //!
 //! This first version loads what the configuration phase and world generation need: the dynamic
 //! registries (including all worldgen settings) and the tags of every registry.
@@ -12,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod download;
+pub mod files;
 pub mod filter;
 mod loader;
 pub mod repository;

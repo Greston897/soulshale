@@ -474,7 +474,7 @@ fn normalize_id(id: &str) -> String {
 /// Collects `data/<ns>/<dir>/**/*.json` of a pack as `ns:relative/path` → file.
 fn list_entries(pack: &Path, dir: &str, out: &mut BTreeMap<String, PathBuf>) -> Result<(), Error> {
     let data = pack.join("data");
-    let Ok(namespaces) = soulshale_platform::fs::read_dir(&data) else {
+    let Ok(namespaces) = crate::files::read_dir(&data) else {
         return Ok(());
     };
     for ns in namespaces {
@@ -485,7 +485,7 @@ fn list_entries(pack: &Path, dir: &str, out: &mut BTreeMap<String, PathBuf>) -> 
             continue;
         }
         let base = ns.path().join(dir);
-        if base.is_dir() {
+        if crate::files::is_dir(&base) {
             walk(&base, &base, (&ns_name, dir), out)?;
         }
     }
@@ -500,9 +500,10 @@ fn walk(
     out: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), Error> {
     let (ns, kind) = resource;
-    for entry in soulshale_platform::fs::read_dir(dir).map_err(io_err(dir))? {
-        let path = entry.map_err(io_err(dir))?.path();
-        if path.is_dir() {
+    for entry in crate::files::read_dir(dir).map_err(io_err(dir))? {
+        let entry = entry.map_err(io_err(dir))?;
+        let path = entry.path();
+        if entry.is_dir() {
             walk(base, &path, resource, out)?;
         } else if path.extension().is_some_and(|e| e == "json") {
             let Ok(rel) = path

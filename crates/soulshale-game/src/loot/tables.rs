@@ -41,13 +41,13 @@ impl LootTables {
                 filter.retain(&mut slot_files, "slot_source", ".json");
             }
             let data = root.join("data");
-            let Ok(dir) = soulshale_platform::fs::read_dir(&data) else {
+            let Ok(dir) = soulshale_datapack::files::read_dir(&data) else {
                 log::warn!("loot tables: {} has no data directory", root.display());
                 continue;
             };
             let mut namespaces: Vec<(String, PathBuf)> = dir
                 .filter_map(Result::ok)
-                .filter(|e| e.path().is_dir())
+                .filter(soulshale_datapack::files::DirEntry::is_dir)
                 .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
                 .collect();
             namespaces.sort();
@@ -877,7 +877,7 @@ fn shuffle_and_split(result: &mut Vec<ItemStack>, available: usize, rng: &mut dy
 /// Adds every `*.json` below `dir` as `<prefix><relative path without .json>`.
 pub(crate) fn collect_json(dir: &Path, prefix: &str, out: &mut BTreeMap<String, PathBuf>) {
     fn walk(dir: &Path, rel: &str, prefix: &str, out: &mut BTreeMap<String, PathBuf>) {
-        let Ok(entries) = soulshale_platform::fs::read_dir(dir) else {
+        let Ok(entries) = soulshale_datapack::files::read_dir(dir) else {
             return;
         };
         for entry in entries.filter_map(Result::ok) {
@@ -885,7 +885,7 @@ pub(crate) fn collect_json(dir: &Path, prefix: &str, out: &mut BTreeMap<String, 
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
-            if path.is_dir() {
+            if entry.is_dir() {
                 walk(&path, &format!("{rel}{name}/"), prefix, out);
             } else if let Some(stem) = name.strip_suffix(".json") {
                 out.insert(format!("{prefix}{rel}{stem}"), path);
@@ -902,7 +902,7 @@ pub(crate) fn read_files(
     files
         .iter()
         .map(|(id, path)| {
-            let json = soulshale_platform::fs::read(path)
+            let json = soulshale_datapack::files::read(path)
                 .map_err(|e| format!("{}: {e}", path.display()))
                 .and_then(|bytes| {
                     serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))

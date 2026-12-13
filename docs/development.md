@@ -633,6 +633,18 @@ server jar, a third of the jar) is downloaded and unpacked while it arrives; it 
 its pinned SHA-256 before the server uses it. This runs while the plugins load, and the log shows
 the download's progress.
 
+The data is unpacked into `cache/vanilla/<sha1>/` (about ten thousand small files) and then
+written once more as one file, `cache/vanilla/<sha1>.bundle` (`soulshale_datapack::files`):
+every start reads that file once from start to end, checks its CRC-32, keeps its index in memory
+(about half a MiB) and serves the Vanilla pack's files from it. On slow storage such as SD cards,
+opening thousands of files took minutes; one file takes seconds. A bundle that is missing,
+broken, of an older format or of another pack is built again from the folder (an existing cache
+is converted on its next start); if that fails, the folder is read as before. Only the Vanilla
+pack is bundled: world and plugin data packs are read from their folders and zip files. Code
+that lists or reads data pack files uses `soulshale_datapack::files::{read_dir, read, is_dir,
+is_file}`, never `std::fs` directly, so it gets the bundle too. The browser build makes no bundle:
+its host already serves the pack folder from one archive (`folder_archive`).
+
 ### Signing the Windows build
 
 `soulshale.exe` is signed with a Certum code signing certificate kept in Certum's cloud

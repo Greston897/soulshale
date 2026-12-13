@@ -497,12 +497,12 @@ impl Recipes {
                 filter.retain(&mut int_files, "context_int_provider", ".json");
                 filter.retain(&mut float_files, "context_float_provider", ".json");
             }
-            let Ok(dir) = soulshale_platform::fs::read_dir(root.join("data")) else {
+            let Ok(dir) = soulshale_datapack::files::read_dir(&root.join("data")) else {
                 continue;
             };
             let mut namespaces: Vec<(String, PathBuf)> = dir
                 .filter_map(Result::ok)
-                .filter(|e| e.path().is_dir())
+                .filter(soulshale_datapack::files::DirEntry::is_dir)
                 .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
                 .collect();
             namespaces.sort();
