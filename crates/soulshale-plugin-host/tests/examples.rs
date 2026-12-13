@@ -288,3 +288,32 @@ fn voice_plugin_runs_without_interventions() {
     assert_eq!(host.interventions(), 0, "the voice chat intervened");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The trim plugin (`plugins/soulshale-trim`) loads through the ABI with its `/trim` command,
+/// and starts and stops without a server's world storage behind it.
+#[test]
+fn trim_plugin_loads() {
+    build(&["soulshale-trim".to_owned()]);
+    let dir = std::env::temp_dir().join(format!("soulshale-plugin-trim-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let plugins = dir.join("plugins");
+    let folder = root().join("plugins/soulshale-trim");
+    let library = target()
+        .join("debug")
+        .join(loader::library_file(&library_name(&folder)));
+    let id = install(&plugins, &folder, &library);
+    let host = PluginHost::load(
+        &plugins,
+        Settings {
+            enabled: true,
+            skip_crashed: false,
+            data_version: 1,
+            ..Settings::default()
+        },
+    );
+    assert_eq!(host.plugins(), [id]);
+    assert!(host.command_trees().iter().any(|t| t.root.name == "trim"));
+    host.enable_all(&mut NoWorlds);
+    host.disable_all(&mut NoWorlds);
+    let _ = std::fs::remove_dir_all(&dir);
+}

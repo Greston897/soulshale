@@ -72,6 +72,52 @@ impl CommandsGlobal for Services {
         }
         Ok(())
     }
+
+    fn storage(&self, _caller: &Caller<'_>, id: &str) -> Result<Vec<u8>> {
+        let id = storage_id(id)?;
+        let global = self.frame.upgrade().ok_or_else(Error::wrong_phase)?;
+        let data = global.parts().systems.game.storage().get(&id).cloned();
+        let mut out = Vec::new();
+        soulshale_nbt::write::write_named("", &data.unwrap_or_default(), &mut out)
+            .map_err(|_| Error::code(soulshale_abi::status::ERROR))?;
+        Ok(out)
+    }
+
+    fn set_storage(&self, caller: &Caller<'_>, id: &str, mut nbt: &[u8]) -> Result<()> {
+        let id = storage_id(id)?;
+        let mut data =
+            soulshale_nbt::read::read_named(&mut nbt, &mut soulshale_nbt::read::Budget::file())
+                .map_err(|_| Error::invalid("the data is no NBT compound"))?;
+        // A command storage never holds a `-0.0` (see `soulshale_command_exec::data::take`).
+        data.positive_zeros();
+        let global = self.frame.upgrade().ok_or_else(Error::wrong_phase)?;
+        log::debug!("[{}] sets the command storage {id}", caller.id());
+        global.parts().systems.game.storage().set(id, data);
+        Ok(())
+    }
+
+    fn storage_keys(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
+        let global = self.frame.upgrade().ok_or_else(Error::wrong_phase)?;
+        // Copied before the plugin's sink runs: it may call back into the storage.
+        let ids: Vec<String> = global
+            .parts()
+            .systems
+            .game
+            .storage()
+            .keys()
+            .cloned()
+            .collect();
+        for id in &ids {
+            out(&Str::new(id));
+        }
+        Ok(())
+    }
+}
+
+/// A command storage id in its full form (`minecraft:` when it has no namespace).
+fn storage_id(id: &str) -> Result<String> {
+    soulshale_command::values::normalize_identifier(id)
+        .ok_or_else(|| Error::invalid("the id is no resource location"))
 }
 
 impl CommandsWrite for PluginWorld<'_> {

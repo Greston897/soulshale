@@ -629,9 +629,44 @@ fn save_stored(entities: &Entities, id: EntityId) -> Option<Compound> {
                 Some(super::nbt::save_arrow(&e, a, owner(a.owner)))
             } else {
                 let d = entities.missile(id)?;
-                Some(super::missile::save(&e, d, owner(d.owner)))
+                Some(with_entity_keys(super::missile::save(
+                    &e,
+                    d,
+                    owner(d.owner),
+                )))
             }
         })
+        .or_else(|| {
+            entities
+                .experience_orb(id)
+                .map(|o| super::nbt::save_orb(&e, o))
+        })
+        .or_else(|| {
+            entities
+                .cloud(id)
+                .map(|c| with_entity_keys(super::nbt::save_cloud(&e, c)))
+        })
+        .or_else(|| {
+            entities
+                .special(id)
+                .and_then(|s| super::nbt::save_special(&e, s))
+                .map(with_entity_keys)
+        })
+}
+
+/// `Entity.saveWithoutId`'s keys a kind's own saver leaves out, as the live data of an entity
+/// without them showed them before.
+fn with_entity_keys(mut out: Compound) -> Compound {
+    for (key, value) in [
+        ("fall_distance", Tag::Double(0.0)),
+        ("Fire", Tag::Short(0)),
+        ("Air", Tag::Short(300)),
+    ] {
+        if out.get(key).is_none() {
+            out.insert(key, value);
+        }
+    }
+    out
 }
 
 /// [`save_full`] without the passengers.
@@ -754,6 +789,8 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         if let Some(thrower) = item.thrower {
             out.insert("Thrower", uuid_tag(thrower));
         }
+    } else if let Some(f) = entities.falling_block(id) {
+        crate::block::falling::save_data(f, &mut out);
     } else if let Some(tnt) = entities.primed_tnt(id) {
         // `PrimedTnt.addAdditionalSaveData`.
         out.insert("fuse", Tag::Short(tnt.fuse as i16));

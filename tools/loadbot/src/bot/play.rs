@@ -10,8 +10,8 @@ use soulshale_protocol::ids;
 use soulshale_protocol::packets::play::clientbound::{PlayerPosition, relative};
 use soulshale_protocol::packets::play::serverbound::{
     AcceptTeleportation, Attack, ChunkBatchReceived, ClientCommand, ClientCommandAction,
-    ClientTickEnd, DigAction, Hand, MoveFlags, MovePlayerPos, MovePlayerPosRot, PlayerActionPacket,
-    PlayerLoaded, UseItemOn,
+    ClientTickEnd, DigAction, Hand, MoveFlags, MovePlayerPos, MovePlayerPosRot, PickItemFromEntity,
+    PlayerActionPacket, PlayerLoaded, UseItemOn,
 };
 use soulshale_protocol::types::BlockPos;
 use tokio::sync::{OwnedSemaphorePermit, watch};
@@ -370,6 +370,14 @@ pub(super) async fn tick_moves(
         if let Some(text) = crate::control::addressed(bot.name, &text) {
             if text == "!view" {
                 conn.view.print(bot.name);
+            } else if text == "!pickentity" {
+                // A middle click on the nearest mob the bot sees.
+                if let Some((id, ..)) = nearest_mob(&st.seen, (*x, *y, *z)) {
+                    conn.queue(&PickItemFromEntity {
+                        id,
+                        include_data: false,
+                    })?;
+                }
             } else {
                 crate::control::say(conn, text, &mut st.sequence, st.screen)?;
             }
@@ -490,7 +498,7 @@ fn movement_changed(
         st.pattern.restart(st.yaw, st.movement, bot.rng);
         st.goal = None;
         st.cheat = None;
-        if !tracks_entities(st.movement) {
+        if !tracks_entities(st.movement) && !bot.config.log_chat {
             st.seen.clear();
         }
         if tick.period() != tick_period(st.movement) {

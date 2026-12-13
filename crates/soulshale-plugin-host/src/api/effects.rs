@@ -9,7 +9,10 @@
 pub(crate) const CHANGES: &[(&str, &[&str])] = &[
     ("Advancements", &["load", "remove"]),
     ("Chunks", &["write_queued", "request"]),
-    ("Commands", &["run_console", "grant", "revoke", "remove"]),
+    (
+        "Commands",
+        &["run_console", "grant", "revoke", "remove", "set_storage"],
+    ),
     ("Data", &["modify_registry"]),
     (
         "Maps",
@@ -60,6 +63,7 @@ pub(crate) const CHANGES: &[(&str, &[&str])] = &[
     ),
     ("Slots", &["generator", "populator"]),
     ("Structures", &["store", "forget"]),
+    ("Trim", &["remove", "restore"]),
     ("Worldgen", &["transform"]),
     (
         "Worlds",
@@ -162,6 +166,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "add",
             "register_permission",
             "has_permission",
+            "storage",
+            "storage_keys",
         ],
     ),
     (
@@ -361,6 +367,27 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
     ),
     ("Slots", &["permissions", "player_data"]),
     ("Structures", &["load", "save", "find", "info", "release"]),
+    (
+        "Trim",
+        &[
+            "world",
+            "generator",
+            "dimension",
+            "regions",
+            "scan_region",
+            "places",
+            "poi_places",
+            "run_create",
+            "runs",
+            "run_info",
+            "run_read",
+            "run_write",
+            "run_remove",
+            "undo_files",
+            "backup",
+            "busy",
+        ],
+    ),
     (
         "Worlds",
         &[

@@ -433,7 +433,6 @@ fn operator_nodes(root: Builder<CommandId>) -> Builder<CommandId> {
         schedule_node(),
     ))
     .then(guarded(SoulshaleOp::PregenStatus, pregen_node()))
-    .then(guarded(SoulshaleOp::TrimStatus, trim_node()))
     .then(guarded(SoulshaleOp::Config, config_node()))
     .then(guarded(
         SoulshaleOp::Dump,
@@ -617,51 +616,6 @@ fn pregen_node() -> Builder<CommandId> {
         .then(control("resume", SoulshaleOp::PregenResume))
         .then(control("cancel", SoulshaleOp::PregenCancel))
         .then(pregen_options(literal("start"), 0))
-}
-
-/// `soulshale trim [status | start [<world>] [inhabited <seconds>] | confirm [<world>] |
-/// pause [<world>] | continue [<world>] | cancel [<world>] | undo [<world>] |
-/// purge [<world>]]` (`resume` as an alias of `continue`).
-fn trim_node() -> Builder<CommandId> {
-    let run = CommandId::Soulshale;
-    let world = || argument("world", ArgumentType::Dimension);
-    let control = |name: &str, op: SoulshaleOp| {
-        literal(name)
-            .executes(run(op))
-            .then(world().executes(run(op)))
-    };
-    let inhabited = || {
-        literal("inhabited").then(
-            argument(
-                "seconds",
-                ArgumentType::Integer {
-                    min: Some(0),
-                    max: Some(3600),
-                },
-            )
-            .executes(run(SoulshaleOp::TrimStart)),
-        )
-    };
-    literal("trim")
-        .executes(run(SoulshaleOp::TrimStatus))
-        .then(literal("status").executes(run(SoulshaleOp::TrimStatus)))
-        .then(
-            literal("start")
-                .executes(run(SoulshaleOp::TrimStart))
-                .then(inhabited())
-                .then(
-                    world()
-                        .executes(run(SoulshaleOp::TrimStart))
-                        .then(inhabited()),
-                ),
-        )
-        .then(control("confirm", SoulshaleOp::TrimConfirm))
-        .then(control("pause", SoulshaleOp::TrimPause))
-        .then(control("continue", SoulshaleOp::TrimResume))
-        .then(control("resume", SoulshaleOp::TrimResume))
-        .then(control("cancel", SoulshaleOp::TrimCancel))
-        .then(control("undo", SoulshaleOp::TrimUndo))
-        .then(control("purge", SoulshaleOp::TrimPurge))
 }
 
 /// The options of `soulshale pregen start` from option `from` on (0 the world, 1 the center,

@@ -80,5 +80,5 @@ owner = "edge developer (by design)"
 [[difference]]
 versions = ["*"]
 key = "play: * minecraft:light_update"
-cause = "After the nether portal and the teleport back, Soulshale sends several times as many light updates as Vanilla (join and walking match)."
-owner = "world developer (#1228)"
+cause = "fast-view-fill (default profile) sends a chunk once it is full, before its neighbours are lit; in fresh terrain (nether portal) a chunk on the view border gets their light as one light update once they are lit (Vanilla sends the chunk only then). The vanilla profile sends none."
+owner = "network developer (#1228)"

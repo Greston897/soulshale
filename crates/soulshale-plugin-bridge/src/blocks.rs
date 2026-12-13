@@ -835,6 +835,59 @@ mod tests {
         assert_eq!(level.plugin_writes(), before + 1);
     }
 
+    /// A level lent for chunk plugin data only (block change and fluid flow events): the
+    /// chunk's data takes the write at once, uncounted; block writes stay `WRONG_OWNER`.
+    #[test]
+    fn plugin_data_lending_takes_chunk_data_only() {
+        use soulshale_abi::worlds::data_scope;
+        use soulshale_data::block::BlockId;
+        use soulshale_game::hooks::HookWorld;
+        use soulshale_plugin_host::api::{WorldsRead, WorldsWrite};
+        let mut level = crate::test_level::flat_level();
+        let stacks = super::super::items::Stacks::default();
+        let stone = BlockId::by_name("minecraft:stone")
+            .expect("block")
+            .default_state();
+        let world = WorldHandle {
+            index: 0,
+            generation: 0,
+        };
+        let mut data = Vec::new();
+        let mut marker = soulshale_nbt::Compound::new();
+        marker.insert("eco:placed", soulshale_nbt::Tag::Byte(1));
+        soulshale_nbt::write::write_named("", &marker, &mut data).expect("nbt");
+        let mut read_only = LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+        let refused = read_only.set_plugin_data(world, data_scope::CHUNK, 0, 0, &data);
+        assert_eq!(refused.map_err(|e| e.code), Err(status::WRONG_OWNER));
+        let before = level.plugin_writes();
+        let lent = soulshale_game::hooks::LentLevel::plugin_data(&mut level);
+        let mut view = LevelView::new(HookWorld::NONE, 0, 0, &stacks);
+        view.level_mut = Some(&mut *lent.level);
+        view.writes = lent.writes;
+        let pos = BlockPos { x: 2, y: -59, z: 2 };
+        let block = view.set(world, pos, u32::from(stone.0), set_mode::UPDATE);
+        assert_eq!(block.map_err(|e| e.code), Err(status::WRONG_OWNER));
+        assert!(
+            view.set_plugin_data(world, data_scope::CHUNK, 0, 0, &data)
+                .is_ok()
+        );
+        assert_eq!(
+            view.plugin_data(world, data_scope::CHUNK, 0, 0)
+                .map_err(|e| e.code),
+            Ok(data.clone())
+        );
+        // Removing it again (the marker of a block a fluid flows into).
+        assert!(
+            view.set_plugin_data(world, data_scope::CHUNK, 0, 0, &[])
+                .is_ok()
+        );
+        let world_scope = view.set_plugin_data(world, data_scope::WORLD, 0, 0, &data);
+        assert_eq!(world_scope.map_err(|e| e.code), Err(status::WRONG_OWNER));
+        let chunk = level.chunks.chunk(soulshale_base::ChunkPos::new(0, 0));
+        assert!(chunk.is_some_and(|c| c.extra.is_none()));
+        assert_eq!(level.plugin_writes(), before);
+    }
+
     /// The section fast path of `get_box` gives what one `loaded_block` per position gives:
     /// paletted and single-value sections, the lowest and highest section of the build
     /// height and a chunk that is not loaded.

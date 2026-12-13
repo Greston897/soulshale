@@ -679,9 +679,10 @@ pub fn load(d: &mut MissileData, tag: &Compound) {
     };
     d.life = int("Life");
     d.ints[LIFETIME] = int("LifeTime");
-    if let Some(Tag::Compound(c)) = tag.get("FireworksItem") {
-        d.item = crate::item_nbt::stack_from_nbt(c);
-    }
+    d.item = match tag.get("FireworksItem") {
+        Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
+        _ => crate::mob::equipment::stack("minecraft:firework_rocket"),
+    };
     d.ints[SHOT_AT_ANGLE] =
         i32::from(matches!(tag.get("ShotAtAngle"), Some(Tag::Byte(b)) if *b != 0));
 }

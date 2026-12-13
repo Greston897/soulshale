@@ -11,6 +11,10 @@ use soulshale_plugin_host::api::{Caller, PlayersGlobal, WorldHandles, WorldsGlob
 use super::*;
 use crate::dimensions::Environment;
 
+/// How long a test waits for work on other threads (world loads, chunks for a move): long
+/// enough for an unoptimised build on a machine that runs many test binaries at once.
+const WAIT: Duration = Duration::from_secs(180);
+
 fn start(name: &str, toml: &str) -> (PathBuf, Server) {
     let dir = std::env::temp_dir().join(format!(
         "soulshale-extra-worlds-{name}-{}",
@@ -46,7 +50,7 @@ impl Server {
     /// once the destination chunks are generated, on the worker threads (in wall-clock time,
     /// not in a fixed number of these unthrottled ticks).
     fn step_until_held(&mut self, world: WorldId, uuid: u128) {
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + WAIT;
         while !self.holds_player(world, uuid) && Instant::now() < deadline {
             self.step_once();
         }
@@ -55,7 +59,7 @@ impl Server {
     /// Ticks until the world `id` is loaded: a new world searches its spawn on its own
     /// thread first.
     fn step_until_loaded(&mut self, id: WorldId) {
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + WAIT;
         while !self.global.world.dimensions.is_loaded(id) && Instant::now() < deadline {
             self.step_once();
         }
@@ -478,7 +482,7 @@ fn rcon_sees_commands_in_other_dimensions() {
         );
         assert!(tp.contains("commands.teleport.success"), "{name}: {tp}");
         let nether = WorldId(1);
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + WAIT;
         let mut got = String::new();
         while Instant::now() < deadline {
             server.step_once();
@@ -560,7 +564,7 @@ fn a_new_player_placed_elsewhere_waits_for_its_own_chunks() {
         2,
         ("minecraft:overworld", [4000.5, 100.0, 4000.5], [0.0, 0.0]),
     );
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + WAIT;
     while !server.holds_player(WorldId(0), uuid) && Instant::now() < deadline {
         server.step_once();
     }

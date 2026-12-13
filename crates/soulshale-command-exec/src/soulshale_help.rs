@@ -161,21 +161,6 @@ const SUBS: [Sub; 22] = [
         ],
         "Generate chunks",
     ),
-    sub(
-        "trim",
-        "[<action>]",
-        &[
-            "start [<world>] [inhabited <seconds>]",
-            "confirm [<world>]",
-            "status",
-            "pause [<world>]",
-            "continue [<world>]",
-            "cancel [<world>]",
-            "undo [<world>]",
-            "purge [<world>]",
-        ],
-        "Remove unvisited chunks",
-    ),
     sub("dump", "", &[""], "Bug report file"),
     sub(
         "tunnel",

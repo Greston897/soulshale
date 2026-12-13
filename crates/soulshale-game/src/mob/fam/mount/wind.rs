@@ -417,12 +417,15 @@ fn discard(t: &mut MissileTick<'_, '_>) {
     }
 }
 
-/// `WindCharge` keeps no extra NBT; the deflection timer is not saved.
-pub fn save(_d: &MissileData, _out: &mut Compound) {}
+/// `AbstractHurtingProjectile.addAdditionalSaveData`: the acceleration power (0 for charges);
+/// the deflection timer is not saved.
+pub fn save(d: &MissileData, out: &mut Compound) {
+    out.insert("acceleration_power", d.acceleration);
+}
 
-/// Loaded charges keep flying without acceleration.
-pub fn load(d: &mut MissileData, _tag: &Compound) {
-    d.acceleration = 0.0;
+/// `AbstractHurtingProjectile.readAdditionalSaveData`: a missing acceleration power is 0.1.
+pub fn load(d: &mut MissileData, tag: &Compound) {
+    d.acceleration = crate::mob::entity_nbt::get_double(tag, "acceleration_power").unwrap_or(0.1);
 }
 
 #[cfg(test)]

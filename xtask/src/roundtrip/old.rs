@@ -6,8 +6,9 @@
 //! noise baseline) and once by Soulshale, and both results are compared record by record; the
 //! newest one is also loaded by Soulshale from Spigot's layout before 26.1 (the nether and the
 //! end in `world_nether/DIM-1` and `world_the_end/DIM1`) and must give the same world. A
-//! release the server does not upgrade (before 1.20) must be refused at the start with every
-//! file of the world left as it was.
+//! release the server does not upgrade here (before 1.20; their upgrade is compared by
+//! `soulshale-storage`'s `matches_vanilla_force_upgrade`) must be refused at the start with
+//! `storage.upgrade-old-worlds = false` and every file of the world left as it was.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -156,6 +157,7 @@ fn refused(ctx: &Ctx, made: &str, run: &str) -> Result<()> {
     let mut cmd = Command::new(&ctx.soulshale);
     clean_env(&mut cmd);
     cmd.env("SOULSHALE_EULA", "true")
+        .env("SOULSHALE_STORAGE__UPGRADE_OLD_WORLDS", "false")
         .env("SOULSHALE_PLUGINS__OPENBUKKIT__AUTO_SETUP", "false");
     let mut server = Server::spawn(cmd, &dir, None)?;
     let until = Instant::now() + Duration::from_secs(300);

@@ -116,6 +116,22 @@ map itself (Bukkit's `MapRenderer`s) sets `set_plugin_drawn`: the server then se
 colours of its own for that map, and the plugin sends its pixels and cursors with
 `raw::client::map_update` ([Client views](plugins-packets.md#client-views)).
 
+## Trimming chunks
+
+`raw::trim` (`soulshale.trim` 1.0) is the world storage side of removing barely visited
+chunks; the trim plugin (`plugins/soulshale-trim`) is its user. A plugin never writes region
+files: `scan_region` judges the stored chunks of a region (time players spent near them, block
+entities and entities of players, unknown or unreadable data) and gives each a fingerprint of
+its records; `places` and `poi_places` name the chunks that stay around places of players, the
+spawn and online players. `remove` takes the chunks of one region with their fingerprints:
+the server reads them again, keeps every chunk whose records changed since the scan or that
+the rules keep now, writes the others into the undo store (`trim/` in the server folder) and
+syncs it, and only then deletes, on the world's thread, those that are not loaded, have no
+player near and were not saved meanwhile. `restore` puts an undo file back where the world
+holds no chunk now; `run_create`, `runs`, `run_read`, `run_write` and `run_remove` keep a
+trim's state (`run.json`), `backup` makes a named backup, `busy` tells when ticks are slow.
+Worlds of plugin generators are refused.
+
 ## AI
 
 Mobs follow goals: `ctx.entity(mob).add_goal(Goal::new(priority, flags, can_use, tick))` adds

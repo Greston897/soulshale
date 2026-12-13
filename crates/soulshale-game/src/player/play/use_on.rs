@@ -35,6 +35,7 @@ impl Digging {
         self.entity_item_use = false;
         self.bind_fence = None;
         self.start_using = None;
+        self.plugin_denied = false;
         let pos = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
         let face = direction_wrapped(p.face);
         if !ctx.actor.within_block_range(pos, 1.0) {
@@ -90,6 +91,7 @@ impl Digging {
                 )),
             ) {
                 // A plugin cancelled the use: the block updates below correct the client.
+                self.plugin_denied = true;
             } else {
                 let before = match p.hand {
                     Hand::MainHand => ctx.inventory.selected_item().clone(),
@@ -127,6 +129,9 @@ impl Digging {
             }
             block_update(sink, ctx.level, pos);
             block_update(sink, ctx.level, relative(pos, face));
+            if std::mem::take(&mut self.plugin_denied) {
+                ctx.inventory.send_all(sink);
+            }
         }
     }
 
@@ -852,10 +857,6 @@ impl Digging {
 
     /// `FlintAndSteelItem.useOn`: lights a campfire, candle or candle cake, or places fire
     /// against the clicked face (lighting a nether portal frame).
-    #[allow(
-        clippy::unused_self,
-        reason = "Vanilla instance method, kept as a method of its type like in Java"
-    )]
     fn use_flint_and_steel(
         &mut self,
         ctx: &mut PlayContext<'_>,
@@ -890,6 +891,7 @@ impl Digging {
             };
             ctx.hooks.event(ctx.hook_world(), &mut ev);
             if ev.cancelled {
+                self.plugin_denied = true;
                 return false;
             }
         }
@@ -910,6 +912,7 @@ impl Digging {
                 .hooks
                 .block_place(ctx.hook_world(), ctx.actor.uuid, target, fire, &placed)
             {
+                self.plugin_denied = true;
                 return false;
             }
         }

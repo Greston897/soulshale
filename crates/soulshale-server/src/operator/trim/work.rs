@@ -1,20 +1,17 @@
-//! The work of a trim on its own thread: the world's store and facts from the world thread,
-//! the protected chunks, then the scan, trim or undo of [`soulshale_storage::trim::run`] with
-//! a guard that asks the world thread which chunks are free.
+//! What a trim call needs from the world thread: the world's store and facts, and a guard
+//! that asks the world thread which chunks are free.
 
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
 use soulshale_base::ChunkPos;
-use soulshale_storage::trim::run::{self as trim_run, Change, RunState};
-use soulshale_storage::trim::trash::RunDir;
-use soulshale_storage::trim::{self, Control, Guard, Keep, Plan, Protected, Settings, Target};
+use soulshale_storage::trim::run::Change;
+use soulshale_storage::trim::{Guard, Target};
 use soulshale_world::chunks::ChunkCapture;
 
+use crate::frame::Frame;
 use crate::global::Global;
 use crate::world::{ServerWorld, WorldId};
 
@@ -42,13 +39,14 @@ fn player_chunks(w: &ServerWorld) -> Vec<ChunkPos> {
 }
 
 /// The world's store, codec and facts, from the world thread; `None` if the world is gone.
-pub(super) fn target(
-    global: &Global,
-    frame: &std::sync::Arc<crate::frame::Frame>,
-    world: WorldId,
-) -> Option<(Target, Facts)> {
+pub(super) fn target(frame: &Frame, world: WorldId) -> Option<(Target, Facts)> {
     let watch = frame.operator.trim.watch(world)?;
-    let name = global.world.dimensions.name_or_overworld(world).to_owned();
+    let name = frame
+        .global
+        .world
+        .dimensions
+        .name_or_overworld(world)
+        .to_owned();
     let (tx, rx) = mpsc::channel();
     let queued = frame.run_in_world(world, move |w| {
         // A chunk far outside the world is never in memory: its capture names the store.
@@ -84,13 +82,12 @@ pub(super) fn target(
 /// Asks the world thread which chunks may change: not in memory, no player within the view
 /// distance and two chunks.
 pub(super) struct Online {
-    pub(super) global: Arc<Global>,
-    pub(super) frame: Arc<crate::frame::Frame>,
+    pub(super) frame: Arc<Frame>,
     pub(super) world: WorldId,
 }
 
 /// Whether the last ticks left room: their average below 70 % of the tick time.
-fn ticks_have_room(global: &Global) -> bool {
+pub(super) fn ticks_have_room(global: &Global) -> bool {
     let budget_ms = 1000.0 / f64::from(global.ticking.tick_rate().tick_rate()).max(0.1);
     global
         .ticking
@@ -102,18 +99,6 @@ fn ticks_have_room(global: &Global) -> bool {
 }
 
 impl Guard for Online {
-    fn proceed(&self, control: &Control) -> bool {
-        loop {
-            if control.stopped() {
-                return false;
-            }
-            if !control.paused.load(Ordering::Relaxed) && ticks_have_room(&self.global) {
-                return true;
-            }
-            soulshale_platform::thread::sleep(Duration::from_millis(100));
-        }
-    }
-
     fn on_owner(&self, candidates: Vec<ChunkPos>, change: Change) -> Option<Vec<ChunkPos>> {
         let (tx, rx) = mpsc::channel();
         let queued = self.frame.run_in_world(self.world, move |w| {
@@ -147,66 +132,6 @@ impl Guard for Online {
     }
 }
 
-/// What a trim needs from the server folder.
-#[derive(Clone, Debug)]
-pub(super) struct Folders {
-    /// The undo stores (`trim/`).
-    pub(super) root: PathBuf,
-    /// The default world's folder (player files, `level.dat`).
-    pub(super) level_dir: PathBuf,
-}
-
-/// The chunks that stay whatever they hold; `None` if it was stopped.
-pub(super) fn protections(
-    global: &Global,
-    folders: &Folders,
-    (target, facts): (&Target, &Facts),
-    settings: &Settings,
-    control: &Control,
-    guard: &dyn Guard,
-) -> io::Result<Option<Protected>> {
-    let mut protected = Protected::default();
-    trim::protect_players(
-        &folders.level_dir,
-        &target.name,
-        settings.protect_radius,
-        &mut protected,
-    );
-    let spawn = match target.name.as_str() {
-        "minecraft:overworld" => {
-            let spawn = global.systems.game.spawn();
-            Some([
-                soulshale_base::math::floor(spawn.x),
-                0,
-                soulshale_base::math::floor(spawn.z),
-            ])
-        }
-        "minecraft:the_end" => Some([0, 0, 0]),
-        name => soulshale_storage::level_dat::LevelData::read(&folders.level_dir)
-            .ok()
-            .flatten()
-            .and_then(|level| level.spawn)
-            .filter(|s| s.dimension == name)
-            .map(|s| s.pos),
-    };
-    if let Some(spawn) = spawn {
-        protected.add_block(spawn, settings.spawn_radius, Keep::Spawn);
-    }
-    for &pos in &facts.players {
-        protected.add(pos, facts.view_distance + 2, Keep::Player);
-    }
-    if !trim_run::protect_poi(
-        target,
-        settings.protect_radius,
-        &mut protected,
-        control,
-        guard,
-    )? {
-        return Ok(None);
-    }
-    Ok(Some(protected))
-}
-
 /// Whether the region folder of a dimension holds Anvil files: the format of its undo store.
 pub(super) fn format_of(dir: &Path) -> &'static str {
     if crate::operator::pregen::is_anvil(&dir.join("region")) {
@@ -219,87 +144,4 @@ pub(super) fn format_of(dir: &Path) -> &'static str {
 /// Bytes free on the disk of `path`; `None` where the system does not tell.
 pub(crate) fn free_space(path: &Path) -> Option<u64> {
     soulshale_platform::fs::free_space(path)
-}
-
-/// Space a trim needs besides the undo store: one region file is copied while it is
-/// compacted.
-pub(super) const HEADROOM: u64 = 256 << 20;
-
-/// Runs a confirmed trim to its end (or until it is stopped), saving its progress after each
-/// region; the run's state at the end.
-pub(super) fn trim(
-    target: &Target,
-    protected: &Protected,
-    run: &RunDir,
-    (control, cancelled): (&Control, &AtomicBool),
-    guard: &dyn Guard,
-) -> io::Result<RunState> {
-    let mut state = RunState::load(run)?;
-    let from = state.next;
-    let (removed, freed) = (state.removed, state.freed);
-    control.removed.store(removed, Ordering::Relaxed);
-    control.freed.store(freed, Ordering::Relaxed);
-    let settings = state.settings;
-    let plan = state.plan.clone();
-    let mut save_error = None;
-    let applied = trim_run::apply(
-        target,
-        &settings,
-        protected,
-        &plan,
-        run,
-        from,
-        control,
-        guard,
-        &mut |next, done| {
-            state.next = next;
-            state.removed = removed + done.removed;
-            state.freed = freed + done.freed;
-            if let Err(e) = state.save(run) {
-                save_error.get_or_insert(e);
-            }
-        },
-    );
-    if let Some(e) = save_error {
-        log::warn!(
-            "Trim: cannot save the progress of {}: {e}",
-            run.path.display()
-        );
-    }
-    let applied = applied?;
-    state.state = String::from(if !applied.stopped {
-        "done"
-    } else if cancelled.load(Ordering::Relaxed) {
-        "cancelled"
-    } else if control.paused.load(Ordering::Relaxed) {
-        "paused"
-    } else {
-        // The server stops (or the world unloaded): it goes on with the next start.
-        "running"
-    });
-    state.save(run)?;
-    Ok(state)
-}
-
-/// The settings of a trim from the configuration, with an operator's own limit.
-pub(super) fn settings(rules: &soulshale_config::TrimRules, seconds: Option<u32>) -> Settings {
-    let int = |v: u32| i32::try_from(v).unwrap_or(i32::MAX);
-    Settings {
-        rules: trim::Rules {
-            max_inhabited_ticks: i64::from(seconds.unwrap_or(rules.max_inhabited_seconds)) * 20,
-        },
-        protect_radius: int(rules.protect_radius),
-        spawn_radius: int(rules.spawn_radius),
-    }
-}
-
-/// The plan of a world's scan.
-pub(super) fn scan(
-    target: &Target,
-    settings: &Settings,
-    protected: &Protected,
-    control: &Control,
-    guard: &dyn Guard,
-) -> io::Result<Option<Plan>> {
-    trim_run::scan(target, settings, protected, control, guard)
 }

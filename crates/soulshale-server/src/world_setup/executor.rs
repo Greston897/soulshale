@@ -7,9 +7,17 @@
 //! the waiting thread would stall for minutes (a priority inversion). Every queued job stays in
 //! a queue of its own until a thread takes it, so a waiting thread runs any job a worker has not
 //! started yet itself ([`Executor::help`]), also one queued before the wait began.
+//!
+//! While a thread waits, the tick helpers (at the tick threads' priority, one per core) are lent
+//! to it and run the queued jobs too, and the workers leave the jobs they would start to them
+//! (queued again when the wait ends). On a host whose other processes keep every core busy, an
+//! idle-class worker gets next to no CPU: a job it started would hold the wait up for seconds,
+//! and the waiting thread alone would generate a new chunk and its neighbours one job after the
+//! other (a plugin's synchronous loads of far chunks stalled the server for a minute).
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
+use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulshale_world::chunks::Executor;
@@ -25,7 +33,28 @@ pub(crate) struct ComputeExecutor {
     compute: Compute,
     budget: Arc<crate::budget::Budget>,
     plugin: bool,
-    open: Mutex<OpenJobs>,
+    open: Arc<Mutex<OpenJobs>>,
+    lend: Arc<Lend>,
+}
+
+/// The waits for this executor's jobs and the tick helpers lent to them.
+#[derive(Default)]
+struct Lend {
+    /// Threads waiting for jobs now ([`Executor::blocked`]); changed under `deferred`'s lock.
+    waits: AtomicUsize,
+    /// Tick helpers lent (queued or running a lent job).
+    helpers: AtomicUsize,
+    /// Jobs a worker left to the waiting threads, queued again when the last wait ends.
+    deferred: Mutex<Vec<(u32, JobSlot)>>,
+}
+
+impl std::fmt::Debug for Lend {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lend")
+            .field("waits", &self.waits)
+            .field("helpers", &self.helpers)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ComputeExecutor {
@@ -34,7 +63,65 @@ impl ComputeExecutor {
             compute,
             budget,
             plugin,
-            open: Mutex::new(OpenJobs::default()),
+            open: Arc::new(Mutex::new(OpenJobs::default())),
+            lend: Arc::new(Lend::default()),
+        }
+    }
+
+    /// Queues the pool's turn of a job in `slot`. With tick helpers to lend, a worker of the
+    /// lowered priority that takes it while a thread waits leaves it to the waiting thread and
+    /// the lent helpers ([`Lend::deferred`]).
+    fn queue_slot(&self, priority: u32, slot: JobSlot) {
+        let lend =
+            (!self.plugin && self.compute.phase_threads() > 1).then(|| Arc::clone(&self.lend));
+        self.queue(priority, move || {
+            // The lock only while a thread waits: the jobs of no wait take no shared lock.
+            if let Some(lend) = lend
+                && lend.waits.load(AtomicOrdering::Acquire) > 0
+                && crate::compute::on_lowered_worker()
+            {
+                let mut deferred = lock(&lend.deferred);
+                if lend.waits.load(AtomicOrdering::Acquire) > 0 {
+                    if lock(&slot).is_some() {
+                        deferred.push((priority, slot));
+                    }
+                    return;
+                }
+            }
+            let job = lock(&slot).take();
+            if let Some(job) = job {
+                job();
+            }
+        });
+    }
+
+    /// Lends idle tick helpers to a waiting thread, one per queued job beyond the one it runs
+    /// itself, up to the helpers of a tick phase. Not for plugin jobs: they run on threads at
+    /// the normal priority anyway.
+    fn lend_helpers(&self) {
+        if self.plugin {
+            return;
+        }
+        let helpers = self.compute.phase_threads().saturating_sub(1);
+        let want = helpers.min(lock(&self.open).heap.len().saturating_sub(1));
+        let mut lent = self.lend.helpers.load(AtomicOrdering::Acquire);
+        while lent < want {
+            match self.lend.helpers.compare_exchange_weak(
+                lent,
+                lent + 1,
+                AtomicOrdering::AcqRel,
+                AtomicOrdering::Acquire,
+            ) {
+                Ok(_) => {
+                    lent_job(
+                        self.compute.clone(),
+                        Arc::clone(&self.open),
+                        Arc::clone(&self.lend),
+                    );
+                    lent += 1;
+                }
+                Err(now) => lent = now,
+            }
         }
     }
 
@@ -122,6 +209,40 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Runs the first queued job no thread has taken yet; `false` if there was none.
+fn run_open(open: &Mutex<OpenJobs>) -> bool {
+    loop {
+        let Some(entry) = lock(open).heap.pop() else {
+            return false;
+        };
+        let job = lock(&entry.slot).take();
+        if let Some(job) = job {
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
+                log::error!("A chunk job panicked; the job was dropped");
+            }
+            return true;
+        }
+    }
+}
+
+/// Queues a lent tick helper's turn as an urgent job: on a tick helper, while a thread waits,
+/// it runs one queued job and queues its next turn behind the urgent jobs of the tick phases
+/// queued meanwhile; else it ends the loan. A thread that waits for its own tick phase and
+/// takes the turn ([`crate::compute::Scheduler::help`]) ends it too.
+fn lent_job(compute: Compute, open: Arc<Mutex<OpenJobs>>, lend: Arc<Lend>) {
+    let scheduler = compute.clone();
+    scheduler.scheduler().spawn_urgent(Box::new(move || {
+        if crate::compute::on_tick_helper()
+            && lend.waits.load(AtomicOrdering::Acquire) > 0
+            && run_open(&open)
+        {
+            lent_job(compute, open, lend);
+        } else {
+            lend.helpers.fetch_sub(1, AtomicOrdering::AcqRel);
+        }
+    }));
+}
+
 impl Executor for ComputeExecutor {
     fn spawn(&self, priority: u32, job: Box<dyn FnOnce() + Send>) {
         // The spawner's game data, for whichever thread runs it.
@@ -132,31 +253,31 @@ impl Executor for ComputeExecutor {
         });
         let slot: JobSlot = Arc::new(Mutex::new(Some(job)));
         lock(&self.open).push(priority, Arc::clone(&slot));
-        self.queue(priority, move || {
-            let job = lock(&slot).take();
-            if let Some(job) = job {
-                job();
-            }
-        });
+        self.queue_slot(priority, slot);
     }
 
     fn blocked(&self, blocked: bool) {
+        let mut deferred = lock(&self.lend.deferred);
+        let requeue = if blocked {
+            self.lend.waits.fetch_add(1, AtomicOrdering::AcqRel);
+            Vec::new()
+        } else if self.lend.waits.fetch_sub(1, AtomicOrdering::AcqRel) == 1 {
+            std::mem::take(&mut *deferred)
+        } else {
+            Vec::new()
+        };
+        drop(deferred);
+        for (priority, slot) in requeue {
+            if lock(&slot).is_some() {
+                self.queue_slot(priority, slot);
+            }
+        }
         self.budget.set_blocked(blocked);
     }
 
     fn help(&self) -> bool {
-        loop {
-            let Some(open) = lock(&self.open).heap.pop() else {
-                return false;
-            };
-            let job = lock(&open.slot).take();
-            if let Some(job) = job {
-                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
-                    log::error!("A chunk job panicked; the job was dropped");
-                }
-                return true;
-            }
-        }
+        self.lend_helpers();
+        run_open(&self.open)
     }
 }
 

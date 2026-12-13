@@ -1189,14 +1189,7 @@ pub fn use_item_on(
             return false;
         }
     }
-    if !hooks::created(level, ents, id, Some(player))
-        || !ents.spawned(
-            Some(level),
-            id,
-            crate::hooks::codes::spawn_reason::DEFAULT,
-            0,
-        )
-    {
+    if !hooks::created(level, ents, id, player) {
         return false;
     }
     if !infinite {
@@ -1259,9 +1252,7 @@ pub fn dispense(
         improved::place(level, &mut ents, id);
         level.entities = ents;
     }
-    if hooks::created_in(level, id)
-        && level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0)
-    {
+    if level.spawned(id, crate::hooks::codes::spawn_reason::DISPENSER, 0) {
         stack.shrink(1);
     }
     true

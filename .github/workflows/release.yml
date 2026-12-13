@@ -112,8 +112,8 @@ jobs:
   # which the baseline binary starts on CPUs that have it (crates/soulshale/src/cpu.rs); plus
   # soulshale-gnu (glibc 2.28), which loads plugins (crates/soulshale/src/runtime.rs). Every binary
   # of a platform embeds the third-party licences of all of that platform's targets (`licences`).
-  # The jobs of the binaries that load plugins (`voice`) also build the voice chat plugin's
-  # library for their target (artifacts voice-<os>-<arch>, packed by job voice).
+  # The jobs of the binaries that load plugins (`plugins`) also build the libraries of the
+  # first-party plugins for their target (artifacts plugins-<os>-<arch>, packed by job plugins).
   build:
     name: Build ${{ matrix.os }}-${{ matrix.arch }} ${{ matrix.file }}
     needs: [meta, vanilla-data]
@@ -127,15 +127,15 @@ jobs:
         include:
           - { os: linux, arch: x86_64, file: soulshale, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true, smoke: true, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
           - { os: linux, arch: x86_64, file: soulshale-x86-64-v3, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true, rustflags: -C target-cpu=x86-64-v3, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
-          - { os: linux, arch: x86_64, file: soulshale-gnu, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, glibc: ".2.28", features: release-allocator, zig: true, smoke: true, voice: true, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
+          - { os: linux, arch: x86_64, file: soulshale-gnu, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, glibc: ".2.28", features: release-allocator, zig: true, smoke: true, plugins: true, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
           - { os: linux, arch: aarch64, file: soulshale, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, zig: true, smoke: true, licences: aarch64-unknown-linux-musl aarch64-unknown-linux-gnu }
-          - { os: linux, arch: aarch64, file: soulshale-gnu, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, glibc: ".2.28", features: release-allocator, zig: true, smoke: true, voice: true, licences: aarch64-unknown-linux-musl aarch64-unknown-linux-gnu }
+          - { os: linux, arch: aarch64, file: soulshale-gnu, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, glibc: ".2.28", features: release-allocator, zig: true, smoke: true, plugins: true, licences: aarch64-unknown-linux-musl aarch64-unknown-linux-gnu }
           # The static proxy binaries, only for the proxy image (artifacts proxy-linux-<arch>).
           - { os: linux, arch: x86_64, file: soulshale-proxy, package: soulshale-proxy, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true, smoke: true, licences: x86_64-unknown-linux-musl }
           - { os: linux, arch: aarch64, file: soulshale-proxy, package: soulshale-proxy, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, zig: true, smoke: true, licences: aarch64-unknown-linux-musl }
-          - { os: windows, arch: x86_64, file: soulshale.exe, runner: windows-latest, target: x86_64-pc-windows-msvc, smoke: true, voice: true, licences: x86_64-pc-windows-msvc }
-          - { os: macos, arch: aarch64, file: soulshale, runner: macos-latest, target: aarch64-apple-darwin, smoke: true, voice: true, licences: aarch64-apple-darwin }
-          - { os: macos, arch: x86_64, file: soulshale, runner: macos-latest, target: x86_64-apple-darwin, voice: true, licences: x86_64-apple-darwin }
+          - { os: windows, arch: x86_64, file: soulshale.exe, runner: windows-latest, target: x86_64-pc-windows-msvc, smoke: true, plugins: true, licences: x86_64-pc-windows-msvc }
+          - { os: macos, arch: aarch64, file: soulshale, runner: macos-latest, target: aarch64-apple-darwin, smoke: true, plugins: true, licences: aarch64-apple-darwin }
+          - { os: macos, arch: x86_64, file: soulshale, runner: macos-latest, target: x86_64-apple-darwin, plugins: true, licences: x86_64-apple-darwin }
     defaults:
       run:
         shell: bash
@@ -233,37 +233,41 @@ jobs:
           name: ${{ matrix.package && format('proxy-{0}-{1}', matrix.os, matrix.arch) || format('bin-{0}-{1}-{2}', matrix.os, matrix.arch, matrix.file) }}
           path: bin/*
           if-no-files-found: error
-      # The voice chat plugin (plugins/soulshale-voice) for this target, as the package wants it:
-      # native/<target>/<library>.
-      - name: Voice chat plugin
-        if: matrix.voice
+      # The first-party plugins (plugins/<name>) for this target, as their packages want them:
+      # <name>/native/<target>/<library>.
+      - name: First-party plugins
+        if: matrix.plugins
         env:
           EXTRA_RUSTFLAGS: ${{ matrix.rustflags }}
         run: |
           build=build
           [[ "${{ matrix.zig }}" == true ]] && build=zigbuild
           [[ -n "$EXTRA_RUSTFLAGS" ]] && export RUSTFLAGS="$EXTRA_RUSTFLAGS"
-          cargo "$build" --release --locked -p soulshale-voice \
-              --target "${{ matrix.target }}${{ matrix.glibc }}"
-          case "${{ matrix.os }}" in
-            windows) lib=soulshale_voice.dll ;;
-            macos) lib=libsoulshale_voice.dylib ;;
-            *) lib=libsoulshale_voice.so ;;
-          esac
-          mkdir -p "voice/native/${{ matrix.target }}"
-          cp "target/${{ matrix.target }}/release/$lib" "voice/native/${{ matrix.target }}/"
+          for name in trim voice; do
+            cargo "$build" --release --locked -p "soulshale-$name" \
+                --target "${{ matrix.target }}${{ matrix.glibc }}"
+            case "${{ matrix.os }}" in
+              windows) lib="soulshale_$name.dll" ;;
+              macos) lib="libsoulshale_$name.dylib" ;;
+              *) lib="libsoulshale_$name.so" ;;
+            esac
+            mkdir -p "plugins-out/$name/native/${{ matrix.target }}"
+            cp "target/${{ matrix.target }}/release/$lib" "plugins-out/$name/native/${{ matrix.target }}/"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.voice
+        if: matrix.plugins
         with:
-          name: voice-${{ matrix.os }}-${{ matrix.arch }}
-          path: voice/
+          name: plugins-${{ matrix.os }}-${{ matrix.arch }}
+          path: plugins-out/
           if-no-files-found: error
 
-  # The voice chat plugin (docs/voice.md) as one package for every system: plugin.toml, LICENSE,
-  # NOTICE, THIRD-PARTY-LICENSES and each platform's library in native/<target>/ of a zip, released as
-  # soulshale-<version>-mc<mc>-voice.vlp. Not in the archives: a server loads it only from plugins/.
-  voice:
-    name: Voice chat plugin
+  # The first-party plugins (trim: docs/worlds.md#trimming-barely-visited-chunks, voice:
+  # docs/voice.md), each as one package for every system: plugin.toml, LICENSE, NOTICE,
+  # THIRD-PARTY-LICENSES and each platform's library in native/<target>/ of a zip, released as
+  # soulshale-<version>-mc<mc>-<name>.vlp. Not in the archives: a server loads them only from
+  # plugins/.
+  plugins:
+    name: First-party plugins
     needs: [meta, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -271,8 +275,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: voice-*
-          path: voice
+          pattern: plugins-*
+          path: plugins-out
           merge-multiple: true
       - run: rustup toolchain install --profile minimal
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
@@ -282,21 +286,24 @@ jobs:
         env:
           NAME: ${{ needs.meta.outputs.name }}
         run: |
-          for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc \
-              aarch64-apple-darwin x86_64-apple-darwin; do
-            ls "voice/native/$target/"* > /dev/null
-          done
-          cp plugins/soulshale-voice/plugin.toml LICENSE NOTICE voice/
-          scripts/release/third-party-licenses.py --crate soulshale-voice \
-              --target x86_64-unknown-linux-gnu --target aarch64-unknown-linux-gnu \
-              --target x86_64-pc-windows-msvc --target aarch64-apple-darwin \
-              --target x86_64-apple-darwin --output voice/THIRD-PARTY-LICENSES
           mkdir dist
-          (cd voice && zip -X -r -9 "../dist/$NAME-voice.vlp" .)
-          unzip -l "dist/$NAME-voice.vlp"
+          for name in trim voice; do
+            out="plugins-out/$name"
+            for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc \
+                aarch64-apple-darwin x86_64-apple-darwin; do
+              ls "$out/native/$target/"* > /dev/null
+            done
+            cp "plugins/soulshale-$name/plugin.toml" LICENSE NOTICE "$out/"
+            scripts/release/third-party-licenses.py --crate "soulshale-$name" \
+                --target x86_64-unknown-linux-gnu --target aarch64-unknown-linux-gnu \
+                --target x86_64-pc-windows-msvc --target aarch64-apple-darwin \
+                --target x86_64-apple-darwin --output "$out/THIRD-PARTY-LICENSES"
+            (cd "$out" && zip -X -r -9 "../../dist/$NAME-$name.vlp" .)
+            unzip -l "dist/$NAME-$name.vlp"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: voice-plugin
+          name: first-party-plugins
           path: dist/*.vlp
           if-no-files-found: error
 
@@ -711,12 +718,11 @@ jobs:
   # same again. A dry run pushes the images to a registry of its own on the runner instead.
   publish:
     name: ${{ needs.meta.outputs.publish == 'true' && 'Publish the release' || 'Dry run (nothing published)' }}
-    needs: [meta, build, package, sign, jar, zip, docker, web, voice]
-    # Only with every platform, the jars, the zip, both images, the web bundle and the voice chat
-    # plugin; also when sign
+    needs: [meta, build, package, sign, jar, zip, docker, web, plugins]
+    # Only with every platform, the jars, the zip, both images and the web bundle; also when sign
     # was skipped (no tag), never when it failed. !failure() alone would let a timed-out
     # (cancelled) build through.
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.package.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') && needs.jar.result == 'success' && needs.zip.result == 'success' && needs.docker.result == 'success' && needs.web.result == 'success' && needs.voice.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.package.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped') && needs.jar.result == 'success' && needs.zip.result == 'success' && needs.docker.result == 'success' && needs.web.result == 'success' && needs.plugins.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The Docker Hub secrets belong to the docker-hub environment; a dry run needs none.
@@ -746,10 +752,10 @@ jobs:
         with:
           name: web-bundle
           path: dist
-      # The voice chat plugin of job voice.
+      # The first-party plugins of job plugins.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: voice-plugin
+          name: first-party-plugins
           path: dist
       # The images of job docker (image/soulshale.tar, image/soulshale-proxy.tar).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -832,7 +838,7 @@ jobs:
             else
               signature="\`soulshale.exe\` is not code-signed in this release; Windows SmartScreen may warn on the first start."
             fi
-            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). All systems in one file: \`${NAME}-all-platforms.zip\` (one folder per system with its programs, README.txt for all). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.vlp\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
+            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). All systems in one file: \`${NAME}-all-platforms.zip\` (one folder per system with its programs, README.txt for all). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.vlp\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.vlp\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then
