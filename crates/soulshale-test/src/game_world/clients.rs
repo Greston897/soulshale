@@ -462,8 +462,11 @@ impl GameWorld {
             };
             let (aabb, uuid) = (entity.aabb(), entity.uuid());
             // `Player.aiStep` → `touch`: item entities in the box grown by (1, 0.5, 1), where
-            // the player's server-side travel took it (like `WorldPlayers::tick_connections`).
-            if player.game_mode != soulshale_config::GameMode::Spectator {
+            // the player's server-side travel took it (like `WorldPlayers::tick_connections`);
+            // a dead player touches nothing.
+            if player.game_mode != soulshale_config::GameMode::Spectator
+                && player.survival.health > 0.0
+            {
                 let entities = &mut self.level.entities;
                 let step = player.survival.server_step;
                 let reach = aabb.offset(step.x, step.y, step.z).inflate(1.0, 0.5, 1.0);
