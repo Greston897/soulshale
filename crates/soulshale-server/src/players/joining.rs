@@ -400,6 +400,8 @@ impl WorldPlayers {
             dims: Dimensions::of(soulshale_data::entity::ids::PLAYER),
             blocks: None,
             movement_check,
+            fall_distance: 0.0,
+            staying_on_surface: false,
             elytra_movement_check,
             ahead: None,
             allow_flight: global.world.allow_flight,
@@ -697,6 +699,7 @@ impl WorldPlayers {
             ahead: t.ahead.then(|| self.moves_ahead.get(row)).flatten(),
             may_fly,
             sleeping: player.survival.sleeping_pos.is_some(),
+            fall_distance: player.survival.fall_distance,
             ..t.ctx
         };
         let handled = if t.resume {
@@ -1050,6 +1053,9 @@ fn collide_players(
                 dims: entity.dims(),
                 blocks: Some(level),
                 sleeping: player.survival.sleeping_pos.is_some(),
+                fall_distance: player.survival.fall_distance,
+                staying_on_surface: flags.contains(EntityFlags::CROUCHING)
+                    && !player.survival.flying,
                 ..ctx
             };
             player

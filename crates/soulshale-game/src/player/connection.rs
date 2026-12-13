@@ -568,6 +568,7 @@ impl Connection {
                 .level()
                 .map(|l| -> &dyn crate::mob::physics::Blocks { l }),
             chunks: Some(&self.chunks),
+            staying_on_surface: state.shift_key_down && !state.flying,
             ..ctx
         };
         let mv = |pos: Option<(f64, f64, f64)>, rot, flags: MoveFlags| MoveRequest {

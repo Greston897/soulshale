@@ -363,11 +363,19 @@ pub fn do_tick_ai(
             // A cobweb slows the move (unless a move packet took the multiplier first) and
             // stops the motion: the travel after it starts from none.
             let stuck = player.connection.movement.take_stuck();
-            let (step, vertical) = server_step(entity, env, solid, stuck);
+            let edge_fall = super::client_travel::edge_fall(entity.as_ref().flags(), player);
+            let (step, vertical) = server_step(entity, env, solid, stuck, edge_fall);
             if stuck.is_some() {
                 entity.set_velocity(Vec3::ZERO);
             }
             player.survival.server_step = step;
+            // Its way counts for the block effects of the tick like the moves of the packets
+            // (a spectator's `noPhysics` move records none).
+            if let Some(way) = vertical.way
+                && !spectator
+            {
+                crate::survival::inside::record(&mut player.connection.movement.path, way);
+            }
             // The friction of the travel comes from the supporting block before the move.
             let support_before = player.survival.supporting;
             // `Entity.move` → `setOnGroundWithMovement(verticalCollisionBelow)` when it moved

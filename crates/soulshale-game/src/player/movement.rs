@@ -106,6 +106,11 @@ pub struct MoveContext<'a> {
     pub blocks: Option<&'a dyn crate::mob::physics::Blocks>,
     /// The `player_movement_check` game rule.
     pub movement_check: bool,
+    /// The player's `fallDistance` before this tick's moves.
+    pub fall_distance: f64,
+    /// `isStayingOnGroundSurface` and not `abilities.flying`: the player's moves back off
+    /// from edges ([`super::edge::back_off`]).
+    pub staying_on_surface: bool,
     /// The `elytra_movement_check` game rule.
     pub elytra_movement_check: bool,
     /// Collision answers of this batch's moves worked out ahead ([`Movement::collide_ahead`]).
@@ -799,10 +804,9 @@ impl Movement {
         let reported_dy = delta.y;
         let stands_on_something = self.floating.player_below;
         let delta = self.stuck_move(body, delta, ctx.no_physics);
-        let (mut allowed, moved_to, collision) = self.collision_allows(body, target, delta, ctx);
+        let (mut allowed, moved_to, hit, delta) = self.collision_allows(body, target, delta, ctx);
         if on_ground && !stands_on_something {
-            // After `player.move`: the box is where the move took the player (`noPhysics`
-            // moves it by the whole delta).
+            // After `player.move`: the box where it took the player (`noPhysics`: all of it).
             let at = moved_to.unwrap_or(if ctx.no_physics { target } else { from });
             self.force_send_support_blocks(at, ctx, sink);
         }
@@ -837,7 +841,7 @@ impl Movement {
                 sprinting: false,
                 y_rot: jump_y_rot,
                 known_movement: self.known_movement,
-                collision,
+                collision: hit,
             });
             return;
         }
@@ -879,7 +883,7 @@ impl Movement {
             accepted: true,
             sprinting: false,
             y_rot: jump_y_rot,
-            collision,
+            collision: hit,
             known_movement,
         });
     }
@@ -934,21 +938,21 @@ impl Movement {
         target: Vec3,
         delta: Vec3,
         ctx: MoveContext<'_>,
-    ) -> (bool, Option<Vec3>, Option<MoveCollision>) {
+    ) -> (bool, Option<Vec3>, Option<MoveCollision>, Vec3) {
         // `movedVertically`: only then does `Entity.move` set `verticalCollisionBelow`
         // (`noPhysics` always clears it); a move nothing collides collides with nothing.
         let moved_vertically = delta.y.abs() > 0.0;
         if ctx.no_physics {
             self.floating.player_below = false;
-            return (true, None, None);
+            return (true, None, None, delta);
         }
         let Some(blocks) = ctx.blocks else {
             self.floating.player_below &= !moved_vertically;
-            return (true, Some(target), None);
+            return (true, Some(target), None, delta);
         };
         if !ctx.rules.wrong_movement_check {
             self.floating.player_below &= !moved_vertically;
-            return (true, Some(target), None);
+            return (true, Some(target), None, delta);
         }
         let input = CollideInput {
             pos: body.pos,
@@ -957,6 +961,7 @@ impl Movement {
             delta,
             dims: ctx.dims,
             no_wrong_move_check: ctx.no_wrong_move_check,
+            edge_fall: ctx.staying_on_surface.then_some(ctx.fall_distance),
         };
         // `getEntityCollisions` of the move, `noCollision` and `isEntityCollidingWithAnythingNew`:
         // with entities to collide with, the move collides anew (the answers worked out ahead
@@ -997,7 +1002,12 @@ impl Movement {
             vertical: moved_vertically,
             below: answer.below,
         };
-        (answer.allowed, answer.moved_to, Some(collision))
+        (
+            answer.allowed,
+            answer.moved_to,
+            Some(collision),
+            answer.delta,
+        )
     }
 
     /// Works out the collisions of the moves in `packets` ahead, read-only and on any
@@ -1075,6 +1085,7 @@ impl Movement {
                 delta,
                 dims: ctx.dims,
                 no_wrong_move_check: ctx.no_wrong_move_check,
+                edge_fall: ctx.staying_on_surface.then_some(ctx.fall_distance),
             };
             let answer = input.collide(blocks, &[]);
             *slot = (input, answer);
@@ -1126,6 +1137,8 @@ struct CollideInput {
     delta: Vec3,
     dims: soulshale_world::entity::Dimensions,
     no_wrong_move_check: bool,
+    /// The fall distance of a player whose moves back off from edges; `None`: they do not.
+    edge_fall: Option<f64>,
 }
 
 impl Default for CollideInput {
@@ -1140,6 +1153,7 @@ impl Default for CollideInput {
                 height: 0.0,
             },
             no_wrong_move_check: false,
+            edge_fall: None,
         }
     }
 }
@@ -1156,6 +1170,8 @@ struct Collided {
     below: bool,
     /// The collided movement.
     movement: Vec3,
+    /// The motion `Entity.move` collided ([`super::edge::back_off`] may have cut it).
+    delta: Vec3,
 }
 
 impl CollideInput {
@@ -1169,6 +1185,7 @@ impl CollideInput {
             && self.dims.width.to_bits() == other.dims.width.to_bits()
             && self.dims.height.to_bits() == other.dims.height.to_bits()
             && self.no_wrong_move_check == other.no_wrong_move_check
+            && self.edge_fall.map(f64::to_bits) == other.edge_fall.map(f64::to_bits)
     }
 
     /// `player.move` by `delta` from `pos`, then the "moved wrongly" and
@@ -1176,8 +1193,20 @@ impl CollideInput {
     /// `solids`: the boxes of the entities the player collides with around the move.
     fn collide(&self, blocks: &dyn crate::mob::physics::Blocks, solids: &[Aabb]) -> Collided {
         use crate::mob::physics;
-        let (pos, delta, target) = (self.pos, self.delta, self.target);
+        let (pos, target) = (self.pos, self.target);
         let old_box = self.dims.bounding_box(pos);
+        // `maybeBackOffFromEdge` before the collision; the move goes on with its motion.
+        let delta = match self.edge_fall {
+            Some(fall_distance) => {
+                let edge = super::edge::Edge {
+                    on_ground: self.on_ground,
+                    fall_distance,
+                    max_step: PLAYER_STEP_HEIGHT,
+                };
+                super::edge::back_off(blocks, solids, old_box, self.delta, edge)
+            }
+            None => self.delta,
+        };
         let mut scratch = Vec::new();
         // `Entity.move(MoverType.PLAYER, delta)`: the entities around
         // `box.expandTowards(movement)`.
@@ -1251,6 +1280,7 @@ impl CollideInput {
             // The same; the collision only shortens a move.
             below: delta.y < 0.0 && movement.y > delta.y,
             movement,
+            delta,
         }
     }
 }

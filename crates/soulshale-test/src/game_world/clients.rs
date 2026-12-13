@@ -135,19 +135,19 @@ impl GameWorld {
         let data = soulshale_game::player::play::game_data().ok_or("no game data")?;
         let chat = ChatSettings::default();
         // The scenario world runs the `vanilla` profile.
-        let movement_rules = WorldRules::for_profile(Profile::Vanilla).movement;
         let ctx = MoveContext {
             runs_normally: true,
-            rules: &movement_rules,
+            rules: &WorldRules::for_profile(Profile::Vanilla).movement,
             no_wrong_move_check: false,
             no_physics: false,
             dims: soulshale_world::entity::Dimensions::of(ids::PLAYER),
             blocks: None,
             movement_check: self.rules.bool(Rule::PLAYER_MOVEMENT_CHECK),
+            fall_distance: 0.0,
+            staying_on_surface: false,
             elytra_movement_check: self.rules.bool(Rule::ELYTRA_MOVEMENT_CHECK),
             ahead: None,
-            // The parity server keeps `MinecraftServer.allowFlight()`'s default unless a
-            // recorded server set `allow-flight`.
+            // The parity server's `allowFlight()` default unless a recorded server set it.
             allow_flight: self.spec.server.allow_flight.unwrap_or(true),
             may_fly: false,
             chunks: None,
@@ -234,6 +234,7 @@ impl GameWorld {
                     no_physics: player.game_mode == GameMode::Spectator,
                     dims,
                     sleeping: player.survival.sleeping_pos.is_some(),
+                    fall_distance: player.survival.fall_distance,
                     ..ctx
                 };
                 let chat = ChatContext {
