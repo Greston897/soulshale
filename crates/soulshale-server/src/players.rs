@@ -18,17 +18,16 @@ use soulshale_game::level::Level;
 use soulshale_game::player::actor::player_actor;
 use soulshale_game::player::chat::ChatInbox;
 use soulshale_game::player::data_sync::{DataSync, SentData};
-use soulshale_game::player::encode::encode_update;
+use soulshale_game::player::encode::encode_update_with;
 use soulshale_game::player::join::{self, LevelInfo};
 use soulshale_game::player::play::Actor;
 
 use soulshale_game::player::{Body, ChunkSource, ClientInformation, GameProfile, PacketSink};
 use soulshale_game::survival::player::Survival;
 use soulshale_protocol::compress::Codec;
-use soulshale_protocol::frame::encode_frame;
-use soulshale_protocol::tap::{BatchMark, PacketTap, Stage, Verdict};
+use soulshale_protocol::tap::{BatchMark, PacketTap, Stage};
 use soulshale_protocol::text::Component;
-use soulshale_protocol::{Direction, SharedPacket, State};
+use soulshale_protocol::{Direction, SharedPacket};
 use soulshale_storage::player_data::{self, PlayerDataStore};
 use soulshale_world::chunks::Chunks;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityRef};
@@ -45,6 +44,7 @@ mod menus;
 mod orbs;
 mod protection;
 mod reload;
+mod riders;
 pub(crate) use arrival::SpawnAt;
 pub(crate) use menus::drop_menus_on_leave;
 
@@ -86,8 +86,12 @@ pub(crate) struct FanOut {
     /// Frames of this tick, built once for the viewers' compression threshold.
     arena: Vec<u8>,
     codec: Codec,
-    /// Runs: arena range and the index of the message whose viewers receive it.
+    /// Runs: arena range and the index of the message whose viewers receive it; past the
+    /// messages, the index into [`FanOut::riders`].
     runs: Vec<(u32, u32, u32)>,
+    /// The viewers of the vehicle passengers that went apart from a passenger's spawn
+    /// ([`KnownVehicles::split`]).
+    riders: Vec<Vec<EntityId>>,
     /// Generation and viewer slot by entity index (generation 0 = no viewer): one load per
     /// viewer of a message.
     slot_of: Vec<(u32, u32)>,
@@ -117,6 +121,7 @@ impl FanOut {
         &mut self,
         entities: &Entities,
         updates: &TrackerOutput,
+        tracker: &dyn EntityTracker,
         compute: &Compute,
         tap: &PacketTap,
     ) {
@@ -136,7 +141,7 @@ impl FanOut {
             .collect();
         let viewers_n = sinks.len();
         self.fill_slots(entities);
-        let (pairs, mark) = self.encode_runs(entities, updates, tap, threshold);
+        let (pairs, mark) = self.encode_runs(entities, updates, tracker, tap, threshold);
         if pairs == 0 || viewers_n == 0 {
             return;
         }
@@ -213,6 +218,7 @@ impl FanOut {
         &mut self,
         entities: &Entities,
         updates: &TrackerOutput,
+        tracker: &dyn EntityTracker,
         tap: &PacketTap,
         threshold: Option<usize>,
     ) -> (usize, BatchMark) {
@@ -223,14 +229,26 @@ impl FanOut {
         // Whether a writer has to look into the batches for packet types with a listener per
         // receiver: only if this tick's packets hold one (#169).
         let receivers = tapped && tap.listens(Stage::Receiver);
-        let mut mark = tap.batch_mark();
+        let mut enc = riders::Encoding {
+            tap,
+            tapped,
+            receivers,
+            mark: tap.batch_mark(),
+            threshold,
+        };
 
         // Encode once into runs.
         self.arena.clear();
         self.runs.clear();
+        self.riders.clear();
         let mut pairs = 0usize;
         let mut last: Option<&[EntityId]> = None;
+        let mut known = riders::KnownVehicles::default();
         for (index, message) in messages.iter().enumerate() {
+            // A passenger's spawn carries its vehicle's passengers only for the viewers that
+            // know the vehicle at this point: the others get them with the vehicle's spawn,
+            // or never (`sendToTrackingPlayers` of the vehicle).
+            let rider = known.split(entities, updates, tracker, index, message);
             let packets = if matches!(message.update, EntityUpdate::Data) {
                 self.data
                     .changes(entities, message.entity, message.network_id.0)
@@ -241,39 +259,14 @@ impl FanOut {
                     .find(|(e, _)| *e == message.entity)
                     .map(|(_, p)| vec![Arc::clone(p)])
             } else {
-                encode_update(message, entities)
+                encode_update_with(message, entities, rider.is_none())
             };
             let Some(packets) = packets else {
                 continue;
             };
             let start = self.arena.len();
             for packet in &packets {
-                let replaced;
-                let packet = if tapped {
-                    match tap.shared(State::Play, packet) {
-                        Verdict::Pass => packet,
-                        Verdict::Drop => continue,
-                        Verdict::Replace(other) => {
-                            replaced = other;
-                            &replaced
-                        }
-                    }
-                } else {
-                    packet
-                };
-                if receivers
-                    && mark != BatchMark::UNKNOWN
-                    && packet
-                        .id()
-                        .is_none_or(|id| tap.wants_at(Stage::Receiver, State::Play, id))
-                {
-                    mark = BatchMark::UNKNOWN;
-                }
-                let before = self.arena.len();
-                if encode_frame(packet.body(), threshold, &mut self.codec, &mut self.arena).is_err()
-                {
-                    self.arena.truncate(before);
-                }
+                enc.frame(packet, &mut self.codec, &mut self.arena);
             }
             let end = self.arena.len();
             let (Ok(start32), Ok(end32), Ok(index32)) = (
@@ -290,13 +283,32 @@ impl FanOut {
                 && run.1 == start32
             {
                 run.1 = end32;
-                continue;
+            } else {
+                self.runs.push((start32, end32, index32));
+                pairs += viewers.len();
+                last = Some(viewers);
             }
-            self.runs.push((start32, end32, index32));
-            pairs += viewers.len();
-            last = Some(viewers);
+            // The vehicle's passengers right after the spawn, to the viewers that know it.
+            if let Some((vehicle, keep)) = rider
+                && !keep.is_empty()
+                && let Some(packet) = soulshale_game::riding::passengers_packet(entities, vehicle)
+            {
+                let start = self.arena.len();
+                enc.frame(&SharedPacket::of(&packet), &mut self.codec, &mut self.arena);
+                let (Ok(start32), Ok(end32), Ok(rider32)) = (
+                    u32::try_from(start),
+                    u32::try_from(self.arena.len()),
+                    u32::try_from(messages.len() + self.riders.len()),
+                ) else {
+                    break;
+                };
+                pairs += keep.len();
+                self.riders.push(keep);
+                self.runs.push((start32, end32, rider32));
+                last = None;
+            }
         }
-        (pairs, mark)
+        (pairs, enc.mark)
     }
 
     /// Appends each run to the batches of its viewers, one batch per job and viewer, in jobs
@@ -320,10 +332,12 @@ impl FanOut {
         };
         let runs = &self.runs;
         let arena = &self.arena;
-        let viewers_of = |run: &(u32, u32, u32)| {
-            messages
-                .get(run.2 as usize)
-                .map_or(&[][..], |message| updates.viewers_of(message))
+        let riders = &self.riders;
+        let viewers_of = |run: &(u32, u32, u32)| match messages.get(run.2 as usize) {
+            Some(message) => updates.viewers_of(message),
+            None => riders
+                .get((run.2 as usize).wrapping_sub(messages.len()))
+                .map_or(&[][..], Vec::as_slice),
         };
 
         // Jobs over ranges of runs with about the same number of pairs.
@@ -770,11 +784,12 @@ impl WorldPlayers {
     pub(crate) fn send_entity_updates(
         entities: &Entities,
         updates: &TrackerOutput,
+        tracker: &dyn EntityTracker,
         compute: &Compute,
         fan_out: &mut FanOut,
         tap: &PacketTap,
     ) {
-        fan_out.run(entities, updates, compute, tap);
+        fan_out.run(entities, updates, tracker, compute, tap);
     }
 }
 

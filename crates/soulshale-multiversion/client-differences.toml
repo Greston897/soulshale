@@ -84,12 +84,6 @@ cause = "Soulshale sends light updates for chunks whose light it already sent (o
 owner = "world developer (light sending)"
 
 [[difference]]
-versions = ["*"]
-key = "client log: Received passengers for unknown entity"
-cause = "Soulshale sends set_passengers for an entity the client does not track (seen around the nether portal step)."
-owner = "network developer (entity tracking)"
-
-[[difference]]
 versions = ["26.4"]
 key = "play: extra minecraft:damage_event"
 cause = "Respawn step: /kill right after the nether portal killed the player on Soulshale, while Vanilla 26.4 left the player alive (no damage_event/player_combat_kill). Vanilla treats a player as invulnerable while changing dimension until the client confirms the teleport (ServerPlayer.isInvulnerableTo); Soulshale seems to have no such window (to check against the teleport confirmation). Only 26.4's leg showed it, older versions died on both sides."

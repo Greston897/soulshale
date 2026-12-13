@@ -1006,15 +1006,16 @@ fn add_entity_data(entities: &Entities, message: &Message, hanging: Option<(i32,
         .unwrap_or(0)
 }
 
-/// The spawn packet of an entity with its pairing data (`sendPairingData`).
+/// The spawn packet of an entity with its pairing data (`sendPairingData`). `riding`: with
+/// the passengers of the entity's vehicle (only for viewers that know the vehicle).
 #[inline]
 fn spawn_packets(
     message: &Message,
     entities: &Entities,
-    id: i32,
-    uuid: u128,
+    (id, uuid): (i32, u128),
     npc_player: Option<&crate::npc::NpcPlayer>,
     add: Arc<SharedPacket>,
+    riding: bool,
 ) -> Encoded {
     let entity = entities.store.get(message.entity);
     let data = entity
@@ -1023,8 +1024,9 @@ fn spawn_packets(
     let gear = entity.as_ref().and_then(|e| equipment(e, entities));
     // Passengers and the lead (`sendPairingData`).
     let passengers = crate::riding::passengers_packet(entities, message.entity);
-    let riding = entities
-        .vehicle_of(message.entity)
+    let riding = riding
+        .then(|| entities.vehicle_of(message.entity))
+        .flatten()
         .and_then(|v| crate::riding::passengers_packet(entities, v));
     let link = crate::mob::tame::link_pairing_packet(entities, message.entity);
     let attributes = match entities.mob(message.entity) {
@@ -1079,6 +1081,13 @@ fn spawn_packets(
 /// Encodes one tracker message. `None` skips it (the entity is gone and nothing is left to
 /// send).
 pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> {
+    encode_update_with(message, entities, true)
+}
+
+/// [`encode_update`]; `riding`: a passenger's spawn carries the passengers of its vehicle
+/// (`sendPairingData`). Without it for viewers that do not know the vehicle (yet): a client
+/// warns about passengers of an unknown entity, and the vehicle's own spawn carries them.
+pub fn encode_update_with(message: &Message, entities: &Entities, riding: bool) -> Option<Encoded> {
     let id = message.network_id.0;
     let one = |p: Arc<SharedPacket>| Some(vec![p]);
     match message.update {
@@ -1114,7 +1123,14 @@ pub fn encode_update(message: &Message, entities: &Entities) -> Option<Encoded> 
                 // of a projectile.
                 data: add_entity_data(entities, message, hanging),
             });
-            Some(spawn_packets(message, entities, id, uuid, npc_player, add))
+            Some(spawn_packets(
+                message,
+                entities,
+                (id, uuid),
+                npc_player,
+                add,
+                riding,
+            ))
         }
         EntityUpdate::Remove => one(SharedPacket::of(&RemoveEntities {
             ids: VarIntList(vec![id]),

@@ -503,9 +503,13 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
         at,
         crate::level::game_event::GameEventContext::of(Some(passenger)),
     );
-    level
-        .output()
-        .push_nearby((at, 64.0, soulshale_protocol::SharedPacket::of(&packet)));
+    // `ServerEntity.sendChanges`: to the players that track the vehicle.
+    let with_self = level.entities.player(vehicle).is_some();
+    level.tracking_effects.push(Effect::Tracking {
+        entity: vehicle,
+        with_self,
+        packet: SharedPacket::of(&packet),
+    });
 }
 
 /// `removePassenger`: the passenger may not get on a vehicle by itself for 60 ticks (players
