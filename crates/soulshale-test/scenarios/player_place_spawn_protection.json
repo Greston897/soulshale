@@ -75,7 +75,7 @@
   ],
   "actions": [
     {
-      "tick": 1,
+      "tick": 2,
       "op": "command",
       "command": "setworldspawn 8 -60 5"
     },
