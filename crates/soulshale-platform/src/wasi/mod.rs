@@ -67,7 +67,11 @@ impl Threads for Wasi {
 
     #[inline]
     fn cores() -> Option<NonZeroUsize> {
-        std::thread::available_parallelism().ok()
+        static CORES: OnceLock<Option<NonZeroUsize>> = OnceLock::new();
+        *CORES.get_or_init(|| {
+            host_cores(std::env::var(CORES_VAR).ok().as_deref())
+                .or_else(|| std::thread::available_parallelism().ok())
+        })
     }
 
     #[inline]
@@ -78,6 +82,25 @@ impl Threads for Wasi {
     fn os_name() -> Option<String> {
         None
     }
+}
+
+/// The variable the JavaScript host passes the machine's cores in
+/// (`navigator.hardwareConcurrency`, under Node `os.availableParallelism()`): WASI itself tells
+/// none, so `available_parallelism` fails there.
+const CORES_VAR: &str = "SOULSHALE_CORES";
+
+/// The cores in the host's [`CORES_VAR`]; a value that names none is logged and gives `None`
+/// (the callers then count one core).
+fn host_cores(value: Option<&str>) -> Option<NonZeroUsize> {
+    let value = value?;
+    let cores = crate::thread::parse_cores(value);
+    if cores.is_none() {
+        log::warn!(
+            "Ignoring {CORES_VAR}={value:?} (not a number of cores in 1..={}); counting one core",
+            crate::thread::MAX_CORES
+        );
+    }
+    cores
 }
 
 impl Limits for Wasi {

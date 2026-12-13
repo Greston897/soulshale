@@ -33,7 +33,7 @@ fn error(key: &'static str, args: Vec<ErrArg>) -> CommandError {
 
 /// An error argument of a tag: its SNBT (`translatableEscape` of a `Tag`).
 fn tag_arg(tag: &Tag) -> ErrArg {
-    ErrArg::Str(soulshale_nbt::snbt::to_string(tag))
+    ErrArg::Str(soulshale_nbt::snbt::to_sorted_string(tag))
 }
 
 fn path_arg<'a>(args: &'a Args, name: &str) -> Result<&'a NbtPath, CommandError> {
@@ -643,6 +643,8 @@ fn quote_and_escape(input: &str) -> String {
 struct Pretty {
     parts: Vec<Component>,
     depth: usize,
+    /// `RichStyling` (colours) rather than `PlainStyling`.
+    rich: bool,
 }
 
 const KEY: Color = Color::Named(NamedColor::Aqua);
@@ -659,8 +661,14 @@ impl Pretty {
         self.parts.push(Component::text(text));
     }
 
+    fn paint(&self, text: &str, color: Color) -> Component {
+        let c = Component::text(text);
+        if self.rich { c.color(color) } else { c }
+    }
+
     fn styled(&mut self, text: &str, color: Color) {
-        self.parts.push(Component::text(text).color(color));
+        let c = self.paint(text, color);
+        self.parts.push(c);
     }
 
     fn folded(&mut self) {
@@ -771,9 +779,9 @@ impl Pretty {
             return;
         }
         self.plain("{");
-        let ordered = compound.clone().in_java_hash_order();
+        let ordered = compound.java_hash_ordered();
         let count = ordered.len();
-        for (i, (key, value)) in ordered.iter().enumerate() {
+        for (i, (key, value)) in ordered.into_iter().enumerate() {
             self.plain("");
             let simple = !key.is_empty()
                 && key
@@ -786,9 +794,10 @@ impl Pretty {
                 let mut chars = quoted.chars();
                 let q = chars.next().unwrap_or('"').to_string();
                 chars.next_back();
+                let inner = self.paint(chars.as_str(), KEY);
                 self.parts.push(
                     Component::text(q.as_str())
-                        .append(Component::text(chars.as_str()).color(KEY))
+                        .append(inner)
                         .append(Component::text(q.as_str())),
                 );
             }
@@ -806,9 +815,15 @@ impl Pretty {
 
 /// `NbtUtils.toPrettyComponent`.
 pub fn pretty(tag: &Tag) -> Component {
+    tag_text(tag, true)
+}
+
+/// `TextComponentTagVisitor` without indentation, with `RichStyling` (`rich`) or `PlainStyling`.
+pub(crate) fn tag_text(tag: &Tag, rich: bool) -> Component {
     let mut p = Pretty {
         parts: Vec::new(),
         depth: 0,
+        rich,
     };
     p.visit(tag);
     let mut out = Component::empty();

@@ -15,37 +15,30 @@ use super::{WorldBlocks, WorldSurvival, raining_at};
 use crate::compute::Compute;
 use crate::global::Global;
 
-/// The players' walks through the blocks of their tick (`applyEffectsFromBlocks`) worked out
-/// ahead into `out` (by player row), in parallel against the blocks as they are now; each
-/// player's tick takes its walk only for the same way while the blocks are unchanged.
-fn inside_ahead(
+/// What the players' ticks ask of the blocks, worked out ahead into `out` (by player row), in
+/// parallel against the blocks as they are now ([`player::PlayerAhead`]); each player's tick
+/// takes an answer only for the same question while the blocks are unchanged.
+fn work_ahead(
     compute: &Compute,
     entities: &Entities,
-    blocks: &WorldBlocks<'_>,
-    facts: &soulshale_game::survival::blocks::BlockFacts,
-    out: &mut Vec<soulshale_game::survival::blocks::InsideAhead>,
+    world: player::AheadWorld<'_>,
+    out: &mut Vec<player::PlayerAhead>,
 ) {
     let store = &entities.store;
     let (ids, rows) = entities.kinds().players.rows();
     out.resize_with(rows.len(), Default::default);
     compute.parts(out, crate::players::AHEAD_PART, |offset, part| {
+        let mut solid = Vec::new();
         for (out, (id, player)) in part
             .iter_mut()
             .zip(ids[offset..].iter().zip(&rows[offset..]))
         {
-            out.clear();
             let Some(e) = store.get(*id) else {
+                out.inside.clear();
                 continue;
             };
-            soulshale_game::survival::blocks::inside_blocks_ahead(
-                blocks,
-                facts,
-                e.dims(),
-                player.survival.fall_distance > 2.5,
-                &player.connection.movement.path,
-                e.pos(),
-                out,
-            );
+            player::client_travel::server_step_solids(entities, *id, &mut solid);
+            out.work_out(world, &e, player, &solid);
         }
     });
 }
@@ -119,8 +112,8 @@ impl WorldSurvival {
         frame: &std::sync::Arc<crate::frame::Frame>,
     ) {
         self.ticking.clear();
-        if !self.inside_ahead.is_empty() {
-            self.inside_ahead = Vec::new();
+        if !self.ahead.is_empty() {
+            self.ahead = Vec::new();
         }
         crate::scoreboard::update_criteria(&global.parts(), &mut world.entities);
         self.deliver(world, global, frame);
@@ -141,7 +134,7 @@ impl WorldSurvival {
         portals: &mut PortalRequests,
         arrived: Option<EntityId>,
     ) {
-        let mut ahead = std::mem::take(&mut self.inside_ahead);
+        let mut ahead = std::mem::take(&mut self.ahead);
         if arrived.is_none()
             && let Some(compute) = self
                 .compute
@@ -149,8 +142,12 @@ impl WorldSurvival {
                 .filter(|c| crate::players::works_ahead(c, world_mut.entities.player_count()))
         {
             let blocks = WorldBlocks(&world_mut.chunks);
-            let facts = &global.world.level.block_facts;
-            inside_ahead(compute, &world_mut.entities, &blocks, facts, &mut ahead);
+            let world = player::AheadWorld {
+                blocks: &blocks,
+                facts: &global.world.level.block_facts,
+                border: Some(&world_mut.border),
+            };
+            work_ahead(compute, &world_mut.entities, world, &mut ahead);
         } else if !ahead.is_empty() {
             ahead = Vec::new();
         }
@@ -210,7 +207,7 @@ impl WorldSurvival {
                     &teams,
                 );
                 env.border = Some(&world.border);
-                env.inside_ahead = &ahead;
+                env.ahead = &ahead;
                 env.lend = Some(&mut lend);
                 let mut solids = Vec::new();
                 for &id in &ids {
@@ -228,7 +225,7 @@ impl WorldSurvival {
         world_mut.entities = ents;
         world_mut.restore_random(random);
         self.ticking = ids;
-        self.inside_ahead = ahead;
+        self.ahead = ahead;
         self.finish_player_ticks(world_mut, global, frame, &mut removed);
         self.scratch = removed;
     }

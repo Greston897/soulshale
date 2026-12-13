@@ -58,9 +58,9 @@ ticks in Vanilla's serial order with the code path it always had.
 | Random ticks (`ServerLevel.tickChunk`, `Level::tick_chunks_tiled`) | picking the positions of every chunk and keeping those whose block or fluid ticks randomly, and the precipitation rolls | the random tick of each kept position (the block is read again), `tickPrecipitation` |
 
 Everything else ticks serially as before: the players' packets, scheduled block and fluid
-ticks, block events, block entities and chunk loading. The per-player work after the
-world tick (chunk sending) runs on the compute pool in every profile, rule on or off, because it
-is exact (see "Per-player work" below).
+ticks, block events, block entities and chunk loading. Per-player work (chunk sending, and what
+the packets and the players' ticks ask of the blocks) runs on the compute pool in every
+profile, rule on or off, because it is exact (see "Per-player work" below).
 
 ## What is never tiled
 
@@ -157,8 +157,40 @@ only around `finalizeSpawn`).
 
 ## Per-player work
 
-Exact parallelism needs no tiles where the work is per player and only reads the world. The
-chunk sending after the world tick (`ChunkPackets::send`, `ChunkMap.tick`'s `sendNextChunks`)
+Exact parallelism needs no tiles where the work is per player and only reads the world. It
+runs in every profile, because it gives the same result as one thread. Below 16 players
+(`players::works_ahead`) or with one phase thread the players are served one after the other,
+without any hand-off.
+
+### Work ahead: propose in parallel, take serially
+
+A phase that runs player by player in Vanilla's order (packets, the players' ticks) first works
+out, for all players at once on the pool, the answers to the pure questions each player will
+ask of the world: what a function of the blocks gives for this player's state now. Each answer
+is kept in the player's own slot (by player row) together with its exact question (bit-equal
+inputs) and the world's change stamp (`BlockAccess::stamp`, `Chunks::change_epoch`). Then the
+phase runs serially in Vanilla's order as before; where a player asks a question, it takes the
+answer worked out ahead only if the question is the same and the stamp did not move, and asks
+the world itself otherwise. The serial pass and the work ahead call the same function, so one
+code path holds the game logic, and a miss costs only the work ahead that was thrown away.
+
+| Phase | Worked out ahead per player | Owner (where) |
+|---|---|---|
+| Packets (`WorldPlayers::handle_packets`) | the collisions of the queued moves | `MovesAhead`, `collide_ahead` |
+| Blocks the players stand in after their moves | the cells of the walk | `plate::plates_ahead` |
+| Players' ticks (`WorldSurvival::do_tick`) | the walk through the blocks (`applyEffectsFromBlocks`), the fluid contact (`updateFluidHeightAndDoFluidPushing`), the server's own step (`Entity.move` of `Player.travel`, against the blocks and the entity boxes in its way) and whether the desired pose fits (`updatePlayerPose`) | `survival::player::PlayerAhead` |
+| Advancement triggers of the connection tick | each player's triggers and criteria (writes only that player's progress); the rewards run serially in player order | `progress::tick_location` |
+
+Why the answers hold: the players' ticks get the level shared (`&Level`) and write the world
+only after the last player ticked (their effects are applied then), so the stamp cannot move
+within the phase; a player's own state can (a fluid push, a step, a new pose), and then its
+question differs and it asks the world itself. The work ahead does the same block reads as the
+serial pass would, in the same tick and before the next ticket purge, so the `unknown` tickets
+of synchronous loads come out the same (see "Sharing the level between threads").
+
+### Chunk sending
+
+The chunk sending after the world tick (`ChunkPackets::send`, `ChunkMap.tick`'s `sendNextChunks`)
 runs in three steps when a world has enough players and more than one phase thread:
 
 1. Each player chooses its batch on the pool (`PlayerChunks::choose_next_chunks`): it reads the
@@ -171,9 +203,29 @@ runs in three steps when a world has enough players and more than one phase thre
 Each connection gets the same packets in the same order and tick as with one thread (test
 `parallel_chunk_sending_sends_what_one_thread_sends`), so it runs in every profile. Packet
 listeners of plugins see a connection's packets on the writer of that connection as before;
-nothing here calls a plugin. With one phase thread or few players the players are served one
-after the other, without any hand-off. The flush at the end of the tick stays serial: waking
+nothing here calls a plugin. The flush at the end of the tick stays serial: waking
 the connections' writers from several threads at once was slower than from one.
+
+## Seams for more parallelism
+
+One thread owns a world and runs its tick in Vanilla's order; there is no region threading and
+none is planned. More cores help through the two patterns above only. Where the rest of a busy
+tick goes (500 spread players, paper profile): the entity walk, the players' ticks, the chunk
+system's bookkeeping, scheduled ticks and the commit of random ticks. The seams for each:
+
+- **Players' packets.** Each player's queue is handled in connection order; the read part (the
+  collisions of its moves) is worked out ahead. Splitting the read part per tile instead of per
+  player needs no change of the commit, which stays in player order.
+- **Visibility.** The entity tracker is a slot (`EntityTracker`) that gets the compute pool
+  (`TrackerInput::fork`); pairing and the per-viewer fan-out of the updates already run on the
+  pool. A tracker that pairs per viewer in parallel fits behind the same trait.
+- **Entities.** The entity walk stays serial and is never cut into tiles or lanes. Pure
+  questions of a mob's tick (is it in a wall, which fluids push it) could be worked out ahead
+  like the players', but the walk writes blocks (a sheep eats grass) and the world-wide stamp
+  would then void every answer after the first change. This needs a change stamp per chunk
+  first (`soulshale-world`), so that an answer only depends on the chunks it read.
+- **Never.** Scheduled block and fluid ticks, block events and neighbour updates stay serial in
+  every profile (see "What is never tiled").
 
 ## Sharing the level between threads
 

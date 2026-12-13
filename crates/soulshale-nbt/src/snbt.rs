@@ -652,11 +652,20 @@ pub fn uuid_to_ints(u: u128) -> [i32; 4] {
 /// shortest round-trip form, which can differ from Java's in exponent notation.
 pub fn to_string(tag: &Tag) -> String {
     let mut out = String::new();
-    write_tag(tag, &mut out);
+    write_tag(tag, &mut out, false);
     out
 }
 
-fn write_tag(tag: &Tag, out: &mut String) {
+/// [`to_string`] with the keys of every compound sorted by `String.compareTo`, like Vanilla's
+/// `StringTagVisitor` behind `Tag.toString()`: what command errors, macro arguments and codec
+/// messages show of a tag.
+pub fn to_sorted_string(tag: &Tag) -> String {
+    let mut out = String::new();
+    write_tag(tag, &mut out, true);
+    out
+}
+
+fn write_tag(tag: &Tag, out: &mut String, sorted: bool) {
     // `write!` into a String cannot fail.
     let _ = match tag {
         Tag::Byte(v) => write!(out, "{v}b"),
@@ -687,29 +696,44 @@ fn write_tag(tag: &Tag, out: &mut String) {
                 if i > 0 {
                     out.push(',');
                 }
-                write_tag(item, out);
+                write_tag(item, out, sorted);
             }
             out.push(']');
             Ok(())
         }
         Tag::Compound(c) => {
             out.push('{');
-            for (i, (k, v)) in c.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                if is_simple_key(k) {
-                    out.push_str(k);
-                } else {
-                    quote(k, out);
-                }
-                out.push(':');
-                write_tag(v, out);
+            if sorted {
+                let mut entries: Vec<(&str, &Tag)> = c.iter().collect();
+                // `String.compareTo` compares UTF-16 code units.
+                entries.sort_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
+                write_entries(entries.into_iter(), out, sorted);
+            } else {
+                write_entries(c.iter(), out, sorted);
             }
             out.push('}');
             Ok(())
         }
     };
+}
+
+fn write_entries<'a>(
+    entries: impl Iterator<Item = (&'a str, &'a Tag)>,
+    out: &mut String,
+    sorted: bool,
+) {
+    for (i, (k, v)) in entries.enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        if is_simple_key(k) {
+            out.push_str(k);
+        } else {
+            quote(k, out);
+        }
+        out.push(':');
+        write_tag(v, out, sorted);
+    }
 }
 
 fn write_array(out: &mut String, prefix: &str, items: impl Iterator<Item = String>) {

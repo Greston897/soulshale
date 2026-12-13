@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, FunctionRef, GameValue};
 use soulshale_datapack::OpenedPack;
+use soulshale_datapack::resource::java_trim;
 use soulshale_game::commands::CommandId;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::text::{Arg, Component};
@@ -162,7 +163,7 @@ fn stringify(tag: &Tag) -> String {
         Tag::Long(v) => v.to_string(),
         Tag::Int(v) => v.to_string(),
         Tag::String(s) => s.clone(),
-        other => soulshale_nbt::snbt::to_string(other),
+        other => soulshale_nbt::snbt::to_sorted_string(other),
     }
 }
 
@@ -225,18 +226,27 @@ fn compile_source(global: &Parts<'_>, frame: &dyn crate::CommandFrame) -> Comman
     )
 }
 
-fn walk(dir: &Path, prefix: &str, ext: &str, out: &mut BTreeMap<String, PathBuf>) {
+/// `data/<namespace>/<dir>/**/*<ext>`: `path` → file; files whose name is no identifier are
+/// skipped with a warning (`Identifier.tryBuild` while listing).
+fn walk(
+    dir: &Path,
+    resource: (&str, &str),
+    prefix: &str,
+    ext: &str,
+    out: &mut BTreeMap<String, PathBuf>,
+) {
+    let (namespace, kind) = resource;
     let Ok(read) = soulshale_platform::fs::read_dir(dir) else {
         return;
     };
     for entry in read.filter_map(Result::ok) {
         let path = entry.path();
-        let Some(name) = path.file_name().and_then(|n| n.to_str()).map(str::to_owned) else {
-            continue;
-        };
+        let name = entry.file_name().to_string_lossy().into_owned();
         if path.is_dir() {
-            walk(&path, &format!("{prefix}{name}/"), ext, out);
-        } else if let Some(stem) = name.strip_suffix(ext) {
+            walk(&path, resource, &format!("{prefix}{name}/"), ext, out);
+        } else if let Some(stem) = name.strip_suffix(ext)
+            && soulshale_datapack::resource::listable(namespace, &format!("{kind}/{prefix}{name}"))
+        {
             out.insert(format!("{prefix}{stem}"), path);
         }
     }
@@ -255,11 +265,13 @@ pub fn list(roots: &[PathBuf], dir: &str, ext: &str) -> BTreeMap<String, PathBuf
             continue;
         };
         for ns in namespaces.filter_map(Result::ok) {
-            let Some(namespace) = ns.file_name().to_str().map(str::to_owned) else {
+            let namespace = ns.file_name().to_string_lossy().into_owned();
+            // Vanilla ignores such a namespace folder (`getNamespaces`).
+            if !soulshale_datapack::resource::valid_namespace(&namespace) {
                 continue;
-            };
+            }
             let mut found = BTreeMap::new();
-            walk(&ns.path().join(dir), "", ext, &mut found);
+            walk(&ns.path().join(dir), (&namespace, dir), "", ext, &mut found);
             for (path, file) in found {
                 out.insert(format!("{namespace}:{path}"), file);
             }
@@ -287,7 +299,7 @@ pub fn load(
     let roots: Vec<PathBuf> = packs.iter().flat_map(|p| p.layers.clone()).collect();
     let mut functions = BTreeMap::new();
     for (id, file) in list(&roots, "function", ".mcfunction") {
-        let text = match soulshale_platform::fs::read_to_string(&file) {
+        let text = match soulshale_datapack::resource::read_text(&file) {
             Ok(t) => t,
             Err(e) => {
                 log::error!("Failed to load function {id}: {e}");
@@ -313,21 +325,21 @@ fn compile(
     global: &Parts<'_>,
     source: &CommandSource,
 ) -> Result<Function, String> {
-    let raw: Vec<&str> = text.lines().collect();
+    let raw = soulshale_datapack::resource::lines(text);
     let mut plain: Vec<Line> = Vec::new();
     let mut macro_entries: Option<Vec<MacroEntry>> = None;
     let mut parameters: Vec<String> = Vec::new();
     let mut i = 0usize;
     while i < raw.len() {
         let number = i.saturating_add(1);
-        let mut line = raw.get(i).map_or("", |l| l.trim()).to_owned();
+        let mut line = raw.get(i).map_or("", |l| java_trim(l)).to_owned();
         while line.ends_with('\\') {
             i = i.saturating_add(1);
             let Some(next) = raw.get(i) else {
                 return Err("Line continuation at end of file".into());
             };
             line.pop();
-            line.push_str(next.trim());
+            line.push_str(java_trim(next));
             if line.len() > MAX_LINE {
                 return Err(format!("Command too long: {} characters", line.len()));
             }
@@ -384,7 +396,7 @@ fn compile(
                     .map_err(|e| {
                         format!(
                             "Whilst parsing command on line {number}: {}",
-                            error_text(&e, &line)
+                            error_text(&e, &*source.frame)
                         )
                     })?;
                 let entry = Line {
@@ -410,9 +422,9 @@ fn compile(
     Ok(Function { id, body })
 }
 
-/// `CommandSyntaxException.getMessage`: the message and the context.
-fn error_text(e: &CommandError, _line: &str) -> String {
-    let mut text = error_message(e).plain();
+/// `CommandSyntaxException.getMessage`: the message in English and the context.
+fn error_text(e: &CommandError, frame: &dyn crate::CommandFrame) -> String {
+    let mut text = frame.english(&error_message(e));
     if let (Some(c), Some(cursor)) = (e.context(), e.cursor) {
         let _ = write!(
             text,
@@ -483,7 +495,7 @@ fn load_tags(
         }
         let files = list(&pack.layers, "tags/function", ".json");
         for (id, file) in files {
-            let Ok(text) = soulshale_platform::fs::read_to_string(&file) else {
+            let Ok(text) = soulshale_datapack::resource::read_text(&file) else {
                 continue;
             };
             let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {

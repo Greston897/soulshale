@@ -597,15 +597,12 @@ fn check_tree(dir: &Path) -> Result<(), String> {
 
 /// The text of `pack.mcmeta`, at most [`MAX_METADATA`] bytes; `None` if there is none.
 fn read_metadata(location: &Location) -> Result<Option<String>, String> {
-    let mut text = String::new();
-    match location {
+    let text = match location {
         Location::Dir(dir) => {
             let Ok(file) = File::open(dir.join("pack.mcmeta")) else {
                 return Ok(None);
             };
-            file.take(MAX_METADATA)
-                .read_to_string(&mut text)
-                .map_err(|e| e.to_string())?;
+            crate::resource::read_text_from(file, MAX_METADATA).map_err(|e| e.to_string())?
         }
         Location::Zip(file) => {
             let mut zip = crate::vanilla::open_zip(file).map_err(|e| e.to_string())?;
@@ -615,12 +612,9 @@ fn read_metadata(location: &Location) -> Result<Option<String>, String> {
             let Ok(entry) = zip.by_name("pack.mcmeta") else {
                 return Ok(None);
             };
-            entry
-                .take(MAX_METADATA)
-                .read_to_string(&mut text)
-                .map_err(|e| e.to_string())?;
+            crate::resource::read_text_from(entry, MAX_METADATA).map_err(|e| e.to_string())?
         }
-    }
+    };
     Ok(Some(text))
 }
 

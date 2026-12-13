@@ -594,7 +594,7 @@ impl GameWorld {
                             .map(soulshale_game::scoreboard::Team::facts)
                     }
                 },
-                inside_ahead: &[],
+                ahead: &[],
                 lend: None,
             };
             f(level, &mut ents, &mut env, &mut self.mobs)

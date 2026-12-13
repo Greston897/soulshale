@@ -60,7 +60,7 @@ pub(crate) fn with_tick<R>(
             out: &mut out,
             hooks: &hooks,
             hook_world: crate::hooks::HookWorld::NONE,
-            inside_ahead: &[],
+            ahead: &[],
             lend: None,
         };
         let mut cx = MobContext {

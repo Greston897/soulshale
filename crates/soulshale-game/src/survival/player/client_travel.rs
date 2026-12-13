@@ -109,29 +109,15 @@ pub(super) fn server_step(
     solid: &[Aabb],
     stuck: Option<Vec3>,
 ) -> (Vec3, VerticalCollision) {
-    let v = entity.as_ref().velocity();
-    let (x, z) = if v.x * v.x + v.z * v.z < 9.0e-6 {
-        (0.0, 0.0)
-    } else {
-        (v.x, v.z)
-    };
-    let y = if v.y.abs() < 0.003 { 0.0 } else { v.y };
-    let delta = Vec3::new(x, y, z);
-    let delta = stuck.map_or(delta, |s| delta.multiply(s.x, s.y, s.z));
-    let blocks = MoveBlocks(env.blocks, env.border);
-    let mut scratch = Vec::new();
-    let movement = crate::mob::physics::collide_with_entities(
-        &blocks,
-        entity.as_ref().aabb(),
-        delta,
-        0.6,
-        entity.as_ref().flags().contains(EntityFlags::ON_GROUND),
-        &mut scratch,
-        false,
-        crate::mob::physics::SnowCollision::None,
-        false,
-        solid,
-    );
+    let e = entity.as_ref();
+    let delta = server_step_delta(e.velocity(), stuck);
+    let (aabb, on_ground) = (e.aabb(), e.flags().contains(EntityFlags::ON_GROUND));
+    let row = usize::try_from(e.kind_row()).unwrap_or(usize::MAX);
+    let movement = env
+        .ahead
+        .get(row)
+        .and_then(|a| a.step(env.blocks, aabb, delta, on_ground, solid))
+        .unwrap_or_else(|| server_collide(env.blocks, env.border, aabb, delta, on_ground, solid));
     let any = delta.y != movement.y;
     // `Mth.equal`.
     let differs = |a: f64, b: f64| (b - a).abs() >= 1.0e-5;
@@ -157,6 +143,43 @@ pub(super) fn server_step(
             movement: step,
             ..vertical
         },
+    )
+}
+
+/// The motion [`server_step`] moves by: the velocity after the small motion cut-off of
+/// `aiStep`, slowed by the `stuck` multiplier.
+pub(super) fn server_step_delta(v: Vec3, stuck: Option<Vec3>) -> Vec3 {
+    let (x, z) = if v.x * v.x + v.z * v.z < 9.0e-6 {
+        (0.0, 0.0)
+    } else {
+        (v.x, v.z)
+    };
+    let y = if v.y.abs() < 0.003 { 0.0 } else { v.y };
+    let delta = Vec3::new(x, y, z);
+    stuck.map_or(delta, |s| delta.multiply(s.x, s.y, s.z))
+}
+
+/// How far `delta` takes the box `aabb` past the blocks and the `solid` entity boxes (the
+/// collision of [`server_step`]); only reads the blocks.
+pub(super) fn server_collide(
+    blocks: &dyn super::BlockAccess,
+    border: Option<&crate::level::border::WorldBorder>,
+    aabb: Aabb,
+    delta: Vec3,
+    on_ground: bool,
+    solid: &[Aabb],
+) -> Vec3 {
+    crate::mob::physics::collide_with_entities(
+        &MoveBlocks(blocks, border),
+        aabb,
+        delta,
+        0.6,
+        on_ground,
+        &mut Vec::new(),
+        false,
+        crate::mob::physics::SnowCollision::None,
+        false,
+        solid,
     )
 }
 

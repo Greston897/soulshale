@@ -288,18 +288,7 @@ pub fn update_player_pose(
     }
     let pos = entity.as_ref().pos();
     let mut fits_as = |pose: Pose| fits(pos, crate::player::scaled_dimensions(pose, scale));
-    let flags = entity.as_ref().flags();
-    let desired = if flags.contains(EntityFlags::SWIMMING) {
-        Pose::Swimming
-    } else if flags.contains(EntityFlags::FALL_FLYING) {
-        Pose::FallFlying
-    } else if spin_attack {
-        Pose::SpinAttack
-    } else if flags.contains(EntityFlags::CROUCHING) && !flying {
-        Pose::Crouching
-    } else {
-        Pose::Standing
-    };
+    let desired = desired_pose(entity.as_ref().flags(), spin_attack, flying);
     // Every pose here is as wide as swimming and reaches at least as high from the feet, so
     // its box holds the swimming box: when it fits, the swimming box fits too.
     let fits_desired = !exempt && fits_as(desired);
@@ -316,6 +305,21 @@ pub fn update_player_pose(
     if pose != current {
         entity.set_pose(pose);
         entity.set_dims(crate::player::scaled_dimensions(pose, scale));
+    }
+}
+
+/// The pose [`update_player_pose`] wants for a player with `flags` (`Player.updatePlayerPose`).
+pub fn desired_pose(flags: EntityFlags, spin_attack: bool, flying: bool) -> Pose {
+    if flags.contains(EntityFlags::SWIMMING) {
+        Pose::Swimming
+    } else if flags.contains(EntityFlags::FALL_FLYING) {
+        Pose::FallFlying
+    } else if spin_attack {
+        Pose::SpinAttack
+    } else if flags.contains(EntityFlags::CROUCHING) && !flying {
+        Pose::Crouching
+    } else {
+        Pose::Standing
     }
 }
 
