@@ -65,7 +65,7 @@ impl Archetype {
         let f32_of = |v: Option<&Value>| v.and_then(Value::as_f64).map(|n| n as f32);
         let items = match json.get("items")? {
             Value::String(s) => match s.strip_prefix('#') {
-                Some(tag) => ArchetypeItems::Tag(tag.to_owned()),
+                Some(tag) => ArchetypeItems::Tag(crate::enchant::world::qualify(tag)),
                 None => ArchetypeItems::Ids(ITEM.id(s).into_iter().collect()),
             },
             Value::Array(a) => ArchetypeItems::Ids(

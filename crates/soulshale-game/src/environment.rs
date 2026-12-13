@@ -1136,9 +1136,14 @@ impl EnvironmentAttributes {
             .map(|(id, json)| {
                 let mut timelines = Vec::new();
                 let mut add = |entry: &str| match entry.strip_prefix('#') {
-                    Some(tag) => timelines
-                        .extend(timeline_tag(tag).iter().filter_map(|t| ids.get(t).copied())),
-                    None => timelines.extend(ids.get(entry).copied()),
+                    Some(tag) => timelines.extend(
+                        timeline_tag(&crate::enchant::world::qualify(tag))
+                            .iter()
+                            .filter_map(|t| ids.get(t).copied()),
+                    ),
+                    None => {
+                        timelines.extend(ids.get(&crate::enchant::world::qualify(entry)).copied());
+                    }
                 };
                 match json.get("timelines") {
                     Some(Value::String(s)) => add(s),

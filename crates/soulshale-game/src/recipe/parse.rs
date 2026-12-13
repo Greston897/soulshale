@@ -65,12 +65,14 @@ pub(super) fn ingredient(v: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<In
     let mut items: Vec<u16> = match v {
         Value::String(s) => match s.strip_prefix('#') {
             Some(t) => {
-                name = Some(if t.contains(':') {
+                let t: Box<str> = if t.contains(':') {
                     Box::from(t)
                 } else {
                     format!("minecraft:{t}").into_boxed_str()
-                });
-                tag(t)
+                };
+                let items = tag(&t);
+                name = Some(t);
+                items
             }
             None => vec![item_id(s)?],
         },
@@ -334,6 +336,23 @@ mod tests {
         assert!(shovel < pickaxe);
         assert_eq!(&*ingredient.wire().items, &[pickaxe, shovel]);
         assert_eq!(ingredient.items(), &[shovel, pickaxe]);
+    }
+
+    /// A tag without a namespace (`"#netherite_tool_materials"`) is a `minecraft` tag, as in
+    /// Vanilla's `TagKey` codec.
+    #[test]
+    fn tag_without_namespace_is_a_minecraft_tag() {
+        let ingot = item_id("minecraft:netherite_ingot").unwrap();
+        let tag = |t: &str| {
+            if t == "minecraft:netherite_tool_materials" {
+                vec![ingot]
+            } else {
+                Vec::new()
+            }
+        };
+        let bare = serde_json::json!("#netherite_tool_materials");
+        let ingredient = ingredient(&bare, &tag).unwrap();
+        assert_eq!(ingredient.items(), &[ingot]);
     }
 
     /// Exact stacks (plugins' `ExactChoice`) match the same item with the same components,

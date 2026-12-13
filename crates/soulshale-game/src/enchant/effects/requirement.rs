@@ -160,7 +160,7 @@ impl Requirement {
                     .and_then(|p| p.get("block"))
                     .and_then(|b| b.get("blocks"))
                     .and_then(Value::as_str)
-                    .map(str::to_owned),
+                    .map(super::super::world::qualify_entry),
                 can_see_sky: p
                     .and_then(|p| p.get("can_see_sky"))
                     .and_then(Value::as_bool),
@@ -228,11 +228,13 @@ impl Requirement {
             .filter(|p| p.len() == 1)
             .and_then(|p| p.get("items"));
         match items {
-            Some(Value::String(s)) => Requirement::MatchTool(vec![s.clone()]),
+            Some(Value::String(s)) => {
+                Requirement::MatchTool(vec![super::super::world::qualify_entry(s)])
+            }
             Some(Value::Array(a)) => Requirement::MatchTool(
                 a.iter()
                     .filter_map(Value::as_str)
-                    .map(str::to_owned)
+                    .map(super::super::world::qualify)
                     .collect(),
             ),
             _ => Requirement::Unsupported,
