@@ -125,6 +125,9 @@ impl FanOut {
         compute: &Compute,
         tap: &PacketTap,
     ) {
+        for &id in updates.data_packed() {
+            self.data.packed(entities, id);
+        }
         let messages = updates.messages();
         if messages.is_empty() {
             return;
