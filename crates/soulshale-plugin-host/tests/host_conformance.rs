@@ -118,7 +118,7 @@ fn run_host(dir: &Path) {
         Ok(()),
         "the restarted plugin loads and enables"
     );
-    host.disable_all();
+    host.disable_all(&mut NoWorlds);
 }
 
 /// Places a structure part through the plugin's structure hook on two generation threads at

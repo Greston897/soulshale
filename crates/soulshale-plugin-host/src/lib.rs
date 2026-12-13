@@ -1033,20 +1033,29 @@ impl PluginHost {
         }
     }
 
-    /// Disables every plugin in reverse load order (shutdown) and drops their tasks.
-    pub fn disable_all(&self) {
+    /// Disables every plugin in reverse load order (shutdown) and drops their tasks. As in
+    /// `enable`, a plugin that asks for an exclusive lifecycle gets every world: Bukkit plugins
+    /// read chunks and blocks in their `onDisable` from the main thread.
+    pub fn disable_all(&self, worlds: &mut dyn GlobalWorlds) {
         let plugins = self
             .inner
             .plugins
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        let enabled = |p: &Plugin| p.enabled.load(Ordering::Acquire) && p.parent.is_none();
+        if plugins
+            .iter()
+            .any(|p| enabled(p) && p.info.exclusive_lifecycle())
+        {
+            worlds.lend();
+        }
         for plugin in plugins.iter().rev() {
-            if !plugin.enabled.load(Ordering::Acquire) || plugin.parent.is_some() {
+            if !enabled(plugin) {
                 continue;
             }
             self.inner.plugin_state(plugin, false);
-            let mut ctx = context::CallCtx::new(None, plugin);
+            let mut ctx = context::CallCtx::lifecycle(worlds, plugin);
             log::info!("Disabling plugin {}", plugin.id());
             plugin.call("disable", || {
                 // SAFETY: validated entry; the context lives for the call.

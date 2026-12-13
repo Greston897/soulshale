@@ -246,5 +246,5 @@ fn examples_and_conformance_load_through_the_abi() {
         report.lines().any(|l| l.starts_with("soulshale.players")),
         "the report lists the interfaces:\n{report}"
     );
-    host.disable_all();
+    host.disable_all(&mut NoWorlds);
 }

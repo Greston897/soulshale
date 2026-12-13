@@ -61,7 +61,7 @@ From zero to the first plugin:
    worlds exist.
 3. Each tick: `run_global_tasks`, `run_world_tasks` per world, the queued world tasks and writes,
    and the event functions at your hook points (`player_join`, `player_chat`, ...).
-4. At shutdown: `disable_all`.
+4. At shutdown, while the worlds still exist: `disable_all`, with the worlds as for `enable_all`.
 5. Put a plugin package into `plugins/<id>/` (the Open Bukkit Layer's `plugins/openbukkit/`,
    plus Paper plugin jars in `plugins/`) and check the host with the conformance kit below.
 
@@ -138,7 +138,8 @@ ProtocolLib reach.
    commands, events, permissions, providers, generators.
 3. Once the server runs, it calls `enable(ctx)`: on the global owner, or with
    `EXCLUSIVE_LIFECYCLE` on the exclusive owner with every world.
-4. At shutdown (or before a development reload) it calls `disable(ctx)`. Libraries are never
+4. At shutdown (or before a development reload) it calls `disable(ctx)`, on the same owner as
+   `enable`. Libraries are never
    unloaded while the process runs, except child plugins.
 5. When `load` or `enable` fails, the host logs it and disables that plugin. The others keep
    running.
