@@ -535,6 +535,7 @@ written by hand. `soulshale --version` and the first log line show both and the 
 | Release archive | `soulshale-<version>-mc<minecraft>-<os>-<arch>.<tar.xz\|zip>` (`.tar.gz` up to 0.1.0-beta.11) | `soulshale-0.1.0-beta.1-mc26.4-windows-x86_64.zip` |
 | Bare server binary (without archive) | `soulshale-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `soulshale-0.1.0-beta.1-mc26.4-linux-x86_64`, `soulshale-0.1.0-beta.1-mc26.4-windows-x86_64.exe` |
 | All platforms in one zip | `soulshale-<version>-mc<minecraft>-all-platforms.zip` | `soulshale-0.1.0-beta.1-mc26.4-all-platforms.zip` |
+| Web bundle (server in a browser tab) and its manifest | `soulshale-<version>-mc<minecraft>-web.tar.gz`, `.json` | `soulshale-0.1.0-beta.1-mc26.4-web.tar.gz` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.4` |
 | Docker tag, newest of a channel for a Minecraft version | `mc<minecraft>-<channel>`, stable: `mc<minecraft>` | `mc26.4-beta`, `mc26.4` |
 | Docker tag, newest of a channel | `<channel>` | `beta` |

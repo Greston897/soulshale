@@ -3,12 +3,12 @@
 from besides Soulshale itself, for the release archives, the bare binaries (embedded through
 SOULSHALE_THIRD_PARTY_LICENSES, see crates/soulshale/build.rs) and the Docker images.
 
-    scripts/release/third-party-licenses.py [--crate soulshale|soulshale-proxy]
+    scripts/release/third-party-licenses.py [--crate soulshale|soulshale-proxy|soulshale-web]
         [--target <triple>]... [--output <file>]
 
 The crates come from the dependency graph of `soulshale` (all release features; with --crate
-soulshale-proxy: of the proxy binary) for the given targets (default: every release target),
-read with cargo-about. Their licences must be in the
+soulshale-proxy: of the proxy binary, soulshale-web: of the web bundle's module) for the given
+targets (default: every release target), read with cargo-about. Their licences must be in the
 allow list of deny.toml: a crate without a readable licence or with another one fails, so a new
 dependency cannot ship without its notice. Bundled C sources and the C library linked into the
 static builds are added from their own licence files.
@@ -48,6 +48,7 @@ RULE = "=" * 79
 BINARIES = {
     "soulshale": ("crates/soulshale/Cargo.toml", ["--features", "release-allocator"], "server"),
     "soulshale-proxy": ("crates/soulshale-proxy/Cargo.toml", [], "proxy"),
+    "soulshale-web": ("crates/soulshale-web/Cargo.toml", [], "browser server (WebAssembly)"),
 }
 
 
@@ -131,14 +132,21 @@ def main():
         listing.append(f"{p['name']} {p['version']}  ({c['license']})\n    {where}")
     listing.append("Rust standard library  (MIT OR Apache-2.0)\n    https://github.com/rust-lang/rust")
     musl = any("musl" in t for t in targets)
+    # wasi-libc (WASI SDK), linked into the WebAssembly builds; much of it comes from musl.
+    wasi = any(t.startswith("wasm32-wasi") for t in targets)
     if musl:
         listing.append("musl libc, statically linked into the Linux builds  (MIT)\n    https://musl.libc.org")
+    if wasi:
+        listing.append("wasi-libc, linked into the WebAssembly build  (MIT, BSD-2-Clause, BSD-3-Clause, CC0)\n"
+                       "    https://github.com/WebAssembly/wasi-libc")
     out.append(section("Components", "\n".join(listing)))
 
     release = ROOT / "scripts/release/licenses"
     out.append(section("Rust standard library", (release / "rust.txt").read_text(encoding="utf-8")))
-    if musl:
+    if musl or wasi:
         out.append(section("musl libc", (release / "musl.txt").read_text(encoding="utf-8")))
+    if wasi:
+        out.append(section("wasi-libc", (release / "wasi-libc.txt").read_text(encoding="utf-8")))
 
     dirs = manifest_dirs(args.binary)
     for c in crates:
