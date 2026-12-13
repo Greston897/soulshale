@@ -108,6 +108,10 @@ jobs:
           echo SCCACHE_GHA_ENABLED=true >> "$GITHUB_ENV"
           echo RUSTC_WRAPPER=sccache >> "$GITHUB_ENV"
       - name: Extract
+        env:
+          # As in the CI workflow, so sccache finds its xtask (it hashes the CARGO_ variables).
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
         run: cargo xtask vanilla export "$RUNNER_TEMP/vanilla-data"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
