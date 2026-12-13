@@ -121,7 +121,7 @@ fn apply(level: &mut Level, out: Vec<Effect>, mut cx: MobContext) {
                     y_rot,
                     crate::item_entity::ItemData::new(stack, pickup_delay, None, random),
                 );
-                level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0);
+                level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
             }
             Effect::Experience { pos, amount, .. } => level.output().experience.push((pos, amount)),
             Effect::GameEvent {

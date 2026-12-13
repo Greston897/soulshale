@@ -7,7 +7,7 @@
 //! experience, levels, sounds) is in `crate::mob::fam::village::merchant`; a plugin's merchant
 //! only counts the offer's uses (Paper's custom merchant).
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_world::entity::EntityId;
 
 use super::container::{ContainerMenu, ContainerView, Storage};
@@ -225,7 +225,7 @@ impl ContainerView<'_> {
         if self.menu.plugin {
             return Some((true, true));
         }
-        let Some(hooks) = self.level.hooks_for(event::PLAYER_TRADE) else {
+        let Some(hooks) = self.level.hooks_for(EventKind::PlayerTrade) else {
             return Some((true, true));
         };
         let ents = &self.level.entities;
@@ -380,7 +380,7 @@ impl ContainerView<'_> {
         if self.menu.plugin {
             return true;
         }
-        let Some(hooks) = self.level.hooks_for(event::TRADE_SELECT) else {
+        let Some(hooks) = self.level.hooks_for(EventKind::TradeSelect) else {
             return true;
         };
         let ents = &self.level.entities;

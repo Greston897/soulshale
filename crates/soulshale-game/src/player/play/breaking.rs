@@ -4,8 +4,7 @@ use super::super::sink::PacketSink;
 use super::{
     Digging, FAST_BREAK_GRACE_TICKS, LevelRandom, LevelReader, PlayContext,
     block_action_restricted, block_update, crack_state, destroy_progress, dig_events,
-    drop_resources, events_ids, hand_index, held, is_double_plant, is_game_master_block, item_use,
-    wear,
+    drop_resources, events_ids, is_double_plant, is_game_master_block, item_use, wear,
 };
 use crate::block::place;
 use crate::item;
@@ -162,15 +161,10 @@ impl Digging {
                 }
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_BLOCK`: a cancelled hit leaves
                 // the block as it is and corrects the client.
-                if ctx
-                    .hooks
-                    .wants(soulshale_abi::events::event::PLAYER_INTERACT)
-                    && !ctx.hooks.player_interact(
-                        ctx.hook_world(),
-                        ctx.actor.uuid,
-                        soulshale_abi::events::interact::LEFT_CLICK_BLOCK,
-                        hand_index(Hand::MainHand),
-                        held(ctx, Hand::MainHand),
+                if ctx.hooks.wants(crate::hooks::EventKind::PlayerInteract)
+                    && !ctx.interact_event(
+                        crate::hooks::codes::interact::LEFT_CLICK_BLOCK,
+                        Hand::MainHand,
                         Some((pos, u32::from(direction % 6), ctx.level.block(pos), None)),
                     )
                 {
@@ -466,7 +460,7 @@ impl Digging {
 /// Paper's `BlockDropItemEvent` of a broken block that drops nothing (a creative player, a
 /// tool not correct for drops): fired with no items, as Paper fires it after every break.
 fn empty_drop_event(ctx: &mut PlayContext<'_>, state: BlockState, pos: BlockPos) {
-    if ctx.hooks.wants(soulshale_abi::events::event::BLOCK_DROP) {
+    if ctx.hooks.wants(crate::hooks::EventKind::BlockDrop) {
         let mut none = Vec::new();
         let _ = crate::block::drops::block_drop_event(
             ctx.hooks,

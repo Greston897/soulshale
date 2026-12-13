@@ -1,7 +1,7 @@
 //! The plugin events of dispensers (`BLOCK_FAILED_DISPENSE`, `BLOCK_PRE_DISPENSE`,
 //! `BLOCK_SHEAR_ENTITY`, `TNT_PRIME` by a dispenser), fired only when a plugin listens.
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 use soulshale_world::entity::EntityId;
@@ -12,11 +12,11 @@ use crate::level::Level;
 
 /// `BLOCK_FAILED_DISPENSE` (Paper's `BlockFailedDispenseEvent`): the dispenser is empty.
 pub(super) fn failed(level: &Level, pos: BlockPos, state: BlockState) {
-    hook_events::fire(level, event::BLOCK_FAILED_DISPENSE, || {
+    hook_events::fire(level, EventKind::BlockFailedDispense, |base| {
         crate::hooks::Event {
             pos,
             state: Some(state),
-            ..crate::hooks::Event::default()
+            ..base
         }
     });
 }
@@ -29,18 +29,20 @@ pub(super) fn pre(
     stack: &ItemStack,
     slot: usize,
 ) -> bool {
-    hook_events::passes(level, event::BLOCK_PRE_DISPENSE, || crate::hooks::Event {
-        pos,
-        state: Some(state),
-        item: crate::hooks::item_snbt(stack),
-        value: i64::try_from(slot).unwrap_or(0),
-        ..crate::hooks::Event::default()
+    hook_events::passes(level, EventKind::BlockPreDispense, |base| {
+        crate::hooks::Event {
+            pos,
+            state: Some(state),
+            item: crate::hooks::item_snbt(stack),
+            value: i64::try_from(slot).unwrap_or(0),
+            ..base
+        }
     })
 }
 
 /// `TNT_PRIME` of TNT at `target` lit by the dispenser at `dispenser`: whether it primes.
 pub(super) fn may_prime(level: &Level, target: BlockPos, dispenser: BlockPos) -> bool {
-    let cause = soulshale_abi::events::tnt_cause::DISPENSER;
+    let cause = crate::hooks::codes::tnt_cause::DISPENSER;
     crate::block::tnt::may_prime(level, target, cause, None, Some(dispenser))
 }
 
@@ -52,7 +54,7 @@ pub(super) fn may_shear(
     candidates: &[EntityId],
     tool: &ItemStack,
 ) -> bool {
-    if level.hooks_for(event::BLOCK_SHEAR_ENTITY).is_none() {
+    if level.hooks_for(EventKind::BlockShearEntity).is_none() {
         return true;
     }
     let Some(&id) = candidates.iter().find(|&&id| {
@@ -63,11 +65,13 @@ pub(super) fn may_shear(
     }) else {
         return true;
     };
-    hook_events::passes(level, event::BLOCK_SHEAR_ENTITY, || crate::hooks::Event {
-        pos: dispenser,
-        state: Some(level.block(dispenser)),
-        other_item: crate::hooks::item_snbt(tool),
-        entity: hook_events::uuid(level, Some(id)),
-        ..crate::hooks::Event::default()
+    hook_events::passes(level, EventKind::BlockShearEntity, |base| {
+        crate::hooks::Event {
+            pos: dispenser,
+            state: Some(level.block(dispenser)),
+            other_item: crate::hooks::item_snbt(tool),
+            entity: hook_events::uuid(level, Some(id)),
+            ..base
+        }
     })
 }

@@ -15,7 +15,7 @@ pub mod siege;
 mod snapshot;
 mod tick;
 
-use soulshale_abi::events::raid_stop_reason;
+use crate::hooks::codes::raid_stop_reason;
 use soulshale_base::jcast;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, SectionPos, Vec3};

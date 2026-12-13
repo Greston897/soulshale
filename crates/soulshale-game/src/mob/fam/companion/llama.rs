@@ -267,7 +267,8 @@ pub fn spit_tick(t: &mut MissileTick<'_, '_>) {
         aabb.min_x, aabb.min_y, aabb.min_z, aabb.max_x, aabb.max_y, aabb.max_z,
     );
     let touches = touches_block(t.level, &new_box);
-    let in_water = crate::mob::is_water(t.level.block(BlockPos::containing(pos.x, pos.y, pos.z)));
+    // `isInWater()`: water reaches into the box (`baseTick` of this tick, before the move).
+    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
     if touches || in_water {
         if let Some(m) = t.ents.missile_mut(t.id) {
             m.removed = true;

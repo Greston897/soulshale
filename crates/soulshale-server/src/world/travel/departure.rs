@@ -57,7 +57,7 @@ impl ServerWorld {
     ) -> Option<(WorldId, Route)> {
         let Some(hooks) = self
             .level
-            .hooks_for(soulshale_abi::events::event::ENTITY_PORTAL)
+            .hooks_for(soulshale_game::hooks::EventKind::EntityPortal)
         else {
             return Some((target, route));
         };
@@ -89,7 +89,7 @@ impl ServerWorld {
                 world: (target != self.id).then_some(u32::from(target.0)),
                 ..soulshale_game::hooks::Place::at(to)
             },
-            ..soulshale_game::hooks::Event::new(soulshale_abi::events::event::ENTITY_PORTAL)
+            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::EntityPortal)
         };
         hooks.event(soulshale_game::hooks::HookWorld::of(&self.level), &mut ev);
         if ev.cancelled {
@@ -618,7 +618,7 @@ impl ServerWorld {
             if let Some(cause) = cause
                 && let Some(hooks) = self
                     .level
-                    .hooks_for(soulshale_abi::events::event::PLAYER_TELEPORT)
+                    .hooks_for(soulshale_game::hooks::EventKind::PlayerTeleport)
             {
                 let to = soulshale_game::hooks::Place {
                     world: (target != self.id).then_some(u32::from(target.0)),

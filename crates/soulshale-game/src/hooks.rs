@@ -10,6 +10,11 @@
 
 use soulshale_base::BlockPos;
 
+pub mod codes;
+mod kinds;
+
+pub use kinds::EventKind;
+
 use crate::entities::Entities;
 use crate::level::Level;
 use soulshale_data::block::BlockState;
@@ -256,6 +261,56 @@ pub trait LentMenu {
     fn level(&self) -> Option<&crate::level::Level> {
         None
     }
+    /// The player's level to change, when the lent menu holds it: plugin block, block entity
+    /// and block container writes inside the click apply at once. The click re-checks the
+    /// menu afterwards when they did ([`crate::level::Level::plugin_writes`]).
+    fn level_mut(&mut self) -> Option<&mut crate::level::Level> {
+        None
+    }
+}
+
+/// A level a hook site lends writable to the handlers of one event
+/// ([`GameHooks::event_level`], [`GameHooks::player_interact_level`]): plugin block, block
+/// entity and block container writes apply at once, as on Paper. The site owns the level for
+/// the event and re-validates its running action afterwards when
+/// [`crate::level::Level::plugin_writes`] moved; nested events stay read-only.
+pub struct LentLevel<'a> {
+    /// The level.
+    pub level: &'a mut Level,
+    /// The acting player (UUID) and its inventory, out of the level while its own packets are
+    /// handled: read only.
+    pub player: Option<(u128, &'a crate::inventory::PlayerInventory)>,
+    /// The acting player's attribute modifiers, out of the level with it.
+    pub attributes: Option<LentAttributes<'a>>,
+}
+
+impl std::fmt::Debug for LentLevel<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LentLevel")
+            .field("player", &self.player.map(|(uuid, _)| uuid))
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> LentLevel<'a> {
+    /// A whole level, no acting player.
+    pub fn of(level: &'a mut Level) -> Self {
+        LentLevel {
+            level,
+            player: None,
+            attributes: None,
+        }
+    }
+
+    /// The read-only view of it (what [`GameHooks::event`] gets).
+    pub fn hook_world(&self) -> HookWorld<'_> {
+        HookWorld {
+            level: Some(self.level),
+            entities: Some(&self.level.entities),
+            player: self.player,
+            attributes: self.attributes,
+        }
+    }
 }
 
 impl std::fmt::Debug for HookWorld<'_> {
@@ -268,14 +323,14 @@ impl std::fmt::Debug for HookWorld<'_> {
     }
 }
 
-/// A plugin event of a kind without its own hook method (`soulshale_abi::events::event`, record `GameEvent`).
+/// A plugin event of a kind without its own hook method ([`EventKind`]).
 /// The hook site fills what the kind documents; after [`GameHooks::event`] the fields hold the
 /// handlers' changes (`cancelled`, `to`, `amount`, `value`, `extra`, `flags`, `item_out`,
 /// `text_out`) and the site applies what the kind allows.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Event {
-    /// The kind (`soulshale_abi::events::event`).
-    pub kind: u32,
+    /// The kind.
+    pub kind: EventKind,
     /// Cancelled.
     pub cancelled: bool,
     /// The entity the event is about (0 for none).
@@ -329,11 +384,33 @@ pub struct Event {
 
 impl Event {
     /// An event of `kind` with everything else empty.
-    pub fn new(kind: u32) -> Event {
+    pub fn new(kind: EventKind) -> Event {
         Event {
             kind,
+            cancelled: false,
+            entity: 0,
+            entity_type: String::new(),
+            other: 0,
+            other_type: String::new(),
+            source: 0,
+            player: 0,
+            cause: 0,
+            key: String::new(),
+            key_state: None,
             pos: BlockPos::new(0, 0, 0),
-            ..Event::default()
+            state: None,
+            from: Place::default(),
+            to: Place::default(),
+            item: String::new(),
+            other_item: String::new(),
+            text: String::new(),
+            amount: 0.0,
+            value: 0,
+            extra: 0,
+            flags: 0,
+            item_out: None,
+            text_out: None,
+            entities: Vec::new(),
         }
     }
 }
@@ -390,15 +467,15 @@ pub fn parse_items(snbt: &str) -> Option<Vec<crate::item::ItemStack>> {
     }
 }
 
-/// The most experience a handler may set (`value` of [`soulshale_abi::events::event::ENTITY_DROPS`]
-/// and [`soulshale_abi::events::event::ENTITY_BREED`]): a few hundred orbs at most.
+/// The most experience a handler may set (`value` of [`EventKind::EntityDrops`]
+/// and [`EventKind::EntityBreed`]): a few hundred orbs at most.
 pub const MAX_EXPERIENCE: i64 = 1_000_000;
 
 /// The most stacks a handler may put in place of drops (`item_out`).
 pub const MAX_DROPS: usize = 256;
 
 /// The most an explosion's radius may become by a handler (`amount` of
-/// [`soulshale_abi::events::event::ENTITY_EXPLODE`]); Vanilla's fireballs reach 127.
+/// [`EventKind::EntityExplode`]); Vanilla's fireballs reach 127.
 pub const MAX_EXPLOSION_RADIUS: f64 = 128.0;
 
 /// A handler's experience (`value`), clamped to `0..=`[`MAX_EXPERIENCE`].
@@ -429,7 +506,7 @@ pub struct FishCatch {
     pub item: Option<crate::item::ItemStack>,
 }
 
-/// What a plugin goal sees of its mob (`soulshale_abi::GoalMob`).
+/// What a plugin goal sees of its mob.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GoalMob {
     /// The mob.
@@ -454,10 +531,10 @@ pub struct GoalMob {
     pub game_time: i64,
 }
 
-/// What a plugin goal's tick makes its mob do (`soulshale_abi::GoalAction`).
+/// What a plugin goal's tick makes its mob do.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GoalAction {
-    /// `soulshale_abi::ai::goal_action` bits.
+    /// [`codes::goal_action`] bits.
     pub actions: u32,
     /// Where to walk.
     pub move_to: [f64; 3],
@@ -474,7 +551,7 @@ pub struct GoalAction {
 pub trait PluginGoal: Send + Sync + std::fmt::Debug {
     /// Priority (lower runs first).
     fn priority(&self) -> i32;
-    /// `Goal.Flag` bits it controls (`soulshale_abi::ai::goal_flag`).
+    /// `Goal.Flag` bits it controls ([`codes::goal_flag`]).
     fn flags(&self) -> u32;
     /// It belongs to the target selector.
     fn is_target(&self) -> bool;
@@ -507,7 +584,7 @@ pub struct PhysicsEntry {
 pub trait GameHooks: Sync {
     /// Whether a plugin listens to an event kind of [`Event`]. With no plugin at all the
     /// level holds no hooks, so this is only asked when plugins are loaded.
-    fn wants(&self, _kind: u32) -> bool {
+    fn wants(&self, _kind: EventKind) -> bool {
         false
     }
 
@@ -537,6 +614,12 @@ pub trait GameHooks: Sync {
         _lent: &mut dyn LentMenu,
     ) {
         self.event(world, event);
+    }
+
+    /// [`Self::event`] with the level lent writable ([`LentLevel`]). The default lends it
+    /// read-only, as [`Self::event`].
+    fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut Event) {
+        self.event(lent.hook_world(), event);
     }
 
     /// How many changes plugins deferred on this thread so far (writes they could not make
@@ -612,7 +695,7 @@ pub trait GameHooks: Sync {
                 entity: shooter,
                 entity_type: "minecraft:player".to_owned(),
                 key: projectile_type.to_owned(),
-                ..Event::new(soulshale_abi::events::event::PLAYER_LAUNCH_PROJECTILE)
+                ..Event::new(EventKind::PlayerLaunchProjectile)
             },
         )
     }
@@ -627,14 +710,14 @@ pub trait GameHooks: Sync {
         entity_type: &str,
         cancelled: bool,
     ) -> bool {
-        if !self.wants(soulshale_abi::events::event::ENTITY_RESURRECT) {
+        if !self.wants(EventKind::EntityResurrect) {
             return !cancelled;
         }
         let mut event = Event {
             entity,
             entity_type: entity_type.to_owned(),
             cancelled,
-            ..Event::new(soulshale_abi::events::event::ENTITY_RESURRECT)
+            ..Event::new(EventKind::EntityResurrect)
         };
         self.event(world, &mut event);
         !event.cancelled
@@ -651,7 +734,7 @@ pub trait GameHooks: Sync {
         state: &str,
         catch: &mut FishCatch,
     ) -> bool {
-        use soulshale_abi::events::fish_state;
+        use codes::fish_state;
         let cause = match state {
             "caught_entity" => fish_state::CAUGHT_ENTITY,
             "caught_fish" => fish_state::CAUGHT_FISH,
@@ -659,7 +742,7 @@ pub trait GameHooks: Sync {
             "reel_in" => fish_state::REEL_IN,
             _ => fish_state::FISHING,
         };
-        if !self.wants(soulshale_abi::events::event::PLAYER_FISH) {
+        if !self.wants(EventKind::PlayerFish) {
             return true;
         }
         let mut ev = Event {
@@ -671,7 +754,7 @@ pub trait GameHooks: Sync {
             flags: catch.hand,
             value: i64::from(catch.experience),
             item: catch.item.as_ref().map(item_snbt).unwrap_or_default(),
-            ..Event::new(soulshale_abi::events::event::PLAYER_FISH)
+            ..Event::new(EventKind::PlayerFish)
         };
         self.event(world, &mut ev);
         catch.experience = i32::try_from(ev.value.clamp(0, i64::from(i32::MAX))).unwrap_or(0);
@@ -688,7 +771,7 @@ pub trait GameHooks: Sync {
                 entity_type: "minecraft:sheep".to_owned(),
                 player,
                 key: color.to_owned(),
-                ..Event::new(soulshale_abi::events::event::SHEEP_DYE_WOOL)
+                ..Event::new(EventKind::SheepDyeWool)
             },
         )
     }
@@ -704,7 +787,7 @@ pub trait GameHooks: Sync {
         to_type: &str,
         reason: &str,
     ) -> bool {
-        use soulshale_abi::events::transform_reason;
+        use codes::transform_reason;
         let cause = match reason {
             "lightning" => transform_reason::LIGHTNING,
             _ => transform_reason::UNKNOWN,
@@ -716,7 +799,7 @@ pub trait GameHooks: Sync {
                 entity_type: from_type.to_owned(),
                 key: to_type.to_owned(),
                 cause,
-                ..Event::new(soulshale_abi::events::event::ENTITY_TRANSFORM)
+                ..Event::new(EventKind::EntityTransform)
             },
         )
     }
@@ -736,7 +819,7 @@ pub trait GameHooks: Sync {
                 entity,
                 entity_type: entity_type.to_owned(),
                 key: item.to_owned(),
-                ..Event::new(soulshale_abi::events::event::ENTITY_DROP_ITEM)
+                ..Event::new(EventKind::EntityDropItem)
             },
         )
     }
@@ -780,7 +863,7 @@ pub trait GameHooks: Sync {
     }
 
     /// A player uses `item` in `hand` (0 main, 1 off) on a block (position, clicked face as
-    /// `Direction` index, state, where the cursor is on it for a use) or in the air; `action` is one of `soulshale_abi::events::interact`
+    /// `Direction` index, state, where the cursor is on it for a use) or in the air; `action` is one of [`codes::interact`]
     /// (left clicks on blocks and in the air, steps on pressure plates, tripwire and farmland
     /// too). `false` cancels it.
     fn player_interact(
@@ -793,6 +876,20 @@ pub trait GameHooks: Sync {
         _block: Option<InteractBlock>,
     ) -> bool {
         true
+    }
+
+    /// [`Self::player_interact`] with the level lent writable ([`LentLevel`]). The default
+    /// lends it read-only.
+    fn player_interact_level(
+        &self,
+        lent: &mut LentLevel<'_>,
+        player: u128,
+        action: u32,
+        hand: u32,
+        item: &crate::item::ItemStack,
+        block: Option<InteractBlock>,
+    ) -> bool {
+        self.player_interact(lent.hook_world(), player, action, hand, item, block)
     }
 
     /// A structure search is about to run (`STRUCTURES_LOCATE`, Paper's

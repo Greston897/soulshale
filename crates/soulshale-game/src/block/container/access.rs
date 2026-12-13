@@ -82,6 +82,18 @@ impl ContainerRef {
         found.get(i).copied().map(ContainerRef::Entity)
     }
 
+    /// Whether the container this reference was made for is still there: its block entity
+    /// (both chest halves, still paired), its entity, or the composter in the same state. A
+    /// hopper move re-checks it after plugins wrote the world during its event.
+    pub fn is_present(self, level: &Level) -> bool {
+        match self {
+            ContainerRef::Block(p) => items(level, p).is_some(),
+            ContainerRef::Double(a, _) => ContainerRef::at(level, a) == Some(self),
+            ContainerRef::Entity(id) => level.entities.container_items(id).is_some(),
+            ContainerRef::Composter(p, state) => level.block(p) == state,
+        }
+    }
+
     fn locate(self, level: &Level, slot: usize) -> Option<(BlockPos, usize)> {
         match self {
             ContainerRef::Entity(_) | ContainerRef::Composter(..) => None,

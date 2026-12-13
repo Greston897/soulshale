@@ -143,7 +143,7 @@ pub(super) fn die_drops(
         // `getBaseExperienceReward`.
         let amount = player.survival.xp.level.saturating_mul(7).min(100);
         let from = Vec3::new(pos.x, eye_y - f64::from(0.3_f32), pos.z);
-        if env.hooks.wants(soulshale_abi::events::event::ENTITY_DROPS) {
+        if env.hooks.wants(crate::hooks::EventKind::EntityDrops) {
             rest.event = Some(crate::hooks::Event {
                 entity: uuid,
                 entity_type: soulshale_data::entity::ids::PLAYER.name().to_owned(),
@@ -151,7 +151,7 @@ pub(super) fn die_drops(
                 item: crate::hooks::items_snbt(&drops),
                 value: i64::from(amount),
                 to: crate::hooks::Place::at(pos),
-                ..crate::hooks::Event::new(soulshale_abi::events::event::ENTITY_DROPS)
+                ..crate::hooks::Event::new(crate::hooks::EventKind::EntityDrops)
             });
             rest.loot = Some((drops, amount, from));
             return Some(Box::new(rest));

@@ -517,11 +517,11 @@ impl super::Level {
             pos: [x, size, z],
             ..crate::hooks::Place::default()
         };
-        let kind = soulshale_abi::events::event::BORDER_SIZE_FINISH;
-        crate::block::hook_events::fire(self, kind, || crate::hooks::Event {
+        let kind = crate::hooks::EventKind::BorderSizeFinish;
+        crate::block::hook_events::fire(self, kind, |base| crate::hooks::Event {
             from: place(from),
             to: place(size),
-            ..crate::hooks::Event::default()
+            ..base
         });
     }
 }

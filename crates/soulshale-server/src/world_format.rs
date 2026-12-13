@@ -32,22 +32,14 @@ pub(crate) fn layout(config: &Config) -> WorldLayout {
     }
 }
 
-/// The player data store of the level in `level_dir`, writing through `writer`, with the play
-/// times in the keys `storage.extra-data` says.
-pub(crate) fn player_store(
-    config: &Config,
-    level_dir: &std::path::Path,
-    writer: soulshale_storage::writer::FileWriter,
-) -> soulshale_storage::player_data::PlayerDataStore {
-    use soulshale_storage::player_data::{PlayTimeKeys, PlayerDataStore};
-    let keys = match config.server.storage.extra_data {
+/// The keys the play times are written in (`storage.extra-data`).
+pub(crate) fn play_time_keys(config: &Config) -> soulshale_storage::player_data::PlayTimeKeys {
+    use soulshale_storage::player_data::PlayTimeKeys;
+    match config.server.storage.extra_data {
         soulshale_config::ExtraData::Soulshale => PlayTimeKeys::Own,
         soulshale_config::ExtraData::Spigot => PlayTimeKeys::Spigot,
         soulshale_config::ExtraData::Paper => PlayTimeKeys::Paper,
-    };
-    PlayerDataStore::new(level_dir)
-        .with_writer(writer)
-        .with_play_time_keys(keys)
+    }
 }
 
 /// The compression of chunks written to Anvil (`region-file-compression`).

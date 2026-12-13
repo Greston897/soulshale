@@ -95,10 +95,13 @@ fn set_idle() -> io::Result<()> {
     #[cfg(target_os = "linux")]
     {
         // Zeroed instead of a struct literal: musl's `sched_param` has more fields than glibc's.
-        // SAFETY: `sched_param` is plain integers; all zeroes is a valid value (priority 0).
-        let param: libc::sched_param = unsafe { std::mem::zeroed() };
-        // SAFETY: a plain syscall on the calling thread (pid 0) with a valid parameter.
-        if unsafe { libc::sched_setscheduler(0, libc::SCHED_IDLE, &raw const param) } != 0 {
+        // SAFETY: `sched_param` is plain integers; all zeroes is a valid value (priority 0). A
+        // plain syscall on the calling thread (pid 0) with that parameter.
+        let set = unsafe {
+            let param: libc::sched_param = std::mem::zeroed();
+            libc::sched_setscheduler(0, libc::SCHED_IDLE, &raw const param)
+        };
+        if set != 0 {
             return Err(io::Error::last_os_error());
         }
     }

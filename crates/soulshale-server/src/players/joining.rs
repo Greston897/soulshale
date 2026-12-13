@@ -352,7 +352,9 @@ impl WorldPlayers {
     }
 
     /// Handles the queued packets of all players (Vanilla handles them between ticks), applies
-    /// their effects to the entities and moves chunk views.
+    /// their effects to the entities and moves chunk views. `resume`: only the packets that
+    /// waited for the players' entity actions, after the world ran them
+    /// ([`WorldPlayers::waiting`]).
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn handle_packets(
         &mut self,
@@ -363,7 +365,9 @@ impl WorldPlayers {
         world: crate::world::WorldId,
         blocks: &mut WorldBlocks<'_>,
         compute: &Compute,
+        resume: bool,
     ) {
+        self.waiting = false;
         let (movement_check, elytra_movement_check) = {
             use soulshale_game::survival::rules::Rule;
             let game_rules = global.level.rules();
@@ -396,11 +400,13 @@ impl WorldPlayers {
         // The player kind data leaves the level while the packets are handled, so the block
         // handlers can change the level (`setBlock` with its updates) meanwhile. Nothing in
         // between adds or removes players.
-        global
-            .session
-            .begin_tick(world, dimension_name, &mut level.entities, global);
+        if !resume {
+            global
+                .session
+                .begin_tick(world, dimension_name, &mut level.entities, global);
+        }
         let mut players = level.entities.lend_players();
-        let ahead = self.collide_ahead(&mut players, level, ctx, compute);
+        let ahead = !resume && self.collide_ahead(&mut players, level, ctx, compute);
         // The holders of leads (`FenceBlock.useWithoutItem` ties their mobs to fences).
         let lead_holders: FxHashSet<EntityId> =
             level.entities.all_leashes().map(|(_, h)| h).collect();
@@ -419,6 +425,7 @@ impl WorldPlayers {
             lead_holders,
             spectators,
             ahead,
+            resume,
             swings: Vec::new(),
         };
         // Vanilla sends the sounds, level events and particles of a packet while it handles
@@ -429,7 +436,10 @@ impl WorldPlayers {
                 .map(|(id, p)| (id, std::sync::Arc::clone(&p.connection.sink))),
         );
         for (row, (id, player)) in players.iter_mut().enumerate() {
-            self.handle_player(&mut tick, level, row, id, player);
+            if !resume || player.connection.waiting() {
+                self.handle_player(&mut tick, level, row, id, player);
+                self.waiting |= player.connection.waiting();
+            }
         }
         level.output().live.end();
         let swings = tick.swings;
@@ -459,7 +469,15 @@ impl WorldPlayers {
         for id in std::mem::take(&mut self.reconfiguring) {
             self.leave_as(level, global, id, super::tick::Leave::Reconfigure);
         }
-        global.session.end_tick(world, &level.entities, global);
+        if !resume {
+            global.session.end_tick(world, &level.entities, global);
+        }
+    }
+
+    /// Some player's packets of this tick wait for its entity actions: the world runs them,
+    /// then [`WorldPlayers::handle_packets`] with `resume`.
+    pub(crate) fn waiting(&self) -> bool {
+        self.waiting
     }
 
     /// One player's packets of [`WorldPlayers::handle_packets`] and what they change of its
@@ -581,7 +599,7 @@ impl WorldPlayers {
         // `ServerPlayer.tick` before the player's packets and `doTick`: the inventory
         // listener notices what a plugin changed since the last tick (Paper's
         // `PlayerInventorySlotChangeEvent`) before `detectEquipmentUpdates`.
-        let slot_change = soulshale_abi::events::event::INVENTORY_SLOT_CHANGE;
+        let slot_change = soulshale_game::hooks::EventKind::InventorySlotChange;
         if soulshale_game::hooks::GameHooks::wants(&hooks, slot_change) {
             player
                 .advancements
@@ -611,24 +629,27 @@ impl WorldPlayers {
                 fall_distance: player.survival.fall_distance,
             }),
         };
-        let handled = player.connection.handle_packets(
-            state,
-            MoveContext {
-                no_wrong_move_check: matches!(
-                    player.game_mode,
-                    GameMode::Spectator | GameMode::Creative
-                ),
-                no_physics: player.game_mode == GameMode::Spectator,
-                dims,
-                ahead: t.ahead.then(|| self.moves_ahead.get(row)).flatten(),
-                may_fly,
-                sleeping: player.survival.sleeping_pos.is_some(),
-                ..t.ctx
-            },
-            chat,
-            &mut play,
-            PACKETS_PER_TICK,
-        );
+        let ctx = MoveContext {
+            no_wrong_move_check: matches!(
+                player.game_mode,
+                GameMode::Spectator | GameMode::Creative
+            ),
+            no_physics: player.game_mode == GameMode::Spectator,
+            dims,
+            ahead: t.ahead.then(|| self.moves_ahead.get(row)).flatten(),
+            may_fly,
+            sleeping: player.survival.sleeping_pos.is_some(),
+            ..t.ctx
+        };
+        let handled = if t.resume {
+            player
+                .connection
+                .resume_packets(state, ctx, chat, &mut play)
+        } else {
+            player
+                .connection
+                .handle_packets(state, ctx, chat, &mut play, PACKETS_PER_TICK)
+        };
         actor = play.actor;
         handle_drops(
             &mut level,
@@ -782,7 +803,7 @@ fn handle_drops(
             && !drop.stack.is_empty()
             && soulshale_game::hooks::GameHooks::wants(
                 hooks,
-                soulshale_abi::events::event::PLAYER_DROP_ITEM,
+                soulshale_game::hooks::EventKind::PlayerDropItem,
             )
         {
             let (item, count) = (drop.stack.item, drop.stack.count);
@@ -915,6 +936,8 @@ struct PacketTick<'a> {
     spectators: FxHashSet<EntityId>,
     /// Whether the collisions of the moves were worked out ahead.
     ahead: bool,
+    /// Only the packets that waited for the entity actions ([`WorldPlayers::handle_packets`]).
+    resume: bool,
     swings: Vec<(EntityId, (Hand, Swing))>,
 }
 

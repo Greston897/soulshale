@@ -359,6 +359,44 @@ const SCENARIOS: &[Scenario] = &[
         },
     },
     Scenario {
+        name: "paths",
+        title: "How players really move: chunk delivery and wasted work",
+        what: "30 bots move like real players, 60 s per pattern, the movement check game rule \
+               off: zigzag 45° left and right of a heading every 5 s at elytra speed (33.5 \
+               blocks/s); circling 200 blocks around a point at elytra speed (a lap in 38 s: \
+               the chunks come round again); back and forth over 600 blocks at boat speed (72.7 \
+               blocks/s: the chunks return within seconds); an elytra glide whose heading drifts \
+               and whose dives speed it up (13 to 54 blocks/s); `/tp` 3 000 blocks away every \
+               15 s (like an ender pearl or a nether portal: the player's view jumps to new \
+               terrain; the bots are op for it); standing and looking around; then a mix (a \
+               quarter each walk, fly at creative speed, glide and zigzag at boat speed) while \
+               30 more players join at 2 per second. Holes, full view, chunk wait and missed as in the flight \
+               scenario; hop: from a hop until every chunk within 2 is there. Wasted sends the \
+               clients see, in percent of the chunks received: sent twice, gone again within a \
+               second of their arrival (sent too late), and out of order (a chunk at least 2 \
+               chunks farther than a missing one within 3 of the player). Soulshale also counts \
+               its own work for nothing: jobs finished for chunks nobody needed any more and \
+               full chunks unloaded without being sent (wasted, in percent of the chunks made \
+               full), and chunks loaded again within 10 s of their unload (reloaded). Server \
+               CPU per useful chunk: per chunk received that was neither sent twice nor gone \
+               within a second.",
+        servers: WORLD_SERVERS,
+        headline: ("holes near players, worst pattern", "%", Better::Lower),
+        kind: Kind::Players {
+            steps: &[
+                (30, "zigzag:elytra:5", None),
+                (30, "circle:elytra:200", None),
+                (30, "backforth:boat:600", None),
+                (30, "glide", None),
+                (30, "hop:3000:15", None),
+                (30, "look", None),
+                (60, "mix", Some((2.0, 8))),
+            ],
+            settle: 10,
+            hold: 50,
+        },
+    },
+    Scenario {
         name: "spread",
         title: "Players spread out",
         what: "Bots fly to random points within 1 500 blocks of the spawn and stay there: \
@@ -1014,6 +1052,15 @@ fn headline(scenario: &Scenario, r: &Value) -> Value {
         "pregen" => r["chunks_per_s"].clone(),
         "proxy" => step(500).map_or(Value::Null, |s| s["cpu_percent"].clone()),
         "flight" => step(100).map_or(Value::Null, |s| s["near_missing_percent"].clone()),
+        "paths" => r["steps"]
+            .as_array()
+            .and_then(|steps| {
+                steps
+                    .iter()
+                    .filter_map(|s| s["near_missing_percent"].as_f64())
+                    .reduce(f64::max)
+            })
+            .map_or(Value::Null, |v| json!(v)),
         "spread" => step(500).map_or(Value::Null, |s| s["mspt"]["p95"].clone()),
         "join-storm" => step(2000).map_or(Value::Null, |s| s["ramp_s"].clone()),
         "dense" => {
@@ -1106,7 +1153,7 @@ fn paper_build(ctx: &Ctx) -> String {
 }
 
 /// Sends console commands; returns `{sent, failed, errors}`.
-fn commands(host: &str, target: Target, lines: &[String]) -> Result<Value> {
+pub(crate) fn commands(host: &str, target: Target, lines: &[String]) -> Result<Value> {
     let mut child = Command::new("ssh")
         .args([host, "soulshale-bench", "cmds", target.name()])
         .stdin(Stdio::piped())

@@ -410,14 +410,14 @@ impl Level {
         // plugin may change how far it reaches.
         if let Some(ev) = crate::block::hook_events::fire(
             self,
-            soulshale_abi::events::event::GENERIC_GAME_EVENT,
-            || crate::hooks::Event {
+            crate::hooks::EventKind::GenericGameEvent,
+            |base| crate::hooks::Event {
                 key: GAME_EVENT.name(event).unwrap_or_default().to_owned(),
                 to: crate::hooks::Place::at(position),
                 pos: containing(position),
                 entity: crate::block::hook_events::uuid(self, context.source),
                 value: i64::from(radius),
-                ..crate::hooks::Event::default()
+                ..base
             },
         ) {
             if ev.cancelled {
@@ -522,7 +522,7 @@ impl Level {
     /// Bukkit's `BlockReceiveGameEvent` (`BLOCK_RECEIVE_GAME_EVENT`) of a sculk sensor or
     /// shrieker at `pos`: whether a handler cancelled its reception of `event`.
     fn game_event_refused(&self, pos: BlockPos, event: u16, context: GameEventContext) -> bool {
-        let kind = soulshale_abi::events::event::BLOCK_RECEIVE_GAME_EVENT;
+        let kind = crate::hooks::EventKind::BlockReceiveGameEvent;
         let Some(hooks) = self.hooks_for(kind) else {
             return false;
         };

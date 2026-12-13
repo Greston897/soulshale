@@ -34,7 +34,7 @@ pub(crate) const AB_HOSTS: &[(&str, &str)] = &[
 ];
 /// The A/A spread of [`MINIPC_HOST`] (see [`AB_HOSTS`]).
 const MINIPC_NOISE: &str =
-    "MSPT p50 up to 5.0 %, p95 up to 1.2 %, chunks/s up to 5.5 % (A/A 2026-12-12, 3 runs)";
+    "MSPT p50 up to 5.0 %, p95 up to 1.7 %, chunks/s up to 6.4 % (two A/A 2026-12-12)";
 /// The benchmark machine whose soulshale-bench-auto timer runs the nightly series (#437); on the
 /// other one it stays off.
 const NIGHTLY_BENCH_HOST: &str = MINIPC_HOST;

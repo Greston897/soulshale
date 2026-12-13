@@ -177,7 +177,7 @@ fn loot_event(
     items: &mut [ItemStack],
 ) {
     if level
-        .hooks_for(soulshale_abi::events::event::LOOT_GENERATE)
+        .hooks_for(crate::hooks::EventKind::LootGenerate)
         .is_none()
     {
         return;
@@ -185,14 +185,14 @@ fn loot_event(
     let filled: Vec<usize> = (0..items.len())
         .filter(|&i| before.get(i) != items.get(i))
         .collect();
-    let ev = super::hook_events::fire(level, soulshale_abi::events::event::LOOT_GENERATE, || {
+    let ev = super::hook_events::fire(level, crate::hooks::EventKind::LootGenerate, |base| {
         crate::hooks::Event {
             pos,
             entity,
             player: super::hook_events::uuid(level, player),
             key: table.to_owned(),
             item: crate::hooks::items_snbt(filled.iter().map(|&i| &items[i])),
-            ..crate::hooks::Event::default()
+            ..base
         }
     });
     let Some(ev) = ev else {
@@ -335,7 +335,7 @@ fn with_context(
     let (min_y, height) = (level.min_y(), level.max_y() - level.min_y() + 1);
     let sea_level = generation.as_ref().map_or(63, |g| g.terrain().sea_level());
     let searches = level.settings.structure_searches;
-    let hooks = level.hooks_for(soulshale_abi::events::event::STRUCTURES_LOCATE);
+    let hooks = level.hooks_for(crate::hooks::EventKind::StructuresLocate);
     let explore = |request: &crate::loot::ExplorationMap, origin: Vec3| {
         if !searches.treasure_maps {
             return None;

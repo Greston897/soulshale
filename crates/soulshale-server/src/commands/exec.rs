@@ -257,7 +257,7 @@ pub(crate) fn teleport_local(
     };
     let (mut pos, mut y_rot, mut x_rot) = (pos, y_rot, x_rot);
     if level.entities.player(id).is_some()
-        && let Some(hooks) = level.hooks_for(soulshale_abi::events::event::PLAYER_TELEPORT)
+        && let Some(hooks) = level.hooks_for(soulshale_game::hooks::EventKind::PlayerTeleport)
     {
         let to = soulshale_game::hooks::Place::looking(pos, y_rot, x_rot);
         let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;

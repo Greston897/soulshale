@@ -150,12 +150,12 @@ pub fn attempt_to_ring(
         .unwrap_or(Direction::North);
     // `BELL_RING` (Bukkit's `BellRingEvent`).
     let he = crate::block::hook_events::uuid(level, entity);
-    if !crate::block::hook_events::passes(level, soulshale_abi::events::event::BELL_RING, || {
+    if !crate::block::hook_events::passes(level, crate::hooks::EventKind::BellRing, |base| {
         crate::hooks::Event {
             pos,
             cause: direction as u32,
             entity: he,
-            ..crate::hooks::Event::default()
+            ..base
         }
     }) {
         return false;
@@ -277,7 +277,7 @@ fn make_raiders_glow(level: &mut Level, pos: BlockPos, nearby: &[EntityId]) {
     // `BELL_RESONATE` (Bukkit's `BellResonateEvent`, Paper's `BellRevealRaiderEvent`).
     let mut revealed: Option<Vec<u128>> = None;
     if level
-        .hooks_for(soulshale_abi::events::event::BELL_RESONATE)
+        .hooks_for(crate::hooks::EventKind::BellResonate)
         .is_some()
     {
         let raiders: Vec<u128> = nearby
@@ -285,15 +285,14 @@ fn make_raiders_glow(level: &mut Level, pos: BlockPos, nearby: &[EntityId]) {
             .filter(|&&id| is_raider_near(level, pos, id, 48.0))
             .map(|&id| crate::block::hook_events::uuid(level, Some(id)))
             .collect();
-        let ev = crate::block::hook_events::fire(
-            level,
-            soulshale_abi::events::event::BELL_RESONATE,
-            || crate::hooks::Event {
-                pos,
-                text: crate::hooks::ids_text(raiders.iter().copied()),
-                ..crate::hooks::Event::default()
-            },
-        );
+        let ev =
+            crate::block::hook_events::fire(level, crate::hooks::EventKind::BellResonate, |base| {
+                crate::hooks::Event {
+                    pos,
+                    text: crate::hooks::ids_text(raiders.iter().copied()),
+                    ..base
+                }
+            });
         if let Some(ev) = ev {
             if ev.cancelled {
                 return;

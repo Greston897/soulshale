@@ -18,7 +18,10 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.PatchedDataComponentMap;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.Fluid;
 
 /**
  * Keeps Vanilla's shared default stacks the same for every scenario of a recorder JVM.
@@ -39,6 +42,10 @@ import net.minecraft.world.item.ItemStack;
  * and components. {@link #check}, called after every scenario, compares each stack with what it
  * held when first seen: a changed stack is restored and named, so the scenario fails and the
  * change never leaks into the next one.
+ *
+ * <p>{@link #freshCaches} empties the caches Vanilla fills lazily, JVM wide, with a value that
+ * depends on the world asked first, so every server starts with them as a fresh Vanilla JVM
+ * does and a recording never depends on the scenarios recorded before it.
  */
 final class StaticGuard {
   private static final String ITEM_STACK = "Lnet/minecraft/world/item/ItemStack;";
@@ -100,6 +107,33 @@ final class StaticGuard {
         throw new IllegalStateException(
             "static guard: " + g.name() + " stays bound to an earlier server: " + stack.getComponents());
       }
+    }
+  }
+
+  /**
+   * Empties the JVM wide caches whose values depend on the world that filled them, as a fresh
+   * Vanilla JVM has them.
+   *
+   * <p>{@code FlowingFluid.getShape} keeps one shape per fluid state in the fluid singleton
+   * ({@code computeIfAbsent} with the height at the position asked first: a full block below the
+   * same fluid, else its own height), so without this the first source a recorder JVM asked
+   * about decides how every later scenario's sources clip. A scan of the jar for lazily filled
+   * maps and static random sources found no other such state on the server side
+   * ({@code RedstoneTorchBlock.RECENT_TOGGLES} is keyed by level, {@code Block.SHAPE_FULL_BLOCK_CACHE}
+   * and {@code EndSpikeFeature.SPIKE_CACHE} only hold pure functions of their key,
+   * {@code EnchantingTableBlockEntity.RANDOM} is only used on the client).
+   */
+  static void freshCaches() {
+    try {
+      Field shapes = FlowingFluid.class.getDeclaredField("shapes");
+      shapes.setAccessible(true);
+      for (Fluid fluid : BuiltInRegistries.FLUID) {
+        if (fluid instanceof FlowingFluid) {
+          ((java.util.Map<?, ?>) shapes.get(fluid)).clear();
+        }
+      }
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException("static guard: cannot empty the fluid shapes: " + e, e);
     }
   }
 

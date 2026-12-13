@@ -120,6 +120,8 @@ pub(crate) struct WorldSnapshot {
     pub(crate) top_chunks: Vec<ChunkCount>,
     /// Entities by type, most first.
     pub(crate) types: Vec<(EntityTypeId, usize)>,
+    /// Chunk work done for nothing since the world started.
+    pub(crate) waste: soulshale_world::chunks::ChunkWaste,
 }
 
 /// Entries of the top lists.
@@ -138,6 +140,7 @@ pub(crate) fn snapshot(world: &ServerWorld, detail: Detail) -> WorldSnapshot {
         block_entities: level.block_entities.len(),
         ticking_block_entities: level.block_entities.ticking(),
         players: entities.player_count(),
+        waste: level.chunks.waste(),
         ..WorldSnapshot::default()
     };
     let kinds = store.columns().kind.iter().zip(&store.columns().pos);

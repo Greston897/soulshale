@@ -35,6 +35,7 @@ mod item;
 mod legacy;
 mod level;
 mod noise_biomes;
+pub mod pre120;
 mod saved_data;
 mod tables;
 mod text;
@@ -65,6 +66,8 @@ pub(crate) struct Ctx {
     /// The object's own fixes up to this key already ran (nested data of legacy item tags is
     /// fixed together with its item until 1.20.5); its nested objects start at `from` again.
     own_done: i32,
+    /// Only the fixes before this key run (data a fix stopped reading).
+    until: i32,
 }
 
 impl Ctx {
@@ -74,6 +77,7 @@ impl Ctx {
         Ctx {
             from: version * 10,
             own_done: 0,
+            until: i32::MAX,
         }
     }
 
@@ -82,6 +86,16 @@ impl Ctx {
         Ctx {
             from: self.from.max(key),
             own_done: 0,
+            ..self
+        }
+    }
+
+    /// The context of data the fix of the version key `key` stopped reading: Vanilla left it
+    /// as the fixes before `key` made it.
+    fn until(self, key: i32) -> Ctx {
+        Ctx {
+            until: self.until.min(key),
+            ..self
         }
     }
 
@@ -104,7 +118,7 @@ impl Ctx {
     /// Whether the fix of the version key `key` (e.g. `3818_5`) runs.
     #[inline]
     fn runs(self, key: i32) -> bool {
-        self.from.max(self.own_done) < key
+        self.from.max(self.own_done) < key && key < self.until
     }
 }
 
@@ -230,7 +244,19 @@ pub fn data_version(root: &Compound) -> i64 {
 
 // Helpers on NBT values, with the semantics of DataFixerUpper's `Dynamic` on `NbtOps`.
 
-/// `NamespacedSchema.ensureNamespaced`: `minecraft:` for ids without a namespace.
+/// `NamespacedSchema.ensureNamespaced` of the current version exactly, which reading a
+/// namespaced string type applies: `minecraft:` before any string without a namespace (`:x`
+/// becomes `minecraft:x`, `DUMMY` stays).
+pub(crate) fn ensure_namespaced(id: &str) -> Cow<'_, str> {
+    match id.find(':') {
+        _ if id == "DUMMY" => Cow::Borrowed(id),
+        Some(0) => Cow::Owned(format!("minecraft{id}")),
+        Some(_) => Cow::Borrowed(id),
+        None => Cow::Owned(format!("minecraft:{id}")),
+    }
+}
+
+/// `minecraft:` for valid ids without a namespace.
 fn ns(id: &str) -> Cow<'_, str> {
     if id.contains(':') || !valid_path(id) {
         Cow::Borrowed(id)

@@ -18,7 +18,9 @@ use soulshale_chunk::slots::{
 };
 use soulshale_config::{Config, Profile, SOULSHALE_FILE, VanillaOr};
 use soulshale_light::BfsLightEngineProvider;
-use soulshale_storage::player_data::{JsonFile, PlayerDataStore};
+use soulshale_storage::player_data::{
+    PlayerDataStore, PlayerDataStoreProvider, PlayerDataWorld, PlayerFilesProvider,
+};
 use soulshale_storage::writer::FileWriter;
 use soulshale_storage::{IoPool, RegionStoreProvider, StoreSettings, WorldFormat, WorldLayout};
 use soulshale_world::chunks::SaveSettings;
@@ -774,13 +776,21 @@ impl Server {
         let _joining = self.player_store.joining(uuid);
         // `ServerPlayer.getIpAddress`.
         let (address, ip) = (joined.address, joined.address.ip().to_string());
-        let saved = match self.player_store.load(uuid) {
-            Ok(saved) => saved,
+        // A store that cannot answer now refuses the join: playing without the saved data
+        // would replace it at the next save.
+        let records = match self.player_store.load_join(uuid) {
+            Ok(records) => records,
             Err(e) => {
                 log::error!("Failed to load player data of {}: {e}", joined.profile.name);
-                None
+                let properties = &self.config.properties;
+                let (_, sink) = crate::net::arrival(joined, None, properties.gamemode, properties);
+                sink.kick(soulshale_protocol::text::Component::text(
+                    "Your player data cannot be read right now. Please try again later.",
+                ));
+                return;
             }
         };
+        let saved = records.data;
         let properties = &self.config.properties;
         // `getDefaultGameType`: `level.dat`'s game type, which `/defaultgamemode` changes.
         let default_mode = crate::players::game_mode_by_id(self.global.level.default_game_type())
@@ -797,16 +807,8 @@ impl Server {
             return;
         }
         // `PlayerList.getPlayerStats` and `getPlayerAdvancements`.
-        let name = arrival.profile.name.clone();
-        let json = |kind| match self.player_store.load_json(kind, uuid) {
-            Ok(text) => text,
-            Err(e) => {
-                log::error!("Couldn't read {kind:?} of {name}: {e}");
-                None
-            }
-        };
-        arrival.stats = json(JsonFile::Stats);
-        arrival.advancements = json(JsonFile::Advancements);
+        arrival.stats = records.stats;
+        arrival.advancements = records.advancements;
         crate::plugins::spawn_location(&self.global, &mut arrival);
         self.place_new_player(arrival, address);
     }

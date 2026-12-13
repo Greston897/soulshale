@@ -297,7 +297,7 @@ impl PlayerData {
     ) -> Vec<(u8, crate::item::ItemStack)> {
         use crate::item::EquipmentSlot;
         let mut changed = Vec::new();
-        let listened = soulshale_abi::events::event::EQUIPMENT_CHANGE;
+        let listened = crate::hooks::EventKind::EquipmentChange;
         let changed_event = events.filter(|(hooks, _)| hooks.wants(listened));
         let mut olds = Vec::new();
         for (last, slot) in self.last_equipment.iter_mut().zip(encode::EQUIPMENT_SLOTS) {
@@ -317,7 +317,7 @@ impl PlayerData {
             if let Some((hooks, uuid)) = events
                 && menu_slot >= 0
             {
-                let kind = soulshale_abi::events::event::ARMOR_CHANGE;
+                let kind = crate::hooks::EventKind::ArmorChange;
                 crate::inventory_events::slot_change(hooks, kind, uuid, menu_slot, &old, now);
             }
             if changed_event.is_some() {
@@ -357,7 +357,7 @@ impl PlayerData {
 pub fn with_player_hooks<R>(
     entities: &mut crate::entities::Entities,
     id: soulshale_world::entity::EntityId,
-    kinds: &[u32],
+    kinds: &[crate::hooks::EventKind],
     f: impl FnOnce(&mut PlayerData, Option<crate::inventory_events::PlayerHooks<'_>>) -> R,
 ) -> Option<R> {
     let hooks = kinds.iter().find_map(|&k| entities.hooks_for(k));
@@ -380,7 +380,7 @@ pub fn sync_inventory(
     {
         send_inventory(entities, id);
     }
-    let kinds = [soulshale_abi::events::event::INVENTORY_SLOT_CHANGE];
+    let kinds = [crate::hooks::EventKind::InventorySlotChange];
     with_player_hooks(entities, id, &kinds, |p, events| {
         p.advancements.check_inventory(&p.inventory, events);
     });
@@ -467,14 +467,14 @@ pub fn player_eye_height(
     eye_height(e.pose(), scale)
 }
 
-/// Fires a player event of `kind` (`soulshale_abi::events::event`; `entity` the player) when a plugin
+/// Fires a player event of `kind` ([`crate::hooks::EventKind`]; `entity` the player) when a plugin
 /// listens: `fill` sets the kind's other fields; handlers may read `world` (the player's).
 /// Returns the event with the handlers' changes, `None` when nobody listens (nothing is built
 /// then).
 pub fn player_event(
     hooks: &dyn crate::hooks::GameHooks,
     world: crate::hooks::HookWorld<'_>,
-    kind: u32,
+    kind: crate::hooks::EventKind,
     player: u128,
     fill: impl FnOnce(&mut crate::hooks::Event),
 ) -> Option<crate::hooks::Event> {
@@ -499,7 +499,7 @@ pub fn locale_change(
     before: &ClientInformation,
     state: &PlayerState,
 ) {
-    let kind = soulshale_abi::events::event::PLAYER_LOCALE_CHANGE;
+    let kind = crate::hooks::EventKind::PlayerLocaleChange;
     if let Some(client) = &state.client
         && client.language != before.language
         && let Some(hooks) = level.hooks_for(kind)

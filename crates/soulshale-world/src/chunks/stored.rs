@@ -150,7 +150,9 @@ impl Chunks {
     }
 
     /// Replaces the stored entities of a full chunk (the game writes its live entities back
-    /// before saving and unloading); the chunk's entities count as changed if they differ.
+    /// before saving and unloading); the chunk's entities count as changed if they differ or
+    /// were upgraded when the chunk loaded (Vanilla's `storeChunkSections` writes the record
+    /// of every chunk whose entities it loaded).
     pub fn set_stored_entities(&mut self, pos: ChunkPos, entities: Vec<Arc<[u8]>>) {
         let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
             return;
@@ -158,7 +160,8 @@ impl Chunks {
         if holder.busy || holder.status() != Some(ChunkStatus::Full) {
             return;
         }
-        if holder.chunk.meta().is_none_or(|c| c.entities == entities) {
+        let upgraded = std::mem::take(&mut holder.entities_upgraded);
+        if !upgraded && holder.chunk.meta().is_none_or(|c| c.entities == entities) {
             return;
         }
         let Some(chunk) = holder.chunk.meta_mut() else {
@@ -215,8 +218,14 @@ impl Chunks {
                 continue;
             };
             self.idle.unloaded += 1;
+            self.recent_unloads.unloaded(now, pos);
             if let Some(chunk) = holder.chunk.as_ref() {
                 self.forget_unkept_light(chunk);
+                if chunk.status != ChunkStatus::Full {
+                    self.waste.unloaded_unfinished += 1;
+                } else if !holder.sent {
+                    self.waste.unloaded_unsent += 1;
+                }
             }
             if let Some(chunk) = holder
                 .chunk

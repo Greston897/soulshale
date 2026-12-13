@@ -141,7 +141,7 @@ pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool
         return id;
     }
     level.set_block_and_update(pos, below);
-    level.spawned(id, soulshale_abi::events::spawn_reason::DEFAULT, 0);
+    level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
     id
 }
 
@@ -868,7 +868,7 @@ fn on_land(level: &mut Level, pos: BlockPos, state: BlockState, replaced: BlockS
             {
                 super::hook_events::set_block_and_update(
                     level,
-                    soulshale_abi::events::event::BLOCK_FORM,
+                    crate::hooks::EventKind::BlockForm,
                     pos,
                     concrete.default_state(),
                 );

@@ -78,7 +78,7 @@ impl PaperMore {
     }
 }
 
-/// Why an experience orb was added (`soulshale_abi::entities::xp_orb_reason`) and the
+/// Why an experience orb was added (`crate::hooks::codes::xp_orb_reason`) and the
 /// UUIDs of the entities it comes from (`source`) and that made it drop (`trigger`), 0 for
 /// none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -308,7 +308,7 @@ pub fn player_death_orbs(
     dead: u128,
     killer: Option<EntityId>,
 ) {
-    let reason = soulshale_abi::entities::xp_orb_reason::PLAYER_DEATH;
+    let reason = crate::hooks::codes::xp_orb_reason::PLAYER_DEATH;
     let cause = orb_cause(reason, dead, uuid_in(&env.hook_world, killer));
     env.out
         .push(crate::survival::Effect::Experience { pos, amount, cause });

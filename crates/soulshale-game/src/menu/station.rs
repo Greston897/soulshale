@@ -1,7 +1,7 @@
 //! The loom (`LoomMenu`), cartography table (`CartographyTableMenu`), crafter (`CrafterMenu`)
 //! and lectern (`LecternMenu`) menus.
 
-use soulshale_abi::events::event;
+use crate::hooks::EventKind;
 use soulshale_base::BlockPos;
 use soulshale_data::block::BlockKind;
 use soulshale_data::item::ids as items;
@@ -496,7 +496,7 @@ impl ContainerView<'_> {
                 let new = if id == 1 { p - 1 } else { p + 1 };
                 // Paper's `PlayerLecternPageChangeEvent`: plugins may cancel the turn or
                 // change the new page.
-                let Some((new, _)) = self.lectern_event(event::LECTERN_PAGE, pos, p, new) else {
+                let Some((new, _)) = self.lectern_event(EventKind::LecternPage, pos, p, new) else {
                     return false;
                 };
                 crate::block::lectern::set_page(self.level, pos, new);
@@ -508,7 +508,10 @@ impl ContainerView<'_> {
                 }
                 // Bukkit's `PlayerTakeLecternBookEvent`: a cancelled book stays.
                 let p = page(self);
-                if self.lectern_event(event::LECTERN_TAKE, pos, p, p).is_none() {
+                if self
+                    .lectern_event(EventKind::LecternTake, pos, p, p)
+                    .is_none()
+                {
                     return false;
                 }
                 let mut book = crate::block::lectern::remove_book(self.level, pos);
@@ -529,7 +532,7 @@ impl ContainerView<'_> {
     /// to `new_page`: what [`inventory_events::lectern`] gives, `Some` when no plugin listens.
     fn lectern_event(
         &self,
-        kind: u32,
+        kind: crate::hooks::EventKind,
         pos: BlockPos,
         page: i32,
         new_page: i32,

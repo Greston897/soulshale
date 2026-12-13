@@ -101,18 +101,37 @@ impl GameWorld {
         Ok(())
     }
 
-    /// Handles the queued packets of the client players, then their moves and entity actions.
+    /// Handles the queued packets of the client players, then their moves and entity actions;
+    /// packets that waited for the entity actions follow, like `ServerWorld::apply_player_actions`.
     pub(super) fn handle_clients(&mut self) -> Result<(), String> {
+        self.queued = false;
+        if self.clients.is_empty() {
+            return Ok(());
+        }
+        self.client_round(false)?;
+        for _ in 0..soulshale_game::player::connection::RESUME_ROUNDS {
+            let waiting = self.clients.iter().any(|c| {
+                self.level
+                    .entities
+                    .player(c.id)
+                    .is_some_and(|p| p.connection.waiting())
+            });
+            if !waiting {
+                break;
+            }
+            self.client_round(true)?;
+        }
+        Ok(())
+    }
+
+    /// One round of [`GameWorld::handle_clients`]; `resume`: only the packets that waited.
+    fn client_round(&mut self, resume: bool) -> Result<(), String> {
         use soulshale_config::GameMode;
         use soulshale_config::{Profile, RuleSet, WorldRules};
         use soulshale_game::player::connection::{ChatContext, Handled};
         use soulshale_game::player::movement::MoveContext;
         use soulshale_game::player::play::PlayContext;
         use soulshale_game::survival::rules::Rule;
-        self.queued = false;
-        if self.clients.is_empty() {
-            return Ok(());
-        }
         let data = soulshale_game::player::play::game_data().ok_or("no game data")?;
         let chat = ChatSettings::default();
         // The scenario world runs the `vanilla` profile.
@@ -137,7 +156,19 @@ impl GameWorld {
             solids: None,
             resend_block: None,
         };
-        let ids: Vec<EntityId> = self.clients.iter().map(|c| c.id).collect();
+        let ids: Vec<EntityId> = self
+            .clients
+            .iter()
+            .map(|c| c.id)
+            .filter(|&id| {
+                !resume
+                    || self
+                        .level
+                        .entities
+                        .player(id)
+                        .is_some_and(|p| p.connection.waiting())
+            })
+            .collect();
         let mut players = self.level.entities.lend_players();
         let spectators = soulshale_base::hash::FxHashSet::default();
         let mut kicked = None;
@@ -195,26 +226,30 @@ impl GameWorld {
                     cooldowns: Some(&mut player.survival.cooldowns),
                     attributes: None,
                 };
-                let handled = player.connection.handle_packets(
-                    &mut state,
-                    MoveContext {
-                        no_wrong_move_check: matches!(
-                            player.game_mode,
-                            GameMode::Spectator | GameMode::Creative
-                        ),
-                        no_physics: player.game_mode == GameMode::Spectator,
-                        dims,
-                        sleeping: player.survival.sleeping_pos.is_some(),
-                        ..ctx
-                    },
-                    ChatContext {
-                        uuid,
-                        name: &player.profile.name,
-                        settings: &chat,
-                    },
-                    &mut play,
-                    usize::MAX,
-                );
+                let ctx = MoveContext {
+                    no_wrong_move_check: matches!(
+                        player.game_mode,
+                        GameMode::Spectator | GameMode::Creative
+                    ),
+                    no_physics: player.game_mode == GameMode::Spectator,
+                    dims,
+                    sleeping: player.survival.sleeping_pos.is_some(),
+                    ..ctx
+                };
+                let chat = ChatContext {
+                    uuid,
+                    name: &player.profile.name,
+                    settings: &chat,
+                };
+                let handled = if resume {
+                    player
+                        .connection
+                        .resume_packets(&mut state, ctx, chat, &mut play)
+                } else {
+                    player
+                        .connection
+                        .handle_packets(&mut state, ctx, chat, &mut play, usize::MAX)
+                };
                 let actor = play.actor;
                 for (i, drop) in drops.into_iter().enumerate() {
                     soulshale_game::player::play::throw_item(

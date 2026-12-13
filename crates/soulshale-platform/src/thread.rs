@@ -11,8 +11,10 @@ use crate::Current;
 /// calls into Java and, on Windows, writes a fixed zone below the stack pointer at each entry,
 /// so a thread needs room for that on top of its own work. Deep recursions (functions,
 /// redstone, generation) run on them as well. Only touched pages take memory: the reservation
-/// costs address space alone, which 32-bit systems have little of.
-pub const STACK: usize = if cfg!(target_pointer_width = "64") {
+/// costs address space alone, which 32-bit systems have little of. WebAssembly has no guard
+/// page below a thread's stack (an overflow silently overwrites the heap), so its threads get
+/// the full size as well.
+pub const STACK: usize = if cfg!(any(target_pointer_width = "64", target_family = "wasm")) {
     16 << 20
 } else {
     4 << 20

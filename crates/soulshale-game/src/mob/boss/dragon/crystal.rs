@@ -131,7 +131,7 @@ pub fn spawn_crystal(
     ents.spawned(
         Some(level),
         id,
-        soulshale_abi::events::spawn_reason::DEFAULT,
+        crate::hooks::codes::spawn_reason::DEFAULT,
         0,
     );
     id
@@ -351,8 +351,9 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
     };
     f.owner = owner;
     let (power, tick_count) = (f.acceleration_power, f.tick_count);
-    // `applyInertia`.
-    let in_water = crate::mob::is_water(t.level.block(BlockPos::containing(pos.x, pos.y, pos.z)));
+    // `applyInertia`; `isInWater()`: water reaches into the box (where the last tick's
+    // `baseTick` saw it).
+    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
     let inertia = if in_water { 0.8_f32 } else { 0.95_f32 };
     v = (v + v.normalize() * power) * f64::from(inertia);
     if !t.level.is_loaded(BlockPos::containing(pos.x, pos.y, pos.z)) {

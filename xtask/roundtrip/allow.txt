@@ -154,7 +154,11 @@ s0x-s0xs value */region/r.mca@/sections[]/block_states
 # of the 1.20.4 world differ in three such chunks), so Soulshale keeps the noise biomes for its
 # neighbours instead. Further differences of the proto chunks around (new features and loot
 # chests, block and fluid ticks, heightmaps, post-processing, carving mask) come from which of
-# them each server generated further before the save.
+# them each server generated further before the save, and from the order in which neighbouring
+# chunks ran their features, which follows thread timing: two Vanilla runs of the 1.21.11 world
+# differ in block states, block tick lists (length, order, positions) and fluid ticks of such
+# chunks. The block tick and post-processing lists of a chunk Soulshale generated further are
+# therefore compared as a whole like the fluid ticks.
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/region/r.mca@/DataVersion
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/poi/r.mca@/DataVersion
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/Status
@@ -167,11 +171,11 @@ o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/region/r.mca@/Las
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/sections[]/biomes*
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x value dimensions/*/region/r.mca@/sections[]/block_states
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/sections[]/noise_biomes
-o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/PostProcessing[]*
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/PostProcessing[]*
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only * dimensions/*/region/r.mca@/carving_mask
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only B dimensions/*/region/r.mca@/entities
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A dimensions/*/region/r.mca@/block_entities[P]
-o1204v-o1204x,o1214v-o1214x,o12111v-o12111x only A dimensions/*/region/r.mca@/block_ticks[]
+o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/block_ticks*
 o1204v-o1204x,o1214v-o1214x,o12111v-o12111x * dimensions/*/region/r.mca@/fluid_ticks[]*
 # Fields Vanilla writes through its codecs once it loaded the data and Soulshale keeps as the
 # data fixers left them; both read alike: a plain text name as {text}, map decoration types

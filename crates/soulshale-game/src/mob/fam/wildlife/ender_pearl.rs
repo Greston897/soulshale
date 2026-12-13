@@ -364,11 +364,7 @@ fn pearl_event(
     to: Vec3,
     turn: &mut (f32, f32),
 ) -> Option<Vec3> {
-    if !t
-        .env
-        .hooks
-        .wants(soulshale_abi::events::event::PLAYER_TELEPORT)
-    {
+    if !t.env.hooks.wants(crate::hooks::EventKind::PlayerTeleport) {
         return Some(to);
     }
     let rot = t.ents.store.get(player)?.rot();
@@ -377,7 +373,7 @@ fn pearl_event(
         Some(t.env.hooks),
         crate::hooks::HookWorld::split(t.level, t.ents),
         player,
-        soulshale_abi::events::teleport_cause::ENDER_PEARL,
+        crate::hooks::codes::teleport_cause::ENDER_PEARL,
         place,
     )?;
     if landing.world.is_some() {

@@ -55,12 +55,11 @@ pub(crate) fn perform_on(
     criterion: Option<u16>,
     show: bool,
 ) -> i32 {
-    use soulshale_abi::events::event as slot;
     // Grants ask the plugins in `award` (the progress's grant gate).
     let watch = matches!(action, Grant::Revoke)
         && [
-            slot::PLAYER_ADVANCEMENT_CRITERION_REVOKE,
-            slot::PLAYER_ADVANCEMENT_REVOKE,
+            soulshale_game::hooks::EventKind::PlayerAdvancementCriterionRevoke,
+            soulshale_game::hooks::EventKind::PlayerAdvancementRevoke,
         ]
         .iter()
         .any(|&k| level.hooks_for(k).is_some());
@@ -109,7 +108,6 @@ fn revoke_with_events(
     criterion: Option<u16>,
     show: bool,
 ) -> i32 {
-    use soulshale_abi::events::event as slot;
     use soulshale_game::hooks::Event;
     let Some(player) = level.entities.player(id) else {
         return 0;
@@ -154,20 +152,18 @@ fn revoke_with_events(
         for (c, name, c_done) in criteria {
             if *c_done && !advancements.criterion_done(*index, *c) {
                 revoked.push(Event {
-                    kind: slot::PLAYER_ADVANCEMENT_CRITERION_REVOKE,
                     entity: uuid,
                     key: adv.clone(),
                     text: name.clone(),
-                    ..Event::default()
+                    ..Event::new(soulshale_game::hooks::EventKind::PlayerAdvancementCriterionRevoke)
                 });
             }
         }
         if *done && !advancements.is_done(*index) {
             revoked.push(Event {
-                kind: slot::PLAYER_ADVANCEMENT_REVOKE,
                 entity: uuid,
                 key: adv.clone(),
-                ..Event::default()
+                ..Event::new(soulshale_game::hooks::EventKind::PlayerAdvancementRevoke)
             });
         }
         count = count.saturating_add(i32::from(changed));
@@ -177,7 +173,7 @@ fn revoke_with_events(
     }
     for ev in revoked {
         let kind = ev.kind;
-        soulshale_game::block::hook_events::fire(level, kind, || ev);
+        soulshale_game::block::hook_events::fire(level, kind, |_| ev);
     }
     count
 }

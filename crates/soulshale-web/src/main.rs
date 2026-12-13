@@ -1,0 +1,102 @@
+//! The web shell: Soulshale in a browser tab. Built for `wasm32-wasip1-threads`, it runs in the
+//! Web Workers of its JavaScript host (`web/`), which serves WASI preview 1 over the tab's
+//! private file system (OPFS), and the streams and HTTP requests of `soulshale-platform`'s
+//! `browser` backend. Players join through the tunnel: the host has no listening socket of its
+//! own on the internet.
+//!
+//! The host passes the server folder in `SOULSHALE_DIR` (default `/server`), the console lines
+//! on standard input, and reads the log from standard output.
+
+use std::io::{BufRead as _, Write as _};
+use std::process::ExitCode;
+
+use log::{Level, LevelFilter, Log, Metadata, Record};
+use soulshale_server::{ServerBuilder, StartError};
+
+/// The log as the console shows it: `[hh:mm:ss] [thread/LEVEL]: message` on standard output.
+struct Console;
+
+impl Log for Console {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        metadata.level() <= Level::Info
+    }
+
+    fn log(&self, record: &Record<'_>) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let secs = soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let thread = std::thread::current();
+        let line = format!(
+            "[{:02}:{:02}:{:02}] [{}/{}]: {}\n",
+            secs / 3600 % 24,
+            secs / 60 % 60,
+            secs % 60,
+            thread.name().unwrap_or("unnamed"),
+            record.level(),
+            record.args()
+        );
+        let _ = std::io::stdout().lock().write_all(line.as_bytes());
+    }
+
+    fn flush(&self) {
+        let _ = std::io::stdout().flush();
+    }
+}
+
+static LOGGER: Console = Console;
+
+/// Per-thread caches in front of the C library's `malloc`, whose one lock the server's threads
+/// would otherwise wait on ([`soulshale_platform::alloc`]).
+#[cfg(target_os = "wasi")]
+#[global_allocator]
+static ALLOCATOR: soulshale_platform::alloc::ThreadCache = soulshale_platform::alloc::ThreadCache;
+
+/// Lets the server hand back what the allocator's caches keep after bursts of work.
+#[cfg(target_os = "wasi")]
+fn allocator(builder: &mut ServerBuilder) {
+    builder
+        .memory_release(soulshale_platform::alloc::release_memory)
+        .thread_memory_release(soulshale_platform::alloc::release_thread_memory);
+}
+
+/// Other targets (a check of the shell) keep the system allocator.
+#[cfg(not(target_os = "wasi"))]
+fn allocator(_builder: &mut ServerBuilder) {}
+
+fn main() -> ExitCode {
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(LevelFilter::Info);
+    }
+    let dir = soulshale_platform::env::var("SOULSHALE_DIR").unwrap_or_else(|_| "/server".into());
+    let mut builder = ServerBuilder::new(dir);
+    allocator(&mut builder);
+    let server = match builder.start() {
+        Ok(server) => server,
+        Err(e @ StartError::Eula(_)) => {
+            log::error!("{e}");
+            return ExitCode::from(2);
+        }
+        Err(e) => {
+            log::error!("Failed to start the server: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let handle = server.handle();
+    let console =
+        soulshale_platform::thread::named("Server console handler".to_owned()).spawn(move || {
+            for line in std::io::stdin().lock().lines() {
+                let Ok(line) = line else { break };
+                let line = line.trim();
+                if !line.is_empty() {
+                    handle.console(line.to_owned());
+                }
+            }
+        });
+    if let Err(e) = console {
+        log::warn!("Cannot start the console reader: {e}");
+    }
+    ExitCode::from(server.run())
+}

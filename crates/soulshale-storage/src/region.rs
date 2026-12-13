@@ -107,9 +107,20 @@ impl RegionFile {
     /// Opens a region file; creates it if `create` is set, otherwise returns `None` when it does
     /// not exist.
     pub fn open(path: &Path, create: bool) -> io::Result<Option<RegionFile>> {
+        Self::open_with(path, create, true)
+    }
+
+    /// Opens a region file only for reading: the file is never written, not even a short
+    /// header padded (it reads as empty); `None` when it does not exist. Writes through it
+    /// fail.
+    pub fn open_read_only(path: &Path) -> io::Result<Option<RegionFile>> {
+        Self::open_with(path, false, false)
+    }
+
+    fn open_with(path: &Path, create: bool, writable: bool) -> io::Result<Option<RegionFile>> {
         let file = match OpenOptions::new()
             .read(true)
-            .write(true)
+            .write(writable)
             .create(create)
             .truncate(false)
             .open(path)
@@ -135,6 +146,9 @@ impl RegionFile {
         };
         let len = region.file.metadata()?.len() as usize;
         if len < HEADER_SECTORS * SECTOR {
+            if !writable {
+                return Ok(Some(region));
+            }
             // New or truncated: start with an empty header (Vanilla pads the same way).
             region.file.set_len((HEADER_SECTORS * SECTOR) as u64)?;
             fs::write_all_at(&region.file, &[0; HEADER_SECTORS * SECTOR], 0)?;

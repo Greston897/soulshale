@@ -305,7 +305,7 @@ fn use_knowledge_book(
         }
     }
     let i = hand_index(ents, player, hand);
-    let kinds = [soulshale_abi::events::event::RECIPE_DISCOVER];
+    let kinds = [crate::hooks::EventKind::RecipeDiscover];
     super::with_player_hooks(ents, player, &kinds, |p, events| {
         // `consume(1, player)`.
         if !creative && let Some(s) = p.inventory.get_mut(i) {

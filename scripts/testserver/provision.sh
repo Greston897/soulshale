@@ -66,7 +66,7 @@
 # instances, the monitor and the forwarding secret), plus hardening: a firewall that allows only
 # SSH and TCP/UDP 30000-30999, SSH with keys only, unattended security upgrades, no other
 # services. Nothing runs there outside a benchmark. soulshale-bench-auto (timer, #232) runs the
-# benchmark series of the newest green dev by itself at night (22:00-06:59 Europe/Berlin, #312)
+# benchmark series of the newest green dev by itself at night (03:00-06:59 Europe/Berlin, #312)
 # whenever the bench is free (see below).
 # The same role also provisions the benchmark mini-PC soulshale-minipc (#437, an LXC container
 # without a public address, reached by a reverse SSH tunnel): in a container the firewall is
@@ -1135,8 +1135,8 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #   free-until                     until when (Unix seconds) a run may hold the bench without
 #                                  delaying the nightly benchmark series of this machine: `none`
 #                                  without the series (soulshale-bench-auto.timer off), 0 while the
-#                                  series reserves it (a tick works, or a night 22:00-06:59
-#                                  Europe/Berlin whose run is not done yet), else the next 22:00
+#                                  series reserves it (a tick works, or a night 03:00-06:59
+#                                  Europe/Berlin whose run is not done yet), else the next 03:00
 #                                  Europe/Berlin (xtask ab starts no pair that would run into it)
 #   yield                          stops the units listed in /etc/soulshale-bench.yield (one per
 #                                  line: background work such as a Vanilla comparison worker that
@@ -1190,6 +1190,9 @@ dir_of() {
     esac
 }
 port_of() { [ "$1" = soulshale ] && echo 30901 || echo 30900; }
+# Whether the run of a lock queue entry (/run/soulshale-bench.queue/<ns>.<pid>) still waits:
+# its process lives and is still a soulshale-bench (not a reused PID).
+waiting() { grep -qs soulshale-bench "/proc/${1##*.}/cmdline"; }
 rcon_of() {
     case $1 in
         paper) echo 25576 ;;
@@ -1656,15 +1659,35 @@ print(json.dumps({"chunks": n}))
         # the "busy" line show who waits ahead instead of leaving the waiters guessing.
         queue=/run/soulshale-bench.queue
         mkdir -p "$queue"
+        # The caller is gone once stdin closes (the ssh connection ends or the caller gives up
+        # its request): the watchdog then ends this run at once, also while it waits in `flock`
+        # or for the series. Without a pty nothing else tells it (no SIGHUP), and a forgotten
+        # waiter would stay in the queue and later take the lock and stop the background work.
+        # It starts before fd 9 is opened, so it never keeps the lock alive by itself.
+        watchdog='' waiter=''
         entry="$queue/$(date +%s%N).$$"
         echo "${target:-unknown} since $(date -u '+%Y-%m-%d %H:%M UTC')" > "$entry"
-        trap 'rm -f "$entry"' EXIT
+        trap 'rm -f "$entry"; kill $watchdog $waiter 2> /dev/null || true' EXIT
+        trap 'exit 1' HUP INT TERM USR1
+        exec 7<&0
+        (
+            cat <&7 > /dev/null 2>&1 || true
+            kill -USR1 $$ 2> /dev/null || true
+        ) > /dev/null 2>&1 &
+        watchdog=$!
+        exec 7<&-
+        # Waits in the background, so the watchdog's signal ends the wait at once.
+        wait_for() {
+            "$@" &
+            waiter=$!
+            wait "$waiter"
+            waiter=
+        }
         ahead() {
             local f list=
             for f in "$queue"/*; do
                 [ "$f" = "$entry" ] && break
-                # An entry whose process is gone (killed before its trap ran) waits for nothing.
-                kill -0 "${f##*.}" 2> /dev/null || { rm -f "$f"; continue; }
+                waiting "$f" || { rm -f "$f"; continue; }
                 list+="${list:+; }$(cat "$f" 2> /dev/null)"
             done
             [ -z "$list" ] || echo "; waiting ahead: $list"
@@ -1680,20 +1703,21 @@ print(json.dumps({"chunks": n}))
                     && kill -0 "$pid" 2> /dev/null; do
                     $said || echo "busy the benchmark series (soulshale-bench-auto status) until its run is done$(ahead)"
                     said=true
-                    sleep 20
+                    wait_for sleep 20
                 done
                 ;;
         esac
         exec 9>> /run/soulshale-bench.lock
         if ! flock -n 9; then
             echo "busy $(cat /run/soulshale-bench.owner 2> /dev/null)$(ahead)"
-            flock 9
+            wait_for flock 9
         fi
         rm -f "$entry"
         # The background work gives way for the whole run and comes back once the lock is
-        # released, also when the caller dies (ssh closes: SIGHUP).
-        trap 'exec 9>&-; "$0" resume || true' EXIT
+        # released, also when the caller dies (stdin closes: the watchdog).
+        trap 'kill $watchdog 2> /dev/null; exec 9>&-; "$0" resume || true' EXIT
         trap 'exit 1' HUP INT TERM
+        trap 'exit 0' USR1
         if ! "$0" yield; then
             echo "refused: background work still active, the run would be disturbed" >&2
             exit 1
@@ -1701,7 +1725,7 @@ print(json.dumps({"chunks": n}))
         echo "${target:-unknown} since $(date -u '+%Y-%m-%d %H:%M UTC')" > /run/soulshale-bench.owner
         echo locked
         # The lock (fd 9) lives as long as this process: until the caller closes stdin.
-        cat > /dev/null
+        wait "$watchdog" || true
         ;;
     queue)
         if (flock -n 8) 8>> /run/soulshale-bench.lock; then
@@ -1714,7 +1738,9 @@ print(json.dumps({"chunks": n}))
             echo "benchmark series under way (only its own steps get the lock until its run is done)"
         fi
         for f in /run/soulshale-bench.queue/*; do
-            [ -f "$f" ] && kill -0 "${f##*.}" 2> /dev/null && echo "waiting: $(cat "$f" 2> /dev/null)"
+            [ -f "$f" ] || continue
+            # An entry whose run is gone (killed before its trap ran) waits for nothing.
+            if waiting "$f"; then echo "waiting: $(cat "$f" 2> /dev/null)"; else rm -f "$f"; fi
         done
         ;;
     free-until)
@@ -1729,13 +1755,13 @@ print(json.dumps({"chunks": n}))
         # from 18:00 like the series' own last-night.
         hour=$(TZ=Europe/Berlin date -d "@$now" +%H)
         night=$(TZ=Europe/Berlin date -d "@$((now - 18 * 3600))" +%F)
-        if { [ $((10#$hour)) -ge 22 ] || [ $((10#$hour)) -lt 7 ]; } \
+        if [ $((10#$hour)) -ge 3 ] && [ $((10#$hour)) -lt 7 ] \
             && [ "$night" != "$(cat /var/lib/soulshale-bench-auto/last-night 2> /dev/null)" ]; then
             echo 0
             exit 0
         fi
-        next=$(TZ=Europe/Berlin date -d "today 22:00" +%s)
-        [ "$next" -gt "$now" ] || next=$(TZ=Europe/Berlin date -d "tomorrow 22:00" +%s)
+        next=$(TZ=Europe/Berlin date -d "today 03:00" +%s)
+        [ "$next" -gt "$now" ] || next=$(TZ=Europe/Berlin date -d "tomorrow 03:00" +%s)
         echo "$next"
         ;;
     yield)
@@ -2503,13 +2529,13 @@ WantedBy=timers.target
 EOF
 install -d /etc/systemd/system/soulshale-bench-auto.timer.d
 write_if_changed /etc/systemd/system/soulshale-bench-auto.timer.d/night-only.conf <<'EOF'
-# User 28.11: the benchmark series only at night (22:00-06:59 Europe/Berlin); daytime is for short developer runs.
+# The benchmark series only at night (03:00-06:59 Europe/Berlin); daytime is for short developer runs.
 # Since #896 one run of a few sections per night: once it is done, the night's ticks end at once and
 # the bench is free (the reservation /run/soulshale-bench.series lasts only while a tick works).
 [Timer]
 OnBootSec=
 OnCalendar=
-OnCalendar=*-*-* 22..23,00..06:00/10:00 Europe/Berlin
+OnCalendar=*-*-* 03..06:00/10:00 Europe/Berlin
 EOF
 # Starts the background work again (`soulshale-bench resume`) when a benchmark ended without
 # doing it (killed lock holder): only while the bench is free.

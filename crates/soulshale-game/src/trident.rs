@@ -379,7 +379,7 @@ pub fn check_spin_attack(
 /// Paper's `PrePlayerAttackEntityEvent` (`PLAYER_ATTACK_ENTITY`) of `player` about to attack
 /// `target` with the stack in its main hand: whether no plugin cancelled it.
 fn attack_allowed(ents: &Entities, env: &Env<'_>, player: EntityId, target: EntityId) -> bool {
-    let kind = soulshale_abi::events::event::PLAYER_ATTACK_ENTITY;
+    let kind = crate::hooks::EventKind::PlayerAttackEntity;
     if !env.hooks.wants(kind) {
         return true;
     }

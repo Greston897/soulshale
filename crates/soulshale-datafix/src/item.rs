@@ -410,7 +410,7 @@ fn fix_string_field(tag: &mut Tag, field: &str, fix: fn(&str) -> Option<String>)
 
 /// `AttributeIdPrefixFix.replaceId`.
 pub(super) fn attribute_prefix(id: &str) -> Option<String> {
-    let namespaced = ns(id);
+    let namespaced = crate::ensure_namespaced(id);
     ["generic.", "horse.", "player.", "zombie."]
         .iter()
         .find_map(|prefix| {
@@ -588,7 +588,7 @@ fn componentize(c: &mut Compound) {
 
 /// `V99.addNames` (the item stack hook of the schemas before 1.20.5): the block entity id of a
 /// `BlockEntityTag`, the entity id of an `EntityTag` without one.
-fn add_names(item: &str, tag: &mut Compound) {
+pub(super) fn add_names(item: &str, tag: &mut Compound) {
     if item != "minecraft:air"
         && let Some(Tag::Compound(block_entity)) = tag.get_mut("BlockEntityTag")
         && let Some((_, id)) = ITEM_TO_BLOCK_ENTITY.iter().find(|(i, _)| *i == item)

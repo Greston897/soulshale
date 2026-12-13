@@ -789,7 +789,7 @@ fn pick_up_items(
     let slot_hooks = ctx
         .gear_hooks
         .map(|h| h as &dyn GameHooks)
-        .filter(|h| h.wants(soulshale_abi::events::event::INVENTORY_SLOT_CHANGE));
+        .filter(|h| h.wants(soulshale_game::hooks::EventKind::InventorySlotChange));
     // `AbstractArrow.playerTouch`: arrows and tridents in the ground.
     let taken_arrows = &mut lists.taken_projectiles;
     soulshale_game::mob::arrow_pickup::take(level, reach, player, id, taken_arrows);
@@ -807,7 +807,7 @@ fn pick_up_items(
         let hooks = crate::plugins::Hooks::of(global, dimension_name);
         if soulshale_game::hooks::GameHooks::wants(
             &hooks,
-            soulshale_abi::events::event::ENTITY_PICKUP_ITEM,
+            soulshale_game::hooks::EventKind::EntityPickupItem,
         ) {
             let room = if infinite {
                 item.stack.count
@@ -825,7 +825,7 @@ fn pick_up_items(
                 && soulshale_game::player::player_event(
                     &hooks,
                     world,
-                    soulshale_abi::events::event::ENTITY_PICKUP_ITEM,
+                    soulshale_game::hooks::EventKind::EntityPickupItem,
                     uuid,
                     |e| {
                         e.other = item_uuid;

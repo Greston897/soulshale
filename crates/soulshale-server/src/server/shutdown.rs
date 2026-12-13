@@ -101,6 +101,8 @@ impl Server {
         self.global.systems.save(&self.global.level.data);
         self.global.level.save();
         self.global.level.writer().flush();
+        // After the last player save: a store a plugin provides answers until here.
+        self.player_store.close();
         self.io.shutdown();
         if unsaved.is_empty() {
             log::info!(

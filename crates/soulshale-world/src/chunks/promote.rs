@@ -37,6 +37,7 @@ impl Chunks {
             self.post_process.push((pos, 0));
         }
         self.promoted.push(pos);
+        self.waste.made_full += 1;
         self.ticking_changed = true;
         // Stored ticks hold delays relative to the save and stay pending until the chunk ticks;
         // the next save writes them anew, even if nothing else changes (the new `LevelChunk` is

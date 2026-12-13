@@ -307,7 +307,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         .unwrap_or_default();
     // Bukkit's `CrafterCraftEvent`: a cancelled craft does nothing; plugins may change the
     // result.
-    if let Some(hooks) = level.hooks_for(soulshale_abi::events::event::CRAFTER_CRAFT) {
+    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::CrafterCraft) {
         let world = crate::hooks::HookWorld::of(level);
         match crate::inventory_events::crafter_craft(&*hooks, world, pos, &recipe_id, result) {
             Some(r) => result = r,

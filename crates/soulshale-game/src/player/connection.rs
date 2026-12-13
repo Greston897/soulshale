@@ -35,9 +35,11 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 mod chat_state;
 mod guard;
 mod handlers;
+mod order;
 
 pub use chat_state::{AdminRequest, ChatContext, ChatRequest, PlayerChatState, SignedCommand};
 pub use guard::InteractionGuard;
+pub use order::RESUME_ROUNDS;
 
 /// The state of a player that its packets change. The caller copies it from the entity store
 /// and player data before handling packets and writes changed values back.
@@ -241,6 +243,9 @@ pub struct Connection {
     /// This tick's packets are in `taken` already ([`Connection::take_ahead`]): whether the
     /// client was gone then.
     taken_ahead: Option<bool>,
+    /// `taken` holds packets of this tick that wait for the queued entity actions
+    /// ([`Connection::waits_for_actions`]); [`Connection::resume_packets`] handles them.
+    waiting: bool,
     /// Movement validation and teleports.
     pub movement: Movement,
     /// Chunk view and sending.
@@ -332,6 +337,7 @@ impl Connection {
             inbound,
             taken: Vec::new(),
             taken_ahead: None,
+            waiting: false,
             movement: Movement::new(pos),
             chunks: PlayerChunks::new(memory_connection),
             chat: PlayerChatState::new(chat, inbox),
@@ -352,7 +358,9 @@ impl Connection {
     }
 
     /// Handles at most `budget` queued packets in arrival order (SEC-16/17: the rest waits for
-    /// the next tick; the network layer bounds the queue).
+    /// the next tick; the network layer bounds the queue). It stops before a packet that has
+    /// to wait for the queued entity actions ([`Connection::waits_for_actions`]): the world
+    /// runs them, then [`Connection::resume_packets`].
     pub fn handle_packets(
         &mut self,
         state: &mut PlayerState,
@@ -361,6 +369,9 @@ impl Connection {
         play: &mut PlayContext<'_>,
         budget: usize,
     ) -> Handled {
+        if self.taken_ahead.is_none() {
+            self.put_back_waiting();
+        }
         let mut taken = std::mem::take(&mut self.taken);
         let disconnected = if let Some(disconnected) = self.taken_ahead.take() {
             disconnected
@@ -369,48 +380,7 @@ impl Connection {
             self.inbound.take(budget, &mut taken).is_err()
         };
         self.guard.tick();
-        self.drop_poses.clear();
-        let mut packets = taken.drain(..);
-        while let Some(inbound) = packets.next() {
-            if let Some(recorded) = &mut self.recorded {
-                recorded.push(inbound.packet.clone());
-            }
-            play.actor.pos = state.body.pos;
-            play.level.actor_moved(state.body.pos);
-            play.actor.y_rot = state.body.y_rot;
-            play.actor.x_rot = state.body.x_rot;
-            play.actor.on_ground = state.body.on_ground;
-            play.actor.sneaking = state.shift_key_down;
-            let deferred = play.hooks.deferred_writes();
-            let dropped = play.drops.len();
-            if let Err(Kick(reason)) = self.handle(inbound.packet, state, ctx, chat, play) {
-                return Handled::Kick(reason);
-            }
-            if play.drops.len() > dropped {
-                let a = &play.actor;
-                self.drop_poses.push((dropped, a.pos, a.y_rot, a.x_rot));
-            }
-            // A plugin deferred a change in this packet's events (it could not write while
-            // the packets are handled): the next packets wait for it until the next tick, so
-            // they do not act on what it changed (a cancelled click paid twice).
-            if !disconnected && play.hooks.deferred_writes() != deferred {
-                self.inbound.put_back(packets.by_ref());
-                break;
-            }
-        }
-        drop(packets);
-        self.taken = taken;
-        self.client_loaded_event(play);
-        if disconnected {
-            return Handled::Disconnected;
-        }
-        if self.sink.is_closed() {
-            Handled::Disconnected
-        } else if self.sink.reconfigure_requested() {
-            Handled::Reconfigure
-        } else {
-            Handled::Ok
-        }
+        self.handle_taken(taken, disconnected, state, ctx, chat, play)
     }
 
     /// `actor` as it stood and looked when the packet that dropped the stack `index` of this
@@ -441,6 +411,7 @@ impl Connection {
         ctx: MoveContext<'_>,
         out: &mut super::movement::MovesAhead,
     ) {
+        self.put_back_waiting();
         self.taken.clear();
         self.taken_ahead = Some(self.inbound.take(budget, &mut self.taken).is_err());
         let ctx = MoveContext {
@@ -743,7 +714,7 @@ impl Connection {
                         && super::player_event(
                             play.hooks,
                             play.hook_world(),
-                            soulshale_abi::events::event::PLAYER_TOGGLE_SNEAK,
+                            crate::hooks::EventKind::PlayerToggleSneak,
                             play.actor.uuid,
                             |e| e.flags = u32::from(p.0.shift),
                         )
@@ -833,7 +804,7 @@ impl Connection {
                                 super::player_event(
                                     play.hooks,
                                     play.hook_world(),
-                                    soulshale_abi::events::event::PLAYER_TOGGLE_SPRINT,
+                                    crate::hooks::EventKind::PlayerToggleSprint,
                                     play.actor.uuid,
                                     |e| e.flags = u32::from(sprinting),
                                 );
@@ -909,15 +880,10 @@ impl Connection {
             ServerboundPlay::Punch(_) => {
                 // Bukkit's `PlayerInteractEvent` `LEFT_CLICK_AIR`: cancelled, nobody sees the
                 // swing.
-                let swing = !play
-                    .hooks
-                    .wants(soulshale_abi::events::event::PLAYER_INTERACT)
-                    || play.hooks.player_interact(
-                        play.hook_world(),
-                        play.actor.uuid,
-                        soulshale_abi::events::interact::LEFT_CLICK_AIR,
-                        soulshale_abi::hand::MAIN,
-                        play.inventory.selected_item(),
+                let swing = !play.hooks.wants(crate::hooks::EventKind::PlayerInteract)
+                    || play.interact_event(
+                        crate::hooks::codes::interact::LEFT_CLICK_AIR,
+                        Hand::MainHand,
                         None,
                     );
                 if swing && Self::arm_swing_event(play) {
@@ -1065,7 +1031,7 @@ impl Connection {
                     && super::player_event(
                         play.hooks,
                         play.hook_world(),
-                        soulshale_abi::events::event::PLAYER_TOGGLE_FLIGHT,
+                        crate::hooks::EventKind::PlayerToggleFlight,
                         play.actor.uuid,
                         |e| e.flags = u32::from(flying),
                     )
@@ -1146,7 +1112,7 @@ impl Connection {
                 super::player_event(
                     play.hooks,
                     play.hook_world(),
-                    soulshale_abi::events::event::PLAYER_RESOURCE_PACK,
+                    crate::hooks::EventKind::PlayerResourcePack,
                     play.actor.uuid,
                     |e| {
                         e.key = p.id.to_string();
@@ -1317,7 +1283,7 @@ impl Connection {
                     && super::player_event(
                         play.hooks,
                         play.hook_world(),
-                        soulshale_abi::events::event::PLAYER_ITEM_HELD,
+                        crate::hooks::EventKind::PlayerItemHeld,
                         play.actor.uuid,
                         |e| {
                             e.value = i64::try_from(slot).unwrap_or(0);
@@ -1367,14 +1333,14 @@ fn close_container(play: &mut PlayContext<'_>) {
     } else {
         // Bukkit's `InventoryCloseEvent` of the player's own inventory.
         if let Some(level) = play.level.level_mut()
-            && let Some(hooks) = level.hooks_for(soulshale_abi::events::event::INVENTORY_CLOSE)
+            && let Some(hooks) = level.hooks_for(crate::hooks::EventKind::InventoryClose)
         {
             let uuid = play.actor.uuid;
             let mut ev = crate::hooks::Event {
                 entity: uuid,
                 key: "minecraft:inventory".to_owned(),
-                flags: soulshale_abi::events::menu_flag::CLIENT,
-                ..crate::hooks::Event::new(soulshale_abi::events::event::INVENTORY_CLOSE)
+                flags: crate::hooks::codes::menu_flag::CLIENT,
+                ..crate::hooks::Event::new(crate::hooks::EventKind::InventoryClose)
             };
             let world = crate::hooks::HookWorld {
                 player: Some((uuid, &*play.inventory)),
@@ -1389,9 +1355,9 @@ fn close_container(play: &mut PlayContext<'_>) {
 }
 
 /// `multiplayer.disconnect.chat_validation_failed`.
-/// A resource pack status as plugins number it (`soulshale_abi::events::resource_pack_status`).
+/// A resource pack status as plugins number it (`crate::hooks::codes::resource_pack_status`).
 fn resource_pack_status(action: soulshale_protocol::packets::common::ResourcePackAction) -> u32 {
-    use soulshale_abi::events::resource_pack_status as status;
+    use crate::hooks::codes::resource_pack_status as status;
     use soulshale_protocol::packets::common::ResourcePackAction as A;
     match action {
         A::SuccessfullyLoaded => status::SUCCESSFULLY_LOADED,

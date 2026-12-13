@@ -4,10 +4,10 @@ use super::super::fam::classic;
 use super::super::{Kind, MobData, kinds};
 use super::{held, use_item};
 use crate::entities::Entities;
+use crate::hooks::codes::spawn_reason;
 use crate::item::{self, ItemStack};
 use crate::level::Level;
 use crate::survival::player::Env;
-use soulshale_abi::events::spawn_reason;
 use soulshale_base::{BlockPos, Vec3, random::RandomSource};
 use soulshale_data::entity::EntityTypeId;
 use soulshale_protocol::packets::play::serverbound::Hand;
@@ -187,7 +187,7 @@ pub fn spawn_entity_from_item(
     let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let (ents, network_ids, _) = level.entity_parts();
     let id = load_egg_entity(ents, network_ids, ty, stack, p, yaw, op)?;
-    level.spawned(id, reason.abi(), 0).then_some(id)
+    level.spawned(id, reason.code(), 0).then_some(id)
 }
 
 /// `SpawnEggItem.spawnOffspringFromSpawnEgg` on a mob of the egg's type: an `AgeableMob`'s
@@ -433,7 +433,7 @@ pub fn spawn_from_item(
     if reason == super::super::fam::SpawnReason::Bucket {
         super::super::fam::load_bucket_flags(ents, id, stack);
     }
-    if !level.spawned(id, reason.abi(), 0) {
+    if !level.spawned(id, reason.code(), 0) {
         return None;
     }
     // `mob.playAmbientSound()`: `makeSound` draws the volume and pitch before `playSound`

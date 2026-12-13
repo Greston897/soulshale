@@ -82,7 +82,7 @@ pub(crate) fn plugin_damage(
     // `getDamageAfterMagicAbsorb`'s protection, for the event's modifiers
     let bypasses = env.types.is(source.kind, tag::BYPASSES_EFFECTS)
         || env.types.is(source.kind, tag::BYPASSES_ENCHANTMENTS);
-    let protection = if bypasses || !env.hooks.wants(soulshale_abi::events::event::ENTITY_DAMAGE) {
+    let protection = if bypasses || !env.hooks.wants(crate::hooks::EventKind::EntityDamage) {
         0.0
     } else {
         protection_with(
