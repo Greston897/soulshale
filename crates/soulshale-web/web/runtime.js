@@ -451,10 +451,12 @@ export const tunnel = {
       // No pass yet.
     }
     const ticket = newId() + newId();
-    const state = async () => (await fetch(`${endpoints.captcha}/captcha/state?t=${ticket}`, { cache: 'no-store' })).json();
+    // A relay that does not answer must not hold the start: the first ask gives up after 5 s.
+    const state = async (ms = 10000) =>
+      (await fetch(`${endpoints.captcha}/captcha/state?t=${ticket}`, { cache: 'no-store', signal: AbortSignal.timeout(ms) })).json();
     let first;
     try {
-      first = await state();
+      first = await state(5000);
     } catch {
       return null;
     }
