@@ -317,7 +317,11 @@ rules! {
             /// the chunks the client sees (one ring more while `fast-view-fill` is off), about
             /// a quarter fewer chunks to load, generate, keep in memory and save at view
             /// distance 10. Chunks then tick entities two rings and blocks one ring inside that
-            /// circle, so ticking never needs a chunk that is not loaded. Deviation: farms and
+            /// circle, so ticking never needs a chunk that is not loaded. A player flying at
+            /// 16 blocks per second or faster also gets the circle moved up to five chunks
+            /// ahead along its way loaded, a player that jumped (teleport, pearl) has the
+            /// chunks around it generated first, and loaded chunks it no longer sees are kept
+            /// packed (`cold-packing`). Deviation: farms and
             /// redstone in the corners of the simulation distance stop while the player is
             /// away (at view distance 10 and simulation distance 8: 20 of 289 chunks; with
             /// simulation distance 10, the whole corner beyond the circle), and chunks at the

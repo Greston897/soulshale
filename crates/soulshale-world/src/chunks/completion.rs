@@ -73,11 +73,17 @@ impl Chunks {
     // --- Cold chunks (#298) --------------------------------------------------------------
 
     /// Whether a chunk is cold: full and accessible, but neither its holder nor its simulation
-    /// level lets it tick (the border rings, everything outside the simulation distance).
+    /// level lets it tick (the border rings, everything outside the simulation distance). In
+    /// the circle shape ([`PlayerArea::Circle`]) also a full chunk that is no longer
+    /// accessible but stays loaded (the lit ring around the view, and the chunks the
+    /// generation of a chunk nearby keeps): where a moving circle meets the chunks entering
+    /// it, the chunks leaving it stay that way until those are generated.
     pub(super) fn is_cold(&self, pos: ChunkPos, holder: &Holder) -> bool {
-        holder.level <= FULL_LEVEL
-            && (holder.level > BLOCK_TICKING_LEVEL
-                || self.simulation.level(pos) > BLOCK_TICKING_LEVEL)
+        if holder.level > FULL_LEVEL {
+            return holder.level <= MAX_LEVEL
+                && matches!(self.settings.player_area, PlayerArea::Circle { .. });
+        }
+        holder.level > BLOCK_TICKING_LEVEL || self.simulation.level(pos) > BLOCK_TICKING_LEVEL
     }
 
     /// The chunks whose simulation level stopped letting them tick since the last tick.

@@ -65,6 +65,10 @@ impl LivePort for Chunks {
         }
         self.ready.became_full(pos);
         self.promote(pos);
+        if level > super::FULL_LEVEL {
+            // Not accessible: no visibility change notes it.
+            self.note_cold(pos);
+        }
     }
 
     fn promote(&mut self, pos: ChunkPos) {
