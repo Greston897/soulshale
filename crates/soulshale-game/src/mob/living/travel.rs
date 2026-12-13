@@ -313,7 +313,7 @@ fn travel_in_fluid(t: &mut Tick<'_, '_>, input: Vec3) {
         let probe = t
             .aabb()
             .offset(v.x, v.y + f64::from(0.6_f32) - t.pos().y + old_y, v.z);
-        if physics::no_collision(&t.level.view(), &probe, &mut t.cx.boxes)
+        if physics::no_collision_in_context(&t.level.view(), &probe, t.pos().y, &mut t.cx.boxes)
             && !physics::contains_any_liquid(t.level, &probe)
         {
             t.set_velocity(Vec3::new(v.x, f64::from(0.3_f32), v.z));

@@ -1,0 +1,228 @@
+{
+  "description": "A slime killed by an iron golem inside a sweet berry bush falls freely: a dead mob walks no blocks (checkInsideBlocks stops when it is not alive). Random parity scenario (#132), seed 20800095, shrunk: m2 (minecraft:slime): pos.",
+  "tier": "fast",
+  "time": 6000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 36,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -57,
+        6
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -56,
+        6
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -60,
+        13
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -59,
+        13
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -58,
+        13
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -57,
+        13
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -56,
+        13
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        8,
+        -60,
+        15
+      ],
+      "block": "minecraft:sweet_berry_bush[age=3]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        1,
+        -60,
+        13
+      ],
+      "block": "minecraft:vine[north=true]"
+    },
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -58,
+        12
+      ],
+      "block": "minecraft:sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -58,
+        8
+      ],
+      "block": "minecraft:magma_block"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -58,
+        8
+      ],
+      "block": "minecraft:sand"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        6.5,
+        -60.0,
+        11.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:rail",
+          8
+        ],
+        [
+          1,
+          "minecraft:iron_pickaxe",
+          1
+        ],
+        [
+          2,
+          "minecraft:diamond_shovel",
+          1
+        ],
+        [
+          3,
+          "minecraft:egg",
+          16
+        ],
+        [
+          4,
+          "minecraft:lava_bucket",
+          1
+        ],
+        [
+          5,
+          "minecraft:bone_meal",
+          8
+        ],
+        [
+          24,
+          "minecraft:stone_pickaxe",
+          1
+        ]
+      ],
+      "food": 10
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:villager",
+      "pos": [
+        10.5,
+        -60,
+        13.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 891529,
+      "finalize": false
+    },
+    {
+      "name": "m1",
+      "type": "minecraft:iron_golem",
+      "pos": [
+        6.5,
+        -60,
+        10.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 793184,
+      "finalize": false
+    },
+    {
+      "name": "m2",
+      "type": "minecraft:slime",
+      "pos": [
+        8.5,
+        -60,
+        14.5
+      ],
+      "rot": [
+        180.0,
+        0.0
+      ],
+      "seed": 967500
+    }
+  ],
+  "actions": []
+}

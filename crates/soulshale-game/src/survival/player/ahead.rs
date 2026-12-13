@@ -149,9 +149,10 @@ impl PlayerAhead {
             crate::elytra::desired_pose(flags, survival.spin_attack.is_some(), survival.flying);
         let scale = crate::effect::attribute_map::scale_of(&survival.effects.modifiers);
         let pose_box = pose_box(pos, crate::player::scaled_dimensions(pose, scale));
-        let fits = crate::mob::physics::no_collision(
+        let fits = crate::mob::physics::no_collision_in_context(
             &super::MoveBlocks(blocks, border),
             &pose_box,
+            pos.y,
             &mut Vec::new(),
         );
         self.fits = Some((box_bits(&pose_box), fits));

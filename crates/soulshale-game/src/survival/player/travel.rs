@@ -224,7 +224,7 @@ fn travel_in_fluid(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
                 .offset(v.x, v.y + f64::from(0.6_f32) - pos.y + old_y, v.z);
         let blocks = MoveBlocks(env.blocks, env.border);
         let mut scratch = Vec::new();
-        if crate::mob::physics::no_collision(&blocks, &probe, &mut scratch)
+        if crate::mob::physics::no_collision_in_context(&blocks, &probe, pos.y, &mut scratch)
             && !crate::mob::physics::contains_any_liquid(&blocks, &probe)
         {
             entity.set_velocity(Vec3::new(v.x, f64::from(0.3_f32), v.z));
