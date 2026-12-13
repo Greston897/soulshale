@@ -502,7 +502,11 @@ pub const USAGE: &str = "usage:
       model, kernel, governor and virtualisation, then per metric (loadtest: MSPT p50/p95 and
       chunks/s per step; bench: each headline; steal per run) the values of every run, the
       medians, B against A with its 95 % confidence interval, the spread of each side, why it
-      stopped and how long it took. Fails when the CPU model changed
+      stopped and how long it took. Right after the builds it copies both server binaries and
+      the xtask binary into a run directory outside any target directory (SOULSHALE_AB_RUNS,
+      default .scratch/ab-runs/<time>-<pid>), runs only from there (a target cleanup while the
+      pair waits for its lock takes nothing it needs) and deletes it when the pair ends; a file
+      missing from it fails the pair with its name. Fails when no run produced a result, when the CPU model changed
       during the pair; numbers of different days only compare on the same CPU model.
       E.g. cargo xtask ab origin/dev HEAD -- loadtest --steps 100,500 --fresh-world
   cargo xtask bench locks
