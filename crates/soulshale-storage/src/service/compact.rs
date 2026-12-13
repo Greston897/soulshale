@@ -1,4 +1,4 @@
-//! Compaction of one region file ([`ChunkStore::compact`], `/soulshale trim`): removed records
+//! Compaction of one region file ([`ChunkStore::compact`], trims): removed records
 //! leave free space inside a file that neither format gives back to the disk. The file is
 //! taken from the store like an IO thread takes it, its records are copied into a new file
 //! next to it, which is synced, read back and compared, and only then renamed over the old

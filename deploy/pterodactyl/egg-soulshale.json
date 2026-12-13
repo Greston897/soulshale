@@ -3004,56 +3004,6 @@
       "field_type": "text"
     },
     {
-      "name": "Trim: Max Inhabited Seconds",
-      "description": "Chunks players spent more seconds near are kept (Vanilla's `InhabitedTime`). Range: 0 to 3600. Empty: soulshale.toml decides, else the profile (balanced profile: 10). soulshale.toml: trim.max-inhabited-seconds.",
-      "env_variable": "SOULSHALE_TRIM__MAX_INHABITED_SECONDS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:0,3600",
-      "field_type": "text"
-    },
-    {
-      "name": "Trim: Protect Radius",
-      "description": "Chunks kept around respawn points, last and death positions, portals, lodestones. Range: 0 to 32. Empty: soulshale.toml decides, else the profile (balanced profile: 4). soulshale.toml: trim.protect-radius.",
-      "env_variable": "SOULSHALE_TRIM__PROTECT_RADIUS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:0,32",
-      "field_type": "text"
-    },
-    {
-      "name": "Trim: Spawn Radius",
-      "description": "Chunks kept around the world spawn (in the End around 0 0). Range: 0 to 64. Empty: soulshale.toml decides, else the profile (balanced profile: 16). soulshale.toml: trim.spawn-radius.",
-      "env_variable": "SOULSHALE_TRIM__SPAWN_RADIUS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:0,64",
-      "field_type": "text"
-    },
-    {
-      "name": "Trim: Keep Days",
-      "description": "Days a trim stays in the undo store; 0 = until `/soulshale trim purge`. Range: 0 to 3650. Empty: soulshale.toml decides, else the profile (balanced profile: 14). soulshale.toml: trim.keep-days.",
-      "env_variable": "SOULSHALE_TRIM__KEEP_DAYS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:0,3650",
-      "field_type": "text"
-    },
-    {
-      "name": "Trim: Backup First",
-      "description": "A named backup (`pre-trim`) before a world's first trim when backups are set up. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: trim.backup-first.",
-      "env_variable": "SOULSHALE_TRIM__BACKUP_FIRST",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
-      "field_type": "text"
-    },
-    {
       "name": "Logging: File",
       "description": "Also write the console's log lines, without colours, to `logs/latest.log` like Vanilla; at the start the previous file is compressed to `logs/<yyyy-MM-dd>-<n>.log.gz`. Plugins that read or share the server log need it. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: logging.file.",
       "env_variable": "SOULSHALE_LOGGING__FILE",

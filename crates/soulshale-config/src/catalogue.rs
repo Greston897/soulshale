@@ -325,20 +325,6 @@ rules! {
             /// pregenerates.
             idle_radius: u32 = "idle-radius", Setting, range = [16, 30_000_000], vanilla = 3000;
         }
-        /// Removing barely visited chunks (`/soulshale trim`); the undo store is `trim/`.
-        trim: TrimRules = "trim" {
-            /// Chunks players spent more seconds near are kept (Vanilla's `InhabitedTime`).
-            max_inhabited_seconds: u32 = "max-inhabited-seconds", Setting,
-                range = [0, 3600], vanilla = 10;
-            /// Chunks kept around respawn points, last and death positions, portals, lodestones.
-            protect_radius: u32 = "protect-radius", Setting, range = [0, 32], vanilla = 4;
-            /// Chunks kept around the world spawn (in the End around 0 0).
-            spawn_radius: u32 = "spawn-radius", Setting, range = [0, 64], vanilla = 16;
-            /// Days a trim stays in the undo store; 0 = until `/soulshale trim purge`.
-            keep_days: u32 = "keep-days", Setting, range = [0, 3650], vanilla = 14;
-            /// A named backup (`pre-trim`) before a world's first trim when backups are set up.
-            backup_first: bool = "backup-first", Setting, vanilla = true;
-        }
         /// The watchdog that detects a hanging server. The hard limit is `max-tick-time` in
         /// `server.properties`.
         watchdog: WatchdogRules = "watchdog" {

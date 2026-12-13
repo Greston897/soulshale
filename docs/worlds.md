@@ -44,7 +44,6 @@ the file as of its last completed save.
 | `soulshale convert [--to soulshale\|anvil]` | Converts a stopped world into the given format (default: `storage.world-format`). |
 | `storage.convert-world = true` | The same at startup, before the world loads. |
 | `soulshale export <folder> [--to anvil\|soulshale]` | Writes a copy of the world in the other format into `<folder>`: by default a Vanilla (Anvil) copy of an own-format world, with `--to soulshale` an own-format copy of an Anvil world. Every file is copied, every record verified; the world itself stays unchanged. |
-| `soulshale trim [--confirm]` | Removes chunks players only passed through from a stopped world ([Trimming barely visited chunks](#trimming-barely-visited-chunks)). |
 | `soulshale upgrade-world` | Rewrites every chunk of an own-format world that an older Minecraft version wrote (otherwise chunks are upgraded when they are saved). |
 
 A conversion never risks the original: the new files are written next to the old ones, read
@@ -275,12 +274,15 @@ covers and how much disk space they take (see [Commands](commands.md)):
 
 ## Trimming barely visited chunks
 
-Players who explore leave behind many chunks they only flew or rode past. `/soulshale trim`
-removes such chunks to save disk space; when someone comes back, they are generated again
-from the world seed, the same as before. A chunk is only removed when its stored data shows
+Players who explore leave behind many chunks they only flew or rode past. The first-party
+plugin `soulshale-trim` (`/trim`) removes such chunks to save disk space; when someone comes
+back, they are generated again from the world seed, the same as before. It is not part of the
+server: put its package (`<release>-trim.vlp` of a release) into `plugins/`. The plugin never
+touches a world file itself: it asks the server (plugin interface `soulshale.trim`), which
+judges, stores and removes the chunks. A chunk is only removed when its stored data shows
 nothing of players:
 
-- players spent at most `trim.max-inhabited-seconds` (10 seconds) near it (Vanilla's
+- players spent at most `max-inhabited-seconds` (10 seconds) near it (Vanilla's
   `InhabitedTime`, counted while a player is within 128 blocks): flying past with elytra stays
   below that, while walking, riding, building or mining near a chunk take longer;
 - no block entity players made or used: signs, banners, player heads, beacons, shulker boxes,
@@ -291,19 +293,20 @@ nothing of players:
   named, tamed, leashed, saddled, persistent, from a bucket, built by players or a villager
   that traded;
 - no data of plugins or mods, and every record of it is readable;
-- it is not within `trim.protect-radius` chunks (4) of a place of players: their respawn points
+- it is not within `protect-radius` chunks (4) of a place of players: their respawn points
   (beds, respawn anchors), last positions and death locations, lit nether portals and
-  lodestones; not within `trim.spawn-radius` chunks (16) of the world spawn (in the End of
-  0 0); not loaded and no player within the view distance.
+  lodestones; not within `spawn-radius` chunks (16) of the world spawn (in the End of
+  0 0); not loaded and no player within the view distance;
+- its records are still the ones the scan looked at: a chunk saved after the scan stays.
 
-Pregenerated chunks nobody visited are removed as well. Worlds of plugin generators are not trimmed: they may not generate removed chunks the same way
-again.
+Pregenerated chunks nobody visited are removed as well. Worlds of plugin generators are not
+trimmed: they may not generate removed chunks the same way again.
 
 ```text
-/soulshale trim start minecraft:overworld
-/soulshale trim confirm
-/soulshale trim status
-/soulshale trim undo
+/trim start minecraft:overworld
+/trim confirm
+/trim status
+/trim undo
 ```
 
 - `start` only looks: it shows the chunks to remove, their area and the disk space freed, how
@@ -311,26 +314,23 @@ again.
   there). `inhabited <seconds>` uses another limit for this trim. Nothing changes before
   `confirm` (within 30 minutes).
 - The trim works region by region in the background and waits while ticks get slow. For each
-  region it reads the chunks again, judges them again, writes them into the undo store
-  (`trim/` in the server folder) and syncs it, and only then removes them, where the world did
-  not save them meanwhile; then the region files are rewritten without the removed chunks, into
-  a new file that replaces the old one only when it is complete, so a crash leaves the old or
-  the new file. Its progress survives restarts.
-- `trim undo` puts the chunks of the newest trim back where no chunk was generated meanwhile.
-  The undo store is kept for `trim.keep-days` days (14) or until `trim purge`.
+  region the server reads the chunks again, judges them again, writes them into the undo
+  store (`trim/` in the server folder) and syncs it, and only then removes them on the world's
+  thread, where they are not loaded, no player is near and the world did not save them
+  meanwhile; then the region files are rewritten without the removed chunks, into a new file
+  that replaces the old one only when it is complete, so a crash leaves the old or the new
+  file. Its progress survives restarts.
+- `/trim undo` puts the chunks of the newest trim back where no chunk was generated meanwhile.
+  The undo store is kept for `keep-days` days (14) or until `/trim purge`.
 - The trim refuses to start when the disk has too little free space for the undo store. Before
   the first trim of a world a named backup `pre-trim` is made when backups are set up
-  (`backup.interval`, `trim.backup-first`).
+  (`backup.interval`, the plugin's `backup-first`).
 - The world must stay in its format between a trim and its undo.
 
-From the command line, while the server is stopped:
-
-```sh
-soulshale trim                      # shows what a trim would remove
-soulshale trim --confirm            # trims (and finishes an interrupted trim first)
-soulshale trim undo --world minecraft:overworld
-soulshale trim purge
-```
+The settings are in `plugins/soulshale-trim/config.toml` (an environment variable
+`SOULSHALE_TRIM__<KEY>`, e.g. `SOULSHALE_TRIM__KEEP_DAYS`, wins over the file). A `[trim]`
+section of an older `soulshale.toml` moves there once at the start; undo stores of trims made
+before stay usable.
 
 ## Backups
 

@@ -291,7 +291,7 @@ pub trait ChunkStore: Send + Sync {
 
     /// Gives the space of removed records back to the disk: rewrites the file of one region
     /// (32 × 32 chunks) of `stream` with the records it holds, atomically, so a crash leaves
-    /// the old or the new file (`/soulshale trim`). Blocks the calling thread; returns the
+    /// the old or the new file (trims). Blocks the calling thread; returns the
     /// file's bytes before and after (0 after: the file is gone, it held no record). Default:
     /// `Ok(None)`, the store manages its space itself.
     fn compact(&self, _stream: Stream, _region: (i32, i32)) -> io::Result<Option<(u64, u64)>> {

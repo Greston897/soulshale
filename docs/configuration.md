@@ -219,16 +219,6 @@ These apply to the whole server.
 | `idle` | setting |  | `false` | `false` | `false` | `false` | `false` | Pregenerates the overworld around its spawn while no player is online, up to `idle-radius`; it pauses as soon as someone joins. Off by default: every generated chunk takes disk space. Environment: `SOULSHALE_PREGEN__IDLE`. |
 | `idle-radius` | setting |  | `3000` | `3000` | `3000` | `3000` | `3000` | Radius in blocks of the circle around the overworld spawn that `idle` pregenerates. Integer from 16 to 30000000. Environment: `SOULSHALE_PREGEN__IDLE_RADIUS`. |
 
-#### `[trim]`
-
-| Key | Kind | Restart | `vanilla` | `balanced` | `spigot` | `performance` | `crowd` | Description |
-|---|---|---|---|---|---|---|---|---|
-| `max-inhabited-seconds` | setting |  | `10` | `10` | `10` | `10` | `10` | Chunks players spent more seconds near are kept (Vanilla's `InhabitedTime`). Integer from 0 to 3600. Environment: `SOULSHALE_TRIM__MAX_INHABITED_SECONDS`. |
-| `protect-radius` | setting |  | `4` | `4` | `4` | `4` | `4` | Chunks kept around respawn points, last and death positions, portals, lodestones. Integer from 0 to 32. Environment: `SOULSHALE_TRIM__PROTECT_RADIUS`. |
-| `spawn-radius` | setting |  | `16` | `16` | `16` | `16` | `16` | Chunks kept around the world spawn (in the End around 0 0). Integer from 0 to 64. Environment: `SOULSHALE_TRIM__SPAWN_RADIUS`. |
-| `keep-days` | setting |  | `14` | `14` | `14` | `14` | `14` | Days a trim stays in the undo store; 0 = until `/soulshale trim purge`. Integer from 0 to 3650. Environment: `SOULSHALE_TRIM__KEEP_DAYS`. |
-| `backup-first` | setting |  | `true` | `true` | `true` | `true` | `true` | A named backup (`pre-trim`) before a world's first trim when backups are set up. Environment: `SOULSHALE_TRIM__BACKUP_FIRST`. |
-
 #### `[watchdog]`
 
 | Key | Kind | Restart | `vanilla` | `balanced` | `spigot` | `performance` | `crowd` | Description |
