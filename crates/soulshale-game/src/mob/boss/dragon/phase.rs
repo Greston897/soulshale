@@ -660,7 +660,9 @@ fn strafe_tick(t: &mut Tick<'_, '_>) {
                         .push(crate::mob::WorldAction::LevelEvent(1017, pos, 0));
                 }
                 let owner = t.id;
-                super::crystal::spawn_fireball(t.level, t.ents, t.env, owner, start, to - start);
+                // `new DragonFireball(level, dragon, direction.normalize())` normalizes again.
+                let direction = (to - start).normalize();
+                super::crystal::spawn_fireball(t.level, t.ents, t.env, owner, start, direction);
                 let s = st(t);
                 s.phases.strafe.fireball_charge = 0;
                 if let Some(p) = &mut s.phases.strafe.path {

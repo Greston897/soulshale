@@ -543,6 +543,25 @@ fn strafe_fireball_starts_behind_the_head_along_the_head_yaw() {
         s.phases.strafe.fireball_charge = 4;
         s.parts[HEAD]
     };
+    let view = view_vector(0.0, 60.0);
+    // The aim is normalized twice (by the phase and by the projectile's constructor): stand
+    // the player where the second pass changes the last bits of the motion.
+    let start = Vec3::new(
+        head.x - view.x,
+        head.y + f64::from(PARTS[HEAD].1) * 0.5 + 0.5,
+        head.z - view.z,
+    );
+    let aim_at = |x: f64| Vec3::new(x, 95.0 + f64::from(1.8_f32) * 0.5, -20.5) - start;
+    let x = (0..1000)
+        .map(|k| 0.5 + f64::from(k) * 0.001)
+        .find(|&x| aim_at(x).normalize() != aim_at(x).normalize().normalize())
+        .expect("an aim where the second normalization matters");
+    w.level
+        .entities
+        .store
+        .get_mut(player)
+        .unwrap()
+        .set_pos(Vec3::new(x, 95.0, -20.5));
     w.tick_mob(dragon);
     let fireball = w
         .level
@@ -554,8 +573,11 @@ fn strafe_fireball_starts_behind_the_head_along_the_head_yaw() {
                 == soulshale_data::entity::ids::DRAGON_FIREBALL
         })
         .expect("the dragon fires");
-    let p = w.level.entities.store.get(fireball).unwrap().pos();
-    let view = view_vector(0.0, 60.0);
+    let (p, v) = {
+        let e = w.level.entities.store.get(fireball).unwrap();
+        (e.pos(), e.velocity())
+    };
     assert!((p.x - (head.x - view.x)).abs() < 1e-9, "{p:?}");
     assert!((p.z - (head.z - view.z)).abs() < 1e-9, "{p:?}");
+    assert_eq!(v, aim_at(x).normalize().normalize() * 0.1);
 }

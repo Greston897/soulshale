@@ -41,6 +41,7 @@ impl Default for Survival {
             shoulders: crate::survival::shoulder::Shoulders::default(),
             last_climbable: None,
             fluids: FluidContact::default(),
+            water_touched_while_moving: false,
             portal: crate::portal::PortalState::default(),
             last_box: None,
             attack_ticker: 0,

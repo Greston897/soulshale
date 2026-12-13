@@ -3,8 +3,9 @@
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
-/// `updateFluidInteraction`: the fluids around the player; touching water resets the fall
-/// distance, and entering it splashes.
+/// `updateFluidInteraction`: the fluids around the player (the trackers start over, so the
+/// water a move passed no longer counts), and entering water splashes. 26.4 no longer resets
+/// the fall distance here: the next move scales it by the fluids' multiplier.
 pub(super) fn update_fluids(
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,
@@ -16,11 +17,13 @@ pub(super) fn update_fluids(
     let contact = blocks::fluid_contact(env.blocks, env.facts, e.aabb(), eye);
     let was_in_water = player.survival.fluids.in_water();
     player.survival.fluids = contact;
-    if contact.in_water() {
-        reset_fall_distance(player);
-        if !was_in_water && !player.survival.first_tick && player.game_mode != GameMode::Spectator {
-            water_splash(entity, player, env);
-        }
+    player.survival.water_touched_while_moving = false;
+    if contact.in_water()
+        && !was_in_water
+        && !player.survival.first_tick
+        && player.game_mode != GameMode::Spectator
+    {
+        water_splash(entity, player, env);
     }
     // `isPushedByFluid` (not flying): `applyCurrentsTo` sums the impulses of water (0.014) and
     // lava (three times as hard where lava is fast, the Nether).
