@@ -107,13 +107,18 @@ impl PortalState {
 
     /// `handlePortal` up to the destination: the portal kind and entry block when the player
     /// teleports this tick. `can_use` is `canUsePortal`, `transition_time` the portal's
-    /// `getPortalTransitionTime` for this player.
+    /// `getPortalTransitionTime` for this player. A player changing dimension keeps its
+    /// cooldown (`ServerPlayer.processPortalCooldown`).
     pub fn handle(
         &mut self,
         can_use: bool,
         transition_time: impl FnOnce(PortalKind) -> i32,
+        changing_dimension: bool,
     ) -> Option<(PortalKind, BlockPos)> {
-        self.handle_with(can_use, transition_time, PLAYER_PORTAL_COOLDOWN)
+        if !changing_dimension && self.cooldown > 0 {
+            self.cooldown -= 1;
+        }
+        self.process(can_use, transition_time, PLAYER_PORTAL_COOLDOWN)
     }
 
     /// [`Self::handle`] of an entity whose cooldown is `delay`.
@@ -126,6 +131,16 @@ impl PortalState {
         if self.cooldown > 0 {
             self.cooldown -= 1;
         }
+        self.process(can_use, transition_time, delay)
+    }
+
+    /// `handlePortal` after `processPortalCooldown`.
+    fn process(
+        &mut self,
+        can_use: bool,
+        transition_time: impl FnOnce(PortalKind) -> i32,
+        delay: i32,
+    ) -> Option<(PortalKind, BlockPos)> {
         let p = self.process.as_mut()?;
         // `processPortalTeleportation`.
         let teleport = if p.inside_this_tick {
@@ -1280,13 +1295,13 @@ mod tests {
         let pos = BlockPos::new(1, 2, 3);
         for tick in 0..=3 {
             state.set_inside(PortalKind::Nether, pos);
-            let teleport = state.handle(true, |_| 3);
+            let teleport = state.handle(true, |_| 3, false);
             assert_eq!(teleport.is_some(), tick == 3, "tick {tick}");
         }
         assert_eq!(state.cooldown, PLAYER_PORTAL_COOLDOWN);
         // Standing in the portal during the cooldown keeps it up.
         state.set_inside(PortalKind::Nether, pos);
-        assert_eq!(state.handle(true, |_| 0), None);
+        assert_eq!(state.handle(true, |_| 0, false), None);
         assert_eq!(state.cooldown, PLAYER_PORTAL_COOLDOWN - 1);
     }
 

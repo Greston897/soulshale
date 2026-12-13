@@ -555,10 +555,14 @@ impl ServerWorld {
             );
             crate::client_views::arrived(&**frame, sink.as_ref(), traveller_uuid);
             data.connection.movement.restart_client_load_timer();
+            // The respawned player is a new `ServerPlayer`.
+            data.connection.movement.clear_changing_dimension();
         } else {
             // `ServerPlayer.teleport` to another dimension; `triggerDimensionChangeTriggers`
             // forgets the Nether entry outside the Nether.
             if traveller.from != self.id {
+                // `isChangingDimension` until the client accepts the teleport below.
+                data.connection.movement.start_changing_dimension();
                 let portal = &mut data.survival.portal;
                 if traveller.from == OVERWORLD && self.id == NETHER {
                     portal.entered_nether_pos = Some(traveller.pos);
