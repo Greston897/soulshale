@@ -15,6 +15,7 @@ pub mod download;
 pub mod filter;
 mod loader;
 pub mod repository;
+pub mod resource;
 pub mod vanilla;
 
 use std::fmt;

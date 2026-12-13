@@ -29,7 +29,7 @@ impl PackFilter {
     /// does not parse is logged and ignored (`getPackFilterSection`).
     pub fn of(dir: &Path) -> Option<PackFilter> {
         let path = dir.join("pack.mcmeta");
-        let text = soulshale_platform::fs::read_to_string(&path).ok()?;
+        let text = crate::resource::read_text(&path).ok()?;
         let json: serde_json::Value = serde_json::from_str(&text).ok()?;
         let section = json.get("filter")?;
         match Self::parse(section) {
