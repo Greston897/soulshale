@@ -23,9 +23,15 @@ fn start(name: &str, toml: &str) -> (PathBuf, Server) {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    // The watchdog's limit above `WAIT`: a synchronous world open under heavy parallel test
+    // load can take longer than the default 60 s tick, and the watchdog would end the whole
+    // test process without a failure message.
     fs::write(
         dir.join("server.properties"),
-        "view-distance=2\nsimulation-distance=2\n",
+        format!(
+            "view-distance=2\nsimulation-distance=2\nmax-tick-time={}\n",
+            2 * WAIT.as_millis()
+        ),
     )
     .unwrap();
     fs::write(
