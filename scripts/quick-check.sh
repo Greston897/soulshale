@@ -13,6 +13,13 @@
 # binary size check (`cargo xtask size`). QUICK_CHECK_BASE=<rev> sets the base; when no base
 # is found, the whole workspace is linted.
 #
+# The check runs on the branch as it will land: HEAD merged onto the newest dev (fetched from
+# origin, else the checkout's origin/dev), so a branch that uses an API a newer dev removed or
+# renamed fails here, not on dev after landing; the base is then that dev commit, and a merge
+# conflict fails the check at once. In a slot (below) the merge is checked out and compiled; run
+# in place (without QUICK_CHECK_SLOTS), the author's checkout is never changed, so only the
+# conflict is checked there and the code of HEAD itself.
+#
 # Every run ends with the time of each step. A run over QUICK_CHECK_SLOW seconds (default 180)
 # says which step was slow and what it waited on (a busy slot, a cold target directory, the
 # machine's load). QUICK_CHECK_DEADLINE=<unix time> time-boxes the run: a step still running then
@@ -68,10 +75,47 @@ slot_order() {
         fi
     done | sort -k1,1nr -k2,2n | cut -d' ' -f2
 }
+# Merges HEAD onto the newest dev in the bare repository $1 (source checkout $2, slot $3): sets
+# dev (the dev commit, empty when none is known) and sha (the commit to check: the merge, or HEAD
+# when it already contains dev); with an automatic base, the base becomes dev. Returns 1 on a
+# merge conflict, with the conflicting files.
+merge_onto_dev() {
+    local repo=$1 src=$2 ref=refs/slots/dev$3 url tree out
+    dev=''
+    git -C "$repo" update-ref -d "$ref" 2>/dev/null
+    git -C "$src" rev-parse -q --verify refs/remotes/origin/dev >/dev/null \
+        && git -C "$repo" fetch -q --no-tags "$src" "+refs/remotes/origin/dev:$ref"
+    url=$(git -C "$src" remote get-url origin 2>/dev/null)
+    if [ -n "$url" ]; then
+        GIT_TERMINAL_PROMPT=0 timeout 30 git -C "$repo" fetch -q --no-tags "$url" "+refs/heads/dev:$ref" 2>/dev/null \
+            || echo "(quick check: cannot fetch dev from origin, merging onto the checkout's origin/dev)"
+    fi
+    dev=$(git -C "$repo" rev-parse -q --verify "$ref^{commit}") || { dev=''; echo "(quick check: no dev known, checking HEAD alone)"; return 0; }
+    [ "$base_auto" = 1 ] && export QUICK_CHECK_BASE=$dev
+    git -C "$repo" merge-base --is-ancestor "$dev" "$sha" && return 0
+    out=$(git -C "$repo" merge-tree --write-tree --name-only "$dev" "$sha" 2>&1)
+    case $? in
+    0)
+        tree=$(head -n 1 <<<"$out")
+        sha=$(git -C "$repo" -c user.name='quick check' -c user.email=quick-check@localhost \
+            commit-tree "$tree" -p "$dev" -p "$sha" -m "HEAD merged onto dev for the quick check") || return 76
+        echo "(quick check: HEAD ${head:0:9} merged onto current dev ${dev:0:9}, checked as it will land)"
+        ;;
+    1)
+        echo "!! HEAD ${head:0:9} does not merge onto current dev ${dev:0:9}: rebase onto origin/dev. Conflicts:"
+        sed -n '2,/^$/p' <<<"$out" | sed '/^$/d; s/^/!!   /'
+        return 1
+        ;;
+    *)
+        echo "(quick check: this git cannot merge without a worktree (git merge-tree --write-tree), checking HEAD alone)"
+        ;;
+    esac
+}
 slot_check() {
     local root=$QUICK_CHECK_SLOTS count=${QUICK_CHECK_SLOT_COUNT:-4}
-    local sha src n i='' slot rc order waited=$SECONDS target cold=0 said=0
+    local sha head src n i='' slot rc order waited=$SECONDS target cold=0 said=0 dev
     sha=$(git rev-parse HEAD) || return 97
+    head=$sha
     src=$(pwd -P)
     mkdir -p "$root" || return 76
     (
@@ -99,6 +143,7 @@ slot_check() {
     target=$root/target$i
     [ -d "$target/debug" ] || cold=1
     git -C "$root/repo.git" fetch -q --no-tags "$src" "+HEAD:refs/slots/$i" || return 76
+    merge_onto_dev "$root/repo.git" "$src" "$i" || return $?
     # A slot whose worktree entry in repo.git is gone (pruned, cleaned up) is made anew.
     if git -C "$slot" rev-parse --git-dir >/dev/null 2>&1 \
         && git -C "$slot" checkout -q -f --detach "$sha" && git -C "$slot" clean -q -fd; then
@@ -110,15 +155,22 @@ slot_check() {
     fi
     echo "(quick-check slot $i: $slot, waited $waited s for it, target directory $([ $cold = 1 ] && echo "new (cold)" || echo kept))"
     # The lock on fd 9 stays held by the checks until they end.
-    (cd "$slot" && QUICK_CHECK_SLOTS='' CARGO_TARGET_DIR="$target" QUICK_CHECK_SLOT_WAIT=$waited \
+    (cd "$slot" && QUICK_CHECK_SLOTS='' QUICK_CHECK_IN_SLOT=1 CARGO_TARGET_DIR="$target" QUICK_CHECK_SLOT_WAIT=$waited \
         QUICK_CHECK_COLD=$cold exec bash scripts/quick-check.sh)
     rc=$?
+    if [ "$sha" != "$head" ] && [ $rc != 0 ] && [ $rc != 75 ] && [ $rc != 76 ]; then
+        echo "!! The quick check ran on HEAD ${head:0:9} merged onto current dev ${dev:0:9}, as it will land."
+        echo "!! A failure in code this branch did not touch means it does not compile on current dev"
+        echo "!! (an API dev removed or renamed meanwhile): rebase onto origin/dev and adapt the branch."
+    fi
     touch "$root/slot$i.used" 2>/dev/null
     exec 9>&-
     return $rc
 }
 # The base of the change, found in the checkout itself (a slot has no origin/dev).
+base_auto=0
 if [ -z "${QUICK_CHECK_BASE+set}" ]; then
+    base_auto=1
     QUICK_CHECK_BASE=$(git merge-base HEAD origin/dev 2>/dev/null || git merge-base HEAD origin/main 2>/dev/null)
     export QUICK_CHECK_BASE
 fi
@@ -136,6 +188,17 @@ if [ -n "${QUICK_CHECK_SLOTS:-}" ]; then
         exit 75
     fi
     exit $rc
+fi
+# In place: whether HEAD merges onto the checkout's origin/dev (the objects merge-tree writes are
+# unreferenced; nothing else changes).
+if [ "${QUICK_CHECK_IN_SLOT:-0}" != 1 ] && git rev-parse -q --verify origin/dev >/dev/null \
+    && ! git merge-base --is-ancestor origin/dev HEAD; then
+    conflicts=$(git merge-tree --write-tree --name-only origin/dev HEAD 2>&1)
+    if [ $? = 1 ]; then
+        echo "!! HEAD does not merge onto origin/dev: rebase onto origin/dev. Conflicts:"
+        sed -n '2,/^$/p' <<<"$conflicts" | sed '/^$/d; s/^/!!   /'
+        exit 1
+    fi
 fi
 
 # Fewer parallel jobs when memory is short, and a compile killed by the OOM killer is repeated
