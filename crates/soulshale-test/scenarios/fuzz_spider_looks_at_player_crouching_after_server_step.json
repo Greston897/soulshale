@@ -1,0 +1,149 @@
+{
+  "description": "A player with its head in a block falls into a hole it dug: its pose fits where the server's own step took it, so it crouches and the spider looks at its crouching eyes. Random parity scenario (#132), seed 20800259, shrunk: m1 (minecraft:spider): rot.",
+  "tier": "fast",
+  "time": 18000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 130,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        7,
+        -59,
+        10
+      ],
+      "block": "minecraft:dirt"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        7.5,
+        -60.0,
+        10.5
+      ],
+      "rot": [
+        90.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:wheat",
+          8
+        ],
+        [
+          1,
+          "minecraft:diamond_shovel",
+          1
+        ],
+        [
+          2,
+          "minecraft:bone_meal",
+          8
+        ],
+        [
+          31,
+          "minecraft:shears",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "m1",
+      "type": "minecraft:spider",
+      "pos": [
+        9.5,
+        -60,
+        13.5
+      ],
+      "rot": [
+        180.0,
+        0.0
+      ],
+      "seed": 617490,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 108,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "00000001c00000afc30104",
+      "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 7, y: -61, z: 10 }, direction: 1, sequence: 4 }"
+    },
+    {
+      "tick": 108,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 126,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 127,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "03000001c00000afc30105",
+      "what": "PlayerActionPacket { action: StopDestroyBlock, pos: BlockPos { x: 7, y: -61, z: 10 }, direction: 1, sequence: 5 }"
+    },
+    {
+      "tick": 128,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos_rot",
+      "data": "401e000000000000c04e1de7a743a648402500000000000080000000427f000002",
+      "what": "MovePlayerPosRot { x: 7.5, y: -60.233632, z: 10.5, y_rot: -0.0, x_rot: 63.75, flags: MoveFlags { on_ground: false, horizontal_collision: true } }"
+    },
+    {
+      "tick": 128,
+      "op": "packet",
+      "entity": "p",
+      "packet": "use_item_on",
+      "data": "00000001c00000cfc2023f0000003f00000000000000000006",
+      "what": "UseItemOn { hand: MainHand, pos: BlockPos { x: 7, y: -62, z: 12 }, face: 2, cursor_x: 0.5, cursor_y: 0.5, cursor_z: 0.0, inside: false, world_border_hit: false, sequence: 6 }"
+    },
+    {
+      "tick": 128,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 129,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "401e000000000000c04e3b6992ebaa89402500000000000002",
+      "what": "MovePlayerPos { x: 7.5, y: -60.464159360000004, z: 10.5, flags: MoveFlags { on_ground: false, horizontal_collision: true } }"
+    }
+  ]
+}
