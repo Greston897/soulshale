@@ -270,7 +270,7 @@ jobs:
           build=build
           [[ "${{ matrix.zig }}" == true ]] && build=zigbuild
           [[ -n "$EXTRA_RUSTFLAGS" ]] && export RUSTFLAGS="$EXTRA_RUSTFLAGS"
-          for name in trim voice tablist; do
+          for name in trim voice tablist distant; do
             cargo "$build" --release --locked -p "soulshale-$name" \
                 --target "${{ matrix.target }}${{ matrix.glibc }}"
             case "${{ matrix.os }}" in
@@ -289,7 +289,8 @@ jobs:
           if-no-files-found: error
 
   # The first-party plugins (trim: docs/worlds.md#trimming-barely-visited-chunks, voice:
-  # docs/voice.md, tablist: docs/tablist.md), each as one package for every system: plugin.toml,
+  # docs/voice.md, tablist: docs/tablist.md, distant: docs/distant.md), each as one package for
+  # every system: plugin.toml,
   # LICENSE, NOTICE, THIRD-PARTY-LICENSES and each platform's library in native/<target>/ of a
   # zip, released as
   # soulshale-<version>-mc<mc>-<name>.soul. Not in the archives: a server loads them only from
@@ -315,7 +316,7 @@ jobs:
           NAME: ${{ needs.meta.outputs.name }}
         run: |
           mkdir dist
-          for name in trim voice tablist; do
+          for name in trim voice tablist distant; do
             out="plugins-out/$name"
             for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc \
                 aarch64-apple-darwin x86_64-apple-darwin; do
@@ -835,7 +836,7 @@ jobs:
             else
               signature="\`soulshale.exe\` is not code-signed in this release; Windows SmartScreen may warn on the first start."
             fi
-            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: \`${NAME}-tablist.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
+            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: \`${NAME}-tablist.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). Distant terrain for the Distant Horizons mod: \`${NAME}-distant.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/distant.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then

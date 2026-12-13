@@ -1888,6 +1888,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-distant"
+version = "0.1.0-beta.32"
+dependencies = [
+ "microbench",
+ "sha2",
+ "soulshale-nbt",
+ "soulshale-plugin",
+ "soulshale-protocol",
+ "zstd",
+]
+
+[[package]]
 name = "soulshale-example-anticheat"
 version = "0.1.0-beta.32"
 dependencies = [

@@ -545,4 +545,30 @@ mod tests {
             }
         }
     }
+
+    /// Every host function the distant terrain plugin (`plugins/soulshale-distant`) calls, by
+    /// table. It reads chunks through captures and only sends plugin messages, so servers
+    /// that record their sessions for replays can run it: none may count as an intervention;
+    /// its event handlers change no record. Keep in step with the plugin.
+    const DISTANT_PLUGIN_CALLS: &[(&str, &[&str])] = &[
+        ("Data", &["config_load", "config_int", "config_bool"]),
+        ("Network", &["register_channel", "send_plugin_message"]),
+        ("Events", &["subscribe"]),
+        ("Scheduler", &["schedule"]),
+        ("Players", &["position", "positions"]),
+        ("Worlds", &["info"]),
+        (
+            "Chunks",
+            &["capture_queued", "capture_nbt", "release_capture"],
+        ),
+    ];
+
+    #[test]
+    fn the_distant_plugin_changes_nothing_a_replay_compares() {
+        for (table, functions) in DISTANT_PLUGIN_CALLS {
+            for f in *functions {
+                assert!(!changes(table, f), "{table}::{f} counts as an intervention");
+            }
+        }
+    }
 }
