@@ -334,7 +334,7 @@ fn holder_set<T: Ord>(
 ) -> Vec<T> {
     let mut out: Vec<T> = match v {
         Some(Value::String(s)) => match s.strip_prefix('#') {
-            Some(t) => tag(t),
+            Some(t) => tag(&world::qualify(t)),
             None => id(s).into_iter().collect(),
         },
         Some(Value::Array(list)) => list
@@ -458,7 +458,7 @@ impl Enchanting {
         let set = |v: Option<&Value>| -> Vec<u32> {
             match v {
                 Some(Value::String(s)) => match s.strip_prefix('#') {
-                    Some(t) => enchantment_tag(t),
+                    Some(t) => enchantment_tag(&world::qualify(t)),
                     None => id(s).into_iter().collect(),
                 },
                 Some(Value::Array(a)) => {

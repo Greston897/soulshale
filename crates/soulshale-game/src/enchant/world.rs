@@ -49,10 +49,18 @@ pub(crate) fn qualify(id: &str) -> String {
     }
 }
 
+/// A holder set entry (`"id"` or `"#tag"`) with its namespace (`minecraft` by default).
+pub(crate) fn qualify_entry(entry: &str) -> String {
+    match entry.strip_prefix('#') {
+        Some(tag) => format!("#{}", qualify(tag)),
+        None => qualify(entry),
+    }
+}
+
 /// A holder set (`"ns:id"`, `"#ns:tag"` or a list of ids) as its entries.
 pub(crate) fn holder_entries(v: &Value) -> Option<Vec<String>> {
     match v {
-        Value::String(s) => Some(vec![s.clone()]),
+        Value::String(s) => Some(vec![qualify_entry(s)]),
         Value::Array(a) => a.iter().map(|e| e.as_str().map(qualify)).collect(),
         _ => None,
     }

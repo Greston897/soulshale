@@ -269,7 +269,7 @@ fn biome_flower_features(
                 serde_json::Value::String(s) => match s.strip_prefix('#') {
                     Some(t) => packs
                         .tags("minecraft:worldgen/placed_feature")
-                        .and_then(|tags| tags.get(t))
+                        .and_then(|tags| tags.get(&qualify(t)))
                         .cloned()
                         .unwrap_or_default(),
                     None => vec![s.clone()],
