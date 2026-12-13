@@ -107,3 +107,52 @@ fn set_idle() -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Sleeps while `word` holds `expected`, at most `timeout`; may return early (Linux futex,
+/// private to the process). For [`crate::thread::Event`].
+#[cfg(target_os = "linux")]
+pub(crate) fn futex_wait(
+    word: &std::sync::atomic::AtomicU32,
+    expected: u32,
+    timeout: Option<Duration>,
+) {
+    #[allow(
+        clippy::unnecessary_fallible_conversions,
+        reason = "`c_long` is 32 bits wide on 32-bit targets"
+    )]
+    let timespec = timeout.map(|t| libc::timespec {
+        tv_sec: libc::time_t::try_from(t.as_secs()).unwrap_or(libc::time_t::MAX),
+        // Below 10^9, so it fits every `c_long`.
+        tv_nsec: libc::c_long::try_from(t.subsec_nanos()).unwrap_or(0),
+    });
+    let timespec_ptr = timespec
+        .as_ref()
+        .map_or(std::ptr::null(), std::ptr::from_ref);
+    // SAFETY: `word` is a live, aligned 32-bit atomic for the whole call; the kernel only reads
+    // it and the optional relative timeout. A wake-up, a timeout, a signal or a changed value
+    // all end the call; the caller checks its condition again either way.
+    unsafe {
+        libc::syscall(
+            libc::SYS_futex,
+            word.as_ptr(),
+            libc::FUTEX_WAIT | libc::FUTEX_PRIVATE_FLAG,
+            expected,
+            timespec_ptr,
+        );
+    }
+}
+
+/// Wakes one or all threads sleeping in [`futex_wait`] on `word`.
+#[cfg(target_os = "linux")]
+pub(crate) fn futex_wake(word: &std::sync::atomic::AtomicU32, all: bool) {
+    let count: libc::c_int = if all { libc::c_int::MAX } else { 1 };
+    // SAFETY: `word` is a live, aligned 32-bit atomic; waking touches no memory.
+    unsafe {
+        libc::syscall(
+            libc::SYS_futex,
+            word.as_ptr(),
+            libc::FUTEX_WAKE | libc::FUTEX_PRIVATE_FLAG,
+            count,
+        );
+    }
+}

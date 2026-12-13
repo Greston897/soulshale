@@ -17,10 +17,12 @@
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
-use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulshale_world::chunks::Executor;
+
+use soulshale_platform::thread::Inbox;
 
 use crate::compute::Compute;
 
@@ -40,12 +42,14 @@ pub(crate) struct ComputeExecutor {
 /// The waits for this executor's jobs and the tick helpers lent to them.
 #[derive(Default)]
 struct Lend {
-    /// Threads waiting for jobs now ([`Executor::blocked`]); changed under `deferred`'s lock.
+    /// Threads waiting for jobs now ([`Executor::blocked`]).
     waits: AtomicUsize,
     /// Tick helpers lent (queued or running a lent job).
     helpers: AtomicUsize,
-    /// Jobs a worker left to the waiting threads, queued again when the last wait ends.
-    deferred: Mutex<Vec<(u32, JobSlot)>>,
+    /// Jobs a worker left to the waiting threads, queued again when the last wait ends. A
+    /// lock-free list: the workers at the lowered priority add to it, the waiting world thread
+    /// takes from it.
+    deferred: Inbox<(u32, JobSlot)>,
 }
 
 impl std::fmt::Debug for Lend {
@@ -72,27 +76,13 @@ impl ComputeExecutor {
     /// lowered priority that takes it while a thread waits leaves it to the waiting thread and
     /// the lent helpers ([`Lend::deferred`]).
     fn queue_slot(&self, priority: u32, slot: JobSlot) {
-        let lend =
-            (!self.plugin && self.compute.phase_threads() > 1).then(|| Arc::clone(&self.lend));
-        self.queue(priority, move || {
-            // The lock only while a thread waits: the jobs of no wait take no shared lock.
-            if let Some(lend) = lend
-                && lend.waits.load(AtomicOrdering::Acquire) > 0
-                && crate::compute::on_lowered_worker()
-            {
-                let mut deferred = lock(&lend.deferred);
-                if lend.waits.load(AtomicOrdering::Acquire) > 0 {
-                    if lock(&slot).is_some() {
-                        deferred.push((priority, slot));
-                    }
-                    return;
-                }
-            }
-            let job = lock(&slot).take();
-            if let Some(job) = job {
-                job();
-            }
-        });
+        if self.plugin {
+            self.compute.spawn_plugin(priority, move || slot.run());
+        } else if self.compute.phase_threads() > 1 {
+            queue_lendable(&self.compute, &self.lend, priority, slot);
+        } else {
+            self.compute.spawn_background(priority, move || slot.run());
+        }
     }
 
     /// Lends idle tick helpers to a waiting thread, one per queued job beyond the one it runs
@@ -124,19 +114,72 @@ impl ComputeExecutor {
             }
         }
     }
+}
 
-    /// Queues `job` on the pool: on its plugin threads with `plugin`.
-    fn queue(&self, priority: u32, job: impl FnOnce() + Send + 'static) {
-        if self.plugin {
-            self.compute.spawn_plugin(priority, job);
-        } else {
-            self.compute.spawn_background(priority, job);
+/// Queues the workers' turn of the job in `slot`; a worker of the lowered priority that takes
+/// it while a thread waits leaves it to the waiting thread and the lent helpers
+/// ([`Lend::deferred`]).
+fn queue_lendable(compute: &Compute, lend: &Arc<Lend>, priority: u32, slot: JobSlot) {
+    let (requeue, lend) = (compute.clone(), Arc::clone(lend));
+    compute.spawn_background(priority, move || {
+        if lend.waits.load(AtomicOrdering::SeqCst) == 0 || !crate::compute::on_lowered_worker() {
+            slot.run();
+            return;
         }
-    }
+        if slot.is_taken() {
+            return;
+        }
+        lend.deferred.push((priority, slot));
+        // The last wait may have ended before the push and missed it: queue again what it
+        // left (each job is taken once, by whoever drains it first).
+        if lend.waits.load(AtomicOrdering::SeqCst) == 0 {
+            lend.deferred.drain(|(priority, slot)| {
+                if !slot.is_taken() {
+                    queue_lendable(&requeue, &lend, priority, slot);
+                }
+            });
+        }
+    });
 }
 
 /// A queued job that either a worker or a waiting thread takes, never both.
-type JobSlot = Arc<Mutex<Option<crate::compute::Job>>>;
+type JobSlot = Arc<Slot>;
+
+/// The job of a [`JobSlot`]: whoever wins the swap of `taken` takes it, so a worker at the
+/// lowered priority never holds a lock a waiting world thread needs (the winner alone ever
+/// locks `job`, so that lock is never contended).
+struct Slot {
+    taken: AtomicBool,
+    job: Mutex<Option<crate::compute::Job>>,
+}
+
+impl Slot {
+    fn new(job: crate::compute::Job) -> JobSlot {
+        Arc::new(Slot {
+            taken: AtomicBool::new(false),
+            job: Mutex::new(Some(job)),
+        })
+    }
+
+    /// The job, for the first caller only.
+    fn take(&self) -> Option<crate::compute::Job> {
+        if self.taken.swap(true, AtomicOrdering::AcqRel) {
+            return None;
+        }
+        lock(&self.job).take()
+    }
+
+    fn is_taken(&self) -> bool {
+        self.taken.load(AtomicOrdering::Acquire)
+    }
+
+    /// Runs the job unless another thread took it.
+    fn run(&self) {
+        if let Some(job) = self.take() {
+            job();
+        }
+    }
+}
 
 /// The jobs no thread has taken yet, for the waiting threads: by priority (lower first), then
 /// age. Entries whose job a worker took stay until a waiting thread meets them or a prune
@@ -157,7 +200,7 @@ impl OpenJobs {
     fn push(&mut self, priority: u32, slot: JobSlot) {
         if self.heap.len() >= self.prune_at {
             // Amortised: the next prune waits until the open entries doubled.
-            self.heap.retain(|o| lock(&o.slot).is_some());
+            self.heap.retain(|o| !o.slot.is_taken());
             self.prune_at = (self.heap.len() * 2).max(MIN_PRUNE);
         }
         self.heap.push(Open {
@@ -215,8 +258,7 @@ fn run_open(open: &Mutex<OpenJobs>) -> bool {
         let Some(entry) = lock(open).heap.pop() else {
             return false;
         };
-        let job = lock(&entry.slot).take();
-        if let Some(job) = job {
+        if let Some(job) = entry.slot.take() {
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
                 log::error!("A chunk job panicked; the job was dropped");
             }
@@ -251,26 +293,20 @@ impl Executor for ComputeExecutor {
             let _game = soulshale_game::player::play::bind_game_data(game);
             job();
         });
-        let slot: JobSlot = Arc::new(Mutex::new(Some(job)));
+        let slot = Slot::new(job);
         lock(&self.open).push(priority, Arc::clone(&slot));
         self.queue_slot(priority, slot);
     }
 
     fn blocked(&self, blocked: bool) {
-        let mut deferred = lock(&self.lend.deferred);
-        let requeue = if blocked {
-            self.lend.waits.fetch_add(1, AtomicOrdering::AcqRel);
-            Vec::new()
-        } else if self.lend.waits.fetch_sub(1, AtomicOrdering::AcqRel) == 1 {
-            std::mem::take(&mut *deferred)
-        } else {
-            Vec::new()
-        };
-        drop(deferred);
-        for (priority, slot) in requeue {
-            if lock(&slot).is_some() {
-                self.queue_slot(priority, slot);
-            }
+        if blocked {
+            self.lend.waits.fetch_add(1, AtomicOrdering::SeqCst);
+        } else if self.lend.waits.fetch_sub(1, AtomicOrdering::SeqCst) == 1 {
+            self.lend.deferred.drain(|(priority, slot)| {
+                if !slot.is_taken() {
+                    self.queue_slot(priority, slot);
+                }
+            });
         }
         self.budget.set_blocked(blocked);
     }

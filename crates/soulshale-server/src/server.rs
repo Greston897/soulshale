@@ -2,13 +2,14 @@
 //! global phases, autosave, config reload and shutdown.
 use soulshale_base::jcast;
 use soulshale_platform::fs::{self, File};
+use soulshale_platform::thread::mailbox::{Receiver, Sender};
 use soulshale_platform::time::{Duration, Instant};
 use std::collections::VecDeque;
 use std::io::Write as _;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::mpsc::{RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::{fmt, io};

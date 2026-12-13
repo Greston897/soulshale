@@ -10,7 +10,7 @@ pub(crate) mod net;
 mod process;
 mod random;
 mod stack;
-mod thread;
+pub(crate) mod thread;
 mod time;
 
 /// The native backend.

@@ -83,6 +83,21 @@ the embedder's defaults through `Config::adapt_default`, values it fixes by assi
   tick helpers are lent to it (one queued job per urgent turn), and the workers leave the jobs
   they would start to them until the wait ends: on a host whose other processes keep every core
   busy, idle-class workers get next to no CPU and would hold the wait up.
+- **No lock shared with the lowered workers** (priority inversion): a worker at the lowered
+  priority that is preempted while it holds a lock gets next to no CPU on a busy host, and a
+  tick thread waiting for that lock stalls for seconds. So tick threads never take a lock a
+  worker may hold: background and plugin jobs are queued into a lock-free inbox
+  (`soulshale_platform::thread::Inbox`) and only the threads that run them lock the sorted queue
+  (`compute/pool.rs`); workers sleep on a futex event (`soulshale_platform::thread::Event`)
+  that a queuing thread signals without a lock; the urgent queue's lock is taken at the tick
+  threads' priority only (a debug assertion catches a lowered worker taking it); chunk job
+  slots and the jobs left to a waiting world thread are atomics and an inbox
+  (`world_setup/executor.rs`). The server and world threads, the chunk jobs' results (a world
+  thread waits in them during synchronous loads) and the storage writer receive through a
+  mailbox (`soulshale_platform::thread::mailbox`): a std channel polled with `try_recv` plus an
+  `Event`, so a send (the chunk wake-up from a worker, a plugin task) never takes the channel's
+  waker lock that a sleeping receiver would hold. `compute/pool_tests.rs` checks that every tick-side pool call returns
+  while the workers' locks are held.
 - **Server thread** runs a port of Vanilla's `runServer`: 50 ms deadline per tick from the tick
   rate manager (rate, freeze, step, sprint), catch-up and "Can't keep up!" after 1 s + 20 ticks,
   pause when empty (`pause-when-empty-seconds`), and between ticks it handles messages until

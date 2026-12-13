@@ -2,6 +2,8 @@
 //! every world between the ticks, the profiler writes its report, and the commands only
 //! exist where they should. No Vanilla data: the texts are the English fallbacks.
 
+use std::sync::mpsc;
+
 use super::*;
 
 fn start(name: &str, toml: &str) -> (PathBuf, Server) {

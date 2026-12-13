@@ -23,7 +23,10 @@
 # 93: + the stack samples of the watchdog's hang report (`native/stack/linux.rs`): the
 # real-time signal handler, `tgkill`, the interrupted `ucontext` and the unwinder's C API.
 # 94: + the status events of the web shell's page (`wasi/browser.rs`, `soulshale_web.event`).
-"crates/soulshale-platform" = 94
+# 98: + the futex wait and wake of `thread::Event` and the two pointer steps of the lock-free
+# `thread::Inbox`: threads at the idle priority must never hold a lock a tick thread waits for
+# (priority inversion), and std offers neither a futex nor a lock-free list.
+"crates/soulshale-platform" = 98
 # 125: + the SDK's player data store (`slots::player_data`): its five C callbacks and the
 # reads of the host's records and sinks in them.
 "crates/soulshale-plugin" = 125

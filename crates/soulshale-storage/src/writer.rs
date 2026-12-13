@@ -8,7 +8,9 @@
 
 use std::cell::Cell;
 use std::io;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, RecvTimeoutError};
+
+use soulshale_platform::thread::mailbox::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulshale_base::hash::FxHashMap;
@@ -18,7 +20,7 @@ use crate::health::{Backoff, StorageHealth};
 
 enum Job {
     Run(Box<dyn FnOnce() + Send>),
-    Barrier(Sender<()>),
+    Barrier(mpsc::Sender<()>),
 }
 
 /// A kept write: run again until it returns `Ok`.
@@ -101,7 +103,9 @@ impl FileWriter {
 
     /// Starts the writer thread; it reports kept writes to `health`.
     pub fn start_with(health: StorageHealth) -> io::Result<FileWriter> {
-        let (jobs, rx) = mpsc::channel::<Job>();
+        // A mailbox: tick threads and compute workers (idle priority) both submit, and a
+        // std channel's send takes a lock while this thread sleeps in it.
+        let (jobs, rx) = mailbox::channel::<Job>();
         let kept = Arc::new(Kept {
             writes: Mutex::default(),
             health,

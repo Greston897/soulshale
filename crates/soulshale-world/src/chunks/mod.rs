@@ -93,7 +93,9 @@ use soulshale_platform::time::Duration;
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+
+use soulshale_platform::thread::mailbox;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
@@ -162,7 +164,9 @@ struct WakeState {
 /// The jobs' end of the result channel: sends and wakes the owner once per pump.
 #[derive(Clone)]
 struct DoneSender {
-    tx: Sender<Done>,
+    /// A mailbox: the world thread waits in it during synchronous loads, and the workers (at
+    /// the idle priority) that send must not hold a lock it takes.
+    tx: mailbox::Sender<Done>,
     wake: Arc<WakeState>,
 }
 
@@ -439,7 +443,7 @@ pub struct Chunks {
     /// runs with the world as its [`system::LivePort`].
     system: Option<Box<system::ChunkSystem>>,
     done_tx: DoneSender,
-    done_rx: Mutex<Receiver<Done>>,
+    done_rx: Mutex<mailbox::Receiver<Done>>,
     /// This world's inbox for store results (of the chunk system's loads and of saves).
     inbox: Mutex<Receiver<Completion>>,
     /// Encoding, submitting and committing saves.
@@ -613,7 +617,7 @@ impl fmt::Debug for Chunks {
 impl Chunks {
     /// The chunk runtime of a world.
     pub fn new(info: WorldInfo, settings: ChunkSettings, slots: ChunkSlots) -> Self {
-        let (done_tx, done_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mailbox::channel();
         let wake = Arc::<WakeState>::default();
         // Store results wake the owner like job results, batched by the same pending flag.
         let inbox_wake = Arc::clone(&wake);

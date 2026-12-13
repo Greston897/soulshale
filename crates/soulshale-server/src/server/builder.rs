@@ -347,7 +347,7 @@ impl ServerBuilder {
         };
         let (global, frame, clock, random_sequences) = new_global(env, &mut phases, global_parts);
         let (watch, heartbeat) = watch_state(&config);
-        let (sender, receiver) = mpsc::channel();
+        let (sender, receiver) = soulshale_platform::thread::mailbox::channel();
         phases.lap("watchdog state");
 
         let ports = (self.network, self.inherited, self.handed);
