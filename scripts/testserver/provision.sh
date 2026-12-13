@@ -2828,11 +2828,11 @@ for kv in white-list=false enforce-whitelist=false gamemode=survival force-gamem
         || echo "$kv" >> "$props30100"
 done
 # Two lines with legacy colour codes, escaped for server.properties (\u00A7 = section sign):
-# "✦ Soulshale ✦ Minecraft <version>" (gold, the name bold yellow, the version grey) and
+# "Soulshale Minecraft <version>" (the name bold yellow, the version grey) and
 # "Survival world · resets every Monday" (green, the reset grey). Both fit the server list.
 # The version is the running build's: soulshale-motd renders {mc} on every update.
 write_if_changed /opt/soulshale/30100/motd.template <<'EOF'
-\u00A76\u2726 \u00A7e\u00A7lSoulshale\u00A76 \u2726 \u00A77Minecraft {mc}\n\u00A7aSurvival world \u00A77\u00B7 resets every Monday
+\u00A7e\u00A7lSoulshale \u00A77Minecraft {mc}\n\u00A7aSurvival world \u00A77\u00B7 resets every Monday
 EOF
 soulshale-motd render /opt/soulshale/30100
 # Configuration and data cache like 30001, without its test bot.
@@ -3017,7 +3017,7 @@ def message():
     indent = 12
     label_w = max(px(label) for label, _ in rows) + 12
     lines = [[t("")],
-             rule([t("✦ Soulshale ✦", "gold", bold=True), t(" "),
+             rule([t("Soulshale", "gold", bold=True), t(" "),
                    t("Public test server" if public else "Test server", "gray")])]
     for label, value in rows:
         while px(value) > WIDTH - indent - label_w and len(value) > 4:
