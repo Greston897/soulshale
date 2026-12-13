@@ -1,15 +1,18 @@
 //! Building worlds: [`WorldFactory`] makes a [`ServerWorld`] from the slots filled at startup,
 //! for the dimensions of the default world and for extra worlds.
 //!
-//! An extra world (`[extra-worlds.<name>]`, a plugin's `world_create`) is one dimension with
-//! its own folder `<name>/` like a Bukkit world: its own `level.dat`, `session.lock`,
-//! `data/minecraft/world_gen_settings.dat` (seed and generator) and chunks in
-//! `<name>/dimensions/minecraft/<name>/`, in the world format it was found in (new ones in
-//! `storage.world-format`). Its dimension key is `minecraft:<name in lower case>` and its
-//! dimension type that of its [`Environment`]. Time, weather, game rules, difficulty and the
-//! player data are those of the server, as in Vanilla for all dimensions. A world Paper 26
-//! created is opened where Paper keeps it, as a dimension folder of the default world
-//! ([`world_folder`]).
+//! An extra world (`[extra-worlds.<name>]`, a plugin's `world_create`) is one dimension. A new
+//! one is created where Paper 26 keeps the worlds it creates, as a dimension folder of the
+//! default world, `<level>/dimensions/minecraft/<name>/`: its chunks, its own `level.dat` and
+//! `session.lock`, and its `data/` with `minecraft/world_gen_settings.dat` (seed and generator,
+//! under the Vanilla key of its [`Environment`]) and Paper's `paper/level_overrides.dat` (its
+//! spawn). A world saved before in its own folder `<name>/` (Soulshale before, Spigot,
+//! CraftBukkit) stays there: `<name>/level.dat`, `<name>/data/` and chunks in
+//! `<name>/dimensions/minecraft/<name>/` ([`world_folder`]). Chunks are in the world format they
+//! were found in (new ones in `storage.world-format`). Its dimension key is
+//! `minecraft:<name in lower case>` and its dimension type that of its [`Environment`]. Time,
+//! weather, game rules, difficulty and the player data are those of the server, as in Vanilla
+//! for all dimensions.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -37,8 +40,10 @@ use crate::server::StartError;
 use crate::world::{ServerWorld, WorldId};
 use crate::world_setup::WorldGen;
 
+mod hidden_folders;
 mod old_plugin_folders;
 
+pub(crate) use hidden_folders::uncover_own_folder_worlds;
 pub(crate) use old_plugin_folders::adopt_old_plugin_world;
 
 /// `performance.chunks.max-jobs` at most on scarce hardware ([`crate::budget::Budget::scarce`]).
@@ -583,11 +588,11 @@ pub(crate) struct SavedWorld {
 /// Where the extra world `name` (key `key`) is stored.
 #[derive(Clone, Debug)]
 pub(crate) struct WorldFolder {
-    /// The world folder: `<name>/`, or Paper's dimension folder.
+    /// The world folder: Paper's dimension folder, or an older world's own `<name>/`.
     pub(crate) path: PathBuf,
-    /// A world Paper 26 created: a dimension folder of the default world,
-    /// `<level>/dimensions/minecraft/<name>/`, with its chunks (`region/`, `entities/`,
-    /// `poi/`) and its own `data/` directly in it.
+    /// A dimension folder of the default world, `<level>/dimensions/minecraft/<name>/`, as
+    /// Paper 26 keeps the worlds it creates (and Soulshale every new one): its chunks
+    /// (`region/`, `entities/`, `poi/`) and its own `data/` directly in it.
     pub(crate) in_default: bool,
 }
 
@@ -621,10 +626,10 @@ pub(crate) fn plugin_key_dir(level_dir: &Path, key: &str) -> Option<PathBuf> {
         .then(|| soulshale_storage::dimension_dir(level_dir, key))
 }
 
-/// The folder of the extra world `name`: its own `<name>/` (Soulshale, Spigot, CraftBukkit),
-/// unless that holds no world and the default world `level_name` has a dimension folder of the
-/// world's key with saved world settings, which is where Paper 26 keeps the worlds it creates
-/// (Multiverse's too).
+/// The folder of the extra world `name`: the default world `level_name`'s dimension folder of
+/// the world's key, where Paper 26 keeps the worlds it creates (Multiverse's too) and where a
+/// new world is created, unless the world was saved in its own `<name>/` before (by an older
+/// Soulshale, Spigot or CraftBukkit): such a world stays there and is never moved.
 pub(crate) fn world_folder(
     server_dir: &Path,
     level_name: &str,
@@ -638,22 +643,94 @@ pub(crate) fn world_folder(
         };
     }
     let own = server_dir.join(name);
-    let settings = |dir: &Path| {
-        soulshale_storage::saved_data_path(dir, crate::world_setup::WORLD_GEN_SETTINGS).is_file()
-    };
-    if !own.join("level.dat").is_file() && !settings(&own) {
-        let paper = soulshale_storage::dimension_dir(&server_dir.join(level_name), key);
-        if settings(&paper) {
-            return WorldFolder {
-                path: paper,
-                in_default: true,
-            };
-        }
+    if own.join("level.dat").is_file() || holds_world_settings(&own) {
+        return WorldFolder {
+            path: own,
+            in_default: false,
+        };
     }
     WorldFolder {
-        path: own,
-        in_default: false,
+        path: soulshale_storage::dimension_dir(&server_dir.join(level_name), key),
+        in_default: true,
     }
+}
+
+/// Whether `dir` holds saved world settings (`data/minecraft/world_gen_settings.dat`).
+fn holds_world_settings(dir: &Path) -> bool {
+    soulshale_storage::saved_data_path(dir, crate::world_setup::WORLD_GEN_SETTINGS).is_file()
+}
+
+/// Paper's settings of a world in a dimension folder (`data/paper/level_overrides.dat`): its
+/// spawn, game time, game mode and difficulty.
+const LEVEL_OVERRIDES: &str = "paper:level_overrides";
+
+/// The `level.dat` of the extra world in `place`; in a dimension folder the spawn is Paper's
+/// (`data/paper/level_overrides.dat`, where Paper reads and changes it), and a world Paper
+/// created has no `level.dat` until Soulshale stores its generator choice.
+pub(crate) fn read_level_data(
+    place: &WorldFolder,
+) -> std::io::Result<Option<soulshale_storage::level_dat::LevelData>> {
+    use soulshale_storage::level_dat::LevelData;
+    let level = LevelData::read(&place.path)?;
+    if !place.in_default {
+        return Ok(level);
+    }
+    let overrides =
+        soulshale_storage::read_saved_data(&place.path, LEVEL_OVERRIDES)?.map(LevelData::from_nbt);
+    Ok(match (level, overrides) {
+        (Some(mut level), Some(overrides)) => {
+            if overrides.spawn.is_some() {
+                level.spawn = overrides.spawn;
+            }
+            Some(level)
+        }
+        (level, overrides) => level.or(overrides),
+    })
+}
+
+/// What Paper 26 gives a world it creates in `level_overrides.dat` besides the spawn
+/// (`PaperLevelOverrides.createFromLiveLevelData`): the server's game time, default game mode
+/// and difficulty, not hardcore, initialized.
+pub(crate) fn level_overrides_defaults(
+    level: &crate::level::LevelState,
+) -> soulshale_nbt::Compound {
+    let difficulty = soulshale_nbt::Compound::new()
+        .with(
+            "difficulty",
+            crate::level::difficulty_name(level.difficulty()),
+        )
+        .with("hardcore", false)
+        .with("locked", level.difficulty_locked());
+    soulshale_nbt::Compound::new()
+        .with("game_time", level.game_time())
+        .with("initialized", true)
+        .with("game_type", level.default_game_type())
+        .with("difficulty_settings", difficulty)
+}
+
+/// Writes the spawn of a world in a dimension folder into Paper's `level_overrides.dat`,
+/// keeping the file's other entries and adding the ones Paper requires from `defaults`.
+pub(crate) fn write_level_overrides(
+    folder: &Path,
+    defaults: &soulshale_nbt::Compound,
+    spawn: &soulshale_storage::level_dat::Spawn,
+) -> std::io::Result<()> {
+    let mut data = soulshale_storage::read_saved_data(folder, LEVEL_OVERRIDES)?.unwrap_or_default();
+    for (key, value) in defaults.iter() {
+        if data.get(key).is_none() {
+            data.insert(key, value.clone());
+        }
+    }
+    // Paper's codec takes a yaw of -180 to 180 and a pitch of -90 to 90 only.
+    let yaw = (spawn.yaw + 180.0).rem_euclid(360.0) - 180.0;
+    data.insert(
+        "spawn",
+        soulshale_nbt::Compound::new()
+            .with("pos", spawn.pos.to_vec())
+            .with("yaw", yaw)
+            .with("pitch", spawn.pitch.clamp(-90.0, 90.0)),
+    );
+    soulshale_storage::write_saved_data(folder, LEVEL_OVERRIDES, data)
 }
 
 /// Region files upgraded at the same time by the upgrade of old worlds: the cores the server

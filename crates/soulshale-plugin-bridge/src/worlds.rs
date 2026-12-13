@@ -178,6 +178,14 @@ impl WorldsGlobal for Services {
                     .into_owned()
             })
             .unwrap_or_default();
+        // An extra world in a dimension folder of the default world (Paper 26's place) is that
+        // folder, as Paper's World.getWorldFolder (Multiverse deletes it).
+        let key_dir = key_dir.or_else(|| {
+            (folder.is_some()
+                && Path::new(&dimension_dir)
+                    .starts_with(Path::new(&self.level_name).join("dimensions")))
+            .then(|| dimension_dir.clone())
+        });
         out(&WorldInfo {
             size: soulshale_abi::size_of::<WorldInfo>(),
             world,

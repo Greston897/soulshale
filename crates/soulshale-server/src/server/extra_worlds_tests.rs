@@ -8,6 +8,8 @@ use soulshale_abi::{status, worlds::environment, worlds::world_flag};
 use soulshale_plugin_host::WorldCreator;
 use soulshale_plugin_host::api::{Caller, PlayersGlobal, WorldHandles, WorldsGlobal, WorldsRead};
 
+use std::path::Path;
+
 use super::*;
 use crate::dimensions::Environment;
 
@@ -22,6 +24,11 @@ fn start(name: &str, toml: &str) -> (PathBuf, Server) {
     ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
+    (dir.clone(), start_in(&dir, toml))
+}
+
+/// Starts a server in the folder `dir`, keeping what is in it.
+fn start_in(dir: &Path, toml: &str) -> Server {
     fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     // The watchdog's limit above `WAIT`: a synchronous world open under heavy parallel test
     // load can take longer than the default 60 s tick, and the watchdog would end the whole
@@ -39,10 +46,10 @@ fn start(name: &str, toml: &str) -> (PathBuf, Server) {
         format!("profile = \"vanilla\"\n{toml}"),
     )
     .unwrap();
-    let mut builder = ServerBuilder::new(&dir);
+    let mut builder = ServerBuilder::new(dir);
     builder.vanilla_pack(VanillaPack::None).network(false);
     builder.harness = true;
-    (dir, builder.start().expect("server starts"))
+    builder.start().expect("server starts")
 }
 
 impl Server {
@@ -155,6 +162,34 @@ fn open(services: &crate::plugins::Services, name: &str, flags: u32) -> Result<W
         .map_err(|e| e.code)
 }
 
+/// A world in a dimension folder as Paper 26 writes and reads it: settings under the Vanilla
+/// key `stem` of its environment, the spawn and the other entries Paper's
+/// `level_overrides.dat` requires, and at least two of what Multiverse-Core 5 counts as a world
+/// (`level.dat`, `data/`, `region/`, ...) from the start.
+fn assert_paper_world(folder: &Path, stem: &str) {
+    let settings = soulshale_storage::read_saved_data(folder, "minecraft:world_gen_settings")
+        .unwrap()
+        .expect("world settings");
+    let dimensions = settings
+        .get("dimensions")
+        .and_then(|d| d.as_compound())
+        .unwrap();
+    assert!(dimensions.get(stem).is_some(), "{dimensions:?}");
+    let overrides = soulshale_storage::read_saved_data(folder, "paper:level_overrides")
+        .unwrap()
+        .expect("Paper's level overrides");
+    for field in [
+        "spawn",
+        "game_time",
+        "initialized",
+        "game_type",
+        "difficulty_settings",
+    ] {
+        assert!(overrides.get(field).is_some(), "{field} in {overrides:?}");
+    }
+    assert!(folder.join("level.dat").is_file() && folder.join("data").is_dir());
+}
+
 fn info(services: &crate::plugins::Services, world: WorldId) -> (u32, u32, i64, String, String) {
     let mut found = None;
     WorldsGlobal::info(
@@ -188,15 +223,16 @@ fn extra_worlds_load_move_players_and_unload() {
     assert_eq!(lobby, WorldId(3));
     assert_eq!(dims.seed(lobby), Some(42));
     assert_eq!(dims.extra_environment(lobby), Some(Environment::Normal));
-    assert!(dir.join("lobby/level.dat").exists());
+    // A new world is a dimension folder of the default world, as Paper 26 keeps it.
+    let lobby_dir = dir.join("world/dimensions/minecraft/lobby");
+    assert!(!dir.join("lobby").exists());
+    assert!(lobby_dir.join("level.dat").exists());
     assert!(
-        dir.join("lobby/data/minecraft/world_gen_settings.dat")
+        lobby_dir
+            .join("data/minecraft/world_gen_settings.dat")
             .exists()
     );
-    assert!(
-        lock_world(&dir.join("lobby")).is_err(),
-        "a loaded world is locked"
-    );
+    assert!(lock_world(&lobby_dir).is_err(), "a loaded world is locked");
 
     // A plugin creates a world: its index now, loaded in the next global phase.
     let services = server.services();
@@ -209,9 +245,17 @@ fn extra_worlds_load_move_players_and_unload() {
     let (env, flags, seed, folder, dimension_dir) = info(&services, arena);
     assert_eq!(env, environment::NETHER);
     assert_eq!(flags, world_flag::LOADED | world_flag::EXTRA);
-    assert_eq!((seed, folder.as_str()), (7, "Arena"));
-    // Paper's World.getWorldPath: the folder of the chunks, also the default world's overworld.
-    assert_eq!(dimension_dir, "Arena/dimensions/minecraft/arena");
+    // Paper's World.getWorldFolder and getWorldPath: the dimension folder (Multiverse deletes
+    // it), also the default world's overworld.
+    assert_eq!(
+        (seed, folder.as_str()),
+        (7, "world/dimensions/minecraft/arena")
+    );
+    assert_eq!(dimension_dir, "world/dimensions/minecraft/arena");
+    assert_paper_world(
+        &dir.join("world/dimensions/minecraft/arena"),
+        "minecraft:the_nether",
+    );
     let overworld = info(&services, WorldId(0));
     assert_eq!(
         (overworld.3.as_str(), overworld.4.as_str()),
@@ -271,7 +315,7 @@ fn extra_worlds_load_move_players_and_unload() {
     server.step_once();
     assert!(!dims.is_loaded(lobby));
     assert_eq!(dims.world("minecraft:lobby"), None);
-    drop(lock_world(&dir.join("lobby")).expect("an unloaded world's folder is free"));
+    drop(lock_world(&lobby_dir).expect("an unloaded world's folder is free"));
     assert_eq!(
         open(&services, "missing", world_create_flag::EXISTING).map(|h| h.index),
         Err(status::NOT_FOUND)
@@ -284,6 +328,86 @@ fn extra_worlds_load_move_players_and_unload() {
     assert_eq!(dims.world("minecraft:lobby"), Some(lobby));
     assert_eq!(dims.seed(lobby), Some(42));
 
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A new world goes into the default world's dimension folder of its key also when that folder
+/// exists already, empty (Multiverse-Core 5 checks that folder and refused a world kept in
+/// `<name>/` beside it); it loads there after a restart. A world in its own folder from before
+/// stays and loads there.
+#[test]
+fn new_worlds_are_dimension_folders_and_old_ones_stay() {
+    let (dir, mut server) = start("layout", "");
+    let hub_dir = dir.join("world/dimensions/minecraft/hub");
+    fs::create_dir_all(&hub_dir).unwrap();
+    let old_dir = dir.join("Old");
+    crate::world_setup::WorldGen::create_single(
+        &old_dir,
+        ("minecraft:old", "minecraft:the_nether"),
+        None,
+        5,
+        true,
+    )
+    .unwrap();
+    soulshale_storage::level_dat::LevelData::new("Old")
+        .write(&old_dir)
+        .unwrap();
+
+    let services = server.services();
+    let hub = open(&services, "Hub", world_create_flag::SEED).unwrap();
+    let hub = WorldId(u16::try_from(hub.index).unwrap());
+    server.step_until_loaded(hub);
+    assert!(!dir.join("Hub").exists());
+    assert_paper_world(&hub_dir, "minecraft:the_nether");
+    assert!(
+        hub_dir.join("soulshale/format").is_file(),
+        "a new world takes storage.world-format"
+    );
+    let old = open(&services, "Old", world_create_flag::EXISTING).unwrap();
+    let old = WorldId(u16::try_from(old.index).unwrap());
+    server.step_until_loaded(old);
+    assert_eq!(server.global.world.dimensions.seed(old), Some(5));
+    let (_, _, _, folder, dimension_dir) = info(&services, old);
+    assert_eq!(
+        (folder.as_str(), dimension_dir.as_str()),
+        ("Old", "Old/dimensions/minecraft/old")
+    );
+    assert!(!dir.join("world/dimensions/minecraft/old").exists());
+    server.shutdown();
+
+    // After a restart both load where they are.
+    let mut server = start_in(&dir, "");
+    let services = server.services();
+    for (name, seed) in [("Hub", 7), ("Old", 5)] {
+        let id = open(&services, name, world_create_flag::EXISTING).unwrap();
+        let id = WorldId(u16::try_from(id.index).unwrap());
+        server.step_until_loaded(id);
+        assert_eq!(
+            server.global.world.dimensions.seed(id),
+            Some(seed),
+            "{name}"
+        );
+    }
+    assert!(!dir.join("Hub").exists());
+    assert!(!dir.join("world/dimensions/minecraft/old").exists());
+
+    // Deleted after unloading (Multiverse's /mv delete), it is created anew in the same place.
+    let hub = server
+        .global
+        .world
+        .dimensions
+        .world("minecraft:hub")
+        .unwrap();
+    services
+        .unload(&Caller::server(), handle(&services, hub), false)
+        .unwrap();
+    server.step_once();
+    fs::remove_dir_all(&hub_dir).unwrap();
+    let again = open(&services, "Hub", world_create_flag::SEED).unwrap();
+    assert_eq!(again.index, u32::from(hub.0));
+    server.step_until_loaded(hub);
+    assert_paper_world(&hub_dir, "minecraft:the_nether");
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
@@ -365,7 +489,10 @@ fn new_worlds_prepare_off_the_server_thread() {
     let (loads, to_report) = server.sync_loads_to_report(void);
     assert_eq!(loads, 121, "the spawn search ran");
     assert_eq!(to_report, 0, "the spawn search blocked no tick");
-    assert!(dir.join("Void/level.dat").exists());
+    assert!(
+        dir.join("world/dimensions/minecraft/void/level.dat")
+            .exists()
+    );
 
     // #700: a spawn its creator gives (Bukkit's getFixedSpawnLocation) is taken as it is: the
     // world opens at once and loads no chunk.
@@ -381,7 +508,10 @@ fn new_worlds_prepare_off_the_server_thread() {
         "nothing to prepare"
     );
     assert_eq!(server.sync_loads_to_report(fixed).0, 0, "no spawn search");
-    assert!(dir.join("Fixed/level.dat").exists());
+    assert!(
+        dir.join("world/dimensions/minecraft/fixed/level.dat")
+            .exists()
+    );
 
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
