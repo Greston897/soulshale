@@ -164,8 +164,21 @@ pub fn set_block(
     Ok(1)
 }
 
-/// `FillCommand.fillBlocks`.
+/// `FillCommand.fillBlocks`: its block changes are one batch ([`Level::block_batch`]).
 pub fn fill(
+    mode: FillMode,
+    args: &Args,
+    source: &CommandSource,
+    env: &mut Env<'_>,
+) -> Result<i32, CommandError> {
+    Level::block_batch_in(
+        env,
+        |env| &mut *env.level,
+        |env| fill_blocks(mode, args, source, env),
+    )
+}
+
+fn fill_blocks(
     mode: FillMode,
     args: &Args,
     source: &CommandSource,
@@ -380,15 +393,16 @@ fn clone_collect(env: &mut Env<'_>, plan: &ClonePlan, same_world: bool) -> Clone
     }
     if plan.mode == CloneMode::Move {
         let flags = clone_flags(plan.strict);
-        let level = &mut *env.level;
-        let barrier = ids::BARRIER.default_state();
-        for &pos in &out.clear {
-            level.set_block(pos, barrier, place_flags(true));
-        }
-        let standard = if plan.strict { flags } else { update::ALL };
-        for &pos in &out.clear {
-            level.set_block(pos, BlockState::AIR, standard);
-        }
+        env.level.block_batch(|level| {
+            let barrier = ids::BARRIER.default_state();
+            for &pos in &out.clear {
+                level.set_block(pos, barrier, place_flags(true));
+            }
+            let standard = if plan.strict { flags } else { update::ALL };
+            for &pos in &out.clear {
+                level.set_block(pos, BlockState::AIR, standard);
+            }
+        });
     }
     out
 }
@@ -403,8 +417,13 @@ fn clone_flags(strict: bool) -> u32 {
 }
 
 /// The destination part of `CloneCommands.clone`: barriers, the blocks, the block entity data,
-/// the neighbour updates; returns the number of blocks set.
+/// the neighbour updates, as one batch ([`Level::block_batch`]); returns the number of blocks
+/// set.
 fn clone_place(level: &mut Level, blocks: CloneBlocks, strict: bool, same_world: bool) -> i32 {
+    level.block_batch(|level| clone_blocks(level, blocks, strict, same_world))
+}
+
+fn clone_blocks(level: &mut Level, blocks: CloneBlocks, strict: bool, same_world: bool) -> i32 {
     let flags = clone_flags(strict);
     let barrier_flags = place_flags(true);
     let barrier = ids::BARRIER.default_state();

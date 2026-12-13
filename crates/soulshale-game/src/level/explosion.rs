@@ -532,14 +532,17 @@ impl Level {
             return;
         };
         if blast.interaction != BlockInteraction::Keep {
-            self.interact_with_blocks(
-                &mut blast.targets,
-                blast.source,
-                blast.indirect,
-                blast.interaction,
-                blast.radius,
-                blast.center,
-            );
+            // Nothing moves while the blocks break: one batch for the navigating mobs.
+            self.block_batch(|level| {
+                level.interact_with_blocks(
+                    &mut blast.targets,
+                    blast.source,
+                    blast.indirect,
+                    blast.interaction,
+                    blast.radius,
+                    blast.center,
+                );
+            });
         }
         if blast.fire {
             self.create_fire(&blast.targets);

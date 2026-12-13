@@ -396,6 +396,20 @@ pub fn place(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
+    // Its block changes are one batch for the navigating mobs.
+    soulshale_game::level::Level::block_batch_in(
+        env,
+        |env| &mut *env.level,
+        |env| place_in(op, args, source, env),
+    )
+}
+
+fn place_in(
+    op: PlaceOp,
+    args: &Args,
+    source: &CommandSource,
+    env: &mut Env<'_>,
+) -> Result<i32, CommandError> {
     use soulshale_game::level::place::PlaceArea;
     use soulshale_worldgen::place as wgp;
     this_world(source, env)?;
