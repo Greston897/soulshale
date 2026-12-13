@@ -25,6 +25,7 @@ use soulshale_protocol::text::Component;
 
 mod item_components;
 mod nbt;
+mod pass;
 pub use item_components::*;
 pub use nbt::*;
 
@@ -224,6 +225,9 @@ pub struct BlockEntities {
     tickers: Vec<(BlockPos, u32)>,
     /// `pendingBlockEntityTickers`.
     pending: Vec<(BlockPos, u32)>,
+    /// Ticker slots that died (block entity removed or replaced by one that does not tick)
+    /// since the last pass that looked up every slot.
+    ticker_deaths: usize,
     next_ticker: u32,
     /// The next [`Entry::id`].
     next_id: u32,
@@ -362,7 +366,10 @@ impl BlockEntities {
                 self.pending.push((pos, id));
                 Some(id)
             }
-            (false, _) => None,
+            (false, old) => {
+                self.ticker_deaths += usize::from(old.is_some());
+                None
+            }
         };
         let new_listener = listener_of(pos, &entity);
         self.change_seq += 1;
@@ -412,6 +419,7 @@ impl BlockEntities {
         let chunk = pos.chunk();
         let entries = self.chunks.get_mut(&chunk)?;
         let removed = entries.remove(&pos)?;
+        self.ticker_deaths += usize::from(removed.ticker.is_some());
         if entries.is_empty() {
             self.chunks.remove(&chunk);
         }
@@ -937,43 +945,71 @@ impl Level {
         }
     }
 
+    /// The pass, with the chunk of each ticker asked once per run of tickers in it
+    /// ([`pass::ChunkMemo`]): tickers of a chunk that does not tick are passed over without
+    /// looking up their slot, so a dead one among them leaves the list only once its chunk
+    /// ticks, unloads or the dead slots add up ([`BlockEntities::ticker_deaths`]). It never
+    /// runs, so the tickers that run, their order and their checks are Vanilla's.
     fn tick_block_entities_with<T: Timer>(&mut self, timer: &mut T) {
         let store = &mut self.block_entities;
         let pending = std::mem::take(&mut store.pending);
         store.tickers.extend(pending);
+        let sweep = store.ticker_deaths > store.tickers.len() / 16 + 64;
+        if sweep {
+            store.ticker_deaths = 0;
+        }
+        let mut memo = pass::ChunkMemo::default();
         let mut index = 0;
         let mut kept = 0;
         while index < self.block_entities.tickers.len() {
             let (pos, id) = self.block_entities.tickers[index];
             index += 1;
-            let ticker = match self.block_entities.entry(pos) {
-                Some(entry) if entry.ticker == Some(id) => ticker_of(&entry.entity),
-                _ => continue,
+            let keep = match memo.of(self, pos.chunk()) {
+                pass::Chunk::Gone => false,
+                pass::Chunk::Idle if !sweep => true,
+                pass::Chunk::Idle => self
+                    .block_entities
+                    .entry(pos)
+                    .is_some_and(|entry| entry.ticker == Some(id)),
+                pass::Chunk::Ticks => self.tick_ticker(timer, pos, id),
             };
-            let tickers = &mut self.block_entities.tickers;
-            tickers[kept] = (pos, id);
-            kept += 1;
-            let Some(ticker) = ticker else {
-                continue;
-            };
-            // `LevelChunk.isTicking`: inside the world border and in a ticking chunk.
-            if !self.border.is_block_within_bounds(pos) || !self.is_block_ticking(pos.chunk()) {
-                continue;
-            }
-            let state = self.block(pos);
-            if self
-                .block_entities
-                .get(pos)
-                .is_some_and(|entity| is_valid(entity, state))
-            {
-                let mark = timer.start();
-                ticker(self, pos, state);
-                timer.record(pos, mark, || {
-                    BlockCost::BlockEntity(state.block().info().block_entity)
-                });
+            if keep {
+                self.block_entities.tickers[kept] = (pos, id);
+                kept += 1;
             }
         }
         self.block_entities.tickers.truncate(kept);
+    }
+
+    /// One ticker `(pos, id)` in a block ticking chunk: it runs if its slot is live, it is
+    /// inside the world border and its block fits its block entity. Returns whether it stays
+    /// in the list (its slot is live).
+    #[inline]
+    fn tick_ticker<T: Timer>(&mut self, timer: &mut T, pos: BlockPos, id: u32) -> bool {
+        let ticker = match self.block_entities.entry(pos) {
+            Some(entry) if entry.ticker == Some(id) => ticker_of(&entry.entity),
+            _ => return false,
+        };
+        let Some(ticker) = ticker else {
+            return true;
+        };
+        // `LevelChunk.isTicking`: inside the world border (the chunk ticks).
+        if !self.border.is_block_within_bounds(pos) {
+            return true;
+        }
+        let state = self.block(pos);
+        if self
+            .block_entities
+            .get(pos)
+            .is_some_and(|entity| is_valid(entity, state))
+        {
+            let mark = timer.start();
+            ticker(self, pos, state);
+            timer.record(pos, mark, || {
+                BlockCost::BlockEntity(state.block().info().block_entity)
+            });
+        }
+        true
     }
 }
 

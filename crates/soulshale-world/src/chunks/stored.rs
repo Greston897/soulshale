@@ -194,6 +194,7 @@ impl Chunks {
             let Some(mut holder) = self.holders.map_mut().remove(&pos) else {
                 continue;
             };
+            self.ticking_epoch += 1;
             self.idle.unloaded += 1;
             system.note_unloaded(now, pos);
             if !holder.sent {

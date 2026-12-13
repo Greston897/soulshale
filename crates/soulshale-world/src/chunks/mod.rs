@@ -480,6 +480,9 @@ pub struct Chunks {
     unpack_ticks: Vec<ChunkPos>,
     /// Whether a chunk became full or a level changed since [`Self::unpack_ticks`] was checked.
     ticking_changed: bool,
+    /// Moves on with every change that can change [`Chunks::is_block_ticking`] of a chunk
+    /// ([`Chunks::ticking_epoch`]).
+    ticking_epoch: u64,
     /// Chunks that passed the spawn step since the last [`Self::take_generated`].
     generated: Vec<ChunkPos>,
     /// Chunks that became live since the last [`Chunks::take_promoted`].
@@ -678,6 +681,7 @@ impl Chunks {
             post_process: Vec::new(),
             unpack_ticks: Vec::new(),
             ticking_changed: false,
+            ticking_epoch: 0,
             generated: Vec::new(),
             promoted: Vec::new(),
             ready: ready::ReadyLog::default(),
