@@ -538,3 +538,49 @@ fn data_merge_reaches_the_kind_data_of_objects() {
         run(&mut world, &format!("kill {target}"));
     }
 }
+
+/// `/data merge entity` (plugins' `Item.setOwner`, `setThrower`, `setHealth`,
+/// `TNTPrimed.setSource`, `setBlockData`) reaches an item's owner, thrower and health and
+/// primed TNT's block and owner.
+#[test]
+fn data_merge_reaches_item_and_tnt_keys() {
+    let mut world = world();
+    let item = summon(
+        &mut world,
+        ids::ITEM,
+        "{NoGravity:1b,Item:{id:\"minecraft:stone\",count:1}}",
+    );
+    run(
+        &mut world,
+        "data merge entity @e[type=item,limit=1] {Owner:[I;1,2,3,4],Thrower:[I;5,6,7,8],Health:3s}",
+    );
+    let i = world.level().entities.item(item).unwrap();
+    let uuid = |a: u128, b: u128, c: u128, d: u128| (a << 96) | (b << 64) | (c << 32) | d;
+    assert_eq!(
+        (i.target, i.thrower, i.health),
+        (Some(uuid(1, 2, 3, 4)), Some(uuid(5, 6, 7, 8)), 3)
+    );
+    let pig = summon(&mut world, ids::PIG, "{NoAI:1b}");
+    let tnt = summon(&mut world, ids::TNT, "{NoGravity:1b,fuse:200s}");
+    let u = world.level().entities.store.get(pig).unwrap().uuid();
+    let part = |s: u32| (u >> s) as u32 as i32;
+    run(
+        &mut world,
+        &format!(
+            "data merge entity @e[type=tnt,limit=1] {{block_state:{{Name:\"minecraft:stone\"}},owner:[I;{},{},{},{}]}}",
+            part(96),
+            part(64),
+            part(32),
+            part(0)
+        ),
+    );
+    let t = world.level().entities.primed_tnt(tnt).unwrap();
+    assert_eq!(
+        (t.state, t.owner, t.fuse),
+        (
+            soulshale_data::block::ids::STONE.default_state(),
+            Some(pig),
+            200
+        )
+    );
+}
