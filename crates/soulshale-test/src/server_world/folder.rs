@@ -125,21 +125,9 @@ pub(super) fn install_level(level: &Path, world_dir: &Path) -> Result<(), String
 
 /// Copies the saved data (`data/`: the dragon fight, the border...) of the recorded
 /// dimensions of `spec` (`world.snapshot` and `world.dimensions`) into their folders in the
-/// scenario world `world_dir`, like `ScenarioRecorder`.
+/// scenario world `world_dir`, like `ScenarioRecorder`, without their chunk tickets
+/// ([`copy_snapshot_data`]).
 pub(super) fn install_snapshot_data(spec: &WorldSpec, world_dir: &Path) -> Result<(), String> {
-    fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)? {
-            let entry = entry?;
-            let kind = entry.file_type()?;
-            if kind.is_dir() {
-                copy(&entry.path(), &to.join(entry.file_name()))?;
-            } else if kind.is_file() {
-                std::fs::copy(entry.path(), to.join(entry.file_name()))?;
-            }
-        }
-        Ok(())
-    }
     let snapshots = spec
         .snapshot
         .iter()
@@ -153,10 +141,35 @@ pub(super) fn install_snapshot_data(spec: &WorldSpec, world_dir: &Path) -> Resul
         let data = dir.join("data");
         if data.is_dir() {
             let target = soulshale_storage::dimension_dir(world_dir, dimension).join("data");
-            copy(&data, &target).map_err(|e| format!("{}: {e}", data.display()))?;
+            copy_snapshot_data(&data, &target).map_err(|e| format!("{}: {e}", data.display()))?;
         }
     }
     Ok(())
+}
+
+/// The saved chunk tickets of a dimension, relative to its `data/` folder.
+const CHUNK_TICKETS: &str = "minecraft/chunk_tickets.dat";
+
+/// Copies a snapshot's `data/` folder `from` to `to`, all but its chunk tickets: a scenario's
+/// forced chunks are its own (`world.forced`, `force` and `unforce`), and the tickets a snapshot
+/// was saved with (the `/forceload` of a parity world's preparation) would make Vanilla tick
+/// chunks the scenario does not hold (`ScenarioRecorder.copySnapshotData` leaves them out too).
+fn copy_snapshot_data(from: &Path, to: &Path) -> std::io::Result<()> {
+    fn copy(from: &Path, to: &Path, rel: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            let rel = rel.join(entry.file_name());
+            if kind.is_dir() {
+                copy(&entry.path(), &to.join(entry.file_name()), &rel)?;
+            } else if kind.is_file() && rel != Path::new(CHUNK_TICKETS) {
+                std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+            }
+        }
+        Ok(())
+    }
+    copy(from, to, Path::new(""))
 }
 
 /// A fresh server directory for `spec`: EULA, `soulshale.toml`, `server.properties` and the
@@ -232,4 +245,30 @@ pub(super) fn server_dir(spec: &WorldSpec) -> Result<PathBuf, String> {
     #[cfg(unix)]
     std::os::unix::fs::symlink(&cache, dir.join("cache")).map_err(io)?;
     Ok(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    /// A snapshot's saved data reaches the scenario world without its chunk tickets.
+    #[test]
+    fn snapshot_data_leaves_out_chunk_tickets() {
+        let dir = std::env::temp_dir().join(format!("snapshot-data-{}", std::process::id()));
+        let (from, to) = (dir.join("from"), dir.join("to"));
+        let mc = from.join("minecraft");
+        std::fs::create_dir_all(&mc).expect("create");
+        for file in ["chunk_tickets.dat", "world_border.dat", "raids.dat"] {
+            std::fs::write(mc.join(file), file).expect("write");
+        }
+        std::fs::write(from.join("chunk_tickets.dat"), "other").expect("write");
+        super::copy_snapshot_data(&from, &to).expect("copy");
+        let exists = |rel: &str| to.join(rel).is_file();
+        assert!(!exists("minecraft/chunk_tickets.dat"));
+        assert!(exists("minecraft/world_border.dat"));
+        assert!(exists("minecraft/raids.dat"));
+        assert!(
+            exists("chunk_tickets.dat"),
+            "only the dimension's ticket file is left out"
+        );
+        std::fs::remove_dir_all(&dir).expect("clean up");
+    }
 }
