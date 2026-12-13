@@ -653,22 +653,20 @@ pub fn load(d: &mut MissileData, tag: &Compound) {
         .map_or(0, |v| u8::try_from(v & 255).unwrap_or(0));
     d.arrow_hit_sound =
         tag.get("SoundEvent").and_then(Tag::as_str) == Some("minecraft:entity.arrow.hit");
-    if let Some(state) = tag
+    d.ints[1] = tag
         .get("inBlockState")
         .and_then(crate::level::block_entity::read_state_codec)
-    {
-        d.ints[1] = i32::from(state.0) + 1;
-    }
-    if boolean("DealtDamage") {
-        d.ints[2] |= DEALT;
-    }
+        .map_or(0, |state| i32::from(state.0) + 1);
+    d.ints[2] = (d.ints[2] & !DEALT) | if boolean("DealtDamage") { DEALT } else { 0 };
     d.base_damage = crate::mob::entity_nbt::get_double(tag, "damage").unwrap_or(2.0);
     d.pickup = crate::mob::entity_nbt::get_int(tag, "pickup")
         .map_or(0, |v| u8::try_from(v).unwrap_or(0).min(2));
-    if d.item.is_empty()
-        && let Some(Tag::Compound(c)) = tag.get("item")
-    {
-        d.item = crate::inventory::stack_from_nbt(c);
+    // `AbstractArrow.readAdditionalSaveData`: a missing item is the default pickup item.
+    if d.item.is_empty() {
+        d.item = match tag.get("item") {
+            Some(Tag::Compound(c)) => crate::inventory::stack_from_nbt(c),
+            _ => crate::mob::equipment::stack("minecraft:trident"),
+        };
     }
     d.ints[3] = loyalty(&d.item);
 }
