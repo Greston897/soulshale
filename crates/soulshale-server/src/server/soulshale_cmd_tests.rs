@@ -259,14 +259,14 @@ fn control_socket_suggests_without_blocked_commands() {
 fn a_plugin_command_runs_at_once_with_its_result() {
     // A plugin's command runs now (`soulshale.commands.run`, #600): the result comes back at
     // once and the next line sees what the previous one did.
-    use crate::commands::plugin_run::{self, Sender};
+    use crate::plugins::plugin_run::{self, Sender};
     let (dir, mut server) = start("plugin-run", "profile = \"vanilla\"\n");
-    let global = Arc::clone(&server.global);
+    let frame = Arc::clone(&server.frame);
     let world = match &mut server.worlds {
         Worlds::Sequential(worlds) => worlds[0].as_mut().unwrap(),
         Worlds::Parallel(_) => panic!("sequential worlds"),
     };
-    let mut run = |line: &str| plugin_run::run(world, &global, Sender::Console, line).unwrap();
+    let mut run = |line: &str| plugin_run::run(world, &*frame, Sender::Console, line).unwrap();
 
     let added = run("scoreboard objectives add t dummy");
     assert!(

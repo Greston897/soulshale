@@ -344,7 +344,7 @@ pub(crate) fn tick(
     }
     let mut scores = Vec::new();
     let mut order = Vec::new();
-    let hooks = crate::plugins::Hooks::of(global, dimension);
+    let hooks = crate::plugins::hooks(global, dimension);
     let mut fire = Vec::new();
     for (id, player) in players.iter_mut() {
         let Some(entity) = level.entities.store.get(id) else {
@@ -764,7 +764,7 @@ fn fire_scores(
 /// statistics of every tick): Vanilla changes the scores at once, so they are in place before
 /// the next tick's commands and functions read them.
 fn apply_tick_scores(level: &mut Level, global: &Global, dimension: &str) {
-    let hooks = crate::plugins::Hooks::of(global, dimension);
+    let hooks = crate::plugins::hooks(global, dimension);
     // Without a statistic objective and a plugin listening for the increases, the changes
     // change nothing: dropped in place, without taking and handing them on.
     if !hooks.wants(soulshale_game::hooks::EventKind::PlayerStatistic)

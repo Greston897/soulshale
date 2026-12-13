@@ -24,12 +24,15 @@
 # 125: + the SDK's player data store (`slots::player_data`): its five C callbacks and the
 # reads of the host's records and sinks in them.
 "crates/soulshale-plugin" = 125
+# 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
+"crates/soulshale-plugin-bridge" = 27
 # 157: + the calls into a plugin's player data store and the push of its player list
 # (`player_data.rs`).
 "crates/soulshale-plugin-host" = 157
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 21
 "crates/soulshale-proxy" = 3
-"crates/soulshale-server" = 29
+# 2: what stayed after the plugin bridge (27) moved to soulshale-plugin-bridge.
+"crates/soulshale-server" = 2
 "crates/soulshale-world" = 2
 "crates/soulshale-worldgen" = 2
 "examples/service" = 6

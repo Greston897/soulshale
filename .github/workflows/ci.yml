@@ -709,7 +709,7 @@ jobs:
           out=target/testserver-bin
           mkdir -p "$out"
           cp target/release-fast/soulshale "$SIDE_TARGET/release-fast/soulshale-proxy" \
-            crates/soulshale-server/openbukkit.txt "$out/"
+            crates/soulshale-plugin-bridge/openbukkit.txt "$out/"
           echo "$GITHUB_SHA" > "$out/commit"
           for ex in hello packets; do
             mkdir -p "$out/examples/$ex"

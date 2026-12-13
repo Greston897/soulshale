@@ -10,6 +10,7 @@
     clippy::as_conversions
 )]
 
+pub mod actor;
 mod admin;
 pub mod chat;
 pub mod chorus;

@@ -45,7 +45,12 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
             let keys = global.world.extra_data;
             searches.push(scope.spawn(move || {
                 let pos = world.search_dimension_spawn(has_ceiling);
-                crate::plugins::block_spawn::init_own_spawn(world, keys, dimension.clone(), pos);
+                world.players.own_spawn = Some(crate::plugins::block_spawn::init_own_spawn(
+                    &world.data,
+                    keys,
+                    dimension.clone(),
+                    pos,
+                ));
                 (dimension, pos)
             }));
         }

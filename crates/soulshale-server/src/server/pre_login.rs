@@ -138,7 +138,7 @@ impl Server {
             let name = check.profile.name.clone();
             let host = crate::plugins::virtual_host(&check);
             let who = (uuid, name.as_str());
-            crate::plugins::login(&self.global, who, (&ip, &host), reason, refusal.clone())
+            crate::plugins::login(&*self.frame, who, (&ip, &host), reason, refusal.clone())
         } else {
             refusal.clone()
         };

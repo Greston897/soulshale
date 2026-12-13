@@ -541,7 +541,7 @@ pub(crate) fn start(
         .store(true, Ordering::Relaxed);
     let run = Run::new(Arc::clone(&job), spec.resume_at);
     frame.run_in_world(spec.world, move |w| {
-        w.plugin_tickets.pregen = Some(Box::new(run));
+        w.pregen = Some(Box::new(run));
     });
     Ok(job)
 }

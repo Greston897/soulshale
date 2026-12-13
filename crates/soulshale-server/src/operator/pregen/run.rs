@@ -236,7 +236,7 @@ fn ticks_have_room(global: &Global) -> bool {
 /// Before the world's chunk runtime ticks: ends a cancelled pregeneration, else applies the
 /// answered lookups, gives the next chunks their tickets and looks up the ones after them.
 pub(crate) fn admit(world: &mut ServerWorld, global: &Global) {
-    let Some(mut run) = world.plugin_tickets.pregen.take() else {
+    let Some(mut run) = world.pregen.take() else {
         return;
     };
     let job = Arc::clone(&run.job);
@@ -258,13 +258,13 @@ pub(crate) fn admit(world: &mut ServerWorld, global: &Global) {
         run.give_tickets(world);
         run.look_up(world);
     }
-    world.plugin_tickets.pregen = Some(run);
+    world.pregen = Some(run);
 }
 
 /// After the world's chunk runtime ticked: the chunks that became full lose their ticket; the
 /// pregeneration ends when every chunk is done.
 pub(crate) fn collect(world: &mut ServerWorld) {
-    let Some(mut run) = world.plugin_tickets.pregen.take() else {
+    let Some(mut run) = world.pregen.take() else {
         return;
     };
     let job = Arc::clone(&run.job);
@@ -285,5 +285,5 @@ pub(crate) fn collect(world: &mut ServerWorld) {
         finish(world.frame(), job, true);
         return;
     }
-    world.plugin_tickets.pregen = Some(run);
+    world.pregen = Some(run);
 }

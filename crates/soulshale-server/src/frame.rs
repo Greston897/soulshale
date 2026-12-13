@@ -12,6 +12,7 @@ use crate::server::ServerHandle;
 use crate::world::{ServerWorld, WorldId};
 
 mod commands;
+mod plugins;
 
 /// The server's handle and its operator tools; command execution reaches the server through
 /// it ([`soulshale_command_exec::CommandFrame`]).

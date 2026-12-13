@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pins a published Open Bukkit Layer release for `plugins.openbukkit.auto-setup`: downloads the
 # release's SHA256SUMS, verifies its build provenance attestation (made by the layer's release
-# workflow) and writes crates/soulshale-server/openbukkit.txt from it, with the layer's Java
+# workflow) and writes crates/soulshale-plugin-bridge/openbukkit.txt from it, with the layer's Java
 # release from the plugin.toml of its Linux x86_64 archive. Creates no tag and no
 # release; commit the changed file like any other change.
 #
@@ -10,7 +10,7 @@
 # Needs an authenticated `gh` (GitHub CLI 2.49 or newer for `gh attestation verify`).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-pin="$root/crates/soulshale-server/openbukkit.txt"
+pin="$root/crates/soulshale-plugin-bridge/openbukkit.txt"
 
 version="${1:?usage: $0 <version> [<owner/repository>]}"
 repo="${2:-hthoene/open-bukkit-layer}"

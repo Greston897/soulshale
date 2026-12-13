@@ -9,7 +9,7 @@ impl ServerWorld {
     /// and rain stops (with `advance_weather`).
     pub(super) fn skip_night(&mut self, global: &Global) {
         use soulshale_game::survival::rules::Rule;
-        let hooks = crate::plugins::Hooks::of(global, &self.dimension);
+        let hooks = crate::plugins::hooks(global, &self.dimension);
         if !soulshale_game::survival::sleep::skip_night(&mut self.level, &hooks) {
             return;
         }
@@ -83,8 +83,9 @@ impl ServerWorld {
             value: skip,
             ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::TimeSkip)
         };
-        crate::plugins::Hooks::of(global, &self.dimension).event_in(
-            Some(&mut crate::plugins::PluginWorld(self, global)),
+        let frame = std::sync::Arc::clone(&self.frame);
+        crate::plugins::hooks(global, &self.dimension.clone()).event_in(
+            Some(&mut crate::plugins::PluginWorld(self, &*frame)),
             &mut ev,
         );
         if ev.cancelled {

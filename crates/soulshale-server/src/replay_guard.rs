@@ -55,6 +55,24 @@ pub(crate) struct Guard {
     actions: Mutex<Vec<Action>>,
 }
 
+impl soulshale_plugin_bridge::HookGuard for Guard {
+    fn wants(&self, kind: EventKind) -> bool {
+        Guard::wants(kind)
+    }
+
+    fn event(&self, event: &mut soulshale_game::hooks::Event) -> bool {
+        Guard::event(self, event)
+    }
+
+    fn is_viewer(&self, player: u128) -> bool {
+        Guard::is_viewer(self, player)
+    }
+
+    fn interact(&self, player: u128, action: u32, hand: u32, item: &str) -> bool {
+        Guard::interact(self, player, action, hand, item)
+    }
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }

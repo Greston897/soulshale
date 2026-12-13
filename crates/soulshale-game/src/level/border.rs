@@ -526,6 +526,22 @@ impl super::Level {
     }
 }
 
+/// `ClientboundInitializeBorderPacket`.
+pub fn initialize_packet(
+    border: &WorldBorder,
+) -> soulshale_protocol::packets::play::clientbound::InitializeBorder {
+    soulshale_protocol::packets::play::clientbound::InitializeBorder {
+        center_x: border.center_x(),
+        center_z: border.center_z(),
+        old_size: border.size(),
+        new_size: border.lerp_target(),
+        lerp_time: border.lerp_time(),
+        absolute_max_size: border.absolute_max_size(),
+        warning_blocks: border.warning_blocks(),
+        warning_time: border.warning_time(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

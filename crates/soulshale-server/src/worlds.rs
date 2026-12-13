@@ -559,7 +559,7 @@ impl WorldFactory {
         level.set_loot_access(Arc::new(crate::progress::ServerLootAccess::new(global)));
         if !global.plugin.plugins.plugins().is_empty() || global.diagnostics.replay_guard.is_some()
         {
-            level.set_hooks(Arc::new(crate::plugins::WorldHooks::new(global, id)));
+            level.set_hooks(Arc::new(crate::plugins::world_hooks(global, id)));
         }
         level.set_structure_templates(Arc::clone(&global.world.templates));
         if let Some(packs) = &self.packs {

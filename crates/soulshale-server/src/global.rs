@@ -3,6 +3,7 @@
 use std::sync::{Arc, OnceLock, Weak};
 
 pub use soulshale_command_exec::Systems;
+pub use soulshale_plugin_bridge::PluginParts;
 pub use soulshale_server_state::parts::{ChatTypes, GameSlot, Roster, Ticking, WorldState};
 
 /// Server-wide state shared with all worlds: named parts, each with one owner that changes
@@ -43,23 +44,6 @@ pub struct ServerDiagnostics {
     /// The replay viewer's guard of its viewers (`debug.replay-library`), in front of the
     /// plugins' hooks.
     pub(crate) replay_guard: Option<Arc<crate::replay_guard::Guard>>,
-}
-
-/// The plugins and what they hold. Owner: the plugin bridge.
-#[derive(Debug)]
-pub struct PluginParts {
-    /// The plugins.
-    pub(crate) plugins: soulshale_plugin_host::PluginHost,
-    /// The packet tap the network layer asks about every packet (the plugins' packet
-    /// listeners).
-    pub(crate) packet_tap: Arc<soulshale_protocol::tap::PacketTap>,
-    /// The item stacks plugins hold (`soulshale.items`).
-    pub(crate) item_stacks: Arc<crate::plugins::Stacks>,
-    /// What only some clients see (`soulshale.client`), per viewer.
-    pub(crate) client_views: crate::client_views::ClientViews,
-    /// A plugin asked for chunks since the last tick (a chunk ticket or request): an empty
-    /// server does not pause while plugins pregenerate, and a paused one resumes.
-    pub(crate) plugin_chunk_work: std::sync::atomic::AtomicBool,
 }
 
 /// Connections, frontends and what the server tells clients and the console about itself.

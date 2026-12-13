@@ -28,7 +28,7 @@ impl WorldPlayers {
         crate::commands::answer_suggestions(&mut level.entities, &global.parts(), &**frame, world);
         for (uuid, reconfigured) in std::mem::take(&mut self.left) {
             crate::scoreboard::left(&global.parts(), uuid);
-            crate::client_views::left(global, uuid, reconfigured);
+            crate::client_views::left(&**frame, uuid, reconfigured);
             global.systems.game.bossbars().player_disconnected(uuid);
             if let Some(entry) = global.roster.players.remove(Uuid(uuid)) {
                 crate::voice::leave(global, uuid);
@@ -37,7 +37,7 @@ impl WorldPlayers {
                     .players
                     .broadcast(&join::player_info_remove(uuid), None);
                 if !reconfigured {
-                    crate::plugins::connection_close(global, &entry);
+                    crate::plugins::connection_close(&**frame, &entry);
                 }
             }
         }

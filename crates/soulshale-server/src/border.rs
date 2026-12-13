@@ -4,7 +4,7 @@
 use soulshale_game::level::border::{Settings, WorldBorder};
 use soulshale_game::player::join::LevelPackets;
 use soulshale_protocol::Packet;
-use soulshale_protocol::packets::play::clientbound::{InitializeBorder, TickingState, TickingStep};
+use soulshale_protocol::packets::play::clientbound::{TickingState, TickingStep};
 use soulshale_storage::saved_data::SavedDataStore;
 use soulshale_world::entity::EntityId;
 
@@ -29,19 +29,7 @@ pub(crate) fn load(data: &SavedDataStore, game_time: i64, max_world_size: i32) -
     border
 }
 
-/// `ClientboundInitializeBorderPacket`.
-pub(crate) fn initialize(border: &WorldBorder) -> InitializeBorder {
-    InitializeBorder {
-        center_x: border.center_x(),
-        center_z: border.center_z(),
-        old_size: border.size(),
-        new_size: border.lerp_target(),
-        lerp_time: border.lerp_time(),
-        absolute_max_size: border.absolute_max_size(),
-        warning_blocks: border.warning_blocks(),
-        warning_time: border.warning_time(),
-    }
-}
+pub(crate) use soulshale_game::level::border::initialize_packet as initialize;
 
 /// The tick state packets (`ClientboundTickingStatePacket.from`, `ClientboundTickingStepPacket.from`).
 pub(crate) fn ticking(global: &Global) -> (TickingState, TickingStep) {
@@ -60,19 +48,6 @@ pub(crate) fn level_packets(border: &WorldBorder, global: &Global) -> LevelPacke
 
 /// A world border packet to the players of one world, except those a plugin gave their own
 /// border (`soulshale.client`).
-pub(crate) fn broadcast_border(
-    global: &Global,
-    entities: &soulshale_game::entities::Entities,
-    packet: &impl Packet,
-) {
-    broadcast_border_shared(
-        global,
-        entities,
-        &soulshale_protocol::SharedPacket::of(packet),
-    );
-}
-
-/// [`broadcast_border`] of an encoded packet.
 pub(crate) fn broadcast_border_shared(
     global: &Global,
     entities: &soulshale_game::entities::Entities,

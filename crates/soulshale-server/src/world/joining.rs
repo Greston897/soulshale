@@ -263,9 +263,9 @@ impl ServerWorld {
         let plugins = global.plugin.plugins.clone();
         if plugins.wants(soulshale_abi::events::event::PLAYER_JOIN) {
             let message = crate::players::joined_message(global, &name, uuid);
-            let message = crate::plugins::player_message(global, message, |json| {
+            let message = crate::plugins::player_message(&**frame, message, |json| {
                 plugins.player_join(
-                    &mut crate::plugins::PluginWorld(self, global),
+                    &mut crate::plugins::PluginWorld(self, &**frame),
                     uuid,
                     &name,
                     json,

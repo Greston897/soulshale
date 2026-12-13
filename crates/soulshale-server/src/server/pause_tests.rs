@@ -50,8 +50,7 @@ fn plugin_chunk_requests_resume_a_paused_server() {
     assert_eq!(server.tick_count, paused_at, "an empty server pauses");
 
     // A plugin asks for a chunk far from spawn: the server resumes and generates it.
-    let services = crate::plugins::Services::new(
-        &server.global,
+    let services = crate::plugins::services(
         &server.frame,
         &server.compute,
         &server.config,

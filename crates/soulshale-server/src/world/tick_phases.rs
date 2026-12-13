@@ -43,8 +43,9 @@ impl ServerWorld {
         self.handle_player_packets(ctx, false);
         self.players_moved(ctx, positions);
         lap!(self, NetworkIn);
-        crate::plugins::chunks::report_saved(self, ctx.global);
-        plugins.run_world_tasks(&mut crate::plugins::PluginWorld(self, ctx.global), ctx.tick);
+        let frame = Arc::clone(&self.frame);
+        crate::plugins::chunks::report_saved(self, &*frame);
+        plugins.run_world_tasks(&mut crate::plugins::PluginWorld(self, &*frame), ctx.tick);
         lap!(self, Plugins);
         started
     }
@@ -64,7 +65,8 @@ impl ServerWorld {
             .collect();
         lap!(self, NetworkIn);
         let plugins = ctx.global.plugin.plugins.clone();
-        plugins.players_moved(&mut crate::plugins::PluginWorld(self, ctx.global), &moves);
+        let frame = Arc::clone(&self.frame);
+        plugins.players_moved(&mut crate::plugins::PluginWorld(self, &*frame), &moves);
         lap!(self, Plugins);
     }
 
@@ -273,7 +275,15 @@ impl ServerWorld {
             // `ServerChunkCache.tick`: tickets that time out go first.
             level.chunks.purge_stale_tickets();
         }
-        crate::plugins::tick_chunk_runtime(self, ctx.global);
+        let pregen = self.pregen.is_some();
+        if pregen {
+            crate::operator::pregen::admit(self, ctx.global);
+        }
+        let frame = Arc::clone(&self.frame);
+        crate::plugins::tick_chunk_runtime(self, &*frame);
+        if pregen {
+            crate::operator::pregen::collect(self);
+        }
         self.level.post_process();
         lap!(self, Chunks);
         let level = &mut self.level;
@@ -394,7 +404,7 @@ impl ServerWorld {
         {
             // `Player.tick`'s sleep part; the sleeping player list follows joins, leaves and
             // game mode changes.
-            let hooks = crate::plugins::Hooks::of(ctx.global, &self.dimension);
+            let hooks = crate::plugins::hooks(ctx.global, &self.dimension);
             soulshale_game::survival::sleep::update_sleeping_player_list(&mut self.level);
             soulshale_game::survival::sleep::tick_players(&mut self.level, &hooks);
         }
