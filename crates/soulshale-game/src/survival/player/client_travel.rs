@@ -37,6 +37,9 @@ pub(super) struct VerticalCollision {
     /// The collided movement even where it is too tiny to move the player
     /// (`setOnGroundWithMovement` checks the supporting block with it).
     pub(super) collided: Vec3,
+    /// The way `Entity.move` records for the move (`addMovementThisTick`): the block effects
+    /// of the tick walk it too.
+    pub(super) way: Option<crate::survival::inside::Movement>,
 }
 
 /// `handleOnClimbable` before the server's own move of a player its client moves
@@ -97,8 +100,9 @@ pub fn server_step_solids(ents: &crate::entities::Entities, id: EntityId, out: &
 
 /// The `Entity.move(MoverType.SELF, deltaMovement)` of `Player.travel` for a player its client
 /// moves: how far the motion takes it past the blocks and the `solid` entity boxes in the way
-/// (after the small motion cut-off of `aiStep`, slowed by the `stuck` multiplier it takes),
-/// and its vertical collision.
+/// (after the small motion cut-off of `aiStep`, slowed by the `stuck` multiplier it takes,
+/// backed off from edges with the fall distance `edge_fall` of a player that stays on the
+/// ground surface, [`edge_fall`]), and its vertical collision.
 #[allow(
     clippy::float_cmp,
     reason = "`Entity.move` compares the asked and the collided motion exactly"
@@ -108,16 +112,18 @@ pub(super) fn server_step(
     env: &Env<'_>,
     solid: &[Aabb],
     stuck: Option<Vec3>,
+    edge_fall: Option<f64>,
 ) -> (Vec3, VerticalCollision) {
     let e = entity.as_ref();
-    let delta = server_step_delta(e.velocity(), stuck);
+    let asked = server_step_delta(e.velocity(), stuck);
     let (aabb, on_ground) = (e.aabb(), e.flags().contains(EntityFlags::ON_GROUND));
     let row = usize::try_from(e.kind_row()).unwrap_or(usize::MAX);
-    let movement = env
+    let step = (aabb, asked, on_ground, edge_fall);
+    let (delta, movement) = env
         .ahead
         .get(row)
-        .and_then(|a| a.step(env.blocks, aabb, delta, on_ground, solid))
-        .unwrap_or_else(|| server_collide(env.blocks, env.border, aabb, delta, on_ground, solid));
+        .and_then(|a| a.step(env.blocks, step, solid))
+        .unwrap_or_else(|| server_collide(env.blocks, env.border, step, solid));
     let any = delta.y != movement.y;
     // `Mth.equal`.
     let differs = |a: f64, b: f64| (b - a).abs() >= 1.0e-5;
@@ -130,18 +136,34 @@ pub(super) fn server_step(
         dy: movement.y,
         movement,
         collided: movement,
+        way: None,
     };
-    let length = movement.length_sqr();
-    let step = if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
-        movement
-    } else {
-        Vec3::ZERO
-    };
+    let way = step_way(e.pos(), delta, movement);
+    let step = way.map_or(Vec3::ZERO, |_| movement);
     (
         step,
         VerticalCollision {
             movement: step,
+            way,
             ..vertical
+        },
+    )
+}
+
+/// The way `Entity.move` records (`addMovementThisTick`) when the motion `delta` collided to
+/// `movement` takes the player from `pos`: none when the collided movement is tiny and the
+/// collision took most of the motion (the player stays where it is then).
+pub(super) fn step_way(
+    pos: Vec3,
+    delta: Vec3,
+    movement: Vec3,
+) -> Option<crate::survival::inside::Movement> {
+    let length = movement.length_sqr();
+    (length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7).then_some(
+        crate::survival::inside::Movement {
+            from: pos,
+            to: pos + movement,
+            original: Some(delta),
         },
     )
 }
@@ -159,18 +181,37 @@ pub(super) fn server_step_delta(v: Vec3, stuck: Option<Vec3>) -> Vec3 {
     stuck.map_or(delta, |s| delta.multiply(s.x, s.y, s.z))
 }
 
-/// How far `delta` takes the box `aabb` past the blocks and the `solid` entity boxes (the
-/// collision of [`server_step`]); only reads the blocks.
+/// The fall distance of a player whose own moves back off from edges
+/// (`isStayingOnGroundSurface`: sneaking, and not flying); `None`: they do not.
+pub(super) fn edge_fall(flags: EntityFlags, player: &PlayerData) -> Option<f64> {
+    (flags.contains(EntityFlags::CROUCHING) && !player.survival.flying)
+        .then_some(player.survival.fall_distance)
+}
+
+/// The question of the server's step: the box, the motion, `onGround` and the fall distance
+/// of a player that backs off from edges ([`edge_fall`]).
+pub(super) type StepQuestion = (Aabb, Vec3, bool, Option<f64>);
+
+/// The motion of the server's step of the box past the edges it backs off from
+/// (`maybeBackOffFromEdge`) and how far that takes it past the blocks and the `solid` entity
+/// boxes (the collision of [`server_step`]); only reads the blocks.
 pub(super) fn server_collide(
     blocks: &dyn super::BlockAccess,
     border: Option<&crate::level::border::WorldBorder>,
-    aabb: Aabb,
-    delta: Vec3,
-    on_ground: bool,
+    (aabb, delta, on_ground, edge_fall): StepQuestion,
     solid: &[Aabb],
-) -> Vec3 {
-    crate::mob::physics::collide_with_entities(
-        &MoveBlocks(blocks, border),
+) -> (Vec3, Vec3) {
+    let blocks = MoveBlocks(blocks, border);
+    let delta = edge_fall.map_or(delta, |fall_distance| {
+        let edge = crate::player::edge::Edge {
+            on_ground,
+            fall_distance,
+            max_step: 0.6,
+        };
+        crate::player::edge::back_off(&blocks, solid, aabb, delta, edge)
+    });
+    let movement = crate::mob::physics::collide_with_entities(
+        &blocks,
         aabb,
         delta,
         0.6,
@@ -180,7 +221,8 @@ pub(super) fn server_collide(
         crate::mob::physics::SnowCollision::None,
         false,
         solid,
-    )
+    );
+    (delta, movement)
 }
 
 /// `LivingEntity.aiStep` → `Player.travel` without input for a player its client moves

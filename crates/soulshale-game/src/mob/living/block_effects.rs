@@ -374,8 +374,10 @@ fn apply_step(
         let by = step.lava_pos.map_or(Combuster::Other, Combuster::Block);
         ignite_self(t, 300, by);
         let source = DamageSource::of(t.env.types.lava);
-        if hurt_self(t, source, 4.0) {
-            kinds::play_sound(t, "minecraft:entity.generic.burn", 0.4, 2.0);
+        // The pitch comes from the mob's own random, drawn only for a sound that plays.
+        if hurt_self(t, source, 4.0) && !t.mob_ref().silent {
+            let pitch = 2.0 + t.mob().random.next_float() * 0.4;
+            kinds::play_sound(t, "minecraft:entity.generic.burn", 0.4, pitch);
         }
     }
     if !t.exists() {

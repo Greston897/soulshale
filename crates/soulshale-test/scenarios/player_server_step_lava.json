@@ -1,0 +1,152 @@
+{
+  "description": "A client player jumps over a lava pool; its last move before landing keeps it 0.12 above the lava. ServerPlayer.doTick then moves the player by its known motion (Entity.move of Player.travel) into the lava before putting it back: that move's way counts for the block effects, so the player catches fire and takes the lava damage while its client's position never touched the lava. The frames hold the player's health, exhaustion and random.",
+  "tier": "fast",
+  "profile": "vanilla",
+  "player_rng": true,
+  "rules": {
+    "spawn_monsters": "false"
+  },
+  "region": [
+    [
+      4,
+      -64,
+      3
+    ],
+    [
+      12,
+      -56,
+      12
+    ]
+  ],
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        7,
+        -61,
+        6
+      ],
+      "to": [
+        9,
+        -61,
+        9
+      ],
+      "block": "minecraft:lava"
+    }
+  ],
+  "ticks": 16,
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        8.5,
+        -60.0,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 3,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04e000000000000401600000000000001",
+      "what": "MovePlayerPos { x: 8.5, y: -60.0, z: 5.5, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 4,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04dca3d70a3d70a4017147ae147ae1400",
+      "what": "MovePlayerPos { x: 8.5, y: -59.58, z: 5.77, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 5,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d9f972474538f401828f5c28f5c2900",
+      "what": "MovePlayerPos { x: 8.5, y: -59.2468, z: 6.04, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 6,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d7fd566cf41f240193d70a3d70a3d00",
+      "what": "MovePlayerPos { x: 8.5, y: -58.9987, z: 6.31, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 7,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d6abd3c361134401a51eb851eb85200",
+      "what": "MovePlayerPos { x: 8.5, y: -58.8339, z: 6.58, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d601a36e2eb1c401b66666666666600",
+      "what": "MovePlayerPos { x: 8.5, y: -58.7508, z: 6.85, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d5fb7e90ff972401c7ae147ae147b00",
+      "what": "MovePlayerPos { x: 8.5, y: -58.7478, z: 7.12, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d695e9e1b089a401d8f5c28f5c28f00",
+      "what": "MovePlayerPos { x: 8.5, y: -58.8232, z: 7.39, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d7ce075f6fd22401ea3d70a3d70a400",
+      "what": "MovePlayerPos { x: 8.5, y: -58.9756, z: 7.66, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04d9a05bc01a36e401fb851eb851eb800",
+      "what": "MovePlayerPos { x: 8.5, y: -59.2033, z: 7.93, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04dc09d495182aa402066666666666600",
+      "what": "MovePlayerPos { x: 8.5, y: -59.5048, z: 8.2, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 14,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021000000000000c04df0793dd97f634020f0a3d70a3d7100",
+      "what": "MovePlayerPos { x: 8.5, y: -59.8787, z: 8.47, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    }
+  ]
+}

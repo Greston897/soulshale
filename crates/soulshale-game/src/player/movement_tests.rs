@@ -81,6 +81,8 @@ fn ctx<'a>(rules: &'a MovementRules, blocks: &'a World) -> MoveContext<'a> {
         },
         blocks: Some(blocks),
         movement_check: true,
+        fall_distance: 0.0,
+        staying_on_surface: false,
         elytra_movement_check: true,
         ahead: None,
         allow_flight: true,

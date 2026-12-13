@@ -384,7 +384,8 @@ fn apply_step(
         combust(entity, player, env, 300, by);
         let source = DamageSource::of(env.types.lava);
         if hurt(entity, player, env, source, 4.0) {
-            let pitch = 2.0 + env.random.next_float() * 0.4;
+            // `lavaHurt`: the player's own random.
+            let pitch = 2.0 + player.survival.random.next_float() * 0.4;
             let seed = crate::survival::sound_seed();
             play_sound(
                 env.out,
@@ -483,11 +484,14 @@ pub(super) fn apply_block_effects(
     env: &mut Env<'_>,
 ) {
     let e = entity.as_ref();
-    let pos = e.pos();
+    // Where the server's own step took the player (`ServerPlayer.doTick` puts it back to its
+    // client's position only after the tick).
+    let step = player.survival.server_step;
+    let pos = e.pos() + step;
     let id = e.id();
     let row = usize::try_from(e.kind_row()).unwrap_or(usize::MAX);
     let flags = e.flags();
-    let aabb = e.aabb();
+    let aabb = e.aabb().offset(step.x, step.y, step.z);
     let dims = e.dims();
     if flags.contains(EntityFlags::ON_GROUND) {
         step_on_floor(entity, player, env, (pos, id, flags));
@@ -626,8 +630,9 @@ pub(super) fn apply_block_effects(
     if was_on_fire && player.survival.fire_ticks <= 0
         || was_freezing && player.survival.ticks_frozen <= 0
     {
-        // `playEntityOnFireExtinguishedSound`.
-        let pitch = 1.6 + (env.random.next_float() - env.random.next_float()) * 0.4;
+        // `playEntityOnFireExtinguishedSound`: the player's own random.
+        let r = &mut player.survival.random;
+        let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
         let seed = crate::survival::sound_seed();
         play_sound(
             env.out,

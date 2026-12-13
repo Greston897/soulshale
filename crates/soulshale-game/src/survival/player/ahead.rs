@@ -15,7 +15,7 @@ use soulshale_base::{Aabb, Vec3};
 use soulshale_world::entity::{Dimensions, EntityFlags, EntityRef};
 
 use super::blocks::{self, BlockAccess, BlockFacts, FluidContact, InsideAhead};
-use super::client_travel::{server_collide, server_step_delta};
+use super::client_travel::{StepQuestion, edge_fall, server_collide, server_step_delta, step_way};
 use crate::player::PlayerData;
 
 /// The bits of a box: answers are kept for exactly the same box.
@@ -47,6 +47,7 @@ struct StepKey {
     aabb: [u64; 6],
     delta: [u64; 3],
     on_ground: bool,
+    edge_fall: Option<u64>,
     solid: Vec<[u64; 6]>,
 }
 
@@ -59,10 +60,13 @@ pub struct PlayerAhead {
     stamp: Option<u64>,
     /// `updateFluidHeightAndDoFluidPushing`'s contact: the box and eye it is for.
     fluids: Option<([u64; 6], [u64; 3], FluidContact)>,
-    /// The collision of the server's step and its result.
-    step: Option<(StepKey, Vec3)>,
+    /// The collision of the server's step and its result: the motion after backing off from
+    /// edges and the collided movement.
+    step: Option<(StepKey, (Vec3, Vec3))>,
     /// `noCollision` of the desired pose's box.
     fits: Option<([u64; 6], bool)>,
+    /// The walk's movements (kept for its capacity).
+    way: Vec<crate::survival::inside::Movement>,
 }
 
 /// What [`PlayerAhead::work_out`] reads of the world besides the player.
@@ -97,13 +101,29 @@ impl PlayerAhead {
             border,
         } = world;
         let (pos, aabb, flags) = (entity.pos(), entity.aabb(), entity.flags());
+        let stuck = player.connection.movement.stuck;
+        let stuck = (stuck.length_sqr() > 1.0e-7).then_some(stuck);
+        let asked = server_step_delta(entity.velocity(), stuck);
+        let on_ground = flags.contains(EntityFlags::ON_GROUND);
+        let edge_fall = edge_fall(flags, player);
+        let step = (aabb, asked, on_ground, edge_fall);
+        let (delta, movement) = server_collide(blocks, border, step, solid);
+        // The walk of the tick: the packets' moves, then the way of the server's step, to
+        // where the step took the player.
+        self.way.clear();
+        self.way
+            .extend_from_slice(&player.connection.movement.path);
+        let way = step_way(pos, delta, movement);
+        if let Some(way) = way {
+            crate::survival::inside::record(&mut self.way, way);
+        }
         blocks::inside_blocks_ahead(
             blocks,
             facts,
             entity.dims(),
             player.survival.fall_distance > 2.5,
-            &player.connection.movement.path,
-            pos,
+            &self.way,
+            way.map_or(pos, |w| w.to),
             &mut self.inside,
         );
         self.stamp = blocks.stamp();
@@ -117,18 +137,14 @@ impl PlayerAhead {
         );
         let contact = blocks::fluid_contact(blocks, facts, aabb, eye);
         self.fluids = Some((box_bits(&aabb), vec_bits(eye), contact));
-        let stuck = player.connection.movement.stuck;
-        let stuck = (stuck.length_sqr() > 1.0e-7).then_some(stuck);
-        let delta = server_step_delta(entity.velocity(), stuck);
-        let on_ground = flags.contains(EntityFlags::ON_GROUND);
         let (mut key, _) = self.step.take().unwrap_or_default();
         key.aabb = box_bits(&aabb);
-        key.delta = vec_bits(delta);
+        key.delta = vec_bits(asked);
         key.on_ground = on_ground;
+        key.edge_fall = edge_fall.map(f64::to_bits);
         key.solid.clear();
         key.solid.extend(solid.iter().map(box_bits));
-        let movement = server_collide(blocks, border, aabb, delta, on_ground, solid);
-        self.step = Some((key, movement));
+        self.step = Some((key, (delta, movement)));
         let survival = &player.survival;
         let pose =
             crate::elytra::desired_pose(flags, survival.spin_attack.is_some(), survival.flying);
@@ -153,19 +169,19 @@ impl PlayerAhead {
         (*b == box_bits(&aabb) && *e == vec_bits(eye) && self.holds(blocks)).then_some(*contact)
     }
 
-    /// The movement of the server's step of `aabb` by `delta`, if worked out for exactly it.
-    pub fn step(
+    /// The motion and movement of the server's step ([`server_collide`]), if worked out for
+    /// exactly its question.
+    pub(super) fn step(
         &self,
         blocks: &dyn BlockAccess,
-        aabb: Aabb,
-        delta: Vec3,
-        on_ground: bool,
+        (aabb, delta, on_ground, edge_fall): StepQuestion,
         solid: &[Aabb],
-    ) -> Option<Vec3> {
+    ) -> Option<(Vec3, Vec3)> {
         let (key, movement) = self.step.as_ref()?;
         (key.aabb == box_bits(&aabb)
             && key.delta == vec_bits(delta)
             && key.on_ground == on_ground
+            && key.edge_fall == edge_fall.map(f64::to_bits)
             && key.solid.len() == solid.len()
             && key.solid.iter().zip(solid).all(|(k, b)| *k == box_bits(b))
             && self.holds(blocks))

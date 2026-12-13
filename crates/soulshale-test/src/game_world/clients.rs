@@ -144,6 +144,8 @@ impl GameWorld {
             dims: soulshale_world::entity::Dimensions::of(ids::PLAYER),
             blocks: None,
             movement_check: self.rules.bool(Rule::PLAYER_MOVEMENT_CHECK),
+            fall_distance: 0.0,
+            staying_on_surface: false,
             elytra_movement_check: self.rules.bool(Rule::ELYTRA_MOVEMENT_CHECK),
             ahead: None,
             // The parity server keeps `MinecraftServer.allowFlight()`'s default unless a
@@ -234,6 +236,7 @@ impl GameWorld {
                     no_physics: player.game_mode == GameMode::Spectator,
                     dims,
                     sleeping: player.survival.sleeping_pos.is_some(),
+                    fall_distance: player.survival.fall_distance,
                     ..ctx
                 };
                 let chat = ChatContext {
