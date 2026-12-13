@@ -7,3 +7,9 @@
 pub fn host_event(json: &str) -> bool {
     crate::backend::host_event(json)
 }
+
+/// The size of the process's linear memory in bytes (WASI), which only grows: what runs into
+/// the memory limit the host set. `None` on native targets.
+pub fn memory_size() -> Option<u64> {
+    crate::backend::memory_size()
+}

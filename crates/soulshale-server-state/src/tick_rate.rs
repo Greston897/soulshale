@@ -344,6 +344,23 @@ impl TickTimes {
         })
     }
 
+    /// The durations of the last `ticks` recorded ticks in milliseconds, oldest first (fewer
+    /// when fewer ran).
+    pub fn recent_millis(&self, ticks: usize) -> Vec<f32> {
+        let recorded = usize::try_from(self.ticks)
+            .unwrap_or(usize::MAX)
+            .min(HISTORY);
+        (0..ticks.min(recorded))
+            .rev()
+            .filter_map(|back| {
+                let tick = self.ticks.saturating_sub(back as u64);
+                let index = usize::try_from(tick % HISTORY as u64).unwrap_or(0);
+                self.history.get(index)
+            })
+            .map(|sample| (f64::from(sample.nanos) / 1e6) as f32)
+            .collect()
+    }
+
     /// The number of the last recorded tick.
     pub fn ticks(&self) -> u64 {
         self.ticks

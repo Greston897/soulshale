@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use soulshale_net::tunnel::TunnelState;
 
 /// What the server tells its embedder.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ServerEvent {
     /// A step of the start finished: `step` names it, `percent` of the start's steps are done
@@ -65,6 +65,31 @@ pub enum ServerEvent {
     },
     /// Every kept record is written again.
     StorageRecovered,
+    /// How the server runs, every 20 ticks (a second at the normal tick rate) while it ticks:
+    /// figures it measures anyway, read without adding work to the tick.
+    Stats(ServerStats),
+}
+
+/// The figures of [`ServerEvent::Stats`].
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct ServerStats {
+    /// Ticks per second over the last 20 ticks (at most the tick rate).
+    pub tps: f64,
+    /// Mean milliseconds per tick over the last 20 ticks.
+    pub mspt: f64,
+    /// The longest of the last 20 ticks in milliseconds.
+    pub mspt_max: f64,
+    /// The milliseconds of each of the last 20 ticks, oldest first (for a curve).
+    pub ticks: Vec<f32>,
+    /// Chunks loaded in all worlds.
+    pub chunks: usize,
+    /// Entities in all worlds.
+    pub entities: usize,
+    /// Players online.
+    pub players: usize,
+    /// `max-players`.
+    pub max_players: usize,
 }
 
 /// Where the tunnel stands ([`ServerEvent::Tunnel`]).
@@ -210,6 +235,11 @@ pub(crate) struct PlayersSeen {
 }
 
 impl PlayersSeen {
+    /// Players online as last told.
+    pub(crate) fn online(&self) -> usize {
+        self.names.len()
+    }
+
     /// Sends [`ServerEvent::Players`] when the names or the maximum changed since the last.
     pub(crate) fn update(&mut self, events: &Events, names: Vec<String>, max: usize) {
         if self.told && self.names == names && self.max == max {

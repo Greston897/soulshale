@@ -1,6 +1,7 @@
 //! The server's status events for the page: each one a JSON object (`{"event": "<name>", …}`)
 //! handed to the host (`soulshale_web.event`), which passes it to the runtime's `onEvent`. The
-//! page shows progress, the address and the players from them instead of reading the log.
+//! page shows progress, the address, the players and the performance from them instead of
+//! reading the log.
 
 use std::sync::Arc;
 
@@ -55,6 +56,32 @@ fn encode(event: &ServerEvent) -> Option<Value> {
             json!({"event": "storage-full", "unwritten": unwritten, "message": message})
         }
         ServerEvent::StorageRecovered => json!({"event": "storage-ok"}),
+        ServerEvent::Stats(stats) => json!({
+            "event": "stats",
+            "tps": round(stats.tps),
+            "mspt": round(stats.mspt),
+            "msptMax": round(stats.mspt_max),
+            "ticks": stats.ticks.iter().map(|&ms| round(f64::from(ms))).collect::<Vec<_>>(),
+            "chunks": stats.chunks,
+            "entities": stats.entities,
+            "players": stats.players,
+            "maxPlayers": stats.max_players,
+            "memoryUsed": soulshale_platform::embed::memory_size(),
+            "memoryLimit": memory_limit(),
+        }),
         _ => return None,
     })
+}
+
+/// Two decimals are all a page shows.
+fn round(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
+/// The memory limit the runtime set in bytes (the maximum of the memory it made, passed as
+/// `SOULSHALE_WEB_MEMORY_LIMIT`); `None` when it passed none.
+fn memory_limit() -> Option<u64> {
+    soulshale_platform::env::var("SOULSHALE_WEB_MEMORY_LIMIT")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
 }

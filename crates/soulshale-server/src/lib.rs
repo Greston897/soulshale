@@ -68,7 +68,7 @@ pub use clock::Clock;
 pub use commands::{console_suggestions, install_command_runner, run_command_on_level};
 pub use compute::{Compute, ComputePool, InlineScheduler, Job, Scheduler, Scope};
 pub use dimensions::Dimensions;
-pub use events::{EventSink, ServerEvent, TunnelStatus};
+pub use events::{EventSink, ServerEvent, ServerStats, TunnelStatus};
 pub use frame::Frame;
 pub use global::Global;
 pub use host::Host;
