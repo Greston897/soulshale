@@ -82,9 +82,11 @@ step worldgen-sweep 30 cargo xtask worldgen sweep --seed "$(($(date -u +%s) / 86
 # Complex real-world worlds (#244): the corpus of crates/soulshale-test/parity-worlds.toml
 # (downloads and upgraded copies cached in ~/.cache/soulshale/parity-worlds/, Vanilla's runs in
 # the bulk store), every world tick by tick against Vanilla. Results next to the sweep's.
-# A recorder change re-records every world in Vanilla: about 52 minutes of recordings and runs
-# on 2 JVMs, so the scenarios get 30 minutes; the rest is preparation (#439).
-step parity-worlds 45 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 30
+# A recorder change re-records every world in Vanilla: about 72 minutes of recordings and runs
+# on 2 JVMs (13.12: 54 minutes of recordings and 13 of Soulshale runs for 85 of the 93 worlds),
+# so the scenarios get 50 minutes; the rest is preparation. On other nights the recordings come
+# from the bulk store and the step takes about 8 minutes.
+step parity-worlds 65 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 50
 [ -f target/parity-worlds/summary.md ] && cp target/parity-worlds/summary.md "$out/parity-worlds.md"
 [ -d target/parity-worlds ] && cp -r target/parity-worlds "$out/parity-worlds"
 
