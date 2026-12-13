@@ -672,6 +672,26 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
         b"tag @s add t\rsay caf\xe9\r# \xa7a comment\r",
     )
     .unwrap();
+    // Lines naming the pack's own advancement and function tag: compiled at start and on
+    // reload against the packs' new advancements and tags (the loot data needs the Vanilla
+    // pack, which this test runs without).
+    for (file, text) in [
+        (
+            "advancement/adv.json",
+            r#"{"criteria": {"a": {"trigger": "minecraft:impossible"}}}"#,
+        ),
+        ("tags/function/tag.json", r#"{"values": ["t:hello"]}"#),
+        (
+            "function/uses_pack_data.mcfunction",
+            "advancement grant @s only t:adv\nadvancement revoke @s only t:adv\n\
+             function #t:tag\nexecute if function #t:tag run say f\n\
+             schedule function #t:tag 1t\n",
+        ),
+    ] {
+        let path = pack.join("data/t").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
     std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
     std::fs::write(
         dir.join("ops.json"),
@@ -704,6 +724,14 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
         command(&mut a, "datapack list enabled", &enabled),
         enabled[0]
     );
+    let function = [
+        "commands.function.scheduled.single",
+        "arguments.function.unknown",
+    ];
+    assert_eq!(
+        command(&mut a, "function t:uses_pack_data", &function),
+        function[0]
+    );
     let unknown = ["commands.datapack.unknown"];
     assert_eq!(
         command(&mut a, "datapack disable nope", &unknown),
@@ -724,10 +752,6 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
         available[0]
     );
     // The functions follow once the reload is applied.
-    let function = [
-        "commands.function.scheduled.single",
-        "arguments.function.unknown",
-    ];
     let until_function = |a: &mut Player, expected: &str| {
         for _ in 0..100 {
             if command(a, "function t:hello", &function) == expected {
@@ -746,7 +770,13 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
     let reload = ["commands.reload.success"];
     assert_eq!(command(&mut a, "reload", &reload), reload[0]);
     until_function(&mut a, function[0]);
-    assert_eq!(command(&mut a, "function t:legacy", &function), function[0]);
+    for name in ["legacy", "uses_pack_data"] {
+        assert_eq!(
+            command(&mut a, &format!("function t:{name}"), &function),
+            function[0],
+            "{name}"
+        );
+    }
 
     let created = ["commands.datapack.create.success"];
     assert_eq!(
