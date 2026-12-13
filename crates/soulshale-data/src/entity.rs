@@ -83,3 +83,36 @@ impl EntityTypeId {
         crate::registry::ENTITY_TYPE.id(name).map(Self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base(entity: &str, attribute: &str) -> f64 {
+        let id = ATTRIBUTES
+            .iter()
+            .position(|a| a.name == attribute)
+            .and_then(|i| u16::try_from(i).ok())
+            .expect("attribute");
+        let info = EntityTypeId::by_name(entity).expect("entity").info();
+        info.attributes
+            .iter()
+            .find(|(a, _)| *a == id)
+            .map(|&(_, v)| v)
+            .expect("base value")
+    }
+
+    /// Float attribute values Vanilla widens to double (`0.23F`, `0.42F`) reach the tables
+    /// bit-exactly: the data pipeline parses the extractor's 17 digits correctly rounded.
+    #[test]
+    fn float_attributes_are_bit_exact() {
+        assert_eq!(
+            base("minecraft:sheep", "minecraft:movement_speed").to_bits(),
+            f64::from(0.23_f32).to_bits()
+        );
+        assert_eq!(
+            base("minecraft:sheep", "minecraft:jump_strength").to_bits(),
+            f64::from(0.42_f32).to_bits()
+        );
+    }
+}
