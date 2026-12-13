@@ -1,7 +1,7 @@
 //! Discovery, `plugin.toml`, package layout, load validation (architecture 6.6) and the load
 //! order.
 //!
-//! A package is a directory or a zip file (`.vlp`) with `plugin.toml` and the library at
+//! A package is a directory or a zip file (`.soul`) with `plugin.toml` and the library at
 //! `native/<target-triple>/<file>` (a directory may also hold the library next to
 //! `plugin.toml`, which suits development builds).
 
@@ -19,7 +19,7 @@ pub const TARGET: &str = abi::TARGET;
 
 /// Largest `plugin.toml` accepted.
 const MAX_MANIFEST: u64 = 64 * 1024;
-/// Largest library accepted from a `.vlp`.
+/// Largest library accepted from a `.soul`.
 const MAX_LIBRARY: u64 = 512 * 1024 * 1024;
 
 /// How a plugin is called from several threads.
@@ -170,7 +170,7 @@ pub fn library_file(name: &str) -> String {
 /// A discovered package, before loading.
 #[derive(Debug)]
 pub struct Package {
-    /// The directory or `.vlp` file.
+    /// The directory or `.soul` file.
     pub path: PathBuf,
     /// Its manifest.
     pub manifest: Manifest,
@@ -193,8 +193,8 @@ pub fn discover(dir: &Path) -> Vec<Package> {
         if !is_package(&path) {
             continue;
         }
-        let result = if is_vlp(&path) {
-            open_vlp(dir, &path)
+        let result = if is_soul(&path) {
+            open_soul(dir, &path)
         } else {
             open_dir(dir, &path)
         };
@@ -225,23 +225,23 @@ fn prune_cache(dir: &Path, packages: &[Package]) {
     }
 }
 
-fn is_vlp(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == "vlp")
+fn is_soul(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "soul")
 }
 
-/// Whether [`discover`] tries to load `path`: a `.vlp` file or a directory with a
+/// Whether [`discover`] tries to load `path`: a `.soul` file or a directory with a
 /// `plugin.toml`, not hidden.
 fn is_package(path: &Path) -> bool {
     let hidden = path
         .file_name()
         .and_then(|n| n.to_str())
         .is_none_or(|n| n.starts_with('.'));
-    !hidden && (is_vlp(path) || path.join("plugin.toml").is_file())
+    !hidden && (is_soul(path) || path.join("plugin.toml").is_file())
 }
 
 /// Whether a package is also a data pack: `pack.mcmeta` at its root (beside `data/`).
 pub fn has_data_pack(path: &Path) -> bool {
-    if !is_vlp(path) {
+    if !is_soul(path) {
         return path.join("pack.mcmeta").is_file();
     }
     fs::File::open(path)
@@ -316,7 +316,7 @@ fn open_dir(dir: &Path, path: &Path) -> Result<Package, String> {
     })
 }
 
-fn open_vlp(dir: &Path, path: &Path) -> Result<Package, String> {
+fn open_soul(dir: &Path, path: &Path) -> Result<Package, String> {
     let file = fs::File::open(path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
     let mut read = |name: &str, max: u64| -> Result<Vec<u8>, String> {

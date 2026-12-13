@@ -85,7 +85,7 @@ startup (`plugins.enabled`). The API reference is the crate documentation:
 
 ## Packages and `plugin.toml`
 
-A package is a folder or a zip file with the extension `.vlp`, holding `plugin.toml` and the
+A package is a folder or a zip file with the extension `.soul`, holding `plugin.toml` and the
 library in `native/<target-triple>/` (one per platform, e.g.
 `native/x86_64-unknown-linux-gnu/libmy_plugin.so`). A folder may also hold the library next to
 `plugin.toml`, which suits development builds. Libraries for another platform are refused.
