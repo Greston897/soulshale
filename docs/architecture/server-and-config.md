@@ -92,5 +92,12 @@ closed.
   (held with an OS file lock so a second server cannot open the same world).
 - Watchdog: compares the clock with the current tick deadline. After
   `watchdog.early-warning-after` seconds it warns every `watchdog.warning-interval` seconds
-  and names the busy threads; after `max-tick-time` (server.properties, ≤ 0 disables) it logs
-  and exits the process. Thread backtraces are not printed yet.
+  and names the busy threads with their tick phase (server thread: start, commands, joins,
+  world phase, post phase; each world: the last phase of its tick it finished, the laps of
+  the tick profiler) and their stacks; after `max-tick-time` (server.properties, ≤ 0
+  disables) it logs the same, writes the crash report with every thread's stack and exits
+  the process. Stacks are sampled in the process (`soulshale_platform::stack`; Linux: a
+  real-time signal to the thread, named from the symbol tables), no debugger needed.
+- Mass block changes (`fill`, `clone`, `place`, the blocks of one explosion) run as one
+  `Level::block_batch`: nothing moves between them, so the navigating mobs' path checks of
+  `sendBlockUpdated` read every mob once per batch instead of once per block.

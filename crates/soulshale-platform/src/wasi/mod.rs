@@ -324,3 +324,29 @@ impl Faults for Wasi {
         0
     }
 }
+
+impl crate::stack::Stacks for Wasi {
+    const SAMPLES: bool = false;
+
+    #[inline]
+    fn current() -> crate::stack::StackThread {
+        crate::stack::StackThread(0)
+    }
+
+    #[inline]
+    fn sample(
+        _thread: crate::stack::StackThread,
+        _timeout: std::time::Duration,
+    ) -> Option<Vec<usize>> {
+        None
+    }
+
+    #[inline]
+    fn threads() -> Vec<(crate::stack::StackThread, String)> {
+        Vec::new()
+    }
+
+    fn describe(addresses: &[usize]) -> Vec<String> {
+        addresses.iter().map(|a| format!("{a:#x}")).collect()
+    }
+}

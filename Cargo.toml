@@ -71,6 +71,8 @@ socket2 = { version = "0.6", features = ["all"] }
 log = { version = "0.4", features = ["std"] }
 md5 = { package = "md-5", version = "0.11", default-features = false }
 rustc-hash = "2.1"
+# Readable Rust symbol names in the watchdog's stack samples (`soulshale_platform::stack`).
+rustc-demangle = "0.1"
 # Correctly rounded `Math` functions (`soulshale_base::jmath`): the same bits everywhere (#300).
 pxfm = "0.1.30"
 # fdlibm (`StrictMath`) functions with the same bits everywhere (`soulshale_base::jmath`).

@@ -20,7 +20,9 @@
 # 80: + the WASI build's allocator (`wasi/alloc.rs`): a global allocator over the C library's
 # `malloc`, its intrusive free lists and the thread key that returns them when a thread ends.
 # 81: + the WASI build's `sbrk` (`wasi/brk.rs`), exported unmangled in place of the C library's.
-"crates/soulshale-platform" = 81
+# 93: + the stack samples of the watchdog's hang report (`native/stack/linux.rs`): the
+# real-time signal handler, `tgkill`, the interrupted `ucontext` and the unwinder's C API.
+"crates/soulshale-platform" = 93
 # 125: + the SDK's player data store (`slots::player_data`): its five C callbacks and the
 # reads of the host's records and sinks in them.
 "crates/soulshale-plugin" = 125

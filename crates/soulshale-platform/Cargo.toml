@@ -32,6 +32,8 @@ libloading.workspace = true
 ureq.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Function names in stack samples (`stack`).
+rustc-demangle.workspace = true
 # `TCP_NOTSENT_LOWAT` of connections.
 socket2.workspace = true
 

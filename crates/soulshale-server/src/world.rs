@@ -213,15 +213,19 @@ pub struct ServerWorld {
     pub(crate) plugin_tickets: crate::plugins::PluginTickets,
     /// The world's chunk pregeneration (`/soulshale pregen`).
     pub(crate) pregen: Option<Box<crate::operator::pregen::Run>>,
+    /// The tick phase for the watchdog's hang report.
+    pub(crate) phase: Arc<crate::watchdog::WorldPhase>,
     /// A `/soulshale profile` runs this tick.
     profiling: bool,
     /// What this world measured for the running or last profile, until the server takes it.
     profile: Option<Box<crate::profiler::WorldProfile>>,
 }
 
-/// The time since the last lap belongs to `$phase` (only while a profile runs).
+/// The time since the last lap belongs to `$phase` (measured only while a profile runs); the
+/// watchdog sees the world past it.
 macro_rules! lap {
     ($world:ident, $phase:ident) => {
+        $world.phase.finished(crate::profiler::Phase::$phase);
         if $world.profiling
             && let Some(profile) = $world.profile.as_deref_mut()
         {
@@ -387,6 +391,7 @@ impl ServerWorld {
             portal_requests: crate::survival::PortalRequests::default(),
             plugin_tickets: crate::plugins::PluginTickets::default(),
             pregen: None,
+            phase: Arc::default(),
             profiling: false,
             profile: None,
         }
@@ -716,6 +721,7 @@ impl ServerWorld {
     /// clients see: light and block changes, events, chunk sending, entity tracking and the
     /// connection tick.
     pub(crate) fn tick(&mut self, ctx: &mut TickContext<'_>) {
+        self.phase.start();
         let started = self.tick_network_in(ctx);
         self.tick_level_state(ctx);
         self.tick_chunk_source(ctx);
@@ -804,6 +810,7 @@ impl ServerWorld {
             .chunks
             .autosave_step(std::time::Duration::from_nanos(left));
         lap!(self, Saving);
+        self.phase.end();
         let left = ctx.deadline.saturating_sub(ctx.global.ticking.clock.now());
         self.between_until = Duration::from_nanos(left)
             .checked_sub(BETWEEN_TICKS_MARGIN)
