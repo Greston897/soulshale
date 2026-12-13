@@ -1,0 +1,147 @@
+{
+  "description": "Two sand blocks fall in the chunks (1,0) and (0,1), the first one created first. All but the chunks at x = -1 stop being forced mid-fall, so the region stays loaded without entity ticking, and become forced again: both chunks start their entities ticking in one batch, by x, then z, and the falling blocks land in the same tick in that order (their scheduled ticks show it).",
+  "tier": "fast",
+  "region": [
+    [
+      1,
+      -61,
+      1
+    ],
+    [
+      17,
+      -40,
+      17
+    ]
+  ],
+  "ticks": 40,
+  "actions": [
+    {
+      "tick": 1,
+      "op": "place",
+      "pos": [
+        17,
+        -42,
+        1
+      ],
+      "block": "minecraft:sand"
+    },
+    {
+      "tick": 1,
+      "op": "place",
+      "pos": [
+        1,
+        -42,
+        17
+      ],
+      "block": "minecraft:sand"
+    },
+    {
+      "tick": 5,
+      "op": "unforce",
+      "chunks": [
+        [
+          0,
+          -1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          -1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          -1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ]
+    },
+    {
+      "tick": 8,
+      "op": "force",
+      "chunks": [
+        [
+          0,
+          -1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          1,
+          -1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          -1
+        ],
+        [
+          2,
+          0
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ]
+    }
+  ]
+}
