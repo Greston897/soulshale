@@ -1,8 +1,8 @@
 //! The datagram encryption of the voice chat: AES-128-GCM with the player's 16-byte secret as
 //! the key, a 12-byte nonce in front of the ciphertext and the 16-byte tag behind it.
 
+use super::codec::write_varint;
 use ring::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
-use soulshale_protocol::codec::write_varint;
 
 use super::wire::{IV_LEN, MAGIC, TAG_LEN};
 
@@ -72,7 +72,7 @@ pub(crate) struct Nonces {
 impl Nonces {
     pub(crate) fn new() -> Nonces {
         Nonces {
-            prefix: crate::rand_bytes(),
+            prefix: super::rand_bytes().unwrap_or_default(),
             counter: 0,
         }
     }

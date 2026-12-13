@@ -2,8 +2,8 @@
 //! voice datagrams. Java's encoding throughout: big-endian numbers, a UUID as two longs, byte
 //! arrays and strings with a `VarInt` length.
 
-use soulshale_protocol::Reader;
-use soulshale_protocol::codec::write_varint;
+use super::codec::write_varint;
+use super::codec::{self, Reader};
 
 /// The mod's network version this server speaks (its 2.6 releases).
 pub const COMPATIBILITY_VERSION: i32 = 20;
@@ -88,14 +88,6 @@ impl GroupKind {
             GroupKind::Isolated => 2,
         }
     }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            GroupKind::Normal => "normal",
-            GroupKind::Open => "open",
-            GroupKind::Isolated => "isolated",
-        }
-    }
 }
 
 /// A plugin message of a client.
@@ -149,7 +141,7 @@ impl Serverbound {
 }
 
 /// A boolean, then the string if it is true.
-fn optional_string(r: &mut Reader<'_>, max: usize) -> soulshale_protocol::Result<Option<String>> {
+fn optional_string(r: &mut Reader<'_>, max: usize) -> codec::Result<Option<String>> {
     if r.u8()? == 0 {
         return Ok(None);
     }
@@ -323,7 +315,7 @@ impl UdpIn<'_> {
         let mut r = Reader::new(plain);
         Some(match r.u8().ok()? {
             udp::MIC => {
-                let len = r.len_prefix("audio", MAX_AUDIO, 1).ok()?;
+                let len = r.len_prefix(MAX_AUDIO, 1).ok()?;
                 let data = r.take(len).ok()?;
                 UdpIn::Mic {
                     data,

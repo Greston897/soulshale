@@ -165,7 +165,6 @@ pub(crate) fn run(
         | SoulshaleOp::TunnelOn
         | SoulshaleOp::TunnelOff
         | SoulshaleOp::TunnelName => super::tunnel_cmd::run(op, parsed, source, frame),
-        SoulshaleOp::Voice => Ok(super::voice_cmd::run(source, global)),
         // The operator subcommands.
         _ => super::admin_cmd::run(op, parsed, source, env, server),
     }

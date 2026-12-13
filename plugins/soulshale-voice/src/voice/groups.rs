@@ -77,7 +77,7 @@ impl Groups {
 
 /// A version 4 UUID, as Java's `UUID.randomUUID`.
 fn random_uuid() -> u128 {
-    let mut b: [u8; 16] = crate::rand_bytes();
+    let mut b: [u8; 16] = super::rand_bytes().unwrap_or_default();
     if let Some(v) = b.get_mut(6) {
         *v = (*v & 0x0F) | 0x40;
     }

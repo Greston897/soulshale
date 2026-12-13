@@ -45,6 +45,40 @@ impl Text {
         self.json
     }
 
+    /// The words without formatting, for the console and logs: a JSON component's `text`
+    /// values joined (translated and other components contribute nothing).
+    pub(crate) fn plain_text(&self) -> String {
+        if !self.json {
+            return self.text.clone();
+        }
+        let mut out = String::new();
+        let mut rest = self.text.as_str();
+        while let Some(i) = rest.find("\"text\":\"") {
+            rest = &rest[i + 8..];
+            let mut chars = rest.char_indices();
+            while let Some((at, c)) = chars.next() {
+                match c {
+                    '"' => {
+                        rest = &rest[at + 1..];
+                        break;
+                    }
+                    '\\' => match chars.next().map(|(_, e)| e) {
+                        Some('n') => out.push('\n'),
+                        Some('t') => out.push('\t'),
+                        Some('u') => {
+                            let hex: String = chars.by_ref().take(4).map(|(_, h)| h).collect();
+                            out.extend(u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32));
+                        }
+                        Some(e) => out.push(e),
+                        None => {}
+                    },
+                    c => out.push(c),
+                }
+            }
+        }
+        out
+    }
+
     /// The text as the ABI passes it, borrowed from `self`.
     pub fn raw(&self) -> abi::Text {
         abi::Text {
@@ -246,5 +280,14 @@ mod tests {
             Text::mini("a \\<b> <nope>").as_str(),
             r#"["",{"text":"a <b> <nope>"}]"#
         );
+    }
+
+    #[test]
+    fn console_shows_the_words_only() {
+        assert_eq!(
+            Text::mini("<gold>Hi <b>\"x\"</b></gold>!").plain_text(),
+            "Hi \"x\"!"
+        );
+        assert_eq!(Text::plain("<b>").plain_text(), "<b>");
     }
 }

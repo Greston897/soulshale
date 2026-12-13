@@ -113,4 +113,14 @@ impl EventsHost for crate::api::HostCall<'_> {
     fn take_stages(&self, ctx: Ctx) -> crate::api::Result<bool> {
         Ok(crate::events::bus::take_stages(ctx))
     }
+
+    fn fire_voice(&self, kind: u32, player: Uuid, whispering: bool) -> crate::api::Result<bool> {
+        if !matches!(
+            kind,
+            event::VOICE_CONNECTED | event::VOICE_DISCONNECTED | event::VOICE_SPEAK
+        ) {
+            return Err(crate::api::Error::invalid("not a voice chat event kind"));
+        }
+        Ok(self.inner.voice_event(kind, player.to_u128(), whispering))
+    }
 }

@@ -252,6 +252,75 @@ fn drop_retired_keys(path: &Path, mut text: String) -> String {
     text
 }
 
+/// The id of the voice chat plugin, which took over the built-in voice chat's `[voice]` section.
+pub const VOICE_PLUGIN: &str = "soulshale-voice";
+
+/// The voice chat became the plugin [`VOICE_PLUGIN`]: a `[voice]` section of the file at `path`
+/// moves into the plugin's `config.toml` (`plugins/soulshale-voice/`) when that does not exist
+/// yet, without `enabled` (the plugin runs when it is installed), and leaves the file, with one
+/// line in the log. Returns the text (unchanged if it does not parse, has no `[voice]` or the
+/// move fails, with a warning then).
+fn move_voice_section(dir: &Path, path: &Path, text: String) -> String {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return text;
+    };
+    let Some(voice) = table.get("voice").and_then(toml::Value::as_table) else {
+        return text;
+    };
+    let folder = dir.join("plugins").join(VOICE_PLUGIN);
+    let target = folder.join("config.toml");
+    let mut settings = voice.clone();
+    settings.remove("enabled");
+    let mut moved = String::new();
+    if !settings.is_empty() && !target.exists() {
+        let written = toml::to_string(&settings)
+            .map_err(|e| io::Error::other(e.to_string()))
+            .and_then(|body| {
+                fs::create_dir_all(&folder)?;
+                write_private(&target, body)
+            });
+        if let Err(e) = written {
+            log::warn!(
+                "{SOULSHALE_FILE}: cannot move [voice] to {} ({e}); it stays here",
+                target.display()
+            );
+            return text;
+        }
+        moved = format!(", its settings to plugins/{VOICE_PLUGIN}/config.toml");
+    }
+    let edited = edit::drop_in_text(&text, &["voice".to_owned()]);
+    match edited.map(|e| e.map(|e| write_private(path, &e).map(|()| e))) {
+        Ok(Some(Ok(edited))) => {
+            log::info!(
+                "{SOULSHALE_FILE}: removed [voice]{moved}: the voice chat is the plugin \
+                 {VOICE_PLUGIN} now; put its package into plugins/ to run it (docs/voice.md)"
+            );
+            edited
+        }
+        Ok(Some(Err(e))) => {
+            log::warn!("{SOULSHALE_FILE} cannot be written ({e}): it keeps [voice]");
+            text
+        }
+        Ok(None) => text,
+        Err(e) => {
+            log::warn!("{SOULSHALE_FILE}: cannot remove [voice] ({e})");
+            text
+        }
+    }
+}
+
+/// A note in the log when the environment still sets the built-in voice chat's switch
+/// (`SOULSHALE_VOICE__ENABLED`, a hosting panel's variable): the plugin [`VOICE_PLUGIN`] reads
+/// its `SOULSHALE_VOICE__*` variables itself, the server none of them.
+fn note_voice_variables() {
+    if soulshale_platform::env::var("SOULSHALE_VOICE__ENABLED").is_ok() {
+        log::info!(
+            "SOULSHALE_VOICE__ENABLED is no server setting any more: the voice chat is the \
+             plugin {VOICE_PLUGIN} now; put its package into plugins/ to run it (docs/voice.md)"
+        );
+    }
+}
+
 /// Rewrites a retired `profile` name ([`rule::RETIRED_PROFILES`]) in the file at `path` to the
 /// profile that replaced it, with one line in the log; returns the text (unchanged if it does not
 /// parse or sets no retired name: loading handles those).
@@ -347,6 +416,8 @@ impl Config {
             text
         };
         let text = if write {
+            let text = move_voice_section(dir, &toml_path, text);
+            note_voice_variables();
             let text = drop_retired_keys(&toml_path, text);
             let text = trim_section::move_to_plugin(dir, &toml_path, text);
             migrate_retired_profile(&toml_path, text)
@@ -502,7 +573,9 @@ impl Config {
                 | set_rule(&mut world_defaults, &key, value).map_err(|e| format!("{key}: {e}"))?;
             if known {
                 explicit.extend(rule_keys(&key));
-            } else {
+            } else if !key.starts_with("voice.") {
+                // `[voice]` moves to the voice chat plugin on start ([`move_voice_section`]);
+                // a look at the file before that (`Config::peek`) does not call it unknown.
                 log::warn!("{SOULSHALE_FILE}: unknown key {key:?} is ignored");
             }
         }

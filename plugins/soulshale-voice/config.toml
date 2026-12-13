@@ -1,0 +1,29 @@
+# Proximity voice chat for players with the Simple Voice Chat mod (docs/voice.md).
+# Every setting takes effect after a restart.
+
+# UDP port of the voice chat; -1 = the game port (UDP and TCP may share it). Not the UDP port of
+# Bedrock (bedrock.port, by default the game port on hosting panels): then the voice chat stays
+# off with a warning.
+port = 24454
+# Address the voice chat binds to. Empty = server-ip (all addresses when that is empty),
+# "*" = all addresses.
+bind-address = ""
+# The address clients send their voice to (host or host:port); empty = the address they joined
+# with and the voice chat port. Needed behind a proxy or NAT that maps another port.
+host = ""
+# How far players are heard, in blocks (1 to 1000).
+max-distance = 48.0
+# How far whispering players are heard, in blocks (1 to 1000).
+whisper-distance = 24.0
+# Players may create and join groups.
+groups = true
+# Opus mode of the clients: voip, audio or restricted-lowdelay.
+codec = "voip"
+# Largest voice packet a client sends, in bytes (256 to 10000).
+mtu = 1024
+# Milliseconds between keep-alives (1000 to 10000); a client silent for ten of them is dropped.
+keep-alive = 1000
+# Clients may record the voice chat.
+allow-recording = true
+# Spectators are heard by the players around them (else they are silent).
+spectator-interaction = false

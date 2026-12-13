@@ -46,7 +46,7 @@ const fn sub(
 }
 
 /// Every subcommand of [`SoulshaleOp::SUBCOMMANDS`]; a list line stays within the chat width.
-const SUBS: [Sub; 22] = [
+const SUBS: [Sub; 21] = [
     sub("version", "", &[""], "Server version"),
     sub("status", "", &[""], "TPS, tick times, memory"),
     sub("memory", "", &[""], "Memory use"),
@@ -168,7 +168,6 @@ const SUBS: [Sub; 22] = [
         &["[status]", "on", "off", "name [<name>]"],
         "No port forwarding",
     ),
-    sub("voice", "[status]", &["[status]"], "Voice chat"),
 ];
 
 /// Help entries per page.

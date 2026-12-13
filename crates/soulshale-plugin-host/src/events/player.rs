@@ -11,18 +11,26 @@ use crate::PluginHost;
 use crate::api::events::convert::Conv;
 
 impl PluginHost {
-    /// A voice chat event of the built-in voice chat (`VOICE_CONNECTED`, `VOICE_DISCONNECTED`,
+    /// A voice chat event (`VOICE_CONNECTED`, `VOICE_DISCONNECTED`, `VOICE_SPEAK`), as the voice
+    /// chat plugin fires it (`events.fire_voice`): whether a handler cancelled it.
+    pub fn voice_event(&self, kind: u32, player: u128, whispering: bool) -> bool {
+        self.inner.voice_event(kind, player, whispering)
+    }
+}
+
+impl crate::Inner {
+    /// A voice chat event of the voice chat plugin (`VOICE_CONNECTED`, `VOICE_DISCONNECTED`,
     /// `VOICE_SPEAK`): whether a handler cancelled it (only `VOICE_SPEAK` may be). Runs on the
     /// calling voice thread, on no owner; no plugin listening costs one mask check.
-    pub fn voice_event(&self, kind: u32, player: u128, whispering: bool) -> bool {
+    pub(crate) fn voice_event(&self, kind: u32, player: u128, whispering: bool) -> bool {
         if !matches!(
             kind,
             event::VOICE_CONNECTED | event::VOICE_DISCONNECTED | event::VOICE_SPEAK
-        ) || !self.inner.events.wants(kind)
+        ) || !self.events.wants(kind)
         {
             return false;
         }
-        let cancelled = self.inner.fire_kind(
+        let cancelled = self.fire_kind(
             kind,
             None,
             false,
@@ -40,7 +48,9 @@ impl PluginHost {
         );
         cancelled && kind == event::VOICE_SPEAK
     }
+}
 
+impl PluginHost {
     /// A player who authenticated is about to log in, before the server's checks
     /// (`PLAYER_PRE_LOGIN`, Bukkit's `AsyncPlayerPreLoginEvent`). Runs on the calling login
     /// thread; handlers may block. `None` when no plugin listens.

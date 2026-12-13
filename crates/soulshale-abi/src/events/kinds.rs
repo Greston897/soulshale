@@ -152,10 +152,10 @@ decl! {
             /// thread, not on an owner: handlers may wait (a database, a lookup) and touch no
             /// world. Cancellable: the player is refused with `message_out`, for good.
             PLAYER_PRE_LOGIN = 0x134,
-            /// Since 1.13. A player's voice chat connection is up: the built-in voice chat
-            /// (`voice.enabled`, Simple Voice Chat clients) authenticated it
-            /// ([`VoiceEvent`](crate::events::VoiceEvent)). Runs on the voice thread, not on an
-            /// owner: touch no world, keep it short.
+            /// Since 1.13. A player's voice chat connection is up: the voice chat plugin
+            /// (`soulshale-voice`, Simple Voice Chat clients) authenticated it
+            /// ([`VoiceEvent`](crate::events::VoiceEvent); fired with `fire_voice`). Runs on the
+            /// voice thread, not on an owner: touch no world, keep it short.
             VOICE_CONNECTED = 0x135,
             /// Since 1.13. A player's voice chat connection is gone: timeout, leave or quit
             /// ([`VoiceEvent`](crate::events::VoiceEvent)). Runs on the voice thread.

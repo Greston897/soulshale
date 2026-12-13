@@ -51,7 +51,6 @@ mod survival;
 mod test_bot;
 mod tunnel;
 mod updates;
-mod voice;
 mod watchdog;
 mod waypoints;
 mod world;

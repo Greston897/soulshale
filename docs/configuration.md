@@ -139,7 +139,7 @@ These apply to the whole server.
 
 | Key | Kind | Restart | `vanilla` | `balanced` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|
-| `after` | setting | yes | `1800` | `1800` | `1800` | `1800` | `1800` | Seconds without players after which the server sleeps (default 30 minutes); disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set. The startup log says whether and when it sleeps. Integer from 1 to 86400. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__SLEEP__AFTER`. |
+| `after` | setting | yes | `1800` | `1800` | `1800` | `1800` | `1800` | Seconds without players after which the server sleeps (default 30 minutes); disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set (plugins whose `plugin.toml` says `sleep-safe = true`, such as the voice chat, do not count). The startup log says whether and when it sleeps. Integer from 1 to 86400. Also accepts `"disabled"`. Environment: `SOULSHALE_PERFORMANCE__SLEEP__AFTER`. |
 | `with-plugins` | setting | yes | `false` | `false` | `false` | `false` | `false` | Sleeps with plugins loaded too: for them a sleep is a stop and the wake a start (they are disabled and enabled again, as in a restart). Plugins that must run while nobody is online (web maps, chat bridges, timed tasks) stop meanwhile. Environment: `SOULSHALE_PERFORMANCE__SLEEP__WITH_PLUGINS`. |
 
 #### `[performance.autosave]`
@@ -366,23 +366,6 @@ These apply to the whole server.
 | `name` | setting |  | `""` | `""` | `""` | `""` | `""` | Own tunnel name (`/soulshale tunnel name <name>`): players join `<name>.<relay domain>`. Empty = the name the relay derives from the key. Environment: `SOULSHALE_TUNNEL__NAME`. |
 | `relay-fingerprint` | security |  | `""` | `""` | `""` | `""` | `""` | SHA-256 fingerprint of the relay's certificate (hex), for a relay with a self-signed certificate. Empty = the certificate must be publicly trusted. Environment: `SOULSHALE_TUNNEL__RELAY_FINGERPRINT`. |
 | `relay-pin` | setting |  | `""` | `""` | `""` | `""` | `""` | When the relay host stands for several relays, the server takes the fastest one with room and moves to the next when it fails. The id of one relay here keeps it on that relay. Empty = the best relay. Environment: `SOULSHALE_TUNNEL__RELAY_PIN`. |
-
-#### `[voice]`
-
-| Key | Kind | Restart | `vanilla` | `balanced` | `spigot` | `performance` | `crowd` | Description |
-|---|---|---|---|---|---|---|---|---|
-| `enabled` | setting | yes | `false` | `false` | `false` | `false` | `false` | Run the voice chat. Environment: `SOULSHALE_VOICE__ENABLED`. |
-| `port` | setting | yes | `24454` | `24454` | `24454` | `24454` | `24454` | UDP port of the voice chat; -1 = the game port (UDP and TCP may share it). Not the UDP port of Bedrock (`bedrock.port`, by default the game port on hosting panels): then the voice chat stays off with a warning. Integer from -1 to 65535. Environment: `SOULSHALE_VOICE__PORT`. |
-| `bind-address` | setting | yes | `""` | `""` | `""` | `""` | `""` | Address the voice chat binds to. Empty = `server-ip` (all addresses when that is empty), `*` = all addresses. Environment: `SOULSHALE_VOICE__BIND_ADDRESS`. |
-| `host` | setting | yes | `""` | `""` | `""` | `""` | `""` | The address clients send their voice to (`host`, `host:port`); empty = the address they joined with and the voice chat port. Needed behind a proxy or NAT that maps another port. Environment: `SOULSHALE_VOICE__HOST`. |
-| `max-distance` | setting | yes | `48.0` | `48.0` | `48.0` | `48.0` | `48.0` | How far players are heard, in blocks. Number from 1 to 1000. Environment: `SOULSHALE_VOICE__MAX_DISTANCE`. |
-| `whisper-distance` | setting | yes | `24.0` | `24.0` | `24.0` | `24.0` | `24.0` | How far whispering players are heard, in blocks. Number from 1 to 1000. Environment: `SOULSHALE_VOICE__WHISPER_DISTANCE`. |
-| `groups` | setting | yes | `true` | `true` | `true` | `true` | `true` | Players may create and join groups. Environment: `SOULSHALE_VOICE__GROUPS`. |
-| `codec` | setting | yes | `"voip"` | `"voip"` | `"voip"` | `"voip"` | `"voip"` | Opus mode of the clients: `voip`, `audio` or `restricted-lowdelay`. Environment: `SOULSHALE_VOICE__CODEC`. |
-| `mtu` | setting | yes | `1024` | `1024` | `1024` | `1024` | `1024` | Largest voice packet a client sends, in bytes. Integer from 256 to 10000. Environment: `SOULSHALE_VOICE__MTU`. |
-| `keep-alive` | setting | yes | `1000` | `1000` | `1000` | `1000` | `1000` | Milliseconds between keep-alives; a client silent for ten of them is dropped. Integer from 1000 to 10000. Environment: `SOULSHALE_VOICE__KEEP_ALIVE`. |
-| `allow-recording` | setting | yes | `true` | `true` | `true` | `true` | `true` | Clients may record the voice chat. Environment: `SOULSHALE_VOICE__ALLOW_RECORDING`. |
-| `spectator-interaction` | setting | yes | `false` | `false` | `false` | `false` | `false` | Spectators are heard by the players around them (else they are silent). Environment: `SOULSHALE_VOICE__SPECTATOR_INTERACTION`. |
 
 #### `[chat]`
 

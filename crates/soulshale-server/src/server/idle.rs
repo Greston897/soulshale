@@ -177,7 +177,7 @@ impl Sleep {
             return;
         };
         let p = &config.properties;
-        let plugins = global.plugin.plugins.plugins();
+        let plugins = global.plugin.plugins.plugins_keeping_awake();
         let blocker = if !cfg!(unix) {
             Some("(it needs Linux or another Unix system)".to_owned())
         } else if p.pause_when_empty_seconds <= 0 {

@@ -207,6 +207,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "fire",
             "fired_kinds",
             "take_stages",
+            "fire_voice",
         ],
     ),
     (
@@ -485,6 +486,40 @@ mod tests {
         assert!(changes("Worlds", "set_time"));
         assert!(!changes("Players", "send_message"));
         assert!(changes("Nothing", "unknown"));
+    }
+
+    /// Every host function the voice chat plugin (`plugins/soulshale-voice`) calls, by table.
+    /// Free servers run it while their sessions are recorded for replays, so none may count as
+    /// an intervention; its event handlers change no record. Keep in step with the plugin.
+    const VOICE_PLUGIN_CALLS: &[(&str, &[&str])] = &[
+        ("Lifecycle", &["data_dir"]),
+        (
+            "Data",
+            &[
+                "config_load",
+                "config_string",
+                "config_int",
+                "config_float",
+                "config_bool",
+                "server_rule",
+            ],
+        ),
+        ("Network", &["register_channel", "send_plugin_message"]),
+        ("Events", &["subscribe", "fire_voice"]),
+        ("Commands", &["add"]),
+        (
+            "Players",
+            &["position", "positions", "send_message", "name"],
+        ),
+    ];
+
+    #[test]
+    fn the_voice_plugin_changes_nothing_a_replay_compares() {
+        for (table, functions) in VOICE_PLUGIN_CALLS {
+            for f in *functions {
+                assert!(!changes(table, f), "{table}::{f} counts as an intervention");
+            }
+        }
     }
 
     /// Every host function the tab-list numbers plugin (`plugins/soulshale-tablist`) calls, by

@@ -22,6 +22,11 @@ version shows its section.
   `soulshale.toml` on the next start. A server that was in maintenance mode logs a warning and
   lets everyone join. Fork folders stay untouched but no longer load (the log names them); a
   player who was inside a fork joins at the spawn with their own inventory.
+- The voice chat for the Simple Voice Chat mod is now an optional plugin
+  (`soulshale-<version>-mc<minecraft>-voice.vlp` of the release, into `plugins/`) instead of a
+  part of the server. Players hear and talk as before. On the next start the `[voice]` section of
+  `soulshale.toml` moves once into `plugins/soulshale-voice/config.toml`, with the same port and
+  settings; `/soulshale voice` is now `/voice` ([voice chat](docs/voice.md)).
 - Trimming barely visited chunks moved out of the server into the plugin `soulshale-trim`
   (package `<release>-trim.vlp`): the command is now `/trim` instead of `/soulshale trim`, and
   the offline command `soulshale trim` was removed. A `[trim]` section of `soulshale.toml` moves

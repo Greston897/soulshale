@@ -11181,7 +11181,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 32
+#define SOUL_EVENTS_MINOR 33
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -11225,6 +11225,16 @@ struct SoulEvents {
      */
     /* Tier: extension. */
     SoulStatus (*take_stages)(SoulPluginId plugin, SoulContext *ctx, SoulBool *out);
+    /**
+     * Since 1.33. Fires a voice chat event (`kind` one of `event::VOICE_CONNECTED`,
+     * `event::VOICE_DISCONNECTED` and `event::VOICE_SPEAK`, `VoiceEvent`) for
+     * `player` to the handlers of every plugin, on the calling thread and on no owner:
+     * the voice chat plugin tells the others about its players. Writes whether a handler
+     * cancelled it (only `VOICE_SPEAK` may be). Costs one mask check while no plugin
+     * listens. `crate::status::INVALID_ARGUMENT` for another kind.
+     */
+    /* Tier: extension. */
+    SoulStatus (*fire_voice)(SoulPluginId plugin, uint32_t kind, SoulUuid player, SoulBool whispering, SoulBool *out);
 };
 
 /**

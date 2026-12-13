@@ -60,6 +60,9 @@ pub struct Manifest {
     pub authors: Vec<String>,
     /// Its website; may be empty.
     pub website: String,
+    /// `sleep-safe`: it keeps nothing running for nobody, so a server with it loaded may sleep
+    /// (`performance.sleep`); the sleep stops it and the wake starts it again.
+    pub sleep_safe: bool,
 }
 
 fn strings(table: &toml::Table, key: &str) -> Result<Vec<String>, String> {
@@ -145,6 +148,11 @@ impl Manifest {
             description: string("description")?.unwrap_or_default(),
             authors: strings(&table, "authors")?,
             website: string("website")?.unwrap_or_default(),
+            sleep_safe: match table.get("sleep-safe") {
+                None => false,
+                Some(toml::Value::Boolean(b)) => *b,
+                Some(_) => return Err("sleep-safe: expected true or false".to_owned()),
+            },
             id,
         })
     }

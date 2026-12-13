@@ -14,7 +14,8 @@ blurring the structure. The pages next to it go into detail:
 Soulshale is one Cargo workspace. Crates live in `crates/`, developer tools in `tools/` and
 `xtask/`, example plugins in `examples/`, and first-party plugins that ship as packages of their
 own (not part of the server, loaded only when placed in `plugins/`) in `plugins/`, such as the
-[tab-list numbers](../tablist.md) (`plugins/soulshale-tablist`).
+[voice chat](../voice.md) (`plugins/soulshale-voice`) and the [tab-list numbers](../tablist.md)
+(`plugins/soulshale-tablist`).
 
 ## Principles
 

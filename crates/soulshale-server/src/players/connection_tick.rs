@@ -31,7 +31,6 @@ impl WorldPlayers {
             crate::client_views::left(&**frame, uuid, reconfigured);
             global.systems.game.bossbars().player_disconnected(uuid);
             if let Some(entry) = global.roster.players.remove(Uuid(uuid)) {
-                crate::voice::leave(global, uuid);
                 global
                     .roster
                     .players

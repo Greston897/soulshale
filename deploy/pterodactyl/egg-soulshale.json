@@ -755,7 +755,7 @@
     },
     {
       "name": "Performance: Sleep › After",
-      "description": "Seconds without players after which the server sleeps (default 30 minutes); disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set. The startup log says whether and when it sleeps. Range: 1 to 86400. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: 1800). soulshale.toml: performance.sleep.after.",
+      "description": "Seconds without players after which the server sleeps (default 30 minutes); disabled never. Only a server that is paused (`pause-when-empty-seconds` of `server.properties` above 0) sleeps, at the earliest when it pauses, so no game time is lost: a paused server runs no ticks either. It stays awake while RCON, Query or the Bedrock frontend are on, and while plugins are loaded unless `with-plugins` is set (plugins whose `plugin.toml` says `sleep-safe = true`, such as the voice chat, do not count). The startup log says whether and when it sleeps. Range: 1 to 86400. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: 1800). soulshale.toml: performance.sleep.after.",
       "env_variable": "SOULSHALE_PERFORMANCE__SLEEP__AFTER",
       "default_value": "",
       "user_viewable": true,
@@ -3071,126 +3071,6 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Enabled",
-      "description": "Run the voice chat. default: soulshale.toml decides, else the profile (balanced profile: false). soulshale.toml: voice.enabled.",
-      "env_variable": "SOULSHALE_VOICE__ENABLED",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Port",
-      "description": "UDP port of the voice chat; -1 = the game port (UDP and TCP may share it). Not the UDP port of Bedrock (`bedrock.port`, by default the game port on hosting panels): then the voice chat stays off with a warning. Range: -1 to 65535. Empty: soulshale.toml decides, else the profile (balanced profile: 24454). soulshale.toml: voice.port.",
-      "env_variable": "SOULSHALE_VOICE__PORT",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:-1,65535",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Bind Address",
-      "description": "Address the voice chat binds to. Empty = `server-ip` (all addresses when that is empty), `*` = all addresses. Empty: soulshale.toml decides, else the profile (balanced profile: ). soulshale.toml: voice.bind-address.",
-      "env_variable": "SOULSHALE_VOICE__BIND_ADDRESS",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Host",
-      "description": "The address clients send their voice to (`host`, `host:port`); empty = the address they joined with and the voice chat port. Needed behind a proxy or NAT that maps another port. Empty: soulshale.toml decides, else the profile (balanced profile: ). soulshale.toml: voice.host.",
-      "env_variable": "SOULSHALE_VOICE__HOST",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Max Distance",
-      "description": "How far players are heard, in blocks. Range: 1 to 1000. Empty: soulshale.toml decides, else the profile (balanced profile: 48.0). soulshale.toml: voice.max-distance.",
-      "env_variable": "SOULSHALE_VOICE__MAX_DISTANCE",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|numeric|between:1,1000",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Whisper Distance",
-      "description": "How far whispering players are heard, in blocks. Range: 1 to 1000. Empty: soulshale.toml decides, else the profile (balanced profile: 24.0). soulshale.toml: voice.whisper-distance.",
-      "env_variable": "SOULSHALE_VOICE__WHISPER_DISTANCE",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|numeric|between:1,1000",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Groups",
-      "description": "Players may create and join groups. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: voice.groups.",
-      "env_variable": "SOULSHALE_VOICE__GROUPS",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Codec",
-      "description": "Opus mode of the clients: `voip`, `audio` or `restricted-lowdelay`. Empty: soulshale.toml decides, else the profile (balanced profile: voip). soulshale.toml: voice.codec.",
-      "env_variable": "SOULSHALE_VOICE__CODEC",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Mtu",
-      "description": "Largest voice packet a client sends, in bytes. Range: 256 to 10000. Empty: soulshale.toml decides, else the profile (balanced profile: 1024). soulshale.toml: voice.mtu.",
-      "env_variable": "SOULSHALE_VOICE__MTU",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:256,10000",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Keep Alive",
-      "description": "Milliseconds between keep-alives; a client silent for ten of them is dropped. Range: 1000 to 10000. Empty: soulshale.toml decides, else the profile (balanced profile: 1000). soulshale.toml: voice.keep-alive.",
-      "env_variable": "SOULSHALE_VOICE__KEEP_ALIVE",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:1000,10000",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Allow Recording",
-      "description": "Clients may record the voice chat. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: voice.allow-recording.",
-      "env_variable": "SOULSHALE_VOICE__ALLOW_RECORDING",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice: Spectator Interaction",
-      "description": "Spectators are heard by the players around them (else they are silent). default: soulshale.toml decides, else the profile (balanced profile: false). soulshale.toml: voice.spectator-interaction.",
-      "env_variable": "SOULSHALE_VOICE__SPECTATOR_INTERACTION",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
       "field_type": "text"
     },
     {

@@ -12,7 +12,7 @@ kept with the code:
 | [Moving from Paper or Spigot](migration.md) | What the first start in a Paper, Spigot or Bukkit server folder takes over: settings, worlds and plugins. |
 | [Play with friends without port forwarding](tunnel.md) | The tunnel through a relay: `/soulshale tunnel`, the key and several relays. |
 | [The server in a browser tab](browser.md) | `soulshale-web`: building the page, how it runs (Web Workers, OPFS, the relay's gateway) and what a tab cannot do. |
-| [Voice chat](voice.md) | The built-in proximity voice chat for the Simple Voice Chat mod: `[voice]`, who hears whom, proxies and the tunnel. |
+| [Voice chat](voice.md) | The voice chat plugin `soulshale-voice` for the Simple Voice Chat mod: installing it, its settings, who hears whom, proxies and the tunnel. |
 | [Tab-list numbers](tablist.md) | The plugin `soulshale-tablist`: live RAM and CPU of the server (and tick time) in the footer of every player's tab list. |
 | [Proxy](proxy.md) | `soulshale-proxy` servers and starting them on demand when a player joins (command, Docker, HTTP). |
 | [Scheduled tasks](schedule.md) | Restarts, backups, announcements and commands at fixed times (`[schedule]`, `/soulshale schedule`), time zones and daylight saving, missed runs. |
