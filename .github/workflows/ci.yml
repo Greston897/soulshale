@@ -692,7 +692,7 @@ jobs:
                 nice -n 19 cargo build --locked --profile release-fast -p soulshale-proxy
                 nice -n 19 cargo build --locked --profile release-fast \
                   -p soulshale-example-hello -p soulshale-example-packets \
-                  -p soulshale-tablist -p soulshale-voice
+                  -p soulshale-tablist -p soulshale-voice -p soulshale-distant
               fi
             )
             echo $? > "$side/status"
@@ -719,8 +719,8 @@ jobs:
       # The test server deploys the newest green dev from these files instead of compiling on
       # its own CPUs: the server binary built above, the proxy, the load bot (for its weekly
       # plugin start comparison), the native example plugins and the public server's plugins
-      # tablist and voice as packages (plugins/soulshale-<name>.soul; release-fast, from the side
-      # builds), with the pinned Open Bukkit Layer release. Only for dev pushes (and manual runs).
+      # tablist and voice and the distant terrain server's plugin distant as packages
+      # (plugins/soulshale-<name>.soul; release-fast, from the side builds), with the pinned Open Bukkit Layer release. Only for dev pushes (and manual runs).
       - name: Test server binaries
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
         run: |
@@ -736,7 +736,7 @@ jobs:
           done
           mkdir -p "$out/plugins"
           target=$(rustc -vV | sed -n 's/^host: //p')
-          for name in tablist voice; do
+          for name in tablist voice distant; do
             pkg="$RUNNER_TEMP/soul-$name"
             mkdir -p "$pkg/native/$target"
             cp "plugins/soulshale-$name/plugin.toml" LICENSE NOTICE "$pkg/"

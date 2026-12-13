@@ -22,7 +22,7 @@
 #   drop-in soulshale@30001.service.d/bedrock.conf), and on UDP 30020 the Bedrock frontend of
 #   the proxy (`[bedrock]` in /opt/soulshale-proxy/proxy.toml).
 # - soulshale-autodeploy (timer, every 30 minutes): downloads the CI build of the newest green dev
-#   commit (nothing is compiled here) and deploys it to 30001, 30002, 30030, 30040, 30100 and
+#   commit (nothing is compiled here) and deploys it to 30001, 30002, 30030, 30040, 30060, 30100 and
 #   the proxy on 30010, with a chat announcement and rollback; log in /var/log/soulshale-autodeploy.log.
 #   Skips a round while a benchmark holds the lock of `soulshale-bench lock`. Manual deploys of a
 #   branch go to 30003-30099.
@@ -40,7 +40,10 @@
 #   normal, no whitelist, 50 slots, profile vanilla, spawn protection 128, session recording,
 #   daily backups kept 3 days; drop-in public.conf with tighter memory and CPU limits, no forced
 #   creative mode).
-# - Join info on 30001, 30002, 30030, 30040 and 30100 (soulshale-join-notice@<port>): links,
+# - Soulshale 30060: distant terrain test server (own world, profile balanced, no whitelist, drop-in
+#   distant.conf) with the plugin soulshale-distant (Distant Horizons 3.4 clients) from each dev
+#   build soulshale-autodeploy brings; pregenerate its spawn area with `/soulshale pregen`.
+# - Join info on 30001, 30002, 30030, 30040, 30060 and 30100 (soulshale-join-notice@<port>): links,
 #   version and dev commit, profile, hardware share, distances, recording notice and
 #   how to report bugs, in chat for every player who joins.
 # - Plugins of the public server 30100: the packages of the voice chat (UDP 30100) and the
@@ -684,7 +687,7 @@ write_if_changed /usr/local/bin/soulshale-deploy 755 <<'EOF'
 # this test setup needs into server.properties, copies Paper's whitelist and ops and (re)starts
 # soulshale@<port>.service. Port 30901 is the load test instance: offline mode without
 # whitelist, started but not enabled (`cargo xtask loadtest` stops it after the run).
-# 30001, 30002, 30030, 30040 and 30100 belong to soulshale-autodeploy (newest green dev), which
+# 30001, 30002, 30030, 30040, 30060 and 30100 belong to soulshale-autodeploy (newest green dev), which
 # sets SOULSHALE_DEPLOY_AUTO=1 and the MOTD in SOULSHALE_DEPLOY_MOTD. 30100 is public: no
 # whitelist and no forced creative mode.
 # Installed by scripts/testserver/provision.sh.
@@ -694,8 +697,8 @@ if ! [[ "$port" =~ ^[0-9]+$ ]] || [ "$port" -lt 30001 ] || [ "$port" -gt 30999 ]
     echo "port must be 30001-30999 (30000 is Paper)" >&2
     exit 2
 fi
-if [[ " 30001 30002 30030 30040 30100 " == *" $port "* ]] && [ "${SOULSHALE_DEPLOY_AUTO:-}" != 1 ]; then
-    echo "30001, 30002, 30030, 30040 and 30100 run the newest green dev (soulshale-autodeploy): land on dev instead," >&2
+if [[ " 30001 30002 30030 30040 30060 30100 " == *" $port "* ]] && [ "${SOULSHALE_DEPLOY_AUTO:-}" != 1 ]; then
+    echo "30001, 30002, 30030, 30040, 30060 and 30100 run the newest green dev (soulshale-autodeploy): land on dev instead," >&2
     echo "or test a branch on a port in 30003-30099 and stop it afterwards" >&2
     exit 2
 fi
@@ -723,8 +726,8 @@ if [ "$port" = 30901 ]; then
     # The shared benchmark settings (seed, offline mode, distances), like the references.
     soulshale-bench props soulshale
     rm -f "$dir/tick.log"
-elif [ "$port" = 30100 ]; then
-    # The public test server: everyone may join.
+elif [ "$port" = 30100 ] || [ "$port" = 30060 ]; then
+    # The public test server and the distant terrain test server: everyone may join.
     set_prop online-mode true
     set_prop white-list false
     set_prop enforce-whitelist false
@@ -2792,6 +2795,27 @@ for rule in player_movement_check elytra_movement_check; do
         || echo "30030: run 'gamerule $rule false' on its console once it runs"
 done
 
+echo "== distant terrain test server (Soulshale 30060: Distant Horizons 3.4)"
+# A world of its own for players with the Distant Horizons mod: profile balanced, no whitelist
+# (soulshale-deploy), plugins on. soulshale-autodeploy installs plugins/soulshale-distant.soul of
+# each dev build (docs/distant.md). The plugin only reads chunks that exist: pregenerate the area
+# around spawn once (`soulshale-console 30060 soulshale pregen start spawn radius <blocks> shape
+# circle`, then `soulshale pregen confirm`); a pregeneration goes on after restarts.
+install -d /etc/systemd/system/soulshale@30060.service.d
+write_if_changed /etc/systemd/system/soulshale@30060.service.d/distant.conf <<'EOF'
+[Service]
+Environment=SOULSHALE_PROFILE=balanced
+Environment=SOULSHALE_PLUGINS__ENABLED=true
+EOF
+systemctl daemon-reload
+install -d -o soulshale -g soulshale /opt/soulshale/30060 /opt/soulshale/30060/plugins
+props30060=/opt/soulshale/30060/server.properties
+[ -f "$props30060" ] || install -o soulshale -g soulshale -m 644 /dev/null "$props30060"
+for kv in server-port=30060 online-mode=true white-list=false enforce-whitelist=false; do
+    grep -q "^${kv%%=*}=" "$props30060" && sed -i "s|^${kv%%=*}=.*|$kv|" "$props30060" \
+        || echo "$kv" >> "$props30060"
+done
+
 echo "== public test server (Soulshale 30100: friends, session recording, #375)"
 # Public: no whitelist, survival, difficulty normal, a world of its own (random seed, Anvil), profile
 # vanilla so its recorded sessions replay against Vanilla. The test accounts keep OP 4 (ops.json
@@ -3086,7 +3110,7 @@ MemoryMax=64M
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-for port in 30001 30002 30030 30040 30100; do
+for port in 30001 30002 30030 30040 30060 30100; do
     systemctl enable --quiet "soulshale-join-notice@$port.service"
     systemctl restart "soulshale-join-notice@$port.service"
 done
@@ -3407,7 +3431,7 @@ fi
 EOF
 systemctl daemon-reload
 
-echo "== auto-deploy of dev (soulshale-autodeploy: 30001, 30002, 30030, 30040, 30100, proxy 30010)"
+echo "== auto-deploy of dev (soulshale-autodeploy: 30001, 30002, 30030, 30040, 30060, 30100, proxy 30010)"
 # This machine compiles nothing (its CPUs belong to the servers): the CI workflow uploads the
 # binaries of every dev push (artifact testserver-bin), soulshale-autodeploy downloads them.
 # GitHub hands out workflow artifacts only with a token, also for a public repository: a
@@ -3431,7 +3455,7 @@ write_if_changed /usr/local/bin/soulshale-autodeploy 755 <<'EOF'
 # one, downloads it (SHA-256 checked against the artifact's digest, the commit against the
 # run's) and, when the pinned Open Bukkit Layer release changed, that release's archive (SHA-256
 # checked against openbukkit.txt, as plugins.openbukkit.auto-setup does), announces the restart
-# in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30100 and
+# in chat 10 s ahead, deploys 30001, 30002, 30030, 30040 (with its plugins), 30060, 30100 and
 # the proxy on 30010 (only those whose binary or plugins changed; ports listed in
 # /etc/soulshale-test/autodeploy-deferred get it staged instead) and rolls all of them back if
 # one does not come up. Nothing is compiled here: without the token
@@ -3445,17 +3469,17 @@ layer_releases=https://github.com/hthoene/open-bukkit-layer/releases/download
 artifact=testserver-bin
 target=x86_64-unknown-linux-gnu
 tokenfile=/etc/soulshale-test/github-token
-ports=(30001 30002 30030 30040 30100)
+ports=(30001 30002 30030 30040 30060 30100)
 declare -A motd=([30001]="Soulshale test: own worldgen" [30002]="Soulshale test: Paper world import"
     [30030]="Soulshale test: chunk generation, no movement checks"
+    [30060]="Soulshale test: Distant Horizons 3.4 (distant terrain)"
     [30040]="Soulshale test: plugins (native + Open Bukkit Layer)")
 # Instances without an entry keep the MOTD that provision.sh writes (30100: two coloured lines).
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
 native_examples=(hello packets)
-# The instance with the first-party plugins of each build (plugins/soulshale-<name>.soul).
-public_port=30100
-public_plugins=(tablist voice)
+# The instances with first-party plugins of each build (plugins/soulshale-<name>.soul).
+declare -A port_plugins=([30100]="tablist voice" [30060]="distant")
 state=/var/lib/soulshale-autodeploy
 incoming=$state/incoming
 plugins_cur=$state/plugins-$plugin_port
@@ -3687,18 +3711,18 @@ install_plugins() { # <staged dir>
         install -o soulshale -g soulshale -m 644 "$1/$f" "$dst/$f"
     done
 }
-# Installs this build's first-party plugin packages into $public_port (new inode, so a running
+# Installs this build's first-party plugin packages into <port> (new inode, so a running
 # server keeps what it loaded); a build without them leaves the installed ones.
-install_public_plugins() {
-    local dst=/opt/soulshale/$public_port/plugins name src
-    for name in "${public_plugins[@]}"; do
+install_port_plugins() { # <port>
+    local dst=/opt/soulshale/$1/plugins name src
+    for name in ${port_plugins[$1]:-}; do
         src=$incoming/bin/plugins/soulshale-$name.soul
         [ -f "$src" ] || continue
         cmp -s "$src" "$dst/soulshale-$name.soul" && continue
         install -d -o soulshale -g soulshale "$dst"
         install -o soulshale -g soulshale -m 644 "$src" "$dst/.soulshale-$name.soul.tmp" \
             && mv -f "$dst/.soulshale-$name.soul.tmp" "$dst/soulshale-$name.soul" \
-            && log "installed soulshale-$name.soul on $public_port (loads with its next restart)"
+            && log "installed soulshale-$name.soul on $1 (loads with its next restart)"
     done
 }
 # Records what runs now.
@@ -3725,7 +3749,7 @@ commit_state() {
                 && mv -f "$dir/.soulshale.next.tmp" "$dir/soulshale.next" \
                 && log "staged $dir/soulshale.next"
         fi
-        if [ "$port" = "$public_port" ]; then install_public_plugins; fi
+        install_port_plugins "$port"
     done
 }
 
@@ -3801,7 +3825,7 @@ for port in "${changed[@]}"; do
     cp -p "/opt/soulshale/$port/soulshale" "$state/prev-$port" 2> /dev/null || rm -f "$state/prev-$port"
     done_ports+=("$port")
     [ "$port" = "$plugin_port" ] && install_plugins "$plugins_new"
-    [ "$port" = "$public_port" ] && install_public_plugins
+    install_port_plugins "$port"
     if ! deploy_server "$port" "$server_bin" "${sha:0:7}"; then
         failed="soulshale@$port did not start within $start_timeout s"
         journalctl -q -u "soulshale@$port" -n 30 -o cat --no-pager
@@ -3840,7 +3864,7 @@ log "ok: deployed to ${changed[*]}$($proxy_changed && echo ' proxy')$($layer_new
 EOF
 write_if_changed /etc/systemd/system/soulshale-autodeploy.service <<'EOF'
 [Unit]
-Description=Deploy the newest green dev to Soulshale 30001, 30002, 30030, 30040, 30100 and the proxy (soulshale-autodeploy)
+Description=Deploy the newest green dev to Soulshale 30001, 30002, 30030, 30040, 30060, 30100 and the proxy (soulshale-autodeploy)
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -3916,6 +3940,7 @@ AUTODEPLOYED = {
     "soulshale@30002.service",
     "soulshale@30030.service",
     "soulshale@30040.service",
+    "soulshale@30060.service",
     "soulshale@30100.service",
     "soulshale-proxy.service",
 }
