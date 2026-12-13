@@ -434,7 +434,7 @@ fn compile(
 
 /// `CommandSyntaxException.getMessage`: the message in English and the context.
 fn error_text(e: &CommandError, global: &Global) -> String {
-    let mut text = global.english(&error_message(e));
+    let mut text = global.edge.english(&error_message(e));
     if let (Some(c), Some(cursor)) = (e.context(), e.cursor) {
         let _ = write!(
             text,
