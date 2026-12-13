@@ -1024,12 +1024,63 @@ impl WorldMobs {
                     );
                 }
                 WorldAction::Level(action) => action.apply(level),
+                WorldAction::PearlLanding(pearl) => {
+                    self.land_pearl(level, survival, global, frame, dimension, pearl);
+                }
                 other => {
                     other.apply_to_level(level);
                 }
             }
         }
         self.finish_removals(level);
+    }
+
+    /// [`WorldAction::PearlLanding`]: the owner's teleport of an ender pearl after the
+    /// explosion its hit made.
+    fn land_pearl(
+        &mut self,
+        level: &mut Level,
+        survival: &mut WorldSurvival,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        dimension: &str,
+        pearl: soulshale_world::entity::EntityId,
+    ) {
+        let state = &global.world.level;
+        let hooks = crate::plugins::hooks(global, dimension);
+        let rules = state.rules().clone();
+        let mut ents = std::mem::take(&mut level.entities);
+        let mut random = level.lend_random();
+        {
+            let blocks = WorldBlocks(&level.chunks);
+            let raining = |_| false;
+            let mut no_gateway = |_| false;
+            let names =
+                |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+            let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
+            let mut env = survival.env(
+                &mut random,
+                state,
+                &rules,
+                &blocks,
+                &raining,
+                dimension,
+                &mut no_gateway,
+                &hooks,
+                &names,
+                &teams,
+            );
+            soulshale_game::mob::fam::wildlife::ender_pearl::land_after(
+                level,
+                &mut ents,
+                &mut env,
+                &mut self.cx,
+                pearl,
+            );
+        }
+        level.restore_random(random);
+        level.entities = ents;
+        survival.deliver(level, global, frame);
     }
 
     /// `entity.hurtServer(explosion damage)` of the living entities the last explosions hit.
