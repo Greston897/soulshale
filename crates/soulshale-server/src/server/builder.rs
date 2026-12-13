@@ -1087,7 +1087,7 @@ fn new_global(
         this: this.clone(),
     });
     phases.lap("global");
-    let frame = Arc::new(crate::frame::Frame::new(operator));
+    let frame = crate::frame::Frame::new(&global, operator);
     let services =
         crate::plugins::Services::new(&global, &frame, env.compute, config, dir, env.player_store);
     global.plugin.plugins.set_server(Arc::new(services));
@@ -1102,9 +1102,9 @@ fn new_global(
     if let Some(table) = parts.spawn_table {
         let _ = global.systems.game.mob_spawns.set(Arc::clone(table));
     }
-    crate::commands::load_game_systems(&global, &frame, parts.opened_packs);
+    crate::commands::load_game_systems(&global.parts(), &*frame, parts.opened_packs);
     phases.lap("game systems");
-    crate::commands::install_map_explorer(&global);
+    crate::commands::install_map_explorer(&global.parts());
     crate::commands::install_local_time();
     phases.lap("map explorer");
     (global, frame, clock, random_sequences)

@@ -71,8 +71,8 @@ pub(super) fn teleport(w: &mut PluginWorld<'_>, entity: u128, to: Location) -> R
         let (w_level, w_frame) = w.0.level_and_frame();
         return exec::teleport_local(
             w_level,
-            w.1,
-            w_frame,
+            &w.1.parts(),
+            &**w_frame,
             &target,
             pos,
             0,
@@ -82,13 +82,13 @@ pub(super) fn teleport(w: &mut PluginWorld<'_>, entity: u128, to: Location) -> R
         )
         .map_err(|_| status::INVALID_ARGUMENT);
     }
-    let destination = exec::plugin_world(w.1, to.world).ok_or(status::INVALID_ARGUMENT)?;
+    let destination = exec::plugin_world(&w.1.parts(), to.world).ok_or(status::INVALID_ARGUMENT)?;
     if !target.is_player() {
         return Err(status::UNSUPPORTED);
     }
     exec::move_to_world(
-        w.1,
-        w.0.frame(),
+        &w.1.parts(),
+        &**w.0.frame(),
         &target,
         destination,
         pos,
@@ -117,9 +117,10 @@ pub(super) fn spawn_entity(
     nbt: &Compound,
 ) -> Result<u128> {
     let pos = position(pos)?;
-    let source = server_source(w, pos)?;
+    let source = server_source(w, pos);
+    let parts = w.1.parts();
     crate::commands::summon_for(
-        &mut env(w),
+        &mut env(w, &parts),
         &source,
         &qualified(kind),
         pos,
@@ -231,7 +232,7 @@ pub(super) fn entity_nbt(w: &impl ReadWorld, entity: u128) -> Result<Compound> {
     let id = any_entity(entities, entity)?;
     let mut nbt = crate::commands::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
     if let Some(global) = w.global() {
-        crate::command_state::WaypointIcon::save_into(global, entity, &mut nbt);
+        crate::command_state::WaypointIcon::save_into(&global.parts(), entity, &mut nbt);
         // Paper's player data (`ServerPlayer.saveWithoutId`): the dimension and data version.
         if entities.player(id).is_some()
             && let Ok(world) = u16::try_from(w.world_id())

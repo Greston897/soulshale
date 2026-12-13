@@ -122,8 +122,8 @@ impl ServerHandle {
                 };
                 self.run_global(move |server| {
                     let (start, list) = crate::commands::suggestions_at(
-                        server.global(),
-                        server.frame(),
+                        &server.global().parts(),
+                        &**server.frame(),
                         &line,
                         level,
                     );

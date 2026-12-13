@@ -40,7 +40,7 @@ impl ServerWorld {
             .unwrap_or_default();
         let vehicle = entities.vehicle_of(id);
         let ride = vehicle.and_then(|v| soulshale_game::riding::passengers_packet(entities, v));
-        let source = crate::commands::player_source(entities, global, frame, id, world);
+        let source = crate::commands::player_source(entities, &global.parts(), &**frame, id, world);
         let Some(data) = entities.player_mut(id) else {
             return false;
         };
@@ -96,7 +96,7 @@ impl ServerWorld {
             ));
         }
         if let Some(source) = source {
-            crate::commands::send_permissions(global, sink.as_ref(), network_id, &source);
+            crate::commands::send_permissions(&global.parts(), sink.as_ref(), network_id, &source);
         }
         if let Some(ride) = ride {
             sink.send(&ride);

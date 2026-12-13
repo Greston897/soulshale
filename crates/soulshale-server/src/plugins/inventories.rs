@@ -249,11 +249,12 @@ pub(super) fn set_menu_stack(
 /// `inventory_changed` triggers now; what they complete is awarded.
 fn broadcast_changes(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
     let id = player(w.0.entities(), uuid)?;
-    let mut env = super::player_props::env(w);
+    let global = w.1;
+    let parts = global.parts();
+    let mut env = super::player_props::env(w, &parts);
     items::sync_inventory(&mut env.level.entities, id);
-    let global = env.global;
     let dimension = global.world.dimensions.name_or_overworld(env.world);
-    crate::progress::settle(&mut env, dimension);
+    crate::progress::settle(global, &mut env, dimension);
     Ok(())
 }
 

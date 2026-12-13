@@ -22,7 +22,7 @@ impl Server {
         let global = Arc::clone(&self.global);
         let line = line.to_owned();
         self.run_on_overworld(move |w, others| {
-            crate::commands::run_console_command(w, others, &global, &line);
+            crate::commands::run_console_command(w, others, &global.parts(), &line);
         });
     }
 
@@ -31,7 +31,7 @@ impl Server {
         let global = Arc::clone(&self.global);
         let line = line.to_owned();
         self.run_on_overworld(move |w, others| {
-            crate::commands::run_quiet_command(w, others, &global, &line);
+            crate::commands::run_quiet_command(w, others, &global.parts(), &line);
         });
     }
 
@@ -52,7 +52,7 @@ impl Server {
     ) {
         let global = Arc::clone(&self.global);
         self.run_on_overworld(move |w, others| {
-            crate::commands::run_rcon_command(w, others, &global, &line, out, reply);
+            crate::commands::run_rcon_command(w, others, &global.parts(), &line, out, reply);
         });
     }
 

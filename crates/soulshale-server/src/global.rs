@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, OnceLock, Weak};
 
+pub use soulshale_command_exec::Systems;
 pub use soulshale_server_state::parts::{ChatTypes, GameSlot, Roster, Ticking, WorldState};
 
 /// Server-wide state shared with all worlds: named parts, each with one owner that changes
@@ -27,17 +28,6 @@ pub struct Global {
     pub(crate) host: crate::Host,
     /// This value itself, for work handed to other worlds.
     pub(crate) this: Weak<Global>,
-}
-
-/// The data-driven game systems and the command tree. Owner: data packs and command execution.
-#[derive(Debug)]
-pub struct Systems {
-    /// Scoreboard, command storage, functions and tags.
-    pub(crate) game: crate::systems::GameSystems,
-    /// The data pack repository.
-    pub(crate) packs: crate::packs::DataPacks,
-    /// The command tree; replaced (append-only) when plugins add commands after the start.
-    pub(crate) commands: std::sync::RwLock<Arc<crate::commands::CommandDispatcher>>,
 }
 
 /// What the server reports about itself. Owner: diagnostics.
@@ -100,18 +90,6 @@ pub struct Edge {
     pub(crate) broadcast_rcon_to_ops: bool,
 }
 
-impl Systems {
-    /// The current command tree.
-    pub(crate) fn commands(&self) -> Arc<crate::commands::CommandDispatcher> {
-        Arc::clone(
-            &self
-                .commands
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        )
-    }
-}
-
 impl Edge {
     /// `Component.getString` in English, as the console and RCON show texts.
     pub(crate) fn english(&self, text: &soulshale_protocol::text::Component) -> String {
@@ -129,5 +107,15 @@ impl Global {
     /// A shared reference to this value (for tasks on other worlds).
     pub fn arc(&self) -> Option<Arc<Global>> {
         self.this.upgrade()
+    }
+
+    /// The parts command execution uses.
+    pub fn parts(&self) -> soulshale_command_exec::Parts<'_> {
+        soulshale_command_exec::Parts {
+            roster: &self.roster,
+            world: &self.world,
+            systems: &self.systems,
+            ticking: &self.ticking,
+        }
     }
 }

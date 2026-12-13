@@ -41,8 +41,9 @@ pub(crate) fn run(
     op: SoulshaleOp,
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
-    global: &Global,
+    frame: &crate::frame::Frame,
 ) -> Result<i32, CommandError> {
+    let global = &*frame.global;
     let name = |arg: &str| {
         parsed
             .args
@@ -54,7 +55,7 @@ pub(crate) fn run(
         SoulshaleOp::Plugins => return Ok(list(source, global, super::admin_cmd::page(parsed))),
         SoulshaleOp::PluginsReload => match name("plugin") {
             Some(plugin) => (manager_op::RELOAD, plugin),
-            None => return reload_all(source, global),
+            None => return reload_all(source, frame),
         },
         SoulshaleOp::PluginsEnable => (manager_op::ENABLE, name("plugin").unwrap_or_default()),
         SoulshaleOp::PluginsDisable => (manager_op::DISABLE, name("plugin").unwrap_or_default()),
@@ -76,7 +77,7 @@ pub(crate) fn run(
             vec![ErrArg::Component(Box::new(no_manager()))],
         ));
     }
-    source.send_system(global, started(code, &target));
+    source.send_system(&global.parts(), started(code, &target));
     if code == manager_op::DISABLE {
         global
             .plugin
@@ -86,23 +87,22 @@ pub(crate) fn run(
         return Ok(1);
     }
     // What loads jars from disk checks `plugins.openbukkit.pins` first, with the server's settings.
-    let handle = source
-        .frame
+    let handle = frame
         .handle
         .get()
         .ok_or_else(|| err("not_running", "The server is not running", vec![]))?;
     let source = source.clone();
     handle.run_global(move |server: &mut Server| {
         let managed = server.hosted_jars_pinned().and_then(|()| {
-            source
-                .global
+            server
+                .global()
                 .plugin
                 .plugins
                 .manage(code, &target, &source.plugin_sender())
         });
         if let Err(e) = managed {
             source.send_failure(
-                &source.global,
+                &source.global(),
                 t("unavailable", UNAVAILABLE, vec![Arg::String(e)]),
             );
         }
@@ -148,7 +148,7 @@ fn started(code: u32, target: &str) -> Component {
 fn load_choices(source: &CommandSource, global: &Global) -> i32 {
     let files = files(global);
     for line in load_choices_lines(&files, global.plugin.plugins.plugin_manager().is_some()) {
-        source.send_system(global, line);
+        source.send_system(&global.parts(), line);
     }
     i32::try_from(files.len()).unwrap_or(i32::MAX)
 }
@@ -193,7 +193,7 @@ fn list(source: &CommandSource, global: &Global, page: usize) -> i32 {
         global.plugin.plugins.plugin_manager().is_some(),
         page,
     ) {
-        source.send_system(global, line);
+        source.send_system(&global.parts(), line);
     }
     i32::try_from(entries.len()).unwrap_or(i32::MAX)
 }
@@ -299,7 +299,8 @@ fn list_lines(entries: &[PluginEntry], managed: bool, page: usize) -> Vec<Compon
 
 /// `soulshale plugins reload`: restarts the hosting plugin on the server thread; the summary
 /// follows when it is enabled again.
-fn reload_all(source: &CommandSource, global: &Global) -> Result<i32, CommandError> {
+fn reload_all(source: &CommandSource, frame: &crate::frame::Frame) -> Result<i32, CommandError> {
+    let global = &*frame.global;
     if global.plugin.plugins.plugin_manager().is_none() {
         return Err(err(
             "none",
@@ -307,26 +308,25 @@ fn reload_all(source: &CommandSource, global: &Global) -> Result<i32, CommandErr
             vec![],
         ));
     }
-    let handle = source
-        .frame
+    let handle = frame
         .handle
         .get()
         .ok_or_else(|| err("not_running", "The server is not running", vec![]))?;
     let source = source.clone();
     handle.run_global(move |server: &mut Server| {
         source.send_system(
-            &source.global,
+            &source.global(),
             style::text(t("reloading", "Reloading all Java plugins...", vec![])),
         );
         let to = source.clone();
         let reply: Reply = Box::new(move |global, lines| {
             for line in lines {
-                to.send_system(global, line);
+                to.send_system(&global.parts(), line);
             }
         });
         if let Err(e) = server.reload_hosted_plugins(reply, source.uuid().is_some()) {
             source.send_failure(
-                &source.global,
+                &source.global(),
                 t(
                     "reload_failed",
                     "Reloading the plugins failed: %s",

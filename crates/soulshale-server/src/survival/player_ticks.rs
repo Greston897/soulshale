@@ -122,7 +122,7 @@ impl WorldSurvival {
         if !self.inside_ahead.is_empty() {
             self.inside_ahead = Vec::new();
         }
-        crate::scoreboard::update_criteria(global, &mut world.entities);
+        crate::scoreboard::update_criteria(&global.parts(), &mut world.entities);
         self.deliver(world, global, frame);
     }
 
@@ -177,8 +177,9 @@ impl WorldSurvival {
             let (weather, climate) = (self.weather, self.climate.clone());
             let raining = |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
             let hooks = crate::plugins::Hooks::of(global, dimension);
-            let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-            let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+            let names =
+                |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+            let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             // `EndGatewayBlock.entityInside`: a gateway takes a player unless it cools down,
             // then starts its cooldown (applied after the tick, seen at once by the others).
             let gateways = &mut portals.gateways;
@@ -273,7 +274,7 @@ impl WorldSurvival {
                 player.connection.chunks.reset();
             }
         }
-        crate::scoreboard::update_criteria(global, &mut world.entities);
+        crate::scoreboard::update_criteria(&global.parts(), &mut world.entities);
         self.deliver(world, global, frame);
     }
 }

@@ -121,7 +121,7 @@ impl Server {
     /// `ServerLoginPacketListenerImpl.verifyLoginAndFinishConnectionSetup`: refuses the login
     /// (a login disconnect) or lets it finish; `PLAYER_LOGIN` plugins may change the result.
     fn verify_login(&mut self, check: LoginCheck) {
-        crate::systems::GameSystems::prefetch_advancements(&self.global, &self.compute);
+        crate::progress::prefetch_advancements(&self.global, &self.compute);
         // A proxy admin is an operator while it plays (not saved in `ops.json`).
         let uuid = check.profile.id.0;
         let admin = check.proxy.is_some_and(|s| s.admin);

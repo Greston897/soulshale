@@ -492,7 +492,7 @@ impl PlayersGlobal for Services {
         }
         let global = self.live()?;
         let from = self.with_entry(player, |p| p.world)?;
-        let dest = crate::commands::exec::plugin_world(&global, to.world.index)
+        let dest = crate::commands::exec::plugin_world(&global.parts(), to.world.index)
             .ok_or_else(|| Error::invalid("unknown world"))?;
         if !crate::commands::exec::in_spawnable_bounds(pos) {
             return Err(Error::invalid("the position is outside the world"));
@@ -512,8 +512,8 @@ impl PlayersGlobal for Services {
             if let Some(target) = target {
                 let _ = crate::commands::exec::teleport_local(
                     w.level_mut(),
-                    &g,
-                    &frame,
+                    &g.parts(),
+                    &*frame,
                     &target,
                     pos,
                     0,
@@ -889,14 +889,16 @@ pub(super) fn set_advancement(
         )
     };
     let action = if grant { Grant::Grant } else { Grant::Revoke };
-    let mut env = super::player_props::env(w);
+    let global = w.1;
+    let parts = global.parts();
+    let mut env = super::player_props::env(w, &parts);
     let id = env
         .level
         .entities
         .player_by_uuid(player)
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
     crate::commands::perform_advancement(env.level, id, action, &[index], criterion, true);
-    crate::progress::grant_rewards(&mut env, id);
+    crate::progress::grant_rewards(global, &mut env, id);
     Ok(())
 }
 

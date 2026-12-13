@@ -26,9 +26,7 @@ use soulshale_protocol::SharedPacket;
 use soulshale_protocol::compress::Codec;
 use soulshale_protocol::frame::encode_frame;
 
-use soulshale_protocol::packets::play::clientbound::{
-    ChangeDifficulty, ClockUpdate, GameEvent, SetTime,
-};
+use soulshale_protocol::packets::play::clientbound::{ClockUpdate, GameEvent, SetTime};
 use soulshale_protocol::tap::BatchMark;
 use soulshale_protocol::text::Component;
 use soulshale_world::chunks::Chunks;
@@ -46,6 +44,9 @@ mod player_ticks;
 )]
 pub use deliver::*;
 pub(crate) use player_ticks::PortalRequests;
+pub(crate) use soulshale_command_exec::world_sync::{
+    broadcast_time, change_difficulty, clock_update, full_time_sync, thunder_bits, weather_code,
+};
 
 /// Block access of a world's loaded chunks.
 pub(crate) struct WorldBlocks<'a>(pub(crate) &'a Chunks);
@@ -308,28 +309,6 @@ pub(crate) fn difficulty(d: soulshale_config::Difficulty) -> Difficulty {
     }
 }
 
-/// `ClientboundChangeDifficultyPacket`.
-pub(crate) fn change_difficulty(level: &LevelState) -> ChangeDifficulty {
-    ChangeDifficulty {
-        difficulty: level.difficulty().id(),
-        locked: level.difficulty_locked(),
-    }
-}
-
-/// The current `set_time` with all clocks (`createFullSyncPacket`).
-pub(crate) fn full_time_sync(level: &LevelState) -> SetTime {
-    let advance = level.rules().bool(Rule::ADVANCE_TIME);
-    level.clocks().full_sync(level.game_time(), advance)
-}
-
-/// The `set_time` after `clock` changed.
-pub(crate) fn clock_update(level: &LevelState, clock: usize) -> SetTime {
-    let advance = level.rules().bool(Rule::ADVANCE_TIME);
-    level
-        .clocks()
-        .update_packet(clock, level.game_time(), advance)
-}
-
 /// `forceGameTimeSynchronization`: the game time without clocks.
 pub(crate) fn game_time_sync(game_time: i64) -> SetTime {
     SetTime {
@@ -547,8 +526,9 @@ impl WorldSurvival {
             let raining = |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
             let mut no_gateway = |_| false;
             let hooks = crate::plugins::Hooks::of(global, dimension);
-            let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-            let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+            let names =
+                |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+            let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut spares = self.lend_spares.take();
             let mut lend = player::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
             {
@@ -760,8 +740,9 @@ impl WorldSurvival {
             let raining = |_| false;
             let mut no_gateway = |_| false;
             let hooks = crate::plugins::Hooks::of(global, dimension);
-            let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-            let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+            let names =
+                |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+            let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = Env {
                 hooks: &hooks,
                 // The entities are lent to `f`: plugins read only the level's blocks here
@@ -806,7 +787,7 @@ impl WorldSurvival {
                 }
                 WorldAction::Level(action) => action.apply(level),
                 WorldAction::ConvertTeam { from, to, leave } => {
-                    crate::scoreboard::convert_team(global, from, to, leave);
+                    crate::scoreboard::convert_team(&global.parts(), from, to, leave);
                 }
                 other => {
                     let applied = other.apply_to_level(level);
@@ -882,8 +863,8 @@ impl WorldSurvival {
         let raining = |_| false;
         let mut no_gateway = |_| false;
         let hooks = crate::plugins::Hooks::of(global, dimension);
-        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+        let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+        let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut env = Env {
             hooks: &hooks,
             hook_world: soulshale_game::hooks::HookWorld::NONE,
@@ -977,19 +958,6 @@ fn send_departed(
     }
 }
 
-/// Sends `packet` to every player of the server (`broadcastAll`).
-pub(crate) fn broadcast_all<P: soulshale_protocol::Packet>(global: &Global, packet: &P) {
-    global.roster.players.broadcast(packet, None);
-}
-
-/// Sends a clock packet to all players, with their own time to those that have one.
-pub(crate) fn broadcast_time(global: &Global, packet: &SetTime) {
-    global
-        .roster
-        .players
-        .broadcast_time(packet, |world| global.world.dimensions.default_clock(world));
-}
-
 /// The clock packet for a player in `world`, with its own time if it has one.
 pub(crate) fn time_for(global: &Global, uuid: u128, world: crate::world::WorldId) -> SetTime {
     let packet = full_time_sync(&global.world.level);
@@ -1030,23 +998,6 @@ pub(crate) fn own_weather_packets(downfall: bool) -> Vec<GameEvent> {
         ev(event::RAIN_LEVEL_CHANGE, if downfall { 1.0 } else { 0.0 }),
         ev(event::THUNDER_LEVEL_CHANGE, 0.0),
     ]
-}
-
-/// The `weather` code of a world's weather for plugins (thunder needs rain).
-pub(crate) fn weather_code(raining: bool, thundering: bool) -> u32 {
-    use soulshale_abi::worlds::weather;
-    match (raining, thundering) {
-        (false, _) => weather::CLEAR,
-        (true, false) => weather::RAIN,
-        (true, true) => weather::THUNDER,
-    }
-}
-
-/// The thunder flag before and now for `WEATHER_CHANGE` (`weather_thunder`).
-pub(crate) fn thunder_bits(before: bool, now: bool) -> u32 {
-    use soulshale_abi::events::weather_thunder;
-    (if before { weather_thunder::BEFORE } else { 0 })
-        | (if now { weather_thunder::NOW } else { 0 })
 }
 
 /// The weather timers of `advanceWeatherCycle` with `WEATHER_CHANGE` (Bukkit's

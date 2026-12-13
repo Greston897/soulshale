@@ -104,7 +104,7 @@ pub(crate) fn add_late_plugin_commands(
         *tree = Arc::new(next);
     }
     for player in global.roster.players.snapshot() {
-        super::permissions_changed(global, frame, player.uuid.0);
+        super::permissions_changed(&global.parts(), &**frame, player.uuid.0);
     }
 }
 
@@ -116,7 +116,6 @@ fn source(
 ) -> Option<CommandSource> {
     let id = world.id();
     let entities = world.entities();
-    let arc = global.arc()?;
     let at_entity = |uuid: u128| {
         let entity = entities.store.by_uuid(uuid)?;
         let e = entities.store.get(entity)?;
@@ -124,13 +123,12 @@ fn source(
         Some((
             e.pos(),
             (e.rot().y_rot, e.rot().x_rot),
-            target.source_entity(global),
+            target.source_entity(&global.parts()),
         ))
     };
     match sender {
         Sender::Console => Some(CommandSource::new(
-            arc,
-            std::sync::Arc::clone(frame),
+            frame.shared(),
             SourceKind::Console,
             4,
             id,
@@ -138,14 +136,17 @@ fn source(
             (0.0, 0.0),
             None,
         )),
-        Sender::Player(uuid) => {
-            super::player_source(entities, global, frame, entities.store.by_uuid(uuid)?, id)
-        }
+        Sender::Player(uuid) => super::player_source(
+            entities,
+            &global.parts(),
+            &**frame,
+            entities.store.by_uuid(uuid)?,
+            id,
+        ),
         Sender::Entity(uuid) => {
             let (pos, rot, entity) = at_entity(uuid)?;
             Some(CommandSource::new(
-                arc,
-                std::sync::Arc::clone(frame),
+                frame.shared(),
                 SourceKind::Server,
                 0,
                 id,
@@ -155,8 +156,7 @@ fn source(
             ))
         }
         Sender::Block(pos) => Some(CommandSource::new(
-            arc,
-            std::sync::Arc::clone(frame),
+            frame.shared(),
             SourceKind::CommandBlock(Arc::new(super::source::BlockOutput::new(
                 false,
                 Component::text("@"),
@@ -182,7 +182,7 @@ fn run_as(world: &mut ServerWorld, global: &Global, source: &CommandSource, line
         Ok(parsed) => parsed,
         Err(e) => {
             outcome.known = commands.parse(command, source).nodes().next().is_some();
-            send_error(source, global, &e, command);
+            send_error(source, &global.parts(), &e, command);
             return outcome;
         }
     };
@@ -198,13 +198,13 @@ fn run_as(world: &mut ServerWorld, global: &Global, source: &CommandSource, line
     let id = world.id();
     let (level, frame) = world.level_and_frame();
     let mut env = Env {
-        frame,
+        frame: &**frame,
         level,
-        global,
+        global: &global.parts(),
         world: id,
         others: Vec::new(),
     };
-    let mut engine = super::functions::new_engine(global);
+    let mut engine = super::functions::new_engine(&global.parts());
     let line = engine::Line {
         parsed: Arc::new(parsed),
         signed: None,

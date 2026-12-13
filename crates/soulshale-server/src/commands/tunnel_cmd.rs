@@ -57,7 +57,7 @@ pub(super) fn run(
             _ => status(s),
         };
         for line in lines {
-            source.send_system(&source.global, line);
+            source.send_system(&source.global(), line);
         }
     });
     Ok(1)

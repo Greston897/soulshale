@@ -109,7 +109,7 @@ pub(super) fn set_clock(global: &Global, clock: Key, info: &ClockInfo) -> Result
             c.paused = info.paused != 0;
         }
     }
-    crate::commands::clock_changed(global, index);
+    crate::commands::clock_changed(&global.parts(), index);
     Ok(())
 }
 

@@ -20,7 +20,7 @@ use crate::global::Global;
 /// Runs `f` on the main scoreboard and sends what changed.
 fn with_board<R>(global: &Global, f: impl FnOnce(&mut Scoreboard) -> Result<R>) -> Result<R> {
     let result = f(&mut global.systems.game.scoreboard());
-    crate::scoreboard::flush(global);
+    crate::scoreboard::flush(&global.parts());
     result
 }
 

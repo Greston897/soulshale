@@ -36,7 +36,7 @@ fn run(server: &mut Server, line: &str, until: &str) -> String {
         Worlds::Sequential(worlds) => worlds[0].as_mut().unwrap(),
         Worlds::Parallel(_) => panic!("sequential worlds"),
     };
-    crate::commands::run_collected(world, &global, line, &buffer);
+    crate::commands::run_collected(world, &global.parts(), line, &buffer);
     let deadline = Instant::now() + Duration::from_secs(20);
     while !buffer.text().contains(until) && Instant::now() < deadline {
         step(server);
@@ -161,8 +161,8 @@ fn console_completion_suggests_from_the_tree() {
         let input = input.to_owned();
         server.handle().run_global(move |s| {
             let _ = tx.send(crate::commands::console_suggestions(
-                s.global(),
-                s.frame(),
+                &s.global().parts(),
+                &**s.frame(),
                 &input,
             ));
         });
@@ -341,8 +341,8 @@ fn schedule_commands_change_the_file_and_answer() {
     let (tx, rx) = mpsc::channel();
     server.handle().run_global(move |s| {
         let _ = tx.send(crate::commands::console_suggestions(
-            s.global(),
-            s.frame(),
+            &s.global().parts(),
+            &**s.frame(),
             "soul schedule run ",
         ));
     });

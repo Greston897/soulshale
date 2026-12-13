@@ -1,11 +1,11 @@
 //! Chat and command requests of players, handled on their world thread after their packets
 //! (Vanilla's `ServerGamePacketListenerImpl.handleChat` and friends, `PlayerList.broadcastChatMessage`).
 
-use soulshale_game::player::chat::{ChainError, ChatMessage, MessageBody, now_millis};
-use soulshale_game::player::{ChatRequest, PacketSink};
+use soulshale_game::player::ChatRequest;
+use soulshale_game::player::chat::{ChatMessage, MessageBody, now_millis};
 use soulshale_protocol::chat::{ChatSessionData, ChatTypeBound};
-use soulshale_protocol::packets::play::clientbound::{PlayerInfoUpdate, SystemChat, info_action};
-use soulshale_protocol::text::{Color, Component, NamedColor};
+use soulshale_protocol::packets::play::clientbound::{PlayerInfoUpdate, info_action};
+use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
 
 use crate::commands::BookAt;
@@ -57,22 +57,29 @@ pub(crate) fn handle_requests(
             }
             ChatRequest::Command { command, signed } => crate::commands::run_player_command(
                 level,
-                global,
-                frame,
+                &global.parts(),
+                &**frame,
                 id,
                 world,
                 &command,
                 signed.as_ref(),
             ),
             ChatRequest::OpenBook(hand) => {
-                crate::commands::resolve_book(level, global, frame, id, world, BookAt::Hand(hand));
+                crate::commands::resolve_book(
+                    level,
+                    &global.parts(),
+                    &**frame,
+                    id,
+                    world,
+                    BookAt::Hand(hand),
+                );
                 None
             }
             ChatRequest::ResolveLecternBook(pos) => {
                 crate::commands::resolve_book(
                     level,
-                    global,
-                    frame,
+                    &global.parts(),
+                    &**frame,
                     id,
                     world,
                     BookAt::Lectern(pos),
@@ -82,8 +89,8 @@ pub(crate) fn handle_requests(
             ChatRequest::ResolvePlacedLecternBook(pos) => {
                 crate::commands::resolve_book(
                     level,
-                    global,
-                    frame,
+                    &global.parts(),
+                    &**frame,
                     id,
                     world,
                     BookAt::PlacedLectern(pos),
@@ -215,20 +222,10 @@ pub(crate) fn chat_name(global: &Global, name: &str, uuid: u128) -> Component {
         .roster
         .players
         .chat_name(crate::player_list::Uuid(uuid))
-        .unwrap_or_else(|| crate::scoreboard::display_name(global, name, uuid))
+        .unwrap_or_else(|| crate::scoreboard::display_name(&global.parts(), name, uuid))
 }
 
-/// `handleMessageDecodeFailure`: logged and shown to the sender in red.
-pub(crate) fn decode_failure(sink: &dyn PacketSink, name: &str, error: ChainError) {
-    log::warn!(
-        "Failed to update secure chat state for {name}: '{}'",
-        error.key()
-    );
-    sink.send(&SystemChat {
-        content: Component::translatable(error.key(), vec![]).color(Color::Named(NamedColor::Red)),
-        overlay: false,
-    });
-}
+pub(crate) use crate::commands::decode_failure;
 
 /// `PlayerList.broadcastChatMessage`: logs the message like Vanilla and sends it to everyone.
 /// `log_key` is the chat type's translation key for the log line.

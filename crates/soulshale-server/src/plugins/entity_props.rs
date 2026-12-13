@@ -463,7 +463,7 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
                 .is_some_and(|m| m.kind == soulshale_game::mob::Kind::EnderDragon);
         if dragon {
             let (w_level, w_frame) = w.0.level_and_frame();
-            crate::commands::kill_any(w_level, w.1, w_frame, &dimension, id);
+            crate::commands::kill_any(w_level, &w.1.parts(), &**w_frame, &dimension, id);
             return Ok(());
         }
         // CraftBukkit: `setHealth(0)`, then `die(generic)` at once (no damage, as Paper).
@@ -645,7 +645,7 @@ pub(super) fn mount(w: &mut PluginWorld<'_>, passenger: u128, vehicle: u128) -> 
     }
     let dimension = w.0.dimension().to_owned();
     let (w_level, w_frame) = w.0.level_and_frame();
-    if crate::commands::mount(w_level, w.1, w_frame, &dimension, t, v) {
+    if crate::commands::mount(w_level, &**w_frame, &dimension, t, v) {
         Ok(())
     } else {
         Err(status::ERROR)
@@ -661,7 +661,7 @@ pub(super) fn dismount(w: &mut PluginWorld<'_>, passenger: u128) -> Result<()> {
     }
     let dimension = w.0.dimension().to_owned();
     let (w_level, w_frame) = w.0.level_and_frame();
-    crate::commands::dismount(w_level, w.1, w_frame, &dimension, t);
+    crate::commands::dismount(w_level, &**w_frame, &dimension, t);
     Ok(())
 }
 

@@ -104,6 +104,27 @@ impl Ticking {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
+
+    /// The tick state packets (`ClientboundTickingStatePacket.from`,
+    /// `ClientboundTickingStepPacket.from`).
+    pub fn packets(
+        &self,
+    ) -> (
+        soulshale_protocol::packets::play::clientbound::TickingState,
+        soulshale_protocol::packets::play::clientbound::TickingStep,
+    ) {
+        use soulshale_protocol::packets::play::clientbound::{TickingState, TickingStep};
+        let rate = self.tick_rate();
+        (
+            TickingState {
+                tick_rate: rate.tick_rate(),
+                is_frozen: rate.is_frozen(),
+            },
+            TickingStep {
+                tick_steps: i32::try_from(rate.frozen_ticks_to_run()).unwrap_or(i32::MAX),
+            },
+        )
+    }
 }
 
 /// Network ids of the chat types in the `minecraft:chat_type` registry the clients received.

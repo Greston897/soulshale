@@ -30,6 +30,7 @@ soulshale-base = { path = "crates/soulshale-base", version = "0.1.0-beta.29" }
 soulshale-bedrock = { path = "crates/soulshale-bedrock", version = "0.1.0-beta.29" }
 soulshale-chunk = { path = "crates/soulshale-chunk", version = "0.1.0-beta.29" }
 soulshale-command = { path = "crates/soulshale-command", version = "0.1.0-beta.29" }
+soulshale-command-exec = { path = "crates/soulshale-command-exec", version = "0.1.0-beta.29" }
 soulshale-config = { path = "crates/soulshale-config", version = "0.1.0-beta.29" }
 soulshale-data = { path = "crates/soulshale-data", version = "0.1.0-beta.29" }
 soulshale-datafix = { path = "crates/soulshale-datafix", version = "0.1.0-beta.29" }

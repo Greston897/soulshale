@@ -76,12 +76,12 @@ pub(super) fn run(
 }
 
 /// The task names for the suggestions.
-pub(super) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
+pub(crate) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
     frame.operator.schedule.names()
 }
 
 /// The `<when>` examples for the suggestions; quoted where the argument needs it.
-pub(super) fn when_examples(quoted: bool) -> Vec<String> {
+pub(crate) fn when_examples(quoted: bool) -> Vec<String> {
     WHEN_EXAMPLES
         .iter()
         .map(|w| {

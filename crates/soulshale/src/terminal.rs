@@ -154,8 +154,8 @@ impl rustyline::completion::Completer for Completion {
             let (tx, rx) = mpsc::sync_channel(1);
             self.0.run_global(move |server| {
                 let _ = tx.send(soulshale_server::console_suggestions(
-                    server.global(),
-                    server.frame(),
+                    &server.global().parts(),
+                    &**server.frame(),
                     &command,
                 ));
             });

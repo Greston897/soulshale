@@ -448,7 +448,7 @@ impl Server {
                 (sprint, rate.take_finished_sprint(), rate.nanos_per_tick())
             };
             if let Some(report) = finished {
-                crate::commands::sprint_finished(&self.global, &self.frame, &report);
+                crate::commands::sprint_finished(&self.global.parts(), &*self.frame, &report);
             }
             let this_tick = if sprint_tick {
                 self.next_tick = now;
@@ -698,7 +698,7 @@ impl Server {
     /// spawn area is kept loaded from now on. After the start and when a client asks for the
     /// status (the server list pings before a join), so a join waits for none of it.
     fn warm_up(&mut self) {
-        crate::systems::GameSystems::prefetch_advancements(&self.global, &self.compute);
+        crate::progress::prefetch_advancements(&self.global, &self.compute);
         self.run_in_world(
             WorldId(0),
             Box::new(|w: &mut ServerWorld| {
@@ -806,7 +806,7 @@ impl Server {
                 .unwrap_or(properties.gamemode);
         let overridden = joined.login_overridden;
         let (mut arrival, sink) = crate::net::arrival(joined, saved, default_mode, properties);
-        crate::commands::sync_rate_exempt(&self.global, uuid, arrival.details.as_deref());
+        crate::commands::sync_rate_exempt(&self.global.parts(), uuid, arrival.details.as_deref());
         // `handleConfigurationFinished` checks `canPlayerLogin` again (a ban or a full server
         // since the login); a plugin's earlier override stands.
         if !overridden

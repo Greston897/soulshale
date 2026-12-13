@@ -467,7 +467,8 @@ impl WorldSurvival {
                     out.flush(entities);
                     // Its world part ran when it settled ([`Self::settle`]).
                     crate::scoreboard::died(
-                        global,
+                        &global.parts(),
+                        &|m| log::info!("System chat: {}", global.edge.english(m)),
                         entities,
                         *victim,
                         *killer,
@@ -606,7 +607,8 @@ pub(super) fn deliver_simple(
                     soulshale_game::mob::common::tell_neutral_mobs_player_died(entities, *victim);
                 }
                 crate::scoreboard::died(
-                    global,
+                    &global.parts(),
+                    &|m| log::info!("System chat: {}", global.edge.english(m)),
                     entities,
                     *victim,
                     *killer,

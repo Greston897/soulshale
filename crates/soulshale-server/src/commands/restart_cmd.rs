@@ -60,7 +60,7 @@ fn schedule(
         Some(checked) if reason.is_empty() => format!("Update to {}", checked.version),
         _ => reason.to_owned(),
     };
-    if !restart::schedule(server.global(), &source.frame, seconds, &reason) {
+    if !restart::schedule(server.global(), server.frame(), seconds, &reason) {
         reply(
             source,
             style::error(t(

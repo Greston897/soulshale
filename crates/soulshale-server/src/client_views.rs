@@ -233,7 +233,7 @@ pub(crate) fn send_scoreboard(global: &Global, sink: &dyn PacketSink, player: u1
     if views.used() && boards::send_shown(&mut views.lock(), sink, player) {
         return;
     }
-    crate::scoreboard::send_all(global, sink, player);
+    crate::scoreboard::send_all(&global.parts(), sink, player);
 }
 
 /// A player joined (also after a reconfiguration), after the level info: its bars, tab list

@@ -109,9 +109,7 @@ mod worlds;
 pub(crate) use bedrock_forms::BedrockForms;
 pub(crate) use chunk_requests::tick_chunk_runtime;
 pub(crate) use chunk_state::PluginTickets;
-pub(crate) use client_events::{
-    UnknownCommandMessage, connection_close, server_command, spawn_location, unknown_command,
-};
+pub(crate) use client_events::{connection_close, server_command, spawn_location, unknown_command};
 pub(crate) use data::registry_changes;
 pub(crate) use items::Stacks;
 pub(crate) use openbukkit::LAYER_ID as OPENBUKKIT_ID;
@@ -924,16 +922,6 @@ pub(crate) fn fire_detached(
     {
         WorldHooks::new(global, world).hooks().event(event);
     }
-}
-
-/// The world of a dimension name (the overworld when unknown).
-pub(crate) fn world_of(global: &Global, dimension: &str) -> crate::world::WorldId {
-    global
-        .world
-        .dimensions
-        .worlds()
-        .find(|&w| global.world.dimensions.name(w) == Some(dimension))
-        .unwrap_or(crate::world::WorldId(0))
 }
 
 fn place(world: u32, p: soulshale_game::hooks::Place) -> Location {

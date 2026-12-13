@@ -108,11 +108,11 @@ pub(super) fn show(
                 board.take(sink.as_ref(), player);
             }
         }
-        None => crate::scoreboard::take_from(global, sink.as_ref(), player),
+        None => crate::scoreboard::take_from(&global.parts(), sink.as_ref(), player),
     }
     if handle == 0 {
         state.board_of.remove(&player);
-        crate::scoreboard::send_all(global, sink.as_ref(), player);
+        crate::scoreboard::send_all(&global.parts(), sink.as_ref(), player);
     } else if let Some(board) = state.boards.get_mut(&handle) {
         board.give(sink.as_ref(), player);
         state.board_of.insert(player, handle);
@@ -152,7 +152,7 @@ pub(super) fn release(
         if let Some(sink) = super::sink_of(global, player) {
             board.sync.receivers.insert(player);
             board.take(sink.as_ref(), player);
-            crate::scoreboard::send_all(global, sink.as_ref(), player);
+            crate::scoreboard::send_all(&global.parts(), sink.as_ref(), player);
         }
     }
     Ok(())

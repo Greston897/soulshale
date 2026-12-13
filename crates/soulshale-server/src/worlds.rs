@@ -553,7 +553,7 @@ impl WorldFactory {
         level.entities.elsewhere = soulshale_game::presence::Elsewhere(Some(Arc::new(
             crate::world_elsewhere::WorldElsewhere::new(global, id),
         )));
-        let block_commands = crate::commands::BlockCommands::new(global, frame, id);
+        let block_commands = crate::commands::BlockCommands::new(&**frame, id);
         let lent_levels = block_commands.lent();
         level.set_command_runner(Arc::new(block_commands));
         level.set_loot_access(Arc::new(crate::progress::ServerLootAccess::new(global)));

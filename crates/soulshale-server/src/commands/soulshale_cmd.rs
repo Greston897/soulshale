@@ -45,14 +45,7 @@ const PROFILE_SECONDS: i32 = 10;
 /// Entity types `entities` lists.
 const TYPES_SHOWN: usize = 10;
 
-/// A text of these commands: key `soulshale.command.<key>`, English fallback.
-pub(super) fn t(key: &str, fallback: &str, args: Vec<Arg>) -> Component {
-    Component::translatable_args(format!("soulshale.command.{key}"), args).fallback(fallback)
-}
-
-pub(super) fn arg(c: Component) -> Arg {
-    Arg::Component(Box::new(c))
-}
+pub(super) use soulshale_command_exec::soulshale_help::{arg, t};
 
 pub(super) fn plain(text: impl Into<String>) -> Arg {
     Arg::String(text.into())
@@ -93,40 +86,42 @@ pub(crate) fn run(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     env: &mut Env<'_>,
+    server: &crate::frame::Frame,
 ) -> Result<i32, CommandError> {
-    let global = env.global;
+    let global = &*server.global;
+    let frame = &server.shared();
     match op {
         SoulshaleOp::Help => {
             let page = parsed.args.int("page").copied().unwrap_or(1);
             let page = usize::try_from(page).unwrap_or(1);
             for line in super::soulshale_help::help_lines(source, page) {
-                source.send_system(global, line);
+                source.send_system(&global.parts(), line);
             }
             Ok(1)
         }
         SoulshaleOp::Version => {
             for line in version_lines(&global.edge.version) {
-                source.send_system(global, line);
+                source.send_system(&global.parts(), line);
             }
             Ok(1)
         }
         SoulshaleOp::Tps => {
             let (windows, rate) = windows(global);
-            source.send_system(global, tps_line(&windows, rate));
+            source.send_system(&global.parts(), tps_line(&windows, rate));
             Ok(windows.first().map_or(0, |w| jcast::d2i(w.tps.round())))
         }
         SoulshaleOp::Mspt => {
             let (windows, rate) = windows(global);
             for line in mspt_lines(&windows, rate) {
-                source.send_system(global, line);
+                source.send_system(&global.parts(), line);
             }
             Ok(windows.first().map_or(0, |w| jcast::d2i(w.mean.round())))
         }
-        SoulshaleOp::Status => on_server(env.frame, source, Detail::Counts, None, status),
-        SoulshaleOp::Memory => on_server(env.frame, source, Detail::Memory, None, memory),
+        SoulshaleOp::Status => on_server(frame, source, Detail::Counts, None, status),
+        SoulshaleOp::Memory => on_server(frame, source, Detail::Memory, None, memory),
         SoulshaleOp::Chunks => {
             let world = world_arg(parsed, global)?;
-            on_server(env.frame, source, Detail::Chunks, world, chunks)
+            on_server(frame, source, Detail::Chunks, world, chunks)
         }
         SoulshaleOp::Entities => {
             let world = world_arg(parsed, global)?;
@@ -142,37 +137,37 @@ pub(crate) fn run(
                 })?),
                 None => None,
             };
-            on_server(env.frame, source, Detail::Entities(only), world, entities)
+            on_server(frame, source, Detail::Entities(only), world, entities)
         }
         SoulshaleOp::Profile => profile(parsed, source, global),
         SoulshaleOp::Lag | SoulshaleOp::LagStop | SoulshaleOp::LagShow => {
             super::lag_cmd::run(op, parsed, source, global)
         }
-        SoulshaleOp::ReloadConfig => reload(source, env.frame),
+        SoulshaleOp::ReloadConfig => reload(source, frame),
         SoulshaleOp::Config
         | SoulshaleOp::ConfigList
         | SoulshaleOp::ConfigGet
         | SoulshaleOp::ConfigSet
         | SoulshaleOp::ConfigReset
-        | SoulshaleOp::ConfigSearch => super::config_cmd::run(op, parsed, source, env.frame),
-        SoulshaleOp::Debug => super::soulshale_debug::debug(parsed, source, env),
-        SoulshaleOp::Schedule(op) => super::schedule_cmd::run(op, parsed, source, env.frame),
-        SoulshaleOp::Session => session(None, source, global, env.frame),
+        | SoulshaleOp::ConfigSearch => super::config_cmd::run(op, parsed, source, frame),
+        SoulshaleOp::Debug => super::soulshale_debug::debug(parsed, source, env, server),
+        SoulshaleOp::Schedule(op) => super::schedule_cmd::run(op, parsed, source, frame),
+        SoulshaleOp::Session => session(None, source, global, frame),
         SoulshaleOp::SessionMark => {
             let note = parsed.args.string("note").map_or("", String::as_str);
-            session(Some(note), source, global, env.frame)
+            session(Some(note), source, global, frame)
         }
-        SoulshaleOp::Replay => replay(parsed, source, global, env.frame),
+        SoulshaleOp::Replay => replay(parsed, source, global, frame),
         SoulshaleOp::TabListSet | SoulshaleOp::TabListClear => tab_list(op, parsed, source, env),
         SoulshaleOp::Plugins
         | SoulshaleOp::PluginsReload
         | SoulshaleOp::PluginsEnable
         | SoulshaleOp::PluginsDisable
-        | SoulshaleOp::PluginsLoad => super::plugin_manager::run(op, parsed, source, global),
+        | SoulshaleOp::PluginsLoad => super::plugin_manager::run(op, parsed, source, server),
         SoulshaleOp::Tunnel
         | SoulshaleOp::TunnelOn
         | SoulshaleOp::TunnelOff
-        | SoulshaleOp::TunnelName => super::tunnel_cmd::run(op, parsed, source, env.frame),
+        | SoulshaleOp::TunnelName => super::tunnel_cmd::run(op, parsed, source, frame),
         SoulshaleOp::Fork
         | SoulshaleOp::ForkCreative
         | SoulshaleOp::ForkList
@@ -180,12 +175,10 @@ pub(crate) fn run(
         | SoulshaleOp::ForkReset
         | SoulshaleOp::ForkResetConfirm
         | SoulshaleOp::ForkDelete
-        | SoulshaleOp::ForkDeleteConfirm => {
-            super::fork_cmd::run(op, parsed, source, global, env.frame)
-        }
+        | SoulshaleOp::ForkDeleteConfirm => super::fork_cmd::run(op, parsed, source, global, frame),
         SoulshaleOp::Voice => Ok(super::voice_cmd::run(source, global)),
         // The operator subcommands.
-        _ => super::admin_cmd::run(op, parsed, source, env),
+        _ => super::admin_cmd::run(op, parsed, source, env, server),
     }
 }
 
@@ -365,7 +358,7 @@ pub(super) fn world_arg(
     if parsed.args.identifier("world").is_none() {
         return Ok(None);
     }
-    super::execute::dimension(global, &parsed.args, "world").map(Some)
+    super::execute::dimension(&global.parts(), &parsed.args, "world").map(Some)
 }
 
 /// What the server adds to the worlds' snapshots.
@@ -434,13 +427,13 @@ fn on_server(
         };
         let only_name =
             only.and_then(|w| server.global().world.dimensions.name(w).map(str::to_owned));
+        let global = std::sync::Arc::clone(server.global_arc());
         server.gather_worlds(
             move |w| (only.is_none_or(|o| o == w.id())).then(|| diagnostics::snapshot(w, detail)),
             move |snapshots| {
                 let snapshots: Vec<WorldSnapshot> = snapshots.into_iter().flatten().collect();
-                let global = &source.global;
-                for line in answer(global, &facts, &snapshots, detail, only_name.as_deref()) {
-                    source.send_system(global, line);
+                for line in answer(&global, &facts, &snapshots, detail, only_name.as_deref()) {
+                    source.send_system(&global.parts(), line);
                 }
             },
         );
@@ -818,7 +811,7 @@ fn profile(
     }
     global.plugin.plugins.start_timings();
     source.send_system(
-        global,
+        &global.parts(),
         style::text(t(
             "profile.started",
             "Profiling for %s s, the summary follows...",
@@ -848,7 +841,7 @@ pub(crate) fn profile_finished(
         log::warn!("Cannot write the profile {}: {e}", path.display());
     }
     for line in profile_lines(&report, written.is_ok().then_some(path.as_path())) {
-        finished.source.send_system(global, line);
+        finished.source.send_system(&global.parts(), line);
     }
 }
 
@@ -1035,7 +1028,7 @@ fn replay(
     let source = source.clone();
     handle.run_global(move |server: &mut Server| {
         for line in server.replay_command(&args, who.as_deref()) {
-            source.send_system(&source.global, line);
+            source.send_system(&source.global(), line);
         }
     });
     Ok(1)
@@ -1050,7 +1043,7 @@ fn reload(
     handle.run_global(move |server: &mut Server| {
         let lines = reload_lines(&server.reload_config_report());
         for line in lines {
-            source.send_system(&source.global, line);
+            source.send_system(&source.global(), line);
         }
     });
     Ok(1)
@@ -1136,7 +1129,7 @@ fn session(
         },
         None => session_line(&recording.recording_state()),
     };
-    source.send_system(global, line);
+    source.send_system(&global.parts(), line);
     Ok(1)
 }
 

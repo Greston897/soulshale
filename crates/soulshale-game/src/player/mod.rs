@@ -27,6 +27,7 @@ pub mod mining;
 pub mod movement;
 pub mod play;
 pub mod sink;
+pub mod spectator;
 pub mod using;
 pub mod world;
 

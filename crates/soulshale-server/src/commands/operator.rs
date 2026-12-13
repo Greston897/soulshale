@@ -42,7 +42,8 @@ pub(crate) fn handle(
     let name = player.profile.name.clone();
     let game_mode = player.game_mode;
     let sink = std::sync::Arc::clone(&player.connection.sink);
-    let gamemaster = permission_level(global, uuid) >= GAMEMASTER;
+    let parts = global.parts();
+    let gamemaster = permission_level(&parts, uuid) >= GAMEMASTER;
     match request {
         AdminRequest::ChangeDifficulty(raw) => {
             // `Difficulty.STREAM_CODEC`: out-of-range ids wrap.
@@ -79,12 +80,12 @@ pub(crate) fn handle(
             }
             // `GameModeCommand.setGameMode(player, mode)` with the player's own source.
             let (Some(source), Some(target)) = (
-                player_source(&level.entities, global, frame, id, world),
+                player_source(&level.entities, &parts, &**frame, id, world),
                 select::local(&level.entities, world, id),
             ) else {
                 return;
             };
-            super::exec::game_mode(&source, level, global, frame, vec![target], mode);
+            super::exec::game_mode(&source, level, &parts, &**frame, vec![target], mode);
         }
         AdminRequest::SetGameRules(entries) => {
             if !gamemaster {
@@ -107,7 +108,7 @@ pub(crate) fn handle(
                     continue;
                 };
                 global.world.level.rules_mut().set(rule, value);
-                super::survival::on_game_rule_changed(global, frame, rule, value);
+                super::survival::on_game_rule_changed(&parts, &**frame, rule, value);
                 broadcast_to_operators(global, rule, value);
             }
         }
@@ -250,8 +251,8 @@ fn teleport_to_entity(
         let (pos, rot) = place;
         let _ = super::exec::teleport_local(
             level,
-            global,
-            frame,
+            &global.parts(),
+            &**frame,
             &target,
             pos,
             0,
@@ -278,8 +279,8 @@ fn teleport_to_entity(
                 return;
             };
             super::exec::move_to_world(
-                &global_arc,
-                &std::sync::Arc::clone(w.frame()),
+                &global_arc.parts(),
+                &*std::sync::Arc::clone(w.frame()),
                 &target,
                 other,
                 pos,

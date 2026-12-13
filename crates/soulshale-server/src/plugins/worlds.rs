@@ -975,7 +975,7 @@ pub(super) fn set_world_time(
 ) -> std::result::Result<(), i32> {
     let clock = world_clock(global, world).ok_or(status::NOT_FOUND)?;
     global.world.level.clocks().set_total_ticks(clock, time);
-    crate::commands::clock_changed(global, clock);
+    crate::commands::clock_changed(&global.parts(), clock);
     Ok(())
 }
 
@@ -992,7 +992,7 @@ pub(super) fn set_weather(
         weather::THUNDER => Weather::Thunder,
         _ => return Err(status::INVALID_ARGUMENT),
     };
-    crate::commands::set_weather(global, kind, (duration >= 0).then_some(duration));
+    crate::commands::set_weather(&global.parts(), kind, (duration >= 0).then_some(duration));
     Ok(())
 }
 
@@ -1028,6 +1028,6 @@ pub(super) fn set_game_rule(
             .ok_or(status::INVALID_ARGUMENT)?,
     };
     global.world.level.rules_mut().set(rule, value);
-    crate::commands::on_game_rule_changed(global, frame, rule, value);
+    crate::commands::on_game_rule_changed(&global.parts(), &**frame, rule, value);
     Ok(())
 }

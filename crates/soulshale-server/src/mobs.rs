@@ -328,8 +328,8 @@ impl WorldMobs {
         let no_blocks = NoBlocks;
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+        let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+        let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         // The fight has the whole level and draws `level.getRandom()` from it; its `Env`
         // random is the unseeded `RandomSource.create()` of the spikes and gateways.
         let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed());
@@ -374,8 +374,8 @@ impl WorldMobs {
         let no_blocks = NoBlocks;
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+        let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+        let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         // As in `tick_dragon_fight`: the fight draws the level random from the level.
         let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed());
         let mut env = survival.env(
@@ -484,8 +484,9 @@ impl WorldMobs {
             let chunks = &level.chunks;
             let raining = move |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
             let mut no_gateway = |_| false;
-            let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-            let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+            let names =
+                |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+            let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
                 &mut random,
                 state,
@@ -805,7 +806,7 @@ impl WorldMobs {
             .map_or(1, crate::compute::Compute::phase_threads);
         self.cx.paths.enabled = self.settings.parallel_pathfinding;
         self.cx.begin_tick(env, self.settings, has_players);
-        self.cx.team_push = crate::scoreboard::team_push(global);
+        self.cx.team_push = crate::scoreboard::team_push(&global.parts());
         self.anger_piglins(level, survival, global, dimension, &rules, &hooks);
         // What spawner blocks read when the block entities tick after the entities.
         level.spawner_env = soulshale_game::block::spawner::SpawnerEnv {
@@ -997,7 +998,7 @@ impl WorldMobs {
                     level.level_event(None, event, pos, data);
                 }
                 WorldAction::ConvertTeam { from, to, leave } => {
-                    crate::scoreboard::convert_team(global, from, to, leave);
+                    crate::scoreboard::convert_team(&global.parts(), from, to, leave);
                 }
                 WorldAction::SetDoorOpen(pos, open, source) => {
                     soulshale_game::block::redstone::set_door_open(level, pos, open, source);
@@ -1052,8 +1053,8 @@ impl WorldMobs {
         let no_blocks = NoBlocks;
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+        let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+        let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut random = level.lend_random();
         let mut env = survival.env(
             &mut random,
@@ -1189,8 +1190,9 @@ impl WorldMobs {
             let blocks = WorldBlocks(&level.chunks);
             let raining = |_| false;
             let mut no_gateway = |_| false;
-            let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-            let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+            let names =
+                |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+            let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
                 &mut random,
                 state,
@@ -1230,8 +1232,8 @@ impl WorldMobs {
         let no_blocks = NoBlocks;
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+        let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+        let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut random = level.lend_random();
         let mut env = survival.env(
             &mut random,
@@ -1287,8 +1289,9 @@ impl WorldMobs {
                 let raining = move |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
                 let hooks = crate::plugins::Hooks::of(global, dimension);
                 let mut no_gateway = |_| false;
-                let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-                let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+                let names =
+                    |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+                let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
                 let mut env = survival.env(
                     &mut random,
                     state,
@@ -1388,10 +1391,10 @@ fn join_team_of(level: &Level, global: &Global, entity: EntityId, summoned: Enti
     let (Some(of), Some(new)) = (holder(entity), holder(summoned)) else {
         return;
     };
-    let Some(team) = crate::scoreboard::entity_team(global, &of).map(|t| t.name) else {
+    let Some(team) = crate::scoreboard::entity_team(&global.parts(), &of).map(|t| t.name) else {
         return;
     };
     if global.systems.game.scoreboard().join_team(&new, &team) {
-        crate::scoreboard::flush(global);
+        crate::scoreboard::flush(&global.parts());
     }
 }

@@ -31,8 +31,9 @@ impl WorldMobs {
                 let blocks = WorldBlocks(&level.chunks);
                 let raining = |_| false;
                 let mut no_gateway = |_| false;
-                let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-                let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+                let names =
+                    |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+                let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
                 let mut env = survival.env(
                     &mut random,
                     state,
@@ -103,8 +104,8 @@ pub(super) fn tick_leashes(
         let blocks = WorldBlocks(&level.chunks);
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-        let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+        let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+        let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut env = survival.env(
             &mut random,
             state,

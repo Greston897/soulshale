@@ -112,7 +112,7 @@ fn in_background(
 }
 
 /// The names `<backup>` takes, for the suggestions: `latest`, the time stamps and the labels.
-pub(super) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
+pub(crate) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
     let Some((dir, level)) = frame.operator.backups.location() else {
         return Vec::new();
     };

@@ -238,6 +238,6 @@ pub(super) fn damage(
         .to_owned();
     let (w_level, w_frame) = w.0.level_and_frame();
     Ok(crate::commands::hurt_any(
-        w_level, global, w_frame, &dimension, target, source, amount,
+        w_level, &**w_frame, &dimension, target, source, amount,
     ))
 }

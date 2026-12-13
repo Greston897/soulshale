@@ -768,7 +768,7 @@ impl ServerWorld {
             },
             ctx.compute,
         );
-        crate::scoreboard::flush(ctx.global);
+        crate::scoreboard::flush(&ctx.global.parts());
         self.pair_entities(ctx.compute, ctx.global, ctx.frame);
         self.check_tracked();
         // Joins whose spawn chunks became full this tick are placed now (Vanilla: between ticks).

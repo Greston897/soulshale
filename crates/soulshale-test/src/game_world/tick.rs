@@ -26,7 +26,7 @@ impl GameWorld {
         self.mobs.team_push = if self.board_lent {
             COMMAND_SERVER
                 .get()
-                .and_then(|g| soulshale_server::team_push(&g.0))
+                .and_then(|g| soulshale_server::team_push(&g.0.parts()))
         } else {
             self.scoreboard.team_push()
         };
@@ -330,7 +330,7 @@ impl GameWorld {
                 WorldAction::ConvertTeam { from, to, leave } => {
                     if self.board_lent {
                         if let Some(g) = COMMAND_SERVER.get() {
-                            soulshale_server::convert_team(&g.0, from, to, leave);
+                            soulshale_server::convert_team(&g.0.parts(), from, to, leave);
                         }
                     } else {
                         let from = soulshale_protocol::types::Uuid(from).to_string();

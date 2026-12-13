@@ -39,7 +39,7 @@ pub(super) fn run(source: &CommandSource, global: &Global) -> i32 {
     }
     let count = lines.len();
     for line in lines {
-        source.send_system(global, line);
+        source.send_system(&global.parts(), line);
     }
     i32::try_from(count).unwrap_or(i32::MAX)
 }

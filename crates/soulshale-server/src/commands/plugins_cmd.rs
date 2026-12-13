@@ -32,7 +32,7 @@ fn named(text: impl Into<String>, color: NamedColor) -> Component {
 pub(crate) fn plugins(source: &CommandSource, global: &Global) -> i32 {
     let list = global.plugin.plugins.list();
     for line in plugins_lines(&list) {
-        source.send_system(global, line);
+        source.send_system(&global.parts(), line);
     }
     i32::try_from(list.len()).unwrap_or(i32::MAX)
 }
@@ -116,7 +116,7 @@ pub(crate) fn version(plugin: Option<&str>, source: &CommandSource, global: &Glo
     let list = global.plugin.plugins.list();
     let lines = version_lines(&global.edge.version, &list, plugin);
     for line in lines {
-        source.send_system(global, line);
+        source.send_system(&global.parts(), line);
     }
     1
 }

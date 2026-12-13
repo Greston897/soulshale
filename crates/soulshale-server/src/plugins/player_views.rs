@@ -345,7 +345,7 @@ pub(super) fn open_book(w: &mut PluginWorld<'_>, player: u128, book: Handle) -> 
         .entities
         .player_by_uuid(player)
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
-    crate::commands::resolve_book_stack(level, global, w_frame, id, world, &mut stack);
+    crate::commands::resolve_book_stack(level, &global.parts(), &**w_frame, id, world, &mut stack);
     let p = level
         .entities
         .player(id)

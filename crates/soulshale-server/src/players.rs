@@ -427,7 +427,9 @@ pub(crate) fn joined_message(
     uuid: u128,
 ) -> soulshale_protocol::text::Component {
     soulshale_game::player::join::joined_message(crate::scoreboard::display_name(
-        global, name, uuid,
+        &global.parts(),
+        name,
+        uuid,
     ))
 }
 
@@ -531,11 +533,9 @@ impl WorldPlayers {
             .all_players()
             .map(|(id, _)| id)
             .filter(|&id| {
-                level
-                    .entities
-                    .store
-                    .get(id)
-                    .is_some_and(|e| crate::commands::permission_level(global, e.uuid()) > 0)
+                level.entities.store.get(id).is_some_and(|e| {
+                    crate::commands::permission_level(&global.parts(), e.uuid()) > 0
+                })
             })
             .collect();
         soulshale_game::level::SpawnProtection {
@@ -849,7 +849,7 @@ fn actor_of(
     global: &Global,
     chunks: &Chunks,
 ) -> Actor {
-    let permission_level = crate::commands::permission_level(global, entity.uuid());
+    let permission_level = crate::commands::permission_level(&global.parts(), entity.uuid());
     player_actor(
         entity,
         game_mode,
@@ -958,7 +958,7 @@ fn body_of(entities: &Entities, id: EntityId) -> Body {
     }
 }
 
-mod game_mode;
+use soulshale_command_exec::game_mode;
 mod pearls;
 
 pub(crate) use game_mode::{game_mode_by_id, game_mode_id};
