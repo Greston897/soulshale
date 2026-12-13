@@ -253,8 +253,9 @@ pub(crate) fn snow_shear(
         level, ents, env.types, env.random, target, table, &params,
     );
     if let Some(pos) = ents.store.get(target).map(|e| e.pos()) {
+        let dropper = ents.dropper(target);
         for stack in drops {
-            crate::mob::fam::undead::drop_item(env, pos + Vec3::new(0.0, eye, 0.0), stack);
+            crate::mob::fam::undead::drop_item(env, pos + Vec3::new(0.0, eye, 0.0), stack, dropper);
         }
     }
 }

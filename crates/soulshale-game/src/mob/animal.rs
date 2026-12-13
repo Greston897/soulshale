@@ -573,6 +573,7 @@ fn fill_held_with(
         // `drop(filled, false)`: it falls in front of the player.
         let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
         env.out.push(Effect::DropItem {
+            dropper: None,
             random: item_random,
             uuid,
             pos: pos + Vec3::new(0.0, 1.32, 0.0),
@@ -1110,6 +1111,7 @@ pub(crate) fn shear_sheep(
     let drops = super::fam::brainy::interaction_loot(
         level, ents, env.types, env.random, target, table, &params,
     );
+    let dropper = ents.dropper(target);
     for drop in drops {
         for _ in 0..drop.count {
             let Some(m) = ents.mob_mut(target) else {
@@ -1124,6 +1126,7 @@ pub(crate) fn shear_sheep(
                 f64::from((r.next_float() - r.next_float()) * 0.1),
             );
             env.out.push(Effect::DropItem {
+                dropper,
                 random: item_random,
                 uuid,
                 pos: pos + Vec3::new(0.0, 1.0, 0.0),

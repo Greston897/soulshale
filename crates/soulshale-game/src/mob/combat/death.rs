@@ -378,6 +378,7 @@ fn charged_creeper_heads(
             }
             let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
             env.out.push(Effect::DropItem {
+                dropper: None,
                 random: item_random,
                 uuid,
                 pos,
@@ -527,6 +528,7 @@ fn spawn_death_drops(
         // `spawnAtLocation`: an item entity with the default random motion.
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         env.out.push(Effect::DropItem {
+            dropper: None,
             random: item_random,
             uuid,
             pos,
@@ -588,6 +590,7 @@ pub fn create_wither_rose(
     };
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     env.out.push(Effect::DropItem {
+        dropper: None,
         random: item_random,
         uuid,
         pos,

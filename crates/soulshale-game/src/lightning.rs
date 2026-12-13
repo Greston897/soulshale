@@ -612,6 +612,7 @@ pub fn thunder_hit(
             for stack in contents {
                 let (uuid, y_rot, velocity, random) = crate::mob::new_item_entity();
                 env.out.push(crate::survival::Effect::DropItem {
+                    dropper: None,
                     random,
                     uuid,
                     pos,
