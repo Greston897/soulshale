@@ -535,6 +535,22 @@ impl Scheduler for ComputePool {
         self.shared.wake_urgent();
     }
 
+    fn try_spawn_urgent(&self, job: Job) -> Result<(), Job> {
+        debug_assert!(
+            self.shared.helpers == 0 || !LOWERED.get(),
+            "a compute worker at the lowered priority queued an urgent job"
+        );
+        match self.shared.urgent.try_lock() {
+            Ok(mut urgent) => urgent.jobs.push_back(job),
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+                poisoned.into_inner().jobs.push_back(job);
+            }
+            Err(std::sync::TryLockError::WouldBlock) => return Err(job),
+        }
+        self.shared.wake_urgent();
+        Ok(())
+    }
+
     fn spawn_background(&self, priority: u32, job: Job) {
         let job = self.shared.background_job(priority, job);
         self.shared.background.push(job);

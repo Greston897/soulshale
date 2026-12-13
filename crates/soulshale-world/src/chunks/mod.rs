@@ -67,6 +67,8 @@ mod settings;
 pub mod simulation;
 mod spawn_counter;
 #[cfg(test)]
+mod stall_tests;
+#[cfg(test)]
 mod step_tests;
 mod system;
 mod view;
@@ -113,6 +115,11 @@ pub use levels::{
 use levels::{generation_ticket_level, visibility_of_level};
 
 use simulation::SimulationLevels;
+
+/// How long a synchronous load ([`Chunks::run_blocking`]) waits without any progress (no job
+/// finished, none dispatched, none run by the waiting thread) before it fails with an error:
+/// well below the watchdog's limit, so a lost job shows as a failed load instead of a hang.
+const STALL_LIMIT: Duration = Duration::from_secs(20);
 
 /// The source level of a player in the natural spawn counter: `FixedPlayerDistanceChunkTracker`
 /// keeps chunks up to 8 from a player, the simulation map keeps levels below 33.
@@ -534,6 +541,9 @@ pub struct Chunks {
     sync_loads: SyncLoads,
     /// The world is prepared on its own thread before it ticks ([`Chunks::set_off_tick`]).
     off_tick: bool,
+    /// How long a synchronous load may wait without any progress before it gives up
+    /// ([`STALL_LIMIT`]).
+    stall_limit: Duration,
     /// Synchronous loads now come before the entity manager of the current or next tick
     /// ([`Chunks::set_sync_loads_in_tick`]).
     sync_loads_in_tick: bool,
@@ -710,6 +720,7 @@ impl Chunks {
             unread: AtomicUsize::new(0),
             sync_loads: SyncLoads::default(),
             off_tick: false,
+            stall_limit: STALL_LIMIT,
             sync_loads_in_tick: false,
             waste: ChunkWaste::default(),
             cold_queue: VecDeque::new(),
