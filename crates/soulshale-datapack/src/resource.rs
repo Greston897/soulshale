@@ -31,7 +31,7 @@ pub fn listable(namespace: &str, path: &str) -> bool {
 /// `Resource.openAsReader`: the file as UTF-8 text where malformed bytes become U+FFFD, as
 /// Java's decoder does; a file saved in another encoding still loads.
 pub fn read_text(path: &Path) -> std::io::Result<String> {
-    Ok(decode(soulshale_platform::fs::read(path)?))
+    Ok(decode(crate::files::read(path)?))
 }
 
 /// [`read_text`] of at most `limit` bytes of `reader`.

@@ -394,7 +394,7 @@ impl StructureTemplateManager {
             let Some(file) = Self::file(root, id) else {
                 return Ok(None);
             };
-            match soulshale_platform::fs::read(&file) {
+            match soulshale_datapack::files::read(&file) {
                 Ok(bytes) => {
                     let template =
                         parse(&bytes).map_err(|e| Error::new(format!("structure {id}: {e}")))?;

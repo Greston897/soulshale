@@ -33,7 +33,9 @@ as `--serve` does. Any static host that sets these two headers works.
 
 The page (`index.html`, `app.js`) is a developer page: several servers, start and stop, the
 console, ZIP export and import, an own folder. At the first start the server downloads the
-Vanilla data from Mojang like everywhere else.
+Vanilla data from Mojang like everywhere else; it is kept as one archive that the host serves as
+the pack's folder (`soulshale_platform::fs::folder_archive`), so the native build's extra bundle
+file (see [development](development.md)) is not made here.
 
 ## The runtime API
 

@@ -5,6 +5,7 @@
 //! `data/**` of the inner server jar into `<cache>/vanilla/<sha1>/`. Only the inner server jar
 //! is downloaded (HTTP range requests) and checked against its pinned SHA-256; if that fails,
 //! the whole jar and its SHA-1. Offline installs pass a local copy of the same jar instead.
+//! The extracted folder is then also written as one bundle file and mounted ([`crate::files`]).
 
 use soulshale_platform::fs::File;
 use std::fmt::Write as _;
@@ -45,6 +46,7 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
     let root = cache_dir.join("vanilla");
     let pack = root.join(SERVER_JAR_SHA1);
     if pack.join(COMPLETE).exists() {
+        crate::files::mount_pack(&pack, false);
         return Ok(pack);
     }
     // Unique per process and call, so parallel callers never share a temporary file.
@@ -68,6 +70,7 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
         started.elapsed().as_secs_f64()
     );
     sink.finish(&pack)?;
+    crate::files::mount_pack(&pack, true);
     Ok(pack)
 }
 
@@ -273,6 +276,8 @@ pub fn ensure_language(pack: &Path, local_jar: Option<&Path>) -> Result<PathBuf,
     let _ = soulshale_platform::fs::remove_file(&inner);
     extracted?;
     soulshale_platform::fs::rename(&tmp, &file).map_err(io_err(&file))?;
+    // The pack's bundle lacks the new file; the next start builds it again.
+    crate::files::unmount_pack(pack);
     Ok(file)
 }
 

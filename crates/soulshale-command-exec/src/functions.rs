@@ -236,13 +236,13 @@ fn walk(
     out: &mut BTreeMap<String, PathBuf>,
 ) {
     let (namespace, kind) = resource;
-    let Ok(read) = soulshale_platform::fs::read_dir(dir) else {
+    let Ok(read) = soulshale_datapack::files::read_dir(dir) else {
         return;
     };
     for entry in read.filter_map(Result::ok) {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
-        if path.is_dir() {
+        if entry.is_dir() {
             walk(&path, resource, &format!("{prefix}{name}/"), ext, out);
         } else if let Some(stem) = name.strip_suffix(ext)
             && soulshale_datapack::resource::listable(namespace, &format!("{kind}/{prefix}{name}"))
@@ -261,7 +261,7 @@ pub fn list(roots: &[PathBuf], dir: &str, ext: &str) -> BTreeMap<String, PathBuf
         if let Some(filter) = soulshale_datapack::filter::PackFilter::of(root) {
             filter.retain(&mut out, dir, ext);
         }
-        let Ok(namespaces) = soulshale_platform::fs::read_dir(root.join("data")) else {
+        let Ok(namespaces) = soulshale_datapack::files::read_dir(&root.join("data")) else {
             continue;
         };
         for ns in namespaces.filter_map(Result::ok) {
