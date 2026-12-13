@@ -1054,7 +1054,8 @@ fn collide_players(
                 blocks: Some(level),
                 sleeping: player.survival.sleeping_pos.is_some(),
                 fall_distance: player.survival.fall_distance,
-                staying_on_surface: flags.contains(EntityFlags::CROUCHING) && !player.survival.flying,
+                staying_on_surface: flags.contains(EntityFlags::CROUCHING)
+                    && !player.survival.flying,
                 ..ctx
             };
             player

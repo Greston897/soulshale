@@ -20,15 +20,10 @@ pub struct Edge {
 /// (`isStayingOnGroundSurface`: sneaking, and not `abilities.flying`): the horizontal motion of
 /// `delta` cut back in steps of 0.05 until no fall of `max_step` opens below the box. `solid`:
 /// the entity boxes it stands on like blocks (`getEntityCollisions`).
-pub fn back_off(
-    blocks: &dyn Blocks,
-    solid: &[Aabb],
-    aabb: Aabb,
-    delta: Vec3,
-    edge: Edge,
-) -> Vec3 {
+pub fn back_off(blocks: &dyn Blocks, solid: &[Aabb], aabb: Aabb, delta: Vec3, edge: Edge) -> Vec3 {
     let max_step = f64::from(edge.max_step);
-    let can_fall = |dx: f64, dz: f64, height: f64| can_fall_at_least(blocks, solid, aabb, dx, dz, height);
+    let can_fall =
+        |dx: f64, dz: f64, height: f64| can_fall_at_least(blocks, solid, aabb, dx, dz, height);
     let above_ground = edge.on_ground
         || edge.fall_distance < max_step && !can_fall(0.0, 0.0, max_step - edge.fall_distance);
     if delta.y > 0.0 || !above_ground {
@@ -120,7 +115,13 @@ mod tests {
             max_step: 0.6,
         };
         // Standing at x 0.5, the ledge ends at x 1: a move of 1.0 east stops at the edge.
-        let moved = back_off(&Ledge, &[], player_box(0.5), Vec3::new(1.0, -0.36, 0.0), edge);
+        let moved = back_off(
+            &Ledge,
+            &[],
+            player_box(0.5),
+            Vec3::new(1.0, -0.36, 0.0),
+            edge,
+        );
         assert!(moved.x < 0.85, "{moved:?}");
         assert_eq!(moved.y.to_bits(), (-0.36_f64).to_bits());
         // In the air with a long fall behind it, it does not.
@@ -129,6 +130,9 @@ mod tests {
             ..edge
         };
         let delta = Vec3::new(1.0, -0.36, 0.0);
-        assert_eq!(back_off(&Ledge, &[], player_box(0.5), delta, falling), delta);
+        assert_eq!(
+            back_off(&Ledge, &[], player_box(0.5), delta, falling),
+            delta
+        );
     }
 }

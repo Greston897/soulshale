@@ -111,8 +111,7 @@ impl PlayerAhead {
         // The walk of the tick: the packets' moves, then the way of the server's step, to
         // where the step took the player.
         self.way.clear();
-        self.way
-            .extend_from_slice(&player.connection.movement.path);
+        self.way.extend_from_slice(&player.connection.movement.path);
         let way = step_way(pos, delta, movement);
         if let Some(way) = way {
             crate::survival::inside::record(&mut self.way, way);

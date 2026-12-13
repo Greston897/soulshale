@@ -1004,7 +1004,12 @@ impl Movement {
             vertical: moved_vertically,
             below: answer.below,
         };
-        (answer.allowed, answer.moved_to, Some(collision), answer.delta)
+        (
+            answer.allowed,
+            answer.moved_to,
+            Some(collision),
+            answer.delta,
+        )
     }
 
     /// Works out the collisions of the moves in `packets` ahead, read-only and on any
