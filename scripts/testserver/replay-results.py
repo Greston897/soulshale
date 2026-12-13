@@ -9,7 +9,7 @@ in <state dir>/kept/<port>-<name>/ (meta, packets, the region files around the r
 regions of its worlds and checkpoints, and in replay/ the summary, the shrunk repros in found/,
 its scenarios and the worlds of its segments and resyncs, paths pointing there); a kept one
 that replays equal when it is replayed again is dropped. Prints one
-line per recording for the replay viewer (#386): `| session_<start>_<port>[_<world>] | <verdict> |`.
+line per recording for the run's summary: `| session_<start>_<port>[_<world>] | <verdict> |`.
 Called by scripts/testserver/replay-recordings.sh."""
 import json, os, re, shutil, sys, time
 state, seconds, max_ticks, fuzz, dirs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5:]
@@ -153,5 +153,5 @@ for d in dirs:
         json.dump(result, f, indent=1)
     with open(os.path.join(state, "state", "cost.tsv"), "a") as f:
         f.write(f"{result['replayed']}\t{port}/{name}\t{playtime}\t{covered}\t{round(cost, 1)}\n")
-    # The replay viewer's line: `session_<start>` with the start of the recording.
+    # The summary's line: `session_<start>` with the start of the recording.
     print("| session_{}_{} | {} |".format(re.sub(r"\D", "_", name), port.replace("/", "_"), verdict.replace("|", "\\|")))

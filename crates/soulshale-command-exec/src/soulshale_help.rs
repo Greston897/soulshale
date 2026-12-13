@@ -46,7 +46,7 @@ const fn sub(
 }
 
 /// Every subcommand of [`SoulshaleOp::SUBCOMMANDS`]; a list line stays within the chat width.
-const SUBS: [Sub; 27] = [
+const SUBS: [Sub; 26] = [
     sub("version", "", &[""], "Server version"),
     sub("status", "", &[""], "TPS, tick times, memory"),
     sub("memory", "", &[""], "Memory use"),
@@ -92,22 +92,6 @@ const SUBS: [Sub; 27] = [
         "[mark]",
         &["", "mark [<note>]"],
         "Session recording",
-    ),
-    sub(
-        "replay",
-        "[<action>]",
-        &[
-            "list [<page>]",
-            "load <recording>",
-            "play",
-            "pause",
-            "speed <factor>",
-            "seek <tick|mm:ss|divergence>",
-            "follow <player>",
-            "info",
-            "stop",
-        ],
-        "Replay viewer",
     ),
     sub(
         "tablist",
@@ -232,13 +216,8 @@ const PER_PAGE: usize = 8;
 /// The labels of the command.
 const LABELS: [&str; 4] = ["soulshale", "soul", "soulshale:soulshale", "soulshale:soul"];
 
-/// The actions of `soulshale replay` for the tab completion.
-const REPLAY_ACTIONS: [&str; 10] = [
-    "help", "list", "load", "play", "pause", "speed", "seek", "follow", "info", "stop",
-];
-
 /// The subcommands `source` may use, with their permission node; those the server left out
-/// (`session` and `replay` without their settings) are not there.
+/// (`session` without its setting) are not there.
 fn allowed(source: &CommandSource) -> Vec<(&'static Sub, &'static str)> {
     let commands = Arc::clone(
         &source
@@ -362,7 +341,6 @@ pub fn suggestions(provider: &str) -> Vec<String> {
     let values: &[&str] = match provider {
         suggest::SOULSHALE_SECONDS => &["10", "30", "60", "300"],
         suggest::SOULSHALE_RADIUS => &["500", "1000", "2500", "5000", "10000"],
-        suggest::SOULSHALE_REPLAY => &REPLAY_ACTIONS,
         _ => &[],
     };
     values.iter().map(|v| (*v).to_owned()).collect()

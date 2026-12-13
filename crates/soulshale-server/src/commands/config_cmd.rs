@@ -118,11 +118,7 @@ fn failure(text: impl Into<String>) -> CommandError {
 
 /// Folders the server writes into and deletes from: like secrets, changed from the console
 /// only (not in game, not over RCON).
-const FOLDER_KEYS: &[&str] = &[
-    "backup.directory",
-    "debug.session-recording-dir",
-    "debug.replay-library",
-];
+const FOLDER_KEYS: &[&str] = &["backup.directory", "debug.session-recording-dir"];
 
 /// Whether a key may only be changed from the console.
 fn console_only_key(path: &KeyPath) -> bool {

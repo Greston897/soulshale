@@ -122,8 +122,6 @@ pub mod suggest {
     pub const SOULSHALE_SCHEDULE_WHEN: &str = "soulshale.schedule.when";
     /// The same quoted, for a `<when>` followed by a text.
     pub const SOULSHALE_SCHEDULE_WHEN_QUOTED: &str = "soulshale.schedule.when.quoted";
-    /// The actions of `/soulshale replay`.
-    pub const SOULSHALE_REPLAY: &str = "soulshale.replay";
     /// Keys of `soulshale.toml` (`/soulshale config get|reset`).
     pub const SOULSHALE_CONFIG_KEY: &str = "soulshale.config.key";
     /// A key of `soulshale.toml` and its value (`/soulshale config set`).
@@ -1021,8 +1019,6 @@ pub struct ServerCommands {
     pub bukkit: bool,
     /// `soulshale session` (setting `debug.session-recording`).
     pub session: bool,
-    /// `soulshale replay` (setting `debug.replay-library`).
-    pub replay: bool,
 }
 
 /// Registers the commands of a server: Vanilla's, Paper's `plugins` (`pl`) and Soulshale's

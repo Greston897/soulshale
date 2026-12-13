@@ -579,8 +579,7 @@ rules! {
             /// compares up to there and again from that checkpoint. `/soulshale session` exists only while this is on;
             /// `/soulshale session mark [<note>]` marks the running session for checking;
             /// `meta.json` also counts
-            /// what the players did (activity score), so busy sessions can be picked first. The
-            /// replay viewer (`replay-library`) plays recordings in game.
+            /// what the players did (activity score), so busy sessions can be picked first.
             session_recording: bool = "session-recording", Setting, restart = true,
                 vanilla = false;
             /// Folder of the session recordings, relative to the server folder: one folder per
@@ -600,17 +599,6 @@ rules! {
             /// replayed and uploaded one by one. 0: a session runs until the last player left.
             session_max_minutes: u32 = "session-max-minutes", Setting, range = [0, 10080],
                 restart = true, vanilla = 0;
-            /// The replay viewer (`/soulshale replay`): folder of the recording library,
-            /// relative to the server folder (one session recording per folder, as
-            /// `session-recording` writes them). A recording loads into the world `replay` and
-            /// plays tick by tick with its players as in-process players. All players of the
-            /// server watch in creative mode and cannot change any world; players with the
-            /// permission `soulshale.command.replay` (default: operator level 3) control it
-            /// with hotbar items and menus (recordings by source server, play, speed, seek,
-            /// follow a player), the others may follow a player and read the info. Empty turns
-            /// it off, and `/soulshale replay` does not exist then.
-            replay_library: String = "replay-library", Setting, restart = true,
-                vanilla = String::new();
         }
         /// Outgoing packets. The compression threshold stays `network-compression-threshold` in
         /// `server.properties`.

@@ -32,21 +32,6 @@ pub struct PluginParts {
     /// A plugin asked for chunks since the last tick (a chunk ticket or request): an empty
     /// server does not pause while plugins pregenerate, and a paused one resumes.
     pub plugin_chunk_work: std::sync::atomic::AtomicBool,
-    /// A guard in front of the plugins' game hooks (the replay viewer's, `debug.replay-library`).
-    pub hook_guard: Option<Arc<dyn HookGuard>>,
-}
-
-/// A guard in front of the plugins' game hooks (the replay viewer's, #444): it takes the
-/// events of the players it guards before any plugin sees them.
-pub trait HookGuard: Send + Sync + std::fmt::Debug {
-    /// Whether the guard takes events of `kind` at all.
-    fn wants(&self, kind: soulshale_game::hooks::EventKind) -> bool;
-    /// Whether the guard took `event` (the plugins do not see it then).
-    fn event(&self, event: &mut soulshale_game::hooks::Event) -> bool;
-    /// Whether `player` is one the guard guards.
-    fn is_viewer(&self, player: u128) -> bool;
-    /// Whether the guard took the interaction of `player` with `item` in `hand`.
-    fn interact(&self, player: u128, action: u32, hand: u32, item: &str) -> bool;
 }
 
 /// Work for a world's owner, with the world's ports.

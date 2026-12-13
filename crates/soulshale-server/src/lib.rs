@@ -40,7 +40,6 @@ mod plugin_recipes;
 mod plugins;
 mod profiler;
 mod progress;
-mod replay_guard;
 mod server;
 mod session_recording;
 pub mod slot;

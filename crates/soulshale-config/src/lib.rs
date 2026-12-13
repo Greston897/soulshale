@@ -197,10 +197,16 @@ pub fn plugin_generator(value: &str) -> Option<Result<(&str, &str), String>> {
 
 /// Keys of removed features, with the reason: a `soulshale.toml` that still sets one (at the
 /// top or in a world's section) loses it on the next start, with a note in the log.
-const RETIRED_KEYS: &[(&str, &str)] = &[(
-    "performance.region-threading.entity-lanes",
-    "entity lanes were removed: a world's entities tick on the world's thread",
-)];
+const RETIRED_KEYS: &[(&str, &str)] = &[
+    (
+        "performance.region-threading.entity-lanes",
+        "entity lanes were removed: a world's entities tick on the world's thread",
+    ),
+    (
+        "debug.replay-library",
+        "the in-game replay viewer was removed: session recordings replay with `cargo xtask parity replay`",
+    ),
+];
 
 /// Removes the [`RETIRED_KEYS`] that `text` sets from the file at `path`; returns the text
 /// without them (unchanged if it does not parse: loading reports that).

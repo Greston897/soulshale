@@ -157,7 +157,6 @@ pub(crate) fn run(
             let note = parsed.args.string("note").map_or("", String::as_str);
             session(Some(note), source, global, frame)
         }
-        SoulshaleOp::Replay => replay(parsed, source, global, frame),
         SoulshaleOp::TabListSet | SoulshaleOp::TabListClear => tab_list(op, parsed, source, env),
         SoulshaleOp::Plugins
         | SoulshaleOp::PluginsReload
@@ -1006,34 +1005,6 @@ fn profile_lines(report: &Report, file: Option<&Path>) -> Vec<Component> {
 }
 
 /// `soulshale reload config`.
-/// `soulshale replay [<args>]`: the replay viewer (`server/replay.rs`).
-fn replay(
-    parsed: &Parsed<CommandId>,
-    source: &CommandSource,
-    global: &Global,
-    frame: &std::sync::Arc<crate::frame::Frame>,
-) -> Result<i32, CommandError> {
-    let handle = frame.handle.get().ok_or_else(not_running)?;
-    let args = parsed.args.string("args").cloned().unwrap_or_default();
-    let who = match &source.kind {
-        super::source::SourceKind::Player { uuid, .. } => global
-            .roster
-            .players
-            .snapshot()
-            .into_iter()
-            .find(|p| p.uuid == Uuid(*uuid))
-            .map(|p| p.name),
-        _ => None,
-    };
-    let source = source.clone();
-    handle.run_global(move |server: &mut Server| {
-        for line in server.replay_command(&args, who.as_deref()) {
-            source.send_system(&source.global(), line);
-        }
-    });
-    Ok(1)
-}
-
 fn reload(
     source: &CommandSource,
     frame: &std::sync::Arc<crate::frame::Frame>,
