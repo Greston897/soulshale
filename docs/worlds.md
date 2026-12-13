@@ -64,8 +64,8 @@ entity ids are mapped by name); a world of a newer version is refused.
 ### Worlds from before 1.20
 
 Worlds and chunks from Minecraft 1.20 on are upgraded when they load. A world last saved by an
-older version (1.12 to 1.19) is refused at start, and nothing in it is changed, unless the
-server may upgrade it (see
+older version (1.12 to 1.19) is upgraded once at start; with `storage.upgrade-old-worlds = false`
+it is refused instead, and nothing in it is changed (see
 [Worlds of older Minecraft versions](#worlds-of-older-minecraft-versions)). A newer world can
 still hold single chunks that no version since 1.20 has loaded. Such a chunk is refused when
 it would load: the log names the chunk, the world folder and the dimension, and the chunk stays
@@ -79,13 +79,13 @@ stop the server, open the world once with the matching Vanilla server
 | Last saved by | What happens at startup |
 |---|---|
 | Minecraft 1.20 or later | The world is opened as it is; chunks, entities and player data of older versions are upgraded when they load, like Vanilla does. |
-| Minecraft 1.12 to 1.19 | With `storage.upgrade-old-worlds = true` the server upgrades the whole world once before it loads (below). Without it the world is refused and nothing is changed. |
+| Minecraft 1.12 to 1.19 | The server upgrades the whole world once before it loads (below; `storage.upgrade-old-worlds`, on by default). With the switch off the world is refused and nothing is changed. |
 | Before 1.12 | Refused. Open the world once with the Vanilla server of this version (`java -jar server.jar --forceUpgrade`) and start again. |
 
 The upgrade of a 1.12–1.19 world does what Vanilla's `--forceUpgrade` does, in Soulshale and
 without Java: the 1.13 block changes, the new chunk format and height of 1.18, block entities,
 entities, items, signs, books, maps, animals and villagers, the Nether and the End, `level.dat`
-and the player data. It runs once, at the start after the switch was set:
+and the player data. It runs once, at the first start with the old world:
 
 - **The original is kept.** The server writes an upgraded copy next to the world folder
   (`<level>.upgrading/`) and reads the original only. When the copy is complete, the original
@@ -104,7 +104,7 @@ and the player data. It runs once, at the start after the switch was set:
 
 Every night, worlds of every version from 1.12 to 1.19 are upgraded once by Vanilla and once by
 Soulshale and compared block by block, with block entities, entities and their items. The switch
-is off by default until these comparisons are free of differences.
+is on by default because these comparisons are free of differences.
 
 ## Folder layouts
 
