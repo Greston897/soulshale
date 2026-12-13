@@ -13,7 +13,9 @@
 #
 # Sources and what counts as red:
 # 1. GitHub nightly (.github/workflows/nightly.yml, gh): the newest finished run fails or is
-#    older than the age limit; its failed jobs are listed.
+#    older than the age limit; its failed jobs are listed. Also the newest finished release dry
+#    run of a push to dev (.github/workflows/release.yml, runs when the release path changes):
+#    red when it failed, whatever its age, so a broken release path shows before a release.
 # 2. Heavy nightly (scripts/testserver/nightly.sh on $NIGHTLY_STATUS_HEAVY): a step that failed,
 #    hit its time limit or was skipped (a test that does not run finds nothing), a run that ended
 #    without its "Finished" line (killed, out of memory), a run older than the age limit, and the
@@ -106,6 +108,19 @@ gh_nightly() {
     while IFS=$'\t' read -r name result job_url; do
         red github "job:$name" "nightly job $name: $result, ${age} h ago ($job_url)"
     done <<< "$jobs"
+}
+
+gh_release_dry_run() {
+    local run conclusion url
+    run=$(gh run list -R "$repo" --workflow release.yml --branch dev --event push --status completed \
+        -L 1 --json conclusion,url --jq '.[0] | [.conclusion, .url] | @tsv' 2>&1) ||
+        { red github release-unreadable "cannot read the release dry runs: $run"; return; }
+    [ -n "$run" ] || { ok github "no release dry run of a dev push yet"; return; }
+    IFS=$'\t' read -r conclusion url <<< "$run"
+    case $conclusion in
+        success | cancelled) ok github "release dry run: $conclusion ($url)" ;;
+        *) red github release-dry-run "release dry run of dev: $conclusion ($url)" ;;
+    esac
 }
 
 # --- 2. Heavy nightly ------------------------------------------------------------------------
@@ -230,6 +245,7 @@ bot_arena() {
 
 echo "Nightly status, $(date -u '+%Y-%m-%d %H:%M UTC')"
 gh_nightly
+gh_release_dry_run
 heavy_nightly
 replays
 bench_series

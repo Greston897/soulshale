@@ -17,10 +17,16 @@ name: Release
 #
 # Only a pushed v* tag publishes, signs or pushes (meta's output `publish`); a manual run is a dry
 # run on any ref, also on a tag. Tag builds restore no caches: what they publish is built only
-# from the tagged source and the pinned downloads.
+# from the tagged source and the pinned downloads. A push to dev that changes this workflow or
+# the release scripts (also an action bump) runs it as a dry run too, so a broken release path
+# shows before the next release (scripts/nightly-status.sh reports a red one).
 on:
   push:
     tags: ["v*"]
+    branches: [dev]
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release/**
   workflow_dispatch:
 
 # Every job reads only; the jobs that publish, attest or sign widen it.
@@ -29,7 +35,8 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer dry run of a dev push replaces the older one; a tag or manual run is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -248,6 +255,13 @@ jobs:
           MAIN_FILE: ${{ matrix.main }}
         run: |
           main="bin/bin-$PLATFORM-$MAIN_FILE"
+          # download-artifact extracts into bin/<artifact name>/ only when the pattern matches
+          # several artifacts; a single one (macOS, Windows) lands in bin/ itself.
+          if [[ ! -d "$main" ]]; then
+            single="$(mktemp -d)"
+            mv bin/* "$single/"
+            mv "$single" "$main"
+          fi
           extra=()
           for dir in bin/bin-"$PLATFORM"-*; do
             # All binaries of a platform embed the same third-party licences.
