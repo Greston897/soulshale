@@ -14,6 +14,7 @@ pub struct ServerBuilder {
     chunk_storage: Slot<dyn ChunkStoreProvider>,
     chunk_generator: Slot<dyn ChunkGeneratorProvider>,
     light_engine: Slot<dyn LightEngineProvider>,
+    player_data: Slot<dyn PlayerDataStoreProvider>,
     vanilla_pack: VanillaPack,
     network: bool,
     version: String,
@@ -57,6 +58,7 @@ impl ServerBuilder {
             chunk_storage: Slot::new("chunk-storage"),
             chunk_generator: Slot::new("chunk-generator"),
             light_engine: Slot::new("light-engine"),
+            player_data: Slot::new("player-data"),
             vanilla_pack: VanillaPack::default(),
             network: true,
             harness: false,
@@ -200,6 +202,15 @@ impl ServerBuilder {
         Ok(self)
     }
 
+    /// Fills the `player-data` slot with an embedded implementation.
+    pub fn player_data(
+        &mut self,
+        provider: Box<dyn PlayerDataStoreProvider>,
+    ) -> Result<&mut Self, SlotError> {
+        self.player_data.fill(provider, Origin::Embedded)?;
+        Ok(self)
+    }
+
     /// Loads the configuration, starts the threads and creates the worlds.
     pub fn start(self) -> Result<Server, StartError> {
         crash::install_hook();
@@ -232,12 +243,10 @@ impl ServerBuilder {
         let level_name = config.properties.level_name.clone();
         let level_dir = dir.join(&level_name);
         let session_lock = backup::lock_and_restore(&dir, &level_dir, &config)?;
-        // Worlds saved before 26.1 get Vanilla's file fixes before anything of them is read.
-        let fixed = soulshale_storage::world_fix::fix_world(&dir, &level_name);
-        crate::worlds::log_world_fix(&level_name, fixed)?;
+        crate::worlds::upgrade_old_world(&dir, &level_name, &config)?;
         let layout = crate::world_format::layout(&config);
         let writer = FileWriter::start().map_err(|e| StartError::io(&level_dir, &e))?;
-        let player_store = crate::world_format::player_store(&config, &level_dir, writer.clone());
+        let player_store = player_data(self.player_data, &plugins, &config, &level_dir, &writer)?;
         phases.lap("lock");
         let env = StartEnv {
             config: &config,
@@ -406,6 +415,42 @@ fn entity_tracker(slot: Slot<dyn EntityTrackerProvider>) -> Box<dyn EntityTracke
         .unwrap_or_else(|| (Box::new(ChunkTrackerProvider), Origin::BuiltIn));
     log_slot("entity-tracker", &origin);
     tracker_provider
+}
+
+/// Fills the `player-data` slot (embedded, a plugin's or the built-in files) and opens the
+/// store of the server's players.
+fn player_data(
+    slot: Slot<dyn PlayerDataStoreProvider>,
+    plugins: &soulshale_plugin_host::PluginHost,
+    config: &Config,
+    level_dir: &std::path::Path,
+    writer: &FileWriter,
+) -> Result<PlayerDataStore, StartError> {
+    let plugin = crate::plugins::player_data::take(plugins);
+    let (provider, origin): (Box<dyn PlayerDataStoreProvider>, Origin) = match (slot.take(), plugin)
+    {
+        (Some((_, existing)), Some((id, _))) => {
+            return Err(StartError::Slot(SlotError {
+                slot: "player-data",
+                existing,
+                rejected: Origin::Plugin(id),
+            }));
+        }
+        (Some(embedded), None) => embedded,
+        (None, Some((id, provider))) => (provider, Origin::Plugin(id)),
+        (None, None) => (Box::new(PlayerFilesProvider), Origin::BuiltIn),
+    };
+    log_slot("player-data", &origin);
+    let world = PlayerDataWorld {
+        level_name: &config.properties.level_name,
+        level_dir,
+    };
+    let records = provider
+        .open(&world)
+        .map_err(|e| StartError::Io(format!("cannot open the player data ({origin}): {e}")))?;
+    Ok(PlayerDataStore::new(records)
+        .with_writer(writer.clone())
+        .with_play_time_keys(crate::world_format::play_time_keys(config)))
 }
 
 /// Loads the configuration and the hardware budget, and checks the EULA.

@@ -79,6 +79,7 @@ impl Chunks {
                     || matches!(entities, StoreResult::Cancelled)
                     || matches!(poi, StoreResult::Cancelled)
                 {
+                    self.waste.loads_cancelled += 1;
                     self.in_flight -= 1;
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                         holder.busy = false;
@@ -248,9 +249,7 @@ impl Chunks {
             if dirty {
                 holder.touch(pos, &mut self.changed);
             }
-            if entities_upgraded {
-                holder.touch_entities(pos, &mut self.changed);
-            }
+            holder.entities_upgraded = entities_upgraded;
             if poi_upgraded {
                 holder.touch_poi(pos, &mut self.changed);
             }
@@ -294,10 +293,19 @@ impl Chunks {
         }
     }
 
+    /// A job of `pos` finished: counted as done for nothing when no ticket needs the chunk any
+    /// more.
+    fn count_unneeded(&mut self, pos: ChunkPos) {
+        if self.holders.get(&pos).is_none_or(|h| h.level > MAX_LEVEL) {
+            self.waste.done_unneeded += 1;
+        }
+    }
+
     pub(super) fn apply_done(&mut self, done: Done) {
         match done {
             Done::Loaded(pos, result, entities) => {
                 self.in_flight -= 1;
+                self.count_unneeded(pos);
                 self.apply_loaded(pos, result, entities);
             }
             Done::Stepped {
@@ -312,6 +320,7 @@ impl Chunks {
                 for mut target in targets {
                     target.status = status;
                     let pos = target.pos;
+                    self.count_unneeded(pos);
                     self.put_back(pos, Arc::new(target));
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                         holder.busy = false;
@@ -341,6 +350,7 @@ impl Chunks {
                 self.in_flight -= 1;
                 for target in &targets {
                     let pos = target.pos;
+                    self.count_unneeded(pos);
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos)
                         && let Some(current) = holder.chunk.as_mut()
                     {
@@ -377,6 +387,7 @@ impl Chunks {
             }
             Done::Skipped { target, written } => {
                 self.in_flight -= 1;
+                self.waste.steps_skipped += 1;
                 for pos in std::iter::once(target).chain(written) {
                     if let Some(holder) = self.holders.map_mut().get_mut(&pos) {
                         holder.busy = false;

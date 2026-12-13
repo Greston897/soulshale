@@ -636,16 +636,36 @@ fn machine_line(host: &str, hw: &Value) -> String {
     )
 }
 
+/// The suffix of compared shares (percent of a count) that may sit near zero, where a relative
+/// interval says nothing: they stay out of the stopping rule.
+const SHARE: &str = "(% share)";
+
 /// The compared numbers of one run: name, value.
 fn metrics(kind: &str, result: &Value) -> Vec<(String, Option<f64>)> {
     let mut out = Vec::new();
     if kind == "loadtest" {
         for s in result["steps"].as_array().into_iter().flatten() {
-            let n = &s["target"];
-            out.push((format!("{n} players: MSPT p50"), s["mspt"]["p50"].as_f64()));
-            out.push((format!("{n} players: MSPT p95"), s["mspt"]["p95"].as_f64()));
+            // Steps with the same players but other movements are told apart by the movement.
+            let n = match s["movement"].as_str() {
+                Some(m) if !m.is_empty() => format!("{} players {m}", s["target"]),
+                _ => format!("{} players", s["target"]),
+            };
+            out.push((format!("{n}: MSPT p50"), s["mspt"]["p50"].as_f64()));
+            out.push((format!("{n}: MSPT p95"), s["mspt"]["p95"].as_f64()));
             let chunks = s["bots"]["chunks_per_s"].as_f64();
-            out.push((format!("{n} players: chunks/s"), chunks));
+            out.push((format!("{n}: chunks/s"), chunks));
+            out.push((format!("{n}: RSS MiB"), s["server"]["rss_mib"].as_f64()));
+            let full_view = s["bots"]["full_view_ms_p95"].as_f64();
+            out.push((format!("{n}: full view ms p95"), full_view));
+            // Shares near zero: shown, but outside the stopping rule (see `widest_interval`).
+            let work = &s["server"]["chunk_work"];
+            for (label, value) in [
+                ("near chunks missing", &s["bots"]["near_missing_percent"]),
+                ("chunk work wasted", &work["wasted_percent"]),
+                ("chunks reloaded", &work["reloaded_percent"]),
+            ] {
+                out.push((format!("{n}: {label} {SHARE}"), value.as_f64()));
+            }
         }
         out.push(("steal %".into(), result["load"]["steal_percent"].as_f64()));
     } else {
@@ -733,11 +753,12 @@ fn metric_names(kind: &str, runs: &[Run]) -> Vec<String> {
 }
 
 /// The widest 95 % interval (± percent) over the compared metrics (not steal, which is the
-/// machine's) and its metric; `None` while one of them has no interval yet.
+/// machine's, nor the shares near zero) and its metric; `None` while one of them has no interval
+/// yet.
 fn widest_interval(kind: &str, runs: &[Run]) -> Option<(f64, String)> {
     let mut widest: Option<(f64, String)> = None;
     for name in metric_names(kind, runs) {
-        if name.contains("steal") {
+        if name.contains("steal") || name.ends_with(SHARE) {
             continue;
         }
         let (_, w) = interval(&values(kind, runs, 0, &name), &values(kind, runs, 1, &name))?;

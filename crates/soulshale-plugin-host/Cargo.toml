@@ -18,9 +18,17 @@ soulshale-abi.workspace = true
 soulshale-nbt.workspace = true
 soulshale-platform.workspace = true
 log.workspace = true
+rustc-hash.workspace = true
 sha2.workspace = true
 toml.workspace = true
 zip.workspace = true
+
+[dev-dependencies]
+microbench.workspace = true
+
+[[bench]]
+name = "dispatch"
+harness = false
 
 [lints]
 workspace = true

@@ -283,6 +283,8 @@ public final class ParityServer extends MinecraftServer {
         loadStem(packs, seed, layers, biome, flatOthers, normalEnd, features, hardcore);
     // Vanilla's shared default stacks belong to this server's item components now.
     StaticGuard.bind();
+    // Lazily filled JVM wide caches start empty, as in a fresh Vanilla JVM.
+    StaticGuard.freshCaches();
     ParityServer server = new ParityServer(Thread.currentThread(), access, packs, stem);
     if (!server.initServer()) {
       throw new IllegalStateException("parity server failed to start");
@@ -427,6 +429,8 @@ public final class ParityServer extends MinecraftServer {
   public void step() {
     tickServer(() -> true);
     drainTasks();
+    // The entities of the chunks this tick loaded, read and deserialized while the server waits.
+    ParityHooks.runPinnedEntityLoads();
   }
 
   /**

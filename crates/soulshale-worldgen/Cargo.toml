@@ -44,10 +44,15 @@ bytemuck.workspace = true
 wide.workspace = true
 
 [dev-dependencies]
+microbench.workspace = true
 # Reads Vanilla worlds in the comparison test.
 soulshale-storage.workspace = true
 # Generates chunks through the chunk runtime in the runtime generation test.
 soulshale-world.workspace = true
+
+[[bench]]
+name = "worldgen"
+harness = false
 
 [lints]
 workspace = true

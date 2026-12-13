@@ -1,3 +1,3 @@
 tick = 5300
-cause = "the 26.4 block part is fixed (water and lava at a full chunk's border load the inaccessible chunk beside them, guard scenario fluid_border_sync_load). Left: the entities of that synchronously loaded chunk (cows, items) are there in Soulshale in the same tick, in Vanilla not; Vanilla loads them on its IO thread, so when they appear depends on its timing, and the recorder does not pin entity loads of synchronous loads like it does in settle (#1158)"
-owner = "tooling-developer #1158"
+cause = "the 26.4 block part is fixed (water and lava at a full chunk's border load the inaccessible chunk beside them, guard scenario fluid_border_sync_load). Left: the entities of that synchronously loaded chunk (cows, items) are there in Soulshale in the same tick. Vanilla reads them on its IO worker and deserializes them on the server's task queue, so the next tick's entity management adds them; the recorder pins that (ParityHooks.pinEntityLoads: deserialized once the tick's tasks ran), so Vanilla has them from tick 5301 on in every run (#1178)"
+owner = "world-developer #1178"

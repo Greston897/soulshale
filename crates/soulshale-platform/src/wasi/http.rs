@@ -3,10 +3,12 @@ use std::io;
 use super::Wasi;
 use crate::http::{Body, Config, Http, Request};
 
-/// WASI preview 1 opens no connections: no answer exists.
+/// Without the browser's host, WASI preview 1 opens no connections: no answer exists.
+#[cfg(not(feature = "browser"))]
 #[derive(Debug)]
 pub enum NoResponse {}
 
+#[cfg(not(feature = "browser"))]
 impl Http for Wasi {
     type Client = ();
     type Response = NoResponse;
@@ -28,5 +30,39 @@ impl Http for Wasi {
 
     fn body(response: NoResponse, _limit: u64) -> io::Empty {
         match response {}
+    }
+}
+
+#[cfg(feature = "browser")]
+use super::browser;
+
+#[cfg(feature = "browser")]
+impl Http for Wasi {
+    type Client = browser::Client;
+    type Response = browser::Response;
+    type Reader = browser::Limited;
+
+    fn client(config: &Config) -> browser::Client {
+        browser::client(config)
+    }
+
+    fn send(
+        client: &browser::Client,
+        request: &Request<'_>,
+        body: Body<'_>,
+    ) -> io::Result<browser::Response> {
+        browser::send(client, request, body)
+    }
+
+    fn status(response: &browser::Response) -> u16 {
+        browser::status(response)
+    }
+
+    fn header<'a>(response: &'a browser::Response, name: &str) -> Option<&'a str> {
+        browser::header(response, name)
+    }
+
+    fn body(response: browser::Response, limit: u64) -> browser::Limited {
+        browser::body(response, limit)
     }
 }

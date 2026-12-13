@@ -51,6 +51,10 @@ an option Soulshale does not have).
   `bukkit.yml`. A world of Paper 26 is opened in place, in `<level>/dimensions/minecraft/<name>/`,
   with its spawn from Paper's `data/paper/level_overrides.dat`.
 
+- **Worlds older than 1.20** (Spigot and Paper 1.12 to 1.19) are upgraded at the first start
+  when `storage.upgrade-old-worlds = true`; the original is kept as a backup. See
+  [worlds of older Minecraft versions](worlds.md#worlds-of-older-minecraft-versions).
+
 ## Plugins
 
 Paper and Spigot plugins in `plugins/` run on the Open Bukkit Layer as on any Soulshale server

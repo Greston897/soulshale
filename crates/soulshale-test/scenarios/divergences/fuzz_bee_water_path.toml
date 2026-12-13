@@ -1,3 +1,3 @@
 tick = 24
-cause = "not reproducible in Vanilla: FlowingFluid.getShape caches one shape per fluid state for the whole JVM (computeIfAbsent with the height of the first call), so whether a water source without water above clips as 8/9 or as a full block depends on what the recorder computed first; this golden has the full block, which makes the bee's canMoveDirectly fail one tick longer"
-owner = "gameplay-developer (reference gap)"
+cause = "FlowingFluid.getShape caches one shape per fluid state for the whole JVM (computeIfAbsent with the height of the first ClipContext fluid clip). The recorder empties that cache at every server start (StaticGuard.freshCaches), so the golden is deterministic: the first clip sees a source with water above, every source then clips as a full block and the bee's canMoveDirectly fails one tick longer. Soulshale's clip_with takes the height per position; it needs a per-server cache filled by the first fluid clip (#1175)."
+owner = "gameplay-developer #1175"

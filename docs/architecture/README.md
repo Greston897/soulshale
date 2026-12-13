@@ -27,8 +27,8 @@ Soulshale is one Cargo workspace. Crates live in `crates/`, developer tools in `
 - **One owner per piece of state.** Every piece of game state has exactly one owner at a time
   (see [Who owns what](#who-owns-what)). Code takes the owner it works on as an argument; there
   is no global game state.
-- **Replaceable systems (slots).** The scheduler, chunk storage, chunk generator, light engine
-  and entity tracker are slots: traits with one built-in implementation that a plugin or an
+- **Replaceable systems (slots).** The scheduler, chunk storage, chunk generator, light engine,
+  entity tracker and player data store are slots: traits with one built-in implementation that a plugin or an
   embedding program can replace at startup. The server calls the filled implementation
   directly; there is no extra indirection on hot paths.
 - **Batches and fan-out.** Work is done once and shared: a chunk or entity update is encoded
@@ -45,7 +45,7 @@ that the table below does not name.
 
 ```mermaid
 flowchart TB
-    shell["Program shells: soulshale, soulshale-proxy"]
+    shell["Program shells: soulshale, soulshale-proxy, soulshale-web"]
     server["Server: soulshale-server (tick loop, world threads, wiring)"]
     game["Game: soulshale-game, soulshale-command"]
     world["World model: soulshale-world, soulshale-worldgen, soulshale-light, soulshale-storage, soulshale-datafix"]
@@ -73,7 +73,7 @@ change.
 
 | Crate | Depends on | Role and boundary |
 |---|---|---|
-| `soulshale-platform` | — | The one place of the core that talks to the operating system: clock, threads, limits, system random, files, sockets, HTTP, environment, the process (its id and program, programs it starts, the descriptors a restart hands over), libraries loaded at run time, fatal fault handlers. Backends (`native`, `wasi`) chosen at compile time. |
+| `soulshale-platform` | — | The one place of the core that talks to the operating system: clock, threads, limits, system random, files, sockets, HTTP, environment, the process (its id and program, programs it starts, the descriptors a restart hands over), libraries loaded at run time, fatal fault handlers; the WASI build's allocator. Backends (`native`, `wasi`) chosen at compile time. |
 | `soulshale-base` | `soulshale-platform` | Java-exact maths and random generators, positions, bounding boxes, slot maps, bit sets, the per-tick arena, ordered work (`order`). No Minecraft data. |
 | `soulshale-macros` | — | `#[derive(Packet)]`, the rule catalogue and behaviour tables. |
 | `soulshale-datagen` | — | Build-time generator: extracts Mojang's data from the server jar pinned in `data/vanilla/version.toml` into a per-machine cache and writes the tables of `soulshale-data`. |
@@ -99,6 +99,7 @@ change.
 | `soulshale-server` | `soulshale-abi`, `soulshale-base`, `soulshale-bedrock`, `soulshale-chunk`, `soulshale-command`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Wires everything: startup, slots (`ServerBuilder`), tick loop, world threads, compute pool, command execution, the plugin bridge, autosave, shutdown, watchdog. |
 | `soulshale` | `soulshale-base`, `soulshale-config`, `soulshale-data`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage` | The program shell: command line, logging, terminal, allocator, control socket, update handover. Everything else goes through `soulshale-server`. |
 | `soulshale-proxy` | `soulshale-base`, `soulshale-bedrock`, `soulshale-config`, `soulshale-multiversion`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol` | The proxy program in front of several servers. |
+| `soulshale-web` | `soulshale-platform`, `soulshale-server` | The web shell: the server in a browser tab (`wasm32-wasip1-threads`) with its JavaScript host in `web/` (WASI over the tab's private file system, streams to the relay over WebSocket); installs the platform's WASI allocator. |
 | `soulshale-test` | `soulshale-base`, `soulshale-chunk`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-nbt`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Test harness: headless worlds, parity scenarios against Vanilla, goldens. |
 
 ## Who owns what
@@ -197,10 +198,11 @@ fork that uses them merges new versions easily.
 | Seam | Where | For |
 |---|---|---|
 | Plugin ABI v1 | `soulshale-abi` (contract), `soulshale-plugin` (Rust SDK), `soulshale-plugin-host` | Events, commands, world and entity access, packets, menus, providers and services from native plugins in any language with a C ABI. Grows only by appending ([API versions](../plugins.md#api-versions)). |
-| Slots | `ServerBuilder` (`soulshale-server/src/server/builder.rs`), contracts in the crate that owns them | Replacing a whole system: `Scheduler` (`soulshale_server::compute`), `ChunkStoreProvider` (`soulshale_chunk::store`), `ChunkGeneratorProvider` and `LightEngineProvider` (`soulshale_chunk::slots`), `EntityTrackerProvider` (`soulshale_world::tracking`). Each slot is filled at most once, by an embedding program or a plugin; the rest get the built-in implementation. |
+| Slots | `ServerBuilder` (`soulshale-server/src/server/builder.rs`), contracts in the crate that owns them | Replacing a whole system: `Scheduler` (`soulshale_server::compute`), `ChunkStoreProvider` (`soulshale_chunk::store`), `ChunkGeneratorProvider` and `LightEngineProvider` (`soulshale_chunk::slots`), `EntityTrackerProvider` (`soulshale_world::tracking`), `PlayerDataStoreProvider` (`soulshale_storage::player_data`). Each slot is filled at most once, by an embedding program or a plugin; the rest get the built-in implementation. |
 | Generators per world | `soulshale-server/src/generator_choice.rs`, [providers](../plugins-providers.md) | The built-in noise generator, flat worlds, or a named plugin generator per world, recorded in `level.dat`. |
 | Profiles and rules | `soulshale-config` (`catalogue.rs`, `rule.rs`) | Every deviation from Vanilla and every setting: one rule with a value per profile, overridable per world and by environment. A new profile is one more column. |
 | Storage | `soulshale-storage` (`format.rs`, `layout.rs`), the `chunk-storage` slot | World formats (Anvil, the own format) and folder layouts; another backend fills the slot. |
+| Player data | `soulshale-storage` (`player_data.rs`), the `player-data` slot | Where the players' data, statistics and advancements live: the slot reads and writes whole records per UUID (built in: Vanilla's files in `players/`); the service `PlayerDataStore` keeps the rules on top (upgrades, read-modify-write, the write queue, join guards) the same for every store. |
 | Game hooks | `soulshale_game::hooks::GameHooks` | How game events leave the game. The server implements it for the plugin host; an embedder or fork can implement its own. Events fired inside the tick lend the world read-only (`HookWorld`); the sites of container clicks, drags and crafts (`LentMenu::level_mut`), player interactions and hopper/dropper moves (`LentLevel`, `GameHooks::event_level`, `player_interact_level`) lend the level writable, so plugin block, block entity and block container writes apply at once. Such a site compares `Level::plugin_writes` around the event and re-checks its running action when it moved (the menu still valid, the hopper's containers and source stack unchanged), never writing back a stack copied before the event. Another site opts in the same way. |
 | Platform | `soulshale-platform` | A new target: one backend that implements every area trait. |
 | Embedding | `soulshale_server::ServerBuilder`, `soulshale_server::Host` | Running the server inside another program; the `soulshale` binary is one such program. The `Host` says what the server may do with the process: only a host that names its program gets updates replacing it and restarts that keep the players. |

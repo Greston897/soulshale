@@ -27,6 +27,9 @@ serde_json.workspace = true
 # The console line editor (prompt, history, log lines above the input line).
 rustyline = { version = "19", default-features = false }
 
+[dev-dependencies]
+microbench.workspace = true
+
 # The allocator of the static (musl) builds and of the glibc builds with the feature
 # `release-allocator` (src/alloc.rs): jemalloc on x86-64, mimalloc on other architectures.
 [target.'cfg(all(target_env = "musl", target_arch = "x86_64"))'.dependencies]
@@ -54,6 +57,10 @@ soulshale-base.workspace = true
 # soulshale-gnu (the glibc build of the release archives and the Docker image that loads
 # plugins): the same allocator as the static build.
 release-allocator = ["dep:mimalloc", "dep:tikv-jemallocator", "dep:tikv-jemalloc-sys"]
+
+[[bench]]
+name = "alloc"
+harness = false
 
 [lints]
 workspace = true

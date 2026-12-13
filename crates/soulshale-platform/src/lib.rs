@@ -35,6 +35,10 @@ mod native;
 #[cfg(target_os = "wasi")]
 mod wasi;
 
+/// The allocator of the WASI build; native program shells link their own.
+#[cfg(target_os = "wasi")]
+pub use wasi::alloc;
+
 #[cfg(any(unix, windows))]
 use native as backend;
 #[cfg(target_os = "wasi")]

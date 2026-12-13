@@ -644,7 +644,9 @@ fn strafe_tick(t: &mut Tick<'_, '_>) {
                 as f32
                 + 0.5;
             if st_ref(t).phases.strafe.fireball_charge >= 5 && (0.0..10.0).contains(&angle) {
-                let view = super::view_vector(0.0, yr);
+                // `getViewVector(1.0F)`: the dragon looks along its head yaw
+                // (`LivingEntity.getViewYRot`), which lags its body yaw by up to 75°.
+                let view = super::look_vector(t);
                 let head = st_ref(t).parts[HEAD];
                 let start = Vec3::new(
                     head.x - view.x,
@@ -816,7 +818,7 @@ fn takeoff_tick(t: &mut Tick<'_, '_>) {
 /// `getHeadLookVector(1.0)`.
 pub fn head_look_vector(t: &Tick<'_, '_>) -> Vec3 {
     let s = st_ref(t);
-    let yr = y_rot(t);
+    let yr = t.core().rot().y_head_rot;
     match s.phase {
         Phase::Landing | Phase::Takeoff => {
             let egg = egg(t);
@@ -825,7 +827,7 @@ pub fn head_look_vector(t: &Tick<'_, '_>) -> Vec3 {
             super::view_vector(-y_offset * 1.5 * 5.0, yr)
         }
         p if p.is_sitting() => super::view_vector(-45.0, yr),
-        _ => super::view_vector(t.core().rot().x_rot, yr),
+        _ => super::look_vector(t),
     }
 }
 

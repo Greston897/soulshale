@@ -53,6 +53,8 @@ pub(crate) struct ChunkPackets {
     when_full: bool,
     /// `performance.chunks.trim-block-entities`.
     trim_block_entities: bool,
+    /// Chunks whose packets were encoded for a send since [`ChunkPackets::mark_sent`].
+    encoded: RefCell<Vec<ChunkPos>>,
 }
 
 impl ChunkPackets {
@@ -167,6 +169,15 @@ impl ChunkPackets {
         }
     }
 
+    /// Tells `chunks` which chunks went to players since the last call ([`Chunks::note_sent`]).
+    pub(crate) fn mark_sent(&mut self, chunks: &mut Chunks) {
+        let encoded = self.encoded.get_mut();
+        if !encoded.is_empty() {
+            chunks.note_sent(encoded);
+            encoded.clear();
+        }
+    }
+
     /// Drops the packets of changed and unloaded chunks. With Anti-Xray, the masked blocks
     /// around changed blocks are added to `changed` (the tick's block updates), and changes at a
     /// chunk border also drop the neighbour's packet (its blocks may now be exposed).
@@ -248,6 +259,7 @@ impl ChunkPackets {
             encoder: self.encoder(chunks, block_entities),
             cache: &self.cache,
             stamps: &self.stamps,
+            encoded: &self.encoded,
             reused: (self.recompress_level > 0).then_some(&self.reused),
         }
     }
@@ -332,6 +344,7 @@ impl ChunkPackets {
         for (pos, packet) in missing {
             if let Some(packet) = packet {
                 cache.insert(pos, packet);
+                self.encoded.get_mut().push(pos);
                 let stamp = chunks.light_stamp(pos);
                 if stamp != 0 {
                     stamps.insert(pos, stamp);
@@ -538,6 +551,8 @@ pub(crate) struct WorldChunkSource<'a> {
     encoder: Encoder<'a>,
     cache: &'a RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
     stamps: &'a RefCell<FxHashMap<ChunkPos, u64>>,
+    /// [`ChunkPackets::encoded`].
+    encoded: &'a RefCell<Vec<ChunkPos>>,
     /// [`ChunkPackets::reused`], `None` without recompression.
     reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
 }
@@ -564,6 +579,7 @@ impl ChunkSource for WorldChunkSource<'_> {
         }
         let packet = self.encoder.encode(pos)?;
         self.cache.borrow_mut().insert(pos, Arc::clone(&packet));
+        self.encoded.borrow_mut().push(pos);
         let stamp = self.encoder.chunks.light_stamp(pos);
         if stamp != 0 {
             self.stamps.borrow_mut().insert(pos, stamp);

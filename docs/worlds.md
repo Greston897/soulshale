@@ -13,6 +13,13 @@ are in the [configuration reference](configuration.md).
 `level.dat`, player data (`players/`) and the saved data in `data/` are Vanilla files in both
 formats. A world keeps the format it was found in until it is converted.
 
+The player data can live elsewhere, e.g. in a database or shared across a network: a plugin
+that declares `provides = ["player-data"]` ([providers](plugins-providers.md#player-data-store))
+or a custom build (`ServerBuilder::player_data`) fills the `player-data` slot, and the server
+reads and writes each player's data, statistics and advancements through it instead of the
+files in `players/`. A join waits for the store's answer and is refused when it cannot read the
+player, so nothing is ever saved over data that could not be read.
+
 Vanilla, Paper and Spigot cannot read the own format: an own-format world copied into them is
 generated anew. Use `soulshale export` (below) first. As a reminder, Soulshale keeps a short
 note, `<level>/README-SOULSHALE.txt`, in every own-format world (rewritten at startup only when
@@ -57,13 +64,47 @@ entity ids are mapped by name); a world of a newer version is refused.
 ### Worlds from before 1.20
 
 Worlds and chunks from Minecraft 1.20 on are upgraded when they load. A world last saved by an
-older version (1.12 to 1.19) is refused at start, and nothing in it is changed. A newer world
-can still hold single chunks that no version since 1.20 has loaded. Such a chunk is refused when
+older version (1.12 to 1.19) is refused at start, and nothing in it is changed, unless the
+server may upgrade it (see
+[Worlds of older Minecraft versions](#worlds-of-older-minecraft-versions)). A newer world can
+still hold single chunks that no version since 1.20 has loaded. Such a chunk is refused when
 it would load: the log names the chunk, the world folder and the dimension, and the chunk stays
 unloaded. It is never generated again and never saved, so its data on disk stays as it is.
 Players see a gap there, and new chunks right next to it are not generated. For both cases,
 stop the server, open the world once with the matching Vanilla server
 (`java -jar server.jar --forceUpgrade`), and start Soulshale again.
+
+## Worlds of older Minecraft versions
+
+| Last saved by | What happens at startup |
+|---|---|
+| Minecraft 1.20 or later | The world is opened as it is; chunks, entities and player data of older versions are upgraded when they load, like Vanilla does. |
+| Minecraft 1.12 to 1.19 | With `storage.upgrade-old-worlds = true` the server upgrades the whole world once before it loads (below). Without it the world is refused and nothing is changed. |
+| Before 1.12 | Refused. Open the world once with the Vanilla server of this version (`java -jar server.jar --forceUpgrade`) and start again. |
+
+The upgrade of a 1.12–1.19 world does what Vanilla's `--forceUpgrade` does, in Soulshale and
+without Java: the 1.13 block changes, the new chunk format and height of 1.18, block entities,
+entities, items, signs, books, maps, animals and villagers, the Nether and the End, `level.dat`
+and the player data. It runs once, at the start after the switch was set:
+
+- **The original is kept.** The server writes an upgraded copy next to the world folder
+  (`<level>.upgrading/`) and reads the original only. When the copy is complete, the original
+  folder is renamed into `<level>-before-upgrade-<data version>/` and the copy takes its place.
+  Spigot worlds' `<level>_nether/` and `<level>_the_end/` are upgraded the same way. Delete the
+  backup folder once the world works.
+- **Nothing is guessed.** If anything cannot be converted safely, the start stops with a list of
+  the chunks and the reason (for example blocks of a mod, a damaged chunk, a customized world),
+  the copy is removed and the world stays as it was.
+- **Interrupted?** Start again: a copy that was not complete is made again; a complete one is put
+  in place.
+- It needs as much free disk space as the world takes, and some time for large worlds (several
+  region files are upgraded at the same time).
+- Not upgraded: statistics and advancements (they are kept), and [extra worlds](#extra-worlds);
+  upgrade those once with Vanilla `--forceUpgrade`.
+
+Every night, worlds of every version from 1.12 to 1.19 are upgraded once by Vanilla and once by
+Soulshale and compared block by block, with block entities, entities and their items. The switch
+is off by default until these comparisons are free of differences.
 
 ## Folder layouts
 
