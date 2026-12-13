@@ -18,6 +18,10 @@ when they join).
 2. Restart the server. Players with the mod see "Server has full DH support" in its debug
    screen once they joined.
 
+Players need nothing beyond the mod's defaults: its LOD render distance (Distant Horizons
+settings, "LOD Render Distance Radius") is 256 chunks, as far as the plugin's default `radius`;
+the nearer of the two counts. Its distant generator must not be off (generator plan `DISABLED`).
+
 To build it yourself: `cargo build --release -p soulshale-distant`, then put
 `plugins/soulshale-distant/plugin.toml` and the library (`libsoulshale_distant.so`,
 `soulshale_distant.dll` or `libsoulshale_distant.dylib`) into `plugins/soulshale-distant/` of the
@@ -62,15 +66,22 @@ never for more.
 | `update-interval` | `10` | Seconds between pushes of changed terrain (1 to 600). |
 | `sync` | `true` | The mod may ask whether terrain it keeps from earlier visits changed. |
 | `sync-requests-per-player` | `4` | Such questions a player may have waiting at once (1 to 100). |
+| `debug` | `false` | Log every message to and from the mod and how each section was built (chunks read, missing, not fully generated, unreadable), to find out why a player gets no terrain. |
 
 ## Cost
 
 The work runs on the plugin's own threads (`threads`), never on the tick. Per section the world
 only hands over its chunks (a shared copy of a loaded chunk, or the place of a saved one) between
 two ticks; reading saved chunks, building and compressing happen on the plugin's thread. A
-section takes about 10 to 20 milliseconds of one core and is about 5 to 20 KB on the wire, so one
-thread serves about 50 sections per second. The waiting work is bounded by `queue`, each
+section takes about 10 to 20 milliseconds of one core, so one thread serves about 50 sections
+per second. The waiting work is bounded by `queue`, each
 player's by `requests-per-player` and `bandwidth`; nothing is kept on disk.
+
+A section of generated land is about 100 KB on the wire (a Minecraft 26.4 world: every run of
+equal blocks and biomes down to the bottom of the world). At the default `bandwidth` a player
+gets about 4 sections per second, nearest first: the land within 1000 blocks arrives in about
+3 minutes, the whole default radius of 256 chunks (about 13,000 sections) in about 50 minutes.
+Raise `bandwidth` for players with fast connections.
 
 ## Other versions of the mod
 
