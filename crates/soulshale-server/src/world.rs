@@ -575,7 +575,15 @@ impl ServerWorld {
         frame: &std::sync::Arc<crate::frame::Frame>,
         arrival: crate::players::Arrival,
     ) {
-        let chunk = self.spawn_chunk(arrival.saved.as_ref().map(|saved| saved.pos));
+        // Where it will stand: its saved position, else where a plugin or the harness puts a
+        // new player, else the world spawn.
+        let at = arrival.saved.as_ref().map(|saved| saved.pos).or_else(|| {
+            arrival
+                .spawn_at
+                .as_ref()
+                .map(|at| [at.pos.x, at.pos.y, at.pos.z])
+        });
+        let chunk = self.spawn_chunk(at);
         let prepared = self
             .spawn_prepared
             .iter()

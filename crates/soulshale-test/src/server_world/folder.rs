@@ -207,16 +207,16 @@ pub(super) fn server_dir(spec: &WorldSpec) -> Result<PathBuf, String> {
             "level-seed={}\nview-distance={}\nsimulation-distance={VIEW_DISTANCE}\n\
              online-mode=false\nmax-tick-time=-1\npause-when-empty-seconds=0\n\
              spawn-protection={}\ngamemode=survival\ngenerate-structures={}\nhardcore={}\n\
-             {}max-chained-neighbor-updates={}\n\
+             allow-flight={}\nmax-chained-neighbor-updates={}\n\
              entity-broadcast-range-percentage={}\n",
             spec.seed,
             spec.view_distance,
             spec.server.spawn_protection,
             spec.snapshot.is_none(),
             spec.hardcore,
-            spec.server
-                .allow_flight
-                .map_or_else(String::new, |a| format!("allow-flight={a}\n")),
+            // The recorder's server allows flight unless the scenario says otherwise
+            // (`MinecraftServer.allowFlight`, not the dedicated server's property).
+            spec.server.allow_flight.unwrap_or(true),
             spec.server
                 .max_chained_neighbor_updates
                 .unwrap_or(1_000_000),

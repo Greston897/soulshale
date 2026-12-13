@@ -310,7 +310,7 @@ impl Server {
             dimension: dimension.to_owned(),
             ..Default::default()
         };
-        self.join_saved(name, uuid, sink, view_distance, Some(saved))
+        self.join_saved(name, uuid, sink, view_distance, Some(saved), None)
     }
 }
 
@@ -324,7 +324,26 @@ impl Server {
         sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>>,
         view_distance: u8,
     ) -> soulshale_protocol::InboundSender {
-        self.join_saved(name, uuid, sink, view_distance, None)
+        self.join_saved(name, uuid, sink, view_distance, None, None)
+    }
+
+    /// [`Server::join_with_view_distance`] of a new player (no saved data) placed at `pos`
+    /// facing `rot` (yaw, pitch) in `dimension`: its spawn chunks load there, not around the
+    /// world spawn, like the parity recorder's player that joins without `PrepareSpawnTask`.
+    pub fn join_new_at(
+        &mut self,
+        name: &str,
+        uuid: u128,
+        sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>>,
+        view_distance: u8,
+        (dimension, pos, rot): (&str, [f64; 3], [f32; 2]),
+    ) -> soulshale_protocol::InboundSender {
+        let at = crate::players::SpawnAt {
+            dimension: dimension.to_owned(),
+            pos: soulshale_base::Vec3::new(pos[0], pos[1], pos[2]),
+            rot: (rot[0], rot[1]),
+        };
+        self.join_saved(name, uuid, sink, view_distance, None, Some(at))
     }
 
     /// [`Server::join_unread`] with the player's `saved` data.
@@ -335,6 +354,7 @@ impl Server {
         sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>>,
         view_distance: u8,
         saved: Option<soulshale_storage::player_data::PlayerData>,
+        spawn_at: Option<crate::players::SpawnAt>,
     ) -> soulshale_protocol::InboundSender {
         /// A connection nobody reads.
         struct Unread;
@@ -380,7 +400,7 @@ impl Server {
             )),
             transferred: false,
             details: None,
-            spawn_at: None,
+            spawn_at,
         };
         self.place_new_player(arrival, std::net::SocketAddr::from(([127, 0, 0, 1], 0)));
         tx
