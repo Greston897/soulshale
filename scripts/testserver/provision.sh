@@ -52,6 +52,8 @@
 #   soulshale-test2 replays them at night (/srv/soulshale-recordings).
 # - soulshale-disk-guard (timer, #384, all roles): retention and threshold cleanup of disposable
 #   data (scripts/testserver/disk-guard.sh), journald capped at 500 MB.
+# - soulshale-upstream-watch (timer, every 3 hours): new Minecraft versions and a beta/stable Paper
+#   API of the targeted version as signals (scripts/upstream-watch.sh, state in /var/lib/soulshale-status).
 # - soulshale-incidents (service): saves every crash and suspicious disconnect of the Soulshale
 #   instances and the proxy as a bundle in /var/lib/soulshale-incidents (`soulshale-incidents
 #   list|show`, `cargo xtask testserver incidents`).
@@ -4691,6 +4693,70 @@ WantedBy=timers.target
 EOF
 systemctl daemon-reload
 systemctl enable --quiet --now soulshale-ci-watch.timer
+
+echo "== upstream watch (soulshale-upstream-watch: new Minecraft versions and a non-alpha Paper API as signals)"
+# Every 3 hours scripts/upstream-watch.sh of the newest dev (from the status report's clone, as
+# the user soulshale-status, state in its home) checks Mojang's version manifest and the Paper
+# API of the Minecraft version in data/vanilla/version.toml; each new version and each Paper
+# channel change to beta or stable goes to the signal inbox once. `soulshale-upstream-watch
+# print` checks without sending (and without changing the state).
+write_if_changed /usr/local/bin/soulshale-upstream-watch 755 <<'EOF'
+#!/usr/bin/env bash
+# Usage: soulshale-upstream-watch [run | print]
+# run (soulshale-upstream-watch.timer, every 3 hours): scripts/upstream-watch.sh of the newest dev
+# as the user soulshale-status; its findings go to the signal inbox (soulshale-signal).
+# print: the findings only, on a copy of the state, nothing is sent. Installed by
+# scripts/testserver/provision.sh.
+set -uo pipefail
+home=/var/lib/soulshale-status
+mode=${1:-run}
+case $mode in run | print) ;; *) echo "usage: soulshale-upstream-watch [run | print]" >&2; exit 2 ;; esac
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+install -d -o soulshale-status "$work/scripts" "$work/data/vanilla"
+install -d -o soulshale-status -m 700 "$home/upstream-watch"
+cd "$home/repo" || exit 1
+runuser -u soulshale-status -- git fetch -q origin dev 2> /dev/null || true
+for file in scripts/upstream-watch.sh data/vanilla/version.toml; do
+    runuser -u soulshale-status -- git show "origin/dev:$file" > "$work/$file" 2> /dev/null \
+        || { echo "$file is not on dev yet"; exit 0; }
+done
+state=$home/upstream-watch
+if [ "$mode" = print ]; then
+    cp -a "$home/upstream-watch/." "$work/state" 2> /dev/null || install -d "$work/state"
+    state=$work/state
+fi
+chown -R soulshale-status: "$work"
+runuser -u soulshale-status -- env UPSTREAM_WATCH_STATE="$state" \
+    timeout 5m bash "$work/scripts/upstream-watch.sh" --out "$work/signals.tsv"
+[ "$mode" = print ] && exit 0
+while IFS=$'\t' read -r severity key title text; do
+    soulshale-signal "$severity" upstream upstream-watch "$key" "$title" "${text//\\n/$'\n'}"
+done < "$work/signals.tsv" 2> /dev/null
+exit 0
+EOF
+write_if_changed /etc/systemd/system/soulshale-upstream-watch.service <<'EOF'
+[Unit]
+Description=New Minecraft versions and a non-alpha Paper API as signals (soulshale-upstream-watch)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/soulshale-upstream-watch run
+TimeoutStartSec=10min
+Nice=10
+EOF
+write_if_changed /etc/systemd/system/soulshale-upstream-watch.timer <<'EOF'
+[Unit]
+Description=New Minecraft versions and a non-alpha Paper API as signals, every 3 hours
+[Timer]
+OnCalendar=0/3:20
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --quiet --now soulshale-upstream-watch.timer
 
 echo "== players (whitelisted and OP 4 on Paper; copied into Soulshale instances on deploy)"
 for _ in $(seq 60); do
