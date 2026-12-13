@@ -534,3 +534,41 @@ fn console_input_from_the_start_runs_in_the_first_tick() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// A new player placed away from the world spawn (a plugin's spawn location, the parity
+/// harness's scenario player) has its spawn chunks prepared where it will stand, not around
+/// the world spawn (`PrepareSpawnTask`): it is placed only once the chunk under it is there.
+/// Chunks prepared at the world spawn instead would go live (and run their generation's
+/// post-processing) for a player that is never there, and the player would stand above
+/// chunks that are not loaded yet.
+#[test]
+fn a_new_player_placed_elsewhere_waits_for_its_own_chunks() {
+    let (dir, mut server) = start("join-new-at", "");
+    let here = soulshale_base::ChunkPos::new(250, 250);
+    let loaded = |server: &Server| match &server.worlds {
+        Worlds::Sequential(worlds) => worlds[0]
+            .as_ref()
+            .is_some_and(|w| w.level().chunks.chunk(here).is_some()),
+        Worlds::Parallel(_) => unreachable!("sequential test server"),
+    };
+    assert!(!loaded(&server), "the player's chunk is new terrain");
+    let uuid = 0x5a7e;
+    let _inbound = server.join_new_at(
+        "Walker",
+        uuid,
+        None,
+        2,
+        ("minecraft:overworld", [4000.5, 100.0, 4000.5], [0.0, 0.0]),
+    );
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !server.holds_player(WorldId(0), uuid) && Instant::now() < deadline {
+        server.step_once();
+    }
+    assert!(
+        server.holds_player(WorldId(0), uuid),
+        "the player is placed"
+    );
+    assert!(loaded(&server), "placed only above its own loaded chunk");
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}

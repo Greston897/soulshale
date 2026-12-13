@@ -119,10 +119,24 @@ for d in dirs:
                 for f in os.listdir(os.path.join(src, folder)) if os.path.isdir(os.path.join(src, folder)) else []:
                     if f in needed:
                         shutil.copy(os.path.join(src, folder, f), os.path.join(dst, folder, f))
+            # The saved data (chunk tickets, raids, the dragon fight) is small and changes what
+            # ticks.
+            if os.path.isdir(os.path.join(src, "data")):
+                shutil.copytree(os.path.join(src, "data"), os.path.join(dst, "data"), dirs_exist_ok=True)
+        def copy_dimensions(src, dst):
+            # The other dimensions (`dimensions/<namespace>/<path>/`): without them a repro or a
+            # recheck from the kept copy cannot load the session's Nether and End.
+            for ns in sorted(os.listdir(src)) if os.path.isdir(src) else []:
+                for path in sorted(os.listdir(os.path.join(src, ns))) if os.path.isdir(os.path.join(src, ns)) else []:
+                    copy_world(os.path.join(src, ns, path), os.path.join(dst, ns, path))
         os.makedirs(keep)
         for f in ("meta.json", "packets.jsonl"):
             shutil.copy(os.path.join(d, f), keep)
         copy_world(os.path.join(d, "world"), os.path.join(keep, "world"))
+        copy_dimensions(os.path.join(d, "dimensions"), os.path.join(keep, "dimensions"))
+        # The data packs the session ran with.
+        if os.path.isdir(os.path.join(d, "level")):
+            shutil.copytree(os.path.join(d, "level"), os.path.join(keep, "level"))
         for c in os.listdir(os.path.join(d, "checkpoints")) if os.path.isdir(os.path.join(d, "checkpoints")) else []:
             if os.path.isfile(os.path.join(d, "checkpoints", c, "state.json")):
                 os.makedirs(os.path.join(keep, "checkpoints", c))
@@ -136,6 +150,7 @@ for d in dirs:
             if os.path.isfile(os.path.join(src, "state.json")):
                 # Vanilla's state at a resync.
                 copy_world(os.path.join(src, "world"), os.path.join(dst, "world"))
+                copy_dimensions(os.path.join(src, "dimensions"), os.path.join(dst, "dimensions"))
                 shutil.copy(os.path.join(src, "state.json"), dst)
             else:
                 copy_world(src, dst)

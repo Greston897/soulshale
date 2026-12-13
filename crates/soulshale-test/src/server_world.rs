@@ -513,9 +513,17 @@ impl ServerWorld {
                 ),
                 world_id(&self.server, dimension)?,
             ),
+            // A new player where it stands: the recorder's joins without `PrepareSpawnTask`
+            // and moves at once, so no chunks load around the world spawn (their
+            // post-processing would draw from the level random after the seed).
             None => (
-                self.server
-                    .join_with_view_distance(&spec.name, uuid, sink, view),
+                self.server.join_new_at(
+                    &spec.name,
+                    uuid,
+                    sink,
+                    view,
+                    (OVERWORLD, spec.pos, spec.rot),
+                ),
                 WorldId(0),
             ),
         };

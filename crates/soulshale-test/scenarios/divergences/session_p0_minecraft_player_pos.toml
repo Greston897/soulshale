@@ -1,0 +1,3 @@
+tick = 216
+cause = "Real-player session replays where the player ends up elsewhere than in Vanilla while following its recorded moves: 30100/2026-12-09_14-42-20 tick 216 (Soulshale -328.89 80.41 -455.44, Vanilla -328.71 80.77 -454.41, still with current dev), 2026-12-05_21-51-53 tick 12549, 2026-12-07_13-37-19 tick 936; not analysed"
+owner = "gameplay-developer (player movement)"
