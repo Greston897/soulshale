@@ -151,6 +151,7 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
 
 /// The player actions of `say`: `!useitem` (a click into the air), `!swing` (punch), `!drop [all]`,
 /// `!swap` (hands), `!release` (stop using an item), `!finish x y z` (stop digging),
+/// `!abort x y z` (give up digging),
 /// `!attack <entity id>`, `!interact <entity id>`, `!sneak`/`!unsneak`, `!sprint`/`!unsprint`
 /// and `!move x y z [yaw pitch]` (one position update). `false` for other texts.
 fn player_action(conn: &mut Conn, words: &[&str], sequence: &mut i32) -> BotResult<bool> {
@@ -188,14 +189,14 @@ fn player_action(conn: &mut Conn, words: &[&str], sequence: &mut i32) -> BotResu
         Some("!drop") => dig(conn, DigAction::DropItem, origin, sequence)?,
         Some("!swap") => dig(conn, DigAction::SwapItemWithOffhand, origin, sequence)?,
         Some("!release") => dig(conn, DigAction::ReleaseUseItem, origin, sequence)?,
-        Some("!finish") => {
+        Some(word @ ("!finish" | "!abort")) => {
             if let (Some(x), Some(y), Some(z)) = (num(1), num(2), num(3)) {
-                dig(
-                    conn,
-                    DigAction::StopDestroyBlock,
-                    BlockPos { x, y, z },
-                    sequence,
-                )?;
+                let action = if word == "!finish" {
+                    DigAction::StopDestroyBlock
+                } else {
+                    DigAction::AbortDestroyBlock
+                };
+                dig(conn, action, BlockPos { x, y, z }, sequence)?;
             }
         }
         Some("!attack") => {
