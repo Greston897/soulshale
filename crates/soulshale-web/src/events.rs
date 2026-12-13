@@ -22,6 +22,11 @@ pub(crate) fn stopped(code: u8) {
     send(&json!({"event": "stopped", "code": code}));
 }
 
+/// `completion{id, start, matches}`: the answer to the page's completion request `id`.
+pub(crate) fn completion(id: u64, start: usize, matches: &[String]) {
+    send(&json!({"event": "completion", "id": id, "start": start, "matches": matches}));
+}
+
 fn send(value: &Value) {
     soulshale_platform::embed::host_event(&value.to_string());
 }
