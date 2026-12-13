@@ -301,6 +301,12 @@ impl Entities {
         }
     }
 
+    /// The UUID and type of `id` as the dropper of an item it drops on its own (Bukkit's
+    /// `EntityDropItemEvent`, [`crate::survival::Effect::DropItem`]).
+    pub fn dropper(&self, id: EntityId) -> Option<(u128, soulshale_data::entity::EntityTypeId)> {
+        self.store.get(id).map(|e| (e.uuid(), e.kind()))
+    }
+
     /// `addFreshEntity`'s spawn event (`crate::hooks::EventKind::EntitySpawn`) of an entity just
     /// added with a reason of `crate::hooks::codes::spawn_reason`; `parent` is the parent or spawner
     /// entity (0 for none). `level` is the level these entities were taken out of (plugins

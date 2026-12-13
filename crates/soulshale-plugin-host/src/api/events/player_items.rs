@@ -7,6 +7,9 @@
 //!   harvest as an SNBT list (`item_out` a new one).
 //! - `PLAYER_ITEM_FRAME_CHANGE`: `player`, `entity` the frame, `cause` the action, `item` the
 //!   stack (`item_out` a new one to put in, an SNBT list of one stack).
+//! - `PLAYER_PICK_BLOCK` and `PLAYER_PICK_ENTITY`: `world`, `player`, `pos` the block or
+//!   `other` the entity, `item` the stack, `flags` bit 1 include data, `value` the target slot
+//!   and `extra` the source slot (in and out).
 
 use soulshale_abi::events::{self as ev, event};
 use soulshale_abi::{BlockPos, Items, Uuid};
@@ -91,6 +94,27 @@ pub(crate) fn fire(
             if let Some(list) = slot.take() {
                 e.item_out = Some(list);
             }
+        }
+        event::PLAYER_PICK_BLOCK | event::PLAYER_PICK_ENTITY => {
+            let (world, item) = (conv.world(e.world), conv.item(e.item));
+            let [x, y, z] = e.pos;
+            let r = record!(
+                h,
+                c,
+                e.kind,
+                ev::PickItemEvent {
+                    world,
+                    player,
+                    pos: BlockPos { x, y, z },
+                    entity: u(e.other),
+                    item,
+                    include_data: e.flags & 1,
+                    target_slot: i32::try_from(e.value).unwrap_or(0),
+                    source_slot: i32::try_from(e.extra).unwrap_or(-1)
+                }
+            );
+            e.value = i64::from(r.target_slot);
+            e.extra = i64::from(r.source_slot);
         }
         _ => super::gameplay::fire(e, c, conv, h),
     }

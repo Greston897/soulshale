@@ -683,8 +683,10 @@ impl EventKind for SheepDyeWool {
     type Event<'a> = SheepDyeEvent<'a>;
 }
 
-///  An entity is about to drop an item on its own, e.g. a chicken's egg
-///  (`EntityDropItemEvent`); cancellable.
+///  An entity is about to drop an item on its own, e.g. a chicken's egg, a sheep's
+///  wool when shorn, a piglin's barter, an item frame's item
+///  (`EntityDropItemEvent`); cancellable:
+///  nothing drops. Since 1.32 for every such drop, with the item entity.
 #[derive(Debug)]
 pub enum EntityDropItem {}
 
@@ -1159,4 +1161,24 @@ pub enum PermissionsChanged {}
 impl EventKind for PermissionsChanged {
     const KIND: u32 = abi::events::event::PERMISSIONS_CHANGED;
     type Event<'a> = PermissionsEvent<'a>;
+}
+
+///  Since 1.32. A player picks a block (middle click)
+///  (`PickItemEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerPickBlock {}
+
+impl EventKind for PlayerPickBlock {
+    const KIND: u32 = abi::events::event::PLAYER_PICK_BLOCK;
+    type Event<'a> = PickItemEvent<'a>;
+}
+
+///  Since 1.32. A player picks an entity (middle click)
+///  (`PickItemEvent`); cancellable.
+#[derive(Debug)]
+pub enum PlayerPickEntity {}
+
+impl EventKind for PlayerPickEntity {
+    const KIND: u32 = abi::events::event::PLAYER_PICK_ENTITY;
+    type Event<'a> = PickItemEvent<'a>;
 }

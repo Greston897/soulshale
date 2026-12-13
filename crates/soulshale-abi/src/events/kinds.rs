@@ -196,8 +196,10 @@ decl! {
             ENTITY_RESURRECT = 0x20C,
             /// A player is about to dye a sheep ([`SheepDyeEvent`](crate::events::SheepDyeEvent)); cancellable.
             SHEEP_DYE_WOOL = 0x20D,
-            /// An entity is about to drop an item on its own, e.g. a chicken's egg
-            /// ([`EntityDropItemEvent`](crate::events::EntityDropItemEvent)); cancellable.
+            /// An entity is about to drop an item on its own, e.g. a chicken's egg, a sheep's
+            /// wool when shorn, a piglin's barter, an item frame's item
+            /// ([`EntityDropItemEvent`](crate::events::EntityDropItemEvent)); cancellable:
+            /// nothing drops. Since 1.32 for every such drop, with the item entity.
             ENTITY_DROP_ITEM = 0x20E,
             /// A command is about to change an attribute ([`AttributeChangeEvent`](crate::events::AttributeChangeEvent));
             /// cancellable.
@@ -733,6 +735,12 @@ decl! {
             /// ([`PermissionsEvent`](crate::events::PermissionsEvent)); the player got its
             /// command tree again. Runs on the global owner.
             PERMISSIONS_CHANGED = 0x13D,
+            /// Since 1.32. A player picks a block (middle click)
+            /// ([`PickItemEvent`](crate::events::PickItemEvent)); cancellable.
+            PLAYER_PICK_BLOCK = 0x13E,
+            /// Since 1.32. A player picks an entity (middle click)
+            /// ([`PickItemEvent`](crate::events::PickItemEvent)); cancellable.
+            PLAYER_PICK_ENTITY = 0x13F,
             /// Since 1.30. The entities of a chunk were loaded
             /// ([`ChunkEntitiesEvent`](crate::events::ChunkEntitiesEvent)).
             ENTITIES_LOAD = 0x718,

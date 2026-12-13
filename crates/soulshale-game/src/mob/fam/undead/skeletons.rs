@@ -496,12 +496,13 @@ pub(crate) fn shear(
     let drops = crate::mob::fam::brainy::interaction_loot(
         level, ents, env.types, env.random, target, table, &params,
     );
+    let dropper = ents.dropper(target);
     let Some(m) = ents.mob_mut(target) else {
         return;
     };
     ss_mut(m).sheared = true;
     for stack in drops {
-        super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), stack);
+        super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), stack, dropper);
     }
     if let Some(mut e) = ents.store.get_mut(target) {
         e.mark_data_dirty();

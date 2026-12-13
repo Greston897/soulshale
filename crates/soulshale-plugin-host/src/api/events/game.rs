@@ -468,7 +468,8 @@ fn entity_more(e: &mut GameEvent<'_>, c: &mut bool, conv: &mut Conv, h: Handlers
                 ev::EntityDropItemEvent {
                     entity,
                     kind,
-                    item: Conv::key(e.key)
+                    item: Conv::key(e.key),
+                    drop: u(e.other)
                 }
             );
         }

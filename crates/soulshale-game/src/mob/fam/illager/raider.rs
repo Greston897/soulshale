@@ -743,6 +743,7 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
             let pos = t.pos();
             let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
             t.env.out.push(crate::survival::Effect::DropItem {
+                dropper: None,
                 random: item_random,
                 uuid,
                 pos,

@@ -535,7 +535,7 @@ fn spawn_at_location(ents: &Entities, env: &mut Env<'_>, id: EntityId, stack: It
         p.y,
         p.z + f64::from(sz as f32 * 0.15),
     );
-    super::spawn_item(env, pos, stack);
+    super::spawn_item(env, pos, stack, Some((e.uuid(), e.kind())));
 }
 
 /// `ItemFrame.removeFramedMap`.

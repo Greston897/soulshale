@@ -478,22 +478,50 @@ impl PlayerInventory {
     /// `Player.tryPickItem` with `addAndPickItem`/`pickSlot`: selects or fetches `stack` for
     /// the hotbar. Returns whether the selected slot changed (`set_held_slot` to send).
     pub fn pick_item(&mut self, stack: ItemStack, infinite: bool) -> bool {
+        let (target, source) = self.pick_slots(&stack);
+        self.pick_item_at(stack, infinite, target, source)
+    }
+
+    /// The slots of `tryPickItem` for `stack` (Paper's `PlayerPickItemEvent`): the hotbar slot
+    /// it goes to and the slot that holds it, `None` for none.
+    pub fn pick_slots(&self, stack: &ItemStack) -> (usize, Option<usize>) {
+        let source = self.find_matching(stack);
+        let target = match source {
+            Some(slot) if slot < HOTBAR => slot,
+            _ => self.suitable_hotbar_slot(),
+        };
+        (target, source)
+    }
+
+    /// [`Self::pick_item`] with the slots of [`Self::pick_slots`] as a plugin may have changed
+    /// them: the source slot's stack trades places with the target slot's, which is selected
+    /// (a hotbar source that is the target is only selected); without a source a player with
+    /// infinite materials gets `stack` there. Out of range slots pick nothing.
+    pub fn pick_item_at(
+        &mut self,
+        stack: ItemStack,
+        infinite: bool,
+        target: usize,
+        source: Option<usize>,
+    ) -> bool {
         let before = self.selected;
-        match self.find_matching(&stack) {
-            Some(slot) if slot < HOTBAR => self.selected = slot,
+        if target >= HOTBAR || source.is_some_and(|s| s >= self.items.len()) {
+            return false;
+        }
+        match source {
+            Some(slot) if slot == target => self.selected = slot,
             Some(slot) => {
-                self.selected = self.suitable_hotbar_slot();
-                self.items.swap(self.selected, slot);
+                self.selected = target;
+                self.items.swap(target, slot);
             }
             None if infinite => {
-                self.selected = self.suitable_hotbar_slot();
-                let selected = self.selected;
-                if !self.get(selected).is_empty()
+                self.selected = target;
+                if !self.get(target).is_empty()
                     && let Some(free) = self.free_slot()
                 {
-                    self.items.swap(selected, free);
+                    self.items.swap(target, free);
                 }
-                self.set(selected, stack);
+                self.set(target, stack);
             }
             None => {}
         }

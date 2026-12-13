@@ -453,6 +453,8 @@ pub const EVENT_RECORDS: &[EventRecord] = &[
     record(event::PLAYER_ITEM_FRAME_CHANGE, "ItemFrameChangeEvent"),
     record(event::COOKIE_RESPONSE, "CookieEvent"),
     record(event::PERMISSIONS_CHANGED, "PermissionsEvent"),
+    record(event::PLAYER_PICK_BLOCK, "PickItemEvent"),
+    record(event::PLAYER_PICK_ENTITY, "PickItemEvent"),
     record(event::ENTITIES_LOAD, "ChunkEntitiesEvent"),
     record(event::ENTITIES_UNLOAD, "ChunkEntitiesEvent"),
     record(event::SERVER_LIST_PING, "ServerListPingEvent"),

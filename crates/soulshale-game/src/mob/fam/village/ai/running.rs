@@ -214,7 +214,8 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
                 let rest = v::add_item(inv, &ItemStack::new(items::BREAD.0, bread));
                 if !rest.is_empty() {
                     let at = t.pos() + Vec3::new(0.0, 0.5, 0.0);
-                    crate::mob::fam::undead::drop_item(t.env, at, rest);
+                    let dropper = Some((t.core().uuid(), t.core().kind()));
+                    crate::mob::fam::undead::drop_item(t.env, at, rest, dropper);
                 }
             }
         }
@@ -237,7 +238,9 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
             f64::from(pos.y) + 1.01,
             f64::from(pos.z) + 0.5 + oz,
         );
-        crate::mob::fam::undead::drop_item(t.env, at, ItemStack::new(items::BONE_MEAL.0, 1));
+        let dropper = Some((t.core().uuid(), t.core().kind()));
+        let bone_meal = ItemStack::new(items::BONE_MEAL.0, 1);
+        crate::mob::fam::undead::drop_item(t.env, at, bone_meal, dropper);
         // `empty`: `setBlockAndUpdate`, `gameEvent(BLOCK_CHANGE, Context.of(body, state))`.
         state = state.set_int("level", 0);
         t.cx.actions

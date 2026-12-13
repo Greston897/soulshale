@@ -350,6 +350,9 @@ decl! {
             pub kind: Key,
             /// The item type.
             pub item: Key,
+            /// Since 1.32. The item entity, made but not yet in the world (Bukkit's
+            /// `getItemDrop`; its stack is the drop); cancelled, it goes again.
+            pub drop: Uuid,
         }
         /// `ENTITY_ATTRIBUTE_CHANGE` (not for the transient modifiers of effects and
         /// equipment).

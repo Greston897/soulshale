@@ -285,6 +285,7 @@ fn finish_curing(t: &mut Tick<'_, '_>) {
     for stack in dropped {
         let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
         t.env.out.push(crate::survival::Effect::DropItem {
+            dropper: None,
             random: item_random,
             uuid,
             pos: drop_at,

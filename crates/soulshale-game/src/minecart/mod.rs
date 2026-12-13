@@ -911,7 +911,7 @@ fn destroy_minecart(
     // `kill` → `remove(KILLED)`: a container drops its contents (whatever the rules say).
     drop_contents(env, pos, &items);
     if entity_drops {
-        spawn_at_location(env, pos, stack);
+        spawn_at_location(env, pos, stack, ents.dropper(id));
     }
     if anger && let Some(p) = by_player {
         cx.actions.push(WorldAction::PiglinAnger(p));
@@ -952,9 +952,16 @@ pub fn destroy_with_loot(level: &mut Level, d: LootVehicleDrop) {
 
 /// `spawnAtLocation(stack)`: an item at the entity's position with the default pickup delay
 /// (the item draws its yaw and motion from its own random).
-pub(crate) fn spawn_at_location(env: &mut Env<'_>, pos: Vec3, stack: ItemStack) {
+/// `dropper` is the minecart (its UUID and type).
+pub(crate) fn spawn_at_location(
+    env: &mut Env<'_>,
+    pos: Vec3,
+    stack: ItemStack,
+    dropper: Option<(u128, soulshale_data::entity::EntityTypeId)>,
+) {
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     env.out.push(Effect::DropItem {
+        dropper,
         random: item_random,
         uuid,
         pos,
@@ -992,6 +999,7 @@ pub(crate) fn drop_contents(env: &mut Env<'_>, pos: Vec3, items: &[ItemStack]) {
             // item's own random.
             let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
             env.out.push(Effect::DropItem {
+                dropper: None,
                 random: item_random,
                 uuid,
                 pos: Vec3::new(xo, yo, zo),

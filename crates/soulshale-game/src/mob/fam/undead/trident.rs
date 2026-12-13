@@ -108,6 +108,7 @@ fn returns_to(
 fn drop_pickup_item(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3) {
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     t.env.out.push(crate::survival::Effect::DropItem {
+        dropper: None,
         random: item_random,
         uuid,
         pos: Vec3::new(pos.x, pos.y + 0.1, pos.z),

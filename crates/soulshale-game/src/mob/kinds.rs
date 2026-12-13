@@ -905,17 +905,8 @@ fn lay_egg(t: &mut Tick<'_, '_>) {
     }
     let items = fam::brainy::gift_loot(t, "minecraft:gameplay/chicken_lay");
     if !items.is_empty() {
-        let uuid = t.core().uuid();
         for stack in items {
-            let item = crate::item::item_id(&stack).name();
-            if t.env.hooks.entity_drop_item(
-                crate::hooks::HookWorld::split(t.level, t.ents),
-                uuid,
-                "minecraft:chicken",
-                item,
-            ) {
-                super::equipment::spawn_at_location(t, stack, 0.0);
-            }
+            super::equipment::spawn_at_location(t, stack, 0.0);
         }
         let r = &mut t.mob().random;
         let pitch = (r.next_float() - r.next_float()) * 0.2 + 1.0;

@@ -98,12 +98,19 @@ impl Decor {
 
 /// `spawnAtLocation` / `new ItemEntity(level, x, y, z, stack)` with the default pickup delay:
 /// the item draws its yaw and motion from its own random.
-pub(crate) fn spawn_item(env: &mut Env<'_>, pos: Vec3, stack: ItemStack) {
+/// `dropper` is the entity that drops it (its UUID and type), `None` for none.
+pub(crate) fn spawn_item(
+    env: &mut Env<'_>,
+    pos: Vec3,
+    stack: ItemStack,
+    dropper: Option<(u128, EntityTypeId)>,
+) {
     if stack.is_empty() {
         return;
     }
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     env.out.push(crate::survival::Effect::DropItem {
+        dropper,
         random: item_random,
         uuid,
         pos,

@@ -58,7 +58,8 @@ pub fn swallow(t: &mut Tick<'_, '_>, stack: &ItemStack) -> bool {
     let old = m.equipment.get(EquipmentSlot::Body).clone();
     let pos = t.pos();
     let height = f64::from(t.core().dims().height);
-    super::super::drop_item(t.env, pos + Vec3::new(0.0, height, 0.0), old);
+    let dropper = Some((t.core().uuid(), t.core().kind()));
+    super::super::drop_item(t.env, pos + Vec3::new(0.0, height, 0.0), old, dropper);
     let m = t.mob();
     m.equipment.set(EquipmentSlot::Body, stack.with_count(1));
     m.equipment.set_guaranteed_drop(EquipmentSlot::Body);

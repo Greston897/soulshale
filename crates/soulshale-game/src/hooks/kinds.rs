@@ -137,7 +137,8 @@ event_kinds! {
     EntityResurrect = 0x20C,
     /// A player is about to dye a sheep; cancellable.
     SheepDyeWool = 0x20D,
-    /// An entity is about to drop an item on its own, e.g. a chicken's egg; cancellable.
+    /// An entity is about to drop an item on its own (`spawnAtLocation`, `throwItem`, a
+    /// shearing drop), e.g. a chicken's egg; cancellable: nothing drops.
     EntityDropItem = 0x20E,
     /// A command is about to change an attribute;
     /// cancellable.
@@ -556,6 +557,10 @@ event_kinds! {
     PlayerHarvestBlock = 0x13A,
     /// Since 1.30. A player puts an item into an item frame, takes it out or turns it; cancellable.
     PlayerItemFrameChange = 0x13B,
+    /// Since 1.32. A player picks a block (middle click); cancellable.
+    PlayerPickBlock = 0x13E,
+    /// Since 1.32. A player picks an entity (middle click); cancellable.
+    PlayerPickEntity = 0x13F,
     /// Since 1.30. The entities of a chunk were loaded.
     EntitiesLoad = 0x718,
     /// Since 1.30. The entities of a chunk are about to be unloaded.

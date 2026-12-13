@@ -43,6 +43,7 @@ of Paper's API:
 | `ServerResourcesReloadedEvent` | `event::ResourcesReloaded` |
 | `EntitiesLoadEvent`, `EntitiesUnloadEvent` | `event::EntitiesLoad`, `event::EntitiesUnload` |
 | `PlayerEditBookEvent`, `PlayerHarvestBlockEvent`, `PlayerItemFrameChangeEvent` | `event::PlayerEditBook`, `event::PlayerHarvestBlock`, `event::PlayerItemFrameChange` |
+| `PlayerPickBlockEvent`, `PlayerPickEntityEvent` | `event::PlayerPickBlock`, `event::PlayerPickEntity` |
 | `PermissionAttachment` | `raw::commands::grant`, `revoke`; `event::PermissionsChanged` |
 | `Player.retrieveCookie` | `raw::client::request_cookie`, `event::CookieResponse` |
 | `Audience.sendMessage(message, ChatType.Bound)`, `deleteMessage` | `raw::players::send_chat`, `delete_chat` |

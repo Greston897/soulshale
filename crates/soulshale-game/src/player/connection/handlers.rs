@@ -534,7 +534,19 @@ impl Connection {
             }
             None => crate::item::ItemStack::new(item, 1),
         };
-        play.inventory.pick_item(stack, infinite);
+        let slots = play.inventory.pick_slots(&stack);
+        let Some((target, source)) = crate::player::pick_event(
+            play.hooks,
+            play.hook_world(),
+            play.actor.uuid,
+            crate::player::Picked::Block(pos),
+            &stack,
+            include_data,
+            slots,
+        ) else {
+            return;
+        };
+        play.inventory.pick_item_at(stack, infinite, target, source);
         let slot = i32::try_from(play.inventory.selected).unwrap_or(0);
         self.sink.send(&SetHeldSlot { slot });
         play.inventory.broadcast_changes(self.sink.as_ref());

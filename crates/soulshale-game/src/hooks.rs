@@ -804,26 +804,6 @@ pub trait GameHooks: Sync {
         )
     }
 
-    /// `entity` of `entity_type` is about to drop `item` on its own (a chicken's egg; Paper's
-    /// `EntityDropItemEvent`). `false` cancels it: nothing drops.
-    fn entity_drop_item(
-        &self,
-        world: HookWorld<'_>,
-        entity: u128,
-        entity_type: &str,
-        item: &str,
-    ) -> bool {
-        self.cancellable(
-            world,
-            Event {
-                entity,
-                entity_type: entity_type.to_owned(),
-                key: item.to_owned(),
-                ..Event::new(EventKind::EntityDropItem)
-            },
-        )
-    }
-
     /// A player is about to fall asleep in the bed `state` whose head is at `pos`. `false`
     /// cancels it (the respawn point a bed sets is already set).
     fn bed_enter(&self, _player: u128, _pos: BlockPos, _state: BlockState) -> bool {
