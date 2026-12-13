@@ -340,6 +340,11 @@ decl! {
             /// Since 1.3. A splash potion is about to apply its effects
             /// ([`PotionSplashEvent`](crate::events::PotionSplashEvent)); cancellable.
             POTION_SPLASH = 0x303,
+            /// Since 1.31. An area effect cloud is about to apply its effects to the living
+            /// entities in reach ([`PotionSplashEvent`](crate::events::PotionSplashEvent):
+            /// `potion` is the cloud, `shooter` its owner, every intensity 1; an intensity set
+            /// to 0 leaves the entity out); cancellable: no entity is affected this time.
+            AREA_EFFECT_CLOUD_APPLY = 0x304,
             /// An entity is about to mount a vehicle ([`VehicleEvent`](crate::events::VehicleEvent)); cancellable.
             VEHICLE_ENTER = 0x401,
             /// An entity is about to leave its vehicle ([`VehicleEvent`](crate::events::VehicleEvent)); cancellable where

@@ -1239,7 +1239,7 @@ impl<'a> ProjectileHitEvent<'a> {
 
 ///  `POTION_SPLASH`. Since 1.3.
 ///
-/// The record of [`PotionSplash`](super::super::PotionSplash).
+/// The record of [`PotionSplash`](super::super::PotionSplash), [`AreaEffectCloudApply`](super::super::AreaEffectCloudApply).
 #[derive(Debug)]
 pub struct PotionSplashEvent<'a> {
     raw: &'a mut abi::events::PotionSplashEvent,

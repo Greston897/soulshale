@@ -362,8 +362,47 @@ pub fn potion_splash(
     thrower: u128,
     affected: Vec<(u128, f64)>,
 ) -> Option<Vec<(u128, f64)>> {
+    affected_event(
+        EventKind::PotionSplash,
+        hooks,
+        world,
+        (potion, thrower),
+        affected,
+    )
+}
+
+/// `AreaEffectCloudApplyEvent`: the living entities the cloud `cloud` of `owner` is about to
+/// affect (intensity 1 each). Those to affect (a plugin leaves one out with 0), `None` when
+/// cancelled.
+pub fn area_effect_cloud_apply(
+    hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
+    cloud: u128,
+    owner: u128,
+    affected: Vec<u128>,
+) -> Option<Vec<u128>> {
+    let affected = affected.into_iter().map(|id| (id, 1.0)).collect();
+    let kept = affected_event(
+        EventKind::AreaEffectCloudApply,
+        hooks,
+        world,
+        (cloud, owner),
+        affected,
+    )?;
+    Some(kept.into_iter().map(|(id, _)| id).collect())
+}
+
+/// The event of `kind` with the entities in reach of `source` (the potion or cloud and its
+/// owner) and their intensities as `uuid=intensity;...`: the kept ones, `None` when cancelled.
+fn affected_event(
+    kind: EventKind,
+    hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
+    (potion, thrower): (u128, u128),
+    affected: Vec<(u128, f64)>,
+) -> Option<Vec<(u128, f64)>> {
     use std::fmt::Write as _;
-    if !wants_potion_splash(hooks) {
+    if !hooks.wants(kind) {
         return Some(affected);
     }
     let mut text = String::new();
@@ -377,7 +416,7 @@ pub fn potion_splash(
         entity: potion,
         other: thrower,
         text,
-        ..Event::new(EventKind::PotionSplash)
+        ..Event::new(kind)
     };
     hooks.event(world, &mut ev);
     if ev.cancelled {
