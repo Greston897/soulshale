@@ -632,7 +632,7 @@ fn slot_decoration_matches_vanilla() {
             let mut packed = chunk.chunk.clone();
             packed.pack_blocks();
             proto.set_dense(None);
-            proto.set_sections(packed.sections().iter().map(|s| (**s).clone()).collect());
+            proto.set_sections(packed.sections().to_vec());
             Snapshot::of(&proto).diff(
                 &Snapshot::from_golden(&list(&area["chunks"])[index]),
                 proto.pos(),

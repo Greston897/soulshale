@@ -56,12 +56,7 @@ impl PlaceArea {
             for dx in -radius..=radius {
                 let pos = ChunkPos::new(center.x + dx, center.z + dz);
                 if let Some(stored) = level.chunks.chunk(pos) {
-                    let sections = stored
-                        .chunk
-                        .sections()
-                        .iter()
-                        .map(|s| (**s).clone())
-                        .collect();
+                    let sections = stored.chunk.sections().to_vec();
                     chunks.push(ProtoChunk::from_sections(
                         pos,
                         level.min_y(),

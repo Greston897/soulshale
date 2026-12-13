@@ -419,17 +419,13 @@ fn extra(chunk: &slots::ProtoChunk) -> Compound {
 /// The runtime's chunk as a proto chunk: its sections plus the generation state it carries, or
 /// (for chunks that come from storage) one derived from its blocks. Without the starts and
 /// references of chunks from storage; [`VanillaChunkGenerator::take`] adds them. `job` counts
-/// the copied sections.
+/// the sections' bytes (a write copies a section).
 fn take(chunk: &slots::ProtoChunk, job: &Job<'_>) -> ProtoChunk {
-    // A dense chunk's sections hold only its biomes; its blocks are shared until written.
+    // A dense chunk's sections hold only its biomes; sections and dense blocks are shared
+    // until written.
     let dense = chunk.chunk.dense_blocks().cloned();
-    let sections: Vec<Section> = chunk
-        .chunk
-        .biome_sections()
-        .iter()
-        .map(|s| Section::clone(s))
-        .collect();
-    job.hold(sections.iter().map(Section::heap_bytes).sum());
+    let sections: Vec<Arc<Section>> = chunk.chunk.biome_sections().to_vec();
+    job.hold(sections.iter().map(|s| s.heap_bytes()).sum());
     if let Some(state) = chunk
         .generation
         .as_ref()
@@ -527,7 +523,6 @@ fn put(chunk: &mut slots::ProtoChunk, mut proto: ProtoChunk) {
         Some(map)
     });
     let (sections, dense) = proto.take_parts();
-    let sections = sections.into_iter().map(Arc::new).collect();
     let (min_section, light) = (chunk.chunk.min_section(), chunk.chunk.light().clone());
     chunk.chunk = match dense {
         Some(dense) => Chunk::from_dense(min_section, sections, dense, light, stored),
@@ -846,7 +841,7 @@ impl ChunkGenerator for VanillaChunkGenerator {
                     });
                     terrain.generate_biomes_blended(&mut chunk, blender.as_deref());
                     target.noise_biomes = Some(Arc::from(chunk.take_noise_biomes()));
-                    let sections = chunk.take_sections().into_iter().map(Arc::new).collect();
+                    let sections = chunk.take_sections();
                     target.chunk = Chunk::from_sections(
                         target.chunk.min_section(),
                         sections,

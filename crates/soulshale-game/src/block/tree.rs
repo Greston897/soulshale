@@ -553,12 +553,7 @@ fn copy_area(level: &Level, origin: BlockPos) -> Option<Vec<ProtoChunk>> {
         for dx in -1..=1 {
             let pos = soulshale_base::ChunkPos::new(center.x + dx, center.z + dz);
             let chunk = level.chunks.chunk(pos)?;
-            let sections = chunk
-                .chunk
-                .sections()
-                .iter()
-                .map(|s| (**s).clone())
-                .collect();
+            let sections = chunk.chunk.sections().to_vec();
             copies.push(ProtoChunk::from_sections(
                 pos,
                 chunk.chunk.min_y(),
