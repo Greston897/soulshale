@@ -24,7 +24,7 @@ use crate::{Result, read};
 
 /// Bumped by hand when the format of the cached data changes in a way the hashed sources do not
 /// show.
-const FORMAT: &str = "1";
+const FORMAT: &str = "2";
 
 /// The Rust code that makes a cache entry: a change to it makes new entries.
 const PIPELINE: &[&str] = &[

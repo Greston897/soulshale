@@ -20,7 +20,8 @@ soulshale-data.workspace = true
 soulshale-platform.workspace = true
 flate2.workspace = true
 log.workspace = true
-serde_json = { workspace = true, features = ["raw_value", "preserve_order"] }
+# Doubles of data pack files parsed correctly rounded, as Java does.
+serde_json = { workspace = true, features = ["float_roundtrip", "raw_value", "preserve_order"] }
 sha1.workspace = true
 sha2.workspace = true
 regex.workspace = true
