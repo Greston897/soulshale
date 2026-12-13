@@ -459,7 +459,7 @@ pub(crate) mod tests {
             chunks.set_block(pos, diamond).expect("set ore");
         }
         let mut packets = ChunkPackets::default();
-        let mut rules = WorldRules::for_profile(Profile::Paper);
+        let mut rules = WorldRules::for_profile(Profile::Balanced);
         rules.anti_xray.engine_mode = AntiXrayMode::Hide;
         packets.set_anti_xray(&rules.anti_xray, "minecraft:overworld");
         let mut changed = FxHashMap::default();

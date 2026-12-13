@@ -92,12 +92,12 @@ const ESSENTIALS: &[Essential] = &[
     Essential {
         key: "profile",
         name: "Profile",
-        description: "Preset of all technical settings below: paper (behaves like a default \
-                      Paper server), vanilla (reproduces Vanilla behaviour as exactly as \
-                      possible: choose it for exact Vanilla), technical (Vanilla plus what \
-                      technical players need), spigot (its defaults) or performance (faster, \
-                      deviates a little from Vanilla). default: the profile in soulshale.toml \
-                      (paper on a new server).",
+        description: "Preset of all technical settings below: balanced (faster than Vanilla \
+                      without changing anything players notice), vanilla (reproduces Vanilla \
+                      behaviour as exactly as possible: choose it for exact Vanilla), spigot \
+                      (its defaults), performance (faster, deviates a little from Vanilla) or \
+                      crowd (performance plus crowd mode). default: the profile in \
+                      soulshale.toml (balanced on a new server).",
     },
     Essential {
         key: "motd",
@@ -174,11 +174,12 @@ const SIMPLE: &[Essential] = &[
     Essential {
         key: "profile",
         name: "Server Type (Profile)",
-        description: "How the server plays. default: the type saved on the server (paper \
-                      on a new server). paper: behaves like a default Paper server. vanilla: as close to the official Minecraft server as possible; \
-                      choose it for exact Vanilla behaviour. performance: faster with many \
-                      players, a few small differences to Vanilla. spigot: behaves like a \
-                      Spigot server. technical: like Vanilla, with extras for technical players.",
+        description: "How the server plays. default: the type saved on the server (balanced \
+                      on a new server). balanced: faster than Vanilla without changing anything \
+                      players notice. vanilla: as close to the official Minecraft server as \
+                      possible; choose it for exact Vanilla behaviour. performance: faster with \
+                      many players, a few small differences to Vanilla. spigot: behaves like a \
+                      Spigot server.",
     },
     Essential {
         key: "motd",
@@ -412,7 +413,12 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
             description: String::new(),
             env: "SOULSHALE_PROFILE".to_owned(),
             default: KEEP.to_owned(),
-            rules: format!("required|string|in:{KEEP},vanilla,technical,paper,spigot,performance"),
+            rules: format!(
+                "required|string|in:{KEEP},{}",
+                soulshale_config::Profile::ALL
+                    .map(soulshale_config::Profile::name)
+                    .join(",")
+            ),
         },
         Entry {
             key: "log".to_owned(),

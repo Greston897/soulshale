@@ -725,7 +725,7 @@ fn pair_title(what: &str) -> String {
 fn short(server: &str) -> &str {
     match server {
         "soulshale" => "Soulshale vanilla",
-        "soulshale-paper" => "Soulshale paper",
+        "soulshale-paper" => "Soulshale balanced",
         "soulshale-performance" => "Soulshale performance",
         s => display(s),
     }

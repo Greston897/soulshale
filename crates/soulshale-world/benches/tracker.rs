@@ -111,7 +111,7 @@ fn tracker(c: &mut Bench) {
     bench(
         c,
         "tracker_50_walking_players_500_mobs",
-        Profile::Paper,
+        Profile::Balanced,
         50,
         500,
         96.0,
@@ -119,7 +119,7 @@ fn tracker(c: &mut Bench) {
     bench(
         c,
         "tracker_200_walking_players_2000_mobs",
-        Profile::Paper,
+        Profile::Balanced,
         200,
         2000,
         160.0,

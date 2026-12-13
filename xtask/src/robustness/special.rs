@@ -417,7 +417,7 @@ fn set_profile(srv: &Path, profile: &str) -> Result<()> {
 fn profile_switch(ctx: &Ctx, dir: &Path, o: &mut Outcome) -> Result<()> {
     let srv = dir.join("server");
     copy_base(ctx, &srv)?;
-    for profile in ["vanilla", "spigot", "paper"] {
+    for profile in ["vanilla", "spigot", "balanced"] {
         set_profile(&srv, profile)?;
         if !checked_start(
             ctx,

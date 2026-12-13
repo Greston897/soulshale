@@ -142,7 +142,10 @@ pub(crate) fn apply_properties(
 
 /// The report for `SOULSHALE_PROFILE` when it selects another profile than the file.
 pub(crate) fn profile_override(env: Option<&str>, file: Option<&str>) -> Option<Override> {
-    let (value, file_value) = (Profile::parse(env?)?, Profile::parse(file?)?);
+    let (value, file_value) = (
+        Profile::parse_or_retired(env?)?,
+        Profile::parse_or_retired(file?)?,
+    );
     (value != file_value).then(|| Override {
         file: SOULSHALE_FILE,
         key: "profile".to_owned(),

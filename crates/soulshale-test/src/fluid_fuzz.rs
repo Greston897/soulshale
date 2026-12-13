@@ -1,7 +1,7 @@
 //! Fluid fuzzing (#372): a seed picks a piece of terrain and turns random air blocks into water
 //! and lava (sources, flowing and falling levels) and random waterloggable blocks into
 //! waterlogged ones, some at once and some over the first ticks; `cargo xtask parity fluids`
-//! records the scenario in Vanilla, runs it in Soulshale (in the `vanilla`, `paper` and
+//! records the scenario in Vanilla, runs it in Soulshale (in the `vanilla`, `balanced` and
 //! `performance` profiles) and shrinks a divergence like `parity fuzz` does.
 //!
 //! The terrain ([`Site`]):

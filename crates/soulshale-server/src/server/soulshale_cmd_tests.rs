@@ -135,10 +135,10 @@ fn soulshale_commands_answer() {
 }
 
 #[test]
-fn paper_profile_has_plain_tps_and_mspt() {
+fn balanced_profile_has_plain_tps_and_mspt() {
     let (dir, mut server) = start(
-        "paper",
-        "profile = \"paper\"\n[performance.tick]\nparallel-dimensions = false\n",
+        "balanced",
+        "profile = \"balanced\"\n[performance.tick]\nparallel-dimensions = false\n",
     );
     step(&mut server);
     let tps = run(&mut server, "tps", "TPS");

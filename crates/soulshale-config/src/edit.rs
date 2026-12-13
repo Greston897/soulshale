@@ -749,11 +749,11 @@ mod tests {
     fn world_keys_go_into_their_section() {
         let rule = some_rule(true, ValueType::Bool);
         let path = key(&format!("worlds.the_nether.{}", rule.key));
-        let text = "# My server\nprofile = \"paper\" # keep\n\n[worlds.\"minecraft:the_nether\"]\n# nether\n";
+        let text = "# My server\nprofile = \"balanced\" # keep\n\n[worlds.\"minecraft:the_nether\"]\n# nether\n";
         let set =
             set_in_text(text, &path, &toml::Value::Boolean(true)).unwrap_or_else(|e| panic!("{e}"));
         assert!(
-            set.starts_with("# My server\nprofile = \"paper\" # keep\n"),
+            set.starts_with("# My server\nprofile = \"balanced\" # keep\n"),
             "{set}"
         );
         assert_eq!(file_value(&set, &path), Some(toml::Value::Boolean(true)));
@@ -762,7 +762,7 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"))
             .unwrap_or_default();
         assert_eq!(file_value(&reset, &path), None);
-        assert!(reset.contains("profile = \"paper\" # keep"), "{reset}");
+        assert!(reset.contains("profile = \"balanced\" # keep"), "{reset}");
         // A key with a comment after it keeps the comment.
         let inline = format!("[{}]\n{} = true # mine\n", rule.group, rule.name);
         let top = key(rule.key);

@@ -1,7 +1,7 @@
 {
-  "description": "The paper profile (#799) on item_slide_supporting_block: Entity.getOnPos with mainSupportingBlockPos (#314): an item sliding on packed ice past the edge of a lower soul sand block keeps the ice's friction while the ice holds it.",
+  "description": "The balanced profile (#799) on item_slide_supporting_block: Entity.getOnPos with mainSupportingBlockPos (#314): an item sliding on packed ice past the edge of a lower soul sand block keeps the ice's friction while the ice holds it.",
   "tier": "fast",
-  "profile": "paper",
+  "profile": "balanced",
   "region": [
     [
       0,

@@ -14,24 +14,26 @@ rules! {
         /// `true` keeps Vanilla's behaviour.
         exploits: ExploitRules = "exploits" {
             /// TNT can be duplicated with pistons and slime or honey blocks.
-            tnt_duplication: bool = "tnt-duplication", Exploit, vanilla = true, paper = false;
+            tnt_duplication: bool = "tnt-duplication", Exploit, vanilla = true, balanced = false;
             /// Carpets can be duplicated with pistons.
-            carpet_duplication: bool = "carpet-duplication", Exploit, vanilla = true, paper = false;
+            carpet_duplication: bool = "carpet-duplication", Exploit,
+                vanilla = true, balanced = false;
             /// Rails can be duplicated with pistons.
-            rail_duplication: bool = "rail-duplication", Exploit, vanilla = true, paper = false;
+            rail_duplication: bool = "rail-duplication", Exploit, vanilla = true, balanced = false;
             /// Pistons without a head can be created.
-            headless_pistons: bool = "headless-pistons", Exploit, vanilla = true, paper = false;
+            headless_pistons: bool = "headless-pistons", Exploit, vanilla = true, balanced = false;
             /// Bedrock and end portal frames can be broken with pistons and explosions.
             break_unbreakable_blocks: bool = "break-unbreakable-blocks", Exploit,
-                vanilla = true, paper = false;
+                vanilla = true, balanced = false;
             /// Falling blocks can be duplicated through end portals.
             gravity_block_duplication: bool = "gravity-block-duplication", Exploit,
-                vanilla = true, paper = false;
+                vanilla = true, balanced = false;
             /// String can be duplicated with tripwire mechanics.
-            string_duplication: bool = "string-duplication", Exploit, vanilla = true, paper = false;
+            string_duplication: bool = "string-duplication", Exploit,
+                vanilla = true, balanced = false;
             /// End crystals can be made invulnerable.
             invulnerable_end_crystals: bool = "invulnerable-end-crystals", Exploit,
-                vanilla = true, paper = false;
+                vanilla = true, balanced = false;
         }
         /// Limits of what players write into books and signs, so that items stay small enough
         /// to be sent to other players. 0 keeps Vanilla's limits (100 pages of 1024
@@ -40,14 +42,14 @@ rules! {
             /// Most bytes (UTF-8) of one page a player saves in a writable book; a longer page
             /// refuses the whole edit.
             book_page_max_bytes: u32 = "book-page-max-bytes", Security,
-                range = [0, 1_048_576], vanilla = 0, paper = 2560, spigot = 2560;
+                range = [0, 1_048_576], vanilla = 0, balanced = 2560, spigot = 2560;
             /// Most bytes (UTF-8) of all pages of a book a player saves or signs; more refuses
             /// the edit.
             book_max_bytes: u32 = "book-max-bytes", Security, range = [0, 16_777_216],
-                vanilla = 0, paper = 102_400, spigot = 102_400;
+                vanilla = 0, balanced = 102_400, spigot = 102_400;
             /// Most characters of one sign line a player writes; longer lines are cut.
             sign_line_max_length: u32 = "sign-line-max-length", Security, range = [0, 384],
-                vanilla = 0, paper = 80, spigot = 80;
+                vanilla = 0, balanced = 80, spigot = 80;
         }
         /// Structure searches that run in the world tick, like Paper's treasure map switches.
         structure_searches: StructureSearchRules = "performance.structure-searches" {
@@ -84,19 +86,19 @@ rules! {
         tracking: TrackingRules = "performance.entity-tracking" {
             /// Tracking range of players.
             player_range: VanillaOr<u16> = "player-range", Performance, range = [8, 512],
-                restart = true, vanilla = VanillaOr::Vanilla, paper = VanillaOr::Value(128),
+                restart = true, vanilla = VanillaOr::Vanilla, balanced = VanillaOr::Value(128),
                 spigot = VanillaOr::Value(128), performance = VanillaOr::Value(128);
             /// Tracking range of animals, ambient and water mobs.
             animal_range: VanillaOr<u16> = "animal-range", Performance, range = [8, 512],
-                restart = true, vanilla = VanillaOr::Vanilla, paper = VanillaOr::Value(96),
+                restart = true, vanilla = VanillaOr::Vanilla, balanced = VanillaOr::Value(96),
                 spigot = VanillaOr::Value(96), performance = VanillaOr::Value(80);
             /// Tracking range of monsters.
             monster_range: VanillaOr<u16> = "monster-range", Performance, range = [8, 512],
-                restart = true, vanilla = VanillaOr::Vanilla, paper = VanillaOr::Value(96),
+                restart = true, vanilla = VanillaOr::Vanilla, balanced = VanillaOr::Value(96),
                 spigot = VanillaOr::Value(96), performance = VanillaOr::Value(96);
             /// Tracking range of everything else (items, projectiles, vehicles, decorations).
             misc_range: VanillaOr<u16> = "misc-range", Performance, range = [8, 512],
-                restart = true, vanilla = VanillaOr::Vanilla, paper = VanillaOr::Value(96),
+                restart = true, vanilla = VanillaOr::Vanilla, balanced = VanillaOr::Value(96),
                 spigot = VanillaOr::Value(96), performance = VanillaOr::Value(64);
             /// Overload protection: while world ticks take longer than this many milliseconds
             /// on average over a second (each tick counted at most twice this value, so single
@@ -107,7 +109,7 @@ rules! {
             /// intervals: an overloaded server then slows down like Vanilla.
             overload_tick_millis: DisabledOr<u32> = "overload-tick-millis", Performance,
                 range = [1, 1000], vanilla = DisabledOr::Disabled,
-                paper = DisabledOr::Value(45), performance = DisabledOr::Value(45);
+                balanced = DisabledOr::Value(45), performance = DisabledOr::Value(45);
             /// Largest factor on the movement update interval under overload.
             overload_max_interval_scale: u32 = "overload-max-interval-scale", Performance,
                 range = [1, 20], vanilla = 4;
@@ -119,12 +121,12 @@ rules! {
             /// one standing still up to a second later. Saves a check per pair of nearby
             /// players and move, which grows with players squared in a crowd.
             move_rechecks_viewers: bool = "move-rechecks-viewers", Performance, vanilla = true,
-                paper = false, spigot = false;
+                balanced = false, spigot = false;
         }
         /// Crowd mode: thousands of players in one place. Players far from a viewer are
         /// updated less often, each player sees only the nearest players and the locator bar
         /// updates less often, so the work and traffic of a crowd grow with players × the
-        /// visible ones instead of players². Off in every profile but `crowd` (the paper and
+        /// visible ones instead of players². Off in every profile but `crowd` (the balanced and
         /// performance profiles only space the locator bar updates); while off it costs
         /// nothing.
         crowd: CrowdRules = "performance.crowd" {
@@ -152,10 +154,10 @@ rules! {
             /// visibility, team colour and view still apply at once). Deviation: with more than
             /// 1, the locator bar follows moving players with a delay of up to this many ticks.
             /// The locator bar of every player follows every other player of the world, so its
-            /// work grows with players²; the paper and performance profiles update a player's
+            /// work grows with players²; the balanced and performance profiles update a player's
             /// dot every 5 ticks (a quarter of a second).
             waypoint_interval: u8 = "waypoint-interval", Performance, range = [1, 100],
-                vanilla = 1, paper = 5, crowd = 10;
+                vanilla = 1, balanced = 5, crowd = 10;
         }
         /// Server-side checks of player movement (Vanilla's `ServerGamePacketListenerImpl`).
         movement: MovementRules = "movement" {
@@ -167,7 +169,7 @@ rules! {
             /// more moves than 20 per second of real time (with a burst of up to 20); a client
             /// that sends more is still counted like Vanilla.
             too_fast_lag_compensation: bool = "too-fast-lag-compensation", Fix,
-                vanilla = false, paper = true, spigot = true;
+                vanilla = false, balanced = true, spigot = true;
             /// Players whose movement does not match the server's collision result ("moved
             /// wrongly") or that move into a block are teleported back, like Vanilla's
             /// `handleMovePlayer`. Off accepts every move that passes the other checks.
@@ -177,10 +179,10 @@ rules! {
             /// there, so a fast flight (elytra, riptide) or a client that stopped waiting for
             /// its terrain never falls through the missing ground into the void or ends up
             /// inside the terrain once it arrives. Spectators are not held. Off in the `vanilla`
-            /// and `technical` profiles: Vanilla accepts such moves, and its client glides on
+            /// profile: Vanilla accepts such moves, and its client glides on
             /// through chunks it does not have.
             unsent_chunk_check: bool = "unsent-chunk-check", Fix,
-                vanilla = false, paper = true, spigot = true;
+                vanilla = false, balanced = true, spigot = true;
         }
         /// What portals do for the players of this world.
         portals: PortalRules = "portals" {
@@ -223,7 +225,7 @@ rules! {
             /// Ticks a chunk stays loaded after no player or ticket needs it, so walking back
             /// does not load it again.
             unload_delay: u16 = "unload-delay", Performance, range = [0, 6000], vanilla = 100,
-                paper = 40, performance = 40;
+                balanced = 40, performance = 40;
             /// Background chunk jobs (loads, generation steps, light) in flight per world. Higher
             /// values load faster with many players at the cost of memory for queued work.
             max_jobs: u16 = "max-jobs", Performance, range = [1, 4096], vanilla = 64;
@@ -237,26 +239,26 @@ rules! {
             /// sooner where generating or loading is the bottleneck, at the cost of light
             /// updates following it. Deviation: the client gets chunks earlier than from
             /// Vanilla, so a block or light changed meanwhile arrives as an update instead of
-            /// inside the chunk (same world). `false` (the `vanilla` and `technical` profiles)
+            /// inside the chunk (same world). `false` (the `vanilla` profile)
             /// sends Vanilla's one batch per tick, 9 chunks first, from the tick after the join,
             /// each chunk once it ticks.
             fast_view_fill: bool = "fast-view-fill", Performance, vanilla = false,
-                paper = true, spigot = true, performance = true;
+                balanced = true, spigot = true, performance = true;
             /// A chunk whose block entities hold more than 1 MiB of data (signs, shelves or
             /// pots with oversized items) goes out without the largest of it, so that the
             /// chunk packet stays small enough to send. `false` sends it whole like Vanilla,
             /// whose clients cannot read a packet that large and disconnect.
             trim_block_entities: bool = "trim-block-entities", Security, vanilla = false,
-                paper = true, spigot = true;
+                balanced = true, spigot = true;
             /// Chunks per tick a player gets at least while chunks are ready for it, whatever its
             /// client asks for. The Vanilla client counts the time its chunks spend on the
             /// network as its own work, so behind a slow link it asks for only about a seventh
             /// of what the link carries and the view fills that much slower. The server still
             /// sends no faster than the connection drains. A slow client gets up to this many
             /// chunks per tick to process, as from Vanilla before its first answer. `0` (the
-            /// `vanilla` and `technical` profiles) sends only what the client asks for.
+            /// `vanilla` profile) sends only what the client asks for.
             min_rate: u8 = "min-chunks-per-tick", Performance, range = [0, 64], vanilla = 0,
-                paper = 9, spigot = 9, performance = 9;
+                balanced = 9, spigot = 9, performance = 9;
             /// Most chunks per second sent to a player whose view moves (it crossed a chunk
             /// border in the last 2 seconds without a teleport), like Paper's
             /// `player-max-chunk-send-rate`; a joining, teleported or standing player gets its
@@ -283,13 +285,13 @@ rules! {
             /// throughput: chunks wait for earlier neighbours. `false`: features run as soon as
             /// a chunk's neighbours are ready.
             vanilla_feature_order: bool = "vanilla-feature-order", Performance, vanilla = true,
-                paper = false, spigot = false, performance = false;
+                balanced = false, spigot = false, performance = false;
             /// Keeps the chunks around the world spawn loaded, below full (they do not tick
             /// and hold no live entities), and loads or generates them from the start, so the
             /// first players appear at once. Costs the memory of 81 chunks. `false` (the
-            /// `vanilla` and `technical` profiles): the spawn area loads when a player joins,
+            /// `vanilla` profile): the spawn area loads when a player joins,
             /// like Vanilla, so new terrain there is generated in Vanilla's order.
-            warm_spawn: bool = "warm-spawn", Performance, vanilla = false, paper = true,
+            warm_spawn: bool = "warm-spawn", Performance, vanilla = false, balanced = true,
                 spigot = true, performance = true;
             /// Compresses a chunk packet again at this libdeflate level (1 to 12) once a
             /// second player loads the chunk, in the background: the first players get it at
@@ -303,7 +305,7 @@ rules! {
             /// walks towards it. Players notice nothing. "off" keeps every chunk unpacked.
             cold_packing: ColdChunks = "cold-packing", Performance, restart = true,
                 vanilla = ColdChunks::Off,
-                paper = ColdChunks::Lz4, performance = ColdChunks::Zstd;
+                balanced = ColdChunks::Lz4, performance = ColdChunks::Zstd;
             /// Seconds a chunk must not tick before it is packed (`cold-packing`).
             cold_after: u16 = "cold-after", Performance, range = [1, 3600], restart = true,
                 vanilla = 30,
@@ -351,10 +353,10 @@ rules! {
             /// in lots of 4 mobs), so the cap can be exceeded by one pack per tile with a share
             /// instead of one pack, and what a tile's share finds no place for this tick
             /// spawns in the next ticks. On in
-            /// the paper, performance and crowd profiles; `false` (vanilla, technical, spigot)
+            /// the balanced, performance and crowd profiles; `false` (vanilla, spigot)
             /// keeps Vanilla's exact serial order at no cost. A `soulshale.toml` that sets
             /// the key keeps its value.
-            enabled: bool = "enabled", Performance, vanilla = false, paper = true;
+            enabled: bool = "enabled", Performance, vanilla = false, balanced = true;
             /// Edge of a tile in chunks. Smaller tiles balance better over the cores, larger
             /// ones cost less bookkeeping.
             tile_size: u8 = "tile-size", Performance, range = [8, 32], vanilla = 16;
@@ -381,7 +383,7 @@ rules! {
             /// the first ones push, so crowds spread more slowly; cramming damage still counts
             /// every entity. "vanilla" pushes all.
             max_entity_collisions: VanillaOr<u32> = "max-entity-collisions", Performance,
-                range = [0, 1024], vanilla = VanillaOr::Vanilla, paper = VanillaOr::Value(8),
+                range = [0, 1024], vanilla = VanillaOr::Vanilla, balanced = VanillaOr::Value(8),
                 performance = VanillaOr::Value(8);
         }
         /// Mobs and animals: AI work per tick. The Vanilla profile keeps every mob exact.
@@ -400,7 +402,7 @@ rules! {
             /// tick (50 ms) later, a melee attack starts when its path is there, and a path
             /// move counts as started before its search ran.
             parallel_pathfinding: bool = "parallel-pathfinding", Performance, vanilla = false,
-                paper = true, performance = true;
+                balanced = true, performance = true;
             /// Multiplies the scan interval of the sensors of brain mobs (villagers, piglins,
             /// axolotls, goats, frogs, wardens, ...): with 2 they look for players, items,
             /// food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain
@@ -431,44 +433,44 @@ rules! {
         activation: ActivationRules = "performance.activation-range" {
             /// Range of animals (`creature` and `ambient` mobs: cows, sheep, bats, ...).
             animals: u16 = "animals", Performance, range = [0, 128], vanilla = 0,
-                paper = 32, spigot = 32, performance = 32;
+                balanced = 32, spigot = 32, performance = 32;
             /// Range of monsters (`monster` mobs that are no raiders or flyers).
             monsters: u16 = "monsters", Performance, range = [0, 128], vanilla = 0,
-                paper = 32, spigot = 32, performance = 32;
+                balanced = 32, spigot = 32, performance = 32;
             /// Range of raiders (pillagers, vindicators, evokers, illusioners, witches and ravagers).
             raiders: u16 = "raiders", Performance, range = [0, 128], vanilla = 0,
-                paper = 64, spigot = 48, performance = 64;
+                balanced = 64, spigot = 48, performance = 64;
             /// Range of the other mobs (golems, armor stands, ...).
             misc: u16 = "misc", Performance, range = [0, 128], vanilla = 0,
-                paper = 16, spigot = 16, performance = 16;
+                balanced = 16, spigot = 16, performance = 16;
             /// Range of water mobs (fish, squid, dolphins, axolotls, ...).
             water: u16 = "water", Performance, range = [0, 128], vanilla = 0,
-                paper = 16, spigot = 16, performance = 16;
+                balanced = 16, spigot = 16, performance = 16;
             /// Range of villagers and wandering traders.
             villagers: u16 = "villagers", Performance, range = [0, 128], vanilla = 0,
-                paper = 32, spigot = 32, performance = 32;
+                balanced = 32, spigot = 32, performance = 32;
             /// Range of flying monsters (ghasts, phantoms, blazes, vexes).
             flying: u16 = "flying", Performance, range = [0, 128], vanilla = 0,
-                paper = 32, spigot = 32, performance = 32;
+                balanced = 32, spigot = 32, performance = 32;
             /// Ticks an inactive villager must have been inactive before it becomes active
             /// while it works at its job site, so workstations keep restocking trades; 0 =
             /// never.
             villagers_work_immunity_after: u16 = "villagers-work-immunity-after", Performance,
-                range = [0, 12000], vanilla = 0, paper = 100, spigot = 100, performance = 100;
+                range = [0, 12000], vanilla = 0, balanced = 100, spigot = 100, performance = 100;
             /// Ticks a working villager then stays active.
             villagers_work_immunity_for: u16 = "villagers-work-immunity-for", Performance,
-                range = [0, 12000], vanilla = 0, paper = 20, spigot = 20, performance = 20;
+                range = [0, 12000], vanilla = 0, balanced = 20, spigot = 20, performance = 20;
             /// Panicking villagers stay active (they flee and alarm the village, which spawns
             /// iron golems).
             villagers_active_for_panic: bool = "villagers-active-for-panic", Performance,
-                vanilla = false, paper = true, spigot = true, performance = true;
+                vanilla = false, balanced = true, spigot = true, performance = true;
             /// Ticks between the goal and target selector runs of an inactive mob between its
             /// full ticks: it notices targets, food and partners sooner, but does not move
             /// before its next full tick. Lower values cost more. "disabled": inactive mobs
             /// choose goals only in their full ticks (cheapest).
             inactive_mob_goal_selector_throttle: DisabledOr<u32> =
                 "inactive-mob-goal-selector-throttle", Performance, range = [1, 20],
-                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(10),
+                vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(10),
                 performance = DisabledOr::Disabled;
         }
         /// Dynamic activation: active mobs farther from the nearest player than
@@ -499,7 +501,7 @@ rules! {
         wake_up: WakeUpRules = "performance.activation-range.wake-up-inactive" {
             /// Animals woken up per tick at most.
             animals_max_per_tick: u16 = "animals-max-per-tick", Performance, range = [0, 1000],
-                vanilla = 0, paper = 4, spigot = 4, performance = 4;
+                vanilla = 0, balanced = 4, spigot = 4, performance = 4;
             /// Ticks animals must have been inactive before they may be woken up.
             animals_every: u32 = "animals-every", Performance, range = [1, 1_728_000],
                 vanilla = 1200;
@@ -507,7 +509,7 @@ rules! {
             animals_for: u16 = "animals-for", Performance, range = [1, 12000], vanilla = 100;
             /// Villagers woken up per tick at most.
             villagers_max_per_tick: u16 = "villagers-max-per-tick", Performance, range = [0, 1000],
-                vanilla = 0, paper = 4, spigot = 4, performance = 4;
+                vanilla = 0, balanced = 4, spigot = 4, performance = 4;
             /// Ticks villagers must have been inactive before they may be woken up.
             villagers_every: u32 = "villagers-every", Performance, range = [1, 1_728_000],
                 vanilla = 600;
@@ -515,7 +517,7 @@ rules! {
             villagers_for: u16 = "villagers-for", Performance, range = [1, 12000], vanilla = 100;
             /// Monsters woken up per tick at most.
             monsters_max_per_tick: u16 = "monsters-max-per-tick", Performance, range = [0, 1000],
-                vanilla = 0, paper = 8, spigot = 8, performance = 8;
+                vanilla = 0, balanced = 8, spigot = 8, performance = 8;
             /// Ticks monsters must have been inactive before they may be woken up.
             monsters_every: u32 = "monsters-every", Performance, range = [1, 1_728_000],
                 vanilla = 400;
@@ -523,7 +525,7 @@ rules! {
             monsters_for: u16 = "monsters-for", Performance, range = [1, 12000], vanilla = 100;
             /// Flying woken up per tick at most.
             flying_max_per_tick: u16 = "flying-max-per-tick", Performance, range = [0, 1000],
-                vanilla = 0, paper = 8, spigot = 8, performance = 8;
+                vanilla = 0, balanced = 8, spigot = 8, performance = 8;
             /// Ticks flying must have been inactive before they may be woken up.
             flying_every: u32 = "flying-every", Performance, range = [1, 1_728_000],
                 vanilla = 200;
@@ -559,7 +561,7 @@ rules! {
             /// late when the block below it goes, and notices fire or lava that late. 1 =
             /// Vanilla.
             idle_interval: u8 = "idle-interval", Performance, range = [1, 20], vanilla = 1,
-                paper = 4, performance = 4;
+                balanced = 4, performance = 4;
         }
         /// Natural mob spawning and despawning (`NaturalSpawner`). Values per category
         /// replace Vanilla's mob caps (per 17 × 17 chunks around players, also per player).
@@ -621,7 +623,7 @@ rules! {
             /// waits and turns keep a flyer fast). "disabled" = Vanilla.
             fast_player_speed: DisabledOr<u16> = "fast-player-speed", Performance,
                 range = [1, 1000], vanilla = DisabledOr::Disabled,
-                paper = DisabledOr::Value(16), performance = DisabledOr::Value(16);
+                balanced = DisabledOr::Value(16), performance = DisabledOr::Value(16);
             /// Skips the natural spawn attempts of a chunk when no player is within the
             /// despawn distance of any position they can reach (players flying high above the
             /// terrain): nearly all such attempts fail, but they cost a lot with many
@@ -629,7 +631,7 @@ rules! {
             /// seeded world spawns other mobs than Vanilla; animals and ocelots, which Vanilla
             /// rarely places that far from players, do not spawn there.
             skip_out_of_reach: bool = "skip-out-of-reach", Performance, vanilla = false,
-                paper = true, performance = true;
+                balanced = true, performance = true;
             /// Blocks from the nearest player beyond which a mob that may despawn is removed at
             /// once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to
             /// tick. Deviation: mobs disappear closer to players.
@@ -646,7 +648,7 @@ rules! {
             /// until a later tick. Keeps huge TNT chains from stalling the server. Deviation:
             /// above the limit, TNT explodes later than in Vanilla.
             max_tnt_per_tick: DisabledOr<u32> = "max-tnt-per-tick", Limit, range = [1, 100_000],
-                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(100),
+                vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(100),
                 spigot = DisabledOr::Value(100), performance = DisabledOr::Value(100);
             /// Retired, no effect: the explosions of one tick always share the exposure of the
             /// entities they hit (the share of rays from an entity's box to the centre that no
@@ -672,7 +674,7 @@ rules! {
             /// World tick time in milliseconds (the mean over `step-seconds`) above which the
             /// regulator sheds load.
             tick_millis: DisabledOr<u32> = "tick-millis", Performance, range = [1, 1000],
-                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(45),
+                vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(45),
                 performance = DisabledOr::Value(45);
             /// Share of `tick-millis` in percent below which the regulator gives load back.
             recover_percent: u8 = "recover-percent", Performance, range = [10, 95],
@@ -686,16 +688,16 @@ rules! {
                 vanilla = 2;
             /// Factor on the natural spawn intervals under overload; 1 = no step.
             spawn_interval_scale: u16 = "spawn-interval-scale", Performance, range = [1, 100],
-                vanilla = 4, paper = 1, performance = 4;
+                vanilla = 4, balanced = 1, performance = 4;
             /// Under overload, inactive mobs are not woken up; false = no step.
-            pause_wake_ups: bool = "pause-wake-ups", Performance, vanilla = true, paper = false,
+            pause_wake_ups: bool = "pause-wake-ups", Performance, vanilla = true, balanced = false,
                 performance = true;
             /// Divisor of the path finding budget under overload; 1 = no step.
             path_budget_divisor: u16 = "path-budget-divisor", Performance, range = [1, 100],
                 vanilla = 2;
             /// Lowest simulation distance the regulator steps down to; "disabled" keeps it.
             min_simulation_distance: DisabledOr<u8> = "min-simulation-distance", Performance,
-                range = [2, 32], vanilla = DisabledOr::Value(5), paper = DisabledOr::Disabled,
+                range = [2, 32], vanilla = DisabledOr::Value(5), balanced = DisabledOr::Disabled,
                 performance = DisabledOr::Value(5);
             /// Share of the memory limit (`performance.budget.memory`, or the container's) in
             /// percent above which the memory the server holds (its resident memory without
@@ -712,7 +714,7 @@ rules! {
             /// a join fills a whole view faster than the steps follow. "disabled": the view
             /// distance never changes.
             memory_percent: DisabledOr<u8> = "memory-percent", Performance, range = [20, 100],
-                vanilla = DisabledOr::Disabled, paper = DisabledOr::Value(85),
+                vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(85),
                 performance = DisabledOr::Value(85);
             /// Lowest view distance memory pressure steps down to (`memory-percent`).
             min_view_distance: u8 = "min-view-distance", Performance, range = [2, 32],
@@ -754,12 +756,12 @@ rules! {
             /// Ignores digging, placing, using items, interacting with entities, dropping and
             /// menu clicks of a dead player on the death screen or a sleeping player, like
             /// Paper. Vanilla handles them, so a client that does not respawn can still act.
-            immobile_check: bool = "immobile-check", Fix, vanilla = false, paper = true,
+            immobile_check: bool = "immobile-check", Fix, vanilla = false, balanced = true,
                 spigot = true, performance = true;
             /// Ignores more than four item uses (placing blocks included) within 30 ms and
             /// disconnects a player that drops items more than 20 times in one tick, like
             /// Paper. Vanilla accepts as many as the per-tick packet limit lets through.
-            throttle: bool = "throttle", Fix, vanilla = false, paper = true, spigot = true,
+            throttle: bool = "throttle", Fix, vanilla = false, balanced = true, spigot = true,
                 performance = true;
         }
         /// Anti-Xray: ores and other hidden blocks that touch no transparent block are kept from

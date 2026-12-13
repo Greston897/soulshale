@@ -1,7 +1,7 @@
 {
-  "description": "The paper profile (#799) on item_burn: Item entities burn (ItemEntity.hurtServer, lavaHurt, BaseFireBlock.entityInside): sticks in fire and planks in lava lose their 5 health and vanish, a netherite ingot and netherite scrap (damage_resistant against fire) stay.",
+  "description": "The balanced profile (#799) on item_burn: Item entities burn (ItemEntity.hurtServer, lavaHurt, BaseFireBlock.entityInside): sticks in fire and planks in lava lose their 5 health and vanish, a netherite ingot and netherite scrap (damage_resistant against fire) stay.",
   "tier": "fast",
-  "profile": "paper",
+  "profile": "balanced",
   "rules": {
     "fire_spread_radius_around_player": "-1"
   },

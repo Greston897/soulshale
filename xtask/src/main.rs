@@ -239,7 +239,7 @@ pub const USAGE: &str = "usage:
   cargo xtask parity farms [--profile NAME] [--config FILE] [--no-overload] [--ticks N]
                            [--tolerance PERCENT] [--slack ITEMS] [--jobs N] [--heap SIZE]
                            [<world>...]
-      Farm-rate and dupe check for a non-vanilla profile (#799, default paper): the farm,
+      Farm-rate and dupe check for a non-vanilla profile (#799, default balanced): the farm,
       sorter and flying machine worlds of the parity corpus run --ticks (default 3600) in
       Soulshale with the profile (plus --config), and again under a forced overload
       (regulators at 1 ms; --no-overload skips it). The items per kind in the region after the
@@ -753,7 +753,7 @@ fn main() -> ExitCode {
 }
 
 /// The guard of the comparisons against Vanilla (golden regen and bless, parity, sweeps): they
-/// run on the `vanilla` profile only (#319; the default is `paper`), so a `SOULSHALE_PROFILE`
+/// run on the `vanilla` profile only (#319; the default is `balanced`), so a `SOULSHALE_PROFILE`
 /// with another profile fails them. An empty variable is ignored, like the server does.
 fn require_vanilla_profile(value: Option<&str>) -> Result<()> {
     match value.map(str::trim).filter(|v| !v.is_empty()) {
@@ -822,7 +822,7 @@ mod profile_guard_tests {
         for ok in [None, Some(""), Some("vanilla"), Some("Vanilla")] {
             assert!(super::require_vanilla_profile(ok).is_ok(), "{ok:?}");
         }
-        for bad in ["paper", "performance", "nonsense"] {
+        for bad in ["balanced", "performance", "nonsense"] {
             assert!(super::require_vanilla_profile(Some(bad)).is_err(), "{bad}");
         }
     }

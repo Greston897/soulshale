@@ -4,7 +4,7 @@
 
 Measured automatically every night on the newest dev commit with new code (last run 2026-12-12 21:00 UTC, dev `9f77d28e1bf0`). Machine-readable: [`results/latest.json`](results/latest.json) (the newest numbers of every scenario), [`results/history.json`](results/history.json) (the compared numbers of every run) and `results/runs/<time>.json` (each run as measured).
 
-Four servers, in two pairs of the same game behaviour next to each other in every table and chart, with one line per pair under each chart: **Vanilla behaviour:** Soulshale's `vanilla` profile vs Vanilla (🟦 Soulshale (vanilla profile), 🟩 Vanilla). **Paper's optimisations:** Soulshale's `paper` profile vs PaperMC (🟪 Soulshale (paper profile), 🟧 PaperMC).
+Four servers, in two pairs of the same game behaviour next to each other in every table and chart, with one line per pair under each chart: **Vanilla behaviour:** Soulshale's `vanilla` profile vs Vanilla (🟦 Soulshale (vanilla profile), 🟩 Vanilla). **Optimised defaults:** Soulshale's `balanced` profile vs PaperMC (🟪 Soulshale (balanced profile), 🟧 PaperMC).
 
 **New baseline since 2026-11-29 21:00 UTC:** AMD Ryzen 5 5560U with Radeon Graphics, 10 CPUs and 12 GiB RAM (host: 12 CPUs, 28 GiB). Earlier runs (other hardware, or before the fixed hardware limits) stay in `results/history.json` but are neither compared with these nor drawn on the same line.
 
@@ -15,8 +15,8 @@ The last run against the median of the last 3 reliable runs that measured the sa
 **Regressions of Soulshale:**
 
 - Soulshale (vanilla profile), Many players close together: MSPT p95 at the last step 0.74 → 165 ms (+22214 %, noise threshold ±43 %)
-- Soulshale (paper profile), Many players close together: MSPT p95 at the last step 0.71 → 254 ms (+35625 %, noise threshold ±58 %)
-- Soulshale (paper profile), Many players close together: RSS at the last step 469 → 1418 MiB (+202 %, noise threshold ±73 %)
+- Soulshale (balanced profile), Many players close together: MSPT p95 at the last step 0.71 → 254 ms (+35625 %, noise threshold ±58 %)
+- Soulshale (balanced profile), Many players close together: RSS at the last step 469 → 1418 MiB (+202 %, noise threshold ±73 %)
 
 **Improvements of Soulshale:**
 
@@ -24,9 +24,9 @@ The last run against the median of the last 3 reliable runs that measured the sa
 - Soulshale (vanilla profile), Monsters: 2 000 hostile mobs hunting villagers: RSS 221 → 194 MiB (-12 %, noise threshold ±10 %)
 - Soulshale (vanilla profile), Village: 400 villagers with beds and job sites: RSS 222 → 196 MiB (-12 %, noise threshold ±10 %)
 - Soulshale (vanilla profile), Mobs without players nearby: 4 000 animals in force-loaded chunks: RSS 262 → 223 MiB (-15 %, noise threshold ±10 %)
-- Soulshale (paper profile), Mobs without players nearby: 4 000 animals in force-loaded chunks: mean MSPT 30.2 → 7.86 ms (-74 %, noise threshold ±10 %)
-- Soulshale (paper profile), Mobs without players nearby: 4 000 animals in force-loaded chunks: MSPT p95 31.28 → 8.81 ms (-72 %, noise threshold ±11 %)
-- Soulshale (paper profile), Mobs without players nearby: 4 000 animals in force-loaded chunks: RSS 262 → 230 MiB (-12 %, noise threshold ±10 %)
+- Soulshale (balanced profile), Mobs without players nearby: 4 000 animals in force-loaded chunks: mean MSPT 30.2 → 7.86 ms (-74 %, noise threshold ±10 %)
+- Soulshale (balanced profile), Mobs without players nearby: 4 000 animals in force-loaded chunks: MSPT p95 31.28 → 8.81 ms (-72 %, noise threshold ±11 %)
+- Soulshale (balanced profile), Mobs without players nearby: 4 000 animals in force-loaded chunks: RSS 262 → 230 MiB (-12 %, noise threshold ±10 %)
 - Soulshale (vanilla profile), Dropped items: 2 000 item entities: RSS 223 → 191 MiB (-15 %, noise threshold ±10 %)
 
 <details><summary>Reference servers beyond the noise threshold (1): their code did not change, so this shows how much the machine itself varied</summary>
@@ -45,7 +45,7 @@ The last run against the median of the last 3 reliable runs that measured the sa
 - **Versions and configuration:**
   - Soulshale (vanilla profile): Soulshale dev , release-fast build, rule profile vanilla (game behaviour like Vanilla).
   - Vanilla: Mojang's server.jar 26.4, Java 25, -Xms1G -Xmx6G.
-  - Soulshale (paper profile): the same Soulshale build with the rule profile paper (Paper's default optimisations as rules: activation range, spawning and the like).
+  - Soulshale (balanced profile): the same Soulshale build with the rule profile balanced (faster than Vanilla without changes players notice: activation range, spawning and the like).
   - PaperMC: PaperMC (build not recorded), default configuration (Paper's own optimisations on), Java 25, -Xms1G -Xmx6G.
   - soulshale-proxy: soulshale-proxy from the same commit, modern forwarding.
   - Velocity: Velocity 4.3.1 build 45, Java 25, -Xms512M -Xmx2G, modern forwarding.
@@ -57,7 +57,7 @@ The last run against the median of the last 3 reliable runs that measured the sa
 
 One number per scenario and server; the arrow says what is better. In brackets: change against the median of the last 3 reliable runs; ⚠: unreliable (host overloaded, or its repeated runs differed too much).
 
-| Scenario | Metric | Soulshale (vanilla profile) | Vanilla | Soulshale (paper profile) | PaperMC | soulshale-proxy | Velocity |
+| Scenario | Metric | Soulshale (vanilla profile) | Vanilla | Soulshale (balanced profile) | PaperMC | soulshale-proxy | Velocity |
 |---|---|---:|---:|---:|---:|---:|---:|
 | [Startup time and idle memory](#startup-time-and-idle-memory) | idle RSS (MiB) ↓ | 58.87 (+16 %) | 1028 (+1 %) | 61.48 (+0 %) | 1354 (-0 %) | | |
 | [Redstone: clocks, dust lines and pistons](#redstone-clocks-dust-lines-and-pistons) | mean MSPT (ms) ↓ | 6.04 (+0 %) | 27.45 (+3 %) | 5.66 (-0 %) | 23.85 (+0 %) | | |
@@ -87,14 +87,14 @@ Start with a new world until the server answers a status ping (cold), restart wi
 |---|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 26.3 | 0.48 | 0.48 | 58.87 | 0.73 |
 | Vanilla | 26.3 | 14.6 | 11.43 | 1028 | 1.07 |
-| Soulshale (paper profile) | 26.3 | 0.48 | 0.48 | 61.48 | 1.57 |
+| Soulshale (balanced profile) | 26.3 | 0.48 | 0.48 | 61.48 | 1.57 |
 | PaperMC | Paper 26.3 | 18.9 | 13.64 | 1354 | 5.3 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "idle RSS (MiB, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "MiB" 0 --> 2000
     bar [58.87, 0, 0, 0, 0]
     bar [0, 1028, 0, 0, 0]
@@ -103,7 +103,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 58.87 MiB vs Vanilla 1028 MiB; Soulshale vanilla 17.5× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 61.48 MiB vs PaperMC 1354 MiB; Soulshale paper 22.0× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 61.48 MiB vs PaperMC 1354 MiB; Soulshale balanced 22.0× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -124,14 +124,14 @@ xychart-beta
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 6.04 | 2.9 | 16.94 | 17.03 | 17.16 | 13.99 | 192 |
 | Vanilla | 27.45 | 21.45 | 53.28 | 56.88 | 66.3 | 71.55 | 1320 |
-| Soulshale (paper profile) | 5.66 | 2.46 | 16.97 | 17.09 | 19.92 | 13.94 | 202 |
+| Soulshale (balanced profile) | 5.66 | 2.46 | 16.97 | 17.09 | 19.92 | 13.94 | 202 |
 | PaperMC | 23.85 | 21.93 | 41.12 | 48.87 | 60.3 | 72.36 | 1534 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 50
     bar [6.04, 0, 0, 0, 0]
     bar [0, 27.45, 0, 0, 0]
@@ -140,7 +140,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 6.04 ms vs Vanilla 27.45 ms; Soulshale vanilla 4.5× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 5.66 ms vs PaperMC 23.85 ms; Soulshale paper 4.2× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 5.66 ms vs PaperMC 23.85 ms; Soulshale balanced 4.2× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -161,14 +161,14 @@ xychart-beta
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 5.56 | 5.69 | 5.9 | 5.95 | 8.2 | 11.85 | 186 |
 | Vanilla | 11.73 | 11.82 | 12.68 | 21.41 | 28.9 | 35.56 | 1308 |
-| Soulshale (paper profile) | 5.46 | 5.61 | 5.86 | 6.03 | 6.89 | 11.85 | 203 |
+| Soulshale (balanced profile) | 5.46 | 5.61 | 5.86 | 6.03 | 6.89 | 11.85 | 203 |
 | PaperMC | 8.2 | 8.11 | 9.18 | 11.23 | 17.8 | 25.33 | 1565 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 20
     bar [5.56, 0, 0, 0, 0]
     bar [0, 11.73, 0, 0, 0]
@@ -177,7 +177,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 5.56 ms vs Vanilla 11.73 ms; Soulshale vanilla 2.1× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 5.46 ms vs PaperMC 8.2 ms; Soulshale paper 1.5× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 5.46 ms vs PaperMC 8.2 ms; Soulshale balanced 1.5× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -198,14 +198,14 @@ xychart-beta
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 29.31 | 29.34 | 30.03 | 30.71 | 31.87 | 59.84 | 210 |
 | Vanilla | 92.58 | 92.36 | 93.76 | 99.42 | 101 | 104 | 1376 |
-| Soulshale (paper profile) | 18.07 | 18.07 | 18.86 | 19.12 | 22.52 | 37.91 | 215 |
+| Soulshale (balanced profile) | 18.07 | 18.07 | 18.86 | 19.12 | 22.52 | 37.91 | 215 |
 | PaperMC | 34.67 | 33.82 | 40.09 | 51.56 | 58.3 | 85.04 | 1609 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 100
     bar [29.31, 0, 0, 0, 0]
     bar [0, 92.58, 0, 0, 0]
@@ -214,7 +214,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 29.31 ms vs Vanilla 92.58 ms; Soulshale vanilla 3.2× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 18.07 ms vs PaperMC 34.67 ms; Soulshale paper 1.9× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 18.07 ms vs PaperMC 34.67 ms; Soulshale balanced 1.9× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -235,14 +235,14 @@ Difficulty normal: about 2 000 persistent zombies, skeletons, creepers, spiders 
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 21.54 | 21.39 | 22.88 | 23.24 | 24.1 | 43.78 | 194 |
 | Vanilla | 56.81 | 56.52 | 60.16 | 70.15 | 80.7 | 112 | 1343 |
-| Soulshale (paper profile) | 14.18 | 14.23 | 15.17 | 15.48 | 18.28 | 29.53 | 206 |
+| Soulshale (balanced profile) | 14.18 | 14.23 | 15.17 | 15.48 | 18.28 | 29.53 | 206 |
 | PaperMC | 26.24 | 25.97 | 29.38 | 38.53 | 45.7 | 63.62 | 1580 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 100
     bar [21.54, 0, 0, 0, 0]
     bar [0, 56.81, 0, 0, 0]
@@ -251,7 +251,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 21.54 ms vs Vanilla 56.81 ms; Soulshale vanilla 2.6× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 14.18 ms vs PaperMC 26.24 ms; Soulshale paper 1.9× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 14.18 ms vs PaperMC 26.24 ms; Soulshale balanced 1.9× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -272,14 +272,14 @@ xychart-beta
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 11.42 | 11.53 | 12.11 | 12.54 | 15.27 | 23.54 | 196 |
 | Vanilla | 28.57 | 28.29 | 30.35 | 50.19 | 52.7 | 69.27 | 1322 |
-| Soulshale (paper profile) | 9.14 | 9.29 | 9.96 | 10.27 | 11.56 | 19.2 | 207 |
+| Soulshale (balanced profile) | 9.14 | 9.29 | 9.96 | 10.27 | 11.56 | 19.2 | 207 |
 | PaperMC | 20.72 | 20.47 | 22.13 | 34.72 | 46.3 | 52.73 | 1594 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 50
     bar [11.42, 0, 0, 0, 0]
     bar [0, 28.57, 0, 0, 0]
@@ -288,7 +288,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 11.42 ms vs Vanilla 28.57 ms; Soulshale vanilla 2.5× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 9.14 ms vs PaperMC 20.72 ms; Soulshale paper 2.3× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 9.14 ms vs PaperMC 20.72 ms; Soulshale balanced 2.3× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -309,14 +309,14 @@ The animal farm in force-loaded chunks, with the only player 2 000 blocks away (
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 29.31 | 29.33 | 30.19 | 30.67 | 35.25 | 59.82 | 223 |
 | Vanilla | 95.79 | 93.95 | 110 | 134 | 191 | 155 | 1447 |
-| Soulshale (paper profile) | 7.86 | 7.92 | 8.81 | 9.11 | 10.68 | 17.38 | 230 |
+| Soulshale (balanced profile) | 7.86 | 7.92 | 8.81 | 9.11 | 10.68 | 17.38 | 230 |
 | PaperMC | 15.08 | 13.73 | 22.54 | 29.72 | 50 | 66.65 | 1623 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 100
     bar [29.31, 0, 0, 0, 0]
     bar [0, 95.79, 0, 0, 0]
@@ -325,7 +325,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 29.31 ms vs Vanilla 95.79 ms; Soulshale vanilla 3.3× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 7.86 ms vs PaperMC 15.08 ms; Soulshale paper 1.9× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 7.86 ms vs PaperMC 15.08 ms; Soulshale balanced 1.9× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -346,14 +346,14 @@ xychart-beta
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 7.45 | 7.55 | 7.89 | 8.54 | 8.85 | 15.53 | 191 |
 | Vanilla | 19.67 | 19.69 | 20.48 | 35.26 | 41.8 | 51.67 | 1303 |
-| Soulshale (paper profile) | 4.57 | 4.63 | 5.17 | 7.26 | 7.48 | 10.04 | 206 |
+| Soulshale (balanced profile) | 4.57 | 4.63 | 5.17 | 7.26 | 7.48 | 10.04 | 206 |
 | PaperMC | 7.83 | 7.73 | 9.28 | 13.14 | 24.6 | 24.66 | 1565 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 25
     bar [7.45, 0, 0, 0, 0]
     bar [0, 19.67, 0, 0, 0]
@@ -362,7 +362,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 7.45 ms vs Vanilla 19.67 ms; Soulshale vanilla 2.6× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 4.57 ms vs PaperMC 7.83 ms; Soulshale paper 1.7× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 4.57 ms vs PaperMC 7.83 ms; Soulshale balanced 1.7× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -383,14 +383,14 @@ xychart-beta
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 3.01 | 2.92 | 3.48 | 3.56 | 3.76 | 6.77 | 195 |
 | Vanilla | 5.42 | 5.39 | 6.25 | 10.5 | 33.1 | 21.17 | 1315 |
-| Soulshale (paper profile) | 2.68 | 2.63 | 3.18 | 3.27 | 3.32 | 6.48 | 193 |
+| Soulshale (balanced profile) | 2.68 | 2.63 | 3.18 | 3.27 | 3.32 | 6.48 | 193 |
 | PaperMC | 4.6 | 4.52 | 5.23 | 8.54 | 25.3 | 19.96 | 1562 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 10
     bar [3.01, 0, 0, 0, 0]
     bar [0, 5.42, 0, 0, 0]
@@ -399,7 +399,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 3.01 ms vs Vanilla 5.42 ms; Soulshale vanilla 1.8× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 2.68 ms vs PaperMC 4.6 ms; Soulshale paper 1.7× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 2.68 ms vs PaperMC 4.6 ms; Soulshale balanced 1.7× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -420,14 +420,14 @@ A 16 × 10 × 16 block of TNT (2 560) ignited in the air every 20 s, three times
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 5.97 | 2.33 | 36.17 | 73.43 | 111 | 12.98 | 236 |
 | Vanilla | 21.18 | 4.29 | 106 | 399 | 1238 | 69.63 | 1331 |
-| Soulshale (paper profile) | 5.5 | 4.89 | 9.31 | 13.61 | 31.26 | 12.38 | 243 |
+| Soulshale (balanced profile) | 5.5 | 4.89 | 9.31 | 13.61 | 31.26 | 12.38 | 243 |
 | PaperMC | 10.75 | 9.88 | 18.08 | 34.87 | 138 | 42.04 | 1588 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 25
     bar [5.97, 0, 0, 0, 0]
     bar [0, 21.18, 0, 0, 0]
@@ -436,7 +436,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 5.97 ms vs Vanilla 21.18 ms; Soulshale vanilla 3.5× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 5.5 ms vs PaperMC 10.75 ms; Soulshale paper 2.0× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 5.5 ms vs PaperMC 10.75 ms; Soulshale balanced 2.0× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -457,14 +457,14 @@ xychart-beta
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 2.8 | 2.52 | 2.81 | 13.08 | 31.12 | 6.63 | 241 |
 | Vanilla | 5.59 | 5.27 | 9.88 | 14.73 | 42 | 23.61 | 1308 |
-| Soulshale (paper profile) | 2.2 | 1.84 | 2.45 | 12.85 | 33.75 | 6.07 | 239 |
+| Soulshale (balanced profile) | 2.2 | 1.84 | 2.45 | 12.85 | 33.75 | 6.07 | 239 |
 | PaperMC | 4.48 | 4.08 | 7.57 | 13.98 | 37.2 | 21.66 | 1570 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 10
     bar [2.8, 0, 0, 0, 0]
     bar [0, 5.59, 0, 0, 0]
@@ -473,7 +473,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 2.8 ms vs Vanilla 5.59 ms; Soulshale vanilla 2.0× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 2.2 ms vs PaperMC 4.48 ms; Soulshale paper 2.0× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 2.2 ms vs PaperMC 4.48 ms; Soulshale balanced 2.0× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -494,14 +494,14 @@ A 32 × 32 × 32 cube filled with glowstone and emptied again every 2 s (32 768 
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 3.13 | 2.36 | 2.66 | 35.79 | 39.21 | 10.62 | 258 |
 | Vanilla | 4.8 | 4.81 | 5.98 | 10.1 | 26.7 | 43.5 | 1307 |
-| Soulshale (paper profile) | 2.34 | 1.43 | 2.03 | 37.31 | 41.37 | 9.99 | 248 |
+| Soulshale (balanced profile) | 2.34 | 1.43 | 2.03 | 37.31 | 41.37 | 9.99 | 248 |
 | PaperMC | 4.03 | 3.99 | 4.87 | 7.77 | 14 | 28.39 | 1556 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "mean MSPT (ms, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "ms" 0 --> 10
     bar [3.13, 0, 0, 0, 0]
     bar [0, 4.8, 0, 0, 0]
@@ -510,7 +510,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 3.13 ms vs Vanilla 4.8 ms; Soulshale vanilla 1.5× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 2.34 ms vs PaperMC 4.03 ms; Soulshale paper 1.7× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 2.34 ms vs PaperMC 4.03 ms; Soulshale balanced 1.7× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -531,14 +531,14 @@ Generate the 101 × 101 chunks (10 201) around 0, 0 on 4 cores (Soulshale also o
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 424 | 123 / 209 | 9.18 | 21599 | 820 | 12660 | `chunk_bench --radius 50 --threads 4 --pump --load` |
 | Vanilla | 73.47 | – / – | 44.41 | – | – | – | `tick freeze; forceload add over the chunks within 48 of 0, 0 (in 16 x 16 pieces) until execute if loaded passes for all; default chunk worker threads` |
-| Soulshale (paper profile) | 424 | 122 / 208 | 9.2 | 21640 | 828 | 12668 | `chunk_bench --radius 50 --threads 4 --pump --load` |
+| Soulshale (balanced profile) | 424 | 122 / 208 | 9.2 | 21640 | 828 | 12668 | `chunk_bench --radius 50 --threads 4 --pump --load` |
 | PaperMC | 110 | – / – | 36.11 | – | – | – | `Chunky 1.5.66: chunky radius 800, shape square, start; chunk-system worker-threads 4` |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "chunks generated per second (chunks/s, higher is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "chunks/s" 0 --> 500
     bar [424, 0, 0, 0, 0]
     bar [0, 73.47, 0, 0, 0]
@@ -547,7 +547,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 424 chunks/s vs Vanilla 73.47 chunks/s; Soulshale vanilla 5.8× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 424 chunks/s vs PaperMC 110 chunks/s; Soulshale paper 3.9× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 424 chunks/s vs PaperMC 110 chunks/s; Soulshale balanced 3.9× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7"}}}}%%
@@ -566,21 +566,21 @@ The server in a cgroup with a CPU quota of one core and a memory limit of 1 GiB,
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Soulshale (vanilla profile) | 100 % CPU, 1024 MiB | 0.62 | 61.5 | straight:sprint | 3.41 | 6.73 | 9.71 | 180 | 0 |
 | Soulshale (vanilla profile) | 100 % CPU, 1024 MiB | 0.62 | 61.5 | straight:10 | 3.7 | 6.6 | 8.76 | 194 | 0 |
-| Soulshale (paper profile) | 100 % CPU, 1024 MiB | 0.63 | 92.28 | straight:sprint | 2.46 | 8.33 | 17.16 | 187 | 0 |
-| Soulshale (paper profile) | 100 % CPU, 1024 MiB | 0.63 | 92.28 | straight:10 | 2.87 | 7.91 | 10.38 | 196 | 0 |
+| Soulshale (balanced profile) | 100 % CPU, 1024 MiB | 0.63 | 92.28 | straight:sprint | 2.46 | 8.33 | 17.16 | 187 | 0 |
+| Soulshale (balanced profile) | 100 % CPU, 1024 MiB | 0.63 | 92.28 | straight:10 | 2.87 | 7.91 | 10.38 | 196 | 0 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #a371f7"}}}}%%
 xychart-beta
     title "MSPT max with one moving player (ms, lower is better)"
-    x-axis ["Soulshale vanilla", " ", "Soulshale paper"]
+    x-axis ["Soulshale vanilla", " ", "Soulshale balanced"]
     y-axis "ms" 0 --> 20
     bar [9.71, 0, 0]
     bar [0, 0, 17.16]
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 9.71 ms vs Vanilla not measured yet
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 17.16 ms vs PaperMC not measured yet
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 17.16 ms vs PaperMC not measured yet
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7"}}}}%%
@@ -635,9 +635,9 @@ Bots fly straight at y 300 in random directions, first 50 at creative flight spe
 | Vanilla | 50 / 50 | 27.8 | 55.44 | 132 | 359 | 1836 | 12225 | 381 | 71.6 | 9 / 5009 | 32.76 | 8.68 | 6.38 | 70.35 | 8.78 | – | – / – | – | 48.61 | 0 |
 | Vanilla | 50 / 50 | 24 | 47.32 | 68.26 | 106 | 2469 | 25190 | 366 | 29.2 | 1 / – | 7.71 | 3.84 | 4.38 | 86.89 | 19.02 | – | – / – | – | 54.98 | 0 |
 | Vanilla | 100 / 100 | 47.08 | 67.82 | 149 | 295 | 3687 | 25071 | 266 | 28.5 | 7 / 2967 | 10.42 | 2.1 | 1.6 | 97.8 | 12.65 | – | – / – | – | 50.4 | 0 |
-| Soulshale (paper profile) | 50 / 50 | 19.49 | 27.19 | 31.59 | 35.68 | 766 | 12096 | 367 | 144 | 4 / 831 | 51.2 | 23.12 | 19.45 | 9.57 | 3.17 | 2228 | 4630 / 7949 | 32.31 | 18.99 | 0 |
-| Soulshale (paper profile) | 50 / 50 | 18.54 | 25.31 | 28.54 | 951 | 1063 | 18181 | 354 | 70.6 | 1 / – | 55.3 | 7.95 | 14.01 | 58.05 | 8.9 | – | 4392 / 11772 | 70.07 | 53.39 | 0 |
-| Soulshale (paper profile) | 100 / 100 | 33.66 | 43.53 | 48.5 | 58.8 | 1349 | 12012 | 365 | 47.2 | 3 / 83.49 | 56.78 | 7.19 | 9.39 | 87.06 | 5.07 | 356 | 3980 / 49515 | 63.71 | 49.82 | 0 |
+| Soulshale (balanced profile) | 50 / 50 | 19.49 | 27.19 | 31.59 | 35.68 | 766 | 12096 | 367 | 144 | 4 / 831 | 51.2 | 23.12 | 19.45 | 9.57 | 3.17 | 2228 | 4630 / 7949 | 32.31 | 18.99 | 0 |
+| Soulshale (balanced profile) | 50 / 50 | 18.54 | 25.31 | 28.54 | 951 | 1063 | 18181 | 354 | 70.6 | 1 / – | 55.3 | 7.95 | 14.01 | 58.05 | 8.9 | – | 4392 / 11772 | 70.07 | 53.39 | 0 |
+| Soulshale (balanced profile) | 100 / 100 | 33.66 | 43.53 | 48.5 | 58.8 | 1349 | 12012 | 365 | 47.2 | 3 / 83.49 | 56.78 | 7.19 | 9.39 | 87.06 | 5.07 | 356 | 3980 / 49515 | 63.71 | 49.82 | 0 |
 | PaperMC | 50 / 50 | 9.5 | 15.69 | 31 | 43.3 | 1689 | 5667 | 193 | 12.2 | 11 / 5550 | 0.43 | 1.07 | 5.44 | 74.71 | 35.92 | – | – / – | – | 64.53 | 0 |
 | PaperMC | 50 / 50 | 8.79 | 12.98 | 25.49 | 48.7 | 2166 | 15433 | 174 | 6.4 | 1 / – | 0.23 | 0.61 | 3.1 | 90.73 | 56.9 | – | – / – | – | 64.82 | 0 |
 | PaperMC | 100 / 100 | 45.04 | 113 | 160 | 438 | 2704 | 13228 | 261 | 11.8 | 5 / 1443 | 32 | 1.25 | 3.86 | 94.69 | 20.82 | – | – / – | – | 62.11 | 0 |
@@ -646,7 +646,7 @@ Bots fly straight at y 300 in random directions, first 50 at creative flight spe
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "holes near players at 100 boats (%, lower is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "%" 0 --> 100
     bar [47.99, 0, 0, 0, 0]
     bar [0, 50.4, 0, 0, 0]
@@ -655,7 +655,7 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 47.99 % vs Vanilla 50.4 %; Soulshale vanilla 1.1× better
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 49.82 % vs PaperMC 62.11 %; Soulshale paper 1.2× better
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 49.82 % vs PaperMC 62.11 %; Soulshale balanced 1.2× better
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #f0883e"}}}}%%
@@ -679,9 +679,9 @@ Bots fly to random points within 1 500 blocks of the spawn and stay there: every
 | Soulshale (vanilla profile) | 500 / 500 | 196 | 214 | 226 | 228 | 1698 | 3167 | 306 | 10.6 | 15.01 / 780 | 202 | 1.74 | 0.8 | 91.73 | 3.51 | 2339 | 47323 / 188766 | 38.17 | 11.12 | 0 |
 | Vanilla (failed) | 100 / 100 | 44.89 | 66.23 | 95.78 | 191 | 1708 | 5075 | 309 | 55.9 | 13 / 4542 | 13.16 | 4.72 | 2.95 | 95.79 | 6.55 | 80204 | – / – | – | 41.61 | 0 |
 | Vanilla (failed) | 0 / 250 | – | – | – | – | 0 | – | – | – | 102 / 33710 | – | – | – | – | – | 2453 | – / – | – | – | 0 |
-| Soulshale (paper profile) | 100 / 100 | 26.02 | 35.25 | 45.4 | 82.35 | 1207 | 10679 | 367 | 40.8 | 6 / 69.77 | 48.68 | 5.88 | 5.8 | 69.95 | 6.25 | 2160 | 4365 / 51353 | 53.55 | 28.8 | 0 |
-| Soulshale (paper profile) | 250 / 250 | 91.05 | 111 | 137 | 157 | 1733 | 6427 | 374 | 17.56 | 8 / 291 | 95.37 | 2.6 | 0.94 | 80.83 | 5.76 | 1123 | 19660 / 111153 | 19.99 | 2.53 | 0 |
-| Soulshale (paper profile) | 500 / 500 | 121 | 140 | 157 | 172 | 2182 | 4132 | 332 | 3.58 | 15.01 / 443 | 122 | 0.22 | 0.01 | 89.67 | 30.44 | 1610 | 26492 / 163500 | 10.88 | 0.08 | 0 |
+| Soulshale (balanced profile) | 100 / 100 | 26.02 | 35.25 | 45.4 | 82.35 | 1207 | 10679 | 367 | 40.8 | 6 / 69.77 | 48.68 | 5.88 | 5.8 | 69.95 | 6.25 | 2160 | 4365 / 51353 | 53.55 | 28.8 | 0 |
+| Soulshale (balanced profile) | 250 / 250 | 91.05 | 111 | 137 | 157 | 1733 | 6427 | 374 | 17.56 | 8 / 291 | 95.37 | 2.6 | 0.94 | 80.83 | 5.76 | 1123 | 19660 / 111153 | 19.99 | 2.53 | 0 |
+| Soulshale (balanced profile) | 500 / 500 | 121 | 140 | 157 | 172 | 2182 | 4132 | 332 | 3.58 | 15.01 / 443 | 122 | 0.22 | 0.01 | 89.67 | 30.44 | 1610 | 26492 / 163500 | 10.88 | 0.08 | 0 |
 | PaperMC (failed) | 100 / 100 | 41.33 | 55.88 | 71.68 | 78.3 | 1981 | 5883 | 280 | 13.3 | 19 / 5791 | 2.37 | 1.13 | 3.65 | 94.5 | 24.76 | 61043 | – / – | – | 59.59 | 0 |
 | PaperMC (failed) | 250 / 250 | 264 | 609 | 696 | 696 | 3606 | 9011 | 278 | 9.12 | 54.01 / 18420 | 29.08 | 1.02 | 1.81 | 96.55 | 10.85 | 206032 | – / – | – | 46.65 | 0 |
 | PaperMC (failed) | 327 / 500 | 496 | 2316 | 2615 | 2615 | 6195 | 14995 | 321 | 2.87 | 340 / 97285 | 5.39 | 0.38 | 0.26 | 98.99 | 26.13 | 618324 | – / – | – | 19.58 | 0 |
@@ -690,19 +690,19 @@ Bots fly to random points within 1 500 blocks of the spawn and stay there: every
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #a371f7"}}}}%%
 xychart-beta
     title "MSPT p95 at 500 players (ms, lower is better)"
-    x-axis ["Soulshale vanilla", " ", "Soulshale paper"]
+    x-axis ["Soulshale vanilla", " ", "Soulshale balanced"]
     y-axis "ms" 0 --> 250
     bar [214, 0, 0]
     bar [0, 0, 140]
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 214 ms vs Vanilla failed³
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 140 ms vs PaperMC failed³
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 140 ms vs PaperMC failed³
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #a371f7"}}}}%%
 xychart-beta
-    title "History: MSPT p95 at 500 players (ms; Soulshale vanilla, Soulshale paper)"
+    title "History: MSPT p95 at 500 players (ms; Soulshale vanilla, Soulshale balanced)"
     x-axis ["1129", "1130", "1201", "1202", "1204", "1204", "1204", "1208", "1210"]
     y-axis "ms"
     line [291, 284, 284, 286, 293, 239, 241, 222, 214]
@@ -723,27 +723,27 @@ Notes:
 | Soulshale (vanilla profile) | 1000 / 1000 | 78.53 | 90.66 | 98.1 | 126 | 695 | 557 | 266 | 506 | 59.02 / 308 | 128 | 5.28 | 0 | – | 0.5 | 931 | – / – | – | 0 | 0 |
 | Soulshale (vanilla profile) | 1937 / 2000 | 128 | 170 | 208 | 208 | 1099 | 501 | 246 | 302 | 77.02 / 6177 | 886 | 2.37 | 0 | – | 0.54 | 7142 | – / – | – | 0.92 | 0 |
 | Vanilla (failed) | 0 / 1000 | – | – | – | – | 0 | – | – | – | 145 / 48658 | – | – | – | – | – | – | – / – | – | – | 0 |
-| Soulshale (paper profile) | 1000 / 1000 | 69.24 | 80.57 | 85.87 | 99.97 | 641 | 465 | 271 | 505 | 59.02 / 299 | 105 | 5.34 | 0 | – | 0.51 | 804 | – / – | – | 0 | 0 |
-| Soulshale (paper profile) | 1949 / 2000 | 121 | 179 | 237 | 237 | 1180 | 522 | 253 | 298 | 83.03 / 5871 | 736 | 1.73 | 0 | – | 0.75 | 6728 | – / – | – | 0.45 | 0 |
+| Soulshale (balanced profile) | 1000 / 1000 | 69.24 | 80.57 | 85.87 | 99.97 | 641 | 465 | 271 | 505 | 59.02 / 299 | 105 | 5.34 | 0 | – | 0.51 | 804 | – / – | – | 0 | 0 |
+| Soulshale (balanced profile) | 1949 / 2000 | 121 | 179 | 237 | 237 | 1180 | 522 | 253 | 298 | 83.03 / 5871 | 736 | 1.73 | 0 | – | 0.75 | 6728 | – / – | – | 0.45 | 0 |
 | PaperMC | 132 / 1000 | 2.8 | 674 | 1056 | 1056 | 1887 | 3574 | 388 | 93.79 | 64.01 / 36779 | 914 | 2.51 | 0 | – | 11.92 | 61136 | 2735 / 10135 | 72.89 | 8.09 | 95 |
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #a371f7"}}}}%%
 xychart-beta
     title "time until the 1 000 more are in (s, lower is better)"
-    x-axis ["Soulshale vanilla", " ", "Soulshale paper"]
+    x-axis ["Soulshale vanilla", " ", "Soulshale balanced"]
     y-axis "s" 0 --> 100
     bar [77.02, 0, 0]
     bar [0, 0, 83.03]
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 77.02 s vs Vanilla failed³
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 83.03 s vs PaperMC –
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 83.03 s vs PaperMC –
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #a371f7"}}}}%%
 xychart-beta
-    title "History: time until the 1 000 more are in (s; Soulshale vanilla, Soulshale paper)"
+    title "History: time until the 1 000 more are in (s; Soulshale vanilla, Soulshale balanced)"
     x-axis ["1129", "1130", "1201", "1202", "1204", "1204", "1204", "1208", "1210"]
     y-axis "s"
     line [146, 125, 122, 141, 127, 115, 103, 109, 77.02]
@@ -768,11 +768,11 @@ Bots walk randomly within 48 blocks of the spawn, 60 s per step (measured over t
 | Soulshale (vanilla profile) | 2178 / 5000 | 146 | 165 | 180 | 181 | 1334 | 549 | 242 | 295 | 27.01 / 3528 | 929 | 1.33 | 0 | – | 0.86 | 5977 | – / – | – | 0.47 | 0 |
 | Vanilla (failed) | 100 / 100 | 58.82 | 126 | 209 | 415 | 1818 | 7441 | 369 | 99.3 | 12 / 4976 | 518 | 7.86 | 0 | – | 4.7 | 66992 | 774 / 4324 | 40 | 0 | 0 |
 | Vanilla (failed) | 0 / 500 | – | – | – | – | 0 | – | – | – | 101 / 50484 | – | – | – | – | – | 79906 | – / – | – | – | 0 |
-| Soulshale (paper profile) | 100 / 100 | 6.56 | 7.58 | 9.43 | 12.7 | 295 | 1072 | 42.04 | 81.3 | 6 / 105 | 46.72 | 5.34 | 0 | – | 0.79 | 1537 | – / – | – | 0 | 0 |
-| Soulshale (paper profile) | 500 / 500 | 23.57 | 25.63 | 27.21 | 29.91 | 364 | 355 | 126 | 303 | 22.01 / 10.4 | 47.03 | 5.71 | 0 | – | 0.44 | 285 | – / – | – | 0 | 0 |
-| Soulshale (paper profile) | 1000 / 1000 | 68.52 | 73.96 | 78.84 | 101 | 599 | 418 | 249 | 386 | 29.01 / 220 | 78.52 | 6.22 | 0 | – | 0.4 | 720 | – / – | – | 0 | 0 |
-| Soulshale (paper profile) | 2000 / 2000 | 133 | 189 | 228 | 262 | 1250 | 543 | 253 | 304 | 102 / 1615 | 574 | 1.77 | 0 | – | 0.72 | 2801 | – / – | – | 0.26 | 1 |
-| Soulshale (paper profile) | 2266 / 5000 | 165 | 254 | 332 | 363 | 1418 | 555 | 256 | 271 | 26.01 / 2854 | 714 | 1.76 | 0 | – | 0.67 | 4519 | 882 / 883 | 0 | 0.45 | 0 |
+| Soulshale (balanced profile) | 100 / 100 | 6.56 | 7.58 | 9.43 | 12.7 | 295 | 1072 | 42.04 | 81.3 | 6 / 105 | 46.72 | 5.34 | 0 | – | 0.79 | 1537 | – / – | – | 0 | 0 |
+| Soulshale (balanced profile) | 500 / 500 | 23.57 | 25.63 | 27.21 | 29.91 | 364 | 355 | 126 | 303 | 22.01 / 10.4 | 47.03 | 5.71 | 0 | – | 0.44 | 285 | – / – | – | 0 | 0 |
+| Soulshale (balanced profile) | 1000 / 1000 | 68.52 | 73.96 | 78.84 | 101 | 599 | 418 | 249 | 386 | 29.01 / 220 | 78.52 | 6.22 | 0 | – | 0.4 | 720 | – / – | – | 0 | 0 |
+| Soulshale (balanced profile) | 2000 / 2000 | 133 | 189 | 228 | 262 | 1250 | 543 | 253 | 304 | 102 / 1615 | 574 | 1.77 | 0 | – | 0.72 | 2801 | – / – | – | 0.26 | 1 |
+| Soulshale (balanced profile) | 2266 / 5000 | 165 | 254 | 332 | 363 | 1418 | 555 | 256 | 271 | 26.01 / 2854 | 714 | 1.76 | 0 | – | 0.67 | 4519 | 882 / 883 | 0 | 0.45 | 0 |
 | PaperMC (failed) | 100 / 100 | 45.36 | 408 | 538 | 908 | 2344 | 9740 | 394 | 162 | 26 / 9712 | 923 | 8.85 | 0 | – | 4.45 | 39805 | 917 / 3367 | 38.4 | 0 | 4 |
 | PaperMC (failed) | 161 / 500 | – | – | – | – | 2394 | 6366 | 399 | 74.78 | 27.01 / 74914 | 964 | 1.4 | 0 | – | 18.5 | 80254 | 4558 / 12245 | 83.37 | 2.96 | 311 |
 
@@ -780,7 +780,7 @@ Bots walk randomly within 48 blocks of the spawn, 60 s per step (measured over t
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
     title "most players with MSPT p95 under 50 ms (players, higher is better)"
-    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale paper", "PaperMC"]
+    x-axis ["Soulshale vanilla", "Vanilla", " ", "Soulshale balanced", "PaperMC"]
     y-axis "players" 0 --> 1000
     bar [500, 0, 0, 0, 0]
     bar [0, 0, 0, 0, 0]
@@ -789,12 +789,12 @@ xychart-beta
 ```
 
 - 🟦🟩 **Vanilla behaviour:** Soulshale vanilla 500 players vs Vanilla 0 players
-- 🟪🟧 **Paper's optimisations:** Soulshale paper 500 players vs PaperMC 0 players
+- 🟪🟧 **Optimised defaults:** Soulshale balanced 500 players vs PaperMC 0 players
 
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#2f81f7, #3fb950, #a371f7, #f0883e"}}}}%%
 xychart-beta
-    title "History: most players with MSPT p95 under 50 ms (players; Soulshale vanilla, Vanilla, Soulshale paper, PaperMC)"
+    title "History: most players with MSPT p95 under 50 ms (players; Soulshale vanilla, Vanilla, Soulshale balanced, PaperMC)"
     x-axis ["1129", "1130", "1201", "1202", "1204", "1204", "1204", "1208", "1212"]
     y-axis "players"
     line [500, 500, 500, 500, 500, 500, 500, 500, 500]
@@ -807,6 +807,6 @@ Notes:
 
 - Soulshale (vanilla profile): ramp ended at 5000 players (2178 online): the load bots used 200 % of their 2 CPUs, a limit of the benchmark machine, not of the server
 - Vanilla: failed at 500 players (151 online, then the server stopped)
-- Soulshale (paper profile): ramp ended at 5000 players (2266 online): the load bots used 200 % of their 2 CPUs, a limit of the benchmark machine, not of the server
+- Soulshale (balanced profile): ramp ended at 5000 players (2266 online): the load bots used 200 % of their 2 CPUs, a limit of the benchmark machine, not of the server
 - PaperMC: failed at 500 players (161 online)
 

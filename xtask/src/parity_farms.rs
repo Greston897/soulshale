@@ -13,7 +13,7 @@ use crate::Result;
 use crate::vanilla::{java_tool, run};
 
 /// The worlds of the check: farms, mob and villager farms, item sorters and storage. Dupers are
-/// left out (`paper` turns their Vanilla dupes off on purpose), and so are worlds that produce no
+/// left out (`balanced` turns their Vanilla dupes off on purpose), and so are worlds that produce no
 /// items on their own (flying machines, trading halls, farms whose kill chamber is not in the
 /// file or whose mobs get stuck; the reason is in their corpus entry).
 const WORLDS: &[&str] = &[
@@ -44,7 +44,7 @@ const OVERLOAD: &str = "\n[performance.overload]\ntick-millis = 1\n\n\
 /// `cargo xtask parity farms [--profile NAME] [--config FILE] [--no-overload] [--ticks N]
 /// [--tolerance PERCENT] [--slack ITEMS] [--jobs N] [--heap SIZE] [<world>...]`.
 pub fn farms(root: &Path, args: &[&str]) -> Result<()> {
-    let mut profile = "paper".to_owned();
+    let mut profile = "balanced".to_owned();
     let mut config = String::new();
     let mut overload = true;
     let mut ticks = TICKS;

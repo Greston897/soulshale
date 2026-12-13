@@ -12,8 +12,9 @@ Crates: `soulshale-server`, `soulshale-config`, binary `soulshale`.
   rule commented out, documented, with its range.
 - Every deviation from Vanilla and every setting is one declaration in the `rules!` catalogue
   (`catalogue.rs`): field, TOML key, `Kind`, optional `range = [min, max]`, optional
-  `restart = true`, and per-profile values (`vanilla`, `technical`, `paper`, `spigot`,
-  `performance`; missing profiles take the `vanilla` value). The macro generates the typed structs, TOML access by
+  `restart = true`, and per-profile values (`vanilla`, `balanced`, `spigot`,
+  `performance`, `crowd`; missing profiles take the `vanilla` value, `performance` builds on
+  `balanced`, `crowd` on `performance`). The macro generates the typed structs, TOML access by
   dotted key and the `RuleInfo` table used for docs and validation.
 - Two rule sets: `ServerRules` (server scope) and `WorldRules` (overridable per world). Both
   read from the top level of `soulshale.toml`; group keys must be unique across both.
@@ -21,13 +22,16 @@ Crates: `soulshale-server`, `soulshale-config`, binary `soulshale`.
   `performance.autosave`, `performance.distances`, …). New systems add their knobs there.
 - Layers, lowest first: profile → global keys → world section → environment variables
   `SOULSHALE_<KEY>` (dots become `__`, dashes `_`; `SOULSHALE_PROFILE` selects the profile).
+- Retired profile names (`RETIRED_PROFILES` in `rule.rs`: `paper` → `balanced`, `technical` →
+  `vanilla`) are rewritten in `soulshale.toml` once on start with an info line;
+  `SOULSHALE_PROFILE` still accepts them with a warning.
 - Rules without `restart = true` are hot-reloadable: `soulshale reload config` builds a new
   `Config` and swaps the world rules between ticks. Changed `restart` rules log a warning.
 - `Kind::Setting` marks operational settings that do not change game behaviour (thread
   counts, watchdog).
-- Exploit rules (`exploits.*`) keep Vanilla behaviour in the `vanilla` profile; `paper` fixes
-  them. `performance.tick.parallel-dimensions` is off in the `vanilla` and `technical` profiles
-  (Vanilla's exact tick order) and on in `paper`, `spigot` and `performance`.
+- Exploit rules (`exploits.*`) keep Vanilla behaviour in the `vanilla` profile; `balanced` fixes
+  them. `performance.tick.parallel-dimensions` is off in the `vanilla` profile (Vanilla's exact
+  tick order) and on in `balanced`, `spigot` and `performance`.
 - `anticheat.digging.fast-break-check` (`Kind::Fix`): Vanilla's delayed destroy after a
   premature "stop digging" counts the start tick as the ticks spent, so start-and-stop breaks
   any block once the player has been online for a while. Off in every profile (tick-exact
@@ -81,12 +85,12 @@ the embedder's defaults through `Config::adapt_default`, values it fixes by assi
   the next deadline (Vanilla's `waitUntilNextTick`).
 - **Server tick**: G1 (console commands and global tasks, `&mut Server`) → world phase →
   cross-world hand-offs in world order → G2 (player list, autosave).
-- **Tile region mode** (`performance.region-threading`, on in the `paper`, `performance` and
+- **Tile region mode** (`performance.region-threading`, on in the `balanced`, `performance` and
   `crowd` profiles): natural spawning and random ticks of one world run per tile on the
   compute pool; see `region-threading.md`.
 - **Sequential mode**: the server thread ticks the worlds in Vanilla order (overworld, nether,
   end). `TickContext::in_world` runs on the other world immediately.
-- **Parallel mode** (`performance.tick.parallel-dimensions`, on in the `paper`, `spigot` and
+- **Parallel mode** (`performance.tick.parallel-dimensions`, on in the `balanced`, `spigot` and
   `performance` profiles): every world has a thread that owns it, ticks on command and runs
   the world's tasks between ticks. `in_world` is queued and runs after the world phase,
   before the target's next tick. A panicking world thread stops the server.

@@ -235,8 +235,8 @@ fn lagging_tick_counts_fast_flight_in_real_time() {
     use soulshale_config::Profile;
     for (profile, elapsed_ms, arrives) in [
         (Profile::Vanilla, 500, false),
-        (Profile::Paper, 500, true),
-        (Profile::Paper, 0, false),
+        (Profile::Balanced, 500, true),
+        (Profile::Balanced, 0, false),
     ] {
         let rules =
             <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(profile)
@@ -394,10 +394,13 @@ fn moves_into_unsent_chunks_are_held() {
         };
     let vanilla = rules();
     assert!(!vanilla.unsent_chunk_check, "off in the vanilla profile");
-    let paper = <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(
-        soulshale_config::Profile::Paper,
+    let balanced = <soulshale_config::WorldRules as soulshale_config::RuleSet>::for_profile(
+        soulshale_config::Profile::Balanced,
     );
-    assert!(paper.movement.unsent_chunk_check, "on in the paper profile");
+    assert!(
+        balanced.movement.unsent_chunk_check,
+        "on in the balanced profile"
+    );
     let rules = MovementRules {
         unsent_chunk_check: true,
         ..vanilla

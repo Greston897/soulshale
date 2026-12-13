@@ -85,9 +85,12 @@ pub fn render() -> String {
          colours off, `FORCE_COLOR` or `CLICOLOR_FORCE` on (a panel that reads a pipe).\n\n\
          ## Profiles\n\n\
          `profile` in `soulshale.toml` presets every rule; single keys override it. The \
-         default is `paper`; set `profile = \"vanilla\"` for the most exact Vanilla behaviour. \
-         A `soulshale.toml` without `profile` (written before `paper` became the default) gets \
-         `profile = \"vanilla\"` written into it once, so the server keeps its behaviour.\n\n\
+         default is `balanced`; set `profile = \"vanilla\"` for the most exact Vanilla behaviour. \
+         A `soulshale.toml` without `profile` (written before a non-Vanilla default existed) \
+         gets `profile = \"vanilla\"` written into it once, so the server keeps its behaviour. \
+         Retired profile names are rewritten once on start: `paper` to `balanced` (renamed, \
+         same values), `technical` to `vanilla` (it had Vanilla's values); \
+         `SOULSHALE_PROFILE` still accepts them with a warning.\n\n\
          | Profile | What |\n|---|---|\n",
     );
     for profile in Profile::ALL {
@@ -96,18 +99,19 @@ pub fn render() -> String {
                 "Vanilla behaviour, tick for tick: the most exact Vanilla behaviour. Deviates only \
                  to close security holes."
             }
-            Profile::Technical => "Vanilla plus what technical players need.",
-            Profile::Paper => {
-                "Paper's defaults: behaves like a default Paper server (the default)."
+            Profile::Balanced => {
+                "The default: faster than Vanilla without changing anything players notice. \
+                 Redstone, farms and plugins keep working; known exploits (TNT, rail and carpet \
+                 duplication, ...) are off."
             }
             Profile::Spigot => "Spigot's defaults, including Spigot's world folder layout.",
             Profile::Performance => {
-                "`paper` plus Soulshale's strongest optimisations that change Vanilla behaviour \
+                "`balanced` plus Soulshale's strongest optimisations that change Vanilla behaviour \
                  only a little (activation range, merge radii, spawn intervals and despawn \
                  tuning, simulation distance 8, overload protection, only the chunks of the \
                  client's view circle loaded fully: farms and redstone in the corners of the \
                  simulation distance stop while the player is away). Rules it does not set take \
-                 the `paper` value."
+                 the `balanced` value."
             }
             Profile::Crowd => {
                 "`performance` plus crowd mode (`performance.crowd`) for thousands of players in \

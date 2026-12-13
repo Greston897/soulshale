@@ -33,7 +33,7 @@ into plugins/openbukkit/ and says every step in the log.
 
 Settings: server.properties as in Vanilla, plus soulshale.toml. Every key can also
 be set as an environment variable SOULSHALE_<KEY>, e.g. SOULSHALE_SERVER_PORT=25566.
-The default profile is paper (behaves like a default Paper server); set
+The default profile is balanced (faster than Vanilla without changes players notice); set
 profile = "vanilla" in soulshale.toml for the most exact Vanilla behaviour.
 
 Windows:

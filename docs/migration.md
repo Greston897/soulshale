@@ -13,7 +13,7 @@ A later start reads the written `soulshale.toml` as usual; delete it to run the 
 | Source | Taken over |
 |---|---|
 | `server.properties` | Read as on any server (Vanilla's keys). Soulshale writes it back with all its keys; the original is kept in `soulshale-migration/server.properties`. |
-| The server's kind | `profile = "paper"` with Paper's `config/` files, else `profile = "spigot"`. |
+| The server's kind | `profile = "balanced"` with Paper's `config/` files, else `profile = "spigot"`. |
 | `bukkit.yml` | `spawn-limits.*` (mob caps), `ticks-per.*-spawns` (spawn intervals), `ticks-per.autosave`, `worlds.<world>.generator` (as `bukkit:<Plugin>[:<id>]`). |
 | `spigot.yml` `world-settings.default` and `world-settings.<world>` | View and simulation distance, `merge-radius`, `item-despawn-rate`, `arrow-despawn-rate`, `entity-activation-range` (ranges, villager immunities, `wake-up-inactive`), `entity-tracking-range` (players, animals, monsters, misc), `ticks-per.hopper-*`, `max-tnt-per-tick`, `max-entity-collisions`. |
 | `spigot.yml` `settings.bungeecord` | `proxy.bungeecord` (BungeeCord forwarding), with the `allowed-tokens` of `plugins/BungeeGuard/config.yml` as `proxy.bungeeguard-tokens` (Soulshale checks them itself). |

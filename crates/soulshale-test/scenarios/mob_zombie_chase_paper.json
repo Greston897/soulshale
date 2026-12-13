@@ -1,5 +1,5 @@
 {
-  "description": "The paper profile (#799) on mob_zombie_chase: A zombie at night chases a survival player around the end of a wall in a closed stone arena: target selection by line of sight past the wall, path finding around it, melee attacks on the player.",
+  "description": "The balanced profile (#799) on mob_zombie_chase: A zombie at night chases a survival player around the end of a wall in a closed stone arena: target selection by line of sight past the wall, path finding around it, melee attacks on the player.",
   "time": 18000,
   "region": [
     [
@@ -108,6 +108,6 @@
       "finalize": false
     }
   ],
-  "profile": "paper",
+  "profile": "balanced",
   "tier": "fast"
 }

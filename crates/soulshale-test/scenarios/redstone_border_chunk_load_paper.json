@@ -1,7 +1,7 @@
 {
-  "description": "The paper profile (#799) on redstone_border_chunk_load: A redstone wire line runs from the border chunk (level 33) into the chunk behind it (level 34) and a block is placed two chunks behind the border (level 35): like Vanilla's getBlockState and setBlock, the chunks are loaded synchronously with an unknown ticket that keeps them accessible for one tick, and a second update chain resets the ticket.",
+  "description": "The balanced profile (#799) on redstone_border_chunk_load: A redstone wire line runs from the border chunk (level 33) into the chunk behind it (level 34) and a block is placed two chunks behind the border (level 35): like Vanilla's getBlockState and setBlock, the chunks are loaded synchronously with an unknown ticket that keeps them accessible for one tick, and a second update chain resets the ticket.",
   "tier": "fast",
-  "profile": "paper",
+  "profile": "balanced",
   "region": [
     [
       60,
