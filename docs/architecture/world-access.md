@@ -72,7 +72,9 @@ region mode need. Do not hand an entity tick `&mut Level`.
   where Vanilla checks `hasChunkAt`, `isLoaded` or `getChunkNow` first. Everything else reads
   without loading: `Level::block` (air when the chunk is not live) or the read view.
 - A guard may only be added where Vanilla has one; removing a load that Vanilla does changes
-  the result of the read.
+  the result of the read. The one exception is a profile rule that documents the deviation:
+  `performance.chunks.dragon-arena-in-background` lets the dragon fight wait for its arena
+  chunks instead of generating them while the End's tick waits.
 - Making the wait cheaper (priority for the chunk's jobs, the waiting thread running them) is
   allowed and changes nothing in the game.
 - Counter: `Chunks::sync_loads` (count and time waited); every load is logged at debug level

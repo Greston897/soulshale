@@ -460,7 +460,8 @@ impl DragonFight {
             let chunk = ChunkPos::new(x, c.z + 8);
             // `LevelChunk.getFullStatus` follows the holder's ticket level, which tickets added
             // since the chunk system's last run do not change yet; `getChunk(x, z, FULL,
-            // false)` loads or generates the chunk while the world thread waits.
+            // false)` loads or generates the chunk while the world thread waits, which
+            // `dragon-arena-in-background` leaves to the chunk system's background work.
             if level
                 .chunks
                 .holder_level(chunk)
@@ -468,7 +469,13 @@ impl DragonFight {
             {
                 return false;
             }
-            level.load_chunk(chunk);
+            if level.settings.dragon_arena_in_background {
+                if !level.chunks.is_full(chunk) {
+                    return false;
+                }
+            } else {
+                level.load_chunk(chunk);
+            }
         }
         (-1..=1)
             .all(|dx| (-1..=1).all(|dz| level.entities_loaded(ChunkPos::new(c.x + dx, c.z + dz))))
