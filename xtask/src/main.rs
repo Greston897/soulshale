@@ -481,7 +481,7 @@ pub const USAGE: &str = "usage:
                  [--b-rule <k=v>]... [--host <host>] -- loadtest <args> | bench <scenario>... <args>
       Before/after comparison of two server builds on the first free A/B machine:
       soulshale-bench2, or the benchmark mini-PC outside its nightly series (a pair starts
-      there only with an hour left before 22:00 Europe/Berlin and gives it up when its runs say
+      there only with an hour left before 03:00 Europe/Berlin and gives it up when its runs say
       it would not end in time; --host takes only the one machine). A and B always run on the
       same machine; the summary names it and its noise (A/A spread). <A> and <B> are git
       revisions (built with release-fast in the worktree target/ab/tree on the build box through
