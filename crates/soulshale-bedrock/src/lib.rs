@@ -16,11 +16,20 @@
 //! knockback, explosions, health, hunger, experience, death and respawn, dimension changes and
 //! server switches behind a proxy, time and weather, the world border, particles and sounds that
 //! have a Bedrock counterpart, chat, commands (the Java command tree with syntax hints), titles,
-//! boss bars, scoreboards and teams, advancements, maps, dialogs, game mode and abilities. Forms
-//! are offered to plugins through [`Forms`]. Not translated: statistics (Bedrock has no screen
-//! for them), custom chat completions, deleted chat messages, the tab list header and footer,
-//! biome changes without a chunk resend, removing unlocked recipes, the border warning delay,
-//! particles and sounds without a Bedrock counterpart (such as the pufferfish sting).
+//! boss bars, scoreboards and teams, advancements, maps, dialogs, game mode and abilities. Biome
+//! changes (`/fillbiome`) reach a Bedrock player as the whole chunk again, as Bedrock cannot
+//! replace a chunk's biomes; removed recipes as the whole crafting data again, as Bedrock cannot
+//! take single recipes back; the border warning time widens the particle wall of a moving
+//! border. Sounds and particles Bedrock lacks take the closest Bedrock one (ice sounds as glass,
+//! the pufferfish sting as a bee sting, landing drips as falling ones, ...). Forms are offered
+//! to plugins through [`Forms`].
+//!
+//! Not translated, for want of a Bedrock counterpart: statistics (Bedrock has no statistics
+//! screen and nothing in its menus to ask for one), custom chat completions (Bedrock completes
+//! commands only), deleted chat messages (Bedrock cannot take a chat line back), the tab list
+//! header and footer (Bedrock's player list has neither), and particles and sounds with nothing
+//! close on Bedrock or that need options Bedrock effects cannot take (block, item, dust and
+//! potion colours, vibrations and trails, the pufferfish puffing up).
 
 #![forbid(unsafe_code)]
 

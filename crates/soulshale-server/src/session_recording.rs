@@ -438,8 +438,7 @@ fn counts(player: &PlayerData) -> bool {
 /// frontend, or a Floodgate-style UUID (`00000000-0000-0000-<XUID>`, Bedrock players behind
 /// a proxy).
 fn is_bedrock(uuid: u128, player: &PlayerData) -> bool {
-    (player.connection.is_virtual && !player.connection.chunks.is_memory_connection())
-        || (uuid >> 64 == 0 && uuid != 0)
+    player.connection.is_bedrock() || (uuid >> 64 == 0 && uuid != 0)
 }
 
 /// Moves a player sends before its move packets tell its edition ([`bedrock_players`]).

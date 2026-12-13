@@ -42,6 +42,8 @@ pub(super) struct Border {
     lerp_start: Instant,
     lerp: Duration,
     warning_blocks: f64,
+    /// `WorldBorder.warningTime` (ticks): a moving border warns this long before it arrives.
+    warning_time: f64,
     absolute_max: f64,
     /// When the wall was last drawn (at most every [`WALL_EVERY`], however fast the client
     /// sends movement).
@@ -57,6 +59,7 @@ impl Default for Border {
             lerp_start: soulshale_platform::time::now(),
             lerp: Duration::ZERO,
             warning_blocks: 5.0,
+            warning_time: 300.0,
             absolute_max: 29_999_984.0,
             drawn: soulshale_platform::time::now(),
         }
@@ -73,11 +76,26 @@ impl Border {
         self.from + (self.to - self.from) * t
     }
 
-    fn set_lerp(&mut self, from: f64, to: f64, millis: i64) {
+    /// A lerp over `ticks` game ticks (the 26.x border counts ticks, not milliseconds).
+    fn set_lerp(&mut self, from: f64, to: f64, ticks: i64) {
         self.from = from;
         self.to = to;
         self.lerp_start = soulshale_platform::time::now();
-        self.lerp = Duration::from_millis(u64::try_from(millis).unwrap_or(0));
+        self.lerp = Duration::from_millis(u64::try_from(ticks).unwrap_or(0).saturating_mul(50));
+    }
+
+    /// The distance from the border at which the Java client warns (`Gui.renderVignette`):
+    /// the warning blocks, or for a moving border the distance it covers in the warning time
+    /// (at most the rest of the move).
+    fn warning(&self, now: Instant) -> f64 {
+        let ticks = self.lerp.as_secs_f64() * 20.0;
+        let moving = if ticks > 0.0 && now.saturating_duration_since(self.lerp_start) < self.lerp {
+            let speed = (self.from - self.to).abs() / ticks;
+            (speed * self.warning_time).min((self.to - self.size(now)).abs())
+        } else {
+            0.0
+        };
+        self.warning_blocks.max(moving)
     }
 
     /// `(min x, min z, max x, max z)`.
@@ -234,6 +252,7 @@ impl Session {
                     b.set_lerp(p.old_size, p.new_size, p.lerp_time);
                     b.absolute_max = f64::from(p.absolute_max_size.max(1));
                     b.warning_blocks = f64::from(p.warning_blocks.max(0));
+                    b.warning_time = f64::from(p.warning_time.max(0));
                 }
             }
             ids::SET_BORDER_CENTER => {
@@ -254,6 +273,11 @@ impl Session {
             ids::SET_BORDER_WARNING_DISTANCE => {
                 if let Ok(p) = pcb::SetBorderWarningDistance::decode(r) {
                     b.warning_blocks = f64::from(p.warning_blocks.max(0));
+                }
+            }
+            ids::SET_BORDER_WARNING_DELAY => {
+                if let Ok(p) = pcb::SetBorderWarningDelay::decode(r) {
+                    b.warning_time = f64::from(p.warning_delay.max(0));
                 }
             }
             _ => {}
@@ -281,7 +305,7 @@ impl Session {
         }
         self.border.drawn = now;
         let bounds = self.border.bounds(now);
-        for p in wall(bounds, self.border.warning_blocks, pos) {
+        for p in wall(bounds, self.border.warning(now), pos) {
             self.send(id::LEVEL_EVENT, &bp::level_event(PARTICLE_DENY_BLOCK, p, 0));
         }
     }
@@ -390,6 +414,26 @@ mod tests {
         assert!(!done(&req, &[("a".into(), Some(1)), ("c".into(), None)]));
         assert!(done(&req, &[("b".into(), Some(1)), ("c".into(), Some(2))]));
         assert!(!done(&[], &[]));
+    }
+
+    #[test]
+    fn moving_border_warns_by_its_warning_time() {
+        let mut b = Border::default();
+        // 200 blocks in 2000 ticks: 0.1 blocks a tick, 300 ticks of warning: 30 blocks.
+        b.set_lerp(1000.0, 800.0, 2000);
+        assert_eq!(b.lerp, Duration::from_secs(100));
+        let now = b.lerp_start;
+        assert!((b.warning(now) - 30.0).abs() < 1e-9, "{}", b.warning(now));
+        b.warning_time = 20.0;
+        assert!(
+            (b.warning(now) - 5.0).abs() < 1e-9,
+            "warning blocks at least"
+        );
+        // At most the rest of the move; a static border warns by its warning blocks.
+        b.warning_time = 1e6;
+        assert!((b.warning(now) - 200.0).abs() < 1e-9);
+        b.set_lerp(800.0, 800.0, 0);
+        assert!((b.warning(b.lerp_start) - 5.0).abs() < 1e-9);
     }
 
     #[test]
