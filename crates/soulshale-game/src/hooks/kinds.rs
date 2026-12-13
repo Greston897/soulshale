@@ -137,7 +137,8 @@ event_kinds! {
     EntityResurrect = 0x20C,
     /// A player is about to dye a sheep; cancellable.
     SheepDyeWool = 0x20D,
-    /// An entity is about to drop an item on its own, e.g. a chicken's egg; cancellable.
+    /// An entity is about to drop an item on its own (`spawnAtLocation`, `throwItem`, a
+    /// shearing drop), e.g. a chicken's egg; cancellable: nothing drops.
     EntityDropItem = 0x20E,
     /// A command is about to change an attribute;
     /// cancellable.
@@ -278,9 +279,11 @@ event_kinds! {
     /// An entity is about to leave its vehicle; cancellable where
     /// Vanilla lets it stay.
     VehicleExit = 0x402,
-    /// Since 1.5. A boat or minecart is about to be placed from its item
+    /// Since 1.5. A boat or minecart is about to enter the world, from its item, a
+    /// dispenser, `/summon`, a structure or a plugin's spawn, before its `ENTITY_SPAWN`
     /// (`VehicleEvent`: `passenger` is the player who
-    /// places it); cancellable: nothing is placed and the item stays.
+    /// places it from its item, else zero); cancellable: it is not added and an item
+    /// stays.
     VehicleCreate = 0x403,
     /// Since 1.5. A boat or minecart is about to take damage; cancellable.
     VehicleDamage = 0x404,
@@ -556,6 +559,10 @@ event_kinds! {
     PlayerHarvestBlock = 0x13A,
     /// Since 1.30. A player puts an item into an item frame, takes it out or turns it; cancellable.
     PlayerItemFrameChange = 0x13B,
+    /// Since 1.32. A player picks a block (middle click); cancellable.
+    PlayerPickBlock = 0x13E,
+    /// Since 1.32. A player picks an entity (middle click); cancellable.
+    PlayerPickEntity = 0x13F,
     /// Since 1.30. The entities of a chunk were loaded.
     EntitiesLoad = 0x718,
     /// Since 1.30. The entities of a chunk are about to be unloaded.

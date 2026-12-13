@@ -104,6 +104,7 @@ fn apply(level: &mut Level, out: Vec<Effect>, mut cx: MobContext) {
                 pos, range, packet, ..
             } => level.output().push_nearby((pos, range, packet)),
             Effect::DropItem {
+                dropper,
                 uuid,
                 random,
                 pos,
@@ -112,6 +113,7 @@ fn apply(level: &mut Level, out: Vec<Effect>, mut cx: MobContext) {
                 pickup_delay,
                 stack,
             } => {
+                let item = crate::item::item_id(&stack);
                 let network_id = level.network_ids().next();
                 let id = level.entities.spawn_item(
                     network_id,
@@ -121,6 +123,21 @@ fn apply(level: &mut Level, out: Vec<Effect>, mut cx: MobContext) {
                     y_rot,
                     crate::item_entity::ItemData::new(stack, pickup_delay, None, random),
                 );
+                if let Some(dropper) = dropper
+                    && let Some(hooks) = level
+                        .entities
+                        .hooks_for(crate::hooks::EventKind::EntityDropItem)
+                    && !crate::hook_events::entity_drop_item(
+                        &*hooks,
+                        crate::hooks::HookWorld::of(level),
+                        dropper,
+                        uuid,
+                        item,
+                    )
+                {
+                    level.entities.despawn_unspawned(id);
+                    continue;
+                }
                 level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
             }
             Effect::Experience { pos, amount, .. } => level.output().experience.push((pos, amount)),

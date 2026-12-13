@@ -808,9 +808,11 @@ fn give_morning_gift(t: &mut Tick<'_, '_>) {
         f64::from(at.y),
         f64::from(at.z) + f64::from(soulshale_base::math::cos(f64::from(body))),
     );
+    let dropper = Some((t.core().uuid(), t.core().kind()));
     for stack in crate::mob::fam::brainy::gift_loot(t, "minecraft:gameplay/cat_morning_gift") {
         let (uuid, y_rot, velocity, random) = crate::mob::new_item_entity();
         t.env.out.push(crate::survival::Effect::DropItem {
+            dropper,
             random,
             uuid,
             pos,

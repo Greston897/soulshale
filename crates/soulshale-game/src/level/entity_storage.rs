@@ -312,6 +312,9 @@ impl Level {
             && ents
                 .hooks_for(crate::hooks::EventKind::ProjectileLaunch)
                 .is_none()
+            && ents
+                .hooks_for(crate::hooks::EventKind::VehicleCreate)
+                .is_none()
         {
             return f(&mut self.entities, None, &self.network_ids);
         }
@@ -331,6 +334,10 @@ impl Level {
             .entities
             .hooks_for(crate::hooks::EventKind::EntitySpawn)
             .is_some()
+            || self
+                .entities
+                .hooks_for(crate::hooks::EventKind::VehicleCreate)
+                .is_some()
         {
             for id in loaded {
                 if !self.spawned(id, reason, 0) {

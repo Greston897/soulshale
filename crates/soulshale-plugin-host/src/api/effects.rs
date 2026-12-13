@@ -9,7 +9,10 @@
 pub(crate) const CHANGES: &[(&str, &[&str])] = &[
     ("Advancements", &["load", "remove"]),
     ("Chunks", &["write_queued", "request"]),
-    ("Commands", &["run_console", "grant", "revoke", "remove"]),
+    (
+        "Commands",
+        &["run_console", "grant", "revoke", "remove", "set_storage"],
+    ),
     ("Data", &["modify_registry"]),
     (
         "Maps",
@@ -162,6 +165,8 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "add",
             "register_permission",
             "has_permission",
+            "storage",
+            "storage_keys",
         ],
     ),
     (

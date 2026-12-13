@@ -368,7 +368,9 @@ impl Bot {
                     } else {
                         play::ground_area(&st, &bot)
                     };
-                    conn.drain_play(&mut actions, tracks_entities(st.movement), bot.config.log_chat)?;
+                    // Scripted bots (`--log-chat`) track entities for `!pickentity`.
+                    let entities = tracks_entities(st.movement) || bot.config.log_chat;
+                    conn.drain_play(&mut actions, entities, bot.config.log_chat)?;
                     for action in actions.drain(..) {
                         play::handle_action(&mut st, &mut bot, conn, &mut pos, *joined, action).await?;
                     }

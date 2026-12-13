@@ -329,9 +329,9 @@ pub(super) fn plugin_data(
     }
 }
 
-/// Replaces the plugin data of the world or a loaded chunk.
+/// Replaces the plugin data of the world (`global` needed) or a loaded chunk.
 pub(super) fn set_plugin_data(
-    w: &mut PluginWorld<'_>,
+    w: &mut impl super::ChunkDataWrite,
     scope: u32,
     x: i32,
     z: i32,
@@ -346,8 +346,9 @@ pub(super) fn set_plugin_data(
     let value = (!data.is_empty()).then_some(Tag::Compound(data));
     match scope {
         data_scope::WORLD => {
-            let dimension = w.0.level().settings.dimension.clone();
-            let level = &w.1.parts().world.level;
+            let dimension = w.level()?.settings.dimension.clone();
+            let global = w.global().ok_or_else(Error::wrong_owner)?;
+            let level = &global.parts().world.level;
             if dimension == "minecraft:overworld" {
                 level.set_other(WORLD_KEY, value);
             } else {
@@ -369,7 +370,7 @@ pub(super) fn set_plugin_data(
             Ok(())
         }
         data_scope::CHUNK => {
-            let level = w.0.level_mut();
+            let level = w.plugin_data_level()?;
             let mut tags = chunk_tags(level, x, z)?;
             match value {
                 Some(v) => tags.insert(CHUNK_KEY, v),

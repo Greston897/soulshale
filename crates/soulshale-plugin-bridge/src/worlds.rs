@@ -940,6 +940,19 @@ impl WorldsWrite for LevelView<'_> {
             _ => Err(Error::wrong_owner()),
         }
     }
+
+    /// A loaded chunk's data wherever the hook site lends its level ([`super::ChunkDataWrite`]);
+    /// the world's is kept beside the level, which a view while the world ticks does not reach.
+    fn set_plugin_data(
+        &mut self,
+        _world: WorldHandle,
+        scope: u32,
+        x: i32,
+        z: i32,
+        nbt: &[u8],
+    ) -> Result<()> {
+        super::world_props::set_plugin_data(self, scope, x, z, nbt)
+    }
 }
 
 // --- Time, weather and game rules (server-wide) -------------------------------------------

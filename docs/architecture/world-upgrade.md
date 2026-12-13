@@ -5,7 +5,7 @@ server itself, without Java: once, at startup, before anything of the world is r
 is the world Vanilla's data fixers make of it. Worlds from 1.20 on keep the path they had
 (records are upgraded when they load, `soulshale-datafix`); this page is about the older ones.
 
-The switch is `storage.upgrade-old-worlds` (off by default). While it is off, or for anything
+The switch is `storage.upgrade-old-worlds` (on by default). While it is off, or for anything
 the upgrade cannot convert safely, the world is refused at startup with a message that says
 what and where (world, dimension, chunk positions), and nothing is changed.
 
@@ -122,4 +122,5 @@ Soulshale and compares every region, entity and POI record with Vanilla's, value
 block states of every position, block entities, entities and their items. Every difference
 fails the test, except those registered in
 `crates/soulshale-test/scenarios/divergences/world-upgrade.toml` with owner and cause. The
-nightly workflow runs it with the other ignored tests; the switch stays off until it is green.
+nightly workflow runs it with the other ignored tests; the switch is on by default since it is
+green for every release above.

@@ -521,7 +521,8 @@ pub fn drop_item(ents: &Entities, env: &mut Env<'_>, id: EntityId, caused_by: Op
         super::stack_of(&item_name(color)),
         ents.store.get(id).map(|e| e.pos()),
     ) {
-        super::spawn_item(env, pos, super::with_name(stack, name.as_deref()));
+        let dropper = ents.dropper(id);
+        super::spawn_item(env, pos, super::with_name(stack, name.as_deref()), dropper);
     }
 }
 

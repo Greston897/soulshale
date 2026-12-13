@@ -27,8 +27,8 @@ pub fn wants(hooks: &dyn GameHooks, kind: crate::hooks::EventKind) -> bool {
     hooks.wants(kind)
 }
 
-/// `VehicleCreateEvent`: `player` is about to place the boat or minecart `vehicle`. `false`
-/// cancels it (nothing is placed, the item stays).
+/// `VehicleCreateEvent`: the boat or minecart `vehicle` is about to enter the world, placed
+/// by `player` (0 for none). `false` cancels it (it is not added, an item stays).
 pub fn vehicle_create(
     hooks: &dyn GameHooks,
     world: HookWorld<'_>,

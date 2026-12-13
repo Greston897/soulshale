@@ -466,7 +466,7 @@ fn spread_to_sides(
 /// Whether plugins let the fluid at `from` flow into `to` as `new` (`BLOCK_FLUID_FLOW`,
 /// Bukkit's `BlockFromToEvent`). `true` when no plugin listens.
 #[inline]
-fn may_flow(level: &Level, from: BlockPos, to: BlockPos, new: FluidState) -> bool {
+fn may_flow(level: &mut Level, from: BlockPos, to: BlockPos, new: FluidState) -> bool {
     let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockFluidFlow) else {
         return true;
     };
@@ -477,7 +477,7 @@ fn may_flow(level: &Level, from: BlockPos, to: BlockPos, new: FluidState) -> boo
         state: Some(new.block_state()),
         ..crate::hooks::Event::new(crate::hooks::EventKind::BlockFluidFlow)
     };
-    hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+    hooks.event_level(&mut crate::hooks::LentLevel::plugin_data(level), &mut ev);
     !ev.cancelled
 }
 

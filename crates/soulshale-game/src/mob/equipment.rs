@@ -469,7 +469,8 @@ pub fn changed_event(t: &mut Tick<'_, '_>) {
     crate::inventory_events::equipment_changed(hooks.as_ref(), uuid, name, &changes);
 }
 
-/// `spawnAtLocation(stack, yOffset)`: an item entity at the mob with the default motion.
+/// `spawnAtLocation(stack, yOffset)`: an item entity at the mob with the default motion, the
+/// mob's own drop (Bukkit's `EntityDropItemEvent`).
 pub fn spawn_at_location(t: &mut Tick<'_, '_>, stack: ItemStack, y_offset: f64) {
     if stack.is_empty() || crate::item::is_broken(&stack) {
         return;
@@ -477,7 +478,9 @@ pub fn spawn_at_location(t: &mut Tick<'_, '_>, stack: ItemStack, y_offset: f64) 
     let p = t.pos();
     let pos = Vec3::new(p.x, p.y + y_offset, p.z);
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let dropper = Some((t.core().uuid(), t.core().kind()));
     t.env.out.push(Effect::DropItem {
+        dropper,
         random: item_random,
         uuid,
         pos,

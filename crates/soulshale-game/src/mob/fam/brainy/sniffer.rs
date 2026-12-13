@@ -361,9 +361,11 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
     {
         let head = head_block(t);
         let items = super::gift_loot(t, "minecraft:gameplay/sniffer_digging");
+        let dropper = Some((t.core().uuid(), t.core().kind()));
         for stack in items {
             let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
             t.env.out.push(crate::survival::Effect::DropItem {
+                dropper,
                 random: item_random,
                 uuid,
                 pos: Vec3::new(f64::from(head.x), f64::from(head.y), f64::from(head.z)),
@@ -399,6 +401,7 @@ pub fn spawn_child_from_breeding(t: &mut Tick<'_, '_>, partner: EntityId) {
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     let pos = t.pos();
     t.env.out.push(crate::survival::Effect::DropItem {
+        dropper: None,
         random: item_random,
         uuid,
         pos,

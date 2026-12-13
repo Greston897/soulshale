@@ -54,6 +54,9 @@
 #   data (scripts/testserver/disk-guard.sh), journald capped at 500 MB.
 # - soulshale-upstream-watch (timer, every 3 hours): new Minecraft versions and a beta/stable Paper
 #   API of the targeted version as signals (scripts/upstream-watch.sh, state in /var/lib/soulshale-status).
+# - soulshale-plugin-index (timer, Sundays 13:30 Berlin time): the Open Bukkit Layer's weekly
+#   renewal of its top-500 plugin list and internals scan (its scripts/plugin-index-update.sh);
+#   what changed as signals.
 # - soulshale-incidents (service): saves every crash and suspicious disconnect of the Soulshale
 #   instances and the proxy as a bundle in /var/lib/soulshale-incidents (`soulshale-incidents
 #   list|show`, `cargo xtask testserver incidents`).
@@ -4757,6 +4760,83 @@ WantedBy=timers.target
 EOF
 systemctl daemon-reload
 systemctl enable --quiet --now soulshale-upstream-watch.timer
+
+echo "== plugin index (soulshale-plugin-index: weekly renewal of the layer's top-500 plugin list and internals scan)"
+# Every Sunday 13:30 Berlin time (never in the night window 03:00-06:59) the Open Bukkit Layer's
+# scripts/plugin-index-update.sh of its newest main runs as the user soulshale-plugins in
+# test.slice: it renews the pinned list of the ~500 most downloaded plugins, downloads only the
+# jars its persistent cache lacks (slowly, official APIs only), reruns the internals scan and
+# compares with the last run. What changed (new/dropped plugins, new versions, new/closed gaps)
+# and a cache over its cap go to the signal inbox; a failed run as an error with its log. It
+# never pushes. `soulshale-plugin-index print` runs it without sending. Cache and state in
+# /var/lib/soulshale-plugins/.cache/soulshale, log of the last run in /var/lib/soulshale-plugins/last.log.
+plugins_home=/var/lib/soulshale-plugins
+id soulshale-plugins > /dev/null 2>&1 ||
+    useradd --system --home-dir "$plugins_home" --create-home --shell /usr/sbin/nologin soulshale-plugins
+install -d -m 750 -o soulshale-plugins -g soulshale-plugins "$plugins_home"
+if [ ! -d "$plugins_home/repo/.git" ]; then
+    runuser -u soulshale-plugins -- git clone -q --branch main \
+        https://github.com/hthoene/open-bukkit-layer.git "$plugins_home/repo"
+fi
+write_if_changed /usr/local/bin/soulshale-plugin-index 755 <<'EOF'
+#!/usr/bin/env bash
+# Usage: soulshale-plugin-index [run | print]
+# run (soulshale-plugin-index.timer, weekly): scripts/plugin-index-update.sh of the Open Bukkit
+# Layer's newest main as the user soulshale-plugins; what changed goes to the signal inbox
+# (soulshale-signal, which never fails or hangs its caller). print: the same run, nothing is sent.
+# Installed by scripts/testserver/provision.sh.
+set -uo pipefail
+home=/var/lib/soulshale-plugins
+mode=${1:-run}
+case $mode in run | print) ;; *) echo "usage: soulshale-plugin-index [run | print]" >&2; exit 2 ;; esac
+hour=$(TZ=Europe/Berlin date +%-H)
+if [ "$mode" = run ] && [ "$hour" -ge 3 ] && [ "$hour" -lt 7 ]; then
+    echo "03:00-06:59 Berlin time belongs to the nightly runs; skipped until next week"
+    exit 0
+fi
+cd "$home/repo" || exit 1
+runuser -u soulshale-plugins -- git fetch -q origin main && runuser -u soulshale-plugins -- git checkout -q -f --detach origin/main
+token=$(cat /etc/soulshale-test/github-token 2> /dev/null)
+runuser -u soulshale-plugins -- env HOME="$home" GITHUB_TOKEN="$token" \
+    timeout 8h bash scripts/plugin-index-update.sh > "$home/last.log" 2>&1
+rc=$?
+cat "$home/repo/build/plugin-index/summary.md" 2> /dev/null
+[ "$mode" = print ] && exit 0
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
+    timeout 120 soulshale-signal --file "$home/last.log" error plugins plugin-index plugin-index:run-failed \
+        "Plugin index: the weekly run failed (exit $rc)" "$(tail -n 20 "$home/last.log")" || true
+fi
+while IFS=$'\t' read -r severity key title text; do
+    timeout 120 soulshale-signal "$severity" plugins plugin-index "$key" "$title" "${text//\\n/$'\n'}" || true
+done < "$home/repo/build/plugin-index/signals.tsv" 2> /dev/null
+exit 0
+EOF
+write_if_changed /etc/systemd/system/soulshale-plugin-index.service <<'EOF'
+[Unit]
+Description=Weekly renewal of the Open Bukkit Layer's plugin index and internals scan (soulshale-plugin-index)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/soulshale-plugin-index run
+TimeoutStartSec=9h
+Slice=test.slice
+MemoryMax=4G
+MemorySwapMax=0
+Nice=10
+IOSchedulingClass=idle
+EOF
+write_if_changed /etc/systemd/system/soulshale-plugin-index.timer <<'EOF'
+[Unit]
+Description=Weekly renewal of the Open Bukkit Layer's plugin index, Sundays 13:30 Berlin time
+[Timer]
+OnCalendar=Sun *-*-* 13:30:00 Europe/Berlin
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --quiet --now soulshale-plugin-index.timer
 
 echo "== players (whitelisted and OP 4 on Paper; copied into Soulshale instances on deploy)"
 for _ in $(seq 60); do

@@ -132,7 +132,8 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             return Interaction::Pass;
         }
         let old = m.equipment.get(EquipmentSlot::Body).clone();
-        super::super::drop_item(ix.env, pos + Vec3::new(0.0, height, 0.0), old);
+        let dropper = ix.ents.dropper(ix.target);
+        super::super::drop_item(ix.env, pos + Vec3::new(0.0, height, 0.0), old, dropper);
         if let Some(m) = ix.ents.mob_mut(ix.target) {
             m.equipment.set(EquipmentSlot::Body, ix.stack.with_count(1));
             m.equipment.set_guaranteed_drop(EquipmentSlot::Body);
@@ -192,7 +193,8 @@ pub fn dispense_swallow(level: &mut Level, pos: BlockPos, stack: &mut ItemStack)
                 continue;
             };
             let old = m.equipment.get(EquipmentSlot::Body).clone();
-            super::super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), old);
+            let dropper = ents.dropper(id);
+            super::super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), old, dropper);
             if let Some(m) = ents.mob_mut(id) {
                 m.equipment.set(EquipmentSlot::Body, stack.with_count(1));
                 m.equipment.set_guaranteed_drop(EquipmentSlot::Body);
@@ -248,12 +250,13 @@ pub(crate) fn shear(
     else {
         return;
     };
+    let dropper = ents.dropper(target);
     let Some(m) = ents.mob_mut(target) else {
         return;
     };
     let block = std::mem::take(&mut m.equipment.items[usize::from(EquipmentSlot::Body.ordinal())]);
     cs_mut(m).pickup_timer = 100;
-    super::super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), block);
+    super::super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), block, dropper);
     let seed = crate::survival::sound_seed();
     crate::survival::play_sound(
         env.out,

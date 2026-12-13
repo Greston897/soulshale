@@ -31,32 +31,23 @@ fn place_of(ents: &Entities, id: EntityId) -> Option<Place> {
     Some(Place::looking(e.pos(), r.y_rot, r.x_rot))
 }
 
-/// `VehicleCreateEvent` of the boat or minecart `id` just built (before the spawn event and
-/// before any client sees it), placed by `player`. `false`: cancelled, the vehicle is
-/// removed again.
-pub(crate) fn created(
-    level: &Level,
-    ents: &mut Entities,
-    id: EntityId,
-    player: Option<EntityId>,
-) -> bool {
-    // Bukkit's `EntityPlaceEvent` of a player's boat or minecart, against the block below it.
-    if player.is_some() && !placed(ents, id, player) {
+/// A boat or minecart `id` just built from `player`'s item enters the world: Bukkit's
+/// `EntityPlaceEvent` against the block below it, then `addFreshEntity`'s create and spawn
+/// events ([`Entities::spawned_by`]). `false`: cancelled, the vehicle is removed again (the
+/// caller keeps the item).
+pub(crate) fn created(level: &Level, ents: &mut Entities, id: EntityId, player: EntityId) -> bool {
+    if !placed(ents, id, Some(player)) {
         ents.despawn_unspawned(id);
         return false;
     }
-    let Some(hooks) = ents.hooks_for(EventKind::VehicleCreate) else {
-        return true;
-    };
-    let Some((uuid, kind)) = ident(ents, id) else {
-        return true;
-    };
-    let player = uuid_of(ents, player);
-    if events::vehicle_create(&*hooks, HookWorld::split(level, ents), uuid, kind, player) {
-        return true;
-    }
-    ents.despawn_unspawned(id);
-    false
+    let placer = uuid_of(ents, Some(player));
+    ents.spawned_by(
+        Some(level),
+        id,
+        crate::hooks::codes::spawn_reason::DEFAULT,
+        0,
+        placer,
+    )
 }
 
 /// `ENTITY_PLACE` of the vehicle `id` a player placed: whether it may stay.
@@ -75,21 +66,6 @@ fn placed(ents: &Entities, id: EntityId, player: Option<EntityId>) -> bool {
                 .cause(soulshale_base::Direction::Up as u32)
         },
     )
-}
-
-/// [`created`] of a vehicle a block put into the whole `level` (a dispenser).
-pub(crate) fn created_in(level: &mut Level, id: EntityId) -> bool {
-    let Some(hooks) = level.hooks_for(EventKind::VehicleCreate) else {
-        return true;
-    };
-    let Some((uuid, kind)) = ident(&level.entities, id) else {
-        return true;
-    };
-    if events::vehicle_create(&*hooks, HookWorld::of(level), uuid, kind, 0) {
-        return true;
-    }
-    level.entities.despawn(id);
-    false
 }
 
 /// The world plugins may read while a vehicle is hurt.

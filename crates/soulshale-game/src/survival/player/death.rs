@@ -267,6 +267,7 @@ fn throw_drops(
             f64::from(soulshale_base::math::cos(f64::from(dir)) * pow),
         );
         env.out.push(Effect::DropItem {
+            dropper: None,
             random: item_random,
             uuid,
             pos: from,

@@ -104,6 +104,20 @@ impl Chunks {
             && neighbours_full(&self.holders, pos)
     }
 
+    /// Whether no light step of a neighbour of `pos` is still to come: each neighbour is
+    /// full, lit, or its level asks for no light step. Until then a neighbour's light step
+    /// may still change the chunk's light.
+    pub fn neighbours_lit(&self, pos: ChunkPos) -> bool {
+        (-1..=1).all(|dz| {
+            (-1..=1).all(|dx| {
+                let at = ChunkPos::new(pos.x + dx, pos.z + dz);
+                (dx == 0 && dz == 0)
+                    || self.holders.contains_key(&at)
+                    || self.system.as_ref().is_none_or(|s| s.light_settled(at))
+            })
+        })
+    }
+
     /// A full chunk for reading anything but its blocks, light and heightmaps (`chunk`): a
     /// cold chunk stays packed.
     pub(super) fn meta(&self, pos: ChunkPos) -> Option<&ProtoChunk> {

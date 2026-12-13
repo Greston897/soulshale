@@ -446,6 +446,7 @@ fn drop_above(
     }
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     env.out.push(crate::survival::Effect::DropItem {
+        dropper: None,
         random: item_random,
         uuid,
         pos: soulshale_base::Vec3::new(pos.x, pos.y + 1.5, pos.z),

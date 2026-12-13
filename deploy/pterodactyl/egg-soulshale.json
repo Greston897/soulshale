@@ -1885,7 +1885,7 @@
     },
     {
       "name": "Storage: Upgrade Old Worlds",
-      "description": "Upgrades a world last saved by Minecraft 1.12 to 1.19 at startup, before it loads, the way Vanilla's `--forceUpgrade` does. The world is upgraded into a copy; only when every chunk converted, the original folder is renamed into `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot be converted safely refuses the start with a list of the chunks and changes nothing. Off: such worlds are refused. default: soulshale.toml decides, else the profile (balanced profile: false). soulshale.toml: storage.upgrade-old-worlds.",
+      "description": "Upgrades a world last saved by Minecraft 1.12 to 1.19 at startup, before it loads, the way Vanilla's `--forceUpgrade` does. The world is upgraded into a copy; only when every chunk converted, the original folder is renamed into `<level>-before-upgrade-<data version>/` and the copy takes its place. What cannot be converted safely refuses the start with a list of the chunks and changes nothing. Off: such worlds are refused. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: storage.upgrade-old-worlds.",
       "env_variable": "SOULSHALE_STORAGE__UPGRADE_OLD_WORLDS",
       "default_value": "default",
       "user_viewable": true,

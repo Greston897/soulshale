@@ -544,6 +544,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
 pub fn drop_item(env: &mut crate::survival::player::Env<'_>, pos: Vec3, stack: ItemStack) {
     let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
     env.out.push(Effect::DropItem {
+        dropper: None,
         random: item_random,
         uuid,
         pos,

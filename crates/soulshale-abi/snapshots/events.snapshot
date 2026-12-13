@@ -1,4 +1,4 @@
-abi 1.31
+abi 1.32
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -244,6 +244,8 @@ const event::PLAYER_HARVEST_BLOCK: u32 = 314
 const event::PLAYER_ITEM_FRAME_CHANGE: u32 = 315
 const event::COOKIE_RESPONSE: u32 = 316
 const event::PERMISSIONS_CHANGED: u32 = 317
+const event::PLAYER_PICK_BLOCK: u32 = 318
+const event::PLAYER_PICK_ENTITY: u32 = 319
 const event::ENTITIES_LOAD: u32 = 1816
 const event::ENTITIES_UNLOAD: u32 = 1817
 const event::SERVER_LIST_PING: u32 = 2566
@@ -832,6 +834,16 @@ struct PermissionsEvent size=56 align=8
   player: Uuid @16
   node: Str @32
   change: u32 @48
+struct PickItemEvent size=96 align=8
+  header: EventHeader @0
+  world: WorldHandle @12
+  player: Uuid @24
+  pos: BlockPos @40
+  entity: Uuid @56
+  item: ItemStack @72
+  include_data: Bool @80
+  target_slot: i32 @84
+  source_slot: i32 @88
 struct EntityDamageEvent size=96 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -921,11 +933,12 @@ struct SheepDyeEvent size=64 align=8
   entity: Uuid @16
   player: Uuid @32
   color: Str @48
-struct EntityDropItemEvent size=40 align=8
+struct EntityDropItemEvent size=56 align=8
   header: EventHeader @0
   entity: Uuid @16
   kind: Key @32
   item: Key @36
+  drop: Uuid @40
 struct AttributeChangeEvent size=80 align=8
   header: EventHeader @0
   entity: Uuid @16

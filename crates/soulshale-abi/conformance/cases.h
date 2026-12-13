@@ -1429,6 +1429,30 @@ static SoulStatus conf_call_Commands_remove(ConfCall *c, const void *table) {
     return conf_done(c, t->remove(c->plugin, a1, out));
 }
 
+static SoulStatus conf_call_Commands_storage(ConfCall *c, const void *table) {
+    const SoulCommands *t = (const SoulCommands *)table;
+    SoulStr a1;
+    a1 = conf_str(c);
+    const SoulByteSink *out = conf_bytesink(c);
+    return conf_done(c, t->storage(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Commands_set_storage(ConfCall *c, const void *table) {
+    const SoulCommands *t = (const SoulCommands *)table;
+    SoulStr a1;
+    a1 = conf_str(c);
+    SoulBytes a2;
+    a2 = conf_bytes(c);
+    return conf_done(c, t->set_storage(c->plugin, a1, a2));
+}
+
+static SoulStatus conf_call_Commands_storage_keys(ConfCall *c, const void *table) {
+    const SoulCommands *t = (const SoulCommands *)table;
+    SoulListSink_Str sink = {(uint32_t)sizeof sink, c, conf_push_Str};
+    const SoulListSink_Str *out = &sink;
+    return conf_done(c, t->storage_keys(c->plugin, out));
+}
+
 static SoulStatus conf_call_Players_online(ConfCall *c, const void *table) {
     const SoulPlayers *t = (const SoulPlayers *)table;
     SoulListSink_Uuid sink = {(uint32_t)sizeof sink, c, conf_push_Uuid};
@@ -6288,7 +6312,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.structures", SOUL_STRUCTURES_MAJOR, SOUL_STRUCTURES_MINOR, sizeof(SoulStructures), CONF_TIER_COMMON},
 };
 
-#define CONF_FUNCTIONS 497
+#define CONF_FUNCTIONS 500
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -6335,6 +6359,9 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {3, "grant", offsetof(SoulCommands, grant), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Commands_grant},
     {3, "revoke", offsetof(SoulCommands, revoke), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Commands_revoke},
     {3, "remove", offsetof(SoulCommands, remove), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Commands_remove},
+    {3, "storage", offsetof(SoulCommands, storage), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_BYTES_OUT, conf_call_Commands_storage},
+    {3, "set_storage", offsetof(SoulCommands, set_storage), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Commands_set_storage},
+    {3, "storage_keys", offsetof(SoulCommands, storage_keys), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Commands_storage_keys},
     {4, "online", offsetof(SoulPlayers, online), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_online},
     {4, "find", offsetof(SoulPlayers, find), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Players_find},
     {4, "name", offsetof(SoulPlayers, name), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_STR_OUT, conf_call_Players_name},

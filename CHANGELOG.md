@@ -7,6 +7,11 @@ version shows its section.
 
 ### Other
 
+- Worlds last saved by Minecraft 1.12 to 1.19 are now upgraded at startup by default
+  (`storage.upgrade-old-worlds = true`), the way Vanilla's `--forceUpgrade` does; the original
+  folder is kept as `<level>-before-upgrade-<data version>/`. Set the switch to `false` to have
+  such worlds refused as before.
+
 - The default profile `paper` is now called `balanced`: faster than Vanilla without changing
   anything players notice. Its values stay the same. The profile `technical` was removed (it had
   Vanilla's values). A `soulshale.toml` with `profile = "paper"` or `"technical"` is rewritten

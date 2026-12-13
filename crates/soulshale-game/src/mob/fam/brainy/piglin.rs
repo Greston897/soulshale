@@ -1056,7 +1056,9 @@ fn throw_items(t: &mut Tick<'_, '_>, items: Vec<ItemStack>, target: Vec3) {
         let v = f64::from(0.3_f32);
         let velocity = Vec3::new(d.x * v, d.y * v, d.z * v);
         let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+        let dropper = Some((t.core().uuid(), t.core().kind()));
         t.env.out.push(Effect::DropItem {
+            dropper,
             random: item_random,
             uuid,
             pos: start,

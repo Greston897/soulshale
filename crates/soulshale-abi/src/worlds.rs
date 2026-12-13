@@ -692,7 +692,9 @@ interface! {
         /// [`status::NOT_FOUND`] for a chunk that is not loaded.
         fn plugin_data(ctx: Ctx, world: WorldHandle, scope: u32, x: i32, z: i32) -> Bytes [read(world)];
         /// Since 1.8. Replaces that plugin data (an empty compound removes it); saved with the
-        /// world or the chunk.
+        /// world or the chunk. A chunk's also inside the in-tick events whose world lends its
+        /// level (block change and fluid flow events included, see the crate docs); the
+        /// world's there answers [`status::WRONG_OWNER`].
         fn set_plugin_data(ctx: Ctx, world: WorldHandle, scope: u32, x: i32, z: i32, nbt: Bytes) [write(world)];
         /// Since 1.8. Where a player with the respawn point `at` (its block position, yaw and
         /// pitch; `forced` as `/spawnpoint` sets it) respawns in this world
