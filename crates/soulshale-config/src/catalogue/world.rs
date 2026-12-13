@@ -293,6 +293,14 @@ rules! {
             /// like Vanilla, so new terrain there is generated in Vanilla's order.
             warm_spawn: bool = "warm-spawn", Performance, vanilla = false, balanced = true,
                 spigot = true, performance = true;
+            /// The dragon fight waits for its arena (the chunk row 8 chunks south of the exit
+            /// portal) to be generated in the background. `false` (the `vanilla` profile)
+            /// loads or generates the missing arena chunks while the End's tick waits, like
+            /// Vanilla, which holds up the End for seconds when the first player enters a new
+            /// End. Deviation: the fight (state scan, dragon, crystal count) starts a few
+            /// ticks later.
+            dragon_arena_in_background: bool = "dragon-arena-in-background", Performance,
+                vanilla = false, balanced = true, spigot = true, performance = true;
             /// Compresses a chunk packet again at this libdeflate level (1 to 12) once a
             /// second player loads the chunk, in the background: the first players get it at
             /// the fast network level, later ones about a tenth fewer bytes. 0 = off.

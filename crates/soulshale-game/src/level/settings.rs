@@ -191,6 +191,9 @@ pub struct LevelSettings {
     pub hopper_sleep: bool,
     /// Radius of the experience orb merge scan (Vanilla 0.5).
     pub xp_merge_radius: f64,
+    /// `performance.chunks.dragon-arena-in-background`: the dragon fight waits for its arena
+    /// chunks instead of loading them while the tick waits (Vanilla's `isArenaLoaded`).
+    pub dragon_arena_in_background: bool,
     /// The difficulty is peaceful (set by the server every tick).
     pub peaceful: bool,
     /// `spawnWardens` game rule (set by the server every tick).
@@ -321,6 +324,7 @@ impl Default for LevelSettings {
             hopper_check_cooldown: 1,
             hopper_sleep: true,
             xp_merge_radius: 0.5,
+            dragon_arena_in_background: false,
             peaceful: false,
             spawn_wardens: true,
             command_blocks_work: true,
