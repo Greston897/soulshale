@@ -460,7 +460,10 @@ pub fn do_tick_end(
                 let aabb = super::ahead::pose_box(pos, dims);
                 ahead
                     .and_then(|a| a.fits(env.blocks, &aabb))
-                    .unwrap_or_else(|| crate::mob::physics::no_collision(&blocks, &aabb, scratch))
+                    .unwrap_or_else(|| {
+                        // `noCollision(player, box)`: scaffolding at the feet lets it stand.
+                        crate::mob::physics::no_collision_in_context(&blocks, &aabb, pos.y, scratch)
+                    })
             },
         );
     }

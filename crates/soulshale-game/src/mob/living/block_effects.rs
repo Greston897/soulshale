@@ -56,6 +56,9 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     } else {
         Vec3::new(0.25, f64::from(0.05_f32), 0.25)
     };
+    // `checkInsideBlocks` stops at once for a mob that is not alive (`LivingEntity.isAlive`:
+    // no health left): a dying mob is no longer slowed, hurt or carried by the blocks it is in.
+    let alive = t.mob_ref().is_alive();
     let (id, actions, level) = (t.id, &mut t.cx.actions, t.level);
     // `Spider.makeStuckInBlock`: spiders and cave spiders pass cobwebs.
     let spider = matches!(
@@ -64,7 +67,8 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     );
     let veto = crate::gameplay_actions::inside_veto_of(level, t.ents, id);
     let way = (dims, fast_fall);
-    let inside = inside_walk(t.env.blocks, t.env.facts, way, &path, None, veto, |cell| {
+    let walk = if alive { path.as_slice() } else { &[] };
+    let inside = inside_walk(t.env.blocks, t.env.facts, way, walk, None, veto, |cell| {
         // `entityInside` of the blocks that slow, carry or react to the mob, in the
         // order it meets them.
         let (pos, block) = (cell.pos, cell.state.block());
