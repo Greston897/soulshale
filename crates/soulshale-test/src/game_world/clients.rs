@@ -148,8 +148,7 @@ impl GameWorld {
             staying_on_surface: false,
             elytra_movement_check: self.rules.bool(Rule::ELYTRA_MOVEMENT_CHECK),
             ahead: None,
-            // The parity server keeps `MinecraftServer.allowFlight()`'s default unless a
-            // recorded server set `allow-flight`.
+            // The parity server's `allowFlight()` default unless a recorded server set it.
             allow_flight: self.spec.server.allow_flight.unwrap_or(true),
             may_fly: false,
             chunks: None,

@@ -807,8 +807,7 @@ impl Movement {
         let (mut allowed, moved_to, collision, delta) =
             self.collision_allows(body, target, delta, ctx);
         if on_ground && !stands_on_something {
-            // After `player.move`: the box is where the move took the player (`noPhysics`
-            // moves it by the whole delta).
+            // After `player.move`: the box where it took the player (`noPhysics`: all of it).
             let at = moved_to.unwrap_or(if ctx.no_physics { target } else { from });
             self.force_send_support_blocks(at, ctx, sink);
         }
