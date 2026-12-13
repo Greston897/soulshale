@@ -12,7 +12,8 @@
 //! preset: `walk`, `sprint`, `elytra`, `boat`), turning to a new random direction every
 //! `<turn s>` seconds if given (a change from one straight mode to another keeps the direction); `spread:<radius>` flies at boat speed to a random point within
 //! the radius around the point where the mode started and hovers there; `still` stands where
-//! the server put the bot (e.g. after a `/tp`); `survival` plays like a survival player near
+//! the server put the bot (e.g. after a `/tp`) and sends its position every 20 ticks like an idle
+//! client; `survival` plays like a survival player near
 //! the point where the mode started: it walks on the ground within the radius, every few
 //! seconds places the block in its first hotbar slot next to it and breaks it again (give it
 //! blocks, e.g. `/give @a dirt 64`), chases and attacks mobs near it and respawns after
@@ -101,7 +102,7 @@ pub enum Movement {
     Straight { speed: f64, turn: f64 },
     /// Flight to a random point within `radius` blocks, then hovering there.
     Spread { radius: f64 },
-    /// No movement at all.
+    /// No movement; like an idle client it sends its position every 20 ticks.
     Still,
     /// Walking on the ground within the radius, building, breaking and fighting mobs.
     Survival,
