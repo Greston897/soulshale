@@ -3,7 +3,9 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
-## 0.1.0-beta.30
+## 0.1.0-beta.31
+
+Version 0.1.0-beta.30 was skipped: its release build stopped before publishing.
 
 ### Fixes
 
@@ -18,6 +20,11 @@ version shows its section.
   portal passengers and the floating kick behave like Vanilla in more cases.
 - Command output lists compound keys in the same order as Vanilla.
 - Worlds from before Minecraft 1.20 are never regenerated or saved over by accident.
+- Large `/fill`, `/clone` and `/place` commands and explosions no longer freeze a server with
+  thousands of mobs: the mobs' paths are checked once per command instead of once per block.
+- Starting a world on a fully loaded machine no longer waits on low-priority helper threads for
+  the spawn chunks.
+- Older Java clients see flowing water and lava correctly again.
 
 ### Plugins
 
