@@ -958,17 +958,19 @@ pub fn move_to_pos(t: &mut Tick<'_, '_>, pos: Vec3, speed: f64) -> bool {
 }
 
 /// `moveTo(entity, reachRange, speedModifier)` (`moveTo(entity, speed)` uses reach range 1); a
-/// wall climber without a path climbs straight towards the entity.
+/// wall climber without a path climbs straight towards the entity in `moveTo(entity, speed)`.
 pub fn move_to_entity(t: &mut Tick<'_, '_>, target: Vec3, reach: i32, speed: f64) -> bool {
     t.as_nav_owner(|t| move_to_entity_here(t, target, reach, speed))
 }
 
 fn move_to_entity_here(t: &mut Tick<'_, '_>, target: Vec3, reach: i32, speed: f64) -> bool {
     let block = BlockPos::containing(target.x, target.y, target.z);
-    let climber = t.mob_ref().nav.kind == NavKind::WallClimber;
     // `WallClimberNavigation.moveTo(entity, speed)` searches with reach range 0 (the plain
-    // `moveTo(entity, speed)` with 1; only `MeleeAttackGoal` passes 0 itself).
-    let reach = if climber && reach == 1 { 0 } else { reach };
+    // `moveTo(entity, speed)` with 1) and without a path climbs straight to the entity. Only
+    // `MeleeAttackGoal` passes 0 itself: its `moveTo(entity, 0, speed)` is the plain one,
+    // which keeps the speed of the last path when it finds none.
+    let climber = t.mob_ref().nav.kind == NavKind::WallClimber && reach == 1;
+    let reach = if climber { 0 } else { reach };
     let want = Want::Move {
         speed,
         climb: climber.then_some(block),
@@ -977,7 +979,7 @@ fn move_to_entity_here(t: &mut Tick<'_, '_>, target: Vec3, reach: i32, speed: f6
         Found::Path(path) => path,
         Found::Queued => return true,
     };
-    if path.is_none() && t.mob_ref().nav.kind == NavKind::WallClimber {
+    if path.is_none() && climber {
         let nav = &mut t.mob().nav;
         nav.path_to_position = Some(block);
         nav.speed_modifier = speed;

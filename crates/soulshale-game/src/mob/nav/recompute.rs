@@ -219,7 +219,8 @@ fn recompute_due(level: &mut Level, mut due: Vec<EntityId>) {
             .map_or(u32::MAX, |l| l.kind_row)
     });
     let time = level.game_time();
-    // `recomputePath` within 20 ticks of the last one only marks it delayed.
+    // `recomputePath` within 20 ticks of the last one (or while the mob cannot update its path,
+    // below) only marks it delayed.
     due.retain(|&id| {
         let Some(m) = level.entities.mob_mut(id) else {
             return false;
@@ -246,6 +247,11 @@ fn recompute_due(level: &mut Level, mut due: Vec<EntityId>) {
             let Some(target) = t.mob_ref().nav.target_pos else {
                 continue;
             };
+            // A mob that cannot update its path now (a ground mob in the air) delays it too.
+            if !can_update_path(&t) {
+                t.mob().nav.has_delayed_recomputation = true;
+                continue;
+            }
             let reach = t.mob_ref().nav.reach_range;
             t.mob().nav.path = None;
             let path = create_path_to_here(&mut t, target, reach, Want::Inline).path();
