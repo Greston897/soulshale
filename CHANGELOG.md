@@ -3,7 +3,41 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
-## Unreleased
+## 0.1.0-beta.32
+
+### Important
+
+- A data pack with errors in its loot tables, predicates, item modifiers, recipes or
+  advancements now stops the server from starting, like in Vanilla 26.4; the log lists every
+  broken entry. `/reload` with such a pack keeps the old data. Start with
+  `soulshale run --safeMode` to load only the Vanilla data and fix or remove the pack.
+
+### Fixes
+
+- Mobs whose state changed while no player was near show the right state to players who come
+  by later (a bat that woke up no longer flies without flapping its wings).
+- Items and experience orbs touching several lava or fire blocks burn like in Vanilla.
+- Players break blocks at their place in the tick, as in Vanilla, so drops and nearby mobs
+  behave the same.
+- Boats, buckets, lily pads, frogspawn and spawn eggs used while crouching or swimming land
+  where Vanilla puts them.
+- Mob speeds and passenger heights use Vanilla's exact values.
+- Teleporting to another world is fast again on a busy machine.
+- The server thread no longer stalls on a busy machine while background threads hold a lock.
+
+### Plugins
+
+- Bundles the Open Bukkit Layer 0.1.36: many more Paper and CraftBukkit internals that popular
+  plugins use (plugin management, inventories and workstation menus, books, loot tables, block
+  states, entities, schedulers), EcoItems recipes in the crafting table, CommandAPI arguments,
+  and fixes for JourneyMap, ZNPCs and others.
+- Plugins that set the value of an experience orb, the owner or thrower of an item, or the
+  block of primed TNT when spawning it keep those values.
+
+### Performance
+
+- With 500 players spread out, ticks are shorter (light checks, mob spawning and chunk
+  grouping got cheaper).
 
 ### Other
 
