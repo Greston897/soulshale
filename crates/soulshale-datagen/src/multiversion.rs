@@ -533,6 +533,7 @@ fn step(old: &Facts, new: &Facts, cb: &[String], sb: &[String]) -> Result<String
          \x20   sound_added: {},\n\
          \x20   old_serializers: {},\n    new_serializers: {},\n    entity_data: {},\n\
          \x20   old_enchantments: OLD_ENCHANTMENTS,\n\
+         \x20   old_static_synchronized: OLD_STATIC_SYNCHRONIZED,\n\
          \x20   old_string_parser: OLD_STRING_PARSER,\n\
          \x20   old_intentionally_empty: OLD_SOUND_EVENT_INTENTIONALLY_EMPTY,\n\
          \x20   legacy: {},\n\
@@ -822,6 +823,28 @@ fn named_entries(o: &mut String, old: &Facts, new: &Facts) {
          pub static OLD_ENCHANTMENTS: &[&str] = &{:?};",
         old.entries("minecraft:enchantment")
     );
+
+    // Static registries of the older version that the newer one synchronises (banner patterns
+    // before 1.20.5, enchantments before 1.21, instruments before 1.21.2, ...): their tags map
+    // by name.
+    o.push_str(
+        "\n/// Static registries of the older version that the newer one synchronises, with their\n\
+         /// entries by id.\n\
+         pub static OLD_STATIC_SYNCHRONIZED: &[(&str, &[&str])] = &[\n",
+    );
+    let synchronized = |f: &Facts, registry: &str| {
+        f.synchronized
+            .as_ref()
+            .is_some_and(|s| s.get(registry).is_some())
+    };
+    if let Some(regs) = old.registries.as_object() {
+        for registry in regs.keys() {
+            if synchronized(new, registry) && !synchronized(old, registry) {
+                let _ = writeln!(o, "    ({registry:?}, &{:?}),", old.entries(registry));
+            }
+        }
+    }
+    o.push_str("];\n");
 }
 
 /// What the steps below 1.20.5 need beyond the id tables: names of registry entries that the
@@ -1169,12 +1192,16 @@ fn remap_by_name(
     (to_old, to_new)
 }
 
-/// Entries renamed between versions with the same meaning: (newer, older) names.
+/// Entries renamed between versions with the same meaning: (newer, older) names. Also older
+/// entries merged into a newer one (26.4 has one fluid each for still and flowing water and
+/// lava): the older entry maps to the newer one, which keeps its own older entry.
 const RENAMED: &[(&str, &str)] = &[
     ("minecraft:login_finished", "minecraft:game_profile"),
     ("minecraft:set_held_slot", "minecraft:set_carried_item"),
     ("minecraft:mount_screen_open", "minecraft:horse_screen_open"),
     ("minecraft:custom_query_answer", "minecraft:custom_query"),
+    ("minecraft:water", "minecraft:flowing_water"),
+    ("minecraft:lava", "minecraft:flowing_lava"),
 ];
 
 /// An attribute name without the `generic.`, `player.` or `zombie.` prefix (1.21.2 dropped

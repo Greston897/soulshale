@@ -13,6 +13,31 @@ use crate::legacy::{self, V1_20_2, V1_20_5};
 use soulshale_protocol::Error;
 use soulshale_protocol::codec::{Reader, write_str, write_varint, write_varlong};
 
+/// The attributes 1.20.5 added (1.20.4 clients do not know them).
+const NEW_ATTRIBUTES_1_20_5: &[&str] = &[
+    "minecraft:player.block_break_speed",
+    "minecraft:player.block_interaction_range",
+    "minecraft:player.entity_interaction_range",
+    "minecraft:generic.fall_damage_multiplier",
+    "minecraft:generic.gravity",
+    "minecraft:generic.jump_strength",
+    "minecraft:generic.safe_fall_distance",
+    "minecraft:generic.scale",
+    "minecraft:generic.step_height",
+];
+
+/// The entity types that have `horse.jump_strength` in 1.20.4 (`AbstractHorse`).
+const HORSES_1_20_4: &[&str] = &[
+    "minecraft:horse",
+    "minecraft:donkey",
+    "minecraft:mule",
+    "minecraft:skeleton_horse",
+    "minecraft:zombie_horse",
+    "minecraft:llama",
+    "minecraft:trader_llama",
+    "minecraft:camel",
+];
+
 impl Cx<'_, '_> {
     /// The play packets this step rewrites. `None`: copy the rest unless the shape changed.
     #[allow(clippy::too_many_lines, reason = "one arm per rewritten packet")]
@@ -283,20 +308,43 @@ impl Cx<'_, '_> {
                 out.extend_from_slice(r.take_rest());
             }
             Cb::UpdateAttributes if self.at(V1_20_5) => {
-                // Attributes by name, operations as bytes before 1.20.5.
-                io::varint(r, out)?;
+                // Attributes by name, operations as bytes before 1.20.5. Attributes 1.20.4
+                // lacks are left out (its client warns about each), and the jump strength of
+                // horses has its old name.
+                let entity = io::varint(r, out)?;
+                let horse = self
+                    .ctx
+                    .entity_type(entity)
+                    .and_then(|k| usize::try_from(k).ok())
+                    .and_then(|k| t.new_entity_types.get(k))
+                    .is_some_and(|n| HORSES_1_20_4.contains(n));
                 let n = io::len(r, 1024, 10)?;
-                io::write_len(out, n);
+                let mut list = Vec::new();
+                let mut kept = 0usize;
                 for _ in 0..n {
-                    write_str(out, legacy::attribute_name(t, r.varint()?)?);
-                    io::bytes(r, out, 8)?;
+                    let name = match legacy::attribute_name(t, r.varint()?)? {
+                        "minecraft:generic.jump_strength" if horse => {
+                            Some("minecraft:horse.jump_strength")
+                        }
+                        name if NEW_ATTRIBUTES_1_20_5.contains(&name) => None,
+                        name => Some(name),
+                    };
+                    let mut entry = Vec::new();
+                    io::bytes(r, &mut entry, 8)?;
                     let m = io::len(r, 1024, 10)?;
-                    io::write_len(out, m);
+                    io::write_len(&mut entry, m);
                     for _ in 0..m {
-                        io::bytes(r, out, 24)?;
-                        out.push(u8::try_from(r.varint()?).unwrap_or(0));
+                        io::bytes(r, &mut entry, 24)?;
+                        entry.push(u8::try_from(r.varint()?).unwrap_or(0));
+                    }
+                    if let Some(name) = name {
+                        write_str(&mut list, name);
+                        list.extend_from_slice(&entry);
+                        kept = kept.saturating_add(1);
                     }
                 }
+                io::write_len(out, kept);
+                out.extend_from_slice(&list);
             }
             Cb::UpdateAttributes => {
                 io::varint(r, out)?;

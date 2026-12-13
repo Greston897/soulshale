@@ -18,6 +18,8 @@ use soulshale_protocol::codec::{Reader, write_str, write_varint};
 pub(crate) struct Dynamic {
     pub registry: String,
     pub to_old: Vec<i32>,
+    /// Per newer entry: the older version lacks it and `to_old` holds a stand-in.
+    pub fallback: Vec<bool>,
     pub old_len: usize,
 }
 
@@ -128,6 +130,7 @@ impl Registries {
             .map(|(n, _)| n.as_str())
             .collect();
         let mut to_old = Vec::with_capacity(n);
+        let fallback = kept.iter().map(|k| !k).collect();
         let mut next = 0i32;
         for (name, keep) in names.iter().zip(&kept) {
             if *keep {
@@ -149,6 +152,7 @@ impl Registries {
         self.dynamic.push(Dynamic {
             registry,
             to_old,
+            fallback,
             old_len,
         });
         Ok(true)
@@ -186,11 +190,21 @@ impl Registries {
             let registry = r.string(io::MAX_STRING)?.to_owned();
             let remap = (t.remap)(&registry);
             let dynamic = self.get(&registry);
+            // A registry the newer version synchronises and the older one has built in: by name.
+            let by_name = self.dropped(&registry).zip(
+                t.old_static_synchronized
+                    .iter()
+                    .find(|(n, _)| *n == registry)
+                    .map(|(_, e)| *e),
+            );
             // A client fails on tags of registries it does not know.
-            let known = self.dropped(&registry).is_none()
-                && (t.static_registries.contains(&registry.as_str())
-                    || t.synchronized.iter().any(|(n, _)| *n == registry));
+            let known = by_name.is_some()
+                || self.dropped(&registry).is_none()
+                    && (t.static_registries.contains(&registry.as_str())
+                        || t.synchronized.iter().any(|(n, _)| *n == registry));
             let tags = io::len(r, 1 << 16, 2)?;
+            // A tag of a newer entry also holds the older entries merged into it.
+            let merged: Vec<(i32, i32)> = remap.map(|m| m.merged().collect()).unwrap_or_default();
             let mut list = Vec::new();
             let mut added = 0;
             let mut swords = None;
@@ -208,19 +222,25 @@ impl Registries {
                     if keep_items && registry == "minecraft:item" {
                         newer.push(id);
                     }
-                    let old = match (remap, dynamic) {
-                        (Some(m), _) => m.older(id),
-                        (None, Some(d)) => usize::try_from(id)
+                    let old = match (by_name, remap, dynamic) {
+                        (Some((names, old)), ..) => usize::try_from(id)
+                            .ok()
+                            .and_then(|i| names.get(i))
+                            .and_then(|n| old.iter().position(|o| o == n))
+                            .and_then(|i| i32::try_from(i).ok()),
+                        (None, Some(m), _) => m.older(id),
+                        (None, None, Some(d)) => usize::try_from(id)
                             .ok()
                             .and_then(|i| d.to_old.get(i).copied()),
-                        (None, None) => Some(id),
+                        (None, None, None) => Some(id),
                     };
                     // Entries the older version lacks leave the tag (fallbacks would add
                     // unrelated entries to it).
                     if let Some(old) = old
-                        && !is_fallback(remap, dynamic, id)
+                        && (by_name.is_some() || !is_fallback(remap, dynamic, id))
                     {
                         mapped.push(old);
+                        mapped.extend(merged.iter().filter(|(n, _)| *n == id).map(|(_, o)| *o));
                     }
                 }
                 if keep_items && registry == "minecraft:item" {
@@ -275,14 +295,10 @@ pub(crate) fn is_fallback(remap: Option<&Remap>, dynamic: Option<&Dynamic>, id: 
             .older(id)
             .and_then(|old| m.newer(old))
             .is_none_or(|back| back != id),
-        (None, Some(d)) => {
-            // Entries kept by name keep their order; a fallback repeats an earlier index.
-            let Ok(i) = usize::try_from(id) else {
-                return true;
-            };
-            let old = d.to_old.get(i).copied().unwrap_or(-1);
-            d.to_old.iter().take(i).any(|&o| o >= old)
-        }
+        (None, Some(d)) => usize::try_from(id)
+            .ok()
+            .and_then(|i| d.fallback.get(i).copied())
+            .unwrap_or(true),
         (None, None) => false,
     }
 }

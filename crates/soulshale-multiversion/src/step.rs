@@ -92,6 +92,7 @@ pub(crate) fn open(t: &'static Tables) -> (Box<dyn ClientboundStep>, Box<dyn Ser
             regs: Arc::clone(&shared),
             book: OldBook::default(),
             legacy: legacy::State1::default(),
+            clock: None,
         }),
         Box::new(Serverbound {
             t,
@@ -147,6 +148,16 @@ struct Clientbound {
     book: OldBook,
     /// What the steps below 1.20.5 keep.
     legacy: legacy::State1,
+    /// The day clock of the last `set_time` that had one (steps from 26.1 to older).
+    clock: Option<DayClock>,
+}
+
+/// The overworld's day time as of a game time (`set_time` with world clocks, 26.1 and later).
+#[derive(Debug, Clone, Copy)]
+struct DayClock {
+    game: i64,
+    day: i64,
+    ticking: bool,
 }
 
 impl ClientboundStep for Clientbound {
@@ -172,6 +183,7 @@ impl ClientboundStep for Clientbound {
             state,
             book: &mut self.book,
             legacy: &mut self.legacy,
+            clock: &mut self.clock,
         };
         if state == State::Login {
             let Some(old) = table.older(id) else {
@@ -243,6 +255,7 @@ struct Cx<'a, 'c> {
     state: State,
     book: &'a mut OldBook,
     legacy: &'a mut legacy::State1,
+    clock: &'a mut Option<DayClock>,
 }
 
 impl Cx<'_, '_> {
