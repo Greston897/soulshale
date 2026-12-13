@@ -44,8 +44,9 @@ impl Chunks {
                 if system.owns(token) {
                     system.apply_load_result(token, index, result, self);
                 } else if let StoreResult::Failed(e) = result {
-                    // A save.
-                    log::error!("Couldn't save a chunk in {}: {e}", self.info.dimension);
+                    // A save: the store keeps the record and retries it; the storage
+                    // health logs the failure once for all of them.
+                    log::debug!("Couldn't save a chunk in {}: {e}", self.info.dimension);
                 }
             }
             Completion::Commit { round, result } => self.save.committed(round, result),

@@ -11,6 +11,9 @@
 //!   every store: the upgrade of old data, read-modify-write changes that keep the fields this
 //!   server does not handle, the write queue (writes never run on a tick thread; a read waits
 //!   for the queued writes of its player), the guards of joining players and the play times.
+//!   A write the store refuses (a full disk) is kept and retried by the writer; until it is
+//!   written, reads of that player get the kept version, so a later change or join never
+//!   starts from the older one on disk.
 
 use std::io;
 use std::path::Path;
@@ -56,7 +59,7 @@ impl Default for PlayerData {
 }
 
 /// The JSON records Vanilla keeps per player next to its data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum JsonFile {
     /// `players/stats/<uuid>.json` (`ServerStatsCounter`).
     Stats,
@@ -168,6 +171,76 @@ pub struct PlayerDataStore {
     /// nothing is written for them until a join reads them or they leave, so what the store
     /// still holds is never replaced by the state of a player that started without it.
     unreadable: Arc<Mutex<FxHashSet<u128>>>,
+    /// Records whose write failed, until the writer's retry writes them: reads take them.
+    unsaved: Unsaved,
+}
+
+/// A record by player: its data (`None`) or a JSON record.
+type RecordId = (u128, Option<JsonFile>);
+
+/// A record whose write failed.
+#[derive(Clone, Debug)]
+enum UnsavedRecord {
+    Data(Arc<Compound>),
+    Json(Arc<str>),
+}
+
+/// The records whose write failed, kept for reads; changed on the writer thread only.
+type Unsaved = Arc<Mutex<FxHashMap<RecordId, UnsavedRecord>>>;
+
+fn unsaved_get(unsaved: &Unsaved, id: RecordId) -> Option<UnsavedRecord> {
+    unsaved
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&id)
+        .cloned()
+}
+
+/// Writes `record` to `records`; with a writer (on its thread) a failed write is kept and
+/// retried, and reads get it meanwhile.
+fn save_record(
+    writer: Option<&FileWriter>,
+    records: Arc<dyn PlayerRecordStore>,
+    unsaved: &Unsaved,
+    id: RecordId,
+    record: UnsavedRecord,
+) -> io::Result<()> {
+    let Some(writer) = writer else {
+        return write_record(records.as_ref(), id, &record);
+    };
+    let kept = Arc::clone(unsaved);
+    let kept_record = record.clone();
+    let key = match id.1 {
+        None => format!("player data {}", uuid_string(id.0)),
+        Some(kind) => format!("player {kind:?} {}", uuid_string(id.0)),
+    };
+    let result = writer.write_or_keep(key, move || {
+        write_record(records.as_ref(), id, &kept_record)?;
+        // Written: this was the newest version (a newer one replaces this write).
+        kept.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        Ok(())
+    });
+    if result.is_err() {
+        unsaved
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, record);
+    }
+    result
+}
+
+fn write_record(
+    records: &dyn PlayerRecordStore,
+    id: RecordId,
+    record: &UnsavedRecord,
+) -> io::Result<()> {
+    match (id.1, record) {
+        (None, UnsavedRecord::Data(data)) => records.write_data(id.0, data),
+        (Some(kind), UnsavedRecord::Json(text)) => records.write_json(kind, id.0, text),
+        _ => Err(io::Error::other("a player record of the wrong kind")),
+    }
 }
 
 impl std::fmt::Debug for PlayerDataStore {
@@ -206,6 +279,7 @@ impl PlayerDataStore {
             online: Arc::default(),
             keys: PlayTimeKeys::default(),
             unreadable: Arc::default(),
+            unsaved: Arc::default(),
         }
     }
 
@@ -244,6 +318,9 @@ impl PlayerDataStore {
     /// none; a damaged record is an error.
     pub fn load(&self, uuid: u128) -> io::Result<Option<PlayerData>> {
         self.wait_for_writes(uuid);
+        if let Some(UnsavedRecord::Data(data)) = unsaved_get(&self.unsaved, (uuid, None)) {
+            return Ok(Some(PlayerData::from_nbt((*data).clone())));
+        }
         Ok(self.records.read_data(uuid)?.map(PlayerData::from_nbt))
     }
 
@@ -266,8 +343,8 @@ impl PlayerDataStore {
             };
             Ok(JoinRecords {
                 data,
-                stats: self.records.read_json(JsonFile::Stats, uuid)?,
-                advancements: self.records.read_json(JsonFile::Advancements, uuid)?,
+                stats: self.read_json(JsonFile::Stats, uuid)?,
+                advancements: self.read_json(JsonFile::Advancements, uuid)?,
             })
         };
         let records = read();
@@ -339,7 +416,19 @@ impl PlayerDataStore {
             }
         };
         let records = Arc::clone(&self.records);
-        self.queue(uuid, move || apply(records.as_ref(), uuid, change));
+        let (writer, unsaved) = (self.writer.clone(), Arc::clone(&self.unsaved));
+        self.queue(uuid, move || {
+            let Some(data) = apply(records.as_ref(), &unsaved, uuid, change) else {
+                return;
+            };
+            let data = UnsavedRecord::Data(Arc::new(data.to_nbt()));
+            if let Err(e) = save_record(writer.as_ref(), records, &unsaved, (uuid, None), data) {
+                log::error!(
+                    "Failed to save the data of player {}: {e}",
+                    uuid_string(uuid)
+                );
+            }
+        });
     }
 
     fn lock_online(&self) -> std::sync::MutexGuard<'_, FxHashMap<u128, (PlayTimes, String)>> {
@@ -429,6 +518,14 @@ impl PlayerDataStore {
     /// Reads a player's JSON record, after its queued writes; `Ok(None)` if it has none.
     pub fn load_json(&self, kind: JsonFile, uuid: u128) -> io::Result<Option<String>> {
         self.wait_for_writes(uuid);
+        self.read_json(kind, uuid)
+    }
+
+    /// A JSON record: the kept one whose write failed, else the store's.
+    fn read_json(&self, kind: JsonFile, uuid: u128) -> io::Result<Option<String>> {
+        if let Some(UnsavedRecord::Json(text)) = unsaved_get(&self.unsaved, (uuid, Some(kind))) {
+            return Ok(Some(text.to_string()));
+        }
         self.records.read_json(kind, uuid)
     }
 
@@ -438,8 +535,11 @@ impl PlayerDataStore {
             return;
         }
         let records = Arc::clone(&self.records);
+        let (writer, unsaved) = (self.writer.clone(), Arc::clone(&self.unsaved));
         self.queue(uuid, move || {
-            if let Err(e) = records.write_json(kind, uuid, &text) {
+            let record = UnsavedRecord::Json(Arc::from(text));
+            let id = (uuid, Some(kind));
+            if let Err(e) = save_record(writer.as_ref(), records, &unsaved, id, record) {
                 log::error!(
                     "Couldn't save {kind:?} of player {}: {e}",
                     uuid_string(uuid)
@@ -458,11 +558,20 @@ impl PlayerDataStore {
     }
 }
 
-/// Reads a player's data (keeping the fields this server does not handle), applies `change`
-/// and writes it. Data that cannot be read is not replaced; damaged data whose copy the store
-/// kept is.
-fn apply(records: &dyn PlayerRecordStore, uuid: u128, change: impl FnOnce(&mut PlayerData)) {
-    let mut data = match records.read_data(uuid) {
+/// Reads a player's data (keeping the fields this server does not handle; a kept version
+/// whose write failed first) and applies `change`. Data that cannot be read is not replaced
+/// (`None`); damaged data whose copy the store kept is.
+fn apply(
+    records: &dyn PlayerRecordStore,
+    unsaved: &Unsaved,
+    uuid: u128,
+    change: impl FnOnce(&mut PlayerData),
+) -> Option<PlayerData> {
+    let read = match unsaved_get(unsaved, (uuid, None)) {
+        Some(UnsavedRecord::Data(data)) => Ok(Some((*data).clone())),
+        _ => records.read_data(uuid),
+    };
+    let mut data = match read {
         Ok(root) => root.map(PlayerData::from_nbt).unwrap_or_default(),
         Err(e) if DamagedRecord::is(&e) => PlayerData::default(),
         Err(e) => {
@@ -471,16 +580,11 @@ fn apply(records: &dyn PlayerRecordStore, uuid: u128, change: impl FnOnce(&mut P
                 "The data of player {} cannot be read, the change is not saved: {e}",
                 uuid_string(uuid)
             );
-            return;
+            return None;
         }
     };
     change(&mut data);
-    if let Err(e) = records.write_data(uuid, &data.to_nbt()) {
-        log::error!(
-            "Failed to save the data of player {}: {e}",
-            uuid_string(uuid)
-        );
-    }
+    Some(data)
 }
 
 /// UUID in Java's `UUID.toString()` form.

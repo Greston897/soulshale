@@ -182,7 +182,7 @@ pub struct VwrFile {
 
 impl VwrFile {
     /// Opens a file; creates it if `create` is set, otherwise returns `None` when it does not
-    /// exist.
+    /// exist or is empty.
     pub fn open(path: &Path, create: bool) -> io::Result<Option<VwrFile>> {
         let file = match OpenOptions::new()
             .read(true)
@@ -213,6 +213,11 @@ impl VwrFile {
             fresh: vec![false; ENTRIES],
             dirty: false,
         };
+        if length == 0 && !create {
+            // Created by a write that failed (a full disk): it holds no chunk, and a read
+            // must not write.
+            return Ok(None);
+        }
         if length == 0 {
             // A new file: header and a valid empty index, so a file without one is damaged.
             let mut header = vec![0u8; HEADER as usize];

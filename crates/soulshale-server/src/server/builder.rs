@@ -694,8 +694,12 @@ fn storage(
 ) -> Result<(IoPool, StorageSlot), StartError> {
     let (config, budget) = (env.config, env.budget);
     let storage_rules = &config.server.storage;
-    let io = IoPool::new(usize::from(storage_rules.io_threads))
-        .map_err(|e| StartError::Io(format!("cannot start the storage IO threads: {e}")))?;
+    // One write state for the region stores and the small files.
+    let io = IoPool::with_health(
+        usize::from(storage_rules.io_threads),
+        env.writer.health().clone(),
+    )
+    .map_err(|e| StartError::Io(format!("cannot start the storage IO threads: {e}")))?;
     crate::budget::hook_storage_threads(budget, &io, env.writer);
     let store_settings = StoreSettings {
         sync: config.properties.sync_chunk_writes,

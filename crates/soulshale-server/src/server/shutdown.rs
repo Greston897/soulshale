@@ -9,6 +9,10 @@ use soulshale_protocol::text::style;
 use super::{Server, WorldMsg, Worlds};
 use crate::world::WorldId;
 
+/// How long a stop waits for a full disk to take the unsaved records.
+const STORAGE_WAIT: soulshale_platform::time::Duration =
+    soulshale_platform::time::Duration::from_secs(30);
+
 impl Server {
     /// Vanilla's `stopServer`: save everything with flush, stop the threads, release the world.
     #[cfg(test)]
@@ -103,6 +107,21 @@ impl Server {
         self.global.systems.game.save(&self.global.world.level.data);
         self.global.world.level.save();
         self.global.world.level.writer().flush();
+        // A full disk: the kept records are retried every second for a while; what is still
+        // unwritten then is lost, the files keep their last written version.
+        let lost = self
+            .global
+            .world
+            .level
+            .writer()
+            .health()
+            .wait_written(STORAGE_WAIT);
+        if lost > 0 {
+            log::error!(
+                "Storage did not take {lost} unsaved records before the stop: they are lost; \
+                 the world keeps their last saved version"
+            );
+        }
         // After the last player save: a store a plugin provides answers until here.
         self.player_store.close();
         self.io.shutdown();
