@@ -98,9 +98,9 @@ pub(crate) struct WorldSurvival {
     scratch: Vec<EntityId>,
     /// The players of a tick (reused).
     ticking: Vec<EntityId>,
-    /// The players' walks through the blocks of their tick, worked out ahead on the tick
-    /// phase threads (by player row; empty with one thread).
-    inside_ahead: Vec<soulshale_game::survival::blocks::InsideAhead>,
+    /// What the players' ticks ask of the blocks, worked out ahead on the tick phase threads
+    /// (by player row; empty with one thread).
+    ahead: Vec<soulshale_game::survival::player::PlayerAhead>,
     /// The delivered packets per receiver.
     outgoing: Outgoing,
     /// Tracking effects of entities the tracker has not paired yet (added since it ran):
@@ -385,7 +385,7 @@ impl WorldSurvival {
             receivers: Vec::new(),
             scratch: Vec::new(),
             ticking: Vec::new(),
-            inside_ahead: Vec::new(),
+            ahead: Vec::new(),
             outgoing: Outgoing::default(),
             later: Vec::new(),
             compute: None,
@@ -503,7 +503,7 @@ impl WorldSurvival {
             hook_world: soulshale_game::hooks::HookWorld::NONE,
             display_name,
             entity_team,
-            inside_ahead: &[],
+            ahead: &[],
             lend: None,
         }
     }
@@ -790,7 +790,7 @@ impl WorldSurvival {
                 enter_gateway: &mut no_gateway,
                 random: &mut random,
                 out: &mut out,
-                inside_ahead: &[],
+                ahead: &[],
                 lend: None,
             };
             f(level, &mut ents, &mut env, &mut cx)
@@ -904,7 +904,7 @@ impl WorldSurvival {
             enter_gateway: &mut no_gateway,
             random,
             out: &mut out,
-            inside_ahead: &[],
+            ahead: &[],
             lend: None,
         };
         let Some(uuid) = entities.store.get(id).map(|e| e.uuid()) else {
