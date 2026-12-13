@@ -35,13 +35,12 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
         let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
             .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
         let packs = soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
-        let tag = |t: &str| -> Vec<u16> {
-            packs
-                .tag_ids("minecraft:item", t)
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|i| u16::try_from(i).ok())
-                .collect()
+        let tag = |t: &str| -> Option<Vec<u16>> {
+            packs.tag_ids("minecraft:item", t).ok().map(|ids| {
+                ids.into_iter()
+                    .filter_map(|i| u16::try_from(i).ok())
+                    .collect()
+            })
         };
         let recipes = Recipes::load(packs.roots(), &tag);
         let registry = |name: &str| -> Vec<(String, serde_json::Value)> {
@@ -61,11 +60,12 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
                 .unwrap_or_default()
         };
         let entries = registry("minecraft:enchantment");
-        let mut enchanting = crate::enchant::Enchanting::load(&entries, &tag, &|t| {
-            packs
-                .tag_ids("minecraft:enchantment", t)
-                .unwrap_or_default()
-        });
+        let mut enchanting =
+            crate::enchant::Enchanting::load(&entries, &|t| tag(t).unwrap_or_default(), &|t| {
+                packs
+                    .tag_ids("minecraft:enchantment", t)
+                    .unwrap_or_default()
+            });
         let names = |r: &str| registry(r).into_iter().map(|(n, _)| n).collect::<Vec<_>>();
         enchanting.set_trims(
             &names("minecraft:trim_material"),
@@ -94,7 +94,11 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
         };
         let item_tags = packs
             .tags("minecraft:item")
-            .map(|tags| tags.keys().map(|t| (t.clone(), tag(t))).collect())
+            .map(|tags| {
+                tags.keys()
+                    .map(|t| (t.clone(), tag(t).unwrap_or_default()))
+                    .collect()
+            })
             .unwrap_or_default();
         let registry_tags = packs
             .tagged_registries()

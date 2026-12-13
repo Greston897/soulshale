@@ -57,7 +57,10 @@ fn exact_ingredient(list: &Value) -> Result<Ingredient, String> {
 
 /// An `Ingredient` (a holder set of items): `"id"`, `"#tag"` or a list of ids; for plugin
 /// recipes also exact stacks ([`EXACT_STACKS`]).
-pub(super) fn ingredient(v: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<Ingredient, String> {
+pub(super) fn ingredient(
+    v: &Value,
+    tag: &dyn Fn(&str) -> Option<Vec<u16>>,
+) -> Result<Ingredient, String> {
     if let Some(list) = v.get(EXACT_STACKS) {
         return exact_ingredient(list);
     }
@@ -70,7 +73,10 @@ pub(super) fn ingredient(v: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<In
                 } else {
                     format!("minecraft:{t}").into_boxed_str()
                 };
-                let items = tag(&t);
+                // `ExtraCodecs.nonEmptyHolderSet` only rejects empty direct lists: an existing
+                // but empty tag is an ingredient that never matches.
+                let items =
+                    tag(&t).ok_or_else(|| format!("Missing tag: '{t}' in 'minecraft:item'"))?;
                 name = Some(t);
                 items
             }
@@ -94,7 +100,7 @@ pub(super) fn ingredient(v: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<In
     let stored = name.is_none().then(|| items.clone());
     items.sort_unstable();
     items.dedup();
-    if items.is_empty() {
+    if items.is_empty() && name.is_none() {
         return Err("empty ingredient".to_owned());
     }
     Ok(Ingredient {
@@ -182,7 +188,10 @@ pub(super) fn transmute_components(v: &Value) -> Result<Option<Box<[PatchEntry]>
 }
 
 /// `ShapedRecipePattern` from its key and pattern rows, shrunk to the used area.
-pub(super) fn shaped(json: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<Crafting, String> {
+pub(super) fn shaped(
+    json: &Value,
+    tag: &dyn Fn(&str) -> Option<Vec<u16>>,
+) -> Result<Crafting, String> {
     let rows: Vec<Vec<char>> = json
         .get("pattern")
         .and_then(Value::as_array)
@@ -328,7 +337,7 @@ mod tests {
     #[test]
     fn listed_ingredient_keeps_its_order() {
         let listed = serde_json::json!(["minecraft:iron_pickaxe", "minecraft:iron_shovel"]);
-        let ingredient = ingredient(&listed, &|_| Vec::new()).unwrap();
+        let ingredient = ingredient(&listed, &|_| None).unwrap();
         let (pickaxe, shovel) = (
             item_id("minecraft:iron_pickaxe").unwrap(),
             item_id("minecraft:iron_shovel").unwrap(),
@@ -343,16 +352,26 @@ mod tests {
     #[test]
     fn tag_without_namespace_is_a_minecraft_tag() {
         let ingot = item_id("minecraft:netherite_ingot").unwrap();
-        let tag = |t: &str| {
-            if t == "minecraft:netherite_tool_materials" {
-                vec![ingot]
-            } else {
-                Vec::new()
-            }
-        };
+        let tag = |t: &str| (t == "minecraft:netherite_tool_materials").then(|| vec![ingot]);
         let bare = serde_json::json!("#netherite_tool_materials");
         let ingredient = ingredient(&bare, &tag).unwrap();
         assert_eq!(ingredient.items(), &[ingot]);
+    }
+
+    /// An existing but empty tag loads as an ingredient that never matches; a missing tag and
+    /// an empty list fail, as `Ingredient.CODEC` does.
+    #[test]
+    fn empty_tag_loads_and_missing_tag_fails() {
+        let tag = |t: &str| (t == "minecraft:empty").then(Vec::new);
+        let empty = ingredient(&serde_json::json!("#empty"), &tag).unwrap();
+        assert!(empty.is_empty());
+        assert!(!empty.test(&ItemStack::new(1, 1)));
+        let missing = ingredient(&serde_json::json!("#minecraft:missing"), &tag).unwrap_err();
+        assert_eq!(
+            missing,
+            "Missing tag: 'minecraft:missing' in 'minecraft:item'"
+        );
+        assert!(ingredient(&serde_json::json!([]), &tag).is_err());
     }
 
     /// Exact stacks (plugins' `ExactChoice`) match the same item with the same components,
@@ -362,7 +381,7 @@ mod tests {
         let named =
             r#"{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{eco:1b}}}"#;
         let exact = serde_json::json!({ "soulshale:stacks": [named] });
-        let ingredient = ingredient(&exact, &|_| Vec::new()).unwrap();
+        let ingredient = ingredient(&exact, &|_| None).unwrap();
         let compound = soulshale_nbt::snbt::parse_compound(named).unwrap();
         let mut stack = crate::item_nbt::stack_from_nbt(&compound);
         stack.count = 5;

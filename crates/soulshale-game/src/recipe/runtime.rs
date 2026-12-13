@@ -34,12 +34,16 @@ pub(super) fn add_extra(parsed: &mut Vec<(String, Value)>, extra: &[(String, Val
 impl Recipes {
     /// Loads every recipe of the packs in `roots` (later packs override earlier ones).
     /// `tag` resolves an item tag id (without `#`) to item ids.
-    pub fn load(roots: &[std::path::PathBuf], tag: &dyn Fn(&str) -> Vec<u16>) -> Recipes {
+    pub fn load(roots: &[std::path::PathBuf], tag: &dyn Fn(&str) -> Option<Vec<u16>>) -> Recipes {
         Recipes::load_with(roots, tag, &[])
     }
 
     /// Whether a recipe file loads, as [`Recipes::load`] reads it; the reason when it does not.
-    pub fn check(id: &str, json: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<(), String> {
+    pub fn check(
+        id: &str,
+        json: &Value,
+        tag: &dyn Fn(&str) -> Option<Vec<u16>>,
+    ) -> Result<(), String> {
         Recipes::default().add(id, json, tag)
     }
 
