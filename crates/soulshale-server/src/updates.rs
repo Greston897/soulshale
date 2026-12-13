@@ -6,6 +6,8 @@
 mod download;
 mod version;
 
+pub use download::{PluginBuild, plugin_build};
+
 use soulshale_platform::time::{Duration, Instant};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,6 +22,8 @@ const RELEASES: &str = "https://api.github.com/repos/hthoene/soulshale/releases?
 /// For testing only (docs/development.md, "Releases"): another release list, which may then
 /// also be served (with its files) over plain HTTP.
 const TEST_RELEASES: &str = "SOULSHALE_TEST_RELEASES_URL";
+/// One release by its tag (`v0.1.0-beta.14%2Bmc26.4` appended).
+const RELEASE_BY_TAG: &str = "https://api.github.com/repos/hthoene/soulshale/releases/tags/";
 /// The release page when the list names none.
 const DOWNLOADS: &str = "https://github.com/hthoene/soulshale/releases";
 /// The first check after the start: the start is done by then.
@@ -151,7 +155,7 @@ fn check(
             );
         }
         if let Some(host) = auto_update {
-            download::update(release, host.program.as_deref(), host.hands_over());
+            download::update(release, host);
         }
     }
     if let Some(release) = other
@@ -221,4 +225,26 @@ fn parse_release(release: &serde_json::Value) -> Option<Release> {
         text(release, "html_url").unwrap_or_else(|| DOWNLOADS.to_owned()),
         assets,
     )
+}
+
+/// The published release `version` for Minecraft `minecraft` (tag `v<version>+mc<minecraft>`).
+fn own_release(version: &str, minecraft: &str) -> Result<Release, String> {
+    let tag = format!("v{version}+mc{minecraft}");
+    let found = if test_releases().is_some() {
+        releases()?
+    } else {
+        let body = agent(Duration::from_secs(15))
+            .get(format!("{RELEASE_BY_TAG}v{version}%2Bmc{minecraft}"))
+            .header("Accept", "application/vnd.github+json")
+            .call()
+            .and_then(|r| r.read_to_vec(MAX_LIST))
+            .map_err(|e| format!("release {tag}: {e}"))?;
+        let release: serde_json::Value =
+            serde_json::from_slice(&body).map_err(|e| format!("release {tag}: {e}"))?;
+        parse_release(&release).into_iter().collect()
+    };
+    found
+        .into_iter()
+        .find(|r| r.version_text == version && r.minecraft_text == minecraft)
+        .ok_or_else(|| format!("release {tag} is not published"))
 }

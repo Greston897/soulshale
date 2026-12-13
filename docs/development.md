@@ -334,7 +334,9 @@ Plugins: the static binaries cannot load libraries, so the image and the Linux r
 also ship `soulshale-gnu` (zigbuild `<arch>-unknown-linux-gnu.2.28`, feature `release-allocator`: the same allocator), and the
 image the glibc files it and a Java runtime load (from `debian:bookworm-slim`, copied without
 running anything). The static binary starts it in its place only when `plugins/` holds plugins
-(`crates/soulshale/src/runtime.rs`, `plugins.runtime`).
+(`crates/soulshale/src/runtime.rs`, `plugins.runtime`). The release also publishes it alone
+(`<stem>-gnu`, in `SHA256SUMS`): the bare Linux binary downloads exactly its own release's one
+when it is missing, and stops with an error naming the file when it cannot.
 
 Linux x86_64 (image and release archive) ships two builds: `soulshale` for every x86-64 CPU and
 `soulshale-x86-64-v3` (AVX2/BMI2/FMA, bit-identical, fewer instructions). The baseline binary
@@ -534,6 +536,7 @@ written by hand. `soulshale --version` and the first log line show both and the 
 | Git tag, GitHub release | `v<version>+mc<minecraft>` | `v0.1.0-beta.1+mc26.4` |
 | Release archive | `soulshale-<version>-mc<minecraft>-<os>-<arch>.<tar.xz\|zip>` (`.tar.gz` up to 0.1.0-beta.11) | `soulshale-0.1.0-beta.1-mc26.4-windows-x86_64.zip` |
 | Bare server binary (without archive) | `soulshale-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `soulshale-0.1.0-beta.1-mc26.4-linux-x86_64`, `soulshale-0.1.0-beta.1-mc26.4-windows-x86_64.exe` |
+| Bare plugin build (Linux, `soulshale-gnu`) | `soulshale-<version>-mc<minecraft>-linux-<arch>-gnu` | `soulshale-0.1.0-beta.1-mc26.4-linux-x86_64-gnu` |
 | All platforms in one zip | `soulshale-<version>-mc<minecraft>-all-platforms.zip` | `soulshale-0.1.0-beta.1-mc26.4-all-platforms.zip` |
 | Web bundle (server in a browser tab) and its manifest | `soulshale-<version>-mc<minecraft>-web.tar.gz`, `.json` | `soulshale-0.1.0-beta.1-mc26.4-web.tar.gz` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.4` |

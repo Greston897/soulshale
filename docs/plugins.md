@@ -180,11 +180,17 @@ SHA-256 hashes in `plugins.openbukkit.pins` (`"WorldEdit.jar=<sha256>,<sha256>"`
 label). The layer then starts only when every Bukkit jar in `plugins/` has a listed hash; the log
 names each other jar with its hash. The check runs at startup.
 
-The static Linux builds (release archives, Docker image) cannot load libraries. They ship
-`soulshale-gnu`, the same commit linked against glibc 2.28, and start it in their place when
-`plugins/` holds packages or Bukkit jars (`plugins.runtime`: `auto`, `gnu` or `static`). Both
-must come from the same build (checked with `soulshale version`); if `soulshale-gnu` is missing
-or another build, the server starts without plugins and says why.
+The static Linux builds (release archives, the release's single Linux program, Docker image)
+cannot load libraries. They start `soulshale-gnu`, the same commit linked against glibc 2.28, in
+their place when `plugins/` holds packages or Bukkit jars (`plugins.runtime`: `auto`, `gnu` or
+`static`). The archives and the image ship it next to `soulshale`. The single program
+(`soulshale-<version>-mc<mc>-linux-<arch>`) downloads it on the first start with plugins: the file
+`soulshale-<version>-mc<mc>-linux-<arch>-gnu` of exactly its own release, checked against the
+release's `SHA256SUMS`, saved next to it as `soulshale-gnu`. Both must come from the same build
+(checked with `soulshale version`); another build there is replaced the same way. If that is not
+possible (no internet access, a build of your own), the server does not start and the error names
+the file to download and where to put it; it never runs on without the plugins. Only
+`plugins.runtime = "static"` starts without them.
 
 ### Voice chat plugins
 

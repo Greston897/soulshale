@@ -236,7 +236,7 @@ find_release() {
     ASSET_URL=
     if have xz; then ASSET_URL=$(url_of "soulshale-[^/]*-linux-$ARCH\.tar\.xz"); fi
     [ -n "$ASSET_URL" ] || ASSET_URL=$(url_of "soulshale-[^/]*-linux-$ARCH\.tar\.gz")
-    # Without an archive: the bare program (no plugin build, no AVX2 build).
+    # Without an archive: the bare program (no AVX2 build; it downloads its plugin build itself).
     [ -n "$ASSET_URL" ] || ASSET_URL=$(url_of "soulshale-[^/]*-linux-$ARCH")
     [ -n "$ASSET_URL" ] || die "release $TAG has no Linux $ARCH download"
     [ -n "$SUMS_URL" ] || die "release $TAG has no SHA256SUMS"

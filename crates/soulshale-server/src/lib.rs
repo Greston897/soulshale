@@ -89,6 +89,7 @@ pub use soulshale_net::{Inherited, SleepHandover, VirtualConnection, VirtualOpen
 pub use systems::{CommandStorage, swap_command_storage};
 pub use tick_rate::TickRateManager;
 pub use trim_tool::{TrimAction, trim_world};
+pub use updates::{PluginBuild, plugin_build};
 pub use watchdog::{Heartbeat, WatchState, Watchdog};
 pub use world::{ServerWorld, TickContext, WorldId, WorldTask};
 pub use world_format::{convert_world, export_world, upgrade_world};

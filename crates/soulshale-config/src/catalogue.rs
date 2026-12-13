@@ -679,12 +679,14 @@ rules! {
             /// package loads. Set: only listed plugins load, each only with its pinned hash
             /// (also at a development reload); others are refused and named in the log.
             pins: String = "pins", Security, restart = true, vanilla = String::new();
-            /// Which build loads the plugins. The Linux release archives and the Docker image
-            /// run a static build, which cannot load libraries, and ship `soulshale-gnu` (built
-            /// from the same commit against glibc) next to it: `"auto"` starts `soulshale-gnu`
-            /// in its place when `plugins/` holds plugins (packages or Paper/Spigot jars),
-            /// `"gnu"` always, `"static"` never (plugins are then not loaded). Other builds load
-            /// plugins themselves and ignore this.
+            /// Which build loads the plugins. The Linux release downloads and the Docker image
+            /// run a static build, which cannot load libraries; it starts `soulshale-gnu` (built
+            /// from the same commit against glibc) next to it in its place: `"auto"` when
+            /// `plugins/` holds plugins (packages or Paper/Spigot jars), `"gnu"` always,
+            /// `"static"` never (plugins are then not loaded). The archives and the image ship
+            /// `soulshale-gnu`; the single Linux program downloads it from its own release. If
+            /// it cannot be had, the server does not start. Other builds load plugins
+            /// themselves and ignore this.
             runtime: PluginRuntime = "runtime", Setting, restart = true,
                 vanilla = PluginRuntime::Auto;
         }

@@ -210,7 +210,7 @@ fn run(
     let baseline = cpu::dispatch(update_note.as_deref());
     let runtime = runtime::dispatch(&dir, &version(), update_note.as_deref());
     let plugins = runtime.plugins();
-    let host = soulshale_server::Host::this_program();
+    let host = runtime::host();
     let program = host.program.clone();
     #[cfg(unix)]
     let TakenOver {
@@ -235,16 +235,16 @@ fn run(
     let woke = woken.is_some();
     license::write_missing(&dir);
     runtime.log();
+    if runtime.fails() {
+        return ExitCode::FAILURE;
+    }
     update::log_note(update_note);
     #[cfg(unix)]
     let mut inherited = woken.map(|(inherited, why)| {
         log::info!("Waking up from sleep: {why}");
         inherited
     });
-    match baseline {
-        Some(why) => log::info!("CPU build: {} ({why})", cpu::level()),
-        None => log::info!("CPU build: {}", cpu::level()),
-    }
+    cpu::log(baseline);
     #[cfg(unix)]
     warn_if_root();
     let running = unclean::Running::start(&dir, handed.is_some());
