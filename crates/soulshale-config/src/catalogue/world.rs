@@ -1,6 +1,8 @@
 //! The rules of one world ([`WorldRules`]).
 
-use crate::rule::{AntiXrayMode, ColdChunks, DisabledOr, GeneratorEngine, VanillaOr};
+use crate::rule::{
+    AntiXrayMode, ColdChunks, DisabledOr, FullRingShape, GeneratorEngine, VanillaOr,
+};
 use crate::rules;
 
 use super::defaults::{anti_xray_hidden_blocks, anti_xray_replacement_blocks};
@@ -306,6 +308,20 @@ rules! {
             cold_after: u16 = "cold-after", Performance, range = [1, 3600], restart = true,
                 vanilla = 30,
                 performance = 10;
+            /// Which chunks around a player are loaded fully. "square" (Vanilla) loads the
+            /// square of the view distance plus two rings, so mobs, crops and redstone tick in
+            /// the whole square up to the simulation distance; its corners lie outside the
+            /// round view the client draws and are loaded only for that. "circle" loads only
+            /// the chunks the client sees (one ring more while `fast-view-fill` is off), about
+            /// a quarter fewer chunks to load, generate, keep in memory and save at view
+            /// distance 10. Chunks then tick entities two rings and blocks one ring inside that
+            /// circle, so ticking never needs a chunk that is not loaded. Deviation: farms and
+            /// redstone in the corners of the simulation distance stop while the player is
+            /// away (at view distance 10 and simulation distance 8: 20 of 289 chunks; with
+            /// simulation distance 10, the whole corner beyond the circle), and chunks at the
+            /// edge of the view may get a light update when the player comes closer.
+            full_ring_shape: FullRingShape = "full-ring-shape", Performance,
+                vanilla = FullRingShape::Square, performance = FullRingShape::Circle;
         }
         /// Tile region mode: one world on several cores. The world is cut into fixed square
         /// tiles; the tiles' natural mob spawning and random ticks are worked out in parallel

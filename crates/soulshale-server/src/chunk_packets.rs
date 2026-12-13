@@ -23,6 +23,8 @@ use soulshale_world::chunks::{Chunks, ReadyChanges};
 
 use crate::compute::Compute;
 
+mod preencode;
+
 /// Chunk packets for the players' chunk sending, encoded once per chunk and shared by every
 /// player that receives it. Entries are dropped when a chunk's blocks or light change, and at
 /// the next sweep ([`COMPACT_INTERVAL`]) once it unloaded. Once a writer built an entry's
@@ -55,6 +57,8 @@ pub(crate) struct ChunkPackets {
     trim_block_entities: bool,
     /// Chunks whose packets were encoded for a send since [`ChunkPackets::mark_sent`].
     encoded: RefCell<Vec<ChunkPos>>,
+    /// Packets encoded ahead on the workers ([`ChunkPackets::preencode`]).
+    pre: RefCell<preencode::Preencoder>,
 }
 
 impl ChunkPackets {
@@ -65,6 +69,7 @@ impl ChunkPackets {
         *self.stamps.get_mut() = FxHashMap::default();
         self.recompressing = None;
         self.changes.shrink_to_fit();
+        self.pre.get_mut().clear();
     }
 
     /// Heap bytes of the cached packets (`/soulshale memory`); walks the cache, only on demand.
@@ -84,6 +89,11 @@ impl ChunkPackets {
 
     /// Applies `performance.chunks.packet-recompression` and `fast-view-fill`.
     pub(crate) fn set_rules(&mut self, rules: &soulshale_config::ChunkRules) {
+        if self.when_full != rules.fast_view_fill
+            || self.trim_block_entities != rules.trim_block_entities
+        {
+            self.pre.get_mut().clear();
+        }
         self.when_full = rules.fast_view_fill;
         self.trim_block_entities = rules.trim_block_entities;
         let level = rules.packet_recompression;
@@ -168,6 +178,7 @@ impl ChunkPackets {
         if !same {
             self.anti_xray = crate::anti_xray::AntiXray::new(rules, dimension);
             self.cache.get_mut().clear();
+            self.pre.get_mut().clear();
         }
     }
 
@@ -190,8 +201,10 @@ impl ChunkPackets {
         changed: &mut FxHashMap<soulshale_base::SectionPos, soulshale_game::level::SectionChanges>,
     ) {
         let cache = self.cache.get_mut();
+        let pre = self.pre.get_mut();
         for (pos, _) in light {
             cache.remove(pos);
+            pre.drop_chunk(*pos);
         }
         // Every stamp belonged to a change taken now: its packet left the cache above.
         self.stamps.get_mut().clear();
@@ -200,6 +213,7 @@ impl ChunkPackets {
         chunks.take_block_changes(blocks);
         for pos in blocks.iter() {
             cache.remove(&pos.chunk());
+            pre.drop_chunk(pos.chunk());
         }
         if let Some(anti_xray) = &self.anti_xray {
             for pos in blocks.iter() {
@@ -215,10 +229,14 @@ impl ChunkPackets {
                     _ => 0,
                 };
                 if dx != 0 {
-                    cache.remove(&ChunkPos::new(chunk.x.wrapping_add(dx), chunk.z));
+                    let side = ChunkPos::new(chunk.x.wrapping_add(dx), chunk.z);
+                    cache.remove(&side);
+                    pre.drop_chunk(side);
                 }
                 if dz != 0 {
-                    cache.remove(&ChunkPos::new(chunk.x, chunk.z.wrapping_add(dz)));
+                    let side = ChunkPos::new(chunk.x, chunk.z.wrapping_add(dz));
+                    cache.remove(&side);
+                    pre.drop_chunk(side);
                 }
             }
             anti_xray.reveal(chunks, blocks, changed);
@@ -228,6 +246,7 @@ impl ChunkPackets {
         }
         if self.until_compact == 0 {
             self.until_compact = COMPACT_INTERVAL;
+            pre.sweep(cache);
             // Packets of unloaded chunks go too: after a fast flight thousands of them stayed
             // until the next cache overflow (#508).
             cache.retain(|pos, packet| {
@@ -243,12 +262,37 @@ impl ChunkPackets {
                 cache.shrink_to_fit();
             }
         }
+        pre.retain_cached(cache);
         self.until_compact -= 1;
     }
 
     /// Drops the packet of one chunk (its block entity data changed).
     pub(crate) fn invalidate_chunk(&mut self, pos: ChunkPos) {
         self.cache.get_mut().remove(&pos);
+        self.pre.get_mut().drop_chunk(pos);
+    }
+
+    /// After the chunk phase of a tick: encodes the packets of the chunks that may have become
+    /// ready since the last chunk sending and that a player waits for on the workers, while the
+    /// tick goes on ([`preencode`]). Not with Anti-Xray (a packet depends on the neighbours
+    /// then) or on one phase thread (nothing to gain).
+    pub(crate) fn preencode<'p>(
+        &mut self,
+        players: impl Iterator<Item = &'p PlayerChunks>,
+        chunks: &Chunks,
+        block_entities: &soulshale_game::level::BlockEntities,
+        compute: &Compute,
+    ) {
+        if self.anti_xray.is_some() || compute.phase_threads() == 1 {
+            return;
+        }
+        let Some(ready) = chunks.peek_ready_changes() else {
+            return;
+        };
+        let encoder = self.encoder(chunks, block_entities);
+        self.pre
+            .borrow_mut()
+            .start(ready, players, encoder, &self.cache.borrow(), compute);
     }
 
     /// The source over a world's chunks and their live block entities.
@@ -263,6 +307,7 @@ impl ChunkPackets {
             stamps: &self.stamps,
             encoded: &self.encoded,
             reused: (self.recompress_level > 0).then_some(&self.reused),
+            pre: &self.pre,
         }
     }
 
@@ -296,14 +341,6 @@ impl ChunkPackets {
         block_entities: &soulshale_game::level::BlockEntities,
         compute: &Compute,
     ) {
-        if compute.phase_threads() == 1 || players.len() < PARALLEL_PLAYERS {
-            let source = self.source(chunks, block_entities);
-            for (player, sink) in players.iter_mut() {
-                player.note_ready(ready);
-                player.send_next_chunks(&source, *sink);
-            }
-            return;
-        }
         // Field by field: the cache is written while the encoder reads the rules.
         let encoder = Encoder {
             chunks,
@@ -312,6 +349,20 @@ impl ChunkPackets {
             trim_block_entities: self.trim_block_entities,
             anti_xray: self.anti_xray.as_ref(),
         };
+        self.pre.get_mut().finish(
+            encoder,
+            self.cache.get_mut(),
+            self.stamps.get_mut(),
+            compute,
+        );
+        if compute.phase_threads() == 1 || players.len() < PARALLEL_PLAYERS {
+            let source = self.source(chunks, block_entities);
+            for (player, sink) in players.iter_mut() {
+                player.note_ready(ready);
+                player.send_next_chunks(&source, *sink);
+            }
+            return;
+        }
         {
             let frozen = Frozen {
                 encoder,
@@ -325,14 +376,22 @@ impl ChunkPackets {
                 }
             });
         }
-        // The packets no player has yet, in the order the players ask for them.
+        // The packets no player has yet, in the order the players ask for them. The first
+        // request of an encoded-ahead packet counts as the one that encoded it.
         let cache = self.cache.get_mut();
+        let pre = self.pre.get_mut();
         let mut seen = FxHashSet::default();
         let mut missing = Vec::new();
+        let mut fresh = FxHashSet::default();
         for (player, _) in players.iter() {
             for &pos in player.chosen_chunks() {
-                if !cache.contains_key(&pos) && seen.insert(pos) {
-                    missing.push((pos, None));
+                if !cache.contains_key(&pos) {
+                    if seen.insert(pos) {
+                        missing.push((pos, None));
+                    }
+                } else if pre.asked(pos) {
+                    fresh.insert(pos);
+                    self.encoded.get_mut().push(pos);
                 }
             }
         }
@@ -342,7 +401,6 @@ impl ChunkPackets {
             }
         });
         let stamps = self.stamps.get_mut();
-        let mut fresh = FxHashSet::default();
         for (pos, packet) in missing {
             if let Some(packet) = packet {
                 cache.insert(pos, packet);
@@ -453,38 +511,8 @@ impl Encoder<'_> {
     /// The `level_chunk_with_light` packet of a loaded chunk.
     fn encode(&self, pos: ChunkPos) -> Option<Arc<SharedPacket>> {
         let chunk = self.chunks.chunk(pos)?;
-        // Block entities go out with their update tag (`getUpdateTag`): live ones from the
-        // level, stored ones of kinds the level does not model with their type only.
-        let mut tags: Vec<(soulshale_base::BlockPos, u32, Vec<u8>)> = Vec::new();
-        for (bpos, entity) in self.block_entities.in_chunk(pos) {
-            let Some(id) = self.chunks.block(bpos) else {
-                continue;
-            };
-            let state = soulshale_data::block::BlockState(id);
-            let kind = state.block().info().block_entity;
-            if kind == u16::MAX {
-                continue;
-            }
-            let mut nbt = Vec::new();
-            // An empty update tag goes out as no tag at all (`BlockEntityInfo.create`).
-            match soulshale_game::level::block_entity::update_tag(entity, state) {
-                Some(tag) if !tag.is_empty() => {
-                    if soulshale_nbt::write::write_network_compound(&tag, &mut nbt).is_err() {
-                        nbt = vec![0];
-                    }
-                }
-                _ => nbt.push(0),
-            }
-            tags.push((bpos, u32::from(kind), nbt));
-        }
-        for be in &chunk.block_entities {
-            if tags.iter().any(|(p, _, _)| *p == be.pos) {
-                continue;
-            }
-            if let Some(kind) = be.kind {
-                tags.push((be.pos, u32::from(kind), vec![0]));
-            }
-        }
+        let mut tags = self.live_tags(pos);
+        add_stored_tags(&mut tags, chunk);
         // Anti-Xray: one check per chunk; masked sections are copies.
         let masked = self
             .anti_xray
@@ -512,32 +540,93 @@ impl Encoder<'_> {
                 }
             });
         }
-        if self.trim_block_entities {
-            crate::oversized_chunks::trim_block_entities(&mut tags, pos);
-        }
-        let block_entities: Vec<BlockEntityWire<'_>> = tags
-            .iter()
-            .filter_map(|(bpos, kind, nbt)| {
-                Some(BlockEntityWire {
-                    packed_xz: (((bpos.x & 15) << 4) | (bpos.z & 15)) as u8,
-                    y: i16::try_from(bpos.y).ok()?,
-                    type_id: *kind,
-                    nbt,
-                })
-            })
-            .collect();
-        let mut body = Vec::with_capacity(16 * 1024);
-        soulshale_protocol::codec::write_varint(&mut body, LevelChunkWithLight::ID);
-        soulshale_chunk::packet::encode_chunk_with_sections(
-            &mut body,
-            pos.x,
-            pos.z,
+        Some(encode_packet(
+            pos,
             &chunk.chunk,
             masked.as_deref().unwrap_or(chunk.chunk.sections()),
-            &block_entities,
-        );
-        Some(Arc::new(SharedPacket::new(body)))
+            &mut tags,
+            self.trim_block_entities,
+        ))
     }
+
+    /// The update tags of the live block entities of a chunk (`getUpdateTag`), from the level.
+    fn live_tags(&self, pos: ChunkPos) -> Vec<BlockEntityTag> {
+        let mut tags = Vec::new();
+        for (bpos, entity) in self.block_entities.in_chunk(pos) {
+            let Some(id) = self.chunks.block(bpos) else {
+                continue;
+            };
+            let state = soulshale_data::block::BlockState(id);
+            let kind = state.block().info().block_entity;
+            if kind == u16::MAX {
+                continue;
+            }
+            let mut nbt = Vec::new();
+            // An empty update tag goes out as no tag at all (`BlockEntityInfo.create`).
+            match soulshale_game::level::block_entity::update_tag(entity, state) {
+                Some(tag) if !tag.is_empty() => {
+                    if soulshale_nbt::write::write_network_compound(&tag, &mut nbt).is_err() {
+                        nbt = vec![0];
+                    }
+                }
+                _ => nbt.push(0),
+            }
+            tags.push((bpos, u32::from(kind), nbt));
+        }
+        tags
+    }
+}
+
+/// A block entity in a chunk packet: position, type and update tag.
+type BlockEntityTag = (soulshale_base::BlockPos, u32, Vec<u8>);
+
+/// Adds the stored block entities of kinds the level does not model, with their type only,
+/// after the live ones ([`Encoder::live_tags`]).
+fn add_stored_tags(tags: &mut Vec<BlockEntityTag>, chunk: &soulshale_chunk::ProtoChunk) {
+    for be in &chunk.block_entities {
+        if tags.iter().any(|(p, _, _)| *p == be.pos) {
+            continue;
+        }
+        if let Some(kind) = be.kind {
+            tags.push((be.pos, u32::from(kind), vec![0]));
+        }
+    }
+}
+
+/// The `level_chunk_with_light` packet of `chunk` with `sections` (the chunk's, or masked
+/// copies) and the block entities `tags`; reads nothing of the world.
+fn encode_packet(
+    pos: ChunkPos,
+    chunk: &soulshale_chunk::Chunk,
+    sections: &[Arc<soulshale_chunk::Section>],
+    tags: &mut [BlockEntityTag],
+    trim_block_entities: bool,
+) -> Arc<SharedPacket> {
+    if trim_block_entities {
+        crate::oversized_chunks::trim_block_entities(tags, pos);
+    }
+    let block_entities: Vec<BlockEntityWire<'_>> = tags
+        .iter()
+        .filter_map(|(bpos, kind, nbt)| {
+            Some(BlockEntityWire {
+                packed_xz: (((bpos.x & 15) << 4) | (bpos.z & 15)) as u8,
+                y: i16::try_from(bpos.y).ok()?,
+                type_id: *kind,
+                nbt,
+            })
+        })
+        .collect();
+    let mut body = Vec::with_capacity(16 * 1024);
+    soulshale_protocol::codec::write_varint(&mut body, LevelChunkWithLight::ID);
+    soulshale_chunk::packet::encode_chunk_with_sections(
+        &mut body,
+        pos.x,
+        pos.z,
+        chunk,
+        sections,
+        &block_entities,
+    );
+    Arc::new(SharedPacket::new(body))
 }
 
 /// [`ChunkSource`] over the full chunks of a world.
@@ -549,6 +638,8 @@ pub(crate) struct WorldChunkSource<'a> {
     encoded: &'a RefCell<Vec<ChunkPos>>,
     /// [`ChunkPackets::reused`], `None` without recompression.
     reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
+    /// [`ChunkPackets::pre`].
+    pre: &'a RefCell<preencode::Preencoder>,
 }
 
 impl ChunkSource for WorldChunkSource<'_> {
@@ -565,6 +656,11 @@ impl ChunkSource for WorldChunkSource<'_> {
             return None;
         }
         if let Some(packet) = self.cache.borrow_mut().get_mut(&pos) {
+            // An encoded-ahead packet's first request is the one that encoded it.
+            if self.pre.borrow_mut().asked(pos) {
+                self.encoded.borrow_mut().push(pos);
+                return Some(Arc::clone(packet));
+            }
             match self.reused {
                 Some(reused) => hit(pos, packet, Some(&mut reused.borrow_mut())),
                 None => hit(pos, packet, None),
@@ -762,6 +858,95 @@ mod tests {
             "the recompression ran before the job that waited"
         );
     }
+    /// What `players` players at the origin get from one chunk sending after a block of the
+    /// origin chunk changed; with `preencode`, the packets were encoded ahead before the change.
+    /// Also the packets encoded ahead and the cache after the sending.
+    #[allow(clippy::type_complexity, reason = "test helper")]
+    fn send_after_change(
+        players: usize,
+        preencode: bool,
+    ) -> (
+        Vec<Vec<Vec<u8>>>,
+        Vec<(ChunkPos, Arc<SharedPacket>)>,
+        std::collections::HashMap<ChunkPos, Arc<SharedPacket>>,
+    ) {
+        let compute =
+            Compute::new(Arc::new(ComputePool::new(2).expect("pool"))).with_phase_threads(4);
+        let mut chunks = crate::anti_xray::tests::flat_chunks();
+        let block_entities = soulshale_game::level::BlockEntities::default();
+        let mut packets = ChunkPackets::default();
+        let sinks: Vec<Recorder> = (0..players).map(|_| Recorder::default()).collect();
+        let mut views: Vec<PlayerChunks> = sinks
+            .iter()
+            .map(|sink| {
+                let mut player = PlayerChunks::new(false);
+                player.update_view(ChunkPos::new(0, 0), 2, sink);
+                player
+            })
+            .collect();
+        let mut ahead = Vec::new();
+        if preencode {
+            assert!(
+                chunks
+                    .peek_ready_changes()
+                    .is_some_and(|ready| !ready.is_empty()),
+                "the chunks became ready"
+            );
+            packets.preencode(views.iter(), &chunks, &block_entities, &compute);
+            ahead = packets.pre.get_mut().wait();
+        }
+        let stone = soulshale_data::block::BlockId::by_name("minecraft:stone")
+            .expect("stone")
+            .default_state()
+            .0;
+        chunks
+            .set_block(soulshale_base::BlockPos::new(3, 0, 5), stone)
+            .expect("loaded");
+        let mut rows: Vec<(&mut PlayerChunks, &dyn PacketSink)> = views
+            .iter_mut()
+            .zip(&sinks)
+            .map(|(player, sink)| (player, sink as &dyn PacketSink))
+            .collect();
+        packets.send(
+            &mut rows,
+            &ReadyChanges::default(),
+            &chunks,
+            &block_entities,
+            &compute,
+        );
+        let cache = packets
+            .cache
+            .borrow()
+            .iter()
+            .map(|(pos, packet)| (*pos, Arc::clone(packet)))
+            .collect();
+        let streams = sinks
+            .into_iter()
+            .map(|sink| sink.0.into_inner().expect("recorder"))
+            .collect();
+        (streams, ahead, cache)
+    }
+
+    /// A block that changes between the encoding ahead and the sending: the players get the
+    /// changed chunk, never the packet encoded ahead, and the other packets encoded ahead are
+    /// the ones sent, byte for byte what the sending encodes itself.
+    #[test]
+    fn a_change_after_the_encoding_ahead_never_sends_the_stale_packet() {
+        for players in [1, 20] {
+            let (expected, _, _) = send_after_change(players, false);
+            let (got, ahead, cache) = send_after_change(players, true);
+            assert!(expected.iter().all(|stream| stream.len() > 3));
+            assert_eq!(got, expected, "{players} players");
+            let changed = ChunkPos::new(0, 0);
+            assert!(ahead.iter().any(|(pos, _)| *pos == changed));
+            assert!(ahead.len() > 1, "{players} players");
+            for (pos, packet) in &ahead {
+                let sent = Arc::ptr_eq(&cache[pos], packet);
+                assert_eq!(sent, *pos != changed, "{players} players, {pos:?}");
+            }
+        }
+    }
+
     #[test]
     fn parallel_chunk_sending_sends_what_one_thread_sends() {
         let one = streams(&Compute::inline().with_phase_threads(1));

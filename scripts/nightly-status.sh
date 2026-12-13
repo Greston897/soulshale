@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Usage: scripts/nightly-status.sh [--signals <file>]
+#        scripts/nightly-status.sh --heavy-steps < summary.md
 #
 # The latest result of every unattended test run in one report, so that a red nightly or a new
 # finding reaches the team without anyone looking at a job summary or a test server. Exits 1
@@ -38,6 +39,25 @@
 # (scripts/testserver/status-probe.sh, installed there by the provision scripts). Age limit
 # NIGHTLY_STATUS_MAX_AGE_HOURS (default 36: GitHub starts scheduled runs late).
 set -uo pipefail
+
+# heavy_steps: the steps of a heavy nightly summary (stdin) that are not ok, one "<step>:
+# <result>" line each. Only the step table counts (from its "| step | result | minutes |" header
+# to the first line that is no table row): the reports appended below it have tables of their
+# own, whose rows are no steps.
+heavy_steps() {
+    awk -F' [|] ' '
+        /^\| step \| result \| minutes \|$/ { table = 1; next }
+        !table { next }
+        !/^\|/ { exit }
+        /^\|---/ { next }
+        $2 != "ok" { sub(/^\| /, "", $1); print $1 ": " $2 }'
+}
+# --heavy-steps: only that, for scripts/nightly-status tests.
+if [ "${1:-}" = --heavy-steps ]; then
+    heavy_steps
+    exit
+fi
+
 cd "$(dirname "$0")/.." || exit 2
 
 heavy=${NIGHTLY_STATUS_HEAVY:-soulshale-test2}
@@ -137,7 +157,7 @@ heavy_nightly() {
         red heavy unfinished "run $dir ended without finishing (service: $active, result $result): killed or out of memory; the steps after the last one below did not run"
     fi
     local steps
-    steps=$(grep -E '^\| [a-z0-9-]+ \| ' <<< "$out" | awk -F' [|] ' '$1 != "| step" && $2 != "ok" { print $1 ": " $2 }' | sed 's/^| //')
+    steps=$(heavy_steps <<< "$out")
     while IFS= read -r line; do
         [ -n "$line" ] && red heavy "step:${line%%:*}" "run $dir, step $line"
     done <<< "$steps"

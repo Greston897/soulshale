@@ -12,14 +12,30 @@ impl Chunks {
     /// Adds a ticket: chunks within `33 - level` of `pos` become full, one ring further at
     /// least lit; what is missing is generated (forced chunks: level 31, Vanilla's `ChunkLevel.byStatus(ENTITY_TICKING)`).
     pub fn add_ticket(&mut self, pos: ChunkPos, level: u8) -> TicketId {
-        let id = self.insert_ticket(pos, level);
-        if self.settings.blocking_tickets && level <= FULL_LEVEL {
-            let radius = i32::from(FULL_LEVEL - level);
-            self.run_blocking(false, |c, _| {
-                (-radius..=radius).all(|dx| {
-                    (-radius..=radius).all(|dz| c.is_full_at(ChunkPos::new(pos.x + dx, pos.z + dz)))
-                })
-            });
+        self.add_shaped_ticket(pos, level, TicketShape::Square)
+    }
+
+    /// Adds a player's load ticket at `pos`: Vanilla's `PLAYER_LOADING` ticket at
+    /// [`Chunks::player_ticket_level`], in the shape of [`ChunkSettings::player_area`].
+    pub fn add_player_ticket(&mut self, pos: ChunkPos) -> TicketId {
+        self.add_shaped_ticket(pos, self.player_ticket_level(), self.player_shape.clone())
+    }
+
+    fn add_shaped_ticket(&mut self, pos: ChunkPos, level: u8, shape: TicketShape) -> TicketId {
+        let blocking = self.settings.blocking_tickets && level <= FULL_LEVEL;
+        let radius = shape.reach(level, FULL_LEVEL);
+        let full: Vec<ChunkPos> = if blocking {
+            (-radius..=radius)
+                .flat_map(|dz| (-radius..=radius).map(move |dx| (dx, dz)))
+                .filter(|&(dx, dz)| shape.given(level, dx, dz) <= FULL_LEVEL)
+                .map(|(dx, dz)| ChunkPos::new(pos.x + dx, pos.z + dz))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let id = self.insert_ticket(pos, level, shape);
+        if blocking {
+            self.run_blocking(false, |c, _| full.iter().all(|&p| c.is_full_at(p)));
         }
         id
     }
@@ -29,7 +45,7 @@ impl Chunks {
     /// `getChunk` (the dragon fight's), whose chunks load with the next run of the chunk
     /// system.
     pub fn add_ticket_deferred(&mut self, pos: ChunkPos, level: u8) -> TicketId {
-        self.insert_ticket(pos, level)
+        self.insert_ticket(pos, level, TicketShape::Square)
     }
 
     /// Vanilla's `getChunk(x, z, status, true)` on the server thread for every chunk of
@@ -47,7 +63,7 @@ impl Chunks {
             .unwrap_or(FULL_LEVEL);
         let ids = positions
             .iter()
-            .map(|&pos| self.insert_ticket(pos, level))
+            .map(|&pos| self.insert_ticket(pos, level, TicketShape::Square))
             .collect();
         let reached = self.run_blocking(true, |c, system| {
             positions.iter().all(|pos| {
@@ -57,27 +73,33 @@ impl Chunks {
         (ids, reached)
     }
 
-    pub(super) fn insert_ticket(&mut self, pos: ChunkPos, level: u8) -> TicketId {
+    pub(super) fn insert_ticket(
+        &mut self,
+        pos: ChunkPos,
+        level: u8,
+        shape: TicketShape,
+    ) -> TicketId {
         let id = TicketId(self.next_ticket);
         self.next_ticket += 1;
-        self.tickets.insert(id, (pos, level));
-        self.levels.add(pos, level, &mut self.level_changes);
+        self.levels.add(pos, level, &shape, &mut self.level_changes);
+        self.tickets.insert(id, (pos, level, shape));
         id
     }
 
     /// Removes a ticket.
     pub fn remove_ticket(&mut self, id: TicketId) {
-        if let Some((pos, level)) = self.tickets.remove(&id) {
-            self.levels.remove(pos, level, &mut self.level_changes);
+        if let Some((pos, level, shape)) = self.tickets.remove(&id) {
+            self.levels
+                .remove(pos, level, &shape, &mut self.level_changes);
         }
     }
 
     /// Moves a ticket to `pos` (a player changing chunk): only the chunks whose level changes
     /// are touched.
     pub fn move_ticket(&mut self, id: TicketId, pos: ChunkPos) {
-        if let Some((from, level)) = self.tickets.get_mut(&id) {
+        if let Some((from, level, shape)) = self.tickets.get_mut(&id) {
             self.levels
-                .shift(*from, pos, *level, &mut self.level_changes);
+                .shift(*from, pos, *level, shape, &mut self.level_changes);
             *from = pos;
         }
     }
@@ -85,9 +107,23 @@ impl Chunks {
     /// The ticket level of a player's load ticket at its centre chunk: Vanilla's
     /// `PlayerTicketTracker` puts a `PLAYER_LOADING` ticket at entity-ticking level (31) on
     /// every chunk within the view distance, so chunks one further block tick (and are spawn
-    /// candidates) and two further are full.
+    /// candidates) and two further are full. A circle ([`ChunkSettings::player_area`]) has
+    /// its own level: the one at which its full chunks are the client view.
     pub fn player_ticket_level(&self) -> u8 {
-        ENTITY_TICKING_LEVEL.saturating_sub(self.settings.view_distance as u8)
+        match &self.player_shape {
+            TicketShape::Square => {
+                ENTITY_TICKING_LEVEL.saturating_sub(self.settings.view_distance as u8)
+            }
+            TicketShape::Area(area) => area.full_level(),
+        }
+    }
+
+    /// How far (Chebyshev distance in chunks) a player's load ticket keeps chunks full.
+    pub fn player_full_radius(&self) -> i32 {
+        match &self.player_shape {
+            TicketShape::Square => i32::from(FULL_LEVEL - self.player_ticket_level()),
+            TicketShape::Area(area) => area.full_radius(),
+        }
     }
 
     /// The ticket level of a chunk (above [`MAX_TICKET_LEVEL`]: no ticket reaches it).
@@ -237,7 +273,7 @@ impl Chunks {
             if self.levels.level(pos).min(self.generation.level(pos)) <= FULL_LEVEL {
                 continue;
             }
-            let id = self.insert_ticket(pos, FULL_LEVEL);
+            let id = self.insert_ticket(pos, FULL_LEVEL, TicketShape::Square);
             self.unknown.insert(pos, (id, AtomicBool::new(read)));
             if !read {
                 *self.unread.get_mut() += 1;
@@ -289,11 +325,12 @@ impl Chunks {
         }
         if let Some(current) = current {
             self.generation
-                .remove(pos, current, &mut self.level_changes);
+                .remove(pos, current, &TicketShape::Square, &mut self.level_changes);
             self.generation_tickets.remove(&pos);
         }
         if let Some(level) = level {
-            self.generation.add(pos, level, &mut self.level_changes);
+            self.generation
+                .add(pos, level, &TicketShape::Square, &mut self.level_changes);
             self.generation_tickets.insert(pos, level);
         }
     }

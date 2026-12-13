@@ -682,6 +682,43 @@ impl RuleValue for ColdChunks {
     }
 }
 
+/// The shape of the full chunks around a player (`performance.chunks.full-ring-shape`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum FullRingShape {
+    /// Vanilla's square.
+    #[default]
+    Square,
+    /// The client's view circle.
+    Circle,
+}
+
+impl FullRingShape {
+    const NAMES: [&'static str; 2] = ["square", "circle"];
+
+    /// Its name in the configuration.
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
+impl RuleValue for FullRingShape {
+    const SHAPE: ValueShape = ValueShape::one_of(&Self::NAMES);
+    fn from_toml(value: &toml::Value) -> Result<Self, String> {
+        match value
+            .as_str()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("square") => Ok(FullRingShape::Square),
+            Some("circle") => Ok(FullRingShape::Circle),
+            _ => Err(format!("expected \"square\" or \"circle\", found {value}")),
+        }
+    }
+    fn to_toml(&self) -> toml::Value {
+        toml::Value::String(self.name().to_owned())
+    }
+}
+
 /// The hardware class of `performance.hardware.class`: measured at startup or set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum HardwareClass {

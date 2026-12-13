@@ -191,7 +191,7 @@ impl Chunks {
         if self.unknown.contains_key(&pos) {
             self.mark_read(pos);
         } else {
-            let id = self.insert_ticket(pos, FULL_LEVEL);
+            let id = self.insert_ticket(pos, FULL_LEVEL, TicketShape::Square);
             self.unknown.insert(pos, (id, AtomicBool::new(true)));
         }
         if !self.run_blocking(true, |c, _| c.is_full_at(pos)) {
