@@ -135,10 +135,11 @@ public final class ParityHooks {
    */
   @SuppressWarnings("unchecked")
   /**
-   * The chunk holders whose changes the chunk cache broadcasts, visited by x, then z (Vanilla's
-   * set of {@code ServerChunkCache} visits them in identity hash order).
+   * A set of chunk holders visited by x, then z: those whose changes the chunk cache broadcasts
+   * and those whose ticket level changed ({@code DistanceManager.chunksToUpdateFutures}).
+   * Vanilla's sets visit them in identity hash order, which changes from JVM run to JVM run.
    */
-  public static <T> java.util.Set<T> broadcastSet(java.util.Set<T> vanilla) {
+  public static <T> java.util.Set<T> holderSet(java.util.Set<T> vanilla) {
     return new java.util.TreeSet<>(
         Comparator.comparingInt(
                 (T h) -> ((net.minecraft.server.level.ChunkHolder) h).getPos().x())
