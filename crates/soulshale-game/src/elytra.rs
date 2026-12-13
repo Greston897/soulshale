@@ -288,9 +288,6 @@ pub fn update_player_pose(
     }
     let pos = entity.as_ref().pos();
     let mut fits_as = |pose: Pose| fits(pos, crate::player::scaled_dimensions(pose, scale));
-    if !fits_as(Pose::Swimming) {
-        return;
-    }
     let flags = entity.as_ref().flags();
     let desired = if flags.contains(EntityFlags::SWIMMING) {
         Pose::Swimming
@@ -303,7 +300,13 @@ pub fn update_player_pose(
     } else {
         Pose::Standing
     };
-    let pose = if exempt || fits_as(desired) {
+    // Every pose here is as wide as swimming and reaches at least as high from the feet, so
+    // its box holds the swimming box: when it fits, the swimming box fits too.
+    let fits_desired = !exempt && fits_as(desired);
+    if !fits_desired && !fits_as(Pose::Swimming) {
+        return;
+    }
+    let pose = if exempt || fits_desired {
         desired
     } else if fits_as(Pose::Crouching) {
         Pose::Crouching

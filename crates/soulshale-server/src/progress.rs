@@ -17,6 +17,7 @@ use std::cell::{OnceCell, RefCell};
 use soulshale_game::advancements::predicate::{EffectView, EntityView, IdSet, PlayerFacts, World};
 use soulshale_game::advancements::trigger::{Event, Snapshot, TriggerContext, TriggerKind};
 use soulshale_game::advancements::view;
+use soulshale_game::hooks::GameHooks as _;
 use soulshale_game::inventory::PlayerInventory;
 use soulshale_game::inventory_events::PlayerHooks;
 use soulshale_game::item::ItemStack;
@@ -751,6 +752,21 @@ fn fire_scores(
 /// the next tick's commands and functions read them.
 fn apply_tick_scores(level: &mut Level, global: &Global, dimension: &str) {
     let hooks = crate::plugins::Hooks::of(global, dimension);
+    // Without a statistic objective and a plugin listening for the increases, the changes
+    // change nothing: dropped in place, without taking and handing them on.
+    if !hooks.wants(soulshale_game::hooks::EventKind::PlayerStatistic)
+        && !has_stat_objectives(global)
+    {
+        let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
+        for id in ids {
+            if level.entities.store.get(id).is_some()
+                && let Some(player) = level.entities.player_mut(id)
+            {
+                player.stats.discard_score_changes();
+            }
+        }
+        return;
+    }
     let mut players = level.entities.lend_players();
     let mut scores = Vec::new();
     let mut fire = Vec::new();
@@ -762,6 +778,15 @@ fn apply_tick_scores(level: &mut Level, global: &Global, dimension: &str) {
     level.entities.restore_players(players);
     fire_scores(level, &hooks, &mut scores, fire);
     apply_scores(global, scores);
+}
+
+/// Whether an objective counts a statistic ([`apply_scores`] changes nothing without one).
+fn has_stat_objectives(global: &Global) -> bool {
+    global
+        .systems
+        .scoreboard()
+        .objectives()
+        .any(|o| matches!(o.criteria, CriteriaKind::Stat(_)))
 }
 
 /// `forAllObjectives(stat, player, ...)` for the statistic changes of the tick.
