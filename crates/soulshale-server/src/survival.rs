@@ -74,6 +74,10 @@ pub(crate) struct WorldSurvival {
     can_have_weather: bool,
     /// The overworld advances the game time.
     ticks_time: bool,
+    /// The game time this world's tick runs on, while it ticks after the overworld advanced it
+    /// ([`crate::world::TickContext::level_time`]): with the worlds ticking in parallel the
+    /// shared time may not be advanced yet when this world reads it. `None`: the shared time.
+    pub(crate) tick_time: Option<i64>,
     pub(crate) effects: Vec<Effect>,
     /// How many of [`Self::effects`] are settled ([`Self::settle`]).
     settled: usize,
@@ -350,6 +354,7 @@ impl WorldSurvival {
             },
             can_have_weather,
             ticks_time: overworld,
+            tick_time: None,
             effects: Vec::new(),
             settled: 0,
             game_events: Vec::new(),
@@ -468,7 +473,7 @@ impl WorldSurvival {
             blocks,
             rules,
             difficulty: level.difficulty(),
-            game_time: level.game_time(),
+            game_time: self.tick_time.unwrap_or_else(|| level.game_time()),
             min_y: self.min_y,
             logical_height: self.logical_height,
             dimension,

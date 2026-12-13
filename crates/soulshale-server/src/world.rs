@@ -1227,6 +1227,12 @@ impl<'a> TickContext<'a> {
         }
     }
 
+    /// The game time the worlds run on once the overworld advanced it this tick (`tickTime`
+    /// while the game runs normally), whether or not it got there yet.
+    pub(crate) fn level_time(&self) -> i64 {
+        self.packet_time + i64::from(self.runs_normally)
+    }
+
     /// Gives the context direct access to the other worlds (sequential mode). `before` holds
     /// the worlds with lower ids, `after` those with higher ids (`None` where unloaded).
     pub(crate) fn with_others(
