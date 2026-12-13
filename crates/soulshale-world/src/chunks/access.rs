@@ -371,7 +371,11 @@ impl Chunks {
     /// results are applied between ticks ([`Chunks::pump`]) or by the next [`Chunks::tick`],
     /// so the next tick sees the new light. Vanilla's light thread works the same way: the tick
     /// loop starts it while it waits for the next tick (`ServerChunkCache.pollTask`).
+    ///
+    /// Synchronous loads from now on count as in the next tick
+    /// ([`Chunks::set_sync_loads_in_tick`]).
     pub fn end_tick(&mut self) {
+        self.sync_loads_in_tick = true;
         self.start_relights();
     }
 

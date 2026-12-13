@@ -362,7 +362,8 @@ impl ServerWorld {
         }
         self.players.tick_entities(&mut self.level.entities);
         self.survival.tick_entities(&mut self.level.entities);
-        // `entityManager.tick()`: entities of chunks that became visible this tick load now.
+        // `entityManager.tick()`: entities of chunks that became visible since the last tick load
+        // now, those of synchronous loads since the last tick with the next one.
         self.level.tick_entity_manager();
         lap!(self, Entities);
     }

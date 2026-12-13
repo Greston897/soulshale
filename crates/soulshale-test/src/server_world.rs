@@ -376,7 +376,7 @@ impl ServerWorld {
                 for (id, _) in areas {
                     let level = self.server.world(*id).level_mut();
                     level.tick_chunk_runtime();
-                    level.tick_entity_manager();
+                    level.load_pending_entities();
                     level.post_process();
                 }
             } else {
@@ -439,7 +439,7 @@ impl ServerWorld {
             let level = self.server.world(id).level_mut();
             for _ in 0..SETTLE_LIMIT {
                 level.tick_chunk_runtime();
-                level.tick_entity_manager();
+                level.load_pending_entities();
                 level.post_process();
                 if level.chunks.is_idle() {
                     break;

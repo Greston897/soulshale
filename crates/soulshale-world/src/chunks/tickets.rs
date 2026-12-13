@@ -15,7 +15,7 @@ impl Chunks {
         let id = self.insert_ticket(pos, level);
         if self.settings.blocking_tickets && level <= FULL_LEVEL {
             let radius = i32::from(FULL_LEVEL - level);
-            self.run_blocking(|c| {
+            self.run_blocking(false, |c| {
                 (-radius..=radius).all(|dx| {
                     (-radius..=radius).all(|dz| c.is_full_at(ChunkPos::new(pos.x + dx, pos.z + dz)))
                 })
@@ -49,7 +49,7 @@ impl Chunks {
             .iter()
             .map(|&pos| self.insert_ticket(pos, level))
             .collect();
-        let reached = self.run_blocking(|c| {
+        let reached = self.run_blocking(true, |c| {
             positions.iter().all(|pos| {
                 c.holders
                     .get(pos)

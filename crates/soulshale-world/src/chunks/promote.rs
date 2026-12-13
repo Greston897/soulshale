@@ -80,7 +80,7 @@ impl Chunks {
     pub fn apply_tickets_between_ticks(&mut self) {
         self.apply_level_changes();
         self.start_ticking();
-        self.check_visibility();
+        self.check_visibility(false);
     }
 
     /// Whether a chunk that became live since the start of the last [`Chunks::tick`] was

@@ -1304,7 +1304,7 @@ impl Level {
     /// (`PersistentEntitySectionManager.saveAll`).
     pub fn save(&mut self, flush: bool) {
         if flush {
-            self.tick_entity_manager();
+            self.load_pending_entities();
         }
         let mut chunks: Vec<ChunkPos> = self.block_entities.chunks.keys().copied().collect();
         chunks.extend(self.block_entities.touched.iter().copied());
