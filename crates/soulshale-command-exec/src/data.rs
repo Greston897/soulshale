@@ -290,12 +290,22 @@ pub fn apply_entity_nbt(
     } else if let Some(b) = entities.boat_mut(id) {
         soulshale_game::mob::nbt::apply_boat(b, data);
     } else if let Some(tnt) = entities.primed_tnt_mut(id) {
-        // `PrimedTnt.readAdditionalSaveData`: the fuse and the explosion power.
+        // `PrimedTnt.readAdditionalSaveData`: the fuse, the explosion power, the block it
+        // shows and who primed it.
         if let Some(fuse) = soulshale_game::mob::entity_nbt::get_int(data, "fuse") {
             tnt.fuse = i32::from(fuse as i16);
         }
         if let Some(power) = soulshale_game::mob::entity_nbt::get_float(data, "explosion_power") {
             tnt.explosion_power = power.clamp(0.0, 128.0);
+        }
+        tnt.state = data
+            .get("block_state")
+            .and_then(soulshale_game::level::block_entity::read_state_codec)
+            .unwrap_or_else(|| soulshale_data::block::ids::TNT.default_state());
+        let owner = soulshale_game::mob::nbt::uuid_key_of(data, "owner");
+        let owner = owner.and_then(|u| entities.store.by_uuid(u));
+        if let Some(tnt) = entities.primed_tnt_mut(id) {
+            tnt.owner = owner;
         }
     } else {
         apply_object_nbt(entities, id, data);
@@ -344,9 +354,15 @@ pub fn apply_entity_nbt(
         if let Some(delay) = short("PickupDelay") {
             item.pickup_delay = delay;
         }
+        if let Some(health) = short("Health") {
+            item.health = health;
+        }
         if let Some(Tag::Compound(c)) = data.get("Item") {
             item.stack = soulshale_game::inventory::stack_from_nbt(c);
         }
+        // `ItemEntity.readAdditionalSaveData`: who may pick it up and who threw it.
+        item.target = soulshale_game::mob::nbt::uuid_key_of(data, "Owner");
+        item.thrower = soulshale_game::mob::nbt::uuid_key_of(data, "Thrower");
         let name = data
             .get("CustomName")
             .and_then(soulshale_game::mob::nbt::tag_component);
