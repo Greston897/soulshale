@@ -491,7 +491,8 @@ impl RuleValue for RedstoneImplementation {
 /// Which build loads the plugins (`plugins.runtime`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum PluginRuntime {
-    /// The static build starts `soulshale-gnu` in its place when there are plugins.
+    /// The static build starts `soulshale-gnu` in its place when there are plugins (downloading
+    /// it from its own release when it is missing; without it the server does not start).
     #[default]
     Auto,
     /// The static build always starts `soulshale-gnu`.

@@ -12,6 +12,9 @@ pub struct Host {
     /// (`<program>.new`) and restart into with the players kept. `None`: updates are only
     /// announced and a restart disconnects the players.
     pub program: Option<PathBuf>,
+    /// The static Linux build that started this program (`soulshale-gnu`) in its place to load
+    /// the plugins: the program the server is started with, updated together with this one.
+    pub launcher: Option<PathBuf>,
 }
 
 impl Host {
@@ -20,6 +23,7 @@ impl Host {
     pub fn this_program() -> Self {
         Self {
             program: soulshale_platform::process::program(),
+            launcher: None,
         }
     }
 

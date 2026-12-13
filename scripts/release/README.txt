@@ -29,7 +29,11 @@ Stop the server with the console command `stop` or Ctrl+C: both save the worlds.
 
 Paper and Spigot plugins: put the plugin jars into plugins/ and start the server.
 It installs what they need (the Open Bukkit Layer and, if missing, a Java runtime)
-into plugins/openbukkit/ and says every step in the log.
+into plugins/openbukkit/ and says every step in the log. On Linux plugins run on
+soulshale-gnu next to soulshale: the archive holds it, and the single program
+downloads it from its release on the first start with plugins. Without internet
+access, put soulshale-@VERSION@-mc@MC@-linux-<arch>-gnu from the release next to
+the program as soulshale-gnu (chmod +x).
 
 Settings: server.properties as in Vanilla, plus soulshale.toml. Every key can also
 be set as an environment variable SOULSHALE_<KEY>, e.g. SOULSHALE_SERVER_PORT=25566.

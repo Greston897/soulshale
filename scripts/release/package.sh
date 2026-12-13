@@ -9,7 +9,9 @@
 # most BusyBox's tar unpacks; unpacking needs about 65 MB of memory. The bare server
 # binary also goes into <out dir>, named like the archive (<stem>.exe on Windows, <stem>
 # elsewhere); it carries the licence files itself (soulshale --license, written into the server
-# folder on the first start).
+# folder on the first start). An extra soulshale-gnu goes there as well, as <stem>-gnu: the bare
+# Linux binary downloads it from its own release when plugins/ holds plugins
+# (crates/soulshale/src/runtime.rs), and the updater replaces it with the program.
 #
 #   scripts/release/package.sh <binary> <os> <arch> <out dir> [<extra binary>...]
 #
@@ -70,3 +72,9 @@ bare="$out/$stem"
 [[ "$os" == windows ]] && bare="$out/$stem.exe"
 install -m 755 "$binary" "$bare"
 echo "$bare"
+for extra in "$@"; do
+    if [[ "$(basename "$extra")" == soulshale-gnu ]]; then
+        install -m 755 "$extra" "$out/$stem-gnu"
+        echo "$out/$stem-gnu"
+    fi
+done

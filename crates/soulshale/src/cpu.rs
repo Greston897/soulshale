@@ -4,6 +4,14 @@
 //! build in its place when the CPU has its features; `SOULSHALE_CPU=baseline` turns that off.
 //! `soulshale-gnu` (plugins, see runtime.rs) never does: it runs as it is.
 
+/// Logs which CPU build runs and, from [`dispatch`], why not another one.
+pub fn log(why: Option<String>) {
+    match why {
+        Some(why) => log::info!("CPU build: {} ({why})", level()),
+        None => log::info!("CPU build: {}", level()),
+    }
+}
+
 /// The CPU level this binary was built for.
 pub fn level() -> &'static str {
     if cfg!(all(target_arch = "x86_64", target_feature = "avx2")) {

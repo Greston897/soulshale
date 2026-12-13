@@ -87,6 +87,9 @@ from outside over the internet.
 
 **Download** the program for your system from the
 [releases](https://github.com/hthoene/soulshale/releases), put it into its own folder and start it.
+On Linux take the `.tar.xz` archive (`tar -xf <file>`): it also holds `soulshale-gnu`, which loads
+the plugins. The single Linux program loads plugins only together with it; it downloads it from its
+own release on the first start with plugins.
 On the first start, accept the [Minecraft EULA](https://aka.ms/MinecraftEULA).
 
 **Linux and Raspberry Pi (64-bit, systemd), with autostart:**
