@@ -1,3 +1,0 @@
-tick = 0
-cause = "Session replay 30100/2026-12-02_19-56-47 (per-player run of p1): Soulshale's settle before the first tick post-processes a chunk whose generation marked the water at -236 62 -130; it flows over short grass and drops wheat seeds (the unexpected item at -235.3 62.4 -130.7) and the grass is gone, while Vanilla's chunk still has the grass at tick 0. Same cause as the open part of session_level_random_state: LevelChunk.postProcessGeneration runs on another tick than Vanilla's prepareTickingChunk"
-owner = "world-developer (chunk post-processing timing)"

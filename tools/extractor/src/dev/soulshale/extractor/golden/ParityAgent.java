@@ -107,6 +107,7 @@ public final class ParityAgent {
                 case "net/minecraft/world/entity/ai/village/poi/PoiSection" -> poiTypeMap(bytes);
                 case "net/minecraft/server/level/ServerChunkCache" -> broadcastSet(bytes);
                 case "net/minecraft/world/entity/LivingEntity" -> effectMap(bytes);
+                case "net/minecraft/server/level/ChunkMap" -> tickingExecutor(bytes);
                 default -> null;
               };
             } catch (RuntimeException e) {
@@ -387,6 +388,32 @@ public final class ParityAgent {
                         HOOKS,
                         "entityCreated",
                         MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object));
+                  }
+                  b.with(e);
+                }));
+    return cf.transformClass(model, t);
+  }
+
+  /**
+   * {@code ChunkMap.prepareTickingChunk}: the executor of its {@code thenApplyAsync} becomes
+   * {@link ParityHooks#tickingExecutor} of the chunk holder.
+   */
+  private static byte[] tickingExecutor(byte[] bytes) {
+    ClassFile cf = ClassFile.of();
+    ClassModel model = cf.parse(bytes);
+    ClassDesc executor = ClassDesc.of("java.util.concurrent.Executor");
+    ClassTransform t =
+        ClassTransform.transformingMethods(
+            (MethodModel m) -> m.methodName().equalsString("prepareTickingChunk"),
+            MethodTransform.transformingCode(
+                (b, e) -> {
+                  if (e instanceof InvokeInstruction i
+                      && i.name().equalsString("thenApplyAsync")) {
+                    b.aload(1);
+                    b.invokestatic(
+                        HOOKS,
+                        "tickingExecutor",
+                        MethodTypeDesc.of(executor, executor, ConstantDescs.CD_Object));
                   }
                   b.with(e);
                 }));

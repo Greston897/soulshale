@@ -52,7 +52,10 @@ impl Chunks {
     /// started ticking join the world's queues at the current game time, in the order the
     /// chunks became full.
     pub(super) fn start_ticking(&mut self) {
-        if !std::mem::take(&mut self.ticking_changed) || self.unpack_ticks.is_empty() {
+        if self.defer_ticking
+            || !std::mem::take(&mut self.ticking_changed)
+            || self.unpack_ticks.is_empty()
+        {
             return;
         }
         let mut waiting = std::mem::take(&mut self.unpack_ticks);
@@ -103,5 +106,41 @@ impl Chunks {
     /// `None` when any chunk may have become ready. Leaves them for the take.
     pub fn peek_ready_changes(&self) -> Option<&[ChunkPos]> {
         self.ready.peek()
+    }
+
+    /// Test harnesses (the scenario recorder's settle of a snapshot): while set, chunks that
+    /// reach block ticking neither unpack their stored ticks nor post-process their
+    /// generation; [`Self::ticking_starts`] lists them for doing both one chunk after another
+    /// in a fixed order. Vanilla does both in one main thread task per chunk
+    /// (`ChunkMap.prepareTickingChunk`), in an order that follows its loading threads.
+    pub fn set_defer_ticking(&mut self, defer: bool) {
+        self.defer_ticking = defer;
+        self.ticking_changed = true;
+    }
+
+    /// The chunks that tick and wait for their post-processing or the unpacking of their
+    /// stored ticks, by x, then z ([`Self::set_defer_ticking`]).
+    pub fn ticking_starts(&self) -> Vec<ChunkPos> {
+        let mut out: Vec<ChunkPos> = self
+            .post_process
+            .iter()
+            .map(|&(pos, _)| pos)
+            .chain(self.unpack_ticks.iter().copied())
+            .filter(|&pos| self.is_ticking_chunk(pos))
+            .collect();
+        out.sort_unstable_by_key(|pos| (pos.x, pos.z));
+        out.dedup();
+        out
+    }
+
+    /// `LevelChunk.unpackTicks` of one of [`Self::ticking_starts`]: its stored ticks join the
+    /// queues at the current game time.
+    pub fn start_ticking_chunk(&mut self, pos: ChunkPos) {
+        let Some(index) = self.unpack_ticks.iter().position(|&p| p == pos) else {
+            return;
+        };
+        self.unpack_ticks.remove(index);
+        self.block_ticks.unpack(pos, self.game_time);
+        self.fluid_ticks.unpack(pos, self.game_time);
     }
 }

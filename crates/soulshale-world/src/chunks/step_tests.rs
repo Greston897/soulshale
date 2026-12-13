@@ -55,8 +55,28 @@ impl Slow {
     }
 }
 
+/// Empty chunks with one post-processing mark each (at their lowest corner).
+struct Marked(WorldInfo);
+
+impl ChunkGenerator for Marked {
+    fn new_chunk(&self, pos: ChunkPos) -> ProtoChunk {
+        let mut chunk = ProtoChunk::empty(pos, &self.0);
+        chunk
+            .post_processing
+            .push(BlockPos::new(pos.x << 4, 0, pos.z << 4));
+        chunk
+    }
+
+    fn generate(&self, _: ChunkStatus, _: &mut [ProtoChunk], _: &mut Neighbours<'_>) {}
+}
+
 /// An empty world (view distance 6) on a slow pool.
 fn world() -> (Chunks, Arc<Slow>) {
+    world_with(false)
+}
+
+/// [`world`], with [`Marked`] chunks if `marked`.
+fn world_with(marked: bool) -> (Chunks, Arc<Slow>) {
     soulshale_chunk::facts::install_vanilla(&[], &[], 1);
     let info = WorldInfo {
         dimension: "minecraft:overworld".to_owned(),
@@ -73,7 +93,11 @@ fn world() -> (Chunks, Arc<Slow>) {
     let slots = ChunkSlots {
         store: Arc::new(NullStore),
         codec: Arc::new(NullCodec),
-        generator: Arc::new(Blank(info.clone())),
+        generator: if marked {
+            Arc::new(Marked(info.clone()))
+        } else {
+            Arc::new(Blank(info.clone()))
+        },
         light: Arc::new(NoLight),
         executor: pool.clone(),
     };
@@ -203,4 +227,77 @@ fn neighbour_light_that_changes_nothing_is_no_light_update() {
         "light changes without a changed level: {:?}",
         changes.iter().take(8).collect::<Vec<_>>()
     );
+}
+
+/// Runs the pool and the chunk system until the chunks in `xs` x `zs` are full.
+fn settle(
+    chunks: &mut Chunks,
+    pool: &Slow,
+    xs: std::ops::RangeInclusive<i32>,
+    zs: std::ops::RangeInclusive<i32>,
+) {
+    for _ in 0..20_000 {
+        pool.run(usize::MAX);
+        chunks.tick();
+        if zs
+            .clone()
+            .all(|z| xs.clone().all(|x| chunks.is_promoted(ChunkPos::new(x, z))))
+        {
+            chunks.tick();
+            return;
+        }
+    }
+    panic!("the chunks do not become full");
+}
+
+/// `ChunkMap.prepareTickingChunk`: generation's post-processing runs once the chunk's level
+/// reaches block ticking (32), not as soon as it and its eight neighbours are full. A full
+/// chunk at level 33 next to full chunks (the border of a loaded area) keeps its marks, or
+/// the water its generation left flows a tick or more before Vanilla's.
+#[test]
+fn post_processing_waits_for_block_ticking() {
+    let (mut chunks, pool) = world_with(true);
+    let center = ChunkPos::new(0, 0);
+    // The 3 x 3 area full at level 33: the center is full, not block ticking.
+    let _tickets: Vec<_> = (-1..=1)
+        .flat_map(|z| (-1..=1).map(move |x| ChunkPos::new(x, z)))
+        .map(|pos| chunks.add_ticket(pos, 33))
+        .collect();
+    settle(&mut chunks, &pool, -1..=1, -1..=1);
+    let mut ready = Vec::new();
+    chunks.take_post_processing(&mut ready);
+    assert!(ready.is_empty(), "post-processed before ticking: {ready:?}");
+    chunks.add_ticket(center, 32);
+    chunks.tick();
+    chunks.take_post_processing(&mut ready);
+    assert_eq!(ready, vec![(center, vec![BlockPos::new(0, 0, 0)])]);
+}
+
+/// The recorder's settle of a snapshot ([`Chunks::set_defer_ticking`]): chunks that reach block
+/// ticking wait, and then start ticking by x, then z, whatever order they became ticking in.
+#[test]
+fn deferred_ticking_starts_by_x_then_z() {
+    let (mut chunks, pool) = world_with(true);
+    chunks.set_defer_ticking(true);
+    let _far = chunks.add_ticket(ChunkPos::new(3, -2), 31);
+    settle(&mut chunks, &pool, 1..=5, -4..=0);
+    let _near = chunks.add_ticket(ChunkPos::new(-3, 2), 31);
+    settle(&mut chunks, &pool, -5..=-1, 0..=4);
+    let mut ready = Vec::new();
+    chunks.take_post_processing(&mut ready);
+    assert!(ready.is_empty(), "post-processed while deferred: {ready:?}");
+    let starts = chunks.ticking_starts();
+    let mut sorted = starts.clone();
+    sorted.sort_by_key(|p| (p.x, p.z));
+    assert_eq!(starts, sorted);
+    // The 3 x 3 around each ticket ticks (level 31 and 32).
+    assert_eq!(starts.len(), 18);
+    for pos in starts {
+        assert_eq!(
+            chunks.take_post_processing_of(pos),
+            vec![BlockPos::new(pos.x << 4, 0, pos.z << 4)]
+        );
+        chunks.start_ticking_chunk(pos);
+    }
+    assert_eq!(chunks.ticking_starts(), Vec::<ChunkPos>::new());
 }
