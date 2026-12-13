@@ -1,6 +1,7 @@
-//! Light: recomputing a 3 × 3 chunk area from its blocks (new chunks), and the updates after
-//! block changes (a torch placed and removed, a cluster of 40 changes like a build site or an
-//! explosion) on random terrain with caves, overhangs and transparent and glowing blocks.
+//! Light: a new chunk lit through its 3 × 3 area (world generation), recomputing a 3 × 3 chunk
+//! area from its blocks, and the updates after block changes (a torch placed and removed, a
+//! cluster of 40 changes like a build site or an explosion) on random terrain with caves,
+//! overhangs and transparent and glowing blocks.
 
 use std::sync::Arc;
 
@@ -129,6 +130,31 @@ fn light(c: &mut Bench) {
     lit(&engine, &mut chunks);
     group.bench_function("recompute_area_3x3", |b| {
         b.iter(|| engine.relight_area(ChunkPos::new(0, 0), &mut Neighbours::new(&mut chunks)));
+    });
+    // A new chunk as world generation lights it: its own sources through its 3 × 3 area, whose
+    // chunks start with fresh light.
+    let mut area: Vec<Arc<ProtoChunk>> = chunks
+        .iter()
+        .filter(|c| c.pos.chessboard_distance(ChunkPos::new(0, 0)) <= 1)
+        .map(|c| {
+            let mut c = ProtoChunk::clone(c);
+            engine.initialize_light(std::slice::from_mut(&mut c));
+            c.status = ChunkStatus::InitializeLight;
+            c.light_on = false;
+            Arc::new(c)
+        })
+        .collect();
+    let center = area
+        .iter()
+        .position(|c| c.pos == ChunkPos::new(0, 0))
+        .unwrap();
+    let target = Arc::unwrap_or_clone(area.swap_remove(center));
+    group.bench_function("light_new_chunk", |b| {
+        b.iter(|| {
+            let mut targets = [target.clone()];
+            engine.light_chunks(&mut targets, &mut Neighbours::new(&mut area));
+            targets
+        });
     });
     let torch = state("minecraft:torch");
     let stone = state("minecraft:stone");
