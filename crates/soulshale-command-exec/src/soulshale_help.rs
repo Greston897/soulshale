@@ -329,16 +329,33 @@ mod tests {
             );
             assert!(line.len() <= style::MAX_LINE, "{line}");
         }
+        for sub in &SUBS {
+            let listed = SoulshaleOp::SUBCOMMANDS
+                .iter()
+                .any(|(_, n, ..)| *n == sub.name);
+            assert!(listed, "help for {} that is no subcommand", sub.name);
+        }
     }
 
     #[test]
     fn help_pages_and_usage() {
+        let pages = SUBS.len().div_ceil(PER_PAGE);
+        assert!(pages > 1, "the help must show its pager");
         let lines = help_page(&all(), 1);
         let text: Vec<String> = lines.iter().map(english).collect();
-        assert_eq!(text[0], "--- Soulshale commands (1/3) ---");
+        assert_eq!(text.len(), PER_PAGE + 2);
+        assert_eq!(text[0], format!("--- Soulshale commands (1/{pages}) ---"));
         assert_eq!(text[1], "/soulshale version - Server version");
-        assert_eq!(text[9], "« Page 1/3 »");
-        assert_eq!(help_page(&all(), 7).len(), 8);
+        assert_eq!(text[PER_PAGE + 1], format!("« Page 1/{pages} »"));
+        // A page past the end shows the last one: the rest of the entries, header and pager.
+        let last: Vec<String> = help_page(&all(), pages + 4).iter().map(english).collect();
+        let rest = SUBS.len() - (pages - 1) * PER_PAGE;
+        assert_eq!(last.len(), rest + 2);
+        assert_eq!(
+            last[0],
+            format!("--- Soulshale commands ({pages}/{pages}) ---")
+        );
+        assert!(last[rest].starts_with(&format!("/soulshale {} ", SUBS[SUBS.len() - 1].name)));
         let hint: Vec<String> = usage_hint(&all(), "soul debug")
             .iter()
             .map(english)
