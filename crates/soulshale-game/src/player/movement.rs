@@ -161,6 +161,9 @@ pub struct Movement {
     awaiting_teleport: i32,
     awaiting_position: Option<Vec3>,
     awaiting_teleport_time: i32,
+    /// `ServerPlayer.isChangingDimension`: set by a teleport into another dimension, cleared
+    /// when the client accepts a teleport (`hasChangedDimension`).
+    changing_dimension: bool,
     client_loaded_timeout: i32,
     waiting_for_respawn: bool,
     /// The client loaded its world (`false`) or the wait for it ended (`true`) since the
@@ -303,6 +306,7 @@ impl Movement {
             awaiting_teleport: 0,
             awaiting_position: None,
             awaiting_teleport_time: 0,
+            changing_dimension: false,
             client_loaded_timeout: CLIENT_LOADED_TIMEOUT,
             waiting_for_respawn: false,
             loaded_event: None,
@@ -346,6 +350,22 @@ impl Movement {
     /// (`awaitingTeleport`, `awaitingPositionFromClient`).
     pub fn pending_teleport(&self) -> Option<(i32, Vec3)> {
         self.awaiting_position.map(|p| (self.awaiting_teleport, p))
+    }
+
+    /// `ServerPlayer.isChangingDimension`.
+    pub fn is_changing_dimension(&self) -> bool {
+        self.changing_dimension
+    }
+
+    /// `teleport(TeleportTransition)` into another dimension: the player is changing
+    /// dimension until the client accepts a teleport.
+    pub fn start_changing_dimension(&mut self) {
+        self.changing_dimension = true;
+    }
+
+    /// The player is a new one (`PlayerList.respawn`): not changing dimension.
+    pub fn clear_changing_dimension(&mut self) {
+        self.changing_dimension = false;
     }
 
     /// `markClientUnloadedAfterDeath`: the client loads the world again after respawning.
@@ -569,6 +589,8 @@ impl Movement {
             clamp_horizontal(target.z),
         );
         self.last_good = target;
+        // `hasChangedDimension`.
+        self.changing_dimension = false;
         self.awaiting_position = None;
         self.position_change(
             reached,
@@ -673,10 +695,20 @@ impl Movement {
             })
     }
 
-    /// `shouldCheckPlayerMovement`: the `player_movement_check` and `elytra_movement_check`
-    /// game rules.
-    fn should_check_movement(ctx: MoveContext<'_>, fall_flying: bool) -> bool {
-        ctx.movement_check && (!fall_flying || ctx.elytra_movement_check)
+    /// `shouldCheckPlayerMovement`: not while changing dimension, then the
+    /// `player_movement_check` and `elytra_movement_check` game rules.
+    fn should_check_movement(&self, ctx: MoveContext<'_>, fall_flying: bool) -> bool {
+        !self.changing_dimension
+            && ctx.movement_check
+            && (!fall_flying || ctx.elytra_movement_check)
+    }
+
+    /// `ctx` with no "moved wrongly" check while changing dimension (`isChangingDimension`).
+    fn while_changing_dimension<'c>(&self, ctx: MoveContext<'c>) -> MoveContext<'c> {
+        MoveContext {
+            no_wrong_move_check: ctx.no_wrong_move_check || self.changing_dimension,
+            ..ctx
+        }
     }
 
     /// `handlePlayerPositionChange` without vehicles.
@@ -692,6 +724,7 @@ impl Movement {
         ctx: MoveContext<'_>,
         sink: &dyn PacketSink,
     ) {
+        let ctx = self.while_changing_dimension(ctx);
         let target = Vec3::new(
             clamp_horizontal(requested.x),
             clamp_vertical(requested.y),
@@ -723,7 +756,7 @@ impl Movement {
                 );
                 delta_packets = 1;
             }
-            if Self::should_check_movement(ctx, body.fall_flying) {
+            if self.should_check_movement(ctx, body.fall_flying) {
                 let meters_per_tick: f32 = if body.fall_flying { 300.0 } else { 100.0 };
                 let limit = f64::from(
                     meters_per_tick * f32::from(i16::try_from(delta_packets).unwrap_or(1)),
@@ -982,6 +1015,7 @@ impl Movement {
         out: &mut MovesAhead,
     ) {
         use soulshale_protocol::sets::ServerboundPlay;
+        let ctx = self.while_changing_dimension(ctx);
         out.stamp = None;
         out.len = 0;
         let Some(blocks) = ctx.blocks else {

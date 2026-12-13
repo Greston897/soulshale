@@ -4,12 +4,17 @@
 use super::*;
 
 /// `Player.isInvulnerableTo` with `ServerPlayer`'s additions (a client that has not loaded the
-/// world takes no damage).
+/// world takes no damage; a player changing dimension only takes ender pearl damage, even from
+/// `/kill`).
 pub(super) fn is_invulnerable_to(player: &PlayerData, env: &Env<'_>, kind: DamageKind) -> bool {
-    if !player.connection.movement.has_client_loaded() {
+    let movement = &player.connection.movement;
+    if !movement.has_client_loaded() {
         return true;
     }
     let t = env.types;
+    if movement.is_changing_dimension() && t.get(kind).id != "minecraft:ender_pearl" {
+        return true;
+    }
     let rules = env.rules;
     if t.is(kind, tag::IS_DROWNING) {
         !rules.bool(Rule::DROWNING_DAMAGE)
