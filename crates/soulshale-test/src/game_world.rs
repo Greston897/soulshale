@@ -527,6 +527,8 @@ impl GameWorld {
                 world.level.entities.despawn(id);
             }
             world.level.tick_entity_manager();
+            // Their ids are free again: the recorder's counter starts at 0 (`ScenarioEntities`).
+            world.network_ids.continue_after(0);
         }
         Ok(world)
     }

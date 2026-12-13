@@ -231,7 +231,9 @@
 //!   instead of flat layers (a relative path is in `scenarios/`). Its chunks load from there; missing chunks are generated from the
 //!   seed by the normal overworld generator without structures on both sides. The snapshot's
 //!   entities are not loaded, and entities that chunk generation spawns are removed before
-//!   frame 0: their randoms and network ids cannot match between the two servers. With
+//!   frame 0 (a chest minecart without dropping its loot): their randoms and network ids
+//!   cannot match between the two servers. The scenario's entities take the ids after the
+//!   highest one left (from 1 when nothing is), as `ItemEntity.tick` and mobs read them. With
 //!   `world.entities: true` (the parity world corpus, #244) the snapshot's `entities/` load
 //!   with its chunks (their randoms from their UUIDs, see `entity_seed`) and nothing is
 //!   removed. The saved data of each recorded dimension (`data/`: the dragon fight, the
