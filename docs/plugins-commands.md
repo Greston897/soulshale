@@ -48,6 +48,11 @@ grants answer before the permission provider, the latest grant of a node wins.
 `event::PermissionsChanged` (granted, revoked, expired). `raw::commands::remove(name)` drops a
 command the plugin registered.
 
+The command storage (what `/data ... storage` reads and writes) is open to plugins too:
+`raw::commands::storage(id)` returns the compound of an id as NBT, `set_storage(id, nbt)`
+replaces it (an empty compound removes it) and `storage_keys()` lists the ids. The server
+saves it with the world.
+
 ## Suggestions
 
 `event::TabComplete` sees every command line a player asks suggestions for, with the
