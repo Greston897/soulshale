@@ -1,0 +1,97 @@
+{
+  "description": "Items and experience orbs on the edge between lava blocks burn once per lava block they touch (LavaFluid.entityInside adds lavaHurt per block, ItemEntity and ExperienceOrb have no invulnerability time): 5 health go in the first tick in lava. Fire blocks hurt per block alike.",
+  "tier": "fast",
+  "rules": {
+    "fire_spread_radius_around_player": "-1"
+  },
+  "time": 6000,
+  "region": [
+    [
+      0,
+      -61,
+      0
+    ],
+    [
+      15,
+      -57,
+      15
+    ]
+  ],
+  "ticks": 40,
+  "setup": [
+    {
+      "op": "fill",
+      "from": [
+        5,
+        -61,
+        5
+      ],
+      "to": [
+        6,
+        -61,
+        9
+      ],
+      "block": "minecraft:lava"
+    },
+    {
+      "op": "fill",
+      "from": [
+        10,
+        -61,
+        5
+      ],
+      "to": [
+        11,
+        -61,
+        6
+      ],
+      "block": "minecraft:netherrack"
+    },
+    {
+      "op": "fill",
+      "from": [
+        10,
+        -60,
+        5
+      ],
+      "to": [
+        11,
+        -60,
+        6
+      ],
+      "block": "minecraft:fire"
+    }
+  ],
+  "actions": [
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:item 6.0 -60.5 6.0 {Item:{id:\"minecraft:stick\",count:1}}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:item 6.0 -60.5 8.5 {Item:{id:\"minecraft:oak_planks\",count:1}}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:item 5.5 -60.5 7.0 {Item:{id:\"minecraft:wheat_seeds\",count:1}}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 6.0 -60.5 7.0 {Value:3}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:item 11.0 -59.6 6.0 {Item:{id:\"minecraft:stick\",count:2}}"
+    },
+    {
+      "tick": 2,
+      "op": "command",
+      "command": "summon minecraft:experience_orb 11.0 -59.6 6.0 {Value:5}"
+    }
+  ]
+}

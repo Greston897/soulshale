@@ -717,9 +717,10 @@ fn move_and_collide(
 struct InsideWalk {
     dims: Option<soulshale_world::entity::Dimensions>,
     cacti: i32,
-    /// The `InsideBlockEffectType`s of the walk: fire damage, lava, extinguishing.
-    fire: Option<f32>,
-    lava: bool,
+    /// The `InsideBlockEffectType`s of the walk: fire damage and fire blocks, lava blocks,
+    /// extinguishing.
+    fire: Option<(f32, u8)>,
+    lava: u8,
     extinguish: bool,
     reacting: Vec<BlockPos>,
     bubbles: [Option<(BlockPos, soulshale_data::block::BlockState)>; 4],
@@ -736,8 +737,8 @@ fn walk_inside(level: &Level, id: EntityId, pos: Vec3, new_pos: Vec3) -> InsideW
     let dims = level.entities.store.get(id).map(|e| e.dims());
     let mut cacti = 0;
     // The `InsideBlockEffectType`s of the walk: fire damage, lava, extinguishing.
-    let mut fire: Option<f32> = None;
-    let mut lava = false;
+    let mut fire: Option<(f32, u8)> = None;
+    let mut lava = 0_u8;
     let mut extinguish = false;
     let mut reacting = Vec::new();
     let mut bubbles = [None; 4];
@@ -759,7 +760,7 @@ fn walk_inside(level: &Level, id: EntityId, pos: Vec3, new_pos: Vec3) -> InsideW
             if cell.in_fluid {
                 let fluid = cell.state.fluid_state();
                 if facts().is_lava(fluid) {
-                    lava = true;
+                    lava = lava.saturating_add(1);
                 } else if facts().is_water(fluid) {
                     extinguish = true;
                     water_visited = true;
@@ -768,7 +769,7 @@ fn walk_inside(level: &Level, id: EntityId, pos: Vec3, new_pos: Vec3) -> InsideW
             if cell.in_block {
                 use soulshale_data::block::ids;
                 if block == ids::LAVA_CAULDRON {
-                    lava = true;
+                    lava = lava.saturating_add(1);
                 } else if block == ids::WATER_CAULDRON
                     || block == ids::POWDER_SNOW_CAULDRON
                     || block == ids::POWDER_SNOW
@@ -778,7 +779,9 @@ fn walk_inside(level: &Level, id: EntityId, pos: Vec3, new_pos: Vec3) -> InsideW
                 if let Some(m) = crate::block::falling::stuck_multiplier(block) {
                     stuck = Some(m);
                 } else if let Some(damage) = facts().fire_damage(cell.state) {
-                    fire = Some(fire.map_or(damage, |d: f32| d.max(damage)));
+                    fire = Some(fire.map_or((damage, 1), |(d, n): (f32, u8)| {
+                        (d.max(damage), n.saturating_add(1))
+                    }));
                 }
             }
             if cell.in_block {
@@ -880,14 +883,14 @@ fn burn_effects(
     level: &mut Level,
     id: EntityId,
     pos: Vec3,
-    fire: Option<f32>,
-    lava: bool,
+    fire: Option<(f32, u8)>,
+    lava: u8,
     extinguish: bool,
 ) -> bool {
     let Some(d) = level.entities.experience_orb(id).copied() else {
         return false;
     };
-    if fire.is_none() && !lava && d.fire_ticks == 0 {
+    if fire.is_none() && lava == 0 && d.fire_ticks == 0 {
         return true;
     }
     let mut d = d;
@@ -904,28 +907,35 @@ fn burn_effects(
         removed = health <= 0;
         true
     };
-    if let Some(damage) = fire {
+    if let Some((damage, blocks)) = fire {
         if d.fire_ticks < 0 {
             d.fire_ticks += 1;
         }
         if d.fire_ticks >= 0 {
             d.fire_ticks = d.fire_ticks.max(160);
         }
-        hurt(&mut d, damage);
+        // `runAfter(FIRE_IGNITE)`: every fire block touched hurts the orb.
+        for _ in 0..blocks {
+            hurt(&mut d, damage);
+        }
     }
-    let mut burn_pitch = None;
-    if lava {
+    let mut burn_pitches = Vec::new();
+    if lava > 0 {
+        // `lavaIgnite` once, then `lavaHurt` for every lava block touched (with its sound).
         d.fire_ticks = d.fire_ticks.max(300);
-        if hurt(&mut d, 4.0) {
-            let mut r = LegacyRandom::from_state(d.random_state);
-            burn_pitch = Some(2.0 + r.next_float() * 0.4);
-            d.random_state = r.state();
+        for _ in 0..lava {
+            if hurt(&mut d, 4.0) {
+                let mut r = LegacyRandom::from_state(d.random_state);
+                let pitch = 2.0 + r.next_float() * 0.4;
+                d.random_state = r.state();
+                burn_pitches.push(pitch);
+            }
         }
     }
     if extinguish {
         d.fire_ticks = d.fire_ticks.min(0);
     }
-    if let Some(pitch) = burn_pitch {
+    for pitch in burn_pitches {
         level.play_sound(
             None,
             pos.x,
