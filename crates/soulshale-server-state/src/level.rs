@@ -333,6 +333,18 @@ impl LevelState {
             .unwrap_or_default()
     }
 
+    /// `getDataConfiguration().dataPacks()`; `None` before it is set.
+    pub fn data_pack_config(&self) -> Option<soulshale_datapack::repository::DataPackConfig> {
+        lock(&self.level_data)
+            .data_packs()
+            .map(
+                |(enabled, disabled)| soulshale_datapack::repository::DataPackConfig {
+                    enabled,
+                    disabled,
+                },
+            )
+    }
+
     /// `setDataConfiguration`: `level.dat`'s `DataPacks` and, when given, `enabled_features`.
     pub fn set_data_configuration(
         &self,

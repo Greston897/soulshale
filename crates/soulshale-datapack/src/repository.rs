@@ -487,6 +487,22 @@ pub fn configure(
     (repository.config(true), features)
 }
 
+/// [`configure`] in safe mode (`--safeMode`): the Vanilla pack only, with the feature packs
+/// the world's features need; nothing is disabled.
+pub fn configure_safe_mode(
+    repository: &mut PackRepository,
+    features: &[String],
+    init: bool,
+) -> (DataPackConfig, Vec<String>) {
+    let forced: Vec<String> = if init { Vec::new() } else { features.to_vec() };
+    repository.reload();
+    repository.set_selected(&[VANILLA.to_owned()]);
+    enable_forced_feature_packs(repository, &forced);
+    let provided = repository.requested_features();
+    let features = features_in_order(|f| provided.iter().chain(&forced).any(|g| g == f));
+    (repository.config(false), features)
+}
+
 /// `MinecraftServer.enableForcedFeaturePacks`: feature packs for features the world has but
 /// no selected pack provides.
 fn enable_forced_feature_packs(repository: &mut PackRepository, forced: &[String]) {

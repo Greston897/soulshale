@@ -64,6 +64,7 @@ pub mod presence;
 pub mod raid;
 pub mod random_sequences;
 pub mod recipe;
+pub mod registry_errors;
 pub mod riding;
 pub mod scoreboard;
 pub mod spear;

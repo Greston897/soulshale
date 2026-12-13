@@ -5,6 +5,7 @@ use super::{
     LootContext, LootRandom, LootTables, LootTags, Parser, Res, Table, TableRef, next_int_between,
     object,
 };
+use crate::registry_errors::ElementError;
 use serde_json::Value;
 use soulshale_data::block::{BLOCKS, BlockState};
 use soulshale_data::item::ITEMS;
@@ -20,7 +21,8 @@ impl LootTables {
 
     /// Loads every `data/<ns>/loot_table/**.json` of the packs in `roots` (each root contains
     /// `data/`; later roots override earlier ones), like the reloadable `loot_table` registry.
-    /// Broken tables are logged and skipped.
+    /// Broken files are left out and listed in [`LootTables::broken`] (registry loading errors:
+    /// the caller fails the load).
     pub fn load(roots: &[PathBuf]) -> LootTables {
         let mut table_files = BTreeMap::new();
         let mut predicate_files = BTreeMap::new();
@@ -104,16 +106,18 @@ impl LootTables {
             &read_files(&float_files),
             tags,
         );
-        tables.slot_sources = read_files(&slot_files)
-            .into_iter()
-            .filter_map(|(id, json)| match json {
-                Ok(json) => Some((id, json)),
-                Err(e) => {
-                    log::warn!("slot source {id}: {e}; skipped");
-                    None
+        let mut slot_sources = HashMap::new();
+        for (id, json) in read_files(&slot_files) {
+            match json {
+                Ok(json) => {
+                    slot_sources.insert(id, json);
                 }
-            })
-            .collect();
+                Err(e) => tables
+                    .broken
+                    .push(ElementError::new("minecraft:slot_source", &id, e)),
+            }
+        }
+        tables.slot_sources = slot_sources;
         tables.slot_source_tags = slot_tags;
         log::debug!(
             "loot tables: {} tables, {} predicates, {} item modifiers",
@@ -142,8 +146,8 @@ impl LootTables {
         self.tables.is_empty()
     }
 
-    /// The files that failed to parse, with the reason (already logged).
-    pub fn broken(&self) -> &[String] {
+    /// The files that failed to parse, with the reason (registry loading errors).
+    pub fn broken(&self) -> &[ElementError] {
         &self.broken
     }
 
@@ -705,8 +709,7 @@ impl LootTables {
             });
             note(&mut parser, id);
             parsed_predicates.push(cond.unwrap_or_else(|e| {
-                log::warn!("predicate {id}: {e}; it evaluates to false");
-                broken.push(format!("predicate {id}: {e}"));
+                broken.push(ElementError::new("minecraft:predicate", id, e));
                 Cond::Const(false)
             }));
         }
@@ -719,8 +722,7 @@ impl LootTables {
                 .and_then(|v| parser.int_provider(v));
             note(&mut parser, id);
             parsed_ints.push(p.unwrap_or_else(|e| {
-                log::warn!("context_int_provider {id}: {e}; it evaluates to 0");
-                broken.push(format!("context_int_provider {id}: {e}"));
+                broken.push(ElementError::new("minecraft:context_int_provider", id, e));
                 IntProvider::Unsupported
             }));
         }
@@ -732,8 +734,7 @@ impl LootTables {
                 .and_then(|v| parser.float_provider(v));
             note(&mut parser, id);
             parsed_floats.push(p.unwrap_or_else(|e| {
-                log::warn!("context_float_provider {id}: {e}; it evaluates to 0");
-                broken.push(format!("context_float_provider {id}: {e}"));
+                broken.push(ElementError::new("minecraft:context_float_provider", id, e));
                 FloatProvider::Unsupported
             }));
         }
@@ -745,8 +746,7 @@ impl LootTables {
                 .and_then(|v| parser.func(v));
             note(&mut parser, id);
             parsed_modifiers.push(func.unwrap_or_else(|e| {
-                log::warn!("item modifier {id}: {e}; it does nothing");
-                broken.push(format!("item modifier {id}: {e}"));
+                broken.push(ElementError::new("minecraft:item_modifier", id, e));
                 Func {
                     condition: None,
                     kind: FuncKind::Noop,
@@ -768,10 +768,7 @@ impl LootTables {
                         parsed_tables.push(table);
                     }
                 }
-                Err(e) => {
-                    log::warn!("loot table {id}: {e}; skipped");
-                    broken.push(format!("loot table {id}: {e}"));
-                }
+                Err(e) => broken.push(ElementError::new("minecraft:loot_table", id, e)),
             }
         }
 

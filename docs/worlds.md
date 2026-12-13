@@ -1,4 +1,4 @@
-# Worlds: formats, layouts, saving and backups
+# Worlds: formats, layouts, data packs, saving and backups
 
 Crate: `soulshale-storage`. All keys below are in `soulshale.toml`; their defaults and ranges
 are in the [configuration reference](configuration.md).
@@ -213,6 +213,39 @@ generator = "bukkit:VoidGen"           # a Bukkit plugin's getDefaultWorldGenera
   the configured generator (so an imported Bukkit world keeps its plugin generator).
 - `world_gen_settings.dat` of a world with a plugin generator keeps Vanilla's terrain, so
   Vanilla and other servers can open it.
+
+## Data packs
+
+Data packs in the world's `datapacks/` folder (folders or zip files) load as in Vanilla: a new
+pack is enabled at the start and by `/reload`, `/datapack` enables and disables packs, and the
+selection is kept in `level.dat`.
+
+A file of a reloadable registry that cannot be loaded (a loot table, predicate, item modifier,
+context provider, slot source, advancement or recipe with broken JSON, a missing field or an old
+format, such as a predicate with `condition` instead of `type`) is a registry loading error. As
+in Vanilla it fails the whole load, not just that file. The server log lists every broken file
+by registry and id:
+
+```
+Registry loading errors:
+> Errors in registry minecraft:predicate:
+>> Errors in element orbital:c_nuke: missing field `type`
+```
+
+- **At the start** the server then stops with `Failed to load datapacks, can't proceed with
+  server load. You can either fix your datapacks or reset to vanilla with --safeMode`. Fix or
+  remove the pack, or start once with `soulshale run --safeMode`: only the Vanilla data pack (and
+  the feature packs the world needs) is loaded. The other packs stay in the folder and are not
+  disabled, so the next normal start or `/reload` enables them again.
+- **`/reload`**, `/datapack enable` and a plugin's `Bukkit.reloadData()` fail with "Reload
+  failed; keeping old data": the packs, functions, loot tables, recipes and advancements loaded
+  before stay. The selection in `level.dat` stays as it was, so the next `/reload` tries the
+  pack again once it is fixed.
+
+A function file that does not parse only leaves out that function (`Failed to load function`),
+and a broken tag file only that tag, both logged, as in Vanilla. Broken JSON in the other
+registries of data packs (biomes, dimensions, structures, variants and the rest, which load only
+at the start) stops the start.
 
 ## Saving
 

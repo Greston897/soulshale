@@ -438,6 +438,10 @@ impl GameSystems {
                 )
             };
             let set = Arc::new(crate::load_advancements_from(&roots, &plugin));
+            // Checked when the packs loaded; only a file changed since then fails here.
+            for e in set.errors() {
+                log::error!("Couldn't parse advancement {}: {}", e.id, e.message);
+            }
             let mut load = lock(&self.advancements_loading);
             if let Some(published) = self.loaded_advancements() {
                 return published;

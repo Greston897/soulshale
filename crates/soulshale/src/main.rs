@@ -50,6 +50,10 @@ Commands:
 Options of run, health, convert, export, backup and upgrade-world:
   --dir <path>   Server folder with config files and worlds (default: current folder)
 
+Options of run:
+  --safeMode     Load the world with the Vanilla data pack only (when a data pack with
+                 errors stops the start)
+
 Options of convert:
   --to <format>  soulshale or anvil (default: storage.world-format of soulshale.toml).
                  The new files are verified before the old ones are moved into
@@ -169,25 +173,39 @@ fn warn_if_root() {
     }
 }
 
-/// The server folder of `run` (`--dir`); `None` after an invalid option.
-fn run_dir(mut args: impl Iterator<Item = String>) -> Option<PathBuf> {
+/// A builder of the server in `dir` with this program's version and host.
+fn new_builder(dir: &Path, host: &soulshale_server::Host, safe_mode: bool) -> ServerBuilder {
+    let mut builder = ServerBuilder::new(dir);
+    builder
+        .version(version())
+        .host(host.clone())
+        .safe_mode(safe_mode);
+    builder
+}
+
+/// The server folder of `run` (`--dir`) and whether `--safeMode` is given; `None` after an
+/// invalid option.
+fn run_dir(mut args: impl Iterator<Item = String>) -> Option<(PathBuf, bool)> {
     let mut dir = PathBuf::from(".");
+    let mut safe_mode = false;
     while let Some(arg) = args.next() {
-        if let ("--dir", Some(path)) = (arg.as_str(), args.next()) {
+        if arg == "--safeMode" {
+            safe_mode = true;
+        } else if let ("--dir", Some(path)) = (arg.as_str(), args.next()) {
             dir = PathBuf::from(path);
         } else {
             eprintln!("Invalid option {arg:?}\n\n{USAGE}");
             return None;
         }
     }
-    Some(dir)
+    Some((dir, safe_mode))
 }
 
 fn run(
     args: impl Iterator<Item = String>,
     #[cfg(unix)] inheritance: soulshale_platform::process::inherit::Inheritance,
 ) -> ExitCode {
-    let Some(dir) = run_dir(args) else {
+    let Some((dir, safe_mode)) = run_dir(args) else {
         return ExitCode::FAILURE;
     };
     // A waiting update (`<program>.new`) replaces the program before anything else.
@@ -259,8 +277,7 @@ fn run(
         soulshale_platform::thread::named("Server thread".to_owned()).spawn(move || {
             let signals = server_signals;
             let server = loop {
-                let mut builder = ServerBuilder::new(dir.clone());
-                builder.version(version()).host(host.clone());
+                let mut builder = new_builder(&dir, &host, safe_mode);
                 if !plugins {
                     builder.plugins(false);
                 }
