@@ -2,7 +2,7 @@
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
-use soulshale_chunk::light::{ChunkLight, LightNibbles};
+use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
 use soulshale_chunk::packet::SectionMask;
 
 /// The light sections of a chunk that changed: bit `i` is light section `i` (one below the
@@ -123,34 +123,60 @@ fn around_changed(a: &LightNibbles, b: &LightNibbles) -> u32 {
     const ALL: u32 = (1 << 27) - 1;
     // The offsets a local coordinate reaches: the own section, and the one before or after
     // at the border.
-    let reach = |c: u32| match c {
+    let reach = |c: usize| match c {
         0 => 0b011,
         15 => 0b110,
         _ => 0b010,
     };
+    let (a, b) = (nibble_bytes(a), nibble_bytes(b));
     let mut around = 0;
-    for y in 0..16 {
-        for z in 0..16 {
-            for x in 0..16 {
-                if a.get(x, y, z) == b.get(x, y, z) {
-                    continue;
-                }
-                let (rx, ry, rz) = (reach(x), reach(y), reach(z));
-                for bit in 0..27u32 {
-                    if rx & (1 << (bit % 3)) != 0
-                        && ry & (1 << (bit / 3 % 3)) != 0
-                        && rz & (1 << (bit / 9)) != 0
-                    {
-                        around |= 1 << bit;
-                    }
-                }
-                if around == ALL {
-                    return around;
+    // Word `w` holds the 16 levels of row `y = w >> 4`, `z = w & 15`, level `x` in bits
+    // `4x..4x + 4` (index `y << 8 | z << 4 | x`, the even index in the low nibble).
+    for (w, (wa, wb)) in a
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<8>().0)
+        .enumerate()
+    {
+        let diff = u64::from_le_bytes(*wa) ^ u64::from_le_bytes(*wb);
+        if diff == 0 {
+            continue;
+        }
+        let mut rx = 0;
+        if diff & 0xF != 0 {
+            rx |= reach(0);
+        }
+        if diff & 0x0FFF_FFFF_FFFF_FFF0 != 0 {
+            rx |= reach(1);
+        }
+        if diff >> 60 != 0 {
+            rx |= reach(15);
+        }
+        let (ry, rz) = (reach(w >> 4), reach(w & 15));
+        for dz in 0..3 {
+            for dy in 0..3 {
+                if rz & (1 << dz) != 0 && ry & (1 << dy) != 0 {
+                    around |= rx << (3 * dy + 9 * dz);
                 }
             }
         }
+        if around == ALL {
+            return around;
+        }
     }
     around
+}
+
+/// The bytes of a light layer: an absent one reads as 0.
+fn nibble_bytes(layer: &LightNibbles) -> std::borrow::Cow<'_, [u8; NIBBLE_BYTES]> {
+    match layer {
+        LightNibbles::Data(data) => std::borrow::Cow::Borrowed(data),
+        LightNibbles::Uniform(level) => {
+            std::borrow::Cow::Owned([(level & 15) | ((level & 15) << 4); NIBBLE_BYTES])
+        }
+        LightNibbles::Absent => std::borrow::Cow::Owned([0; NIBBLE_BYTES]),
+    }
 }
 
 /// Adds a light change of a full chunk for the light update packets, stamped as the world's

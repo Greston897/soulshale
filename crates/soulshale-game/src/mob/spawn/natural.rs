@@ -3,7 +3,7 @@
 use super::super::MobData;
 use super::super::fam::{ExtraMob, GroupData, Relation, SpawnReason};
 use super::super::kinds::Kind;
-use super::super::nearby::{NearbyPlayers, RADIUS};
+use super::super::nearby::{NearbyPlayers, RADIUS, chunk_center_distance_sqr};
 use super::{
     AroundMemo, Category, LocalCaps, NewMob, Placed, Potential, Round, SpawnEntry, SpawnFlags,
     SpawnInput, SpawnLimits, SpawnState, SpawnTable, Spawner, TickingMemo, TileRound, WorldRound,
@@ -371,7 +371,14 @@ pub fn tick_tiled(
         (SpawnState::default(), Vec::new())
     };
     let caps = (!categories.is_empty()).then_some(&state.local);
-    let groups = split_headroom(level, &spawner.nearby, &run.group(&chunks), caps, phases);
+    let groups = split_headroom(
+        level,
+        &spawner.nearby,
+        &run.group(&chunks),
+        run.size,
+        caps,
+        phases,
+    );
     let mut jobs = Vec::with_capacity(groups.len());
     for (tile, chunks, left) in groups {
         let own = spawner.tiles.remove(&tile).unwrap_or_default();
@@ -538,6 +545,15 @@ impl TileAttempts<'_> {
     }
 }
 
+/// A player of [`split_headroom`] whose chunk square reaches a tile.
+#[derive(Clone, Copy)]
+struct Reach {
+    slot: u32,
+    pos: Vec3,
+    chunk: ChunkPos,
+    range: f64,
+}
+
 /// Per tile the close players with their number of the tile's spawning chunks.
 type TileCount = (TilePos, Vec<ChunkPos>, Vec<(u32, u32)>);
 
@@ -553,6 +569,7 @@ fn split_headroom(
     level: &Level,
     nearby: &NearbyPlayers,
     tiles: &[(TilePos, Vec<ChunkPos>)],
+    size: i32,
     caps: Option<&LocalCaps>,
     phases: &Phases<'_>,
 ) -> Vec<TileShare> {
@@ -561,35 +578,67 @@ fn split_headroom(
     } else {
         0
     };
+    let size = size.max(1);
+    // The players whose chunk square reaches each tile: the same as looking up the players
+    // around every chunk, without a lookup per chunk.
+    let r = nearby.radius();
+    let mut reaching: FxHashMap<TilePos, Vec<Reach>> = FxHashMap::default();
+    for (slot, pos, chunk) in nearby.players() {
+        let lo = TilePos::of(ChunkPos::new(chunk.x - r, chunk.z - r), size);
+        let hi = TilePos::of(ChunkPos::new(chunk.x + r, chunk.z + r), size);
+        let reach = Reach {
+            slot,
+            pos,
+            chunk,
+            range: nearby.spawn_range(slot),
+        };
+        for x in lo.x..=hi.x {
+            for z in lo.z..=hi.z {
+                reaching.entry(TilePos { x, z }).or_default().push(reach);
+            }
+        }
+    }
+    let reaching = &reaching;
     let counted: Vec<TileCount> = phases.map(tiles, 1, |part, out| {
-        let mut here = vec![0u32; slots];
+        let side = usize::try_from(size).unwrap_or(0);
+        // Per chunk of the tile: 1 block ticking, 2 with a player close enough for spawning.
+        let mut cells = vec![0u8; side * side];
         for (tile, chunks) in part {
-            let mut touched = Vec::new();
-            let mut kept = Vec::with_capacity(chunks.len());
+            let (x0, z0) = (tile.x * size, tile.z * size);
+            let cell = |x: i32, z: i32| {
+                usize::try_from(z - z0).unwrap_or(0) * side + usize::try_from(x - x0).unwrap_or(0)
+            };
             let mut ticking = Vec::with_capacity(chunks.len());
             level.chunks.block_ticking_of(chunks, &mut ticking);
-            for c in ticking {
-                let mut any = false;
-                for &s in nearby.around(c) {
-                    if nearby.is_close_for_spawning(s, c) {
-                        any = true;
-                        let Some(n) = here.get_mut(s as usize) else {
-                            break;
-                        };
-                        if *n == 0 {
-                            touched.push(s);
+            for c in &ticking {
+                cells[cell(c.x, c.z)] = 1;
+            }
+            let mut counts = Vec::new();
+            for p in reaching.get(tile).map_or(&[][..], Vec::as_slice) {
+                let mut n = 0;
+                for x in (p.chunk.x - r).max(x0)..=(p.chunk.x + r).min(x0 + size - 1) {
+                    for z in (p.chunk.z - r).max(z0)..=(p.chunk.z + r).min(z0 + size - 1) {
+                        let i = cell(x, z);
+                        if cells[i] != 0
+                            && chunk_center_distance_sqr(ChunkPos::new(x, z), p.pos) < p.range
+                        {
+                            cells[i] = 2;
+                            n += 1;
                         }
-                        *n += 1;
                     }
                 }
-                if any {
-                    kept.push(c);
+                if n > 0 && (p.slot as usize) < slots {
+                    counts.push((p.slot, n));
                 }
             }
-            let counts = touched
-                .into_iter()
-                .map(|s| (s, std::mem::take(&mut here[s as usize])))
-                .collect();
+            let mut kept = Vec::with_capacity(ticking.len());
+            for c in ticking {
+                let i = cell(c.x, c.z);
+                if cells[i] == 2 {
+                    kept.push(c);
+                }
+                cells[i] = 0;
+            }
             out.push((*tile, kept, counts));
         }
     });
