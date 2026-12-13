@@ -176,7 +176,7 @@ impl WorldSurvival {
             let blocks = WorldBlocks(chunks);
             let (weather, climate) = (self.weather, self.climate.clone());
             let raining = |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
-            let hooks = crate::plugins::Hooks::of(global, dimension);
+            let hooks = crate::plugins::hooks(global, dimension);
             let names =
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);

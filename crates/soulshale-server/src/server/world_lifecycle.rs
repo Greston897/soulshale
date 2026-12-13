@@ -245,7 +245,7 @@ impl Server {
             text: name.to_owned(),
             ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldLoad)
         };
-        crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
+        crate::plugins::hooks_of_world(&self.global, id).event(&mut ev);
     }
 
     /// Builds the extra world `id` stored in `place` (chunks in the folder of the dimension
@@ -424,7 +424,7 @@ impl Server {
             flags: u32::from(save),
             ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldUnload)
         };
-        crate::plugins::Hooks::of_world(&self.global, id).event(&mut ev);
+        crate::plugins::hooks_of_world(&self.global, id).event(&mut ev);
         if ev.cancelled {
             return Err(format!("a plugin keeps world {name} loaded"));
         }

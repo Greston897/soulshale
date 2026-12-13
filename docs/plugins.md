@@ -139,7 +139,7 @@ native plugin (`plugins/openbukkit/`) that hosts a Java virtual machine. Put the
 `plugins/` and start the server:
 
 1. At startup the server finds the jars. If the layer is not installed it takes the layer
-   release pinned for this Soulshale version (`crates/soulshale-server/openbukkit.txt`):
+   release pinned for this Soulshale version (`crates/soulshale-plugin-bridge/openbukkit.txt`):
    `plugins/openbukkit-<version>-<target>.tar.gz` if it lies there, else a download from
    the layer's GitHub releases into `plugins/.cache/`. The archive must match the pinned
    SHA-256; it is unpacked into `plugins/openbukkit/` (the layer's `config.toml` and downloaded
@@ -154,10 +154,10 @@ native plugin (`plugins/openbukkit/`) that hosts a Java virtual machine. Put the
    that is replaced the same way at startup (unless `jvm.java-home` is set); a Java of your own
    (`JAVA_HOME`, `java` on the `PATH`, `jvm.java-home`) at least as new as the layer's Java
    release is used as it is. The layer names that release once, as `java` in its `plugin.toml`;
-   the pin of the layer (`crates/soulshale-server/openbukkit.txt`, line `java`) carries it, and
+   the pin of the layer (`crates/soulshale-plugin-bridge/openbukkit.txt`, line `java`) carries it, and
    the server jar reads it from there too.
    The release and its SHA-256 per platform are pinned for this Soulshale version
-   (`crates/soulshale-server/java-runtime.txt`, written by `scripts/java-runtime-pin.py`); an
+   (`crates/soulshale-plugin-bridge/java-runtime.txt`, written by `scripts/java-runtime-pin.py`); an
    archive with another hash is not unpacked. The downloads run one after another and the unpacking beside them: the runtime
    unpacks while the layer downloads, and Minecraft's data downloads while the plugins load.
    The log shows each download's size and, for long ones, its progress every few seconds.

@@ -461,7 +461,7 @@ impl ServerWorld {
     ) {
         let state = &global.world.level;
         let rules = state.rules().clone();
-        let hooks = crate::plugins::Hooks::of(global, &self.dimension);
+        let hooks = crate::plugins::hooks(global, &self.dimension);
         let mut random = self.level.lend_random();
         let chunks = &self.level.chunks;
         let blocks = crate::survival::WorldBlocks(chunks);

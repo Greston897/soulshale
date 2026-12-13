@@ -30,6 +30,17 @@ pub enum VanillaPack {
     None,
 }
 
+impl VanillaPack {
+    /// Where plugins get Mojang's server jar from ([`crate::plugins::load`]).
+    pub(crate) fn server_jar(&self) -> soulshale_plugin_bridge::VanillaJar<'_> {
+        match self {
+            VanillaPack::Download => soulshale_plugin_bridge::VanillaJar::Download,
+            VanillaPack::Jar(jar) => soulshale_plugin_bridge::VanillaJar::Local(jar),
+            VanillaPack::None => soulshale_plugin_bridge::VanillaJar::None,
+        }
+    }
+}
+
 /// Data packs and what the worlds derive from them.
 pub(crate) struct Prepared {
     pub(crate) configuration: ConfigurationData,

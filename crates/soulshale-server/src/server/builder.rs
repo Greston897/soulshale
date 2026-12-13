@@ -227,7 +227,7 @@ impl ServerBuilder {
         // data pack (downloaded and unpacked on the first start) is prepared meanwhile, once
         // the Open Bukkit Layer and its Java runtime are installed.
         let (plugins, packet_tap, vanilla) =
-            crate::plugins::load(&dir, &config, &self.vanilla_pack, || {
+            crate::plugins::load(&dir, &config, self.vanilla_pack.server_jar(), || {
                 crate::net::VanillaRoot::start(&self.vanilla_pack, &dir)
             });
         phases.lap("plugins");
@@ -998,6 +998,8 @@ fn new_global(
     let motd = operator
         .maintenance_on()
         .then(|| soulshale_protocol::text::Component::text(config.server.maintenance.motd.clone()));
+    let replay_guard = (!config.server.debug.replay_library.is_empty())
+        .then(|| Arc::new(crate::replay_guard::Guard::default()));
     let global = Arc::new_cyclic(|this| Global {
         roster: crate::global::Roster {
             players: PlayerList::new(max_players),
@@ -1054,8 +1056,7 @@ fn new_global(
                 config,
             ),
             own_interventions: std::sync::atomic::AtomicU64::new(0),
-            replay_guard: (!config.server.debug.replay_library.is_empty())
-                .then(|| Arc::new(crate::replay_guard::Guard::default())),
+            replay_guard: replay_guard.clone(),
         },
         plugin: crate::global::PluginParts {
             plugins: parts.plugins,
@@ -1063,6 +1064,7 @@ fn new_global(
             item_stacks: Arc::default(),
             client_views: crate::client_views::ClientViews::default(),
             plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
+            hook_guard: replay_guard.map(|g| g as Arc<dyn crate::plugins::HookGuard>),
         },
         edge: crate::global::Edge {
             bedrock: std::sync::OnceLock::new(),
@@ -1088,8 +1090,7 @@ fn new_global(
     });
     phases.lap("global");
     let frame = crate::frame::Frame::new(&global, operator);
-    let services =
-        crate::plugins::Services::new(&global, &frame, env.compute, config, dir, env.player_store);
+    let services = crate::plugins::services(&frame, env.compute, config, dir, env.player_store);
     global.plugin.plugins.set_server(Arc::new(services));
     if let Some(packs) = packs {
         global
@@ -1136,6 +1137,8 @@ fn start_net(
     sender: &Sender<ServerMsg>,
 ) -> Result<NetState, StartError> {
     let (config, budget) = (env.config, env.budget);
+    let plugin_frame: Arc<dyn crate::plugins::PluginFrame> =
+        Arc::<crate::frame::Frame>::clone(frame);
     // The port opens before the worlds are built and a new world searches its spawn: the
     // server list answers at once, and a client that connects meanwhile waits in the login
     // until the first tick, which runs after the spawn is ready, the plugins are enabled and
@@ -1164,7 +1167,7 @@ fn start_net(
                     }
                 }))
             }),
-            Some(crate::plugins::server_ping::hook(global)),
+            Some(crate::plugins::server_ping::hook(&plugin_frame)),
         ),
         // One core: the writers frame and compress after the tick, not in the middle of it.
         budget.scarce().then(Arc::default),
@@ -1179,10 +1182,8 @@ fn start_net(
     }
     if let Some((frontend, _)) = &net.bedrock {
         let forms = frontend.forms();
-        forms.set_handler(Arc::new(crate::plugins::BedrockForms(
-            Arc::downgrade(global),
-            Arc::downgrade(frame),
-        )));
+        let forms_frame = Arc::downgrade(&plugin_frame);
+        forms.set_handler(Arc::new(crate::plugins::BedrockForms(forms_frame)));
         let _ = global.edge.bedrock.set(forms);
     }
     let wake = sender.clone();

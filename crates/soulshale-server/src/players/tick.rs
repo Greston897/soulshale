@@ -103,7 +103,7 @@ impl WorldPlayers {
             // Paper's `PlayerChunkLoadEvent` and `PlayerChunkUnloadEvent` of the chunks sent
             // and forgotten since the last tick.
             let chunks = player.connection.chunks.take_reported();
-            let hooks = crate::plugins::Hooks::of(global, dimension_name);
+            let hooks = crate::plugins::hooks(global, dimension_name);
             if !chunks.is_empty() {
                 soulshale_game::gameplay_actions::player_chunks(
                     &hooks,
@@ -335,7 +335,7 @@ impl WorldPlayers {
                 .plugins
                 .wants(soulshale_abi::events::event::PLAYER_STATISTIC)
         {
-            let hooks = crate::plugins::Hooks::of(global, dimension_name);
+            let hooks = crate::plugins::hooks(global, dimension_name);
             for picker in pickers {
                 let Some(uuid) = level.entities.store.get(picker).map(|e| e.uuid()) else {
                     continue;
@@ -397,7 +397,7 @@ impl WorldPlayers {
         how: Leave,
     ) {
         // `ServerPlayer.disconnect`: out of bed before the player is saved.
-        let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
+        let hooks = crate::plugins::hooks(global, self.level.dimension.as_str());
         soulshale_game::survival::sleep::stop_sleep_in_bed(level, id, true, false, &hooks);
         let Some(uuid) = level.entities.store.get(id).map(|e| e.uuid()) else {
             return;
@@ -434,7 +434,7 @@ impl WorldPlayers {
         }
         // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
         // it is saved and removed, as Paper's `PlayerList.remove` fires it.
-        let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
+        let hooks = crate::plugins::hooks(global, self.level.dimension.as_str());
         let message = join::left_message(crate::scoreboard::display_name(
             &global.parts(),
             &name,
@@ -446,7 +446,7 @@ impl WorldPlayers {
             .persistent_data_mut(id)
             .map(std::mem::take)
             .unwrap_or_default();
-        let message = crate::plugins::player_message(global, message, |json| {
+        let message = crate::plugins::player_message(&**frame, message, |json| {
             let mut view = hooks
                 .view(soulshale_game::hooks::HookWorld::of(level))
                 .with_leaving(uuid, &mut data);
@@ -706,7 +706,7 @@ fn tick_play(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, m
     };
     let mut drops = Vec::new();
     let mut hands = Vec::new();
-    let hooks = crate::plugins::Hooks::of(ctx.global, ctx.dimension_name);
+    let hooks = crate::plugins::hooks(ctx.global, ctx.dimension_name);
     let mut play = PlayContext {
         level: &mut level,
         inventory: &mut player.inventory,
@@ -819,7 +819,7 @@ fn pick_up_items(
         // Bukkit's `EntityPickupItemEvent` with what fits: cancelled, the item
         // stays. The handlers read the world (the item entity) and the player's
         // inventory.
-        let hooks = crate::plugins::Hooks::of(global, dimension_name);
+        let hooks = crate::plugins::hooks(global, dimension_name);
         if soulshale_game::hooks::GameHooks::wants(
             &hooks,
             soulshale_game::hooks::EventKind::EntityPickupItem,

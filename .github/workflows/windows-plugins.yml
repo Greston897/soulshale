@@ -16,7 +16,7 @@ on:
       - crates/soulshale-plugin-host/src/**
       - crates/soulshale-platform/src/**
       - crates/soulshale/build.rs
-      - crates/soulshale-server/openbukkit.txt
+      - crates/soulshale-plugin-bridge/openbukkit.txt
       - scripts/windows-plugins/**
       - .github/workflows/windows-plugins.yml
   schedule:

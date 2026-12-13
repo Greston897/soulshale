@@ -663,14 +663,14 @@ impl Server {
             .plugin
             .plugins
             .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
-        crate::plugins::permission_grants::expire(&global, &self.frame, tick);
+        crate::plugins::permission_grants::expire(&*self.frame, tick);
         self.plugin_reload_tick();
     }
 
     /// Commands plugins registered after the start (Bukkit plugins in `onEnable`), collected
     /// over the tick: a new tree with them appended, sent to every player again.
     fn add_late_plugin_commands(&self) {
-        crate::commands::plugin_run::add_late_plugin_commands(&self.global, &self.frame);
+        crate::plugins::plugin_run::add_late_plugin_commands(&*self.frame);
     }
 
     /// `tickChildren`'s clocks and the game time sync every second (by default).
@@ -818,7 +818,19 @@ impl Server {
         // `PlayerList.getPlayerStats` and `getPlayerAdvancements`.
         arrival.stats = records.stats;
         arrival.advancements = records.advancements;
-        crate::plugins::spawn_location(&self.global, &mut arrival);
+        let name = arrival.profile.name.clone();
+        if let Some((dimension, pos, rot)) = crate::plugins::spawn_location(
+            &*self.frame,
+            arrival.uuid,
+            &name,
+            arrival.saved.as_mut(),
+        ) {
+            arrival.spawn_at = Some(crate::players::SpawnAt {
+                dimension,
+                pos,
+                rot,
+            });
+        }
         self.place_new_player(arrival, address);
     }
 
@@ -989,7 +1001,7 @@ impl Server {
     fn global_post_phase(&mut self) {
         let online = self.global.roster.players.count();
         self.tick_updates();
-        crate::client_views::tick(&self.global);
+        crate::client_views::tick(&*self.frame);
         let properties = &self.config.properties;
         if let Some(net) = self.net.as_mut() {
             net.set_online(online);

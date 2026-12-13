@@ -525,7 +525,7 @@ impl WorldSurvival {
             let (weather, climate) = (self.weather, self.climate.clone());
             let raining = |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
             let mut no_gateway = |_| false;
-            let hooks = crate::plugins::Hooks::of(global, dimension);
+            let hooks = crate::plugins::hooks(global, dimension);
             let names =
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
@@ -739,7 +739,7 @@ impl WorldSurvival {
             let blocks = WorldBlocks(&level.chunks);
             let raining = |_| false;
             let mut no_gateway = |_| false;
-            let hooks = crate::plugins::Hooks::of(global, dimension);
+            let hooks = crate::plugins::hooks(global, dimension);
             let names =
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
@@ -862,7 +862,7 @@ impl WorldSurvival {
         };
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let hooks = crate::plugins::Hooks::of(global, dimension);
+        let hooks = crate::plugins::hooks(global, dimension);
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut env = Env {
@@ -1020,7 +1020,7 @@ fn weather_change_event(global: &Global, dimension: &str, random: &mut LegacyRan
         flags: thunder_bits(old.1, new.1),
         ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WeatherChange)
     };
-    crate::plugins::Hooks::of(global, dimension).event(&mut ev);
+    crate::plugins::hooks(global, dimension).event(&mut ev);
     if ev.cancelled {
         let mut data = global.world.level.weather();
         data.raining = old.0;

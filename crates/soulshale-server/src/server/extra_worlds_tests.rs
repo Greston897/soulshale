@@ -76,8 +76,7 @@ impl Server {
     }
 
     fn services(&self) -> crate::plugins::Services {
-        crate::plugins::Services::new(
-            &self.global,
+        crate::plugins::services(
             &self.frame,
             &self.compute,
             &self.config,

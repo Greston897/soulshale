@@ -416,7 +416,7 @@ impl super::ServerWorld {
             text: what,
             ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldOverload)
         };
-        crate::plugins::Hooks::of_world(global, self.id).event(&mut ev);
+        crate::plugins::hooks_of_world(global, self.id).event(&mut ev);
     }
 
     /// The view and simulation distance of the world's settings (or the last a plugin set),

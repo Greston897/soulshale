@@ -66,7 +66,7 @@ From zero to the first plugin:
    plus Paper plugin jars in `plugins/`) and check the host with the conformance kit below.
 
 Soulshale itself uses the same crate. Its adapters (Brigadier tree, packet tap, chunk
-generator and structure slots) are in `crates/soulshale-server/src/plugins/`.
+generator and structure slots) are in `crates/soulshale-plugin-bridge/src/`.
 
 [`command_trees`]: ../crates/soulshale-plugin-host/src/commands.rs
 [`take_chunk_generator`]: ../crates/soulshale-plugin-host/src/generator.rs

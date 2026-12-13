@@ -12,7 +12,6 @@ pub(crate) mod fork_cmd;
 mod lag_cmd;
 mod operator;
 pub(crate) mod plugin_manager;
-pub(crate) mod plugin_run;
 pub(crate) mod plugins_cmd;
 mod pregen_cmd;
 mod restart_cmd;

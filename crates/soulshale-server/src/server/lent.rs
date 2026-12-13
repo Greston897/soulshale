@@ -205,7 +205,10 @@ impl GlobalWorlds for LentWorlds<'_> {
                 .and_then(LentWorld::world),
         };
         match world {
-            Some(world) => f(&mut PluginWorld(world, &self.global)),
+            Some(world) => {
+                let frame = Arc::clone(&self.server.frame);
+                f(&mut PluginWorld(world, &*frame))
+            }
             None => status::NOT_FOUND,
         }
     }

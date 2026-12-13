@@ -94,7 +94,7 @@ for pid in "${pids[@]}"; do
     wait "$pid"
 done
 
-cp "$root/crates/soulshale-server/openbukkit.txt" "$common/soulshale/"
+cp "$root/crates/soulshale-plugin-bridge/openbukkit.txt" "$common/soulshale/"
 grep -qE '^java [0-9]+$' "$common/soulshale/openbukkit.txt" \
     || { echo "openbukkit.txt has no line java <release>" >&2; exit 1; }
 cp "$root/LICENSE" "$root/NOTICE" "$common/"

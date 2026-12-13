@@ -255,7 +255,7 @@ impl WorldPlayers {
             info.network_id,
             &source,
         );
-        crate::client_views::send_scoreboard(global, info.sink.as_ref(), info.uuid);
+        crate::client_views::send_scoreboard(&**frame, info.sink.as_ref(), info.uuid);
         // `CustomBossEvents.onPlayerConnect`.
         let mut bars = Vec::new();
         global
@@ -324,7 +324,7 @@ impl WorldPlayers {
             &crate::survival::full_time_sync(&global.world.level),
             info.weather,
         );
-        crate::client_views::joined(global, info.sink.as_ref(), info.uuid);
+        crate::client_views::joined(&**frame, info.sink.as_ref(), info.uuid);
         connection
             .chunks
             .update_view(info.center, info.view_distance, info.sink.as_ref());
@@ -466,7 +466,7 @@ impl WorldPlayers {
         soulshale_game::block::contact::push_up_deferred(level);
         // The bed and anchor clicks, then `STOP_SLEEPING`.
         {
-            let hooks = crate::plugins::Hooks::of(global, dimension_name);
+            let hooks = crate::plugins::hooks(global, dimension_name);
             soulshale_game::survival::sleep::run_block_uses(level, &hooks);
             let leaving: Vec<EntityId> = level
                 .entities
@@ -620,7 +620,7 @@ impl WorldPlayers {
             actor: Some((id, aabb)),
             dimension: t.dimension_name,
         };
-        let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
+        let hooks = crate::plugins::hooks(global, self.level.dimension.as_str());
         // `ServerPlayer.tick` before the player's packets and `doTick`: the inventory
         // listener notices what a plugin changed since the last tick (Paper's
         // `PlayerInventorySlotChangeEvent`) before `detectEquipmentUpdates`.
@@ -1069,7 +1069,7 @@ fn load_progress(
     stats.mark_all_dirty();
     let mut advancements =
         PlayerAdvancements::load(global.systems.game.advancements(), advancements);
-    advancements.grant_gate = Some(crate::plugins::grant_gate(global, uuid));
+    advancements.grant_gate = Some(crate::plugins::grant_gate(&global.plugin, uuid));
     let recipe_book = match (
         saved
             .and_then(|saved| saved.other.get("recipeBook"))

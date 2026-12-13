@@ -136,7 +136,7 @@ fn chat(
     };
     // A message a plugin cancelled still counts towards the spam limit. The chat event's
     // handlers read the player's world like Paper's (on its owner, read-only).
-    let hooks = crate::plugins::Hooks::of_world(global, world);
+    let hooks = crate::plugins::hooks_of_world(global, world);
     let mut view = hooks.view(soulshale_game::hooks::HookWorld::of(level));
     deliver(global, Some(&mut view), &name, uuid, message);
     let player = level.entities.player_mut(id)?;

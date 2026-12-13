@@ -211,6 +211,8 @@ pub struct ServerWorld {
     portal_requests: crate::survival::PortalRequests,
     /// The chunk tickets plugins hold (not saved).
     pub(crate) plugin_tickets: crate::plugins::PluginTickets,
+    /// The world's chunk pregeneration (`/soulshale pregen`).
+    pub(crate) pregen: Option<Box<crate::operator::pregen::Run>>,
     /// A `/soulshale profile` runs this tick.
     profiling: bool,
     /// What this world measured for the running or last profile, until the server takes it.
@@ -384,6 +386,7 @@ impl ServerWorld {
             pearl_tickets: FxHashMap::default(),
             portal_requests: crate::survival::PortalRequests::default(),
             plugin_tickets: crate::plugins::PluginTickets::default(),
+            pregen: None,
             profiling: false,
             profile: None,
         }

@@ -2073,6 +2073,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-plugin-bridge"
+version = "0.1.0-beta.29"
+dependencies = [
+ "flate2",
+ "log",
+ "serde_json",
+ "sha2",
+ "soulshale-abi",
+ "soulshale-base",
+ "soulshale-bedrock",
+ "soulshale-chunk",
+ "soulshale-command",
+ "soulshale-command-exec",
+ "soulshale-config",
+ "soulshale-data",
+ "soulshale-datapack",
+ "soulshale-game",
+ "soulshale-multiversion",
+ "soulshale-nbt",
+ "soulshale-net",
+ "soulshale-platform",
+ "soulshale-plugin-host",
+ "soulshale-protocol",
+ "soulshale-server-state",
+ "soulshale-storage",
+ "soulshale-world",
+ "soulshale-worldgen",
+ "tar",
+ "zip",
+]
+
+[[package]]
 name = "soulshale-plugin-host"
 version = "0.1.0-beta.29"
 dependencies = [
@@ -2156,6 +2188,7 @@ dependencies = [
  "soulshale-nbt",
  "soulshale-net",
  "soulshale-platform",
+ "soulshale-plugin-bridge",
  "soulshale-plugin-host",
  "soulshale-protocol",
  "soulshale-server-state",

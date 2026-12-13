@@ -32,6 +32,7 @@ soulshale-multiversion.workspace = true
 soulshale-worldgen.workspace = true
 soulshale-light.workspace = true
 soulshale-storage.workspace = true
+soulshale-plugin-bridge.workspace = true
 soulshale-plugin-host.workspace = true
 soulshale-abi.workspace = true
 soulshale-platform.workspace = true
