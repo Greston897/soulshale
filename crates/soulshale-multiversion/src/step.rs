@@ -152,6 +152,31 @@ struct Clientbound {
     clock: Option<DayClock>,
 }
 
+impl Clientbound {
+    /// The recipe unlocks waiting in the book of a client before 1.21.2: the old
+    /// `update_recipes` with every recipe, then the `recipe` packets that unlock the new ones.
+    fn unlocks(&mut self) -> Result<Vec<Vec<u8>>> {
+        let old = |kind| {
+            self.t
+                .old_clientbound(State::Play, kind)
+                .ok_or(Error::Invalid("packet the older version lacks"))
+        };
+        let (update_id, recipe_id) = (old(Cb::UpdateRecipes)?, old(Cb::Recipe)?);
+        let mut update = Vec::new();
+        write_varint(&mut update, update_id);
+        let bodies = self.book.flush(&mut update);
+        let mut packets = Vec::with_capacity(bodies.len().saturating_add(1));
+        packets.push(update);
+        for body in bodies {
+            let mut unlock = Vec::with_capacity(body.len().saturating_add(1));
+            write_varint(&mut unlock, recipe_id);
+            unlock.extend_from_slice(&body);
+            packets.push(unlock);
+        }
+        Ok(packets)
+    }
+}
+
 /// The overworld's day time as of a game time (`set_time` with world clocks, 26.1 and later).
 #[derive(Debug, Clone, Copy)]
 struct DayClock {
@@ -175,6 +200,23 @@ impl ClientboundStep for Clientbound {
         };
         let mut r = Reader::new(body);
         let id = r.varint()?;
+        // Unlocks waiting for the end of the tick go before the packets they must precede.
+        let unlocks = if state == State::Play
+            && self.book.dirty()
+            && matches!(
+                t.clientbound(state, id),
+                Some(
+                    Cb::UpdateRecipes
+                        | Cb::RecipeBookRemove
+                        | Cb::RecipeBookSettings
+                        | Cb::PlaceGhostRecipe
+                        | Cb::StartConfiguration
+                )
+            ) {
+            Some(self.unlocks()?)
+        } else {
+            None
+        };
         let mut regs = self.regs.lock().unwrap_or_else(PoisonError::into_inner);
         let mut c = Cx {
             t,
@@ -216,7 +258,28 @@ impl ClientboundStep for Clientbound {
                 }
             }
         }
+        if let Some(mut unlocks) = unlocks {
+            let mut current = Vec::new();
+            let keep = c.translate(table, id, kind, &mut r, &mut current)?;
+            let mut held = unlocks.drain(..);
+            out.extend(held.next().unwrap_or_default());
+            held.for_each(|u| ctx.emit(u));
+            if keep {
+                ctx.emit(current);
+            }
+            return Ok(true);
+        }
         c.translate(table, id, kind, &mut r, out)
+    }
+
+    fn flush(&mut self, out: &mut Vec<Vec<u8>>) {
+        if !self.book.dirty() {
+            return;
+        }
+        match self.unlocks() {
+            Ok(packets) => out.extend(packets),
+            Err(e) => log::debug!("multiversion: dropped recipe unlocks: {e}"),
+        }
     }
 
     fn stateless(&self, state: State, id: i32) -> bool {
@@ -475,17 +538,15 @@ impl Cx<'_, '_> {
                 self.regs.cutter.recipes = std::mem::take(&mut self.book.cutter);
             }
             Cb::RecipeBookAdd if self.at(V1_21_2) => {
-                write_varint(out, self.old_id(Cb::UpdateRecipes)?);
-                let mut unlock = Vec::new();
-                write_varint(&mut unlock, self.old_id(Cb::Recipe)?);
                 let items = Items {
                     t: self.t,
                     regs: self.regs,
                     clientbound: true,
                     depth: 0,
                 };
-                self.book.add(&items, r, out, &mut unlock)?;
-                self.ctx.emit(unlock);
+                // Sent by `flush`: once for all unlocks of a tick.
+                self.book.add(&items, r)?;
+                return Ok(Some(false));
             }
             Cb::RecipeBookRemove if self.at(V1_21_2) => {
                 write_varint(out, self.old_id(Cb::Recipe)?);

@@ -830,7 +830,7 @@ fn new_book(ids: &Ids) -> Vec<u8> {
 
 /// Recipe book entries reach every older version: from 1.21.2 on as displays with the older
 /// item ids and slot display types (tags as item lists), before as full recipes named after
-/// the display and unlocked with `recipe`; ghost recipes and recipe placement name them.
+/// the display and unlocked with `recipe` at the end of the write batch; ghost recipes and recipe placement name them.
 #[test]
 fn recipe_book_down_every_step() {
     for dir in ALL {
@@ -892,7 +892,14 @@ fn recipe_book_down_every_step() {
         recipes.extend(one(item("oak_planks")));
         recipes.extend(one(item("stick")));
         recipes.extend([varint(4), varint(item("stick")), vec![0, 0, 1]].concat());
-        assert_eq!(got, Some(ids.old_cb("update_recipes", &recipes)), "{dir}");
+        // Held for the end of the write batch: one resend for all unlocks of a tick.
+        assert_eq!(got, None, "{dir}");
+        c.flush();
+        assert_eq!(
+            c.pending().map(<[u8]>::to_vec),
+            Some(ids.old_cb("update_recipes", &recipes)),
+            "{dir}"
+        );
         let mut unlock = varint(0);
         unlock.extend([0; 8]);
         for _ in 0..2 {
