@@ -165,7 +165,7 @@ pub(super) async fn handle_action(
             // players: the world comes anew.
             conn.queue(&soulshale_protocol::packets::play::serverbound::ConfigurationAcknowledged)?;
             conn.flush().await?;
-            conn.configure().await?;
+            conn.configure(None).await?;
             eprintln!("reconfigured {}", bot.name);
             *pos = None;
             st.teleported = false;
