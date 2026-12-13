@@ -40,7 +40,7 @@ impl ServerWorld {
             };
             if moved {
                 crate::survival::broadcast_time(
-                    global,
+                    &global.parts(),
                     &crate::survival::clock_update(&global.world.level, clock),
                 );
             }

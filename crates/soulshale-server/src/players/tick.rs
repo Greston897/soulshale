@@ -281,7 +281,7 @@ impl WorldPlayers {
                 entities.despawn_for(orb, PICKED_UP);
             }
         }
-        crate::scoreboard::update_experience_criteria(global, entities, &orb_takers);
+        crate::scoreboard::update_experience_criteria(&global.parts(), entities, &orb_takers);
         for (projectile, taker) in taken_projectiles {
             // `Player.take(arrow, 1)`, then the arrow is gone.
             let (Some(net), Some(player_net)) = (
@@ -355,13 +355,13 @@ impl WorldPlayers {
         }
         if !takers.is_empty() {
             let mut env = crate::commands::Env {
-                frame,
+                frame: &**frame,
                 level: &mut *level,
-                global,
+                global: &global.parts(),
                 world,
                 others: Vec::new(),
             };
-            crate::progress::inventory_listeners(&mut env, dimension_name, &takers);
+            crate::progress::inventory_listeners(global, &mut env, dimension_name, &takers);
             broadcast_inventories(level, Some(&takers));
         }
     }
@@ -435,7 +435,11 @@ impl WorldPlayers {
         // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
         // it is saved and removed, as Paper's `PlayerList.remove` fires it.
         let hooks = crate::plugins::Hooks::of(global, self.level.dimension.as_str());
-        let message = join::left_message(crate::scoreboard::display_name(global, &name, uuid));
+        let message = join::left_message(crate::scoreboard::display_name(
+            &global.parts(),
+            &name,
+            uuid,
+        ));
         // The player's persistent data stays writable for the event (saved with the player).
         let mut data = level
             .entities

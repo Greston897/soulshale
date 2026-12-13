@@ -677,7 +677,7 @@ pub(crate) fn report(global: &Global, frame: &std::sync::Arc<crate::frame::Frame
                 .connection(crate::player_list::Uuid(*uuid))
                 .is_some()
         {
-            source.send_system(global, progress_line(&job));
+            source.send_system(&global.parts(), progress_line(&job));
         }
     }
 }
@@ -784,7 +784,7 @@ fn finish(frame: &std::sync::Arc<crate::frame::Frame>, job: Arc<Job>, finished: 
         if let Some(source) = &job.source
             && !matches!(source.kind, crate::commands::SourceKind::Console)
         {
-            source.send_system(&global, line);
+            source.send_system(&global.parts(), line);
         }
     });
 }

@@ -27,7 +27,7 @@ impl CommandsGlobal for Services {
         {
             return Err(Error::not_found("the player is offline"));
         }
-        crate::commands::permissions_changed(&global, &self.live_frame()?, player);
+        crate::commands::permissions_changed(&global.parts(), &*self.live_frame()?, player);
         Ok(())
     }
 

@@ -1797,6 +1797,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-command-exec"
+version = "0.1.0-beta.30"
+dependencies = [
+ "jiff",
+ "log",
+ "serde_json",
+ "soulshale-abi",
+ "soulshale-base",
+ "soulshale-chunk",
+ "soulshale-command",
+ "soulshale-config",
+ "soulshale-data",
+ "soulshale-datapack",
+ "soulshale-game",
+ "soulshale-nbt",
+ "soulshale-net",
+ "soulshale-platform",
+ "soulshale-plugin-host",
+ "soulshale-protocol",
+ "soulshale-server-state",
+ "soulshale-storage",
+ "soulshale-world",
+ "soulshale-worldgen",
+]
+
+[[package]]
 name = "soulshale-config"
 version = "0.1.0-beta.30"
 dependencies = [
@@ -2120,6 +2146,7 @@ dependencies = [
  "soulshale-bedrock",
  "soulshale-chunk",
  "soulshale-command",
+ "soulshale-command-exec",
  "soulshale-config",
  "soulshale-data",
  "soulshale-datapack",
@@ -2131,12 +2158,33 @@ dependencies = [
  "soulshale-platform",
  "soulshale-plugin-host",
  "soulshale-protocol",
+ "soulshale-server-state",
  "soulshale-storage",
  "soulshale-world",
  "soulshale-worldgen",
  "tar",
  "tokio",
  "zip",
+]
+
+[[package]]
+name = "soulshale-server-state"
+version = "0.1.0-beta.30"
+dependencies = [
+ "log",
+ "serde_json",
+ "soulshale-base",
+ "soulshale-config",
+ "soulshale-data",
+ "soulshale-datapack",
+ "soulshale-game",
+ "soulshale-nbt",
+ "soulshale-net",
+ "soulshale-platform",
+ "soulshale-protocol",
+ "soulshale-storage",
+ "soulshale-world",
+ "soulshale-worldgen",
 ]
 
 [[package]]

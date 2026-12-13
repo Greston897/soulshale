@@ -93,9 +93,9 @@ impl ServerWorld {
         self.move_tickets_after_packets(ctx.global);
         // `handleTestInstanceBlockAction` of the players' packets.
         crate::commands::gametest::handle_actions(&mut crate::commands::Env {
-            frame: &self.frame,
+            frame: &*self.frame,
             level: &mut self.level,
-            global: ctx.global,
+            global: &ctx.global.parts(),
             world: self.id,
             others: Vec::new(),
         });
@@ -190,8 +190,8 @@ impl ServerWorld {
             // overworld before the clocks and the worlds tick.
             crate::commands::tick_functions(
                 &mut self.level,
-                ctx.global,
-                ctx.frame,
+                &ctx.global.parts(),
+                &**ctx.frame,
                 self.id,
                 ctx.other_levels().collect(),
             );
@@ -233,8 +233,8 @@ impl ServerWorld {
             if self.id.0 == 0 {
                 crate::commands::tick_scheduled(
                     level,
-                    ctx.global,
-                    ctx.frame,
+                    &ctx.global.parts(),
+                    &**ctx.frame,
                     self.id,
                     ctx.other_levels().collect(),
                 );
@@ -338,7 +338,7 @@ impl ServerWorld {
             self.entity_travel(ctx);
             lap!(self, Entities);
             self.level.tick_block_entities();
-            crate::scoreboard::entities_destroyed(ctx.global, &mut self.level.entities);
+            crate::scoreboard::entities_destroyed(&ctx.global.parts(), &mut self.level.entities);
             // Removed player NPCs leave the clients' player infos.
             if self.level.entities.has_npcs_gone() {
                 for uuid in self.level.entities.take_npcs_gone() {
@@ -351,9 +351,9 @@ impl ServerWorld {
             lap!(self, BlockEntities);
             // `GameTestTicker.tick` for this world's tests.
             crate::commands::gametest::tick(&mut crate::commands::Env {
-                frame: &self.frame,
+                frame: &*self.frame,
                 level: &mut self.level,
-                global: ctx.global,
+                global: &ctx.global.parts(),
                 world: self.id,
                 others: Vec::new(),
             });

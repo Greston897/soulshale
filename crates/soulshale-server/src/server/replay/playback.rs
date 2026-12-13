@@ -656,7 +656,7 @@ impl Server {
                 replay.world,
                 Box::new(move |w: &mut crate::world::ServerWorld| {
                     for (bot, command) in &commands {
-                        crate::commands::run_replay_command(w, &global, *bot, command);
+                        crate::commands::run_replay_command(w, &global.parts(), *bot, command);
                     }
                 }),
             );

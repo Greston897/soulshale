@@ -673,10 +673,11 @@ impl RecipesWrite for PluginWorld<'_> {
         // `CriterionTrigger.trigger` runs at once: the `recipe_unlocked` advancements (and
         // their Bukkit events) are granted within the call, as on Paper.
         if changed > 0 {
-            let mut env = super::player_props::env(self);
-            let global = env.global;
+            let global = self.1;
+            let parts = global.parts();
+            let mut env = super::player_props::env(self, &parts);
             let dimension = global.world.dimensions.name_or_overworld(env.world);
-            crate::progress::settle(&mut env, dimension);
+            crate::progress::settle(global, &mut env, dimension);
         }
         Ok(changed > 0)
     }

@@ -97,7 +97,7 @@ impl ServerWorld {
         }
         let new_target = match ev.to.world {
             None => self.id,
-            Some(w) => crate::commands::exec::plugin_world(global, w).unwrap_or(target),
+            Some(w) => crate::commands::exec::plugin_world(&global.parts(), w).unwrap_or(target),
         };
         let new = ev.to.vec();
         if (new == to && new_target == target) || !valid_destination(new) {
@@ -666,7 +666,9 @@ impl ServerWorld {
                 };
                 target = match place.world {
                     None => self.id,
-                    Some(w) => crate::commands::exec::plugin_world(global, w).unwrap_or(target),
+                    Some(w) => {
+                        crate::commands::exec::plugin_world(&global.parts(), w).unwrap_or(target)
+                    }
                 };
                 keep_rotation &= (place.yaw, place.pitch) == (y_rot, x_rot);
                 (pos, y_rot, x_rot) = (place.vec(), place.yaw, place.pitch);

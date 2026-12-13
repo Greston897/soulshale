@@ -180,7 +180,7 @@ fn tell(global: &Global, source: Option<&CommandSource>, line: Component) {
     if let Some(source) = source
         && !matches!(source.kind, SourceKind::Console)
     {
-        source.send_system(global, line);
+        source.send_system(&global.parts(), line);
     }
 }
 
@@ -808,7 +808,7 @@ pub(crate) fn purge(server: &Server, world: Option<WorldId>, source: CommandSour
                 value(crate::diagnostics::bytes(bytes)),
             ],
         ));
-        tell(&source.global, Some(&source), line);
+        tell(&global, Some(&source), line);
     };
     if soulshale_platform::thread::named("Trim purge".into())
         .spawn(task)
@@ -970,7 +970,7 @@ pub(crate) fn tick(server: &Server, tick: u64) {
                 .connection(crate::player_list::Uuid(*uuid))
                 .is_some()
         {
-            source.send_system(global, line);
+            source.send_system(&global.parts(), line);
         }
     }
 }

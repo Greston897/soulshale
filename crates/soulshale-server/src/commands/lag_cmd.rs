@@ -37,7 +37,7 @@ pub(super) fn run(
                 return Err(err("lag.not_running", "No lag measurement is running"));
             }
             source.send_system(
-                global,
+                &global.parts(),
                 style::text(t(
                     "lag.stopping",
                     "Stopping the measurement, the report follows...",
@@ -70,7 +70,7 @@ pub(super) fn run(
                     )
                 })?;
             for line in view_lines(&report, view, page) {
-                source.send_system(global, line);
+                source.send_system(&global.parts(), line);
             }
             Ok(i32::try_from(report.rows(view).len()).unwrap_or(i32::MAX))
         }
@@ -99,7 +99,7 @@ fn start(
     }
     global.plugin.plugins.start_timings();
     source.send_system(
-        global,
+        &global.parts(),
         style::text(t(
             "lag.started",
             "Measuring for %s s, the report follows... ",
@@ -128,7 +128,7 @@ pub(crate) fn lag_finished(
         .lock()
         .unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&report));
     for line in summary_lines(&report) {
-        finished.source.send_system(global, line);
+        finished.source.send_system(&global.parts(), line);
     }
 }
 

@@ -7,6 +7,9 @@
 # 56: + the five function pointer types of slots 1.2's player data store (`PlayerData*Fn`).
 "crates/soulshale-abi" = 56
 "crates/soulshale-base" = 17
+# 4: the levels a world lends to its command blocks while they run (`LentLevels`),
+# moved from soulshale-server with command execution.
+"crates/soulshale-command-exec" = 4
 # 15: + `pread`/`pwrite` of the WASI backend (positional file IO; std's WASI `FileExt` is
 # unstable).
 # 20: + the process inheritance (`process::inherit`) and the close-on-exec marks of a player
@@ -26,7 +29,7 @@
 "crates/soulshale-plugin-host" = 157
 "crates/soulshale-plugin-host/tests/plugins/conformance" = 21
 "crates/soulshale-proxy" = 3
-"crates/soulshale-server" = 33
+"crates/soulshale-server" = 29
 "crates/soulshale-world" = 2
 "crates/soulshale-worldgen" = 2
 "examples/service" = 6

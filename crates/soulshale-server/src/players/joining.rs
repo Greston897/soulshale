@@ -190,10 +190,7 @@ impl WorldPlayers {
             weather,
         };
         self.send_login(global, player, &info);
-        let Some(global_arc) = global.arc() else {
-            return;
-        };
-        self.send_join(global, frame, global_arc, player, &mut body, &info);
+        self.send_join(global, frame, player, &mut body, &info);
     }
 
     /// The login part of `placeNewPlayer` ([`WorldPlayers::join`]): the log line, the login,
@@ -235,26 +232,29 @@ impl WorldPlayers {
         &self,
         global: &Global,
         frame: &std::sync::Arc<crate::frame::Frame>,
-        global_arc: Arc<Global>,
         player: &mut PlayerData,
         body: &mut Body,
         info: &JoinInfo<'_>,
     ) {
         let source = crate::commands::CommandSource::new(
-            global_arc,
-            std::sync::Arc::clone(frame),
+            frame.shared(),
             crate::commands::SourceKind::Player {
                 uuid: info.uuid,
                 name: info.name.to_owned(),
                 sink: Arc::clone(info.sink),
             },
-            crate::commands::permission_level(global, info.uuid),
+            crate::commands::permission_level(&global.parts(), info.uuid),
             info.world,
             info.pos,
             info.rot,
             None,
         );
-        crate::commands::send_permissions(global, info.sink.as_ref(), info.network_id, &source);
+        crate::commands::send_permissions(
+            &global.parts(),
+            info.sink.as_ref(),
+            info.network_id,
+            &source,
+        );
         crate::client_views::send_scoreboard(global, info.sink.as_ref(), info.uuid);
         // `CustomBossEvents.onPlayerConnect`.
         let mut bars = Vec::new();
@@ -288,7 +288,9 @@ impl WorldPlayers {
         {
             global.roster.players.broadcast_system(
                 join::joined_message(crate::scoreboard::display_name(
-                    global, info.name, info.uuid,
+                    &global.parts(),
+                    info.name,
+                    info.uuid,
                 )),
                 false,
                 None,

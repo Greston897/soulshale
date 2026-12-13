@@ -30,6 +30,7 @@ soulshale-base = { path = "crates/soulshale-base", version = "0.1.0-beta.30" }
 soulshale-bedrock = { path = "crates/soulshale-bedrock", version = "0.1.0-beta.30" }
 soulshale-chunk = { path = "crates/soulshale-chunk", version = "0.1.0-beta.30" }
 soulshale-command = { path = "crates/soulshale-command", version = "0.1.0-beta.30" }
+soulshale-command-exec = { path = "crates/soulshale-command-exec", version = "0.1.0-beta.30" }
 soulshale-config = { path = "crates/soulshale-config", version = "0.1.0-beta.30" }
 soulshale-data = { path = "crates/soulshale-data", version = "0.1.0-beta.30" }
 soulshale-datafix = { path = "crates/soulshale-datafix", version = "0.1.0-beta.30" }
@@ -47,6 +48,7 @@ soulshale-plugin-host = { path = "crates/soulshale-plugin-host", version = "0.1.
 soulshale-protocol = { path = "crates/soulshale-protocol", version = "0.1.0-beta.30" }
 soulshale-proxy = { path = "crates/soulshale-proxy", version = "0.1.0-beta.30" }
 soulshale-server = { path = "crates/soulshale-server", version = "0.1.0-beta.30" }
+soulshale-server-state = { path = "crates/soulshale-server-state", version = "0.1.0-beta.30" }
 soulshale-storage = { path = "crates/soulshale-storage", version = "0.1.0-beta.30" }
 soulshale-test = { path = "crates/soulshale-test", version = "0.1.0-beta.30" }
 soulshale-world = { path = "crates/soulshale-world", version = "0.1.0-beta.30" }

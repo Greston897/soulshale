@@ -23,12 +23,11 @@ use crate::compute::Compute;
 
 mod debug_generator;
 mod flat_settings;
-mod nbt_json;
 mod spawn_table;
 use crate::server::StartError;
 use debug_generator::DebugGenerator;
-use nbt_json::json_to_nbt;
-pub(crate) use nbt_json::nbt_to_json;
+use soulshale_command_exec::nbt_json::json_to_nbt;
+pub(crate) use soulshale_command_exec::nbt_json::nbt_to_json;
 pub use spawn_table::spawn_table;
 
 /// Installs the per-state block facts the chunk format needs (once per process). Without data

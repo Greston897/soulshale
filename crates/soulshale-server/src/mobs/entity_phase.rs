@@ -242,8 +242,9 @@ impl WorldMobs {
             let chunks = &level.chunks;
             let raining = move |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
             let mut no_gateway = |_| false;
-            let names = |name: &str, uuid| crate::scoreboard::display_name(global, name, uuid);
-            let teams = |holder: &str| crate::scoreboard::entity_team(global, holder);
+            let names =
+                |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+            let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
                 &mut random,
                 state,

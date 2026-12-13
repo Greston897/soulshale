@@ -133,15 +133,7 @@ pub(crate) fn server_command<'a>(
     })
 }
 
-/// What the plugins made of the message of an unknown command.
-pub(crate) enum UnknownCommandMessage {
-    /// Vanilla's error lines.
-    Vanilla,
-    /// No message.
-    Hidden,
-    /// A plugin's message instead.
-    Plugin(Box<Component>),
-}
+pub(crate) use soulshale_command_exec::UnknownCommand as UnknownCommandMessage;
 
 /// Bukkit's `UnknownCommandEvent` (`UNKNOWN_COMMAND`) for a command no command of the tree
 /// matched, with Vanilla's error `message`.

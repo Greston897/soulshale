@@ -63,7 +63,7 @@ pub(super) fn remove(global: &Global, key: &str) -> Result<()> {
         }
         bars.remove(key, &mut out);
     }
-    crate::bossbars::send(global, out);
+    crate::bossbars::send(&global.parts(), out);
     Ok(())
 }
 
@@ -81,7 +81,7 @@ pub(super) fn update(
         .get_mut(key)
         .ok_or_else(|| Error::not_found("no such boss bar"))
         .and_then(|bar| f(bar, &mut out));
-    crate::bossbars::send(global, out);
+    crate::bossbars::send(&global.parts(), out);
     result
 }
 

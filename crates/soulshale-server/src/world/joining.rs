@@ -42,8 +42,8 @@ impl ServerWorld {
             let cause = soulshale_abi::events::teleport_cause::UNKNOWN;
             let _ = crate::commands::exec::teleport_local(
                 &mut self.level,
-                global,
-                frame,
+                &global.parts(),
+                &**frame,
                 &target,
                 pos,
                 0,

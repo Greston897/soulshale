@@ -160,7 +160,7 @@ impl Server {
         let feedback = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&feedback);
         self.run_on_overworld(move |w, others| {
-            crate::commands::run_console_command_at(w, others, &global, &line, pos, sink);
+            crate::commands::run_console_command_at(w, others, &global.parts(), &line, pos, sink);
         });
         std::mem::take(&mut feedback.lock().unwrap_or_else(PoisonError::into_inner))
     }
@@ -200,7 +200,7 @@ impl Server {
     /// permission level and command tree.
     pub fn op_player(&self, uuid: u128, name: &str) {
         if self.global.roster.access.op(uuid, name) {
-            crate::commands::permissions_changed(&self.global, &self.frame, uuid);
+            crate::commands::permissions_changed(&self.global.parts(), &*self.frame, uuid);
         }
     }
 

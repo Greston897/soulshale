@@ -46,7 +46,7 @@ that the table below does not name.
 ```mermaid
 flowchart TB
     shell["Program shells: soulshale, soulshale-proxy, soulshale-web"]
-    server["Server: soulshale-server (tick loop, world threads, wiring)"]
+    server["Server: soulshale-server (tick loop, world threads, wiring), soulshale-command-exec, soulshale-server-state"]
     game["Game: soulshale-game, soulshale-command"]
     world["World model: soulshale-world, soulshale-worldgen, soulshale-light, soulshale-storage, soulshale-datafix"]
     edge["Edge: soulshale-net, soulshale-multiversion, soulshale-bedrock"]
@@ -96,7 +96,9 @@ change.
 | `soulshale-multiversion` | `soulshale-base`, `soulshale-data`, `soulshale-nbt`, `soulshale-protocol` | Translation of older clients' packets to the server's version and back. |
 | `soulshale-net` | `soulshale-data`, `soulshale-datapack`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-platform`, `soulshale-protocol` | The network pipeline on its own small async runtime: listener, connection states, authentication, compression, encryption, rate limits. The game never touches the runtime. |
 | `soulshale-bedrock` | `soulshale-data`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol` | The Bedrock frontend: RakNet, Xbox Live login and Bedrock ↔ Java translation over virtual connections. |
-| `soulshale-server` | `soulshale-abi`, `soulshale-base`, `soulshale-bedrock`, `soulshale-chunk`, `soulshale-command`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Wires everything: startup, slots (`ServerBuilder`), tick loop, world threads, compute pool, command execution, the plugin bridge, autosave, shutdown, watchdog. |
+| `soulshale-server-state` | `soulshale-base`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | The parts of the server-wide state without logic dependencies: who is online and may join (`Roster`: player list, operators, bans), the game state all worlds share (`WorldState`: level data, dimensions, game data) and the tick rate (`Ticking`), with `WorldId`. Data and small accessors; the server composes them into its `Global`. |
+| `soulshale-command-exec` | `soulshale-abi`, `soulshale-base`, `soulshale-chunk`, `soulshale-command`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server-state`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Command execution: the Vanilla commands of players, the console, RCON, command blocks and functions run against a `Level` and the state parts they may use (`Parts`: roster, world, systems, ticking). Owns `Systems`: the game systems (scoreboard, functions, tags, advancements, game tests, boss bars, command storage), the data packs and the command tree. Reaches the rest of the server only through the `CommandFrame` trait (plugin events, console texts, `/soulshale`, saving, stopping) and a world on its owner through `WorldPorts`. |
+| `soulshale-server` | `soulshale-abi`, `soulshale-base`, `soulshale-bedrock`, `soulshale-chunk`, `soulshale-command`, `soulshale-command-exec`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-light`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server-state`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Wires everything: startup, slots (`ServerBuilder`), tick loop, world threads, compute pool, the server's own commands (`/soulshale`) and the `CommandFrame` of command execution, the plugin bridge, autosave, shutdown, watchdog. |
 | `soulshale` | `soulshale-base`, `soulshale-config`, `soulshale-data`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage` | The program shell: command line, logging, terminal, allocator, control socket, update handover. Everything else goes through `soulshale-server`. |
 | `soulshale-proxy` | `soulshale-base`, `soulshale-bedrock`, `soulshale-config`, `soulshale-multiversion`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol` | The proxy program in front of several servers. |
 | `soulshale-web` | `soulshale-platform`, `soulshale-server` | The web shell: the server in a browser tab (`wasm32-wasip1-threads`) with its JavaScript host in `web/` (WASI over the tab's private file system, streams to the relay over WebSocket); installs the platform's WASI allocator. |
@@ -114,6 +116,8 @@ never split between owning threads.
 |---|---|---|---|
 | The server loop: tick counter, worlds, autosave, network handle, player data store | The server thread | `Server` (`soulshale-server`) | `ServerHandle::run_global` queues a task for the next global phase. |
 | Server-wide state: player list, game time and rules, weather, scoreboards, command tree, data packs, structure templates, the plugin host | Shared, changed in the global phases | `Global` (`soulshale-server`), behind `Arc` with atomics and short locks | Read from any thread; worlds read it during their tick. |
+| Game systems: scoreboard, functions, tags, advancements, game tests, boss bars, command storage, data packs, the command tree | Command execution | `Systems` (`soulshale-command-exec`), the `systems` part of `Global` | The server reaches it only through `Global`; a data pack reload is orchestrated by the server and writes through the methods of `DataPacks`. |
+| What commands reach of the server: plugin events, console texts, `/soulshale`, saving, stopping, survival effects | The server | The `CommandFrame` trait (`soulshale-command-exec`), implemented by `Frame` | Command code gets `&dyn CommandFrame` in `Env` and in every `CommandSource`; a world on its owner as `&mut dyn WorldPorts`. |
 | The server's own tools: the `ServerHandle`, the operator tools (backups, pregeneration, trim, restarts, schedules, forks) | The server | `Frame` (`soulshale-server`), behind `Arc` next to `Global` | Handed to the worlds, the tick context, the plugin services and the command sources together with `Global`. |
 | A world: its players' connections, tracking, chunk sending, tickets of players, portals and plugins, survival and mob managers | The world's owner thread | `ServerWorld` (`soulshale-server`) | `ServerHandle::run_in_world` and `TickContext::in_world` queue a task on the world's owner. |
 | A world's game state | The world's owner thread | `Level` (`soulshale-game`), inside `ServerWorld` | Code of the world's tick gets `&Level` or `&mut Level`; the read view (`Level::view`) may be shared while nobody writes ([world access](world-access.md)). |
@@ -127,8 +131,11 @@ never split between owning threads.
 
 `Global` is split into named parts, each with the one owner its doc comment names:
 `roster` (login and the player handling), `world` (the level and world handling), `systems`
-(data packs and command execution), `ticking` (the tick loop), `diagnostics`, `plugin` (the
-plugin bridge) and `edge` (the network layer). Others read a part; only its owner changes it.
+(command execution, `soulshale-command-exec`), `ticking` (the tick loop), `diagnostics`,
+`plugin` (the plugin bridge) and `edge` (the network layer). `roster`, `world` and `ticking`
+are types of `soulshale-server-state`; command execution sees these and `systems` as `Parts`,
+and the rest of the server only through its `CommandFrame`, a trait whose methods are grouped
+by purpose and hand out no server internals as a whole. Others read a part; only its owner changes it.
 `Global` holds game state only. What needs the running server, its handle or the operator
 tools lives in `Frame`, which the server owns and shares next to `Global`: code that queues work
 on the server or on another world, or drives an operator tool, takes a `Frame` parameter

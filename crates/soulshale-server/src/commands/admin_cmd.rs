@@ -4,7 +4,6 @@
 
 use soulshale_platform::time::{Duration, SystemTime};
 use std::fmt::Write as _;
-use std::sync::Arc;
 
 use soulshale_command::error::CommandError;
 use soulshale_command::{Parsed, Source as _};
@@ -28,19 +27,21 @@ pub(crate) fn run(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     env: &mut Env<'_>,
+    server: &crate::frame::Frame,
 ) -> Result<i32, CommandError> {
-    let global = env.global;
+    let global = &*server.global;
+    let frame = &server.shared();
     match op {
         SoulshaleOp::Players => Ok(players(source, global, page(parsed))),
         SoulshaleOp::Ping => ping(parsed, source, env),
-        SoulshaleOp::Worlds => worlds(source, env.frame),
-        SoulshaleOp::BackupSave => save_status(source, env.frame),
+        SoulshaleOp::Worlds => worlds(source, frame),
+        SoulshaleOp::BackupSave => save_status(source, frame),
         SoulshaleOp::Maintenance
         | SoulshaleOp::MaintenanceOn
         | SoulshaleOp::MaintenanceKick
-        | SoulshaleOp::MaintenanceOff => maintenance_cmd(op, parsed, source, env.frame),
+        | SoulshaleOp::MaintenanceOff => maintenance_cmd(op, parsed, source, frame),
         SoulshaleOp::Restart | SoulshaleOp::RestartCancel | SoulshaleOp::RestartUpdate => {
-            super::restart_cmd::run(op, parsed, source, env.frame)
+            super::restart_cmd::run(op, parsed, source, frame)
         }
         SoulshaleOp::BackupNow
         | SoulshaleOp::BackupStatus
@@ -48,15 +49,13 @@ pub(crate) fn run(
         | SoulshaleOp::BackupRestore
         | SoulshaleOp::BackupRestoreConfirm
         | SoulshaleOp::BackupRestoreCancel
-        | SoulshaleOp::BackupExport => super::backup_cmd::run(op, parsed, source, env.frame),
+        | SoulshaleOp::BackupExport => super::backup_cmd::run(op, parsed, source, frame),
         SoulshaleOp::PregenStart
         | SoulshaleOp::PregenConfirm
         | SoulshaleOp::PregenStatus
         | SoulshaleOp::PregenPause
         | SoulshaleOp::PregenResume
-        | SoulshaleOp::PregenCancel => {
-            super::pregen_cmd::run(op, parsed, source, global, env.frame)
-        }
+        | SoulshaleOp::PregenCancel => super::pregen_cmd::run(op, parsed, source, global, frame),
         SoulshaleOp::TrimStart
         | SoulshaleOp::TrimConfirm
         | SoulshaleOp::TrimStatus
@@ -64,8 +63,8 @@ pub(crate) fn run(
         | SoulshaleOp::TrimResume
         | SoulshaleOp::TrimCancel
         | SoulshaleOp::TrimUndo
-        | SoulshaleOp::TrimPurge => super::trim_cmd::run(op, parsed, source, global, env.frame),
-        SoulshaleOp::Dump => dump(source, env.frame),
+        | SoulshaleOp::TrimPurge => super::trim_cmd::run(op, parsed, source, global, frame),
+        SoulshaleOp::Dump => dump(source, frame),
         _ => Err(err("unknown", "Unknown subcommand")),
     }
 }
@@ -83,7 +82,7 @@ pub(super) fn on_server(
 }
 
 pub(super) fn reply(source: &CommandSource, line: Component) {
-    source.send_system(&source.global, line);
+    source.send_system(&source.global(), line);
 }
 
 /// Entries per page of `players` and `backup list`.
@@ -277,7 +276,7 @@ fn worlds(
         server.gather_worlds(world_facts, {
             let source = source.clone();
             move |facts| {
-                let global = Arc::clone(&source.global);
+                let global = source.global();
                 reply(
                     &source,
                     style::header(t(

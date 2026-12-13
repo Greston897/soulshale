@@ -294,10 +294,9 @@ impl Session {
         global: &crate::global::Global,
     ) {
         // Only what the player may run itself: a replay runs it at that level.
-        let level = entities
-            .store
-            .get(id)
-            .map_or(0, |e| crate::commands::permission_level(global, e.uuid()));
+        let level = entities.store.get(id).map_or(0, |e| {
+            crate::commands::permission_level(&global.parts(), e.uuid())
+        });
         let permitted = level >= soulshale_game::commands::level::GAMEMASTERS;
         if !(permitted && kept_command(command)) {
             // A kept command below the game master level fails.

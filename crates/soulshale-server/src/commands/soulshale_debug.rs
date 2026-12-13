@@ -1,6 +1,5 @@
 //! `soulshale debug <player>` and the client and ping texts that `players` shares with it.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use soulshale_command::error::CommandError;
@@ -28,6 +27,7 @@ pub(super) fn debug(
     parsed: &Parsed<CommandId>,
     source: &CommandSource,
     env: &mut Env<'_>,
+    server: &crate::frame::Frame,
 ) -> Result<i32, CommandError> {
     let selector = parsed.args.selector("player").ok_or_else(|| {
         CommandError::new(
@@ -46,7 +46,7 @@ pub(super) fn debug(
         .ok_or_else(|| CommandError::new("argument.entity.notfound.player", vec![]))?;
     let source = source.clone();
     let world = entry.world;
-    let queued = env.frame.run_in_world(world, move |w| {
+    let queued = server.run_in_world(world, move |w| {
         let view = w
             .level()
             .entities
@@ -60,9 +60,8 @@ pub(super) fn debug(
             })
             .unwrap_or_default();
         let dimension = w.dimension().to_owned();
-        let global = Arc::clone(&source.global);
         for line in debug_lines(&entry, &view, &dimension) {
-            source.send_system(&global, line);
+            source.send_system(&source.global(), line);
         }
         let Some(details) = entry.details.clone() else {
             return;
@@ -73,7 +72,7 @@ pub(super) fn debug(
             soulshale_platform::thread::sleep(Duration::from_secs(1));
             let after = (details.packets_received(), details.packets_sent());
             source.send_system(
-                &global,
+                &source.global(),
                 style::text(t(
                     "debug.packets",
                     "Packets: %s/s in, %s/s out",

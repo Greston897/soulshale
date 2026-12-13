@@ -286,7 +286,11 @@ impl ServerWorld {
         // `handleClientCommand(PERFORM_RESPAWN)`: a hardcore death respawns as a spectator.
         if keep_all == Some(false) && self.players.level.hardcore {
             join::set_game_mode(player, GameMode::Spectator, false, || {
-                crate::commands::exec::broadcast_game_mode(global, uuid, GameMode::Spectator);
+                crate::commands::exec::broadcast_game_mode(
+                    &global.parts(),
+                    uuid,
+                    GameMode::Spectator,
+                );
             });
         }
         if let Some(pos) = landing.ticket {
@@ -333,13 +337,13 @@ impl ServerWorld {
             // abilities.
             let dimension = global.world.dimensions.name_or_overworld(self.id);
             let mut env = crate::commands::Env {
-                frame: &self.frame,
+                frame: &*self.frame,
                 level: &mut self.level,
-                global,
+                global: &global.parts(),
                 world: self.id,
                 others: Vec::new(),
             };
-            crate::progress::settle(&mut env, dimension);
+            crate::progress::settle(global, &mut env, dimension);
             if let Some(player) = self.level.entities.player(id) {
                 join::send_abilities(sink.as_ref(), &player.survival);
             }
@@ -347,10 +351,15 @@ impl ServerWorld {
         // `sendPlayerPermissionLevel` of a respawn: the operator level and the command tree
         // (a dimension change sent them before the player moved).
         if keep_all.is_some()
-            && let Some(source) =
-                crate::commands::player_source(&self.level.entities, global, frame, id, self.id)
+            && let Some(source) = crate::commands::player_source(
+                &self.level.entities,
+                &global.parts(),
+                &**frame,
+                id,
+                self.id,
+            )
         {
-            crate::commands::send_permissions(global, sink.as_ref(), network_id, &source);
+            crate::commands::send_permissions(&global.parts(), sink.as_ref(), network_id, &source);
         }
         let anchor = self.respawn_anchor_sound(keep_all, id);
         let Some(player) = self.level.entities.player_mut(id) else {
@@ -565,8 +574,8 @@ impl ServerWorld {
             sink.send(&difficulty);
             // `sendPlayerPermissionLevel`: the operator level and the command tree.
             crate::commands::send_traveller_permissions(
-                global,
-                frame,
+                &global.parts(),
+                &**frame,
                 sink,
                 traveller.network_id.0,
                 traveller_uuid,

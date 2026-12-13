@@ -5,26 +5,45 @@
 //!
 //! [`Server`]: crate::server::Server
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock, Weak};
 
+use crate::global::Global;
 use crate::server::ServerHandle;
 use crate::world::{ServerWorld, WorldId};
 
-/// The server's handle and its operator tools.
+mod commands;
+
+/// The server's handle and its operator tools; command execution reaches the server through
+/// it ([`soulshale_command_exec::CommandFrame`]).
 #[derive(Debug)]
 pub struct Frame {
     /// A handle to the server for work on other worlds and `/stop`; set once the server runs.
     pub handle: OnceLock<ServerHandle>,
     /// The operator tools of `/soulshale`: maintenance mode, restarts, backups, pregeneration.
     pub(crate) operator: crate::operator::OperatorState,
+    /// The shared state the commands run against.
+    pub(crate) global: Arc<Global>,
+    /// This frame itself, for work handed to other worlds and threads.
+    this: Weak<Frame>,
 }
 
 impl Frame {
-    /// A frame with the operator tools' state and no handle yet.
-    pub(crate) fn new(operator: crate::operator::OperatorState) -> Self {
-        Self {
+    /// A frame of `global` with the operator tools' state and no handle yet.
+    pub(crate) fn new(global: &Arc<Global>, operator: crate::operator::OperatorState) -> Arc<Self> {
+        Arc::new_cyclic(|this| Self {
             handle: OnceLock::new(),
             operator,
+            global: Arc::clone(global),
+            this: this.clone(),
+        })
+    }
+
+    /// This frame, shared. A frame lives in an `Arc` from its start ([`Frame::new`]), so
+    /// whoever holds a reference holds the `Arc` too.
+    pub(crate) fn shared(&self) -> Arc<Frame> {
+        match self.this.upgrade() {
+            Some(frame) => frame,
+            None => unreachable!("a frame in use is shared"),
         }
     }
 

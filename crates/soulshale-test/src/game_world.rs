@@ -587,7 +587,7 @@ impl GameWorld {
                     if board_lent {
                         COMMAND_SERVER
                             .get()
-                            .and_then(|g| soulshale_server::entity_team(&g.0, holder))
+                            .and_then(|g| soulshale_server::entity_team(&g.0.parts(), holder))
                     } else {
                         board
                             .team_of(holder)
@@ -959,13 +959,13 @@ impl GameWorld {
         let _lending = BOARD_LENDING
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        soulshale_server::swap_scoreboard(global, &mut self.scoreboard);
-        soulshale_server::swap_command_storage(global, &mut self.command_storage);
+        soulshale_server::swap_scoreboard(&global.systems, &mut self.scoreboard);
+        soulshale_server::swap_command_storage(&global.systems, &mut self.command_storage);
         self.board_lent = true;
         let r = f(self);
         self.board_lent = false;
-        soulshale_server::swap_command_storage(global, &mut self.command_storage);
-        soulshale_server::swap_scoreboard(global, &mut self.scoreboard);
+        soulshale_server::swap_command_storage(&global.systems, &mut self.command_storage);
+        soulshale_server::swap_scoreboard(&global.systems, &mut self.scoreboard);
         r
     }
 }

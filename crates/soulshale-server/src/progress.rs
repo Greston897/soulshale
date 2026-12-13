@@ -143,6 +143,7 @@ impl World for LevelWorld<'_> {
         crate::commands::loot_cmd::test_predicate(
             &self.level.entities,
             Some(self.level),
+            &self.global.parts(),
             self.global,
             None,
             at,
@@ -356,9 +357,9 @@ pub(crate) fn tick(
     fire_scores(level, &hooks, &mut scores, fire);
     apply_scores(global, scores);
     let mut env = Env {
-        frame,
+        frame: &**frame,
         level,
-        global,
+        global: &global.parts(),
         world,
         others: Vec::new(),
     };
@@ -371,10 +372,10 @@ pub(crate) fn tick(
             .player(id)
             .is_some_and(|p| p.advancements.has_completed());
         if completed {
-            grant_rewards(&mut env, id);
+            grant_rewards(global, &mut env, id);
         }
     }
-    settle(&mut env, dimension);
+    settle(global, &mut env, dimension);
 }
 
 /// `advancements.flushDirty` at the end of `ServerPlayer.tick`: the progress and its toasts.
@@ -398,7 +399,12 @@ pub(crate) fn flush(level: &mut Level) {
 /// `ServerPlayer.take` runs it at once: every changed inventory slot fires Paper's
 /// `PlayerInventorySlotChangeEvent` and `inventory_changed`, and what they complete is
 /// rewarded (unlocked recipes go out) before the caller sends the slot packets.
-pub(crate) fn inventory_listeners(env: &mut Env<'_>, dimension: &str, ids: &[EntityId]) {
+pub(crate) fn inventory_listeners(
+    global: &Global,
+    env: &mut Env<'_>,
+    dimension: &str,
+    ids: &[EntityId],
+) {
     let kinds = [soulshale_game::hooks::EventKind::InventorySlotChange];
     for &id in ids {
         if env.level.entities.store.get(id).is_some() {
@@ -407,7 +413,7 @@ pub(crate) fn inventory_listeners(env: &mut Env<'_>, dimension: &str, ids: &[Ent
             });
         }
     }
-    settle(env, dimension);
+    settle(global, env, dimension);
 }
 
 /// The triggers of the connection tick: those its packets fired (Vanilla runs them as the
@@ -487,9 +493,9 @@ pub(crate) fn tick_location(
     level.entities.restore_players(players);
     drop(tags);
     let mut env = Env {
-        frame,
+        frame: &**frame,
         level,
-        global,
+        global: &global.parts(),
         world,
         others: Vec::new(),
     };
@@ -500,10 +506,10 @@ pub(crate) fn tick_location(
             .player(id)
             .is_some_and(|p| p.advancements.has_completed());
         if completed {
-            grant_rewards(&mut env, id);
+            grant_rewards(global, &mut env, id);
         }
     }
-    settle(&mut env, dimension);
+    settle(global, &mut env, dimension);
 }
 
 /// Whether [`tick_location`] has triggers of a player to fire.
@@ -522,7 +528,7 @@ const SETTLE_ROUNDS: usize = 16;
 /// `CriterionTrigger.trigger` runs at once in Vanilla: the triggers that rewards (unlocked
 /// recipes) or commands queued fire now, before anything else changes the progress, and
 /// what they complete is rewarded in turn.
-pub(crate) fn settle(env: &mut Env<'_>, dimension: &str) {
+pub(crate) fn settle(global: &Global, env: &mut Env<'_>, dimension: &str) {
     for _ in 0..SETTLE_ROUNDS {
         let pending: Vec<EntityId> = env
             .level
@@ -534,7 +540,6 @@ pub(crate) fn settle(env: &mut Env<'_>, dimension: &str) {
         if pending.is_empty() {
             return;
         }
-        let global = env.global;
         let tags = global.systems.game.tags();
         let no_biomes = Vec::new();
         let biomes = global
@@ -575,7 +580,7 @@ pub(crate) fn settle(env: &mut Env<'_>, dimension: &str) {
                 .player(id)
                 .is_some_and(|p| p.advancements.has_completed());
             if completed {
-                grant_rewards(env, id);
+                grant_rewards(global, env, id);
             }
         }
     }
@@ -935,8 +940,7 @@ fn announcement(
     })
 }
 
-pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
-    let global = env.global;
+pub(crate) fn grant_rewards(global: &Global, env: &mut Env<'_>, id: EntityId) {
     let Some(uuid) = env.level.entities.store.get(id).map(|e| e.uuid()) else {
         return;
     };
@@ -974,7 +978,7 @@ pub(crate) fn grant_rewards(env: &mut Env<'_>, id: EntityId) {
                 library.get(function),
                 crate::commands::player_source(
                     &env.level.entities,
-                    global,
+                    &global.parts(),
                     env.frame,
                     id,
                     env.world,
@@ -1113,7 +1117,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     fn profile(&self, entity: EntityId) -> Option<soulshale_nbt::Tag> {
         self.entities.player(entity)?;
         let uuid = self.entities.store.get(entity)?.uuid();
-        crate::commands::system_cmd::profile_nbt(self.world.global, uuid)
+        crate::commands::system_cmd::profile_nbt(&self.world.global.parts(), uuid)
     }
 
     fn entity_component(&self, entity: EntityId, component: u16) -> Option<Box<[u8]>> {
@@ -1129,7 +1133,12 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     }
 
     fn score(&self, entity: EntityId, objective: &str) -> Option<i32> {
-        crate::commands::loot_cmd::score_of(self.world.global, self.entities, entity, objective)
+        crate::commands::loot_cmd::score_of(
+            &self.world.global.parts(),
+            self.entities,
+            entity,
+            objective,
+        )
     }
 
     fn nbt_get(
@@ -1253,6 +1262,18 @@ impl ServerLootAccess {
     }
 }
 
+impl soulshale_game::loot::LootAccess for Global {
+    fn with_world(
+        &self,
+        level: &Level,
+        entities: &soulshale_game::entities::Entities,
+        this: Option<EntityId>,
+        f: &mut dyn FnMut(&dyn soulshale_game::loot::LootWorld),
+    ) {
+        with_loot_world(level, entities, self, this, |w| f(w));
+    }
+}
+
 impl soulshale_game::loot::LootAccess for ServerLootAccess {
     fn with_world(
         &self,
@@ -1304,4 +1325,32 @@ pub(crate) fn with_loot_world<R>(
         entities,
     };
     f(&world)
+}
+
+/// Reads the advancements in the background if they are not loaded and no such read is under
+/// way (a player logs in; many logins start one read). On a thread of its own at the caller's
+/// priority ([`Compute::spawn_prompt`](crate::compute::Compute::spawn_prompt)), not on the
+/// workers: the joins wait for it.
+pub(crate) fn prefetch_advancements(
+    global: &std::sync::Arc<Global>,
+    compute: &crate::compute::Compute,
+) {
+    if !global.systems.game.begin_prefetch() {
+        return;
+    }
+    // Clears `prefetching` when the job ends, or when it is dropped without running.
+    let prefetch = Prefetch(std::sync::Arc::clone(global));
+    compute.spawn_prompt("Advancements", move || {
+        let Prefetch(global) = &prefetch;
+        global.systems.game.advancements();
+    });
+}
+
+/// A queued or running background read of the advancements; ends it when dropped.
+struct Prefetch(std::sync::Arc<Global>);
+
+impl Drop for Prefetch {
+    fn drop(&mut self) {
+        self.0.systems.game.end_prefetch();
+    }
 }

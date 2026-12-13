@@ -45,16 +45,7 @@ pub(crate) fn initialize(border: &WorldBorder) -> InitializeBorder {
 
 /// The tick state packets (`ClientboundTickingStatePacket.from`, `ClientboundTickingStepPacket.from`).
 pub(crate) fn ticking(global: &Global) -> (TickingState, TickingStep) {
-    let rate = global.ticking.tick_rate();
-    (
-        TickingState {
-            tick_rate: rate.tick_rate(),
-            is_frozen: rate.is_frozen(),
-        },
-        TickingStep {
-            tick_steps: i32::try_from(rate.frozen_ticks_to_run()).unwrap_or(i32::MAX),
-        },
-    )
+    global.ticking.packets()
 }
 
 /// What `sendLevelInfo` sends of the border and the tick state.
@@ -74,19 +65,32 @@ pub(crate) fn broadcast_border(
     entities: &soulshale_game::entities::Entities,
     packet: &impl Packet,
 ) {
+    broadcast_border_shared(
+        global,
+        entities,
+        &soulshale_protocol::SharedPacket::of(packet),
+    );
+}
+
+/// [`broadcast_border`] of an encoded packet.
+pub(crate) fn broadcast_border_shared(
+    global: &Global,
+    entities: &soulshale_game::entities::Entities,
+    shared: &std::sync::Arc<soulshale_protocol::SharedPacket>,
+) {
     let views = &global.plugin.client_views;
     // Without own borders every player gets it: no lookup per player.
     let skip_own = views.any_own_border();
-    broadcast_world(
-        entities.all_players().filter(|&(id, _)| {
-            !skip_own
-                || entities
-                    .store
-                    .get(id)
-                    .is_none_or(|e| !views.has_own_border(e.uuid()))
-        }),
-        packet,
-    );
+    let players = entities.all_players().filter(|&(id, _)| {
+        !skip_own
+            || entities
+                .store
+                .get(id)
+                .is_none_or(|e| !views.has_own_border(e.uuid()))
+    });
+    for (_, player) in players {
+        player.connection.sink.send_shared(shared);
+    }
 }
 
 /// `broadcastAll(packet, dimension)`: to the players of one world.

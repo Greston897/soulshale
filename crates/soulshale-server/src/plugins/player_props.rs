@@ -76,26 +76,27 @@ pub(super) fn float(value: f64, range: RangeInclusive<f32>) -> Result<f32> {
     }
 }
 
-/// The command environment of the plugin's world.
-pub(super) fn env<'a>(w: &'a mut PluginWorld<'_>) -> Env<'a> {
+/// The command environment of the plugin's world, with the parts of `w.1`.
+pub(super) fn env<'a>(
+    w: &'a mut PluginWorld<'_>,
+    global: &'a crate::commands::Parts<'a>,
+) -> Env<'a> {
     let world = w.0.id();
     let (level, frame) = w.0.level_and_frame();
     Env {
-        frame,
+        frame: &**frame,
         world,
         level,
-        global: w.1,
+        global,
         others: Vec::new(),
     }
 }
 
 /// A silent source of the server at `pos` in the plugin's world, for the command code that
 /// needs one.
-pub(super) fn server_source(w: &PluginWorld<'_>, pos: Vec3) -> Result<CommandSource> {
-    let global = w.1.arc().ok_or(status::ERROR)?;
+pub(super) fn server_source(w: &PluginWorld<'_>, pos: Vec3) -> CommandSource {
     let mut source = CommandSource::new(
-        global,
-        std::sync::Arc::clone(w.0.frame()),
+        w.0.frame().shared(),
         SourceKind::Server,
         4,
         w.0.id(),
@@ -104,7 +105,7 @@ pub(super) fn server_source(w: &PluginWorld<'_>, pos: Vec3) -> Result<CommandSou
         None,
     );
     source.silent = true;
-    Ok(source)
+    source
 }
 
 pub(super) fn player_get(w: &impl ReadWorld, player: u128, key: u32) -> Result<f64> {
@@ -353,7 +354,9 @@ fn set_game_mode(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Result<()
     let target =
         crate::commands::local_target(w.0.entities(), w.0.id(), id).ok_or(status::NOT_FOUND)?;
     let (w_level, w_frame) = w.0.level_and_frame();
-    if target.game_mode == mode || exec::enforce_game_mode(w_level, w.1, w_frame, &target, mode) {
+    if target.game_mode == mode
+        || exec::enforce_game_mode(w_level, &w.1.parts(), &**w_frame, &target, mode)
+    {
         Ok(())
     } else {
         Err(status::ERROR)

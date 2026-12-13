@@ -59,7 +59,7 @@ pub(super) fn run(
             let source = source.clone();
             handle.run_global(move |s: &mut Server| {
                 for line in set(s, &path, &value) {
-                    source.send_system(&source.global, line);
+                    source.send_system(&source.global(), line);
                 }
             });
             return Ok(1);
@@ -72,7 +72,7 @@ pub(super) fn run(
             let source = source.clone();
             handle.run_global(move |s: &mut Server| {
                 for line in reset(s, &path) {
-                    source.send_system(&source.global, line);
+                    source.send_system(&source.global(), line);
                 }
             });
             return Ok(1);
@@ -86,7 +86,7 @@ pub(super) fn run(
     let source = source.clone();
     handle.run_global(move |s: &mut Server| {
         for line in task(s) {
-            source.send_system(&source.global, line);
+            source.send_system(&source.global(), line);
         }
     });
     Ok(1)
@@ -708,7 +708,7 @@ fn suggest_keys(builder: &mut SuggestionsBuilder<'_>, candidates: &[String]) {
 }
 
 /// The suggestions of the `soulshale.config.*` providers.
-pub(super) fn suggest(provider: &str, global: &Global, builder: &mut SuggestionsBuilder<'_>) {
+pub(crate) fn suggest(provider: &str, global: &Global, builder: &mut SuggestionsBuilder<'_>) {
     let keys = completions(global);
     if provider == suggest::SOULSHALE_CONFIG_SECTION {
         suggest_keys(builder, &sections(&keys));

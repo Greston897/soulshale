@@ -25,9 +25,9 @@ impl WorldPlayers {
         blocks: &mut WorldBlocks<'_>,
         compute: &Compute,
     ) {
-        crate::commands::answer_suggestions(&mut level.entities, global, frame, world);
+        crate::commands::answer_suggestions(&mut level.entities, &global.parts(), &**frame, world);
         for (uuid, reconfigured) in std::mem::take(&mut self.left) {
-            crate::scoreboard::left(global, uuid);
+            crate::scoreboard::left(&global.parts(), uuid);
             crate::client_views::left(global, uuid, reconfigured);
             global.systems.game.bossbars().player_disconnected(uuid);
             if let Some(entry) = global.roster.players.remove(Uuid(uuid)) {

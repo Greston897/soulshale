@@ -38,7 +38,7 @@ pub(super) fn run(
     };
     match op {
         SoulshaleOp::Fork | SoulshaleOp::ForkCreative => {
-            let world = super::execute::dimension(global, &parsed.args, "world")?;
+            let world = super::execute::dimension(&global.parts(), &parsed.args, "world")?;
             let name = parsed.args.string("name").cloned().unwrap_or_else(|| {
                 let dims = &global.world.dimensions;
                 let base = dims
@@ -79,7 +79,7 @@ pub(super) fn run(
 }
 
 /// The names of the forks, for the suggestions.
-pub(super) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
+pub(crate) fn names(frame: &std::sync::Arc<crate::frame::Frame>) -> Vec<String> {
     fork::list(frame.operator.dir())
         .into_iter()
         .map(|f| f.name)

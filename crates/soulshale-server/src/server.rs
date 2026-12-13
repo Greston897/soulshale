@@ -30,7 +30,7 @@ use soulshale_world::tracking::{ChunkTrackerProvider, EntityTrackerProvider};
 use crate::compute::{Compute, ComputePool, Scheduler};
 use crate::global::Global;
 use crate::net::{NetState, VanillaPack};
-use crate::player_list::{PlayerEntry, PlayerList, Uuid};
+use crate::player_list::{PlayerList, Uuid};
 use crate::slot::{Origin, Slot, SlotError};
 use crate::tick_rate::{NANOS_PER_SECOND, TickRateManager};
 use crate::watchdog::{Heartbeat, WatchState, Watchdog};
@@ -38,13 +38,7 @@ use crate::world::{ServerWorld, TickContext, WorldId, WorldTask};
 use crate::{budget::Budget, clock::Clock};
 use soulshale_net::VirtualOpener;
 
-/// Vanilla's built-in dimensions, in tick order; every server has them, data packs add more
-/// ([`crate::dimensions::Dimensions`]).
-pub const VANILLA_DIMENSIONS: [&str; 3] = [
-    "minecraft:overworld",
-    "minecraft:the_nether",
-    "minecraft:the_end",
-];
+pub use soulshale_server_state::VANILLA_DIMENSIONS;
 
 /// How far behind the server must be before "Can't keep up!" (plus 20 ticks).
 const OVERLOADED_THRESHOLD: u64 = NANOS_PER_SECOND;
@@ -454,7 +448,7 @@ impl Server {
                 (sprint, rate.take_finished_sprint(), rate.nanos_per_tick())
             };
             if let Some(report) = finished {
-                crate::commands::sprint_finished(&self.global, &self.frame, &report);
+                crate::commands::sprint_finished(&self.global.parts(), &*self.frame, &report);
             }
             let this_tick = if sprint_tick {
                 self.next_tick = now;
@@ -704,7 +698,7 @@ impl Server {
     /// spawn area is kept loaded from now on. After the start and when a client asks for the
     /// status (the server list pings before a join), so a join waits for none of it.
     fn warm_up(&mut self) {
-        crate::systems::GameSystems::prefetch_advancements(&self.global, &self.compute);
+        crate::progress::prefetch_advancements(&self.global, &self.compute);
         self.run_in_world(
             WorldId(0),
             Box::new(|w: &mut ServerWorld| {
@@ -812,7 +806,7 @@ impl Server {
                 .unwrap_or(properties.gamemode);
         let overridden = joined.login_overridden;
         let (mut arrival, sink) = crate::net::arrival(joined, saved, default_mode, properties);
-        crate::commands::sync_rate_exempt(&self.global, uuid, arrival.details.as_deref());
+        crate::commands::sync_rate_exempt(&self.global.parts(), uuid, arrival.details.as_deref());
         // `handleConfigurationFinished` checks `canPlayerLogin` again (a ban or a full server
         // since the login); a plugin's earlier override stands.
         if !overridden
@@ -908,7 +902,7 @@ impl Server {
         let world = (arrival.dimension())
             .and_then(|d| self.global.world.dimensions.world(d))
             .unwrap_or(WorldId(0));
-        players.add(PlayerEntry::joining(&arrival, world, from));
+        players.add(crate::players::player_entry(&arrival, world, from));
         crate::voice::join(&self.global, &arrival);
         let global = Arc::clone(&self.global);
         self.run_in_world(

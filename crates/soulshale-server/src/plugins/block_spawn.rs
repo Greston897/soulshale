@@ -181,7 +181,14 @@ pub(crate) fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch:
         w.0.players.own_spawn = Some(spawn);
         return;
     }
-    crate::commands::world_cmd::set_respawn(w.1, w.0.frame(), &dimension, block, yaw, pitch);
+    crate::commands::world_cmd::set_respawn(
+        &w.1.parts(),
+        &**w.0.frame(),
+        &dimension,
+        block,
+        yaw,
+        pitch,
+    );
     // The calling world sees its new spawn at once (the others with their next tick), as
     // Paper's `getSpawnLocation` right after `setSpawnLocation`.
     w.0.players.level.spawn = (

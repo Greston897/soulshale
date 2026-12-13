@@ -102,7 +102,7 @@ fn changed(
     players.sort_unstable();
     players.dedup();
     for &player in &players {
-        crate::commands::permissions_changed(global, frame, player);
+        crate::commands::permissions_changed(&global.parts(), &**frame, player);
     }
     if !global
         .plugin

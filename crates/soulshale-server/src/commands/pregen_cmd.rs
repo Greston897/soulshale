@@ -21,7 +21,7 @@ use crate::world::WorldId;
 const DEFAULT_RADIUS: i32 = 1000;
 
 fn reply(source: &CommandSource, line: Component) {
-    source.send_system(&source.global, line);
+    source.send_system(&source.global(), line);
 }
 
 /// Runs a `soulshale pregen` subcommand.
@@ -271,9 +271,9 @@ fn start(
             SourceKind::Player { uuid, .. } => Some(*uuid),
             _ => None,
         };
-        source.frame.operator.pregen.ask(who, spec);
+        w.frame().operator.pregen.ask(who, spec);
         let anvil = pregen::is_anvil(&w.data.dir().join("region"));
-        for line in estimate_lines(&source.global, &spec, center, anvil) {
+        for line in estimate_lines(&w.frame().global, &spec, center, anvil) {
             reply(&source, line);
         }
     });

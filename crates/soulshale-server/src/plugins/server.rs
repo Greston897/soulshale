@@ -45,7 +45,7 @@ pub(super) fn access_set(
                 access.deop(player)
             };
             if changed {
-                crate::commands::permissions_changed(global, frame, player);
+                crate::commands::permissions_changed(&global.parts(), &**frame, player);
             }
             changed
         }
@@ -97,7 +97,7 @@ pub(super) fn access_set(
         _ => return Err(Error::invalid("unknown access list")),
     };
     if list == access_list::OPERATOR && changed {
-        crate::commands::permissions_changed(global, frame, player);
+        crate::commands::permissions_changed(&global.parts(), &**frame, player);
     }
     let unlisted = if add {
         access_list::WHITELIST_ON
@@ -105,7 +105,7 @@ pub(super) fn access_set(
         access_list::WHITELIST
     };
     if list == unlisted {
-        crate::commands::exec::kick_unlisted(global);
+        crate::commands::exec::kick_unlisted(&global.parts());
     }
     Ok(changed)
 }
@@ -248,7 +248,7 @@ impl ServerGlobal for Services {
     fn set_whitelist_enforced(&self, _caller: &Caller<'_>, enforced: bool) -> Result<()> {
         let global = self.live()?;
         global.roster.access.set_enforce_whitelist(enforced);
-        crate::commands::exec::kick_unlisted(&global);
+        crate::commands::exec::kick_unlisted(&global.parts());
         Ok(())
     }
 
@@ -406,8 +406,8 @@ impl ServerGlobal for Services {
             )]
             let pos = soulshale_base::BlockPos::new(x as i32, y as i32, z as i32);
             crate::commands::world_cmd::set_respawn(
-                &shared,
-                w.frame(),
+                &shared.parts(),
+                &**w.frame(),
                 &dimension,
                 pos,
                 spawn.yaw,
@@ -421,8 +421,7 @@ impl ServerGlobal for Services {
         let global = self.live()?;
         let ids = global.systems.packs.repository().selected().to_vec();
         let mut source = crate::commands::CommandSource::new(
-            std::sync::Arc::clone(&global),
-            std::sync::Arc::clone(&self.live_frame()?),
+            self.live_frame()?,
             crate::commands::SourceKind::Server,
             4,
             crate::world::WorldId(0),
