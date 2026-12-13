@@ -38,6 +38,8 @@ use crate::world::{Execution, ScenarioWorld, SectionRead};
 
 mod folder;
 mod stores;
+#[cfg(test)]
+mod tests;
 
 use folder::{install_datapack, install_level, install_snapshot_data, server_dir};
 use stores::{MemoryStores, PackDimensions, ScenarioGenerators};
@@ -316,6 +318,7 @@ impl ServerWorld {
             level.chunks.remove_ticket(ticket);
         }
         world.settle(spec, &areas)?;
+        world.restart_entity_ids(spec);
         // The warm-up ran the custom spawners; they start fresh like the recorder's.
         world.server.world(overworld).fresh_custom_spawners();
         // The dragon fight scans for players 20 ticks after the warm-up, like the recorder's.
@@ -340,6 +343,36 @@ impl ServerWorld {
             }
         }
         Ok(world)
+    }
+
+    /// Like the recorder after its settle: a snapshot's world without its entities drops what
+    /// chunk generation spawned in it (a mineshaft's chest minecart), and the scenario's
+    /// entities take the ids after the highest one left (`ScenarioEntities`, `continueIds`).
+    /// Ids taken during the preparation would shift the parity of `tickCount + id` that
+    /// items and mobs tick on.
+    fn restart_entity_ids(&mut self, spec: &WorldSpec) {
+        if spec.snapshot.is_some() && !spec.snapshot_entities {
+            let level = self.server.world(self.selected).level_mut();
+            let spawned: Vec<EntityId> = level.entities.store.ids().collect();
+            for id in spawned {
+                level.entities.despawn(id);
+            }
+            level.tick_entity_manager();
+        }
+        let worlds: Vec<WorldId> = self.server.global().world.dimensions.worlds().collect();
+        let highest = worlds
+            .iter()
+            .filter_map(|&id| {
+                let store = &self.server.world_ref(id).level().entities.store;
+                store.columns().network_id.iter().map(|n| n.0).max()
+            })
+            .max()
+            .unwrap_or(0);
+        self.server
+            .world_ref(self.selected)
+            .level()
+            .network_ids()
+            .continue_after(highest);
     }
 
     /// The recorder's rules (`ScenarioRecorder.rules`), then the scenario's.

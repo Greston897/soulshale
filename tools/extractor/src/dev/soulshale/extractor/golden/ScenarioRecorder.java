@@ -46,6 +46,7 @@ import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.animal.equine.SkeletonHorse;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.item.BoneMealItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -602,6 +603,12 @@ public final class ScenarioRecorder {
         List<Entity> spawned = new ArrayList<>();
         level.getAllEntities().forEach(spawned::add);
         for (Entity e : spawned) {
+          // A discarded chest minecart drops its loot: the items would stay (frozen in the
+          // chunks around the region) and hold ids that the scenario's entities skip.
+          if (e instanceof ContainerEntity container) {
+            container.setContainerLootTable(null);
+            container.clearItemStacks();
+          }
           e.discard();
         }
         server.drainEveryTask();

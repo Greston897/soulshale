@@ -62,6 +62,12 @@ impl NetworkIds {
         NetworkId(self.0.fetch_add(1, Ordering::Relaxed).wrapping_add(1))
     }
 
+    /// Makes `last` the last id handed out, so the next is `last + 1` (`ENTITY_COUNTER.set`):
+    /// a scenario's entities count on from the ids its prepared world keeps.
+    pub fn continue_after(&self, last: i32) {
+        self.0.store(last, Ordering::Relaxed);
+    }
+
     /// The first of `count` consecutive ids (an entity with parts: the ender dragon's parts are
     /// numbered after it on the client).
     pub fn next_block(&self, count: i32) -> NetworkId {
