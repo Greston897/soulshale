@@ -666,6 +666,12 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
     )
     .unwrap();
     std::fs::write(pack.join("data/t/function/hello.mcfunction"), "say hi\n").unwrap();
+    // Not UTF-8 (Latin-1) and with old Mac line ends: Vanilla still loads it.
+    std::fs::write(
+        pack.join("data/t/function/legacy.mcfunction"),
+        b"tag @s add t\rsay caf\xe9\r# \xa7a comment\r",
+    )
+    .unwrap();
     std::fs::write(dir.join("server.properties"), "view-distance=2\n").unwrap();
     std::fs::write(
         dir.join("ops.json"),
@@ -740,6 +746,7 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
     let reload = ["commands.reload.success"];
     assert_eq!(command(&mut a, "reload", &reload), reload[0]);
     until_function(&mut a, function[0]);
+    assert_eq!(command(&mut a, "function t:legacy", &function), function[0]);
 
     let created = ["commands.datapack.create.success"];
     assert_eq!(

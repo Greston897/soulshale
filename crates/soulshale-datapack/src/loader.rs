@@ -254,7 +254,7 @@ fn load_registry(packs: &[OpenedPack], name: &'static str) -> Result<DynamicRegi
     let mut entries = Vec::with_capacity(files.len());
     let mut index = HashMap::with_capacity(files.len());
     for (id, (path, known)) in files {
-        let text = soulshale_platform::fs::read_to_string(&path).map_err(io_err(&path))?;
+        let text = crate::resource::read_text(&path).map_err(io_err(&path))?;
         // Kept without the files' indentation (about 40 % of their size, #403); a broken file
         // reports the position in its original text.
         let json = match RawValue::from_string(compact_json(&text)) {
@@ -479,27 +479,31 @@ fn list_entries(pack: &Path, dir: &str, out: &mut BTreeMap<String, PathBuf>) -> 
     };
     for ns in namespaces {
         let ns = ns.map_err(io_err(&data))?;
-        let Some(ns_name) = ns.file_name().to_str().map(str::to_owned) else {
+        let ns_name = ns.file_name().to_string_lossy().into_owned();
+        // Vanilla ignores such a namespace folder (`getNamespaces`).
+        if !crate::resource::valid_namespace(&ns_name) {
             continue;
-        };
+        }
         let base = ns.path().join(dir);
         if base.is_dir() {
-            walk(&base, &base, &ns_name, out)?;
+            walk(&base, &base, (&ns_name, dir), out)?;
         }
     }
     Ok(())
 }
 
+/// Files whose name is no identifier are skipped with a warning (`Identifier.tryBuild`).
 fn walk(
     base: &Path,
     dir: &Path,
-    ns: &str,
+    resource: (&str, &str),
     out: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), Error> {
+    let (ns, kind) = resource;
     for entry in soulshale_platform::fs::read_dir(dir).map_err(io_err(dir))? {
         let path = entry.map_err(io_err(dir))?.path();
         if path.is_dir() {
-            walk(base, &path, ns, out)?;
+            walk(base, &path, resource, out)?;
         } else if path.extension().is_some_and(|e| e == "json") {
             let Ok(rel) = path
                 .with_extension("")
@@ -508,8 +512,14 @@ fn walk(
             else {
                 continue;
             };
-            let parts: Vec<&str> = rel.iter().filter_map(|p| p.to_str()).collect();
-            out.insert(format!("{ns}:{}", parts.join("/")), path);
+            let parts: Vec<String> = rel
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            let id = parts.join("/");
+            if crate::resource::listable(ns, &format!("{kind}/{id}.json")) {
+                out.insert(format!("{ns}:{id}"), path);
+            }
         }
     }
     Ok(())
@@ -537,7 +547,7 @@ fn read_tags(
             list_entries(layer, &dir, &mut files)?;
         }
         for (tag, path) in files {
-            let json = soulshale_platform::fs::read_to_string(&path)
+            let json = crate::resource::read_text(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()));
             let json = match json {
