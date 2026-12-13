@@ -1,7 +1,8 @@
 """Starts soulshale.exe in a server folder, creates plot worlds with `/plotsquared setup` on its
 console, generates chunks in them, creates a world of the reentrancy test plugin when its jar
 is in plugins/ and stops the server. Fails (exit code 1) when the server ends on its own, a
-world does not load, a JVM crash report appears or the stop does not end the process cleanly.
+world does not load or its forced chunks are not generated, a JVM crash report appears or the
+stop does not end the process cleanly.
 
 Usage: plot-worlds.py <exe> <server folder> <run name>
        plot-worlds.py <exe> <server folder> --warm   (first start: runtime and class cache)"""
@@ -22,10 +23,11 @@ def console():
     return console_file.read_text("utf-8", "replace")
 
 
-def wait(text, secs):
+def wait(text, secs, start=0):
+    """Whether `text` appears in the console after its first `start` characters within `secs`."""
     end = time.time() + secs
     while time.time() < end:
-        if text in console():
+        if text in console()[start:]:
             return True
         if server.poll() is not None:
             return False
@@ -33,24 +35,47 @@ def wait(text, secs):
     return False
 
 
-def send(command, pause=2.0):
+def send(command, pause=0.0, reply=None, secs=20):
+    """Sends a console command; with `reply`, waits up to `secs` for that text in the console
+    output after it (and goes on without it) instead of a fixed pause. Returns whether it came."""
     if server.poll() is not None:
-        return
+        return False
+    start = len(console())
     print(">", command, flush=True)
     try:
         server.stdin.write((command + "\n").encode())
         server.stdin.flush()
     except OSError as e:
         print("console:", e, flush=True)
+    came = reply is not None and wait(reply, secs, start)
     time.sleep(pause)
+    return came
 
 
 def setup(world):
-    """The answers of the plot world dialogue for a plot world named `world`."""
+    """The answers of the plot world dialogue for a plot world named `world`, each with the
+    question PlotSquared asks next (the last one creates the world)."""
     answers = ["", "PlotSquared", "normal", "62", "42", "stone", "true", "grass_block",
                "stone_slab", "sandstone_slab", "7", "62", "quartz_block", "stone", "62", "true",
                "false", world]
-    return ["plotsquared setup " + a if a else "plotsquared setup" for a in answers]
+    replies = (["What generator do you want?", "What world type do you want?"]
+               + [f"[Step {step}]" for step in range(1, 15)]
+               + ["What do you want your world to be called?", None])
+    return [("plotsquared setup " + a if a else "plotsquared setup", r)
+            for a, r in zip(answers, replies)]
+
+
+def chunks_ready(world):
+    """Waits until the forced chunks of `world` (-128..127 on both axes) are loaded and ticking:
+    the corners and the middle of the area, asked with `execute if loaded` every two seconds."""
+    probe = " ".join(f"if loaded {x} 0 {z}" for x, z in
+                     [(-128, -128), (127, -128), (-128, 127), (127, 127), (0, 0)])
+    end = time.time() + 180
+    command = f"execute in minecraft:{world.lower()} {probe} run say forced chunks of {world} ready"
+    while time.time() < end and server.poll() is None:
+        if send(command, reply=f"] forced chunks of {world} ready", secs=2):
+            return True
+    return False
 
 
 if not wait("Done (", 900):
@@ -61,13 +86,17 @@ elif warm:
 else:
     for i in range(1, 5):
         world = f"Plots{name}x{i}"
-        for command in setup(world):
-            send(command)
+        for command, reply in setup(world):
+            send(command, reply=reply)
         if not wait("Loaded world " + world, 120):
             problems.append(f"world {world} did not load")
             break
-        # Chunks of the plugin generator, generated on the world's threads.
-        send(f"execute in minecraft:{world.lower()} run forceload add -160 -160 160 160", 30)
+        # Chunks of the plugin generator, generated on the world's threads: the largest area
+        # forceload takes (256 chunks).
+        send(f"execute in minecraft:{world.lower()} run forceload add -128 -128 127 127")
+        if not chunks_ready(world):
+            problems.append(f"the forced chunks of world {world} were not generated within 180 s")
+            break
     if not problems and (srv / "plugins" / "Reentrancy.jar").exists():
         # Its generator calls back into the server from the compute threads while the world
         # is created: a deadlock or a crash fails the run.
