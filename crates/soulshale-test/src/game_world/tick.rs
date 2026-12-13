@@ -114,6 +114,9 @@ impl GameWorld {
             if kind == ids::PLAYER {
                 if let Some(p) = self.level.entities.player_mut(id) {
                     p.connection.movement.tick_client_load_timeout();
+                }
+                self.tick_client_dig(id);
+                if let Some(p) = self.level.entities.player_mut(id) {
                     soulshale_game::block::sculk_shrieker::tick_player_tracker(p);
                     survival_player::tick_entity(p);
                 }

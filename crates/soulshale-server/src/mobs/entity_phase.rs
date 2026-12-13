@@ -32,6 +32,8 @@ pub(super) struct PhaseRun<'a> {
     pub(super) rules: &'a GameRules,
     pub(super) hooks: &'a crate::plugins::Hooks<'a>,
     pub(super) items: ItemTick,
+    /// The players' `ServerPlayer.tick`.
+    pub(super) players: &'a crate::players::PlayerWalk<'a>,
     pub(super) in_end: bool,
     /// Whether the activation range is on (`performance.activation-range`).
     pub(super) activation: bool,
@@ -155,16 +157,7 @@ impl WorldMobs {
             return;
         }
         if kind == ids::PLAYER {
-            // `ServerPlayer.tick`'s `containerMenu.broadcastChanges()` (its other parts run
-            // around the walk).
-            if ents
-                .player(id)
-                .is_some_and(|p| p.inventory.container.is_some())
-            {
-                std::mem::swap(&mut level.entities, ents);
-                soulshale_game::menu::container::broadcast_container_slots(level, id);
-                std::mem::swap(&mut level.entities, ents);
-            }
+            run.players.tick(level, ents, id);
             return;
         }
         let is_mob = is_mob_kind(kind);

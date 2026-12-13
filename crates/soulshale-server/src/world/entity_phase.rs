@@ -16,8 +16,8 @@ impl ServerWorld {
         crate::world_updates::WorldUpdates::send_events(&mut self.level, global, frame, self.id);
     }
 
-    /// `entityTickList.forEach(tickNonPassenger)`: every entity in tick order; players move
-    /// through their packets.
+    /// `entityTickList.forEach(tickNonPassenger)`: every entity in tick order, the players'
+    /// `ServerPlayer.tick` at their places ([`crate::players::PlayerWalk`]).
     pub(super) fn tick_entities(
         &mut self,
         global: &Global,
@@ -37,6 +37,7 @@ impl ServerWorld {
                 idle_interval: self.rules.items.idle_interval,
             },
         };
+        let players = self.players.walk(global, &self.dimension, &self.level);
         self.mobs.tick_entities(
             &mut self.level,
             &mut self.survival,
@@ -44,8 +45,7 @@ impl ServerWorld {
             frame,
             &self.dimension,
             items,
+            &players,
         );
-        // `ServerPlayer.tick`'s `wardenSpawnTracker.tick()`, before the block entities.
-        crate::survival::WorldSurvival::tick_warden_spawn_trackers(&mut self.level.entities);
     }
 }

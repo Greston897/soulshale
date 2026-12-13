@@ -375,18 +375,19 @@ impl ServerWorld {
             );
         } else {
             // `isEntityFrozen` never freezes players: their `ServerPlayer.tick` runs.
-            crate::survival::WorldSurvival::tick_warden_spawn_trackers(&mut self.level.entities);
-            // Their part of the walk: the open container's slots.
-            let open: Vec<_> = (self.level.entities.all_players())
-                .filter(|(_, p)| p.inventory.container.is_some())
+            let walk = self.players.walk(ctx.global, &self.dimension, &self.level);
+            let players: Vec<_> = self
+                .level
+                .entities
+                .all_players()
                 .map(|(id, _)| id)
                 .collect();
-            for id in open {
-                soulshale_game::menu::container::broadcast_container_slots(&mut self.level, id);
+            let mut ents = std::mem::take(&mut self.level.entities);
+            for id in players {
+                walk.tick(&mut self.level, &mut ents, id);
             }
+            self.level.entities = ents;
         }
-        self.players.tick_entities(&mut self.level.entities);
-        self.survival.tick_entities(&mut self.level.entities);
         // `entityManager.tick()`: entities of chunks that became visible since the last tick load
         // now, those of synchronous loads since the last tick with the next one.
         self.level.tick_entity_manager();

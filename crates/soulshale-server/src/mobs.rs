@@ -763,8 +763,13 @@ impl WorldMobs {
         }
     }
 
-    /// `entityTickList.forEach(tickNonPassenger)`: falling blocks, mobs, arrows and orbs in
-    /// tick order. Mobs, arrows and orbs only tick in chunks that tick.
+    /// `entityTickList.forEach(tickNonPassenger)`: falling blocks, mobs, arrows, orbs and the
+    /// players' `ServerPlayer.tick` in tick order. Mobs, arrows and orbs only tick in chunks
+    /// that tick.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn tick_entities(
         &mut self,
         level: &mut Level,
@@ -773,6 +778,7 @@ impl WorldMobs {
         frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         items: ItemTick,
+        players: &crate::players::PlayerWalk<'_>,
     ) {
         self.ticks += 1;
         level.flush_poi_changes();
@@ -837,6 +843,7 @@ impl WorldMobs {
             rules: &rules,
             hooks: &hooks,
             items,
+            players,
             in_end: dimension == END_DIMENSION,
             activation: self.activation.enabled(),
             tnt_left: self.settings.max_tnt_per_tick,
