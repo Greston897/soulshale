@@ -170,7 +170,8 @@ impl Session {
             | ids::SET_BORDER_CENTER
             | ids::SET_BORDER_LERP_SIZE
             | ids::SET_BORDER_SIZE
-            | ids::SET_BORDER_WARNING_DISTANCE => self.java_border(packet, r),
+            | ids::SET_BORDER_WARNING_DISTANCE
+            | ids::SET_BORDER_WARNING_DELAY => self.java_border(packet, r),
             ids::SHOW_DIALOG => {
                 if let Ok(d) = pcb::ShowDialog::decode(r) {
                     self.java_show_dialog(d.dialog);
@@ -187,8 +188,8 @@ impl Session {
                     self.java_tags(&t);
                 }
             }
-            // Bedrock cannot take back a chat message; it keeps the biomes a chunk came with
-            // (`/fillbiome` shows after the chunk is sent again).
+            // Bedrock cannot take back a chat message. It keeps the biomes a chunk came with:
+            // the server sends a Bedrock player the whole chunk again instead.
             ids::DELETE_CHAT | ids::CHUNKS_BIOMES => {}
             ids::SERVER_LINKS => {
                 if let Ok(l) = pcb::ServerLinks::decode(r) {
@@ -202,6 +203,15 @@ impl Session {
                     crate::recipes::resolve_tags(&mut book.entries, self.enchantments.tags());
                     let items = self.version.palette.items();
                     if let Some(body) = self.recipes.add(items, &book.entries, book.replace) {
+                        self.send(id::CRAFTING_DATA, &body);
+                    }
+                }
+            }
+            ids::RECIPE_BOOK_REMOVE => {
+                if let Ok(remove) = pcb::RecipeBookRemove::decode(r) {
+                    let items = self.version.palette.items();
+                    let tags = self.enchantments.tags();
+                    if let Some(body) = self.recipes.remove(items, tags, &remove.ids) {
                         self.send(id::CRAFTING_DATA, &body);
                     }
                 }

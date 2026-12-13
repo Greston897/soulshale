@@ -113,7 +113,11 @@ pub fn do_tick_base(
             .max(0),
         _ => 0,
     };
-    if let Some((kind, entry)) = player.survival.portal.handle(can_use_portal, portal_delay) {
+    if let Some((kind, entry)) = player.survival.portal.handle(
+        can_use_portal,
+        portal_delay,
+        player.connection.movement.is_changing_dimension(),
+    ) {
         let (uuid, at) = (entity.as_ref().uuid(), entity.as_ref().pos());
         // The world lent with the event ([`event_world`]).
         let slot = crate::hooks::EventKind::EntityPortalReady;

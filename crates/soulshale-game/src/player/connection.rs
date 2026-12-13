@@ -322,6 +322,11 @@ impl From<&ClientInfo> for ClientInformation {
 }
 
 impl Connection {
+    /// Whether this is a Bedrock player (a remote virtual connection of the Bedrock frontend).
+    pub fn is_bedrock(&self) -> bool {
+        self.is_virtual && !self.chunks.is_memory_connection()
+    }
+
     /// A connection for a player that joins at `pos`.
     pub fn new(
         sink: Arc<dyn PacketSink>,

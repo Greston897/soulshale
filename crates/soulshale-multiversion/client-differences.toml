@@ -83,14 +83,3 @@ key = "play: count minecraft:light_update"
 cause = "Soulshale sends light updates for chunks whose light it already sent (on join, after the portal, while walking) where Vanilla sends them only for relit sections."
 owner = "world developer (light sending)"
 
-[[difference]]
-versions = ["26.4"]
-key = "play: extra minecraft:damage_event"
-cause = "Respawn step: /kill right after the nether portal killed the player on Soulshale, while Vanilla 26.4 left the player alive (no damage_event/player_combat_kill). Vanilla treats a player as invulnerable while changing dimension until the client confirms the teleport (ServerPlayer.isInvulnerableTo); Soulshale seems to have no such window (to check against the teleport confirmation). Only 26.4's leg showed it, older versions died on both sides."
-owner = "gameplay developer (open)"
-
-[[difference]]
-versions = ["26.4"]
-key = "play: extra minecraft:player_combat_kill"
-cause = "Respawn step: /kill right after the nether portal killed the player on Soulshale, while Vanilla 26.4 left the player alive (no damage_event/player_combat_kill). Vanilla treats a player as invulnerable while changing dimension until the client confirms the teleport (ServerPlayer.isInvulnerableTo); Soulshale seems to have no such window (to check against the teleport confirmation). Only 26.4's leg showed it, older versions died on both sides."
-owner = "gameplay developer (open)"

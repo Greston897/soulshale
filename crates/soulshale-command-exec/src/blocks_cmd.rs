@@ -740,8 +740,10 @@ pub fn fill_biome_box(
     Ok(count)
 }
 
-/// `ChunkMap.resendBiomesForChunks`: `chunks_biomes` to every player that has the chunks.
-pub fn resend_biomes(level: &Level, changed: &[ChunkPos]) {
+/// `ChunkMap.resendBiomesForChunks`: `chunks_biomes` to every player that has the chunks. A
+/// Bedrock client cannot replace the biomes of a chunk it has, so a Bedrock player gets those
+/// chunks again whole.
+pub fn resend_biomes(level: &mut Level, changed: &[ChunkPos]) {
     let data: Vec<ChunkBiomeData> = changed
         .iter()
         .filter_map(|&pos| {
@@ -757,8 +759,9 @@ pub fn resend_biomes(level: &Level, changed: &[ChunkPos]) {
             })
         })
         .collect();
-    for (_, player) in level.entities.all_players() {
-        let chunks = &player.connection.chunks;
+    for (_, player) in level.entities.all_players_mut() {
+        let bedrock = player.connection.is_bedrock();
+        let chunks = &mut player.connection.chunks;
         let Some(view) = chunks.view() else {
             continue;
         };
@@ -770,7 +773,11 @@ pub fn resend_biomes(level: &Level, changed: &[ChunkPos]) {
             })
             .cloned()
             .collect();
-        if !seen.is_empty() {
+        if bedrock {
+            for d in &seen {
+                chunks.resend(ChunkPos::new(d.x, d.z));
+            }
+        } else if !seen.is_empty() {
             player.connection.sink.send(&ChunksBiomes { chunks: seen });
         }
     }
