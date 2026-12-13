@@ -55,12 +55,19 @@ client gets shows only what the player may use. Texts are translatable
 | `/soulshale trim undo [<world>]` | level 4 | Puts back the chunks of the newest trim of the world that was not undone, where no chunk was generated meanwhile; loaded chunks and chunks with players near stay as they are. |
 | `/soulshale trim purge [<world>]` | level 4 | Deletes the undo store of the world's trims (every world without one); they cannot be undone afterwards. Trims older than `trim.keep-days` are deleted on their own. |
 | `/soulshale tunnel [status]` | level 4 | Play with friends without port forwarding ([tunnel](tunnel.md)): whether the tunnel to the relay is on, the address friends join (a click copies it), the relay, and why it waits or was refused. `/soulshale tunnel on` and `off` turn it on and off (`tunnel.enabled`, kept across restarts), `/soulshale tunnel name <name>` asks the relay for an own name (`tunnel.name`), `/soulshale tunnel name` alone goes back to the name the relay gave. Also from the console. |
-| `/soulshale voice [status]` | level 3 | The built-in [voice chat](voice.md): whether it runs and on which UDP port (or why not), the traffic, and every player with the Simple Voice Chat mod: connected, voice off, or not connected, and its group. Also from the console. |
 | `/soulshale dump` | level 4 | Writes `dumps/dump-<date>.zip` for bug reports: version, system, tick times, worlds, plugins, threads, `soulshale.toml` and `server.properties` with every password, secret, token and key replaced by `<redacted>`, and the end of `logs/latest.log` with IP addresses masked. Nothing is uploaded; check the file before sharing it. |
 
 Secrets (`proxy.velocity-secret`, `proxy.bungeeguard-tokens` and other keys marked secret) are
 shown as `<redacted>` in every answer, also in the console, and only the console can change
 them (not players and not RCON).
+
+## Commands of first-party plugins
+
+The plugins that ship next to the server (not part of it) bring their own commands:
+
+| Command | Default | What |
+|---|---|---|
+| `/voice [status]` | level 3 | The [voice chat plugin](voice.md): whether the voice chat runs and on which UDP port (or why not), the traffic, and every player with the Simple Voice Chat mod: connected, voice off, or not connected, and its group. Also from the console. |
 
 ## Blocking commands
 

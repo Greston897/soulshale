@@ -38,8 +38,9 @@ blocks (break, place, drops, growth, fluids, fire, pistons, signs, dispensers, .
 inventories (open, click, drag, close, crafting, anvils, furnaces, hoppers, enchanting,
 brewing), worlds (chunks, saves, weather, time, portals, loading and unloading,
 pregeneration) and the server's operator tools (restarts, backups;
-they can also be used through `soulshale.server` 1.2) and the built-in [voice chat](voice.md)
-(`event::VoiceConnected`, `event::VoiceDisconnected`, `event::VoiceSpeak`, events 1.13). Events 1.30
+they can also be used through `soulshale.server` 1.2) and the [voice chat plugin](voice.md)
+(`event::VoiceConnected`, `event::VoiceDisconnected`, `event::VoiceSpeak`, events 1.13; the plugin
+fires them with `events.fire_voice`, 1.33). Events 1.30
 add the server list ping (`event::ServerListPing`: MOTD, player counts and sample, icon,
 version; or no answer at all), whole-line suggestions (`event::TabComplete`), the tick's start
 and end (`event::TickStart`, `event::TickEnd`, with the tick's time), other plugins being

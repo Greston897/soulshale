@@ -132,8 +132,6 @@ pub enum SoulshaleOp {
     TunnelOff,
     /// `soulshale tunnel name [<name>]`: an own tunnel name, or the default one.
     TunnelName,
-    /// `soulshale voice [status]`: the built-in voice chat and its players.
-    Voice,
 }
 
 impl SoulshaleOp {
@@ -206,8 +204,7 @@ impl SoulshaleOp {
             | Self::Tunnel
             | Self::TunnelOn
             | Self::TunnelOff
-            | Self::TunnelName
-            | Self::Voice => false,
+            | Self::TunnelName => false,
         }
     }
 
@@ -222,7 +219,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 23] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 22] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -354,12 +351,6 @@ impl SoulshaleOp {
             "tunnel",
             "soulshale.command.tunnel",
             level::OWNERS,
-        ),
-        (
-            SoulshaleOp::Voice,
-            "voice",
-            "soulshale.command.voice",
-            level::ADMINS,
         ),
     ];
 }

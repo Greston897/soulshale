@@ -919,7 +919,6 @@ impl Server {
             .and_then(|d| self.global.world.dimensions.world(d))
             .unwrap_or(WorldId(0));
         players.add(crate::players::player_entry(&arrival, world, from));
-        crate::voice::join(&self.global, &arrival);
         let global = Arc::clone(&self.global);
         self.run_in_world(
             world,

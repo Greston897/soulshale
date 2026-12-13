@@ -157,7 +157,7 @@ pub struct NetConfig {
     /// Links sent in configuration (`bug-report-link`). Default none.
     pub server_links: Vec<soulshale_protocol::packets::common::ServerLink>,
     /// Plugin channels the server receives, announced with `minecraft:register` in
-    /// configuration (the voice chat's). Default none.
+    /// configuration. Default none.
     pub channels: Vec<&'static str>,
     /// Codes of conduct by lower-case language (`enable-code-of-conduct`). Default none.
     pub code_of_conduct: std::collections::BTreeMap<String, String>,

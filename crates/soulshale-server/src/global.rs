@@ -52,8 +52,6 @@ pub struct Edge {
     /// The open connections by number (plugins talk to a connection in any state); set once
     /// the network runs.
     pub(crate) connections: OnceLock<soulshale_net::Connections>,
-    /// The built-in voice chat (`voice.enabled`); unset while it is off.
-    pub(crate) voice: OnceLock<crate::voice::VoiceState>,
     /// The server's version as `soulshale --version` shows it (`/version`, Query).
     pub(crate) version: String,
     /// A message of the day a plugin set, for the server list to take over.

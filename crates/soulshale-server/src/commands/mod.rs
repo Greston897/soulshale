@@ -19,7 +19,6 @@ pub(crate) mod soulshale_cmd;
 mod soulshale_debug;
 mod trim_cmd;
 mod tunnel_cmd;
-mod voice_cmd;
 
 pub(crate) use lag_cmd::lag_finished;
 pub(crate) use operator::handle as handle_admin;

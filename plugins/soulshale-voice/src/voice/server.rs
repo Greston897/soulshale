@@ -1,13 +1,13 @@
 //! The voice thread: the socket, the voice players, the routing of their voices.
 
-use soulshale_platform::net::blocking::UdpSocket;
-use soulshale_platform::time::{Duration, Instant};
 use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::net::SocketAddr;
+use std::net::UdpSocket;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, PoisonError};
+use std::time::{Duration, Instant};
 
 use super::crypt::{Key, Nonces};
 use super::groups::{Group, Groups};
@@ -96,7 +96,7 @@ impl Server {
         rx: Receiver<Command>,
         shared: Arc<Shared>,
     ) -> Server {
-        let now = soulshale_platform::time::now();
+        let now = Instant::now();
         Server {
             socket,
             settings,
@@ -120,7 +120,7 @@ impl Server {
                 Ok((len, from)) => self.datagram(len, from),
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
                 Err(e) if e.kind() == ErrorKind::ConnectionReset => {}
-                Err(e) => log::debug!("Voice chat socket: {e}"),
+                Err(e) => soulshale_plugin::debug!("Voice chat socket: {e}"),
             }
             loop {
                 match self.rx.try_recv() {
@@ -129,7 +129,7 @@ impl Server {
                     Err(TryRecvError::Empty) => break,
                 }
             }
-            let now = soulshale_platform::time::now();
+            let now = Instant::now();
             if now.duration_since(self.last_refresh) >= REFRESH {
                 self.last_refresh = now;
                 self.refresh();
@@ -155,10 +155,10 @@ impl Server {
                         connected: false,
                         disabled: false,
                         group: None,
-                        last_seen: soulshale_platform::time::now(),
+                        last_seen: Instant::now(),
                         body: None,
                         announced: false,
-                        mic_window: (soulshale_platform::time::now(), 0),
+                        mic_window: (Instant::now(), 0),
                     },
                 );
             }
@@ -298,7 +298,7 @@ impl Server {
             return;
         };
         if version != wire::COMPATIBILITY_VERSION {
-            log::info!(
+            soulshale_plugin::info!(
                 "{} has an incompatible Simple Voice Chat version (network version {version}, \
                  the server speaks {})",
                 c.name,
@@ -313,7 +313,9 @@ impl Server {
         let secret = if let Some((_, secret)) = &c.key {
             *secret
         } else {
-            let secret: [u8; 16] = crate::rand_bytes();
+            let Some(secret) = super::rand_bytes::<16>() else {
+                return;
+            };
             let Some(key) = Key::new(&secret) else {
                 return;
             };
@@ -344,7 +346,7 @@ impl Server {
                 allow_recording: s.allow_recording,
             };
             c.link.send(channel::SECRET, wire::secret(&info));
-            log::debug!("Sent the voice chat secret to {}", c.name);
+            soulshale_plugin::debug!("Sent the voice chat secret to {}", c.name);
         }
         self.publish();
     }
@@ -355,8 +357,8 @@ impl Server {
         for (id, c) in &mut self.clients {
             c.body = c.link.body();
             if c.body.is_some() && !c.announced {
-                // In a world now: the client's play connection is set up, it may hear of the
-                // channels again (configuration announced them already).
+                // In a world now: the client's play connection is set up; tell it the channels
+                // the mod sends on, as servers with the mod's plugin do.
                 let channels = channel::SERVERBOUND.join("\0").into_bytes();
                 c.link.send("minecraft:register", channels);
                 changed.push(*id);
@@ -400,7 +402,7 @@ impl Server {
         }
         self.plain = plain;
         for uuid in lost {
-            log::info!(
+            soulshale_plugin::info!(
                 "{} lost the voice chat connection",
                 self.clients
                     .get(&uuid)
@@ -437,7 +439,7 @@ impl Server {
     }
 
     fn udp(&mut self, uuid: u128, packet: UdpIn<'_>, from: SocketAddr) {
-        let now = soulshale_platform::time::now();
+        let now = Instant::now();
         let Some(c) = self.clients.get_mut(&uuid) else {
             return;
         };
@@ -461,7 +463,7 @@ impl Server {
                 self.reply(uuid, udp::CONNECTION_CHECK_ACK);
                 if first {
                     let name = self.clients.get(&uuid).map(|c| c.name.clone());
-                    log::info!(
+                    soulshale_plugin::info!(
                         "{} connected to the voice chat",
                         name.as_deref().unwrap_or("A player")
                     );
@@ -593,7 +595,7 @@ impl Server {
         );
     }
 
-    /// Mirrors the players for `/soulshale voice`.
+    /// Mirrors the players for `/voice status`.
     fn publish(&self) {
         let mut players: Vec<PlayerStatus> = self
             .clients

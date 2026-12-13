@@ -71,7 +71,7 @@ pub(crate) mod declared {
 
 interface! {
     /// Subscribing to events, and plugin events.
-    pub interface Events = "soulshale.events" (1, 32), export soulshale_events {
+    pub interface Events = "soulshale.events" (1, 33), export soulshale_events {
         /// Adds a handler; writes its handle. In `load`, and since 1.14 also while the plugin
         /// is enabled, from any thread: a dispatch that is running keeps its handlers, the
         /// next one of the kind calls the new handler too. Since 1.25
@@ -98,6 +98,13 @@ interface! {
         /// stages in one call; it keeps a `MONITOR` stage from changing whether the event is
         /// cancelled itself). Writes false otherwise and changes nothing.
         fn take_stages(plugin: PluginId, ctx: Ctx) -> Bool [host];
+        /// Since 1.33. Fires a voice chat event (`kind` one of [`event::VOICE_CONNECTED`],
+        /// [`event::VOICE_DISCONNECTED`] and [`event::VOICE_SPEAK`], [`VoiceEvent`]) for
+        /// `player` to the handlers of every plugin, on the calling thread and on no owner:
+        /// the voice chat plugin tells the others about its players. Writes whether a handler
+        /// cancelled it (only `VOICE_SPEAK` may be). Costs one mask check while no plugin
+        /// listens. [`crate::status::INVALID_ARGUMENT`] for another kind.
+        fn fire_voice(plugin: PluginId, kind: u32, player: Uuid, whispering: Bool) -> Bool [host];
     }
 }
 

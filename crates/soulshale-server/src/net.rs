@@ -509,11 +509,6 @@ impl NetState {
             log_ips: p.log_ips,
             resource_pack: crate::admin::resource_pack(p),
             server_links: crate::admin::server_links(p),
-            channels: if config.server.voice.enabled {
-                soulshale_net::voice::wire::channel::SERVERBOUND.to_vec()
-            } else {
-                Vec::new()
-            },
             code_of_conduct: if p.enable_code_of_conduct {
                 crate::admin::codes_of_conduct(dir).map_err(StartError::Io)?
             } else {

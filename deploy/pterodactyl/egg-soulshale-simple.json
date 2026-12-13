@@ -172,26 +172,6 @@
       "user_editable": true,
       "rules": "nullable|integer|between:1,65535",
       "field_type": "text"
-    },
-    {
-      "name": "Voice Chat",
-      "description": "Switch on for proximity voice chat for players with the Simple Voice Chat mod. It needs a UDP port of its own: see Voice Chat Port.",
-      "env_variable": "SOULSHALE_VOICE__ENABLED",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|string|in:default,true,false",
-      "field_type": "text"
-    },
-    {
-      "name": "Voice Chat Port",
-      "description": "The UDP port of the voice chat. -1 uses the server's port (no extra allocation), but not together with Bedrock players on that port: then enter the port of a second allocation (Network tab). Empty: 24454, which also needs an allocation with that port.",
-      "env_variable": "SOULSHALE_VOICE__PORT",
-      "default_value": "",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "nullable|integer|between:-1,65535",
-      "field_type": "text"
     }
   ]
 }

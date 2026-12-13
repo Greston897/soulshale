@@ -1,0 +1,9 @@
+# The package description the server reads before it loads the library.
+id = "soulshale-voice"
+name = "Voice chat"
+version = "1.0.0"
+api = "1.0"
+library = "soulshale_voice"
+threading = "concurrent"
+uses = ["network"]
+description = "Proximity voice chat for players with the Simple Voice Chat mod (2.6)."

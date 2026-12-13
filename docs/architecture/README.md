@@ -12,7 +12,9 @@ blurring the structure. The pages next to it go into detail:
 - [Plugin development](../plugins.md) and [plugin concepts](../plugins-concepts.md)
 
 Soulshale is one Cargo workspace. Crates live in `crates/`, developer tools in `tools/` and
-`xtask/`, example plugins in `examples/`.
+`xtask/`, example plugins in `examples/`, and first-party plugins that ship as packages of their
+own (not part of the server, loaded only when placed in `plugins/`) in `plugins/`: the
+[voice chat](../voice.md) (`plugins/soulshale-voice`).
 
 ## Principles
 

@@ -1,4 +1,4 @@
-//! The built-in proximity voice chat for clients with the Simple Voice Chat mod (`[voice]`).
+//! The proximity voice chat for clients with the Simple Voice Chat mod.
 //!
 //! The protocol is reimplemented from the mod's observable behaviour: the client asks for a
 //! secret over a plugin channel, then sends its microphone's Opus frames over UDP, encrypted
@@ -6,11 +6,12 @@
 //! range, its group or nobody, writing the sound packet once and only encrypting it per
 //! receiver.
 //!
-//! One thread owns the socket and every voice player; the game hands it joins, leaves and
-//! plugin messages through a channel, and the thread reads the players' positions from what
-//! their worlds publish each tick ([`VoiceLink::body`]). No lock is shared with the game, and
-//! nothing runs while the voice chat is off.
+//! One thread owns the socket and every voice player; the plugin's event handlers hand it joins,
+//! leaves and plugin messages through a channel, and the thread reads the players' positions
+//! from what their worlds publish each tick ([`VoiceLink::body`]). No lock is shared with the
+//! game.
 
+mod codec;
 mod crypt;
 mod groups;
 mod server;
@@ -33,7 +34,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
-/// The voice chat's settings, resolved from `[voice]`.
+/// The voice chat's settings, resolved from the plugin's `config.toml`.
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent switches of the configuration"
@@ -44,7 +45,7 @@ pub struct VoiceSettings {
     pub bind: SocketAddr,
     /// The port clients are told: -1 = the game port they joined, 0 = the bound port.
     pub announced_port: i32,
-    /// `voice.host`: where clients send voice; empty = the server's address.
+    /// `host`: where clients send voice; empty = the server's address.
     pub host: String,
     pub max_distance: f64,
     pub whisper_distance: f64,
@@ -71,7 +72,7 @@ pub fn codec_id(name: &str) -> Option<u8> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VoiceBody {
     /// The world (players of other worlds never hear each other).
-    pub world: u16,
+    pub world: u64,
     /// The eye position.
     pub pos: [f64; 3],
     pub spectator: bool,
@@ -109,9 +110,11 @@ pub trait VoiceHooks: Send + Sync {
 }
 
 /// No plugin listens.
+#[cfg(test)]
 #[derive(Debug, Default)]
 pub struct NoHooks;
 
+#[cfg(test)]
 impl VoiceHooks for NoHooks {}
 
 enum Command {
@@ -129,7 +132,7 @@ enum Command {
     Stop,
 }
 
-/// One voice player for `/soulshale voice`.
+/// One voice player for `/voice status`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlayerStatus {
     pub name: String,
@@ -186,7 +189,7 @@ impl Voice {
         mut settings: VoiceSettings,
         hooks: Arc<dyn VoiceHooks>,
     ) -> std::io::Result<Voice> {
-        let socket = soulshale_platform::net::blocking::bind_udp(settings.bind)?;
+        let socket = std::net::UdpSocket::bind(settings.bind)?;
         socket.set_read_timeout(Some(server::IDLE_WAIT))?;
         let port = socket.local_addr()?.port();
         if settings.announced_port == 0 {
@@ -195,7 +198,13 @@ impl Voice {
         let (tx, rx) = channel();
         let shared = Arc::new(Shared::default());
         let server = server::Server::new(socket, settings, hooks, rx, Arc::clone(&shared));
-        let thread = soulshale_platform::thread::named("soulshale-voice".into())
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "the plugin's own thread: it runs no plugin or JVM code of others, and its \
+                      frames are small"
+        )]
+        let thread = std::thread::Builder::new()
+            .name("soulshale-voice".into())
             .spawn(move || server.run())?;
         Ok(Voice {
             tx,
@@ -264,7 +273,7 @@ impl Drop for Voice {
     }
 }
 
-/// The address to bind: `voice.bind-address` (`*` = all), else `server-ip`, else all.
+/// The address to bind: `bind-address` (`*` = all), else `server-ip`, else all.
 pub fn bind_address(bind: &str, server_ip: &str, port: u16) -> Option<SocketAddr> {
     let any = IpAddr::from([0u8; 4]);
     let ip = match bind.trim() {
@@ -273,4 +282,12 @@ pub fn bind_address(bind: &str, server_ip: &str, port: u16) -> Option<SocketAddr
         other => other.parse().ok()?,
     };
     Some(SocketAddr::new(ip, port))
+}
+
+/// Random bytes from the system's generator; `None` when it fails.
+fn rand_bytes<const N: usize>() -> Option<[u8; N]> {
+    use ring::rand::SecureRandom as _;
+    let mut b = [0u8; N];
+    ring::rand::SystemRandom::new().fill(&mut b).ok()?;
+    Some(b)
 }

@@ -252,20 +252,6 @@ const SIMPLE: &[Essential] = &[
                       second allocation of this server (Network tab), e.g. 19132 so Bedrock \
                       players need not type a port; Bedrock uses UDP and TCP on it.",
     },
-    Essential {
-        key: "voice.enabled",
-        name: "Voice Chat",
-        description: "Switch on for proximity voice chat for players with the Simple Voice Chat \
-                      mod. It needs a UDP port of its own: see Voice Chat Port.",
-    },
-    Essential {
-        key: "voice.port",
-        name: "Voice Chat Port",
-        description: "The UDP port of the voice chat. -1 uses the server's port (no extra \
-                      allocation), but not together with Bedrock players on that port: then \
-                      enter the port of a second allocation (Network tab). Empty: 24454, which \
-                      also needs an allocation with that port.",
-    },
 ];
 
 /// The order of the areas after the essentials; areas not listed follow in catalogue order.

@@ -301,7 +301,7 @@ impl VoiceLink for FakeLink {
     fn message(&self, _text: &str) {}
 }
 
-fn link(world: u16, x: f64) -> Arc<FakeLink> {
+fn link(world: u64, x: f64) -> Arc<FakeLink> {
     Arc::new(FakeLink {
         body: Mutex::new(Some(VoiceBody {
             world,
@@ -340,7 +340,7 @@ impl Client {
         let (n, _) = self.socket.recv_from(&mut buf).ok()?;
         let d = &mut buf[..n];
         assert_eq!(d[0], wire::MAGIC);
-        let mut r = soulshale_protocol::Reader::new(&d[1..]);
+        let mut r = super::codec::Reader::new(&d[1..]);
         let len = usize::try_from(r.varint().unwrap()).unwrap();
         let start = n - len;
         Some(self.key.open(&mut d[start..]).unwrap().to_vec())
@@ -486,11 +486,11 @@ fn relays_voices_in_range_only() {
 
 /// The voice thread's CPU time (user + system) in clock ticks, from `/proc`.
 fn voice_thread_ticks() -> u64 {
-    for task in soulshale_platform::fs::read_dir("/proc/self/task").unwrap() {
+    for task in std::fs::read_dir("/proc/self/task").unwrap() {
         let dir = task.unwrap().path();
-        let comm = soulshale_platform::fs::read_to_string(dir.join("comm")).unwrap_or_default();
+        let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default();
         if comm.trim() == "soulshale-voice" {
-            let stat = soulshale_platform::fs::read_to_string(dir.join("stat")).unwrap();
+            let stat = std::fs::read_to_string(dir.join("stat")).unwrap();
             let after = &stat[stat.rfind(')').unwrap() + 2..];
             let f: Vec<&str> = after.split(' ').collect();
             return f[11].parse::<u64>().unwrap() + f[12].parse::<u64>().unwrap();
@@ -500,14 +500,14 @@ fn voice_thread_ticks() -> u64 {
 }
 
 fn rss_kib() -> u64 {
-    let status = soulshale_platform::fs::read_to_string("/proc/self/status").unwrap();
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
     let line = status.lines().find(|l| l.starts_with("VmRSS:")).unwrap();
     line.split_whitespace().nth(1).unwrap().parse().unwrap()
 }
 
 /// Ten players next to each other talk at once for ten seconds (50 frames of 60 bytes per
 /// second each, every frame relayed to the nine others): the voice thread's CPU share and the
-/// memory the voice chat added. `cargo test --profile release-fast -p soulshale-net voice::tests::ten_talking -- --ignored --nocapture`
+/// memory the voice chat added. `cargo test --profile release-fast -p soulshale-voice voice::tests::ten_talking -- --ignored --nocapture`
 #[test]
 #[ignore = "a measurement"]
 fn ten_talking() {

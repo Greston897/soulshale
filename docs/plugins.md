@@ -200,7 +200,8 @@ reachable from their clients: open it in the firewall and, in Docker, publish it
 example `-p 24454:24454/udp`).
 
 - Simple Voice Chat: UDP port `24454` by default (`port` in
-  `plugins/voicechat/voicechat-server.properties`).
+  `plugins/voicechat/voicechat-server.properties`). Soulshale's own native plugin for the same
+  mod is the [voice chat plugin](voice.md); use one of them, not both.
 - Plasmo Voice: by default the UDP port with the same number as the server's port.
 
 ### Reloading Paper and Spigot plugins

@@ -224,11 +224,9 @@ fn cookie_response(
     });
 }
 
-/// A plugin message of the player `uuid`: the voice chat's, else for the plugins.
+/// A plugin message of the player `uuid`, for the plugins.
 fn plugin_message(global: &Global, uuid: u128, channel: &str, data: &[u8]) {
-    if !crate::voice::plugin_message(global, uuid, channel, data) {
-        global.plugin.plugins.plugin_message(uuid, channel, data);
-    }
+    global.plugin.plugins.plugin_message(uuid, channel, data);
 }
 
 /// `handleTeleportToEntityPacket`: a spectator moves to the entity with the UUID `to`, in

@@ -1016,7 +1016,6 @@ fn new_global(
         edge: crate::global::Edge {
             bedrock: std::sync::OnceLock::new(),
             connections: std::sync::OnceLock::new(),
-            voice: std::sync::OnceLock::new(),
             version: parts.version.to_owned(),
             motd: std::sync::Mutex::new(None),
             server_data: std::sync::RwLock::new(crate::admin::server_data(
@@ -1420,8 +1419,8 @@ impl Server {
         Ok(server)
     }
 
-    /// The last steps of the start: backups, autosave, remote consoles, extra worlds, plugins,
-    /// voice and test bots.
+    /// The last steps of the start: backups, autosave, remote consoles, extra worlds, plugins
+    /// and test bots.
     fn finish_start(&mut self, phases: &mut crate::startup::StartupPhases) {
         self.init_backups();
         self.ticks_until_autosave = self.autosave_interval();
@@ -1436,7 +1435,6 @@ impl Server {
             .plugin
             .plugins
             .enable_all(&mut lent::LentWorlds::new(self));
-        crate::voice::start(&self.config, &global);
         phases.lap("extra worlds, plugins");
         let bots = self.config.server.debug.test_bots;
         if bots > 0

@@ -46,7 +46,7 @@ const fn sub(
 }
 
 /// Every subcommand of [`SoulshaleOp::SUBCOMMANDS`]; a list line stays within the chat width.
-const SUBS: [Sub; 23] = [
+const SUBS: [Sub; 22] = [
     sub("version", "", &[""], "Server version"),
     sub("status", "", &[""], "TPS, tick times, memory"),
     sub("memory", "", &[""], "Memory use"),
@@ -183,7 +183,6 @@ const SUBS: [Sub; 23] = [
         &["[status]", "on", "off", "name [<name>]"],
         "No port forwarding",
     ),
-    sub("voice", "[status]", &["[status]"], "Voice chat"),
 ];
 
 /// Help entries per page.
@@ -354,7 +353,7 @@ mod tests {
         assert_eq!(text[0], "--- Soulshale commands (1/3) ---");
         assert_eq!(text[1], "/soulshale version - Server version");
         assert_eq!(text[9], "« Page 1/3 »");
-        assert_eq!(help_page(&all(), 7).len(), 9);
+        assert_eq!(help_page(&all(), 7).len(), 8);
         let hint: Vec<String> = usage_hint(&all(), "soul debug")
             .iter()
             .map(english)

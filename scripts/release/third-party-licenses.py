@@ -3,11 +3,13 @@
 from besides Soulshale itself, for the release archives, the bare binaries (embedded through
 SOULSHALE_THIRD_PARTY_LICENSES, see crates/soulshale/build.rs) and the Docker images.
 
-    scripts/release/third-party-licenses.py [--crate soulshale|soulshale-proxy|soulshale-web]
+    scripts/release/third-party-licenses.py
+        [--crate soulshale|soulshale-proxy|soulshale-web|soulshale-voice]
         [--target <triple>]... [--output <file>]
 
 The crates come from the dependency graph of `soulshale` (all release features; with --crate
-soulshale-proxy: of the proxy binary, soulshale-web: of the web bundle's module) for the given
+soulshale-proxy: of the proxy binary, soulshale-web: of the web bundle's module, soulshale-voice:
+of the voice chat plugin's library) for the given
 targets (default: every release target), read with cargo-about. Their licences must be in the
 allow list of deny.toml: a crate without a readable licence or with another one fails, so a new
 dependency cannot ship without its notice. Bundled C sources and the C library linked into the
@@ -49,6 +51,7 @@ BINARIES = {
     "soulshale": ("crates/soulshale/Cargo.toml", ["--features", "release-allocator"], "server"),
     "soulshale-proxy": ("crates/soulshale-proxy/Cargo.toml", [], "proxy"),
     "soulshale-web": ("crates/soulshale-web/Cargo.toml", [], "browser server (WebAssembly)"),
+    "soulshale-voice": ("plugins/soulshale-voice/Cargo.toml", [], "voice chat plugin"),
 }
 
 

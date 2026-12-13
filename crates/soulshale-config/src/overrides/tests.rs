@@ -189,3 +189,40 @@ fn retired_profile_in_the_file_is_rewritten_once() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn voice_section_moves_once_into_the_voice_plugin() {
+    let dir = std::env::temp_dir().join(format!("soulshale-voice-move-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(crate::SOULSHALE_FILE);
+    let original =
+        "profile = \"vanilla\"\n\n[voice]\nenabled = true\nport = 24500\nhost = \"play.example\"\n";
+    std::fs::write(&file, original).unwrap();
+    Config::load(&dir).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap().trim_end(),
+        "profile = \"vanilla\""
+    );
+    let plugin = dir
+        .join("plugins")
+        .join(crate::VOICE_PLUGIN)
+        .join("config.toml");
+    let moved: toml::Table = std::fs::read_to_string(&plugin).unwrap().parse().unwrap();
+    assert_eq!(
+        moved.get("port").and_then(toml::Value::as_integer),
+        Some(24500)
+    );
+    assert_eq!(
+        moved.get("host").and_then(toml::Value::as_str),
+        Some("play.example")
+    );
+    assert!(!moved.contains_key("enabled"));
+    // An existing plugin configuration is never overwritten.
+    std::fs::write(&file, original).unwrap();
+    std::fs::write(&plugin, "port = 1\n").unwrap();
+    Config::load(&dir).unwrap();
+    assert_eq!(std::fs::read_to_string(&plugin).unwrap(), "port = 1\n");
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("voice"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

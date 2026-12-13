@@ -52,7 +52,6 @@ mod test_bot;
 mod trim_tool;
 mod tunnel;
 mod updates;
-mod voice;
 mod watchdog;
 mod waypoints;
 mod world;

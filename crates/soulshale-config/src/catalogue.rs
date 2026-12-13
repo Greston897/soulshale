@@ -762,44 +762,6 @@ rules! {
             /// it on that relay. Empty = the best relay.
             relay_pin: String = "relay-pin", Setting, vanilla = String::new();
         }
-        /// Proximity voice chat for players with the Simple Voice Chat mod, built in: no
-        /// server plugin needed. The server relays the players' audio over UDP without decoding
-        /// it. Off costs nothing. Stays off when a Bukkit plugin serves the mod's channels.
-        voice: VoiceRules = "voice" {
-            /// Run the voice chat.
-            enabled: bool = "enabled", Setting, restart = true, vanilla = false;
-            /// UDP port of the voice chat; -1 = the game port (UDP and TCP may share it). Not the
-            /// UDP port of Bedrock (`bedrock.port`, by default the game port on hosting panels):
-            /// then the voice chat stays off with a warning.
-            port: i32 = "port", Setting, range = [-1, 65535], restart = true, vanilla = 24454;
-            /// Address the voice chat binds to. Empty = `server-ip` (all addresses when that
-            /// is empty), `*` = all addresses.
-            bind_address: String = "bind-address", Setting, restart = true, vanilla = String::new();
-            /// The address clients send their voice to (`host`, `host:port`); empty = the address
-            /// they joined with and the voice chat port. Needed behind a proxy or NAT that maps
-            /// another port.
-            host: String = "host", Setting, restart = true, vanilla = String::new();
-            /// How far players are heard, in blocks.
-            max_distance: f64 = "max-distance", Setting, range = [1.0, 1000.0], restart = true,
-                vanilla = 48.0;
-            /// How far whispering players are heard, in blocks.
-            whisper_distance: f64 = "whisper-distance", Setting, range = [1.0, 1000.0],
-                restart = true, vanilla = 24.0;
-            /// Players may create and join groups.
-            groups: bool = "groups", Setting, restart = true, vanilla = true;
-            /// Opus mode of the clients: `voip`, `audio` or `restricted-lowdelay`.
-            codec: String = "codec", Setting, restart = true, vanilla = String::from("voip");
-            /// Largest voice packet a client sends, in bytes.
-            mtu: u32 = "mtu", Setting, range = [256, 10_000], restart = true, vanilla = 1024;
-            /// Milliseconds between keep-alives; a client silent for ten of them is dropped.
-            keep_alive: u32 = "keep-alive", Setting, range = [1000, 10_000], restart = true,
-                vanilla = 1000;
-            /// Clients may record the voice chat.
-            allow_recording: bool = "allow-recording", Setting, restart = true, vanilla = true;
-            /// Spectators are heard by the players around them (else they are silent).
-            spectator_interaction: bool = "spectator-interaction", Setting, restart = true,
-                vanilla = false;
-        }
         /// Chat. Spam thresholds are `chat-spam-threshold-seconds` and
         /// `command-spam-threshold-seconds` in `server.properties`.
         chat: ChatRules = "chat" {

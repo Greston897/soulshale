@@ -248,3 +248,43 @@ fn examples_and_conformance_load_through_the_abi() {
     );
     host.disable_all(&mut NoWorlds);
 }
+
+/// The voice chat plugin (`plugins/soulshale-voice`) loads through the ABI, starts its voice
+/// chat and handles voice plugin messages without a single plugin intervention: servers whose
+/// sessions are recorded for replays run it.
+#[test]
+fn voice_plugin_runs_without_interventions() {
+    build(&["soulshale-voice".to_owned()]);
+    let dir = std::env::temp_dir().join(format!("soulshale-plugin-voice-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let plugins = dir.join("plugins");
+    let folder = root().join("plugins/soulshale-voice");
+    let library = target()
+        .join("debug")
+        .join(loader::library_file(&library_name(&folder)));
+    let id = install(&plugins, &folder, &library);
+    // Any free port on the loopback address, not the default one of a real server.
+    std::fs::write(
+        plugins.join(&id).join("config.toml"),
+        "port = 0\nbind-address = \"127.0.0.1\"\n",
+    )
+    .unwrap();
+    let host = PluginHost::load(
+        &plugins,
+        Settings {
+            enabled: true,
+            skip_crashed: false,
+            data_version: 1,
+            ..Settings::default()
+        },
+    );
+    assert_eq!(host.plugins(), [id]);
+    assert!(host.command_trees().iter().any(|t| t.root.name == "voice"));
+    host.enable_all(&mut NoWorlds);
+    assert!(host.wants_channel("voicechat:request_secret"));
+    host.plugin_message(1, "voicechat:request_secret", &20i32.to_be_bytes());
+    host.plugin_message(1, "voicechat:update_state", &[1]);
+    host.disable_all(&mut NoWorlds);
+    assert_eq!(host.interventions(), 0, "the voice chat intervened");
+    let _ = std::fs::remove_dir_all(&dir);
+}

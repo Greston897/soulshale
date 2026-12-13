@@ -1,4 +1,4 @@
-abi 1.32
+abi 1.33
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -1811,10 +1811,11 @@ struct PluginStateEvent size=48 align=8
 struct ReloadEvent size=16 align=4
   header: EventHeader @0
   cause: u32 @12
-struct Events size=56 align=8
+struct Events size=64 align=8
   subscribe(plugin:PluginId,spec:In<SubscribeSpec>)->u64 [host] @8
   unsubscribe(plugin:PluginId,handler:u64) [host] @16
   kind_of(plugin:PluginId,name:Str)->u32 [host] @24
   fire(plugin:PluginId,ctx:Ctx,kind:u32,data:Bytes)->Bool [host] @32
   fired_kinds(plugin:PluginId)->Each<u32> [host] @40
   take_stages(plugin:PluginId,ctx:Ctx)->Bool [host] @48
+  fire_voice(plugin:PluginId,kind:u32,player:Uuid,whispering:Bool)->Bool [host] @56
