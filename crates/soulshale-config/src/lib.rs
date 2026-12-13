@@ -29,9 +29,10 @@ pub use properties::{
     Difficulty, GameMode, PropertyInfo, PropertyKind, RegionFileCompression, ServerProperties,
 };
 pub use rule::{
-    AntiXrayMode, AutoOr, BackupFormat, ColdChunks, DisabledOr, ExtraData, GeneratorEngine,
-    HardwareClass, HugePages, Kind, PluginRuntime, Profile, RedstoneImplementation, RuleInfo,
-    RuleSet, RuleValue, StorageLayout, ValueShape, ValueType, VanillaOr, WorldFormat,
+    AntiXrayMode, AutoOr, BackupFormat, ColdChunks, DisabledOr, ExtraData, FullRingShape,
+    GeneratorEngine, HardwareClass, HugePages, Kind, PluginRuntime, Profile,
+    RedstoneImplementation, RuleInfo, RuleSet, RuleValue, StorageLayout, ValueShape, ValueType,
+    VanillaOr, WorldFormat,
 };
 pub use toml;
 

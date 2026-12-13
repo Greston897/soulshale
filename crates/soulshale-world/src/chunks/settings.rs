@@ -35,6 +35,25 @@ pub struct ChunkSettings {
     pub cold_chunks: Option<ColdCodec>,
     /// Ticks a chunk is cold before it is packed (`performance.memory.cold-after`).
     pub cold_after: u64,
+    /// The chunks a player's load ticket keeps full (`performance.chunks.full-ring-shape`).
+    pub player_area: PlayerArea,
+}
+
+/// The chunks a player's load ticket keeps full, and with them where chunks may tick.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlayerArea {
+    /// Vanilla's square: the view distance plus two rings, so every chunk of the view's
+    /// square ticks entities.
+    #[default]
+    Square,
+    /// The chunks the client sees (the view circle, `ChunkTrackingView`) plus `rings` rings
+    /// are full; chunks tick entities two and blocks one ring inside that, so ticking never
+    /// needs a chunk outside it.
+    Circle {
+        /// Rings beyond the client view: 1 where chunks are sent only once their neighbours
+        /// are full (Vanilla's sending), 0 where they go out once full.
+        rings: u8,
+    },
 }
 
 /// Tuning of saving (`storage.*`).
@@ -85,6 +104,7 @@ impl Default for ChunkSettings {
             vanilla_feature_order: true,
             cold_chunks: None,
             cold_after: 30 * 20,
+            player_area: PlayerArea::Square,
         }
     }
 }

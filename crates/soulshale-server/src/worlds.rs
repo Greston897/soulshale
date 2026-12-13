@@ -493,6 +493,7 @@ impl WorldFactory {
                 soulshale_config::ColdChunks::Zstd => Some(soulshale_chunk::ColdCodec::Zstd),
             },
             cold_after: u64::from(rules.chunks.cold_after) * 20,
+            player_area: crate::world::player_area(&rules.chunks),
         }
     }
 

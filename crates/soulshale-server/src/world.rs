@@ -18,6 +18,7 @@ use crate::compute::Compute;
 use crate::global::Global;
 use crate::players::{FanOut, WorldBlocks, WorldPlayers};
 use crate::world_updates::WorldUpdates;
+pub(crate) use tickets::player_area;
 use tickets::{place_player_tickets, release_center};
 
 /// `PrepareSpawnTask.PREPARE_CHUNK_RADIUS`: chunks around the spawn that are full before a
@@ -459,7 +460,7 @@ impl ServerWorld {
     fn update_player_tickets(&mut self, spectators_generate_chunks: bool) {
         let chunks = &mut self.level.chunks;
         // Full chunks reach this far around the tickets.
-        let radius = i32::from(FULL_LEVEL.saturating_sub(chunks.player_ticket_level()));
+        let radius = chunks.player_full_radius();
         for (id, player) in self.level.entities.all_players() {
             // `ChunkMap.move`: the tickets stay where the player entered the world or the
             // server took its last client move (`updatePlayerStatus`, `move`).
@@ -711,6 +712,11 @@ impl ServerWorld {
             .set_anti_xray(&rules.anti_xray, &self.dimension);
         self.packets.set_rules(&rules.chunks);
         self.load_rates.set_rules(&rules);
+        let area = tickets::player_area(&rules.chunks);
+        if self.level.chunks.settings().player_area != area {
+            self.level.chunks.set_player_area(area);
+            self.replace_load_tickets();
+        }
         self.rules = rules;
     }
 
@@ -982,19 +988,24 @@ impl ServerWorld {
             return;
         }
         chunks.set_view_distance(i32::from(distance));
-        let level = chunks.player_ticket_level();
-        for (center, entry) in &mut self.center_tickets {
-            // The new ticket first: chunks in both distances stay loaded.
-            let ticket = chunks.add_ticket(*center, level);
-            chunks.remove_ticket(entry.1);
-            entry.1 = ticket;
-        }
+        self.replace_load_tickets();
         self.players.set_view_distance(i32::from(distance));
         let packet = soulshale_protocol::packets::play::clientbound::SetChunkCacheRadius {
             radius: i32::from(distance),
         };
         for (_, player) in self.level.entities.all_players() {
             player.connection.sink.send(&packet);
+        }
+    }
+
+    /// Gives every player centre a new load ticket after its level or shape changed.
+    fn replace_load_tickets(&mut self) {
+        let chunks = &mut self.level.chunks;
+        for (center, entry) in &mut self.center_tickets {
+            // The new ticket first: chunks in both areas stay loaded.
+            let ticket = chunks.add_player_ticket(*center);
+            chunks.remove_ticket(entry.1);
+            entry.1 = ticket;
         }
     }
 
