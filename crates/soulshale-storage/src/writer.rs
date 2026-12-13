@@ -1,28 +1,133 @@
 //! A background thread for small file writes (player data, `level.dat`, saved data), so
 //! saving never makes a tick wait for the disk. Jobs run one after another in the order they
 //! were queued: the last queued write of a file wins.
+//!
+//! A write that fails (a full disk or quota) is kept by its key ([`FileWriter::write_or_keep`])
+//! and retried on this thread with a growing delay until it works or a newer write of the same
+//! key replaces it; the [`StorageHealth`] hears of both.
 
+use std::cell::Cell;
 use std::io;
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use soulshale_base::hash::FxHashMap;
+use soulshale_platform::time::Instant;
+
+use crate::health::{Backoff, StorageHealth};
 
 enum Job {
     Run(Box<dyn FnOnce() + Send>),
     Barrier(Sender<()>),
 }
 
+/// A kept write: run again until it returns `Ok`.
+type KeptWrite = Box<dyn FnMut() -> io::Result<()> + Send>;
+
+/// The name the writer reports to the health with.
+const SOURCE: &str = "small files";
+
+thread_local! {
+    /// This thread is a writer thread.
+    static ON_WRITER: Cell<bool> = const { Cell::new(false) };
+}
+
+#[derive(Default)]
+struct KeptWrites {
+    by_key: FxHashMap<String, KeptWrite>,
+    backoff: Backoff,
+    /// When the next retry is due; `None` while nothing is kept.
+    due: Option<Instant>,
+}
+
+/// The kept writes and where they are reported, shared by the handles and the thread.
+struct Kept {
+    writes: Mutex<KeptWrites>,
+    health: StorageHealth,
+}
+
+impl Kept {
+    fn lock(&self) -> MutexGuard<'_, KeptWrites> {
+        self.writes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Runs every kept write once; the ones that fail again stay.
+    fn retry(&self) {
+        let writes = std::mem::take(&mut self.lock().by_key);
+        let mut error = None;
+        let mut left = FxHashMap::default();
+        for (key, mut write) in writes {
+            if let Err(e) = write() {
+                error.get_or_insert(e);
+                left.insert(key, write);
+            }
+        }
+        let mut kept = self.lock();
+        // Writes kept meanwhile (none: both run on the writer thread) are newer.
+        for (key, write) in left {
+            kept.by_key.entry(key).or_insert(write);
+        }
+        if kept.by_key.is_empty() {
+            kept.backoff.reset();
+            kept.due = None;
+        } else {
+            kept.due = Some(kept.backoff.next(&self.health));
+        }
+        let count = kept.by_key.len();
+        drop(kept);
+        self.health.report(SOURCE, count, error.as_ref());
+    }
+}
+
 /// The handle of the writer thread. Cloned handles share the thread; it ends when the last
 /// handle is dropped, after the queued jobs ran.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct FileWriter {
     jobs: Sender<Job>,
+    kept: Arc<Kept>,
+}
+
+impl std::fmt::Debug for FileWriter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileWriter").finish_non_exhaustive()
+    }
 }
 
 impl FileWriter {
     /// Starts the writer thread.
     pub fn start() -> io::Result<FileWriter> {
+        FileWriter::start_with(StorageHealth::default())
+    }
+
+    /// Starts the writer thread; it reports kept writes to `health`.
+    pub fn start_with(health: StorageHealth) -> io::Result<FileWriter> {
         let (jobs, rx) = mpsc::channel::<Job>();
+        let kept = Arc::new(Kept {
+            writes: Mutex::default(),
+            health,
+        });
+        let thread_kept = Arc::clone(&kept);
         soulshale_platform::thread::named("Storage writer".to_owned()).spawn(move || {
-            for job in rx {
+            ON_WRITER.with(|on| on.set(true));
+            loop {
+                let due = thread_kept.lock().due;
+                let job = match due {
+                    None => match rx.recv() {
+                        Ok(job) => job,
+                        Err(mpsc::RecvError) => break,
+                    },
+                    Some(at) => {
+                        let wait = at.saturating_duration_since(soulshale_platform::time::now());
+                        match rx.recv_timeout(wait) {
+                            Ok(job) => job,
+                            Err(RecvTimeoutError::Timeout) => {
+                                thread_kept.retry();
+                                continue;
+                            }
+                            Err(RecvTimeoutError::Disconnected) => break,
+                        }
+                    }
+                };
                 match job {
                     Job::Run(job) => {
                         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
@@ -34,8 +139,21 @@ impl FileWriter {
                     }
                 }
             }
+            // Every handle is gone: one last try for what is kept.
+            if thread_kept.lock().due.is_some() {
+                thread_kept.retry();
+                let left = thread_kept.lock().by_key.len();
+                if left > 0 {
+                    log::error!("{left} small files (player data, level.dat) could not be saved");
+                }
+            }
         })?;
-        Ok(FileWriter { jobs })
+        Ok(FileWriter { jobs, kept })
+    }
+
+    /// The write state the writer reports to.
+    pub fn health(&self) -> &StorageHealth {
+        &self.kept.health
     }
 
     /// Queues a write. Without the thread (it panicked) the job runs on the calling thread.
@@ -43,6 +161,46 @@ impl FileWriter {
         if let Err(mpsc::SendError(Job::Run(job))) = self.jobs.send(Job::Run(Box::new(job))) {
             job();
         }
+    }
+
+    /// Runs `write`, the write of the file or record `key`, from a job of this writer: if it
+    /// fails, it is kept and run again later (with a growing delay) until it works or the
+    /// next `write_or_keep` of `key` replaces it. `write` must write the whole file each time.
+    /// Returns the first attempt's result.
+    pub fn write_or_keep(
+        &self,
+        key: impl Into<String>,
+        mut write: impl FnMut() -> io::Result<()> + Send + 'static,
+    ) -> io::Result<()> {
+        debug_assert!(
+            ON_WRITER.with(Cell::get),
+            "kept writes run on the writer thread only, in the order of their jobs"
+        );
+        let key = key.into();
+        let result = write();
+        let mut kept = self.kept.lock();
+        let count = kept.by_key.len();
+        if result.is_ok() {
+            // A newer version is written: the kept one must never overwrite it.
+            if kept.by_key.remove(&key).is_none() {
+                return result;
+            }
+            if kept.by_key.is_empty() {
+                kept.backoff.reset();
+                kept.due = None;
+            }
+        } else {
+            kept.by_key.insert(key, Box::new(write));
+            if kept.due.is_none() {
+                kept.due = Some(kept.backoff.next(&self.kept.health));
+            }
+        }
+        let now = kept.by_key.len();
+        drop(kept);
+        if now != count || result.is_err() {
+            self.kept.health.report(SOURCE, now, result.as_ref().err());
+        }
+        result
     }
 
     /// Waits until every write queued before this call is done.

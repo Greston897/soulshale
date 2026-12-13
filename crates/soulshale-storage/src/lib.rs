@@ -13,6 +13,7 @@
 //!   of older Minecraft versions (since 1.20) when they load, like Vanilla's data fixers.
 //! - [`level_dat`] reads and writes `level.dat`, [`saved_data`] the files below `data/`.
 //! - [`writer`] writes small files in the background, [`files`] makes every write atomic.
+//! - [`health`] tells when writes fail (a full disk or quota) and when they work again.
 //! - [`backup`] archives a running world; [`trim`] removes barely visited chunks with an undo
 //!   store.
 //! - [`world_fix`] upgrades the files of worlds saved before 26.1 (and the nether and end
@@ -31,6 +32,7 @@ pub mod compression;
 pub mod entities;
 pub mod files;
 pub mod format;
+pub mod health;
 pub mod layout;
 pub mod level_dat;
 pub mod old_world;
@@ -64,6 +66,7 @@ use soulshale_nbt::Budget;
 pub use crate::chunk_nbt::Codec;
 pub use crate::compression::Compression;
 pub use crate::format::WorldFormat;
+pub use crate::health::{StorageEvent, StorageHealth};
 pub use crate::layout::WorldLayout;
 pub use crate::own_codec::OwnCodec;
 pub use crate::saved_data::{read_saved_data, saved_data_path, write_saved_data};

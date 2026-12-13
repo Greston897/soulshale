@@ -19,14 +19,18 @@
 //! (`sync-chunk-writes`); replaced sectors are reused only after that, so the last committed
 //! version of a chunk survives a power failure. Own-format files write their index at the
 //! commit (and before they are closed), so a crash leaves them exactly as of the last commit.
+//!
+//! A write that fails (a full disk or quota, a read-only folder) is kept in the table: reads
+//! still get it, and it is retried by every commit and, with a growing delay, by the store
+//! itself until it is written; the pool's [`StorageHealth`] tells when that starts and ends.
 
 use soulshale_base::jcast;
 use std::collections::BinaryHeap;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
 
 use soulshale_base::ChunkPos;
@@ -38,6 +42,7 @@ use soulshale_chunk::store::{
 };
 
 use crate::format::WorldFormat;
+use crate::health::{Backoff, StorageHealth};
 use crate::region::{self, RegionFile};
 use crate::vwr::VwrFile;
 use read_cache::ReadCache;
@@ -105,13 +110,35 @@ struct PoolInner {
     threads: Mutex<Vec<JoinHandle<()>>>,
     /// Runs on a thread that runs out of work ([`IoPool::set_idle_hook`]).
     idle: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
+    health: StorageHealth,
 }
 
 #[derive(Default)]
 struct PoolQueue {
     jobs: BinaryHeap<Job>,
+    /// Jobs that wait for their time (retries of failed writes); dropped at a stop.
+    delayed: Vec<(soulshale_platform::time::Instant, Job)>,
     seq: u64,
     stop: bool,
+}
+
+impl PoolQueue {
+    /// Moves the delayed jobs that are due to the queue; returns when the next one is due.
+    fn take_due(&mut self) -> Option<soulshale_platform::time::Instant> {
+        let now = soulshale_platform::time::now();
+        let mut next = None;
+        let mut index = 0;
+        while let Some(&(at, _)) = self.delayed.get(index) {
+            if at <= now {
+                let (_, job) = self.delayed.swap_remove(index);
+                self.jobs.push(job);
+            } else {
+                next = Some(next.map_or(at, |n: soulshale_platform::time::Instant| n.min(at)));
+                index += 1;
+            }
+        }
+        next
+    }
 }
 
 struct Job {
@@ -132,6 +159,8 @@ enum Work {
     },
     /// Close the idle files and drop the read-ahead records ([`ChunkStore::release_memory`]).
     Release(Arc<StoreInner>),
+    /// Retry the kept writes of a store (if it still exists).
+    Retry(Weak<StoreInner>),
 }
 
 impl PartialEq for Job {
@@ -162,11 +191,17 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl IoPool {
     /// Starts `threads` IO threads (at least 1).
     pub fn new(threads: usize) -> io::Result<IoPool> {
+        IoPool::with_health(threads, StorageHealth::default())
+    }
+
+    /// Starts `threads` IO threads (at least 1) whose stores report failed writes to `health`.
+    pub fn with_health(threads: usize, health: StorageHealth) -> io::Result<IoPool> {
         let inner = Arc::new(PoolInner {
             queue: Mutex::new(PoolQueue::default()),
             wake: Condvar::new(),
             threads: Mutex::new(Vec::new()),
             idle: std::sync::OnceLock::new(),
+            health,
         });
         for index in 0..threads.max(1) {
             let worker = Arc::clone(&inner);
@@ -191,6 +226,29 @@ impl IoPool {
         });
         drop(queue);
         self.inner.wake.notify_one();
+    }
+
+    /// Queues `work` to run at `at` (or later), in the background.
+    fn push_at(&self, at: soulshale_platform::time::Instant, work: Work) {
+        let mut queue = lock(&self.inner.queue);
+        queue.seq += 1;
+        let seq = queue.seq;
+        queue.delayed.push((
+            at,
+            Job {
+                priority: Priority::Background,
+                seq,
+                work,
+            },
+        ));
+        drop(queue);
+        // A thread waiting for an earlier time keeps waiting; one waiting for nothing wakes.
+        self.inner.wake.notify_one();
+    }
+
+    /// The write state its stores report to.
+    pub fn health(&self) -> &StorageHealth {
+        &self.inner.health
     }
 
     /// Sets what a thread runs, without the queue lock, each time it runs out of work and
@@ -224,6 +282,11 @@ fn worker_loop(pool: &PoolInner) {
         let job = {
             let mut queue = lock(&pool.queue);
             loop {
+                let next = if queue.delayed.is_empty() {
+                    None
+                } else {
+                    queue.take_due()
+                };
                 if let Some(job) = queue.jobs.pop() {
                     break job;
                 }
@@ -237,10 +300,19 @@ fn worker_loop(pool: &PoolInner) {
                     queue = lock(&pool.queue);
                     continue;
                 }
-                queue = pool
-                    .wake
-                    .wait(queue)
-                    .unwrap_or_else(PoisonError::into_inner);
+                queue = match next {
+                    Some(at) => {
+                        let wait = at.saturating_duration_since(soulshale_platform::time::now());
+                        pool.wake
+                            .wait_timeout(queue, wait)
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .0
+                    }
+                    None => pool
+                        .wake
+                        .wait(queue)
+                        .unwrap_or_else(PoisonError::into_inner),
+                };
                 idled = false;
             }
         };
@@ -263,6 +335,11 @@ fn worker_loop(pool: &PoolInner) {
                 outcome
             }
             Work::Release(store) => catch_unwind(AssertUnwindSafe(|| store.release_memory())),
+            Work::Retry(store) => catch_unwind(AssertUnwindSafe(|| {
+                if let Some(store) = store.upgrade() {
+                    store.retry();
+                }
+            })),
         };
         if let Err(payload) = outcome {
             let message = payload
@@ -527,6 +604,10 @@ struct StoreInner {
     use_clock: AtomicU64,
     open: AtomicUsize,
     counters: Counters,
+    /// The delay before the next retry of the kept writes.
+    backoff: Mutex<Backoff>,
+    /// A retry is queued.
+    retry_queued: AtomicBool,
 }
 
 /// The built-in `chunk-storage` slot: the region files of one dimension (`region/`,
@@ -575,6 +656,8 @@ impl RegionStore {
                 use_clock: AtomicU64::new(0),
                 open: AtomicUsize::new(0),
                 counters: Counters::default(),
+                backoff: Mutex::default(),
+                retry_queued: AtomicBool::new(false),
             }),
         }
     }
@@ -877,10 +960,12 @@ impl StoreInner {
         drop(guard);
         shard.idle.notify_all();
         if let Some((count, e)) = failed {
-            log::error!(
-                "Couldn't write {count} records: {e}; they stay in memory and are written again \
-                 with the next save"
+            // Told once by the health for all stores; the retries would repeat it.
+            log::debug!(
+                "Couldn't write {count} records of {}: {e}; they stay in memory",
+                path.display()
             );
+            self.kept(Some(&e));
         }
         for (batch, index, result) in answers {
             batch.to.post(batch.token, index, result);
@@ -1213,17 +1298,13 @@ impl StoreInner {
                 }
             }
         }
-        let unwritten: usize = self
-            .shards
-            .iter()
-            .map(|shard| {
-                lock(&shard.state)
-                    .files
-                    .values()
-                    .map(|f| f.writes.values().filter(|w| w.failed).count())
-                    .sum::<usize>()
-            })
-            .sum();
+        let unwritten = self.unwritten();
+        if unwritten + failed.len() == 0 {
+            lock(&self.backoff).reset();
+            self.pool.health().report(&self.source(), 0, None);
+        } else {
+            self.kept(first_error.as_ref());
+        }
         if unwritten > 0 && first_error.is_none() {
             first_error = Some(io::Error::other(format!(
                 "{unwritten} records of {} could not be written; they stay in memory and are \
@@ -1232,6 +1313,49 @@ impl StoreInner {
             )));
         }
         first_error.map_or(Ok(()), Err)
+    }
+}
+
+impl StoreInner {
+    /// The name the store reports to the health with.
+    fn source(&self) -> String {
+        format!("chunks of {}", self.dir.display())
+    }
+
+    /// The kept writes (failed, waiting for a retry).
+    fn unwritten(&self) -> usize {
+        self.shards
+            .iter()
+            .map(|shard| {
+                lock(&shard.state)
+                    .files
+                    .values()
+                    .map(|f| f.writes.values().filter(|w| w.failed).count())
+                    .sum::<usize>()
+            })
+            .sum()
+    }
+
+    /// Writes failed (or a sync, which keeps its file dirty): tells the health and queues a
+    /// retry unless one is queued.
+    fn kept(self: &Arc<Self>, error: Option<&io::Error>) {
+        // A failed sync keeps no write but must be retried too: at least 1.
+        let unwritten = self.unwritten().max(1);
+        self.pool.health().report(&self.source(), unwritten, error);
+        if !self.retry_queued.swap(true, Ordering::AcqRel) {
+            let at = lock(&self.backoff).next(self.pool.health());
+            self.pool.push_at(at, Work::Retry(Arc::downgrade(self)));
+        }
+    }
+
+    /// Retries the kept writes: a commit of everything submitted so far. A failure queues
+    /// the next retry, success tells the health.
+    fn retry(self: &Arc<Self>) {
+        self.retry_queued.store(false, Ordering::Release);
+        let upto = self.put_seq.load(Ordering::Relaxed);
+        if let Err(e) = self.run_commit(upto) {
+            log::debug!("Retrying the kept writes of {}: {e}", self.dir.display());
+        }
     }
 }
 
