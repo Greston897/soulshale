@@ -11,12 +11,13 @@
 )]
 
 use serde_json::Value;
-use soulshale_chunk::BiomeId;
+use soulshale_chunk::{BiomeId, Biomes, PalettedContainer, Strategy};
 use soulshale_datapack::LoadedPacks;
 
 use super::BiomeRegistry;
 use super::climate::{
-    ClimateCache, ClimateSampler, ColumnSearch, ParameterList, ParameterPoint, SearchCache, target,
+    ClimateCache, ClimateSampler, ColumnSearch, ParameterList, ParameterPoint, SearchCache,
+    quantize_coord, target,
 };
 use super::preset::Preset;
 use crate::Error;
@@ -311,6 +312,7 @@ impl BiomeSource {
             min_quart,
             buffers,
             cache: SearchCache::default(),
+            last_column: 0,
         })
     }
 
@@ -341,7 +343,10 @@ impl BiomeSource {
                     .blend_biome(x, y, z)
                     .unwrap_or_else(|| resolver.noise_biome(x, y, z))
             }),
-            None => fill_biomes_from_noise(chunk, &mut resolver),
+            None => match &mut resolver {
+                ChunkResolver::Sampled(sampled) => sampled.fill(chunk),
+                ChunkResolver::PerQuart(resolver) => fill_biomes_from_noise(chunk, resolver),
+            },
         }
     }
 
@@ -477,8 +482,11 @@ pub struct SampledResolver<'a> {
     /// Temperature, vegetation, continents, erosion, depth, ridges.
     buffers: [Vec<f32>; 6],
     cache: SearchCache,
-    /// Per (x, z) column of the grid: its column search, made at its first quart.
-    columns: Vec<Option<ColumnSearch>>,
+    /// Per (x, z) column of the grid: its column search, made at its first quart, with the
+    /// raw bits of that quart's climate values other than depth.
+    columns: Vec<Option<([u32; 5], ColumnSearch)>>,
+    /// The column whose search was made last, the start of the next one.
+    last_column: usize,
 }
 
 impl BiomeResolver for SampledResolver<'_> {
@@ -491,20 +499,103 @@ impl BiomeResolver for SampledResolver<'_> {
             quart_z - self.min_quart.2,
         );
         let [t, h, c, e, d, w] = &self.buffers;
-        let target = target(t[index], h[index], c[index], e[index], d[index], w[index]);
         // The quarts of a column usually differ only in depth: one search per column then
-        // answers them all, with the results of the tree search per quart.
+        // answers them all, with the results of the tree search per quart. Equal climate
+        // values quantize equally: then only the depth is quantized.
+        let raw = [t[index], h[index], c[index], e[index], w[index]].map(f32::to_bits);
         let column = ((quart_x - self.min_quart.0)
             + (quart_z - self.min_quart.2) * self.volume.size_x) as usize;
-        if self.columns[column].is_none() {
-            self.columns[column] = self.list.column_search(&target);
+        if let Some((key, search)) = &mut self.columns[column]
+            && *key == raw
+            && let Some(found) =
+                self.list
+                    .search_in_column_at(search, quantize_coord(d[index]), &mut self.cache)
+        {
+            return *self.list.value_at(found);
         }
-        if let Some(search) = &self.columns[column]
+        let target = target(t[index], h[index], c[index], e[index], d[index], w[index]);
+        if self.columns[column].is_none() {
+            let near = self.columns[self.last_column]
+                .as_ref()
+                .map(|(_, near)| near);
+            if let Some(search) = self.list.column_search(&target, near) {
+                self.columns[column] = Some((raw, search));
+                self.last_column = column;
+            }
+        }
+        if let Some((_, search)) = &mut self.columns[column]
             && let Some(found) = self.list.search_in_column(search, &target, &mut self.cache)
         {
             return *self.list.value_at(found);
         }
         *self.list.find_value(&target, &mut self.cache)
+    }
+}
+
+impl SampledResolver<'_> {
+    /// [`fill_biomes_from_noise`] of the chunk whose quarts the resolver sampled, with the
+    /// closest entries of each column worked out column by column first: the same searches
+    /// with the same results and search cache states as quart by quart.
+    fn fill(&mut self, chunk: &mut ProtoChunk) {
+        const NONE: (i64, i64, u32) = (0, 0, u32::MAX);
+        let pos = chunk.pos();
+        let sections = chunk.biome_sections().len();
+        let volume = self.volume;
+        if self.min_quart != (pos.x << 2, chunk.min_y() >> 2, pos.z << 2)
+            || (volume.size_x, volume.size_z) != (4, 4)
+            || volume.size_y as usize != sections * 4
+        {
+            fill_biomes_from_noise(chunk, self);
+            return;
+        }
+        let height = volume.size_y as usize;
+        // Per column (x + 4 z) and quart height: the quantized depth and the column's closest
+        // entry as `(depth, distance, entry)`, if the quart's climate is the column's apart
+        // from depth (`u32::MAX`: not).
+        let mut closest = Vec::with_capacity(16 * height);
+        let [t, h, c, e, d, w] = &self.buffers;
+        let raw = |i: usize| [t[i], h[i], c[i], e[i], w[i]].map(f32::to_bits);
+        for column in 0..16 {
+            let (x, z) = (column as i32 & 3, column as i32 >> 2);
+            // The column's search is made at its first quart, the bottom one.
+            let first = volume.index(x, 0, z);
+            let key = raw(first);
+            let target = target(t[first], h[first], c[first], e[first], d[first], w[first]);
+            let near = self.columns[self.last_column]
+                .as_ref()
+                .map(|(_, near)| near);
+            let Some(search) = self.list.column_search(&target, near) else {
+                closest.resize(closest.len() + height, NONE);
+                continue;
+            };
+            self.columns[column] = Some((key, search));
+            self.last_column = column;
+            closest.extend((0..volume.size_y).map(|y| {
+                let i = volume.index(x, y, z);
+                if raw(i) != key {
+                    return NONE;
+                }
+                let depth = quantize_coord(d[i]);
+                self.list
+                    .column_closest(&search, depth)
+                    .map_or(NONE, |(distance, entry)| (depth, distance, entry))
+            }));
+        }
+        let (min_x, min_z) = (self.min_quart.0, self.min_quart.2);
+        let min_y = self.min_quart.1;
+        fill_noise_sections(chunk, |qx, qy, qz| {
+            let column = ((qx - min_x) + (qz - min_z) * 4) as usize;
+            let (depth, distance, entry) = closest[column * height + (qy - min_y) as usize];
+            if entry != u32::MAX
+                && let Some((_, search)) = &mut self.columns[column]
+            {
+                let index =
+                    self.list
+                        .settle_in_column(search, depth, (distance, entry), &mut self.cache);
+                return *self.list.value_at(index);
+            }
+            self.noise_biome(qx, qy, qz)
+        });
     }
 }
 
@@ -531,21 +622,29 @@ impl BiomeResolver for ChunkResolver<'_> {
 /// `LevelChunkSection.fillBiomesFromNoise` order (x, then y, then z innermost). The order is
 /// part of the result, as it drives the R-tree search cache.
 pub fn fill_biomes_from_noise(chunk: &mut ProtoChunk, resolver: &mut impl BiomeResolver) {
+    fill_noise_sections(chunk, |qx, qy, qz| resolver.noise_biome(qx, qy, qz));
+}
+
+/// [`fill_biomes_from_noise`] with the noise biome of each quart from `biome(quart_x, quart_y,
+/// quart_z)`, called in that order.
+fn fill_noise_sections(chunk: &mut ProtoChunk, mut biome: impl FnMut(i32, i32, i32) -> BiomeId) {
     let pos = chunk.pos();
     let (quart_min_x, quart_min_z) = (pos.x << 2, pos.z << 2);
     let min_section = chunk.min_y() >> 4;
     let sections = chunk.biome_sections().len() as i32;
-    for section_y in min_section..min_section + sections {
+    let mut values = [0; Biomes::ENTRIES];
+    for (index, section_y) in (min_section..min_section + sections).enumerate() {
         let quart_min_y = section_y << 2;
         for x in 0..4 {
             for y in 0..4 {
                 for z in 0..4 {
                     let (qx, qy, qz) = (quart_min_x + x, quart_min_y + y, quart_min_z + z);
-                    let biome = resolver.noise_biome(qx, qy, qz);
-                    chunk.set_noise_biome(qx, qy, qz, biome);
+                    values[Biomes::index(x as u32, y as u32, z as u32)] = biome(qx, qy, qz);
                 }
             }
         }
+        // The section's container at once, as it is stored (`repacked`).
+        chunk.set_noise_biome_section(index, PalettedContainer::from_values(&values));
     }
 }
 
