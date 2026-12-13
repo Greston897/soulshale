@@ -36,6 +36,15 @@ pub trait Scheduler: Send + Sync + 'static {
     /// Queues a job of a running tick phase. Urgent jobs run before any background job.
     fn spawn_urgent(&self, job: Job);
 
+    /// [`Scheduler::spawn_urgent`] only if that would not block the calling thread (the urgent
+    /// queue's lock is free); otherwise the job comes back. For a thread that waits for chunk
+    /// jobs and lends the tick helpers to them: it must never wait for a lock while it waits
+    /// anyway, it runs the jobs itself instead.
+    fn try_spawn_urgent(&self, job: Job) -> Result<(), Job> {
+        self.spawn_urgent(job);
+        Ok(())
+    }
+
     /// Queues a background job. Lower `priority` runs first; equal priorities run in
     /// submission order.
     fn spawn_background(&self, priority: u32, job: Job);

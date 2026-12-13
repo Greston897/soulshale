@@ -240,6 +240,7 @@ impl Chunks {
         tell: bool,
         done: impl Fn(&Self, &system::ChunkSystem) -> bool,
     ) -> bool {
+        let mut last_progress = soulshale_platform::time::now();
         loop {
             let mut progress = self.drain_done(system);
             self.apply_level_changes(system);
@@ -249,6 +250,7 @@ impl Chunks {
             progress |= system.dispatch(self);
             // A blocked check may add a generation ticket: its level changes come first.
             if progress || !self.level_changes.is_empty() {
+                last_progress = soulshale_platform::time::now();
                 continue;
             }
             if !system.may_progress() {
@@ -257,7 +259,20 @@ impl Chunks {
             // The tick waits anyway: it runs a queued job itself rather than waiting for a
             // worker (lower priority, maybe without a core on a busy machine).
             if tell && self.slots.executor.help() {
+                last_progress = soulshale_platform::time::now();
                 continue;
+            }
+            // A job that never reports back (lost, or held by a thread that waits for this
+            // one) must not hang the thread until the watchdog ends the server.
+            if last_progress.elapsed() > self.stall_limit {
+                log::error!(
+                    "A synchronous chunk load in {} made no progress for {} s ({} chunk jobs \
+                     in flight, none of them finished or queued to run here); it gives up",
+                    self.info.dimension,
+                    self.stall_limit.as_secs(),
+                    system.in_flight
+                );
+                return false;
             }
             match self
                 .done_rx
@@ -265,7 +280,10 @@ impl Chunks {
                 .unwrap_or_else(PoisonError::into_inner)
                 .recv_timeout(Duration::from_millis(1))
             {
-                Ok(job) => self.apply_done(job, system),
+                Ok(job) => {
+                    self.apply_done(job, system);
+                    last_progress = soulshale_platform::time::now();
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return false,
             }

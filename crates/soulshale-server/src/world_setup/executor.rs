@@ -24,7 +24,7 @@
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use soulshale_world::chunks::Executor;
 
@@ -123,7 +123,13 @@ impl ComputeExecutor {
             return;
         }
         let helpers = self.compute.phase_threads().saturating_sub(1);
-        let want = helpers.min(lock(&self.open).heap.len().saturating_sub(1));
+        // Never wait for a lock here: the waiting thread runs the jobs itself instead.
+        let queued = match self.open.try_lock() {
+            Ok(open) => open.heap.len(),
+            Err(TryLockError::Poisoned(open)) => open.into_inner().heap.len(),
+            Err(TryLockError::WouldBlock) => return,
+        };
+        let want = helpers.min(queued.saturating_sub(1));
         let mut lent = self.lend.helpers.load(AtomicOrdering::Acquire);
         while lent < want {
             match self.lend.helpers.compare_exchange_weak(
@@ -133,11 +139,13 @@ impl ComputeExecutor {
                 AtomicOrdering::Acquire,
             ) {
                 Ok(_) => {
-                    lent_job(
+                    if !lent_job(
                         self.compute.clone(),
                         Arc::clone(&self.open),
                         Arc::clone(&self.lend),
-                    );
+                    ) {
+                        return;
+                    }
                     lent += 1;
                 }
                 Err(now) => lent = now,
@@ -300,19 +308,30 @@ fn run_open(open: &Mutex<OpenJobs>) -> bool {
 /// Queues a lent tick helper's turn as an urgent job: on a tick helper, while a thread waits,
 /// it runs one queued job and queues its next turn behind the urgent jobs of the tick phases
 /// queued meanwhile; else it ends the loan. A thread that waits for its own tick phase and
-/// takes the turn ([`crate::compute::Scheduler::help`]) ends it too.
-fn lent_job(compute: Compute, open: Arc<Mutex<OpenJobs>>, lend: Arc<Lend>) {
+/// takes the turn ([`crate::compute::Scheduler::help`]) ends it too. The turn is queued only
+/// if that does not block ([`crate::compute::Scheduler::try_spawn_urgent`]): a waiting world
+/// thread that met a held urgent queue (a hang of 60 s in a plugin's world creation) runs the
+/// jobs itself instead. `false` (and the loan ended) if it was not queued.
+fn lent_job(compute: Compute, open: Arc<Mutex<OpenJobs>>, lend: Arc<Lend>) -> bool {
     let scheduler = compute.clone();
-    scheduler.scheduler().spawn_urgent(Box::new(move || {
+    let helpers = Arc::clone(&lend);
+    let turn: crate::compute::Job = Box::new(move || {
         if crate::compute::on_tick_helper()
             && lend.waits.load(AtomicOrdering::Acquire) > 0
             && run_open(&open)
         {
+            // Not queued: it ended the loan.
             lent_job(compute, open, lend);
         } else {
             lend.helpers.fetch_sub(1, AtomicOrdering::AcqRel);
         }
-    }));
+    });
+    if scheduler.scheduler().try_spawn_urgent(turn).is_err() {
+        // The job is dropped unrun: it never ends the loan itself.
+        helpers.helpers.fetch_sub(1, AtomicOrdering::AcqRel);
+        return false;
+    }
+    true
 }
 
 /// Turns at the normal priority (on the plugin threads) that run the queued jobs, lowest
@@ -463,5 +482,95 @@ mod tests {
         assert!(!executor.help());
         executor.blocked(false);
         assert_eq!(*lock(&ran), [1, 3, 5]);
+    }
+
+    /// A pool whose urgent queue's lock another thread holds: queuing an urgent job blocks.
+    #[derive(Default)]
+    struct Held {
+        urgent: Mutex<()>,
+        kept: Mutex<Vec<Job>>,
+    }
+
+    impl Scheduler for Held {
+        fn workers(&self) -> usize {
+            2
+        }
+        fn spawn_urgent(&self, job: Job) {
+            let _queue = lock(&self.urgent);
+            lock(&self.kept).push(job);
+        }
+        fn try_spawn_urgent(&self, job: Job) -> Result<(), Job> {
+            match self.urgent.try_lock() {
+                Ok(_queue) => {
+                    lock(&self.kept).push(job);
+                    Ok(())
+                }
+                Err(_) => Err(job),
+            }
+        }
+        fn spawn_background(&self, _priority: u32, job: Job) {
+            lock(&self.kept).push(job);
+        }
+        fn help(&self) -> bool {
+            false
+        }
+        fn spawn_thread(
+            &self,
+            _name: String,
+            _body: Job,
+        ) -> std::io::Result<std::thread::JoinHandle<()>> {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
+        fn shutdown(&self) {}
+    }
+
+    /// A waiting world thread that lends the tick helpers while the urgent queue's lock is
+    /// held elsewhere runs the queued jobs itself instead of waiting for that lock (a plugin's
+    /// world creation hung 60 s there in its spawn search).
+    #[test]
+    fn a_waiting_thread_never_blocks_on_lending_the_helpers() {
+        let limits = Limits {
+            cpu: 4.0,
+            cpu_source: "test",
+            allowed_cpus: 4.0,
+            memory: None,
+            memory_source: "test",
+        };
+        let pool = Arc::new(Held::default());
+        let executor = Arc::new(ComputeExecutor::new(
+            Compute::new(pool.clone()),
+            Arc::new(Budget::new(limits, 0, true)),
+            false,
+        ));
+        let ran = Arc::new(AtomicUsize::new(0));
+        for priority in 0..4 {
+            let ran = Arc::clone(&ran);
+            executor.spawn(
+                priority,
+                Box::new(move || {
+                    ran.fetch_add(1, AtomicOrdering::Relaxed);
+                }),
+            );
+        }
+        let held = lock(&pool.urgent);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waiter = Arc::clone(&executor);
+        let spawned = soulshale_platform::thread::named("waiter".to_owned()).spawn(move || {
+            waiter.blocked(true);
+            let mut helped = 0;
+            while waiter.help() {
+                helped += 1;
+            }
+            waiter.blocked(false);
+            let _ = tx.send(helped);
+        });
+        assert!(spawned.is_ok());
+        let helped = rx
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("the waiting thread blocked on the urgent queue's lock");
+        drop(held);
+        assert_eq!(helped, 4);
+        assert_eq!(ran.load(AtomicOrdering::Relaxed), 4);
+        assert_eq!(executor.lend.helpers.load(AtomicOrdering::Acquire), 0);
     }
 }
