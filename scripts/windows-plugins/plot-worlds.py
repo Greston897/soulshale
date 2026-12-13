@@ -31,7 +31,7 @@ def wait(text, secs, start=0):
             return True
         if server.poll() is not None:
             return False
-        time.sleep(1)
+        time.sleep(0.2)
     return False
 
 
