@@ -450,7 +450,8 @@ export const tunnel = {
     } catch {
       // No pass yet.
     }
-    const ticket = newId() + newId();
+    // 32 hex digits (16 random bytes): the relay and the server take no other ticket.
+    const ticket = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
     // A relay that does not answer must not hold the start: the first ask gives up after 5 s.
     const state = async (ms = 10000) =>
       (await fetch(`${endpoints.captcha}/captcha/state?t=${ticket}`, { cache: 'no-store', signal: AbortSignal.timeout(ms) })).json();
