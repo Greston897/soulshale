@@ -33,6 +33,10 @@ version shows its section.
   once into `plugins/soulshale-trim/config.toml`; an unfinished trim goes on and existing undo
   stores stay usable once the plugin is installed. The server still does the removal itself:
   only chunks that are not loaded, have no player near and were not saved since the scan.
+- New optional plugin for live server numbers in the tab list
+  (`soulshale-<version>-mc<minecraft>-tablist.vlp` of the release, into `plugins/`): the footer
+  of every player's list shows the server's RAM and CPU (optionally the tick time), updated every
+  minute ([tab-list numbers](docs/tablist.md)).
 
 ## 0.1.0-beta.31
 

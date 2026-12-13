@@ -217,7 +217,6 @@ impl Connection {
                 let full_resync = p.state_id != view.menu.state.state_id();
                 view.menu.state.suppress_remote = true;
                 crate::menu::container::click(view, p.slot, p.button, p.input, ctx, drops);
-                view.craft_prepare_event(hooks, actor.uuid);
                 view.flush_result_updates(sink);
                 crate::menu::receive_predictions(&mut view.menu.state, &p.changed, &p.carried);
                 view.menu.state.suppress_remote = false;

@@ -4,11 +4,12 @@
 use soulshale_protocol::codec::{Encode, write_str, write_varint};
 use soulshale_protocol::ids;
 use soulshale_protocol::packets::play::serverbound::{
-    Attack, CommandSuggestion, ContainerClick, ContainerClose, ContainerInput, DigAction, Hand,
-    HashedStack, Input, Interact, MoveFlags, MovePlayerPosRot, PickItemFromBlock, PlayerAction,
-    PlayerActionPacket, PlayerCommand, PlayerInput, Punch, SetCarriedItem, UseItem, UseItemOn,
+    Attack, CommandSuggestion, ContainerClick, ContainerClose, ContainerInput, CustomClickAction,
+    DigAction, Hand, HashedStack, Input, Interact, MoveFlags, MovePlayerPosRot, PickItemFromBlock,
+    PlayerAction, PlayerActionPacket, PlayerCommand, PlayerInput, Punch, SetCarriedItem, UseItem,
+    UseItemOn,
 };
-use soulshale_protocol::types::{BlockPos, LpVec3, Vec3};
+use soulshale_protocol::types::{BlockPos, Identifier, LpVec3, RawBytes, Vec3};
 
 use crate::bot::{BotResult, Conn, body, next};
 
@@ -38,7 +39,8 @@ pub(crate) fn log_text(bot: &str, kind: &str, json: &str, name: Option<&str>) {
 /// Sends one `say` text: a block action (`!dig`, `!use`, `!slot`, `!pick <x> <y> <z>`: a
 /// middle click on the block), a click into the menu
 /// `screen` opened last (`!click <slot> [button]`, `!shift <slot>`, `!close`), a tab completion
-/// request (`!tab <line>`, the answer in the view's effects), a player action (see
+/// request (`!tab <line>`, the answer in the view's effects), a dialog's custom click
+/// (`!customclick <id> [key=value ...]`, see [`click_payload`]), a player action (see
 /// [`player_action`]), a command or chat.
 pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) -> BotResult<()> {
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -127,6 +129,14 @@ pub(crate) fn say(conn: &mut Conn, text: &str, sequence: &mut i32, screen: i32) 
         Some("!close") => conn.queue(&ContainerClose {
             container_id: screen,
         })?,
+        Some("!customclick") => {
+            if let Some(id) = words.get(1).and_then(|id| Identifier::new(id).ok()) {
+                conn.queue(&CustomClickAction {
+                    id,
+                    payload: RawBytes(click_payload(words.get(2..).unwrap_or_default())),
+                })?;
+            }
+        }
         _ => match text.strip_prefix('/') {
             Some(command) => {
                 let mut b = body(ids::play::serverbound::CHAT_COMMAND);
@@ -234,6 +244,37 @@ fn player_action(conn: &mut Conn, words: &[&str], sequence: &mut i32) -> BotResu
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// The payload of a custom click as the client sends a dialog's inputs: a network NBT compound
+/// of `key=value` pairs (`true`/`false` a byte as a boolean input, a number ending in `f` a
+/// float as a number range, anything else a string as a text input).
+fn click_payload(pairs: &[&str]) -> Vec<u8> {
+    let mut b = vec![10];
+    for (key, value) in pairs.iter().filter_map(|p| p.split_once('=')) {
+        let float = value.strip_suffix('f').and_then(|v| v.parse::<f32>().ok());
+        let tag: u8 = match (value, float) {
+            ("true" | "false", _) => 1,
+            (_, Some(_)) => 5,
+            _ => 8,
+        };
+        b.push(tag);
+        nbt_str(&mut b, key);
+        match (tag, float) {
+            (1, _) => b.push(u8::from(value == "true")),
+            (5, Some(f)) => b.extend_from_slice(&f.to_be_bytes()),
+            _ => nbt_str(&mut b, value),
+        }
+    }
+    b.push(0);
+    b
+}
+
+/// A string as NBT writes it: its length as an unsigned short, then its (ASCII) bytes.
+fn nbt_str(b: &mut Vec<u8>, s: &str) {
+    let len = u16::try_from(s.len()).unwrap_or(u16::MAX);
+    b.extend_from_slice(&len.to_be_bytes());
+    b.extend_from_slice(&s.as_bytes()[..usize::from(len)]);
 }
 
 /// An unsigned `chat` message: message, timestamp, salt, no signature, no acknowledgements.

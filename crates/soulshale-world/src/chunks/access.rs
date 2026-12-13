@@ -269,12 +269,30 @@ impl Chunks {
         out.append(&mut self.block_changes);
     }
 
-    /// Live chunks whose post-processing marks can be handled now (their 3 × 3 area is full),
-    /// with the marks; the marks are removed from the chunks.
+    /// Live chunks whose post-processing marks can be handled now, with the marks; the marks
+    /// are removed from the chunks. Vanilla runs `LevelChunk.postProcessGeneration` in
+    /// `ChunkMap.prepareTickingChunk`: only once the chunk's level reaches block ticking and
+    /// its 3 × 3 area is full. A full chunk at the border of the loaded area (level 33) keeps
+    /// its marks even if its neighbours are loaded full, and generation's water does not flow
+    /// nor do its leaves schedule ticks before it ticks.
     pub fn take_post_processing(&mut self, out: &mut Vec<(ChunkPos, Vec<BlockPos>)>) {
+        if self.defer_ticking {
+            return;
+        }
         let mut index = 0;
         while index < self.post_process.len() {
             let (pos, hint) = self.post_process[index];
+            match self.holders.get(&pos) {
+                None => {
+                    self.post_process.swap_remove(index);
+                    continue;
+                }
+                Some(h) if h.level > BLOCK_TICKING_LEVEL => {
+                    index += 1;
+                    continue;
+                }
+                Some(_) => {}
+            }
             let at =
                 |i: u8| ChunkPos::new(pos.x + i32::from(i % 3) - 1, pos.z + i32::from(i / 3) - 1);
             let not_full = if self.is_loaded_full(at(hint)) {
@@ -288,15 +306,31 @@ impl Chunks {
                 continue;
             }
             self.post_process.swap_remove(index);
-            if let Some(holder) = self.holders.map_mut().get_mut(&pos)
-                && let Some(chunk) = holder.chunk.as_mut()
-            {
-                let marks = std::mem::take(&mut Arc::make_mut(chunk).post_processing);
-                holder.touch(pos, &mut self.changed);
-                self.ready.changed(pos);
-                out.push((pos, marks));
-            }
+            out.push((pos, self.take_marks(pos)));
         }
+    }
+
+    /// The post-processing marks of one of [`Chunks::ticking_starts`] (none if it has none),
+    /// removed from the chunk.
+    pub fn take_post_processing_of(&mut self, pos: ChunkPos) -> Vec<BlockPos> {
+        let Some(index) = self.post_process.iter().position(|&(p, _)| p == pos) else {
+            return Vec::new();
+        };
+        self.post_process.swap_remove(index);
+        self.take_marks(pos)
+    }
+
+    fn take_marks(&mut self, pos: ChunkPos) -> Vec<BlockPos> {
+        let Some(holder) = self.holders.map_mut().get_mut(&pos) else {
+            return Vec::new();
+        };
+        let Some(chunk) = holder.chunk.as_mut() else {
+            return Vec::new();
+        };
+        let marks = std::mem::take(&mut Arc::make_mut(chunk).post_processing);
+        holder.touch(pos, &mut self.changed);
+        self.ready.changed(pos);
+        marks
     }
 
     /// Changes a full chunk in place (`/fillbiome`'s `fillBiomesFromNoise`): the chunk is saved

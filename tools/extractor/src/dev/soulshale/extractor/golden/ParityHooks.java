@@ -62,6 +62,11 @@ public final class ParityHooks {
   private record DeferredLoad(
       EntityStorage storage, ChunkPos pos, CompletableFuture<Object> future) {}
 
+  private static boolean deferTicking;
+  private static final List<DeferredTicking> deferredTicking = new ArrayList<>();
+
+  private record DeferredTicking(int x, int z, Runnable task) {}
+
   private ParityHooks() {}
 
   /** Replaces {@code RandomSupport.generateUniqueSeed()}: the same sequence on every run. */
@@ -418,4 +423,49 @@ public final class ParityHooks {
     }
   }
 
+
+  /**
+   * Replaces the main thread executor of {@code ChunkMap.prepareTickingChunk}: while {@link
+   * #deferTicking} is on, the task that post-processes a chunk's generation and unpacks its
+   * stored ticks ({@code postProcessGeneration}, {@code startTickingChunk}) waits for {@link
+   * #flushTicking}, which runs the waiting ones by x, then z. Vanilla runs them in the order its
+   * loading threads complete the chunks' neighbours; the order decides the sub-tick order of
+   * the ticks they schedule and so which of two neighbouring leaves updates first.
+   */
+  public static java.util.concurrent.Executor tickingExecutor(
+      java.util.concurrent.Executor vanilla, Object holder) {
+    ChunkPos pos = ((net.minecraft.server.level.ChunkHolder) holder).getPos();
+    return task -> {
+      synchronized (ParityHooks.class) {
+        if (deferTicking) {
+          deferredTicking.add(new DeferredTicking(pos.x(), pos.z(), task));
+          return;
+        }
+      }
+      vanilla.execute(task);
+    };
+  }
+
+  /** Whether chunks that become ticking wait for {@link #flushTicking}. */
+  public static synchronized void deferTicking(boolean defer) {
+    deferTicking = defer;
+  }
+
+  /** Whether chunks wait to start ticking. */
+  public static synchronized boolean hasDeferredTicking() {
+    return !deferredTicking.isEmpty();
+  }
+
+  /** Starts the waiting chunks ticking, by x, then z (on the main thread). */
+  public static void flushTicking() {
+    List<DeferredTicking> tasks;
+    synchronized (ParityHooks.class) {
+      tasks = new ArrayList<>(deferredTicking);
+      deferredTicking.clear();
+    }
+    tasks.sort(Comparator.comparingInt(DeferredTicking::x).thenComparingInt(DeferredTicking::z));
+    for (DeferredTicking t : tasks) {
+      t.task().run();
+    }
+  }
 }

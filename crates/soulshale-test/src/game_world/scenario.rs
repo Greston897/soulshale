@@ -817,6 +817,11 @@ impl GameWorld {
         for ticket in expire {
             self.level.chunks.remove_ticket(ticket);
         }
+        // In a snapshot the recorder starts the chunks ticking once everything is loaded, by
+        // x, then z (`ScenarioRecorder.settle`).
+        let ordered = self.spec.snapshot.is_some();
+        self.level.chunks.set_defer_ticking(ordered);
+        let mut settled = false;
         for round in 0..SETTLE_LIMIT {
             // The chunk system and the entity manager only: no game tick. The recorder's
             // `drainEveryTask` runs `prepareTickingChunk` too: chunks that became ticking
@@ -829,9 +834,18 @@ impl GameWorld {
             self.level.load_pending_entities();
             self.level.post_process();
             if round > 0 && self.settled() {
-                return Ok(());
+                settled = true;
+                break;
             }
         }
-        Err("the chunk system does not settle".to_owned())
+        if ordered {
+            self.level.chunks.set_defer_ticking(false);
+            self.level.start_ticking_in_order();
+        }
+        if settled {
+            Ok(())
+        } else {
+            Err("the chunk system does not settle".to_owned())
+        }
     }
 }

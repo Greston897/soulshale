@@ -1,3 +1,3 @@
 tick = 1749
-cause = "Session replay 30100/2026-12-05_10-45-08 segment s3: a block_update to p0 carries state id 2033 where Vanilla sends 2031 (two states apart: another value of a boolean property of the same block); the segment's world already differs in leaves distances from its first ticks (session_block, part 3), not analysed further"
-owner = "world-developer (leaves distance)"
+cause = "Session replay 30100/2026-12-05_10-45-08 segment s3: a block_update to p0 carries state id 2033 where Vanilla sends 2031 (two states apart: another value of a boolean property of the same block); the segment's blocks now replay equal (its leaves distances were fixed with the ordered ticking start of a snapshot), so the cause is elsewhere, not analysed"
+owner = "world-developer (block update state)"

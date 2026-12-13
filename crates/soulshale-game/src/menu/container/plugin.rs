@@ -319,8 +319,8 @@ pub fn craft_prepare_now(
     // The result goes out with it, so the player's tick does not ask the plugins again.
     with_player(level, player, |inv, level, _, pos, _, sink| {
         if inv.container.is_some() {
+            // The crafting table's handlers ran when the plugin's change computed the result.
             with_view(inv, level, pos, None, None, |view| {
-                view.craft_prepare_event(hooks, uuid);
                 if view.menu.kind == MenuKind::Crafting && !view.menu.plugin {
                     view.flush_result_updates(sink);
                 }

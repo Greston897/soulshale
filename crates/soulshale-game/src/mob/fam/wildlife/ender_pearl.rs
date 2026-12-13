@@ -25,6 +25,7 @@ use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 use super::snowball::{Flight, fly, thrown_source};
 use crate::entities::Entities;
 use crate::item::ItemStack;
+use crate::mob::WorldAction;
 use crate::mob::missile::{self, MissileData, MissileKind, MissileTick};
 use crate::portal::{PearlArrival, TravelRequest};
 use crate::survival::damage::DamageSource;
@@ -167,7 +168,9 @@ fn owner(t: &mut MissileTick<'_, '_>) -> Owner {
 }
 
 /// `Projectile.onHit` of a pearl: `onHitEntity` (a damage-free hit), the block's reaction,
-/// the `PROJECTILE_LAND` game event, then the owner's teleport.
+/// the `PROJECTILE_LAND` game event, then the owner's teleport. Returns `true` when the hit
+/// made an explosion (an end crystal's): Vanilla's explodes inside the hit, while the owner is
+/// still away, so the teleport waits behind the queued explosion ([`WorldAction::PearlLanding`]).
 fn pearl_hit(
     t: &mut MissileTick<'_, '_>,
     owner: Owner,
@@ -175,16 +178,55 @@ fn pearl_hit(
     target: Option<EntityId>,
     block: Option<soulshale_base::BlockPos>,
     at: Vec3,
-) {
+) -> bool {
+    let queued = t.cx.actions.len();
     if let Some(target) = target {
         let source = thrown_source(t, owner_id);
         crate::mob::combat::hurt(t.level, t.ents, t.env, t.cx, target, source, 0.0);
     }
+    let exploded = t.cx.actions.get(queued..).is_some_and(|new| {
+        new.iter()
+            .any(|a| matches!(a, WorldAction::Explode(_) | WorldAction::ExplodeWith { .. }))
+    });
     if let Some(block) = block {
         crate::mob::missile::hit_block(t.level, t.cx, t.id, block, at);
     }
     crate::mob::missile::land_event(t.env.out, t.level, t.id, owner_id, block, at);
-    on_hit(t, owner);
+    if exploded {
+        t.cx.actions.push(WorldAction::PearlLanding(t.id));
+    } else {
+        on_hit(t, owner);
+    }
+    exploded
+}
+
+/// [`WorldAction::PearlLanding`]: the owner's teleport of `pearl` after the explosion its hit
+/// made; the owner is looked up again (the explosion may have killed it).
+pub fn land_after(
+    level: &crate::level::Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut crate::mob::MobContext,
+    pearl: EntityId,
+) {
+    if ents
+        .missile(pearl)
+        .is_none_or(|d| d.kind != MissileKind::EnderPearl || d.removed)
+    {
+        return;
+    }
+    let mut t = MissileTick {
+        level,
+        ents,
+        env,
+        cx,
+        id: pearl,
+    };
+    let owner = owner(&mut t);
+    on_hit(&mut t, owner);
+    if t.ents.missile(pearl).is_some_and(|d| d.removed) {
+        t.cx.discarded.push(pearl);
+    }
 }
 
 /// Paper's `Projectile.hitEntity` of a pearl: its hit on `target` at `at`, the owner's
@@ -222,7 +264,12 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
     } else {
         let owner_id = t.ents.missile(t.id).and_then(|d| d.owner);
         match fly(t) {
-            Flight::Hit(target, block, at) => pearl_hit(t, owner, owner_id, target, block, at),
+            Flight::Hit(target, block, at) => {
+                // The landing waits for the explosion; the pearl keeps no ticket meanwhile.
+                if pearl_hit(t, owner, owner_id, target, block, at) {
+                    return;
+                }
+            }
             Flight::Miss | Flight::Gone => {}
             // Its new world moves it; no ticket stays here.
             Flight::Away => return,

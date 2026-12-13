@@ -100,6 +100,9 @@ pub struct ContainerMenu {
     pub local: Vec<ItemStack>,
     /// Crafting results to send right away (`slotChangedCraftingGrid`).
     result_updates: Vec<ItemStack>,
+    /// Its `CRAFT_PREPARE` handlers run: a grid they change computes the result without
+    /// asking them again (no endless recursion).
+    preparing: bool,
     /// The menu's own data slots (stonecutter selection, anvil cost, smithing error).
     pub data: Vec<i32>,
     /// `AnvilMenu.itemName`.
@@ -306,30 +309,6 @@ impl ContainerView<'_> {
         writes == self.level.plugin_writes()
             || menu_still_valid(self.menu, self.level, player, in_range, in_entity_range)
     }
-
-    /// `CRAFT_PREPARE` for a crafting table result computed since the last
-    /// [`Self::flush_result_updates`]: plugins may replace it before it is sent.
-    pub fn craft_prepare_event(&mut self, hooks: &dyn crate::hooks::GameHooks, player: u128) {
-        if self.menu.kind != MenuKind::Crafting
-            || self.menu.plugin
-            || self.menu.result_updates.is_empty()
-        {
-            return;
-        }
-        let menu = &mut *self.menu;
-        let result = menu.local.first().cloned().unwrap_or_default();
-        let grid = (menu.local.get(1..10).unwrap_or_default(), 3, 3);
-        let world = crate::hooks::HookWorld::NONE;
-        if let Some(new) = super::craft_prepare_event(hooks, world, player, &result, grid) {
-            menu.state.set_remote(0, &new);
-            if let Some(last) = menu.result_updates.last_mut() {
-                *last = new.clone();
-            }
-            if let Some(slot) = menu.local.first_mut() {
-                *slot = new;
-            }
-        }
-    }
 }
 
 /// The stack in a container slot of an open container menu.
@@ -409,8 +388,41 @@ impl ContainerView<'_> {
         if let Some(slot) = self.menu.local.get_mut(0) {
             *slot = result.clone();
         }
+        let result = self.craft_prepare(result);
         self.menu.state.set_remote(0, &result);
         self.menu.result_updates.push(result);
+    }
+
+    /// Bukkit's `PrepareItemCraftEvent` (`CRAFT_PREPARE`) of the result just computed, at once
+    /// like `slotChangedCraftingGrid` fires it: also between the crafts of a quick move, so a
+    /// result plugins deny is not taken again. The handlers get the menu lent and read the grid
+    /// as it is now. The result as they leave it.
+    fn craft_prepare(&mut self, result: ItemStack) -> ItemStack {
+        if self.menu.plugin || self.menu.preparing {
+            return result;
+        }
+        let Some(hooks) = self.level.hooks_for(crate::hooks::EventKind::CraftPrepare) else {
+            return result;
+        };
+        self.menu.preparing = true;
+        let new = super::craft_prepare_event_lent(&*hooks, self.menu.player, self, |view| {
+            let menu = &*view.menu;
+            (
+                menu.local.first().unwrap_or(&ItemStack::EMPTY),
+                (menu.local.get(1..10).unwrap_or_default(), 3, 3),
+            )
+        });
+        self.menu.preparing = false;
+        let slot = self.menu.local.get_mut(0);
+        match (new, slot) {
+            (Some(new), Some(slot)) => {
+                *slot = new.clone();
+                new
+            }
+            // Unchanged, or a handler changed the grid (its result was computed then).
+            (None, Some(slot)) => slot.clone(),
+            (new, None) => new.unwrap_or(result),
+        }
     }
 
     fn can_smelt(&self, stack: &ItemStack) -> bool {
@@ -763,6 +775,7 @@ fn open_with(
         opened_on: opened_on(level, request.storage),
         local,
         result_updates: Vec::new(),
+        preparing: false,
         data,
         item_name: None,
         repair_item_count_cost: 0,

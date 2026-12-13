@@ -67,7 +67,6 @@ impl Connection {
             play.inventory.flush_result_updates(sink);
             ghost
         } else {
-            let hooks = play.hooks;
             let PlayContext {
                 level,
                 inventory,
@@ -133,7 +132,6 @@ impl Connection {
                         creative,
                         drops,
                     );
-                    view.craft_prepare_event(hooks, actor.uuid);
                     view.flush_result_updates(sink);
                     ghost
                 },
