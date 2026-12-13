@@ -134,7 +134,8 @@ impl Conn {
     /// Queues a packet for the world. A full queue means the world is not draining this
     /// connection fast enough (SEC-17): a player is kicked, an operator's burst (a schematic
     /// pasted with commands) waits until the world took packets, so nothing is lost or
-    /// reordered and the queue stays bounded.
+    /// reordered and the queue stays bounded. A packet arriving after the world dropped the
+    /// queue is not handled.
     async fn queue(
         &mut self,
         tx: &InboundSender,
@@ -155,7 +156,12 @@ impl Conn {
                         return Ok(());
                     }
                 }
-                Offer::Full(_) | Offer::Closed => {
+                // The world took the player out (it drops the queue before it ends the
+                // session or closes the connection, `waitingForSwitchToConfig`): like
+                // Vanilla's `shouldHandleMessage`, the packet is not handled. Not the client
+                // sending too much.
+                Offer::Closed => return Ok(()),
+                Offer::Full(_) => {
                     log::warn!(
                         "{} sent more packets than the server handles: {} wait",
                         self.who(),
