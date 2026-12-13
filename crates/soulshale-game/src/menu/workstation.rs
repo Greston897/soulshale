@@ -1309,13 +1309,7 @@ impl ContainerView<'_> {
             None => self.level.random().next_int(),
         };
         if let Some(xp) = self.xp.as_deref_mut() {
-            xp.level -= cost;
-            if xp.level < 0 {
-                xp.level = 0;
-                xp.progress = 0.0;
-                xp.total = 0;
-            }
-            xp.seed = new_seed;
+            xp.enchantment_performed(cost, new_seed);
         }
         let mut result = item;
         if item::item_id(&result) == items::BOOK {
