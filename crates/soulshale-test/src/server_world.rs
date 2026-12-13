@@ -408,7 +408,7 @@ impl ServerWorld {
         let ordered = spec.snapshot.is_some();
         for (id, _) in areas {
             let level = self.server.world(*id).level_mut();
-            level.chunks.set_defer_ticking(ordered);
+            level.set_defer_ticking(ordered);
         }
         for _ in 0..SETTLE_LIMIT {
             if spec.snapshot.is_some() {
@@ -486,7 +486,7 @@ impl ServerWorld {
         let worlds: Vec<WorldId> = self.server.global().world.dimensions.worlds().collect();
         for id in worlds {
             let level = self.server.world(id).level_mut();
-            level.chunks.set_defer_ticking(ordered);
+            level.set_defer_ticking(ordered);
             for _ in 0..SETTLE_LIMIT {
                 level.tick_chunk_runtime();
                 level.load_pending_entities();

@@ -90,12 +90,15 @@ impl Level {
     /// [`Chunks::set_defer_ticking`](soulshale_world::chunks::Chunks::set_defer_ticking)):
     /// `ChunkMap.prepareTickingChunk` of every chunk that waits to start ticking, one after
     /// another by x, then z: its post-processing, then its stored ticks join the queues.
+    /// Then the block entity tickers the chunks added meanwhile go in the order of their chunks
+    /// ([`Level::set_defer_ticking`]).
     pub fn start_ticking_in_order(&mut self) {
         for pos in self.chunks.ticking_starts() {
             let marks = self.chunks.take_post_processing_of(pos);
             self.post_process_marks(marks);
             self.chunks.start_ticking_chunk(pos);
         }
+        self.order_new_tickers();
     }
 
     fn post_process_marks(&mut self, marks: Vec<BlockPos>) {

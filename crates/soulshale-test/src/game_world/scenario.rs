@@ -816,7 +816,7 @@ impl GameWorld {
         // In a snapshot the recorder starts the chunks ticking once everything is loaded, by
         // x, then z (`ScenarioRecorder.settle`).
         let ordered = self.spec.snapshot.is_some();
-        self.level.chunks.set_defer_ticking(ordered);
+        self.level.set_defer_ticking(ordered);
         let mut settled = false;
         for round in 0..SETTLE_LIMIT {
             // The chunk system and the entity manager only: no game tick. The recorder's
