@@ -732,6 +732,16 @@ impl ChunkSystem {
 
     // --- Reads for the world -------------------------------------------------------------
 
+    /// Whether the chunk below full at `pos` brings no more light into the full chunks next
+    /// to it: its light step ran, or its level asks for no light step. A chunk the system does
+    /// not hold brings none either.
+    pub(super) fn light_settled(&self, pos: ChunkPos) -> bool {
+        self.protos.get(&pos).is_none_or(|holder| {
+            holder.status() >= Some(ChunkStatus::Light)
+                || required_status(holder.level) < Some(ChunkStatus::Light)
+        })
+    }
+
     /// The status of a chunk below full.
     pub(super) fn status(&self, pos: ChunkPos) -> Option<ChunkStatus> {
         self.protos.get(&pos).and_then(ProtoHolder::status)
