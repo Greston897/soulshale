@@ -172,6 +172,10 @@ impl Sleep {
         if cfg!(unix) && !self.supported {
             return;
         }
+        // WebAssembly (the browser's server) never sleeps: its page stops it instead.
+        if cfg!(target_family = "wasm") {
+            return;
+        }
         let Some(seconds) = config.server.sleep.after.get() else {
             log::info!("Sleep mode: off (performance.sleep.after is disabled)");
             return;

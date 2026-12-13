@@ -79,8 +79,9 @@ fn round(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
-/// The memory limit the runtime set in bytes (the maximum of the memory it made, passed as
-/// `SOULSHALE_WEB_MEMORY_LIMIT`); `None` when it passed none.
+/// The memory limit the runtime set in bytes (the memory chosen for the server, passed as
+/// `SOULSHALE_WEB_MEMORY_LIMIT`; the memory's maximum also has room for the thread stacks);
+/// `None` when it passed none.
 fn memory_limit() -> Option<u64> {
     soulshale_platform::env::var("SOULSHALE_WEB_MEMORY_LIMIT")
         .ok()
