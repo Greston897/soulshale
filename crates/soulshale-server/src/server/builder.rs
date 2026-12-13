@@ -1444,6 +1444,17 @@ impl Server {
             crate::admin::start_rcon(&self.config, &net.network, self.handle());
             crate::admin::start_query(&self.config, &net.network, Arc::clone(&net.query));
         }
+        let dims = &self.global.world.dimensions;
+        let default_keys: Vec<&str> = dims
+            .worlds()
+            .filter(|&w| dims.folder(w).is_none())
+            .filter_map(|w| dims.name(w))
+            .collect();
+        crate::worlds::uncover_own_folder_worlds(
+            &self.dir,
+            &self.config.properties.level_name,
+            &default_keys,
+        );
         self.open_extra_worlds();
         let global = Arc::clone(&self.global);
         global

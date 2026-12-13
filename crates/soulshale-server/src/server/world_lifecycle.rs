@@ -110,32 +110,7 @@ impl Server {
             None if !create => {
                 return Err(StartError::Io(format!("there is no world in {name}/")));
             }
-            None => {
-                let used = fs::read_dir(&folder).is_ok_and(|mut d| d.next().is_some());
-                // A default-world dimension folder has no level.dat (a plugin may have put data).
-                if used && !place.in_default && !folder.join("level.dat").exists() {
-                    return Err(StartError::Io(format!("{name}/ exists and holds no world")));
-                }
-                fs::create_dir_all(&folder).map_err(|e| StartError::io(&folder, &e))?;
-                let generator = spec
-                    .generator_json(packs.as_deref(), &self.world_gen)
-                    .map_err(StartError::Io)?;
-                let seed = spec.seed.unwrap_or_else(crate::world_setup::random_seed);
-                let kind = spec.kind(packs.as_deref()).map_err(StartError::Io)?;
-                let world_gen = crate::world_setup::WorldGen::create_single(
-                    &folder,
-                    (&key, kind),
-                    generator.as_ref(),
-                    seed,
-                    spec.generate_structures,
-                )?;
-                log::info!(
-                    "New world {name}: {}, generator {}, seed {seed}",
-                    spec.type_name(),
-                    spec.generator
-                );
-                (kind.to_owned(), world_gen, key.clone())
-            }
+            None => self.create_world_files(spec, &place, &key)?,
         };
         let id = dims
             .register(&key, &kind, Some(name), packs.as_deref(), world_gen.seed)
@@ -199,6 +174,51 @@ impl Server {
             return Err(StartError::Io(format!("cannot prepare world {name}: {e}")));
         }
         Ok(id)
+    }
+
+    /// Creates the world settings of the new extra world of `spec` in `place` (key `key`);
+    /// returns its dimension type, settings and chunk dimension.
+    fn create_world_files(
+        &self,
+        spec: &crate::worlds::WorldSpec,
+        place: &crate::worlds::WorldFolder,
+        key: &str,
+    ) -> Result<(String, crate::world_setup::WorldGen, String), StartError> {
+        let name = spec.name.as_str();
+        let folder = &place.path;
+        let packs = self.factory.packs.clone();
+        let used = fs::read_dir(folder).is_ok_and(|mut d| d.next().is_some());
+        // A default-world dimension folder has no level.dat (a plugin may have put data).
+        if used && !place.in_default && !folder.join("level.dat").exists() {
+            return Err(StartError::Io(format!("{name}/ exists and holds no world")));
+        }
+        fs::create_dir_all(folder).map_err(|e| StartError::io(folder, &e))?;
+        let generator = spec
+            .generator_json(packs.as_deref(), &self.world_gen)
+            .map_err(StartError::Io)?;
+        let seed = spec.seed.unwrap_or_else(crate::world_setup::random_seed);
+        let kind = spec.kind(packs.as_deref()).map_err(StartError::Io)?;
+        // In a dimension folder the settings hold the dimension under the Vanilla key
+        // of its environment, as Paper 26 writes and reads them.
+        let stem = if place.in_default {
+            spec.environment.kind()
+        } else {
+            key
+        };
+        let world_gen = crate::world_setup::WorldGen::create_single(
+            folder,
+            (stem, kind),
+            generator.as_ref(),
+            seed,
+            spec.generate_structures,
+        )?
+        .renamed(stem, key);
+        log::info!(
+            "New world {name}: {}, generator {}, seed {seed}",
+            spec.type_name(),
+            spec.generator
+        );
+        Ok((kind.to_owned(), world_gen, key.to_owned()))
     }
 
     /// Attaches the opened extra world `id` (`key`) once it is prepared, holding its folder's
@@ -272,6 +292,7 @@ impl Server {
         (generator, new_world): (&str, bool),
     ) -> Result<(ServerWorld, WorldPrep), StartError> {
         let folder = place.path.as_path();
+        let in_default = place.in_default;
         let name = folder
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
@@ -304,21 +325,27 @@ impl Server {
         } else {
             plan.format
         };
+        if new_world {
+            // Written at once (after the format is chosen: a level.dat marks an Anvil world),
+            // not initialized until its spawn is searched: a world whose creation stopped is
+            // still a world (Multiverse checks the folder).
+            let mut level = soulshale_storage::level_dat::LevelData::new(&name);
+            level.initialized = false;
+            level
+                .write(folder)
+                .map_err(|e| StartError::io(folder, &e))?;
+        }
         let upgrades = match format {
             WorldFormat::Soulshale => soulshale_storage::upgrade::Upgrades::load(folder)
                 .map_err(|e| StartError::Io(format!("world \"{name}\": {e}")))?,
             WorldFormat::Anvil => soulshale_storage::upgrade::Upgrades::none(),
         };
-        let mut level_data = match soulshale_storage::level_dat::LevelData::read(folder) {
-            // Paper keeps the spawn of the worlds it creates in `data/paper/level_overrides.dat`.
-            Ok(None) if place.in_default => {
-                soulshale_storage::read_saved_data(folder, "paper:level_overrides")
-                    .map(|data| data.map(soulshale_storage::level_dat::LevelData::from_nbt))
-            }
-            other => other,
-        }
-        .map_err(|e| StartError::io(folder, &e))?;
-        let saved_spawn = level_data.as_ref().and_then(|l| l.spawn.clone());
+        let mut level_data =
+            crate::worlds::read_level_data(place).map_err(|e| StartError::io(folder, &e))?;
+        let saved_spawn = level_data
+            .as_ref()
+            .filter(|l| l.initialized)
+            .and_then(|l| l.spawn.clone());
         let generation = self.config.world_rules(key).generation;
         let (generator, store) = crate::generator_choice::resolve(
             &name,
@@ -402,6 +429,8 @@ impl Server {
                     .unwrap_or_else(|| soulshale_storage::level_dat::LevelData::new(&name)),
                 folder: folder.to_owned(),
                 fixed: None,
+                paper_defaults: in_default
+                    .then(|| crate::worlds::level_overrides_defaults(&self.global.world.level)),
             }),
         };
         Ok((world, prep))

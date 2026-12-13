@@ -593,6 +593,20 @@ pub fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
     m.kind.ambient_sound()
 }
 
+/// `getAmbientSound` of a mob outside its tick (`EntityType.spawn`'s `playAmbientSound`): a
+/// parrot draws its imitation chance from the level's `random`, the others are
+/// [`ambient_sound`].
+pub fn ambient_sound_with(
+    m: &mut MobData,
+    difficulty: crate::survival::rules::Difficulty,
+    random: &mut impl soulshale_base::random::RandomSource,
+) -> Option<&'static str> {
+    if m.kind == Kind::Parrot {
+        return Some(super::fam::companion::parrot::ambient(difficulty, random));
+    }
+    ambient_sound(m)
+}
+
 /// `getHurtSound` of a mob.
 pub fn hurt_sound(m: &MobData) -> &'static str {
     if matches!(m.kind, Kind::Pig | Kind::Cow | Kind::Chicken) {

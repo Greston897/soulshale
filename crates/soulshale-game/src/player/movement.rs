@@ -1210,14 +1210,19 @@ impl CollideInput {
         let mut scratch = Vec::new();
         // `Entity.move(MoverType.PLAYER, delta)`: the entities around
         // `box.expandTowards(movement)`.
+        // The player's own collision context (`CollisionContext.of(player)`): scaffolding
+        // beside it lets it through.
         let movement = if solids.is_empty() {
-            physics::collide(
+            physics::collide_in_context(
                 blocks,
                 old_box,
                 delta,
                 PLAYER_STEP_HEIGHT,
                 self.on_ground,
                 &mut scratch,
+                false,
+                physics::SnowCollision::None,
+                true,
             )
         } else {
             let area = old_box
@@ -1237,7 +1242,7 @@ impl CollideInput {
                 &mut scratch,
                 false,
                 physics::SnowCollision::None,
-                false,
+                true,
                 &near,
             )
         };
@@ -1397,6 +1402,13 @@ pub fn teleport_within_world(
         entity.set_pos(body.pos);
         entity.set_velocity(body.velocity);
         entity.set_old_pos();
+        // `teleportSetPosition`: `setYRot`, `setYHeadRot` and `setXRot` of the absolute
+        // rotation (a relative 0 turns -0.0 into 0.0, a plugin's turn applies).
+        entity.set_rot(soulshale_world::entity::Rotation {
+            y_rot: body.y_rot,
+            x_rot: body.x_rot,
+            y_head_rot: body.y_rot,
+        });
     }
     Some(body.pos)
 }

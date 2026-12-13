@@ -965,10 +965,14 @@ impl Chunks {
             .map_or(Visibility::Hidden, |h| visibility_of_level(h.level))
     }
 
-    /// Records the visibility changes of the chunks touched this tick, in touch order
-    /// ([`VisibilityChange::in_tick`]).
+    /// Records the visibility changes of the chunks touched this tick
+    /// ([`VisibilityChange::in_tick`]), by x, then z: the entities of chunks that become entity
+    /// ticking together start ticking in that order. Vanilla changes the chunks' full status in
+    /// the order of an identity hash set (`DistanceManager.chunksToUpdateFutures`), which
+    /// changes from run to run; the parity recorder fixes it to this order.
     fn check_visibility(&mut self, in_tick: bool) {
-        let check = std::mem::take(&mut self.visibility_check);
+        let mut check = std::mem::take(&mut self.visibility_check);
+        check.sort_unstable_by_key(|p| (p.x, p.z));
         for &pos in &check {
             let new = self.current_visibility(pos);
             let old = if new == Visibility::Hidden {

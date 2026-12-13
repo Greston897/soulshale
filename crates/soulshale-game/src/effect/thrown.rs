@@ -256,15 +256,13 @@ pub fn tick(t: &mut SpecialTick<'_, '_>) {
         let Some(oe) = t.ents.store.get(other) else {
             continue;
         };
+        // `getEntityHitResult` with a margin only clips: nothing when the potion starts inside
+        // the grown box.
         let grown = oe.aabb().inflate(f64::from(m), f64::from(m), f64::from(m));
-        if grown.contains(pos.x, pos.y, pos.z) {
-            if best.is_none_or(|(_, d, _)| d >= 0.0) {
-                best = Some((other, 0.0, pos));
-            }
-        } else if let Some(frac) = crate::mob::projectile::segment_box(pos, end, &grown) {
+        if let Some(frac) = crate::mob::projectile::segment_box(pos, end, &grown) {
             let at = pos + (end - pos) * frac;
             let d = pos.distance_to_sqr(at);
-            if best.is_none_or(|(_, bd, _)| d < bd || bd == 0.0) {
+            if best.is_none_or(|(_, bd, _)| d < bd) {
                 best = Some((other, d, at));
             }
         }

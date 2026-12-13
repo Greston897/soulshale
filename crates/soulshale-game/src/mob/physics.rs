@@ -1076,7 +1076,10 @@ pub fn collide_with_entities(
 
 /// `ServerGamePacketListenerImpl.isEntityCollidingWithAnythingNew` against blocks: whether
 /// the box `new` (deflated by `1.0E-5F`) collides with a block whose collision shape does not
-/// already collide with `old` (deflated the same way), i.e. the move enters a block.
+/// already collide with `old` (deflated the same way), i.e. the move enters a block. The
+/// shapes are those of the mover at its old height (`getPreMoveCollisions`:
+/// `CollisionContext.withPosition(entity, oldBottom)`, [`context_shape`]): scaffolding beside
+/// the mover does not stop it.
 pub fn collides_with_anything_new(blocks: &dyn Blocks, old: &Aabb, new: &Aabb) -> bool {
     let d = f64::from(1.0e-5_f32);
     let (old, new) = (old.inflate(-d, -d, -d), new.inflate(-d, -d, -d));
@@ -1105,7 +1108,8 @@ pub fn collides_with_anything_new(blocks: &dyn Blocks, old: &Aabb, new: &Aabb) -
                 // Bamboo and the like collide where their random offset moves them.
                 let (dx, dz) = collision_offset(state, x, z);
                 let (ox, oy, oz) = (f64::from(x), f64::from(y), f64::from(z));
-                let boxes = state.collision_shape().iter().map(|b| Aabb {
+                let shape = context_shape(state, f64::from(y), Some(old.min_y - d));
+                let boxes = shape.iter().map(|b| Aabb {
                     min_x: ox + (b[0] + dx),
                     min_y: oy + b[1],
                     min_z: oz + (b[2] + dz),

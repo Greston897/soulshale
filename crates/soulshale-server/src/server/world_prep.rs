@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use super::{ServerWorld, StartError, prepare_levels};
 
 /// What a built extra world still does before it ticks: a new world searches its spawn
-/// (`MinecraftServer.setInitialSpawn`) and writes it to `level.dat`, then the chunks of the
+/// (`MinecraftServer.setInitialSpawn`) and writes it to `level.dat` (and Paper's
+/// `level_overrides.dat` in a dimension folder), then the chunks of the
 /// saved tickets load (`prepareLevels`).
 pub(super) struct WorldPrep {
     pub(super) spawn: Option<NewSpawn>,
@@ -25,6 +26,9 @@ pub(super) struct NewSpawn {
     /// The spawn its creator gave (position, yaw): taken instead of the search, which
     /// generates chunks (Bukkit's `getFixedSpawnLocation`, #700).
     pub(super) fixed: Option<([f64; 3], f32)>,
+    /// A world in a dimension folder: its spawn also goes into Paper's `level_overrides.dat`,
+    /// with these entries where the file has none.
+    pub(super) paper_defaults: Option<soulshale_nbt::Compound>,
 }
 
 impl WorldPrep {
@@ -51,12 +55,18 @@ impl WorldPrep {
                 yaw,
             );
             let mut data = new.level_data;
-            data.spawn = Some(soulshale_storage::level_dat::Spawn {
+            let spawn = soulshale_storage::level_dat::Spawn {
                 dimension: new.key,
                 pos: [pos.x, pos.y, pos.z],
                 yaw,
                 pitch: 0.0,
-            });
+            };
+            if let Some(defaults) = &new.paper_defaults {
+                crate::worlds::write_level_overrides(&new.folder, defaults, &spawn)
+                    .map_err(|e| StartError::io(&new.folder, &e))?;
+            }
+            data.spawn = Some(spawn);
+            data.initialized = true;
             data.add_brand("soulshale", true);
             data.write(&new.folder)
                 .map_err(|e| StartError::io(&new.folder, &e))?;

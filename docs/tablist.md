@@ -12,7 +12,7 @@ per tick.
 
 ## Install it
 
-1. Download `soulshale-<version>-mc<minecraft>-tablist.vlp` from the release of your server's
+1. Download `soulshale-<version>-mc<minecraft>-tablist.soul` from the release of your server's
    version (it holds the plugin for every system) and put it into the server's `plugins/`
    folder. Plugins need `plugins.enabled` (on by default); on Linux the server starts
    `soulshale-gnu` for them, which the release archive holds.

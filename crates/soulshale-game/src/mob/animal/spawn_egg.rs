@@ -438,14 +438,19 @@ pub fn spawn_from_item(
     }
     // `mob.playAmbientSound()`: `makeSound` draws the volume and pitch before `playSound`
     // checks `isSilent`.
+    let difficulty = level.spawner_env.difficulty;
+    let mut random = level.random().clone();
     let m = level.entities.mob_mut(id)?;
-    let Some(sound) = kinds::ambient_sound(m) else {
+    let sound = kinds::ambient_sound_with(m, difficulty, &mut random);
+    let Some(sound) = sound else {
+        *level.random() = random;
         return Some(id);
     };
     let volume = super::super::fam::mob_sound_volume(m);
     let pitch = crate::mob::combat::voice_pitch(m);
-    if !m.silent {
-        let source = m.sound_source() as u8;
+    let (silent, source) = (m.silent, m.sound_source() as u8);
+    *level.random() = random;
+    if !silent {
         let sound = soulshale_data::registry::SOUND_EVENT.id(sound).unwrap_or(0);
         level.play_sound(None, p.x, p.y, p.z, sound, source, volume, pitch);
     }
@@ -461,7 +466,7 @@ fn play_ambient_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
         return;
     };
     // `makeSound`: the volume and pitch are drawn before `playSound` checks `isSilent`.
-    let Some(sound) = kinds::ambient_sound(m) else {
+    let Some(sound) = kinds::ambient_sound_with(m, env.difficulty, &mut *env.random) else {
         return;
     };
     let volume = super::super::fam::mob_sound_volume(m);

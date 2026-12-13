@@ -55,7 +55,10 @@ A conversion that stopped (killed, disk full, an unreadable chunk) is resumed by
 again: files that were already verified and whose original did not change since are kept. One
 that stopped after every file was verified is finished at the next start. Dimensions of the
 world's enabled data packs are converted and exported with the others; a world with dimension
-folders the server does not load (those of a removed data pack) is not converted.
+folders the server does not load (those of a removed data pack) is not converted. An [extra
+world](#extra-worlds) in a dimension folder (one with its own world settings) is not part of the
+default world: it is converted on its own when it loads, and `soulshale export` leaves it out
+like an extra world in a folder beside the default world.
 
 An own-format world written by an older Minecraft version is read by newer servers (block and
 entity ids are mapped by name); a world of a newer version is refused.
@@ -127,21 +130,34 @@ between Soulshale and Paper or Spigot without manual moving (Anvil format, or af
 ## Extra worlds
 
 Besides the default world (`level-name` with its Overworld, Nether and End) a server can run
-more independent worlds at once, like Multiverse on Paper. Each one is a single dimension with
-its own folder, as Bukkit keeps a world:
+more independent worlds at once, like Multiverse on Paper. Each one is a single dimension. A new
+one is stored as Paper 26 stores the worlds it creates, as a dimension folder of the default
+world, so a server folder moves between Soulshale and Paper 26 as it is:
 
-| File | What |
+| File in `<level>/dimensions/minecraft/<name>/` | What |
 |---|---|
-| `<name>/level.dat` | Its name and spawn. |
-| `<name>/data/minecraft/world_gen_settings.dat` | Its seed and generator (Vanilla's file). |
-| `<name>/dimensions/minecraft/<name>/` | Its chunks, entities and POI, in the format it was found in (new worlds in `storage.world-format`). |
-| `<name>/session.lock` | Held while it is loaded. |
+| `region/`, `entities/`, `poi/` | Its chunks, entities and POI, in `storage.world-format` (Paper reads the Anvil format). |
+| `data/minecraft/world_gen_settings.dat` | Its seed and generator (Vanilla's file; the dimension under the Vanilla key of its environment, as Paper reads it). |
+| `data/paper/level_overrides.dat` | Its spawn (Paper's file, also its game time, game mode and difficulty for Paper). |
+| `data/` | Its other saved data (raids, chunk tickets, ...). |
+| `level.dat` | Soulshale's: its name and its [stored generator choice](#world-generators); Paper and Vanilla ignore it. |
+| `session.lock` | Held while it is loaded. |
 
-A world Paper 26 created (with Multiverse or a plugin) is a dimension folder of the default
-world instead, `<level>/dimensions/minecraft/<name>/` with its chunks and its own `data/`
-directly in it: when `<name>/` holds no world, Soulshale opens it there, in place, with the
-spawn of Paper's `data/paper/level_overrides.dat`. A world a Bukkit server created keeps
-Vanilla's dimension keys in its files; the one of its environment is used.
+`level.dat` and the world settings are written as soon as the world is created, so plugins that
+check the folder (Multiverse-Core) see a world also when the server stopped before its first
+save. Paper and Multiverse-Core look for a world's folder there (`World.getWorldFolder` is that
+folder); the default world's own dimensions, `level.dat` and `world_gen_settings.dat` stay as
+they are, and Vanilla does not see the extra world.
+
+A world saved in its own folder `<name>/` before (by an older Soulshale, Spigot or CraftBukkit:
+`<name>/level.dat`, `<name>/data/minecraft/world_gen_settings.dat`, chunks in
+`<name>/dimensions/minecraft/<name>/`) stays there and loads from there; it is never moved. A
+folder `<level>/dimensions/minecraft/<name>/` that holds no world (empty, or leftovers without
+world settings, `level.dat` or chunks) would hide such a world from plugins that look in the
+dimension folder first, so at the start an empty one is removed and one with leftovers moved
+aside to `<name>.moved-<seconds>/` (both logged). A world Paper 26 created opens in place, with
+the spawn of `data/paper/level_overrides.dat`; a world a Bukkit server created keeps Vanilla's
+dimension keys in its files, the one of its environment is used.
 
 Its dimension key is `minecraft:<name in lower case>` (for `/execute in`, `/tp` and data
 packs), and its rules come from `[worlds."minecraft:<name>"]` like those of any dimension.
@@ -169,7 +185,8 @@ Plugins create, load and unload extra worlds while the server runs (`Server::cre
 `load_world`, `unload_world`; events `on_world_load` and `on_world_unload`) and move players
 between worlds (`Server::move_player`). A world loads in the next global phase (the server
 thread waits for its spawn area, like Bukkit's `createWorld`); unloading saves it, releases its
-folder and frees its memory, and is refused while players are in it. Each world ticks on its
+folder and frees its memory, and is refused while players are in it. A plugin that deletes an
+unloaded world (Multiverse's `/mv delete`) removes its folder. Each world ticks on its
 own thread with `performance.tick.parallel-dimensions`, like every dimension.
 
 **Portals and respawns** work as on Spigot: a nether portal in an extra world leads to the
@@ -310,7 +327,7 @@ covers and how much disk space they take (see [Commands](commands.md)):
 Players who explore leave behind many chunks they only flew or rode past. The first-party
 plugin `soulshale-trim` (`/trim`) removes such chunks to save disk space; when someone comes
 back, they are generated again from the world seed, the same as before. It is not part of the
-server: put its package (`<release>-trim.vlp` of a release) into `plugins/`. The plugin never
+server: put its package (`<release>-trim.soul` of a release) into `plugins/`. The plugin never
 touches a world file itself: it asks the server (plugin interface `soulshale.trim`), which
 judges, stores and removes the chunks. A chunk is only removed when its stored data shows
 nothing of players:
