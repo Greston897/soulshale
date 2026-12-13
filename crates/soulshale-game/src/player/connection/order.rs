@@ -3,6 +3,7 @@
 //! change the stacks at once. Such a packet after a queued action waits until the world ran
 //! it, then the rest of the tick's packets are handled, as Vanilla handles each in order.
 
+use soulshale_protocol::packets::common::ChatVisibility;
 use soulshale_protocol::packets::play::serverbound::DigAction;
 use soulshale_protocol::sets::ServerboundPlay;
 
@@ -30,6 +31,10 @@ impl Connection {
         play: &mut PlayContext<'_>,
     ) -> Handled {
         self.drop_poses.clear();
+        if let Some(Kick(reason)) = self.kick_ahead.take() {
+            self.taken = taken;
+            return Handled::Kick(reason);
+        }
         let mut rest = None;
         let mut packets = taken.drain(..);
         while let Some(inbound) = packets.next() {
@@ -84,6 +89,51 @@ impl Connection {
         } else {
             Handled::Ok
         }
+    }
+
+    /// Takes this tick's packets (at most `budget`) into `taken` unless they are taken already.
+    pub(super) fn take_tick(&mut self, budget: usize) {
+        if self.taken_ahead.is_none() {
+            self.put_back_waiting();
+            self.taken.clear();
+            self.taken_ahead = Some(self.inbound.take(budget, &mut self.taken).is_err());
+        }
+    }
+
+    /// Takes this tick's packets and handles their chat messages, commands and chat acks
+    /// first, so the world runs the queued requests before the tick's other packets: Vanilla
+    /// runs these through `MinecraftServer.execute` between ticks, while the game packets of
+    /// the same time wait for the next tick's `processQueuedPackets` (a command sent right
+    /// after a block use sees the world before it).
+    pub fn handle_chat_ahead(&mut self, budget: usize, chat: ChatContext<'_>) {
+        self.take_tick(budget);
+        if !self.taken.iter().any(|i| is_chat(&i.packet)) {
+            return;
+        }
+        let taken = std::mem::take(&mut self.taken);
+        let mut rest = Vec::with_capacity(taken.len());
+        for inbound in taken {
+            if self.kick_ahead.is_some() || !is_chat(&inbound.packet) {
+                rest.push(inbound);
+                continue;
+            }
+            if let Some(recorded) = &mut self.recorded {
+                recorded.push(inbound.packet.clone());
+            }
+            // `resetLastActionTime` of `tryHandleChat`, as in [`Connection::handle`].
+            let acts = match inbound.packet {
+                ServerboundPlay::ChatAck(_) => false,
+                ServerboundPlay::Chat(_) => self.chat.inbox().visibility != ChatVisibility::Hidden,
+                _ => true,
+            };
+            if acts {
+                self.last_action = soulshale_platform::time::now();
+            }
+            if let Err(kick) = self.handle_chat(inbound.packet, chat) {
+                self.kick_ahead = Some(kick);
+            }
+        }
+        self.taken = rest;
     }
 
     /// The packets of this tick that waited for the queued entity actions, once the world ran
@@ -141,6 +191,17 @@ impl EntityAction {
     }
 }
 
+/// The packets Vanilla handles off the tick's packet queue ([`Connection::handle_chat_ahead`]).
+fn is_chat(packet: &ServerboundPlay) -> bool {
+    matches!(
+        packet,
+        ServerboundPlay::Chat(_)
+            | ServerboundPlay::ChatCommand(_)
+            | ServerboundPlay::ChatCommandSigned(_)
+            | ServerboundPlay::ChatAck(_)
+    )
+}
+
 /// The packets whose handlers change the player's stacks at once: drops, the menus (clicks,
 /// closing, recipes, trades, buttons, renames), creative slots, picks, books, bundles and
 /// item uses (`SWAP_ITEM_WITH_OFFHAND` and `set_carried_item` are undone around the queued
@@ -166,5 +227,64 @@ fn changes_inventory(packet: &ServerboundPlay) -> bool {
         | ServerboundPlay::UseItem(_)
         | ServerboundPlay::UseItemOn(_) => true,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use soulshale_protocol::packets::play::serverbound::{ChatCommand, Hand, UseItemOn};
+    use soulshale_protocol::sets::ServerboundPlay;
+    use soulshale_protocol::{Inbound, inbound_queue};
+
+    use super::super::{ChatContext, Connection};
+    use crate::player::ChatRequest;
+    use crate::player::chat::ChatSettings;
+
+    /// A command sent right after a block use in the same tick runs first, as Vanilla runs
+    /// commands between ticks and block uses at the next tick's start (a probe of the flint
+    /// and steel's damage sees it before the use).
+    #[test]
+    fn commands_run_before_the_ticks_other_packets() {
+        let (tx, inbound) = inbound_queue(16);
+        let settings = ChatSettings::default();
+        let mut conn = Connection::new(
+            std::sync::Arc::new(crate::player::NoSink),
+            inbound,
+            soulshale_base::Vec3::ZERO,
+            true,
+            true,
+            &settings,
+            std::sync::Arc::default(),
+        );
+        let use_on = ServerboundPlay::UseItemOn(UseItemOn {
+            hand: Hand::MainHand,
+            pos: soulshale_protocol::types::BlockPos { x: 0, y: 0, z: 0 },
+            face: 1,
+            cursor_x: 0.5,
+            cursor_y: 1.0,
+            cursor_z: 0.5,
+            inside: false,
+            world_border_hit: false,
+            sequence: 1,
+        });
+        let command = ServerboundPlay::ChatCommand(ChatCommand {
+            command: "data get entity @s SelectedItem.components".to_owned(),
+        });
+        for (seq, packet) in (0u64..).zip([use_on, command]) {
+            assert!(tx.try_send(Inbound { seq, packet }));
+        }
+        let chat = ChatContext {
+            uuid: 1,
+            name: "Lighter",
+            settings: &settings,
+        };
+        conn.handle_chat_ahead(16, chat);
+        assert!(matches!(
+            conn.chat.requests.as_slice(),
+            [ChatRequest::Command { command, signed: None }] if command.starts_with("data get")
+        ));
+        assert_eq!(conn.taken.len(), 1);
+        assert!(matches!(conn.taken[0].packet, ServerboundPlay::UseItemOn(_)));
+        assert_eq!(conn.taken_ahead, Some(false));
     }
 }

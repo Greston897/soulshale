@@ -424,6 +424,9 @@ impl WorldPlayers {
                 global,
             );
         }
+        if !resume {
+            self.chat_ahead(level, global, frame, world);
+        }
         let mut players = level.entities.lend_players();
         let ahead = !resume && self.collide_ahead(&mut players, level, ctx, compute);
         // The holders of leads (`FenceBlock.useWithoutItem` ties their mobs to fences).
@@ -493,6 +496,36 @@ impl WorldPlayers {
                 .diagnostics
                 .session
                 .end_tick(world, &level.entities, global);
+        }
+    }
+
+    /// The chat messages and commands of this tick's packets, handled and run before the
+    /// other packets ([`soulshale_game::player::Connection::handle_chat_ahead`]).
+    fn chat_ahead(
+        &mut self,
+        level: &mut Level,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        world: crate::world::WorldId,
+    ) {
+        let mut players = level.entities.lend_players();
+        for (id, player) in players.iter_mut() {
+            let Some(uuid) = level.entities.store.get(id).map(|e| e.uuid()) else {
+                continue;
+            };
+            let chat = ChatContext {
+                uuid,
+                name: &player.profile.name,
+                settings: &global.roster.chat,
+            };
+            player.connection.handle_chat_ahead(PACKETS_PER_TICK, chat);
+            if !player.connection.chat.requests.is_empty() {
+                self.chatting.push(id);
+            }
+        }
+        level.entities.restore_players(players);
+        for id in std::mem::take(&mut self.chatting) {
+            crate::chat::handle_requests(level, global, frame, id, world, &mut self.leaving);
         }
     }
 
