@@ -1197,6 +1197,14 @@ impl ProtoChunk {
         );
     }
 
+    /// Sets the noise biomes of the section at `index` (0: the bottom one).
+    pub fn set_noise_biome_section(&mut self, index: usize, biomes: PalettedContainer<Biomes>) {
+        if self.noise_biomes.len() != self.sections.len() {
+            self.noise_biomes = vec![PalettedContainer::new(0); self.sections.len()];
+        }
+        self.noise_biomes[index] = biomes;
+    }
+
     /// The noise biomes per section, bottom first; empty without them.
     pub fn noise_biome_sections(&self) -> &[PalettedContainer<Biomes>] {
         &self.noise_biomes

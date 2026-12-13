@@ -1138,7 +1138,13 @@ impl TerrainGenerator {
         mut hook: Option<(TerrainSteps, TerrainHook<'_>)>,
     ) {
         let steps = hook.as_ref().map_or(TerrainSteps::ALL, |(steps, _)| *steps);
-        self.upscale_biomes(chunk, neighbours);
+        // `upscale_biomes`, keeping the chunk's zoom for its biomes per block.
+        neighbours.zoom(
+            self.biome_manager.biome_zoom_seed(),
+            chunk.pos(),
+            &mut scratch.zoom,
+        );
+        chunk.fill_block_biomes(&scratch.zoom);
         let TerrainScratch {
             ctx,
             bounds,
@@ -1146,6 +1152,7 @@ impl TerrainGenerator {
             density,
             states,
             blender,
+            zoom,
         } = scratch;
         let mut observe = |step: TerrainStep, chunk: &mut ProtoChunk, dense: &mut Vec<u16>| {
             if let Some(observe) = observe.as_mut() {
@@ -1211,9 +1218,10 @@ impl TerrainGenerator {
                 [biome] => Some(*biome),
                 _ => None,
             };
-            let biome_at = |x: i32, y: i32, z: i32| {
-                neighbours.zoomed_biome(self.biome_manager, pos, only, (x, y, z))
-            };
+            // `chunk.getBiome`: the chunk's biomes per block, as the zoom gave them.
+            let zoom = &*zoom;
+            let biome_at =
+                |x: i32, y: i32, z: i32| only.unwrap_or_else(|| zoom.block_biome(x, y, z));
             let mut terrain = ColumnTerrain {
                 mask: mask.as_ref(),
                 aquifer: &mut aquifer,
@@ -1458,6 +1466,8 @@ struct TerrainScratch {
     states: Vec<BlockState>,
     /// The blender bound to `ctx`.
     blender: Option<Arc<crate::blending::Blender>>,
+    /// The biome zoom of the chunk being built.
+    zoom: soulshale_chunk::biome_zoom::ChunkBiomeZoom,
 }
 
 impl TerrainScratch {
@@ -1481,6 +1491,7 @@ impl Default for TerrainScratch {
             density: Vec::new(),
             states: Vec::new(),
             blender: None,
+            zoom: soulshale_chunk::biome_zoom::ChunkBiomeZoom::default(),
         }
     }
 }

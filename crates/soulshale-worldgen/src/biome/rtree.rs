@@ -47,6 +47,22 @@ pub(crate) struct RTree {
     root: usize,
 }
 
+/// One search of [`RTree::search_lowest_ranks`]: the ranks it prefers equally close leaves
+/// by and its best leaf so far as `(leaf, distance, rank)`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RankSearch<'a> {
+    pub(crate) ranks: &'a [u32],
+    pub(crate) best: (usize, i64, u32),
+}
+
+impl RankSearch<'_> {
+    /// Whether node `node` at `distance` may hold a better leaf than the best so far.
+    #[inline]
+    fn improves(&self, node: usize, distance: i64) -> bool {
+        distance < self.best.1 || (distance == self.best.1 && self.ranks[node] < self.best.2)
+    }
+}
+
 /// The tree while it is built, with the space of every node.
 struct Builder {
     spaces: Vec<[Parameter; DIMENSIONS]>,
@@ -204,27 +220,56 @@ impl RTree {
         ranks
     }
 
-    /// The leaf closest to `target` with its distance; of equally close leaves the one with
-    /// the lowest `ranks` entry (`ranks` is indexed by leaf).
-    pub(crate) fn search_lowest_rank(
-        &self,
-        target: &[i64; DIMENSIONS],
-        ranks: &[u32],
-    ) -> (usize, i64) {
-        if self.is_leaf(self.root) {
-            return (self.root, distance(self.leaf_space(self.root), target));
+    /// [`Self::depth_first_ranks`] (indexed by leaf) extended to every node: a subtree's entry
+    /// is the lowest rank of its leaves.
+    pub(crate) fn node_ranks(&self, leaf_ranks: &[u32]) -> Vec<u32> {
+        let mut ranks = leaf_ranks.to_vec();
+        ranks.resize(self.children.len(), u32::MAX);
+        // A subtree is pushed after its children, so they come first.
+        for node in self.leaf_count..self.children.len() {
+            let (start, len) = self.children[node];
+            ranks[node] = self.child_list[start as usize..(start + len) as usize]
+                .iter()
+                .map(|&c| ranks[c as usize])
+                .min()
+                .unwrap_or(u32::MAX);
         }
-        let mut best = (0, i64::MAX, u32::MAX);
-        self.search_lowest_rank_in(self.root, target, ranks, &mut best);
-        (best.0, best.1)
+        ranks
     }
 
-    fn search_lowest_rank_in(
+    /// The distance of leaf `leaf` to `target`.
+    #[inline]
+    pub(crate) fn leaf_distance(&self, leaf: usize, target: &[i64; DIMENSIONS]) -> i64 {
+        distance(self.leaf_space(leaf), target)
+    }
+
+    /// For each search: the leaf closest to `target`, of equally close leaves the one with the
+    /// lowest rank (`ranks` is [`Self::node_ranks`]: per node, the lowest rank of its leaves),
+    /// with its distance and rank. The ranks of a search are distinct, so its answer is unique,
+    /// and the leaf a search starts with (`best`: any leaf with its distance and rank, best
+    /// one close to the answer) only narrows it down: subtrees that cannot hold a closer leaf,
+    /// or an equally close one of lower rank, are skipped. Searches with different ranks over
+    /// the same leaves share the distances.
+    pub(crate) fn search_lowest_ranks(
+        &self,
+        target: &[i64; DIMENSIONS],
+        searches: &mut [RankSearch<'_>],
+    ) {
+        if self.is_leaf(self.root) {
+            let distance = distance(self.leaf_space(self.root), target);
+            for search in searches {
+                search.best = (self.root, distance, search.ranks[self.root]);
+            }
+            return;
+        }
+        self.search_lowest_ranks_in(self.root, target, searches);
+    }
+
+    fn search_lowest_ranks_in(
         &self,
         node: usize,
         target: &[i64; DIMENSIONS],
-        ranks: &[u32],
-        best: &mut (usize, i64, u32),
+        searches: &mut [RankSearch<'_>],
     ) {
         let (start, len) = self.children[node];
         let range = start as usize..(start + len) as usize;
@@ -234,13 +279,17 @@ impl RTree {
         {
             let child = child as usize;
             let child_distance = distance(space, target);
-            if child_distance > best.1 {
+            if !searches.iter().any(|s| s.improves(child, child_distance)) {
                 continue;
             }
-            if !self.is_leaf(child) {
-                self.search_lowest_rank_in(child, target, ranks, best);
-            } else if child_distance < best.1 || ranks[child] < best.2 {
-                *best = (child, child_distance, ranks[child]);
+            if self.is_leaf(child) {
+                for search in searches.iter_mut() {
+                    if search.improves(child, child_distance) {
+                        search.best = (child, child_distance, search.ranks[child]);
+                    }
+                }
+            } else {
+                self.search_lowest_ranks_in(child, target, searches);
             }
         }
     }
