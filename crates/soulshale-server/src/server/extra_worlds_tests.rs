@@ -675,6 +675,43 @@ fn console_input_from_the_start_runs_in_the_first_tick() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// With the worlds ticking in parallel, another world can get to its tick before the overworld
+/// advanced the shared game time: it still runs on the advanced time, like after the overworld in
+/// Vanilla. Otherwise the stored ticks it unpacks start one tick early and a fluid tick stored
+/// with delay 0 is saved back with -1.
+#[test]
+#[allow(clippy::panic, reason = "test")]
+fn other_worlds_run_on_the_advanced_time_before_the_overworld_ticks() {
+    let (dir, mut server) = start("other-world-time", "");
+    let time = server.global.world.level.game_time();
+    let Worlds::Sequential(worlds) = &mut server.worlds else {
+        panic!("sequential worlds expected");
+    };
+    let nether = worlds[1].as_mut().expect("the Nether is loaded");
+    let mut outbox = Vec::new();
+    let mut ctx = TickContext::new(
+        nether.id(),
+        server.tick_count + 1,
+        time,
+        true,
+        server.next_tick,
+        &server.compute,
+        &server.global,
+        &server.frame,
+        &mut outbox,
+    );
+    nether.tick(&mut ctx);
+    assert_eq!(
+        server.global.world.level.game_time(),
+        time,
+        "not advanced yet"
+    );
+    assert_eq!(nether.level().game_time(), time + 1);
+    assert_eq!(nether.survival.tick_time, Some(time + 1));
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// A new player placed away from the world spawn (a plugin's spawn location, the parity
 /// harness's scenario player) has its spawn chunks prepared where it will stand, not around
 /// the world spawn (`PrepareSpawnTask`): it is placed only once the chunk under it is there.

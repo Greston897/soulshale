@@ -184,6 +184,8 @@ impl ServerWorld {
     /// weather, game time, scheduled ticks and raids.
     #[inline]
     pub(super) fn tick_level_state(&mut self, ctx: &mut TickContext<'_>) {
+        // The other worlds tick after the overworld advanced the time, like Vanilla's.
+        self.survival.tick_time = (ctx.runs_normally && self.id.0 != 0).then(|| ctx.level_time());
         self.apply_player_actions(ctx);
         self.tick_travel(ctx.global);
         lap!(self, Players);
@@ -231,7 +233,9 @@ impl ServerWorld {
             self.level.settings.moon_brightness =
                 crate::mobs::moon_brightness(ctx.global, &self.dimension);
             let level = &mut self.level;
-            level.set_game_time(ctx.global.world.level.game_time());
+            // Not the shared time: with the worlds ticking in parallel, the overworld may not
+            // have advanced it yet when another world gets here.
+            level.set_game_time(ctx.level_time());
             if self.id.0 == 0 {
                 crate::commands::tick_scheduled(
                     level,
