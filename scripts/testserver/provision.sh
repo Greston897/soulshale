@@ -43,8 +43,8 @@
 # - Join info on 30001, 30002, 30030, 30040 and 30100 (soulshale-join-notice@<port>): links,
 #   version and dev commit, profile, hardware share, distances, recording notice and
 #   how to report bugs, in chat for every player who joins.
-# - Tab-list footer on the same instances (soulshale-footer@<port>.timer, every minute): RAM, CPU
-#   over the last minute and the running session recording (not on 30100).
+# - Plugins of the public server 30100: the release packages of the voice chat (UDP 30100) and the
+#   tab-list numbers (RAM, CPU in the footer), pinned by public_plugins_release.
 # - Session recording on Soulshale 30001 and 30100 (drop-ins session-recording.conf and
 #   public.conf, #152): every player session goes to /opt/soulshale/<port>/recordings/<start>/ for
 #   `cargo xtask parity replay <port>:latest`; soulshale-disk-guard keeps them 7 days (near-empty
@@ -334,7 +334,7 @@ dirs() {
 }
 # Further texts players or visitors see (chat, tab list, dashboard, proxy MOTD); a version in
 # them must be the public server's.
-texts=(/usr/local/bin/soulshale-public-welcome /usr/local/bin/soulshale-footer
+texts=(/usr/local/bin/soulshale-public-welcome
     /usr/local/bin/soulshale-join-notice /opt/soulshale-dashboard/index.html
     /opt/soulshale-proxy/proxy.toml)
 # A version as written after "Minecraft", "MC" or "Paper".
@@ -3091,120 +3091,70 @@ for port in 30001 30002 30030 30040 30100; do
     systemctl restart "soulshale-join-notice@$port.service"
 done
 
-echo "== tab-list footer (soulshale-footer@<port>: RAM, CPU and session in the player list)"
-# Every minute while players are connected, the footer of every player's list shows the
-# instance's memory (cgroup memory.current without inactive page cache, vs MemoryMax), its CPU
-# over the last minute vs its quota and, where recording is on, the running session (the newest
-# recording folder). Sent with `/soulshale tablist` through the console; a build without that
-# command just answers with an error, so the timer does nothing until one is deployed. The
-# footer is a clientbound packet and the command a console command: session recordings keep
-# neither, so replays are not affected.
-write_if_changed /usr/local/bin/soulshale-footer 755 <<'EOF'
-#!/usr/bin/env python3
-"""Usage: soulshale-footer <port> (soulshale-footer@<port>.timer, every minute)
+echo "== no tab-list footer helper (the plugin soulshale-tablist shows the numbers on 30100)"
+# soulshale-footer@<port> set the footer through `/soulshale tablist`, which the server no
+# longer has; the public server gets the plugin below instead.
+for unit in $(systemctl list-unit-files --no-legend 'soulshale-footer@*' 2> /dev/null | awk '{print $1}') \
+    $(systemctl list-units --all --no-legend 'soulshale-footer@*' 2> /dev/null | awk '{print $1}'); do
+    systemctl disable --quiet --now "$unit" 2> /dev/null || true
+done
+if [ -e /etc/systemd/system/soulshale-footer@.timer ] || [ -e /usr/local/bin/soulshale-footer ]; then
+    rm -f /usr/local/bin/soulshale-footer /etc/systemd/system/soulshale-footer@.service \
+        /etc/systemd/system/soulshale-footer@.timer
+    rm -rf /run/soulshale-footer
+    systemctl daemon-reload
+fi
 
-Sets the player-list footer of every player on Soulshale instance <port>: RAM, CPU and the
-session recording. Installed by scripts/testserver/provision.sh."""
-import json, os, subprocess, sys, time
-
-port = sys.argv[1]
-unit = f"soulshale@{port}.service"
-state = f"/run/soulshale-footer/{port}"
-
-
-def show(prop):
-    return subprocess.run(["systemctl", "show", unit, "-p", prop, "--value"],
-                          capture_output=True, text=True).stdout.strip()
-
-
-def read(path):
-    with open(path) as f:
-        return f.read().strip()
-
-
-def t(text, color="gray"):
-    return {"text": text, "color": color}
-
-
-def connected():
-    out = subprocess.run(["ss", "-Htn", "state", "established", f"( sport = :{port} )"],
-                         capture_output=True, text=True).stdout
-    return bool(out.strip())
-
-
-def main():
-    if subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode != 0:
-        return
-    cgroup = "/sys/fs/cgroup" + show("ControlGroup")
-    cpu = dict(line.split() for line in read(f"{cgroup}/cpu.stat").splitlines())
-    usage, now = int(cpu["usage_usec"]), time.monotonic()
-    try:
-        last_usage, last_time = map(float, read(state).split())
-    except (OSError, ValueError):
-        last_usage, last_time = None, None
-    os.makedirs(os.path.dirname(state), exist_ok=True)
-    with open(state, "w") as f:
-        f.write(f"{usage} {now}\n")
-    if not connected():
-        return
-    mem = dict(line.split() for line in read(f"{cgroup}/memory.stat").splitlines())
-    used = int(read(f"{cgroup}/memory.current")) - int(mem.get("inactive_file", 0))
-    # The tightest limit of the unit and its parent slices is what the server really gets.
-    limit, cpu_limit, path = None, float(os.cpu_count()), cgroup
-    while path.startswith("/sys/fs/cgroup/"):
-        try:
-            value = read(f"{path}/memory.max")
-            if value.isdigit():
-                limit = min(limit or int(value), int(value))
-            quota, period = read(f"{path}/cpu.max").split()
-            if quota != "max":
-                cpu_limit = min(cpu_limit, int(quota) / int(period))
-        except (OSError, ValueError):
-            pass
-        path = os.path.dirname(path)
-    ram = f"{used / 2**20:.0f}" + (f" / {limit / 2**20:.0f} MiB" if limit else " MiB")
-    cores = f"{cpu_limit:g}"
-    parts = [t("RAM ", "gold"), t(ram, "white")]
-    if last_usage is not None and usage >= last_usage and 0 < now - last_time < 300:
-        load = (usage - last_usage) / 1e6 / (now - last_time)
-        parts += [t(" · ", "dark_gray"), t("CPU ", "gold"), t(f"{load:.1f} / {cores} cores", "white")]
-    # The public server (30100) shows only RAM and CPU.
-    if port != "30100" and "SOULSHALE_DEBUG__SESSION_RECORDING=true" in show("Environment"):
-        base = f"/opt/soulshale/{port}/recordings"
-        try:
-            sessions = sorted(d for d in os.listdir(base) if os.path.isdir(f"{base}/{d}"))
-        except OSError:
-            sessions = []
-        if sessions:
-            parts += [t(" · ", "dark_gray"), t("Session ", "gold"), t(sessions[-1], "white")]
-    footer = json.dumps([""] + parts, ensure_ascii=False)
-    subprocess.run(["soulshale-console", port, f"soulshale tablist @a set \"\" {footer}"],
-                   capture_output=True)
-
-
-if __name__ == "__main__":
-    main()
-EOF
-write_if_changed /etc/systemd/system/soulshale-footer@.service <<'EOF'
-[Unit]
-Description=Player-list footer (RAM, CPU, session) of Soulshale instance %i
+echo "== public server plugins (Soulshale 30100: voice chat and tab-list numbers)"
+# The packages soulshale-<version>-mc<mc>-<name>.vlp of the release public_plugins_release
+# (tag v<version>+mc<mc>) as plugins/soulshale-<name>.vlp of 30100: the voice chat for the Simple
+# Voice Chat mod (docs/voice.md; UDP on the game port 30100, forwarded like TCP) and live RAM and
+# CPU in the tab-list footer (docs/tablist.md). Neither makes a plugin intervention, so the
+# recorded sessions stay comparable with Vanilla. The plugin ABI is stable, so a released
+# package runs on the dev builds 30100 gets. Each file is checked against the release's
+# SHA256SUMS; a failed download keeps what is installed. They load with the next restart of
+# 30100 (its update, or `soulshale-console 30100 "soulshale restart 0"`). Empty = none yet.
+public_plugins_release=
+public_plugins=(voice tablist)
+install -d -o soulshale -g soulshale /opt/soulshale/30100/plugins
+write_if_changed /etc/systemd/system/soulshale@30100.service.d/plugins.conf <<'EOF'
 [Service]
-Type=oneshot
-ExecStart=/usr/local/bin/soulshale-footer %i
-EOF
-write_if_changed /etc/systemd/system/soulshale-footer@.timer <<'EOF'
-[Unit]
-Description=Player-list footer of Soulshale instance %i every minute
-[Timer]
-OnCalendar=*-*-* *:*:00
-AccuracySec=1s
-[Install]
-WantedBy=timers.target
+Environment=SOULSHALE_PLUGINS__ENABLED=true
 EOF
 systemctl daemon-reload
-for port in 30001 30002 30030 30040 30100; do
-    systemctl enable --quiet --now "soulshale-footer@$port.timer"
-done
+voice_config=/opt/soulshale/30100/plugins/soulshale-voice/config.toml
+if [ ! -f "$voice_config" ]; then
+    install -d -o soulshale -g soulshale "${voice_config%/*}"
+    printf 'port = -1\n' > "$voice_config"
+    chown soulshale:soulshale "$voice_config"
+else
+    sed -i 's/^port = .*/port = -1/' "$voice_config"
+fi
+if [ -n "$public_plugins_release" ]; then
+    rel_url="https://github.com/hthoene/soulshale/releases/download/v${public_plugins_release/+/%2B}"
+    rel_name="soulshale-${public_plugins_release/+/-}"
+    tmp=$(mktemp -d)
+    if curl -fsSL --retry 3 --max-time 120 -o "$tmp/SHA256SUMS" "$rel_url/SHA256SUMS"; then
+        for name in "${public_plugins[@]}"; do
+            file=$rel_name-$name.vlp
+            sum=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
+            dst=/opt/soulshale/30100/plugins/soulshale-$name.vlp
+            if [ -n "$sum" ] && [ -f "$dst" ] && [ "$(sha256sum "$dst" | cut -d' ' -f1)" = "$sum" ]; then
+                continue
+            fi
+            if [ -n "$sum" ] && curl -fsSL --retry 3 --max-time 300 -o "$tmp/$file" "$rel_url/$file" \
+                && [ "$(sha256sum "$tmp/$file" | cut -d' ' -f1)" = "$sum" ]; then
+                install -o soulshale -g soulshale -m 644 "$tmp/$file" "$dst"
+                echo "installed $file on 30100 (loads with its next restart)"
+            else
+                echo "WARNING: $file of release $public_plugins_release (missing or SHA-256 mismatch), keeping what 30100 has"
+            fi
+        done
+    else
+        echo "WARNING: no SHA256SUMS of release $public_plugins_release, 30100's plugins unchanged"
+    fi
+    rm -rf "$tmp"
+fi
 
 echo "== server icon (the Soulshale logo, 64x64, on every Soulshale test instance)"
 # Read at start: an instance shows it after its next restart (deploy). Not on the benchmark

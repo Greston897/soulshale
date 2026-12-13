@@ -277,3 +277,33 @@ fn trim_plugin_loads() {
     host.disable_all(&mut NoWorlds);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The tab-list numbers plugin (`plugins/soulshale-tablist`) loads through the ABI, starts its
+/// timer and stops it again without a single plugin intervention: the public server records
+/// its sessions for replays while it runs.
+#[test]
+fn tablist_plugin_runs_without_interventions() {
+    build(&["soulshale-tablist".to_owned()]);
+    let dir = std::env::temp_dir().join(format!("soulshale-plugin-tablist-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let plugins = dir.join("plugins");
+    let folder = root().join("plugins/soulshale-tablist");
+    let library = target()
+        .join("debug")
+        .join(loader::library_file(&library_name(&folder)));
+    let id = install(&plugins, &folder, &library);
+    let host = PluginHost::load(
+        &plugins,
+        Settings {
+            enabled: true,
+            skip_crashed: false,
+            data_version: 1,
+            ..Settings::default()
+        },
+    );
+    assert_eq!(host.plugins(), [id]);
+    host.enable_all(&mut NoWorlds);
+    host.disable_all(&mut NoWorlds);
+    assert_eq!(host.interventions(), 0, "the tab-list plugin intervened");
+    let _ = std::fs::remove_dir_all(&dir);
+}
