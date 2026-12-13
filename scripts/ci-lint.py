@@ -11,6 +11,10 @@
 3. Keys Cargo ignores in a Cargo.toml (an unknown top-level table, an unknown key in a [lib],
    [[bin]], [[test]], [[bench]] or [[example]] table): a merge can move a dependency line into
    the table above it, Cargo only warns, and the crate no longer builds where it uses it.
+4. The cache key of the Vanilla data (`vanilla-data-v2-`) in the workflows: one key everywhere,
+   hashing every input of the datagen cache entries (crates/soulshale-datagen/src/cache.rs and
+   its PIPELINE files). A missing input lets the key hit while the entries in it are stale:
+   every job would then extract the data itself.
 
 Exit status 0 when clean, 1 on findings, 75 when actionlint cannot be fetched (an
 infrastructure failure, not a check failure).
@@ -136,8 +140,33 @@ def manifest_keys(path):
     return findings
 
 
+def vanilla_data_keys():
+    """Findings for `vanilla-data-v2-` keys that differ or miss an input of the cache entries."""
+    cache = ROOT / "crates/soulshale-datagen/src/cache.rs"
+    source = cache.read_text()
+    pipeline = re.search(r"const PIPELINE: &\[&str\] = &\[(.*?)\];", source, re.S)
+    if not pipeline:
+        return [f"{cache.relative_to(ROOT)}: no PIPELINE list found"]
+    inputs = [cache.relative_to(ROOT).as_posix()] + [
+        (cache.parent / name).relative_to(ROOT).as_posix()
+        for name in re.findall(r'include_str!\("([^"]+)"\)', pipeline.group(1))]
+    findings, keys = [], set()
+    for path in tracked(".github/workflows/*.yml"):
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            match = re.search(r"\bkey: (vanilla-data-v2-\$\{\{.*\}\})", line)
+            if not match:
+                continue
+            keys.add(match.group(1))
+            findings += [f"{path.relative_to(ROOT)}:{number}: the vanilla-data key does not hash "
+                         f"{name} (an input of the datagen cache entries)"
+                         for name in inputs if f"'{name}'" not in match.group(1)]
+    if len(keys) > 1:
+        findings.append("the vanilla-data-v2 keys of the workflows differ: " + " | ".join(sorted(keys)))
+    return findings
+
+
 def main():
-    findings = []
+    findings = vanilla_data_keys()
     for path in tracked(".github/workflows/*.yml", "*.sh", "*Dockerfile*"):
         findings += rustup_installs(path)
     for path in tracked("Cargo.toml", "*/Cargo.toml"):
