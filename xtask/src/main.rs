@@ -7,6 +7,7 @@
 //! cargo xtask version update <version> [--final [--allow-snapshot]] [--bulk] [--no-test]
 //! cargo xtask multiversion add <version>
 //! cargo xtask multiversion real-clients [--versions a,b] [--jobs N] [--port N] [--binary FILE]
+//! cargo xtask multiversion client-parity [--versions a,b] [--jobs N] [--port N] [--shard i/n]
 //! cargo xtask codegen [--check]
 //! cargo xtask golden check
 //! cargo xtask golden regen [--all] [--bulk] [<name>...]
@@ -68,6 +69,7 @@ mod affected;
 mod bench;
 mod callgrind;
 mod clean;
+mod clientparity;
 mod configdoc;
 mod coverage;
 mod crate_map;
@@ -152,6 +154,21 @@ pub const USAGE: &str = "usage:
       client log must stay free of errors. --jobs clients at a time (default 3). Writes
       report.md, result.json, the logs and screenshots to <work> (default
       target/real-clients); fails if a version fails. Needs Java, Xvfb and xdotool.
+  cargo xtask multiversion client-parity [--versions <a,b,...>] [--jobs N] [--port N]
+                                        [--shard i/n] [--binary FILE] [--profile P] [--work DIR]
+                                        [--cache DIR]
+      The session of real-clients for each version twice, against Mojang's server of that
+      version and against Soulshale (each its own server with only this client, void
+      superflat world, no compression), with a relay that reads what the client gets.
+      Compares per state (in play over the session, and counts) the packet kinds, the order of
+      the configuration phase, registry entries, tags, feature flags, known packs, the steps
+      that pass, the client's warnings and what the layer dropped; tag differences are split
+      into lost by the translation and changed by the server's version, which therefore
+      always runs too. Every difference must be listed in
+      crates/soulshale-multiversion/client-differences.toml (cause and owner), else the run
+      fails. --shard i/n takes every n-th version from the i-th. Writes report.md and
+      result.json to <work> (default target/client-parity). Ports: from --port (default 25600),
+      six per version from it (both servers with RCON, two relays).
   cargo xtask codegen [--check]
       Write the tables the build generates (soulshale-data from the current version, the
       adapter tables of soulshale-multiversion from the kept versions) to target/generated/
@@ -667,6 +684,7 @@ fn main() -> ExitCode {
         ["vanilla", "export", rest @ ..] => data::export(&repo_root(), rest),
         ["multiversion", "add", rest @ ..] => data::multiversion_add(&repo_root(), rest),
         ["multiversion", "real-clients", rest @ ..] => realclients::run(&repo_root(), rest),
+        ["multiversion", "client-parity", rest @ ..] => clientparity::run(&repo_root(), rest),
         ["codegen"] => data::codegen(&repo_root(), false),
         ["codegen", "--check"] => data::codegen(&repo_root(), true),
         ["golden", "check"] => golden::check(&repo_root()),

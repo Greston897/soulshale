@@ -44,6 +44,17 @@ impl Remap {
     pub fn newer(&self, old: i32) -> Option<i32> {
         lookup(self.to_new, old)
     }
+
+    /// Older entries merged into a newer one, as (newer, older) ids: they map to a newer entry
+    /// that maps back to another older entry (26.4's `water` is 26.3's `water` and
+    /// `flowing_water`).
+    pub fn merged(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.to_new.iter().enumerate().filter_map(|(old, &new)| {
+            let old = i32::try_from(old).ok()?;
+            let new = (new != NONE).then_some(i32::from(new))?;
+            (self.older(new) != Some(old)).then_some((new, old))
+        })
+    }
 }
 
 fn lookup(table: &[u16], id: i32) -> Option<i32> {
@@ -114,6 +125,9 @@ pub struct Tables {
     pub entity_data: &'static [&'static [u16]],
     /// The older version's static enchantment registry (before 1.21).
     pub old_enchantments: &'static [&'static str],
+    /// Static registries of the older version that the newer one synchronises, with their
+    /// entries by id (their tags map by name).
+    pub old_static_synchronized: &'static [(&'static str, &'static [&'static str])],
     pub old_string_parser: i32,
     pub old_intentionally_empty: i32,
     /// What only the steps below 1.20.5 use.

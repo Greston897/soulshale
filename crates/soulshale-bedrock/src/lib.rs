@@ -9,14 +9,18 @@
 //!
 //! Translated: join, chunks (blocks, water layer, biomes), movement, other players (Bedrock
 //! skins, Java skins from the texture server) and mobs with their flags, names, equipment and
-//! effects, item entities, falling blocks and TNT, server authoritative block breaking and
-//! placing, the inventory (item stack requests as Java clicks, creative slots, the creative
-//! palette), attacking, health, hunger, experience, death and respawn, dimension changes and
-//! server switches behind a proxy, time and weather, block break particles and sounds, chat,
-//! commands (the Java command tree with syntax hints), titles and boss bars, game mode and
-//! abilities. Forms are offered to plugins through [`Forms`]. Not translated yet: other
-//! containers (chests, crafting tables, furnaces), crafting, interacting with entities, Java
-//! particles.
+//! effects, item entities, falling blocks and TNT, vehicles and riding, server authoritative
+//! block breaking and placing, pistons, the inventory (item stack requests as Java clicks,
+//! creative slots, the creative palette), every Java container menu (chests, crafting, furnaces,
+//! anvils, trading and the rest) with the recipes, interacting with and attacking entities,
+//! knockback, explosions, health, hunger, experience, death and respawn, dimension changes and
+//! server switches behind a proxy, time and weather, the world border, particles and sounds that
+//! have a Bedrock counterpart, chat, commands (the Java command tree with syntax hints), titles,
+//! boss bars, scoreboards and teams, advancements, maps, dialogs, game mode and abilities. Forms
+//! are offered to plugins through [`Forms`]. Not translated: statistics (Bedrock has no screen
+//! for them), custom chat completions, deleted chat messages, the tab list header and footer,
+//! biome changes without a chunk resend, removing unlocked recipes, the border warning delay,
+//! particles and sounds without a Bedrock counterpart (such as the pufferfish sting).
 
 #![forbid(unsafe_code)]
 

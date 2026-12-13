@@ -26,6 +26,15 @@ impl Cx<'_, '_> {
                 legacy::login_1_20_1(self.legacy, r, out, self.ctx)?;
             }
             Cb::Respawn if self.at(V1_20_2) => legacy::respawn_1_20_1(r, out)?,
+            // `LEVEL_CHUNKS_LOAD_START` (13) came with 1.20.3.
+            Cb::GameEvent if self.at(V1_20_3) => {
+                let event = r.u8()?;
+                if event == 13 {
+                    return Ok(Some(false));
+                }
+                out.push(event);
+                out.extend_from_slice(r.take_rest());
+            }
             Cb::ForgetLevelChunk if self.at(V1_20_2) => {
                 // A chunk position (z, x as one long) → x, z.
                 let z = r.take(4)?;
@@ -84,8 +93,9 @@ impl Cx<'_, '_> {
 
     /// `set_time`: game time and day time (with a negative day time for a stopped clock until
     /// 1.21.1, a tick flag from 1.21.2 on, world clocks from 26.1 on).
-    pub(super) fn set_time(&self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<bool> {
-        io::bytes(r, out, 8)?;
+    pub(super) fn set_time(&mut self, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Result<bool> {
+        let game = r.i64()?;
+        out.extend_from_slice(&game.to_be_bytes());
         let (day, ticking) = if self.next() >= V26_1 {
             if self.old() >= V26_1 {
                 out.extend_from_slice(r.take_rest());
@@ -108,10 +118,23 @@ impl Cx<'_, '_> {
                     found = Some((ticks, rate > 0.0));
                 }
             }
-            let Some(found) = found else {
-                return Ok(false);
-            };
-            found
+            match (found, *self.clock) {
+                (Some((day, ticking)), _) => {
+                    *self.clock = Some(super::DayClock { game, day, ticking });
+                    (day, ticking)
+                }
+                // The time synchronisation of every second carries no clocks: the day time
+                // follows from the last clock (an older client counts it on by the tick).
+                (None, Some(c)) => {
+                    let day = if c.ticking {
+                        c.day.saturating_add(game.saturating_sub(c.game))
+                    } else {
+                        c.day
+                    };
+                    (day, c.ticking)
+                }
+                (None, None) => return Ok(false),
+            }
         } else {
             let day = r.i64()?;
             let ticking = if self.next() >= V1_21_2 {

@@ -1,0 +1,128 @@
+# Known differences between what a client sees from Mojang's server of its own version and from
+# Soulshale through the multi-version layer, found by `cargo xtask multiversion client-parity`.
+# A difference that is not listed here fails the run.
+#
+# [[difference]]
+# versions = ["1.20.1"]  # or ["*"] for every version, the server's own included
+# key = "play: missing minecraft:..."  # as in the report; every * stands for any text
+# cause = "why it differs (and why it is not fixed, if it is not a bug)"
+# owner = "who fixes or decided it (role, ticket)"
+
+# --- Deliberate ---
+
+[[difference]]
+versions = ["*"]
+key = "configuration: registry minecraft:chat_type entries"
+cause = "Soulshale registers the chat type minecraft:raw for plugin chat that must reach the client unformatted."
+owner = "network developer (by design)"
+
+[[difference]]
+versions = ["*"]
+key = "configuration: known packs"
+cause = "The layer offers the core pack of every release sharing the client's protocol, so a client of any of them answers with its own and keeps its built-in registry data."
+owner = "edge developer (by design)"
+
+[[difference]]
+versions = ["*"]
+key = "play: count minecraft:update_recipes"
+cause = "Clients before 1.21.2 learn recipes only from update_recipes; the layer emulates the newer recipe book by resending the recipe list when unlocked recipes change. Works, costs bandwidth per unlock."
+owner = "edge developer (by design; could batch unlocks per tick)"
+
+[[difference]]
+versions = ["*"]
+key = "tags minecraft:item: tags the current version lacks"
+cause = "Stand-in tag the layer builds for an older client (enchantable/sword) so its enchanting and anvil prediction knows sword enchantments."
+owner = "edge developer (by design)"
+
+# --- Vanilla changed it since that version: the layer forwards the current version's tags ---
+# Older clients get the current server's tags translated to their ids, so their prediction
+# follows the rules the server enforces. Tags Vanilla renamed or removed since then are not
+# recreated under the old name.
+
+[[difference]]
+versions = ["*"]
+key = "tags *: members the current version added"
+cause = "Vanilla added these members since that version; the server's behaviour follows them, so the client gets them too."
+owner = "edge developer (by design)"
+
+[[difference]]
+versions = ["*"]
+key = "tags *: members the current version removed"
+cause = "Vanilla removed these members since that version (e.g. #dirt, #mineable/*); the server's behaviour no longer has them, so the client does not get them."
+owner = "edge developer (by design)"
+
+[[difference]]
+versions = ["*"]
+key = "tags *: tags only Soulshale sent"
+cause = "Tags the current version added; an older client never reads them by name."
+owner = "edge developer (by design)"
+
+[[difference]]
+versions = ["*"]
+key = "tags *: tags the current version removed or renamed"
+cause = "Vanilla renamed or removed these tags since that version (e.g. freeze_immune_entity_types, *_placeable to supports_*, biome effects that became environment attributes). The layer does not recreate them under the old name, so the older client's own uses of them (client-side placement and effect prediction) see an empty tag. Open: a rename table per version step."
+owner = "edge developer (open)"
+
+[[difference]]
+versions = ["26.1.2", "26.2", "26.3"]
+key = "tags minecraft:fluid: members the current version lacks"
+cause = "The current version merged flowing_water/flowing_lava into water/lava; the layer expands every tag holding water to both, which also adds flowing_water to the few source-only tags (bubble_column_can_occupy, supports_frogspawn, supports_lily_pad). Affects only lily pad and frogspawn placement prediction on flowing water; the server rejects it."
+owner = "edge developer (open, minor)"
+
+[[difference]]
+versions = ["1.20.1"]
+key = "tags *: members the current version lacks"
+cause = "Comparison limit: 1.20.1 receives its synchronised registries inside the login packet, which the comparison does not read, so their tag members show as ids and cannot be classified."
+owner = "edge developer (harness)"
+
+# --- Core differences the current version's own client sees as well ---
+
+[[difference]]
+versions = ["*"]
+key = "play: count minecraft:light_update"
+cause = "Soulshale sends light updates for chunks whose light it already sent (on join, after the portal, while walking) where Vanilla sends them only for relit sections."
+owner = "world developer (light sending)"
+
+[[difference]]
+versions = ["*"]
+key = "client log: Received passengers for unknown entity"
+cause = "Soulshale sends set_passengers for an entity the client does not track (seen around the nether portal step)."
+owner = "network developer (entity tracking)"
+
+[[difference]]
+versions = ["26.4"]
+key = "play: extra minecraft:*"
+cause = "Respawn step: /kill right after the nether portal killed the player on Soulshale, while Vanilla 26.4 left the player alive (no damage_event/player_combat_kill). Vanilla treats a player as invulnerable while changing dimension until the client confirms the teleport (ServerPlayer.isInvulnerableTo); Soulshale seems to have no such window (to check against the teleport confirmation). Only 26.4's leg showed it, older versions died on both sides."
+owner = "gameplay developer (open)"
+
+# --- Timing: the two servers run independently, so these vary from run to run ---
+
+[[difference]]
+versions = ["*"]
+key = "play: * minecraft:take_item_entity"
+cause = "Timing: whether the dropped item is picked up inside the step's window."
+owner = "harness (noise)"
+
+[[difference]]
+versions = ["*"]
+key = "play: * minecraft:move_entity_*"
+cause = "Nether mobs near the portal differ between the two worlds (spawning is random), and so do their moves and turns."
+owner = "harness (noise)"
+
+[[difference]]
+versions = ["*"]
+key = "play: * minecraft:rotate_head"
+cause = "Nether mobs near the portal differ between the two worlds (spawning is random)."
+owner = "harness (noise)"
+
+[[difference]]
+versions = ["*"]
+key = "play: count minecraft:update_attributes"
+cause = "Sent per mob coming into view; the nether mobs near the portal differ between the two worlds."
+owner = "harness (noise)"
+
+[[difference]]
+versions = ["*"]
+key = "play: count minecraft:*block*_update"
+cause = "Timing: block updates of the scene setup arrive batched or single depending on the tick they land in."
+owner = "harness (noise)"

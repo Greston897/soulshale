@@ -95,6 +95,7 @@ impl Session {
                 }
             }
             ids::EXPLODE => self.java_explode(&mut r),
+            ids::ADD_ENTITY_MOTION => self.java_add_motion(&mut r),
             ids::SOUND_ENTITY => self.java_entity_sound(&mut r),
             ids::OPEN_SCREEN => self.java_open_screen(&mut r),
             ids::MOUNT_SCREEN_OPEN => {
@@ -283,27 +284,28 @@ impl Session {
         }
     }
 
-    /// `explode`: the explosion's particle and sound, and the knockback of the own player.
+    /// `explode` (26.4: centre, radius, block count, optional particle, optional sound, block
+    /// particles): the explosion's particle and sound. The knockback comes as
+    /// `add_entity_motion` ([`Self::java_add_motion`]).
     fn java_explode(&mut self, r: &mut JReader<'_>) {
         let (Ok(x), Ok(y), Ok(z), Ok(_radius), Ok(_blocks)) =
             (r.f64(), r.f64(), r.f64(), r.f32(), r.i32())
         else {
             return;
         };
-        let knockback = match r.u8() {
+        let pos = [x, y, z].map(f32_of);
+        let particle = match r.u8() {
             Ok(0) => None,
-            Ok(_) => match (r.f64(), r.f64(), r.f64()) {
-                (Ok(a), Ok(b), Ok(c)) => Some([a, b, c]),
-                _ => return,
+            Ok(_) => match pcb::Particle::decode(r) {
+                Ok(p) => Some(p),
+                Err(_) => return,
             },
             Err(_) => return,
         };
-        let pos = [x, y, z].map(f32_of);
-        if let Ok(p) = soulshale_protocol::packets::play::clientbound::Particle::decode(r)
-            && let Some(name) = u16::try_from(p.kind)
-                .ok()
-                .and_then(|k| soulshale_data::registry::PARTICLE_TYPE.name(k))
-                .and_then(crate::data::particle_name)
+        if let Some(name) = particle
+            .and_then(|p| u16::try_from(p.kind).ok())
+            .and_then(|k| soulshale_data::registry::PARTICLE_TYPE.name(k))
+            .and_then(crate::data::particle_name)
         {
             let dimension = self.dimension();
             self.send(
@@ -311,20 +313,55 @@ impl Session {
                 &bp::spawn_particle_effect(dimension, pos, name),
             );
         }
-        self.send(
-            id::LEVEL_SOUND_EVENT,
-            &bp::level_sound_event("explode", pos, -1),
-        );
-        if let Some(k) = knockback
-            && let Some(w) = &self.world
-        {
-            // Java adds the knockback to the player's movement (wind charge jumps).
-            let own = rid(w.entity_id);
-            let m = self.combat.motion;
-            let [mx, my, mz] = m;
-            let v = [mx + f32_of(k[0]), my + f32_of(k[1]), mz + f32_of(k[2])];
-            self.send(id::SET_ACTOR_MOTION, &bp::set_actor_motion(own, v));
+        // No sound when the source is silent; a direct sound event has no Bedrock name.
+        if !matches!(r.u8(), Ok(1..)) {
+            return;
         }
+        let name = pcb::SoundEvent::decode(r)
+            .ok()
+            .and_then(|s| u16::try_from(s.0).ok())
+            .and_then(|i| soulshale_data::registry::SOUND_EVENT.name(i));
+        match name {
+            Some("minecraft:entity.generic.explode") | None => self.send(
+                id::LEVEL_SOUND_EVENT,
+                &bp::level_sound_event("explode", pos, -1),
+            ),
+            Some(java) => {
+                if let Some(bedrock) = crate::data::sound_name(java) {
+                    // `ClientLevel.playLocalSound` of the explosion: volume 4, pitch about 0.7.
+                    self.send(
+                        id::PLAY_SOUND,
+                        &bp::play_sound(bedrock, pos, 4.0, 0.7, self.version),
+                    );
+                }
+            }
+        }
+    }
+
+    /// `add_entity_motion`: an impulse the Java client adds to what it moves itself (explosion
+    /// knockback of the own player or of the vehicle it steers).
+    fn java_add_motion(&mut self, r: &mut JReader<'_>) {
+        let Ok(m) = pcb::AddEntityMotion::decode(r) else {
+            return;
+        };
+        let Some(w) = &self.world else {
+            return;
+        };
+        let base = if m.entity_id == w.java_id {
+            self.combat.motion
+        } else if w.entities.contains_key(&m.entity_id) {
+            [0.0; 3]
+        } else {
+            return;
+        };
+        let k = m.impulse.0;
+        let v = [
+            base[0] + f32_of(k.x),
+            base[1] + f32_of(k.y),
+            base[2] + f32_of(k.z),
+        ];
+        let runtime = self.actor(m.entity_id);
+        self.send(id::SET_ACTOR_MOTION, &bp::set_actor_motion(runtime, v));
     }
 
     /// `sound_entity`: a sound at an entity.

@@ -488,6 +488,37 @@ time 0, and every shuffled behaviour list (`ShufflingList`, the brains' `RunOne`
 own random with the same constant (`ParityHooks.SHUFFLE_SEED`), as Soulshale's scenario world
 does.
 
+### Older clients against Vanilla
+
+The multi-version layer is compared with Mojang's own servers, using Mojang's clients:
+
+| Command | What |
+|---|---|
+| `cargo xtask multiversion real-clients [--versions <id>,...]` | One Soulshale server, every supported client version joins it under Xvfb and plays a fixed session (join, walk, break, place, inventory, chest, chat, command, nether portal, death and respawn, leave). |
+| `cargo xtask multiversion client-parity [--versions <id>,...] [--jobs <n>] [--shard <k>/<n>]` | Per version, the same session once against Mojang's server of that version and once against Soulshale, each on its own server with a void world. A relay between client and server records every clientbound packet. |
+
+`client-parity` compares what the client of each version receives: the packet kinds per
+connection state (and in play the counts where they differ several times over), the order of
+the configuration phase, the synchronised registries with their data, the tags (each difference
+is classified against the tags of the current version: lost by the translation, or changed by
+Vanilla since that version), feature flags and known packs, the session steps, and warnings in
+the client log that only Soulshale causes. It needs Java, `xvfb`, `xdotool`, `imagemagick` and
+Mesa (`libgl1-mesa-dri`), downloads the clients and servers into `~/.cache/soulshale/clients`,
+and writes `report.md` and `result.json` to `target/client-parity`. Every difference is either
+fixed or listed in `crates/soulshale-multiversion/client-differences.toml` with its versions,
+cause and owner; an unlisted difference fails the run. It is not part of a nightly run: it
+needs a desktop session and Mojang's downloads, so it runs when the layer or a kept version
+changes.
+
+The state: every supported version from 1.20.1 up to the current one is compared, and no
+version shows a difference that is not listed. The listed differences are deliberate (the `raw`
+chat type plugins use, known packs naming every release of a protocol, the recipe list resent to
+clients before the newer recipe book), follow from what Vanilla changed since that version (older
+clients get the current version's tags, so their prediction follows the rules the server
+enforces), vary with timing (item pickups, mob movement, block update batching), or are core
+differences the current version's own client sees as well. Open in the layer: tags Vanilla
+renamed or removed since a version are not recreated under their old name.
+
 ## Releases
 
 Soulshale has its own [SemVer](https://semver.org) version (`version` of `[workspace.package]`
