@@ -136,7 +136,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Builds the module with the WASI SDK (`WASI_SDK_PATH`) and copies the page next to it.
-fn build(root: &Path) -> Result<PathBuf> {
+pub(crate) fn build(root: &Path) -> Result<PathBuf> {
     let sdk = std::env::var_os("WASI_SDK_PATH")
         .map(PathBuf::from)
         .ok_or("web: set WASI_SDK_PATH to the WASI SDK (wasi-sdk-34 or newer)")?;

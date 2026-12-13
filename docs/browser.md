@@ -13,7 +13,17 @@ cargo xtask web                                # module and page in target/web/
 cargo xtask web --serve 127.0.0.1:8080         # the same, then serves the page
 cargo xtask web --smoke /tmp/web-server        # starts and stops the server under Node
 cargo xtask web --smoke /tmp/web-server --runs 5   # five times, each with a fresh world
+cargo xtask web-bundle /tmp/web-bundle         # the versioned web bundle of a release
 ```
+
+The web bundle (`soulshale-<version>-mc<minecraft>-web.tar.gz`, a release file; the nightly keeps
+dev's as the artifact `web-bundle-dev`) holds the module, the runtime (`host.js`, `kernel.js`,
+`thread.js`, `wasi.js`, `zip.js`, `storage-opfs.js`), the developer page, LICENSE, NOTICE and
+THIRD-PARTY-LICENSES (needs cargo-about), and `manifest.json`: version, Minecraft version, commit,
+the entry points (`entry`, `wasm`, `workers`, `storage`, `page`) and the size and SHA-256 of every
+file. Its `hash` (the first 16 hex digits of the SHA-256 over the file sums) changes with any file;
+all imports are relative, so a site serves the folder as it is under `/runtime/<hash>/` with
+`Cache-Control: immutable`. The manifest also comes as `soulshale-<version>-mc<minecraft>-web.json`.
 
 The page needs cross-origin isolation for its threads (`SharedArrayBuffer`): it must be served
 with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`,

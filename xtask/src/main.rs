@@ -38,6 +38,7 @@
 //! cargo xtask docker [--proxy] [--push] [--in-docker] [--tag <tag>]...
 //! cargo xtask egg [--check] | egg smoke [--image <ref>]
 //! cargo xtask web [--serve <addr>] [--smoke <server folder> [--runs <n>]]
+//! cargo xtask web-bundle <out dir>
 //! cargo xtask config-docs [--check]
 //! cargo xtask loadtest [--server soulshale|paper|folia|both] [--steps <n,...>] [--hold <s>] ...
 //! cargo xtask loadtest weak [--minutes <n>] [--binary <file>] [--rule <key>=<value>]... [--small] [--expect-view-distance <n>] [--hold-view-distance <n>] [--max-owned-mib <n>]
@@ -100,6 +101,7 @@ mod vectors;
 mod version;
 mod weak;
 mod web;
+mod web_bundle;
 mod worldgen;
 
 use std::path::{Path, PathBuf};
@@ -377,6 +379,10 @@ pub const USAGE: &str = "usage:
       WASI_SDK_PATH. --serve serves it with cross-origin isolation (default 127.0.0.1:8080);
       --smoke starts it under Node with its files in <server folder> and stops it again;
       --runs repeats that n times, each after the first with a fresh world in <folder>/again/.
+  cargo xtask web-bundle <out dir>
+      Build the web shell like `web` and write the versioned web bundle of a release (module,
+      runtime, developer page, manifest.json with version, commit and SHA-256 of every file) to
+      <out dir>/soulshale-<version>-mc<minecraft>-web/, .tar.gz and .json (the manifest).
   cargo xtask docker [--proxy] [--push] [--in-docker] [--tag <tag>]...
       Build the server image (Dockerfile) for linux/amd64 and linux/arm64, tagged dev and the
       short commit hash, as $SOULSHALE_IMAGE (default soulshale; --push needs it set to
@@ -713,6 +719,7 @@ fn main() -> ExitCode {
         ["docker", rest @ ..] => docker::run_docker(&repo_root(), rest),
         ["egg", rest @ ..] => egg::run(&repo_root(), rest),
         ["web", rest @ ..] => web::run(&repo_root(), rest),
+        ["web-bundle", rest @ ..] => web_bundle::run(&repo_root(), rest),
         ["config-docs", rest @ ..] => configdoc::run(&repo_root(), rest),
         ["loadtest", "weak", rest @ ..] => weak::run(&repo_root(), rest),
         ["loadtest", rest @ ..] => loadtest::run(&repo_root(), rest),
