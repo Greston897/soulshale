@@ -541,7 +541,7 @@ fn place_grown_flower(level: &mut Level, pos: BlockPos, age: i32) {
 }
 
 /// Whether plugins let a chorus flower of `age` spread to `pos` (`EventKind::BlockSpread`).
-fn flower_may_spread(level: &Level, pos: BlockPos, age: i32) -> bool {
+fn flower_may_spread(level: &mut Level, pos: BlockPos, age: i32) -> bool {
     let flower = ids::CHORUS_FLOWER.default_state().set_int("age", age);
     he::allows(level, EventKind::BlockSpread, pos, flower)
 }
