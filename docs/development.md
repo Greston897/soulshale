@@ -590,14 +590,23 @@ To release: set the workspace version (and the `version` of every internal crate
   `<user>/soulshale-proxy` (target `proxy`, from the static proxy binaries the build job makes
   as artifacts `proxy-linux-<arch>`, which are not in the archives). It checks them
   (`scripts/docker/check-image.sh`: `--version`, `/licenses/`, the server's
-  `license --third-party`) and pushes both to Docker Hub with the tags above, signed with keyless cosign (`cosign verify`
-  against the workflow like above). The Docker Hub secrets `DOCKERHUB_USERNAME` and
+  `license --third-party`) and keeps both platforms of each as an OCI archive (artifact
+  `docker-<image>`); it pushes nothing. The last job, `publish`, is the only one that makes
+  anything public, and only after every platform was built, packed and signed and the jars, the
+  zip and both images were made: it first checks that neither image's version tag nor the
+  release is published yet, then attests and signs the files, pushes both images byte for byte
+  with the tags above (`scripts/release/docker-publish.sh`, skopeo `--preserve-digests`), signs
+  them with keyless cosign (`cosign verify` against the workflow like above) and creates the
+  release last. A run that fails earlier leaves nothing public; when `publish` fails after the
+  pushes, re-running the failed job finds this run's own images on the version tags and goes on
+  (a version tag that holds another image stays as it is and stops the release). The Docker Hub secrets `DOCKERHUB_USERNAME` and
   `DOCKERHUB_TOKEN` belong to the GitHub environment `docker-hub`. The channel tags `beta` and `latest` move only for
   the newest Minecraft version of `deploy/minecraft-versions.txt`, so an update for an older
   version does not take them back; a stable release also moves `mc<minecraft>-beta` and `beta`.
   The Pterodactyl eggs offer every version of that file (see "Pterodactyl eggs").
 - A manual run (`gh workflow run release.yml --ref <branch>`) is a dry run: the archives become
-  workflow artifacts, the image is built and checked, and nothing is published.
+  workflow artifacts, the images are built and checked and `publish` pushes them to a registry of
+  its own on the runner, and nothing is published.
 
 `.github/workflows/docker.yml` is for manual Docker Hub runs and compiles inside Docker. With
 `release_tag` it rebuilds that release's image with the branch's Dockerfile; with `release_tag`
