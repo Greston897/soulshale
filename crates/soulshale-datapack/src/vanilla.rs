@@ -20,6 +20,9 @@ use soulshale_data::version::{
 use crate::{Error, io_err};
 
 mod partial;
+mod sink;
+
+use sink::Sink;
 
 /// Marks a completely extracted pack.
 const COMPLETE: &str = ".complete";
@@ -58,34 +61,13 @@ pub fn ensure_vanilla_pack(cache_dir: &Path, local_jar: Option<&Path>) -> Result
         "Unpacking the Vanilla data of Minecraft {VERSION_ID} into {} (first start only) ...",
         root.display()
     );
-    let filled = with_retries(|| fill(&root, local_jar, &unique, &tmp));
-    let (source, files) = match filled {
-        Ok(filled) => filled,
-        Err(e) => {
-            let _ = soulshale_platform::fs::remove_dir_all(&tmp);
-            return Err(e);
-        }
-    };
+    let filled = with_retries(|| fill(&root, local_jar, &unique, &tmp, &pack));
+    let (source, files, sink) = filled?;
     log::info!(
         "Vanilla data ready: {files} files from {source} in {:.1} s",
         started.elapsed().as_secs_f64()
     );
-    File::create(tmp.join(COMPLETE)).map_err(io_err(&tmp))?;
-    if pack.join(COMPLETE).exists() {
-        // Another process finished first.
-        let _ = soulshale_platform::fs::remove_dir_all(&tmp);
-        return Ok(pack);
-    }
-    if pack.exists() && !pack.join(COMPLETE).exists() {
-        soulshale_platform::fs::remove_dir_all(&pack).map_err(io_err(&pack))?;
-    }
-    if let Err(e) = soulshale_platform::fs::rename(&tmp, &pack) {
-        let _ = soulshale_platform::fs::remove_dir_all(&tmp);
-        if pack.join(COMPLETE).exists() {
-            return Ok(pack);
-        }
-        return Err(io_err(&pack)(e));
-    }
+    sink.finish(&pack)?;
     Ok(pack)
 }
 
@@ -119,14 +101,6 @@ fn inner_jar_name() -> String {
     format!("META-INF/versions/{VERSION_ID}/server-{VERSION_ID}.jar")
 }
 
-/// Empties `dir`.
-fn clear(dir: &Path) -> Result<(), Error> {
-    if dir.exists() {
-        soulshale_platform::fs::remove_dir_all(dir).map_err(io_err(dir))?;
-    }
-    soulshale_platform::fs::create_dir_all(dir).map_err(io_err(dir))
-}
-
 /// Whether the pack takes the entry `name` of the inner server jar.
 fn wanted(name: &str) -> bool {
     name.starts_with("data/") || name == LANGUAGE_FILE
@@ -139,8 +113,8 @@ fn extract_threads() -> usize {
         .clamp(EXTRACT_THREADS, 4 * EXTRACT_THREADS)
 }
 
-/// Extracts the pack from the pinned server jar into `dir`; returns where the jar came from and
-/// how many files it wrote. The jar is `local_jar` or the one [`ensure_server_jar`] kept, else
+/// Extracts the pack from the pinned server jar into `dir` (a [`Sink`] for the pack's folder
+/// `pack`); returns where the jar came from, how many files it wrote and the sink to finish. The jar is `local_jar` or the one [`ensure_server_jar`] kept, else
 /// a download: only the inner server jar (a third of the bundler jar), unpacked while it
 /// downloads and checked against its pinned SHA-256, when the pin has it and the server answers
 /// range requests; otherwise the whole jar, checked against its SHA-1 before it is unpacked.
@@ -149,43 +123,64 @@ fn fill(
     local_jar: Option<&Path>,
     unique: &str,
     dir: &Path,
-) -> Result<(String, usize), Error> {
-    clear(dir)?;
+    pack: &Path,
+) -> Result<(String, usize, Sink), Error> {
+    let sink = Sink::new(dir, pack)?;
     let kept = kept_jar(root);
     let local = local_jar
         .map(Path::to_path_buf)
         // A jar kept by `ensure_server_jar` saves the download.
         .or_else(|| kept.is_file().then_some(kept));
     if let Some(jar) = local {
-        check_jar(&jar, false)?;
-        let inner = read_entry(&jar, &inner_jar_name())?;
-        let files = extract_data(&jar, &inner, dir)?;
-        return Ok((jar.display().to_string(), files));
+        let files = check_jar(&jar, false)
+            .and_then(|()| read_entry(&jar, &inner_jar_name()))
+            .and_then(|inner| extract_data(&jar, &inner, &sink));
+        return match files {
+            Ok(files) => Ok((jar.display().to_string(), files, sink)),
+            Err(e) => {
+                sink.discard();
+                Err(e)
+            }
+        };
     }
+    let mut sink = Some(sink);
     if let Some(sha256) = SERVER_INNER_JAR_SHA256 {
         let name = inner_jar_name();
-        match partial::extract_entry(
-            SERVER_JAR_URL,
-            &name,
-            sha256,
-            dir,
-            wanted,
-            extract_threads(),
-        ) {
-            Ok(files) => return Ok((format!("{SERVER_JAR_URL} (part)"), files)),
-            Err(e) => {
-                log::info!("Downloading only the inner server jar failed, so the whole jar: {e}");
-                clear(dir)?;
+        if let Some(part) = sink.take() {
+            match partial::extract_entry(
+                SERVER_JAR_URL,
+                &name,
+                sha256,
+                &part,
+                wanted,
+                extract_threads(),
+            ) {
+                Ok(files) => return Ok((format!("{SERVER_JAR_URL} (part)"), files, part)),
+                Err(e) => {
+                    log::info!(
+                        "Downloading only the inner server jar failed, so the whole jar: {e}"
+                    );
+                    part.discard();
+                }
             }
         }
     }
+    let sink = match sink {
+        Some(sink) => sink,
+        None => Sink::new(dir, pack)?,
+    };
     let jar = root.join(format!("server-{VERSION_ID}.{unique}.jar"));
     let inner = download(SERVER_JAR_URL, &jar)
         .and_then(|()| check_jar(&jar, true))
         .and_then(|()| read_entry(&jar, &inner_jar_name()));
     let _ = soulshale_platform::fs::remove_file(&jar);
-    let files = extract_data(&jar, &inner?, dir)?;
-    Ok((SERVER_JAR_URL.to_owned(), files))
+    match inner.and_then(|inner| extract_data(&jar, &inner, &sink)) {
+        Ok(files) => Ok((SERVER_JAR_URL.to_owned(), files, sink)),
+        Err(e) => {
+            sink.discard();
+            Err(e)
+        }
+    }
 }
 
 /// Where [`ensure_server_jar`] keeps the downloaded server jar in the cache's `vanilla` folder.
@@ -309,12 +304,13 @@ fn read_entry(jar: &Path, name: &str) -> Result<Vec<u8>, Error> {
 }
 
 /// Extracts every file under `data/` and the English translations of the inner server jar
-/// `inner` (read from `jar`) into `dir`; returns how many files it wrote.
+/// `inner` (read from `jar`) into `sink`; returns how many files it wrote.
 ///
 /// The pack has about ten thousand small files: they are inflated and written by several
 /// threads, because creating that many files one after another takes seconds on some file
 /// systems.
-fn extract_data(jar: &Path, inner: &[u8], dir: &Path) -> Result<usize, Error> {
+fn extract_data(jar: &Path, inner: &[u8], sink: &Sink) -> Result<usize, Error> {
+    let dir = sink.dir();
     let jar_err = |e: zip::result::ZipError| Error::Jar(jar.to_path_buf(), e.to_string());
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(inner)).map_err(jar_err)?;
     let mut files = Vec::new();
@@ -330,7 +326,7 @@ fn extract_data(jar: &Path, inner: &[u8], dir: &Path) -> Result<usize, Error> {
             continue;
         };
         let to = dir.join(rel);
-        if let Some(parent) = to.parent() {
+        if let Some(parent) = to.parent().filter(|_| !sink.is_archive()) {
             dirs.insert(parent.to_path_buf());
         }
         files.push((i, to));
@@ -351,7 +347,7 @@ fn extract_data(jar: &Path, inner: &[u8], dir: &Path) -> Result<usize, Error> {
                         let mut entry = zip.by_index(*i).map_err(jar_err)?;
                         buf.clear();
                         std::io::Read::read_to_end(&mut entry, &mut buf).map_err(io_err(to))?;
-                        soulshale_platform::fs::write(to, &buf).map_err(io_err(to))?;
+                        sink.put(to, &buf).map_err(io_err(to))?;
                     }
                     Ok(())
                 })

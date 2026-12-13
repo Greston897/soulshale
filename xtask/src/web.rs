@@ -1,11 +1,15 @@
 //! `cargo xtask web`: builds the web shell (`soulshale-web` for `wasm32-wasip1-threads` and
 //! its JavaScript host) into `target/web/`, serves it locally with the headers its threads need,
-//! and runs the host's smoke test under Node, if asked several times with a fresh world each.
+//! and runs the host's smoke test under Node, if asked several times with a fresh world each,
+//! or in a headless Chrome/Chromium (`--smoke-browser`) with the tab's own file system (OPFS).
+//! Both print the time each start took to "Done"; the browser smoke fails above its limits.
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
 
 use crate::Result;
 
@@ -25,16 +29,27 @@ const HOST_FILES: [&str; 11] = [
     "package.json",
 ];
 
-/// `web [--serve <addr>] [--smoke <server folder> [--runs <n>]]`.
+/// The longest a first start in the browser smoke may take to "Done" (it downloads the Vanilla
+/// data), and the longest the second start may take.
+const BROWSER_FIRST_LIMIT: Duration = Duration::from_mins(1);
+const BROWSER_SECOND_LIMIT: Duration = Duration::from_secs(30);
+/// The longest the whole browser smoke may take before it counts as hung.
+const BROWSER_TIMEOUT: Duration = Duration::from_mins(25);
+
+/// `web [--serve <addr>] [--smoke <server folder> [--runs <n>]] [--smoke-browser [<chrome>]]`.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let mut serve = None;
     let mut smoke = None;
+    let mut browser = None;
     let mut runs = 1;
-    let mut it = args.iter();
+    let mut it = args.iter().peekable();
     while let Some(arg) = it.next() {
         match *arg {
             "--serve" => serve = Some(it.next().copied().unwrap_or("127.0.0.1:8080")),
             "--smoke" => smoke = Some(*it.next().ok_or("--smoke needs a server folder")?),
+            "--smoke-browser" => {
+                browser = Some(it.next_if(|a| !a.starts_with("--")).copied());
+            }
             "--runs" => {
                 runs = it
                     .next()
@@ -53,6 +68,9 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             Path::new(folder),
             runs,
         )?;
+    }
+    if let Some(chrome) = browser {
+        smoke_browser(root, &out, chrome)?;
     }
     if let Some(addr) = serve {
         serve_dir(&out, addr)?;
@@ -164,16 +182,21 @@ fn serve_dir(dir: &Path, addr: &str) -> Result<()> {
     for stream in listener.incoming().flatten() {
         let dir = dir.to_owned();
         std::thread::spawn(move || {
-            let _ = answer(&dir, stream);
+            let _ = answer(&dir, &stream);
         });
     }
     Ok(())
 }
 
-fn answer(dir: &Path, mut stream: TcpStream) -> std::io::Result<()> {
+fn answer(dir: &Path, stream: &TcpStream) -> std::io::Result<()> {
     let mut request = String::new();
-    BufReader::new(&stream).read_line(&mut request)?;
+    BufReader::new(stream).read_line(&mut request)?;
     let path = request.split_whitespace().nth(1).unwrap_or("/");
+    serve_file(dir, path, stream)
+}
+
+/// Answers a GET of `path` with the file of `dir`.
+fn serve_file(dir: &Path, path: &str, mut stream: &TcpStream) -> std::io::Result<()> {
     let path = path
         .split('?')
         .next()
@@ -200,4 +223,157 @@ fn answer(dir: &Path, mut stream: TcpStream) -> std::io::Result<()> {
     );
     stream.write_all(head.as_bytes())?;
     stream.write_all(&body)
+}
+
+/// The browser smoke: serves the page with `test/smoke.html` on a free port, opens it in a
+/// headless `chrome` (else the first of Chrome and Chromium on the `PATH`) with an empty
+/// profile, prints the server's console and the time of each start to "Done", and fails when
+/// a start failed or took longer than its limit.
+fn smoke_browser(root: &Path, out: &Path, chrome: Option<&str>) -> Result<()> {
+    let test = out.join("test");
+    std::fs::create_dir_all(&test).map_err(|e| format!("{}: {e}", test.display()))?;
+    for name in ["smoke.html", "smoke-browser.js"] {
+        copy(
+            &root.join("crates/soulshale-web/web/test").join(name),
+            &test.join(name),
+        )?;
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("smoke: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("smoke: {e}"))?
+        .port();
+    let (results, result) = mpsc::channel();
+    let dir = out.to_owned();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let (dir, results) = (dir.clone(), results.clone());
+            std::thread::spawn(move || {
+                let _ = answer_smoke(&dir, &stream, &results);
+            });
+        }
+    });
+    let profile = out.join("smoke-profile");
+    let _ = std::fs::remove_dir_all(&profile);
+    let chrome = match chrome {
+        Some(chrome) => chrome.to_owned(),
+        None => ["google-chrome", "chromium", "chromium-browser", "chrome"]
+            .into_iter()
+            .find(|c| Command::new(c).arg("--version").output().is_ok())
+            .ok_or("smoke: no Chrome or Chromium found; name one after --smoke-browser")?
+            .to_owned(),
+    };
+    let mut browser = Command::new(&chrome)
+        .args([
+            "--headless",
+            "--no-sandbox",
+            "--disable-gpu",
+            "--no-first-run",
+        ])
+        .args(["--no-default-browser-check", "--disable-extensions"])
+        .arg(format!("--user-data-dir={}", profile.display()))
+        .arg(format!("http://127.0.0.1:{port}/test/smoke.html"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("{chrome}: {e}"))?;
+    let answer = result.recv_timeout(BROWSER_TIMEOUT);
+    let _ = browser.kill();
+    let _ = browser.wait();
+    let _ = std::fs::remove_dir_all(&profile);
+    let answer = answer.map_err(|_| {
+        format!(
+            "smoke: the browser did not finish within {} s",
+            BROWSER_TIMEOUT.as_secs()
+        )
+    })?;
+    browser_verdict(&answer)
+}
+
+/// Prints the times of the browser smoke's result `answer` and checks them.
+fn browser_verdict(answer: &str) -> Result<()> {
+    let value: serde_json::Value =
+        serde_json::from_str(answer).map_err(|e| format!("smoke: bad result {answer}: {e}"))?;
+    if let Some(error) = value.get("error").and_then(|e| e.as_str()) {
+        return Err(format!("smoke: the page failed: {error}"));
+    }
+    let runs = value
+        .get("runs")
+        .and_then(|r| r.as_array())
+        .ok_or_else(|| format!("smoke: bad result {answer}"))?;
+    let cores = value.get("cores").and_then(serde_json::Value::as_u64);
+    let mut problems = Vec::new();
+    for (i, run) in runs.iter().enumerate() {
+        let (name, limit) = match i {
+            0 => ("first start", BROWSER_FIRST_LIMIT),
+            _ => ("second start", BROWSER_SECOND_LIMIT),
+        };
+        let code = run.get("code").and_then(serde_json::Value::as_i64);
+        let done = run.get("done").and_then(serde_json::Value::as_f64);
+        match done {
+            Some(secs) => println!(
+                "web: browser smoke {name}: Done after {secs:.1} s (limit {} s, {} cores), exit code {}",
+                limit.as_secs(),
+                cores.unwrap_or(0),
+                code.unwrap_or(-1)
+            ),
+            None => problems.push(format!("the {name} never reached Done")),
+        }
+        if done.is_some_and(|secs| secs > limit.as_secs_f64()) {
+            problems.push(format!("the {name} took longer than {} s", limit.as_secs()));
+        }
+        if code != Some(0) {
+            let error = run.get("error").and_then(|e| e.as_str()).unwrap_or("");
+            problems.push(format!("the {name} ended with {code:?} {error}"));
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("smoke: {}", problems.join("; ")))
+    }
+}
+
+/// Serves `dir` like [`answer`], and takes the smoke page's console output (`POST /smoke/log`)
+/// and result (`POST /smoke/result`, sent to `results`).
+fn answer_smoke(dir: &Path, stream: &TcpStream, results: &mpsc::Sender<String>) -> Result<()> {
+    let err = |e: std::io::Error| format!("smoke: {e}");
+    let mut reader = BufReader::new(stream);
+    let mut request = String::new();
+    reader.read_line(&mut request).map_err(err)?;
+    let mut length = 0;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).map_err(err)? == 0 || line.trim().is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut parts = request.split_whitespace();
+    let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or("/"));
+    if method != "POST" {
+        return serve_file(dir, path, stream).map_err(err);
+    }
+    let mut body = vec![0; length];
+    reader.read_exact(&mut body).map_err(err)?;
+    let body = String::from_utf8_lossy(&body).into_owned();
+    match path {
+        "/smoke/log" => {
+            let mut out = std::io::stdout().lock();
+            let _ = out.write_all(body.as_bytes());
+            let _ = out.flush();
+        }
+        "/smoke/result" => {
+            let _ = results.send(body);
+        }
+        _ => {}
+    }
+    let mut stream = stream;
+    stream
+        .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+        .map_err(err)
 }

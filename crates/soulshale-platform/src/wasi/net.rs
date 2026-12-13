@@ -1,8 +1,9 @@
-use std::future::{Future, Ready, ready};
+use std::future::{Future, Ready, poll_fn, ready};
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::{FromRawFd as _, RawFd};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::Poll;
 
 pub use tokio::net::{TcpListener, TcpStream, tcp};
 
@@ -52,8 +53,10 @@ impl UdpSocket {
 impl Network for Wasi {
     const UDP: bool = false;
 
+    /// Lazy like an `async fn` (`poll_fn`, not `ready`): tokio takes the socket only inside its
+    /// runtime, where the future is polled.
     fn listen(_addr: SocketAddr) -> impl Future<Output = io::Result<TcpListener>> + Send {
-        ready(take_listener())
+        poll_fn(|_| Poll::Ready(take_listener()))
     }
 
     #[cfg(not(feature = "browser"))]
@@ -65,7 +68,7 @@ impl Network for Wasi {
     /// are rare there (the tunnel and its player streams).
     #[cfg(feature = "browser")]
     fn connect(addr: SocketAddr) -> impl Future<Output = io::Result<TcpStream>> + Send {
-        ready(super::browser::connect(addr))
+        poll_fn(move |_| Poll::Ready(super::browser::connect(addr)))
     }
 
     fn bind_udp(_addr: SocketAddr) -> impl Future<Output = io::Result<UdpSocket>> + Send {
@@ -79,7 +82,8 @@ impl Network for Wasi {
 
     #[cfg(feature = "browser")]
     fn lookup(host: &str) -> impl Future<Output = io::Result<Vec<SocketAddr>>> + Send {
-        ready(super::browser::lookup(host))
+        let host = host.to_owned();
+        poll_fn(move |_| Poll::Ready(super::browser::lookup(&host)))
     }
 
     fn bind_udp_blocking(_addr: SocketAddr) -> io::Result<blocking::UdpSocket> {

@@ -271,6 +271,11 @@ impl Files for Wasi {
     fn try_lock(_file: &File) -> Result<(), TryLockError> {
         Ok(())
     }
+
+    #[cfg(feature = "browser")]
+    fn folder_archive(dir: &Path) -> Option<std::path::PathBuf> {
+        browser::folder_archive(dir)
+    }
 }
 
 impl Process for Wasi {

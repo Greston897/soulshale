@@ -148,7 +148,9 @@ jobs:
 
   # The web shell (the server in a browser tab) under the runner's Node: five starts and stops,
   # each with a fresh world, so a crash that comes only now and then (its threads share one
-  # growing memory) turns the night red instead of slipping through one lucky run.
+  # growing memory) turns the night red instead of slipping through one lucky run. Then a first
+  # and a second start in the runner's headless Chrome with the tab's own storage (OPFS): their
+  # times to "Done" are printed and a start over its limit (xtask/src/web.rs) turns it red.
   web-smoke:
     name: Web shell smoke runs
     runs-on: ubuntu-latest
@@ -175,6 +177,8 @@ jobs:
           curl -fsSL --retry 5 "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/$WASI_SDK.tar.gz" | tar -xz -C ~/.cache/wasi-sdk
           echo "WASI_SDK_PATH=$HOME/.cache/wasi-sdk/$WASI_SDK" >> "$GITHUB_ENV"
       - run: cargo xtask web --smoke "$RUNNER_TEMP/web-server" --runs 5
+      - if: ${{ !cancelled() }}
+        run: cargo xtask web --smoke-browser google-chrome
 
   fuzz:
     name: Fuzzing
