@@ -735,8 +735,9 @@ impl LevelView<'_> {
     }
 }
 
-/// Writes of plugins during an event: only the slots, cursor and open menu of the player whose
-/// own click it is ([`LevelView::with_lent`]), at once; everything else is `WRONG_OWNER`.
+/// Writes of plugins during an event: the slots, cursor and open menu of the player whose own
+/// click it is ([`LevelView::with_lent`]) and block containers where the hook site lends its
+/// level writable ([`super::LevelWrite`]), at once; everything else is `WRONG_OWNER`.
 impl InventoriesWrite for LevelView<'_> {
     fn set_slot(&mut self, holder: Uuid, slot: &str, stack: Handle) -> Result<()> {
         let stack = self.stacks.get(stack)?;
@@ -809,6 +810,11 @@ impl InventoriesWrite for LevelView<'_> {
                     slots.set_changed(i);
                 }
                 Ok(())
+            }
+            // A block container, when the hook site lends its level writable.
+            soulshale_abi::inventories::holder::BLOCK
+            | soulshale_abi::inventories::holder::BLOCK_ENTITY => {
+                holders::write_block(self, holder, first, new)
             }
             _ => Err(Error::code(status::WRONG_OWNER)),
         }

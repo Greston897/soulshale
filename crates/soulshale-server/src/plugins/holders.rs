@@ -191,8 +191,7 @@ pub(super) fn write(
             }
         },
         holder::BLOCK | holder::BLOCK_ENTITY => {
-            let c = block(w.0.level(), h)?;
-            c.set_slots(w.0.level_mut(), slots.start, new);
+            write_block(w, h, first, new)?;
         }
         holder::CONTAINER => {
             let shared = stacks.containers.get(h.container)?;
@@ -207,6 +206,22 @@ pub(super) fn write(
             }
         }
     }
+    Ok(())
+}
+
+/// Writes `new` into the slots of a block container holder (`BLOCK`, `BLOCK_ENTITY`) from
+/// `first` on: for tasks and for events whose hook site lends its level writable.
+pub(super) fn write_block(
+    w: &mut impl super::LevelWrite,
+    h: &Holder,
+    first: u32,
+    new: Vec<ItemStack>,
+) -> Result<()> {
+    let level = w.level()?;
+    size(level, w.stacks(), h)?;
+    let slots = range(level, w.stacks(), h, first, new.len())?;
+    let c = block(level, h)?;
+    c.set_slots(w.level_mut()?, slots.start, new);
     Ok(())
 }
 

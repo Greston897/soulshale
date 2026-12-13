@@ -1372,4 +1372,6 @@ mod fuzz_tests;
 #[cfg(test)]
 mod merchant_tests;
 #[cfg(test)]
+mod plugin_write_tests;
+#[cfg(test)]
 pub(crate) mod tests;

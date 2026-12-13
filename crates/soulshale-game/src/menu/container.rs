@@ -292,6 +292,21 @@ impl ContainerView<'_> {
         )
     }
 
+    /// After [`Self::click_events`] (`writes` was [`Level::plugin_writes`] before): whether the
+    /// click may run. When their handlers wrote the world, the menu must still be valid
+    /// ([`menu_still_valid`]: its block entity may be gone, its contents dropped); else the
+    /// caller skips the click and corrects the client.
+    pub fn still_valid_after(
+        &self,
+        writes: u64,
+        player: Option<soulshale_world::entity::EntityId>,
+        in_range: &dyn Fn(BlockPos) -> bool,
+        in_entity_range: &dyn Fn(&soulshale_base::Aabb) -> bool,
+    ) -> bool {
+        writes == self.level.plugin_writes()
+            || menu_still_valid(self.menu, self.level, player, in_range, in_entity_range)
+    }
+
     /// `CRAFT_PREPARE` for a crafting table result computed since the last
     /// [`Self::flush_result_updates`]: plugins may replace it before it is sent.
     pub fn craft_prepare_event(&mut self, hooks: &dyn crate::hooks::GameHooks, player: u128) {
@@ -1111,9 +1126,20 @@ pub fn still_valid(
     in_range: &dyn Fn(BlockPos) -> bool,
     in_entity_range: &dyn Fn(&soulshale_base::Aabb) -> bool,
 ) -> bool {
-    let Some(menu) = &inv.container else {
-        return true;
-    };
+    inv.container
+        .as_ref()
+        .is_none_or(|menu| menu_still_valid(menu, level, player, in_range, in_entity_range))
+}
+
+/// [`still_valid`] of an open container menu (one taken out of the inventory, as a
+/// [`ContainerView`] holds it).
+pub fn menu_still_valid(
+    menu: &ContainerMenu,
+    level: &Level,
+    player: Option<soulshale_world::entity::EntityId>,
+    in_range: &dyn Fn(BlockPos) -> bool,
+    in_entity_range: &dyn Fn(&soulshale_base::Aabb) -> bool,
+) -> bool {
     // A plugin menu belongs to no block or entity: it stays until closed.
     if menu.plugin {
         return true;
