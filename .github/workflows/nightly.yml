@@ -202,6 +202,8 @@ jobs:
           repository: hthoene/soulshale-relay
           ref: dev
           path: relay
+          # The relay repository is private: a read-only deploy key of it.
+          ssh-key: ${{ secrets.RELAY_DEPLOY_KEY }}
       - if: ${{ !cancelled() }}
         name: Web runtime end to end
         run: |

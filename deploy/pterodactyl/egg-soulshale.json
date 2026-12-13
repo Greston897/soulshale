@@ -3115,7 +3115,7 @@
     },
     {
       "name": "Tunnel: Relay",
-      "description": "The relay's tunnel port (`host:port`): the default public relay, or your own (see the `soulshale-relay` project). Empty: soulshale.toml decides, else the profile (balanced profile: tunnel.soulshale.org:25580). soulshale.toml: tunnel.relay.",
+      "description": "The relay's tunnel port (`host:port`); the default is the public relay of the Soulshale project. Empty: soulshale.toml decides, else the profile (balanced profile: tunnel.soulshale.org:25580). soulshale.toml: tunnel.relay.",
       "env_variable": "SOULSHALE_TUNNEL__RELAY",
       "default_value": "",
       "user_viewable": true,
