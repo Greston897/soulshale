@@ -449,6 +449,9 @@ pub(crate) struct WorldPlayers {
     chatting: Vec<EntityId>,
     /// Dead players that asked to respawn this tick.
     respawns: Vec<EntityId>,
+    /// Players with packets that wait for their queued entity actions
+    /// (`Connection::resume_packets`).
+    waiting: bool,
     /// The locator bar.
     waypoints: crate::waypoints::Waypoints,
     /// The attribute updates of equipment changes, sent with the next tick's entity tracking
@@ -483,6 +486,7 @@ impl WorldPlayers {
             reconfiguring: Vec::new(),
             chatting: Vec::new(),
             respawns: Vec::new(),
+            waiting: false,
             dirty_attributes: Vec::new(),
             moves_ahead: Vec::new(),
             structures: crate::progress::StructureCaches::default(),
