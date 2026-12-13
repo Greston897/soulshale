@@ -1,6 +1,6 @@
-//! A world's part of a pregeneration, kept with its chunk requests: the spiral is looked up in
-//! the world's chunk store ([`StoreOp::Meta`], answered from the region index without reading
-//! the chunk), and only the chunks that are missing or not finished get a ticket. A record
+//! A world's part of a pregeneration, kept with its chunk requests: the chunks of the area are
+//! looked up in their order ([`super::Area::chunk`]) in the world's chunk store
+//! ([`StoreOp::Meta`], answered from the region index without reading the chunk), and only the chunks that are missing or not finished get a ticket. A record
 //! whose status the store does not know (Anvil files keep none in their header) counts as
 //! there: Vanilla saves only chunks it generated.
 
@@ -21,7 +21,7 @@ use super::{Job, finish};
 use crate::global::Global;
 use crate::world::ServerWorld;
 
-/// Spiral positions one tick looks at, at most.
+/// Positions of the order one tick looks at, at most.
 const SCAN_PER_TICK: usize = 4096;
 
 /// Chunks being looked up or waiting for their ticket, at most.
@@ -38,17 +38,17 @@ struct Lookups {
 /// A world's part of a pregeneration.
 pub(crate) struct Run {
     job: Arc<Job>,
-    /// The next index of the spiral.
+    /// The next position of the order.
     next: u64,
     store: Option<Lookups>,
     next_token: u64,
-    /// The lookups in flight by batch: spiral index and chunk of each op, ops unanswered.
+    /// The lookups in flight by batch: position and chunk of each op, ops unanswered.
     batches: FxHashMap<u64, (Vec<(u64, ChunkPos)>, usize)>,
     /// Lookups unanswered.
     looking: usize,
-    /// Chunks to generate, waiting for a ticket: spiral index, chunk.
+    /// Chunks to generate, waiting for a ticket: position, chunk.
     queue: VecDeque<(u64, ChunkPos)>,
-    /// The chunks with a ticket: spiral index, chunk, ticket.
+    /// The chunks with a ticket: position, chunk, ticket.
     admitted: Vec<(u64, ChunkPos, TicketId)>,
 }
 
@@ -126,14 +126,14 @@ impl Run {
         }
     }
 
-    /// Looks up the next chunks of the spiral; chunks full in memory are done at once.
+    /// Looks up the next chunks of the order; chunks full in memory are done at once.
     fn look_up(&mut self, world: &ServerWorld) {
         let job = Arc::clone(&self.job);
         let mut ops = Vec::new();
         let mut chunks = Vec::new();
         let mut scanned = 0;
         while self.looking + ops.len() + self.queue.len() < LOOKAHEAD
-            && self.next < job.area.spiral_len()
+            && self.next < job.area.order_len()
             && scanned < SCAN_PER_TICK
         {
             let index = self.next;
@@ -197,7 +197,7 @@ impl Run {
         }
     }
 
-    /// Every chunk of the spiral before this index is done.
+    /// Every chunk of the order before this position is done.
     fn resume_at(&self) -> u64 {
         let admitted = self.admitted.iter().map(|&(i, ..)| i);
         let queued = self.queue.iter().map(|&(i, _)| i);
@@ -214,7 +214,7 @@ impl Run {
     }
 
     fn finished(&self) -> bool {
-        self.next >= self.job.area.spiral_len()
+        self.next >= self.job.area.order_len()
             && self.looking == 0
             && self.queue.is_empty()
             && self.admitted.is_empty()

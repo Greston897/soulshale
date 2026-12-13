@@ -307,7 +307,9 @@ covers and how much disk space they take (see [Commands](commands.md)):
 ```
 
 - The chunks are generated exactly as when players walk there (the same generator, structures,
-  light), saved and unloaded again, so memory use stays flat however large the area is.
+  light), saved and unloaded again, so memory use stays flat however large the area is. It
+  goes region by region (32 × 32 chunks) in a spiral from the center, so the neighbours a chunk
+  needs are still in memory and each region file is written in one go.
 - Chunks that exist are skipped from the region index without loading them; a stopped
   pregeneration (`pause`, `cancel`, a restart) costs nothing to start again. In Anvil worlds
   every stored chunk counts as generated, since their index keeps no generation status.
