@@ -1397,6 +1397,13 @@ pub fn teleport_within_world(
         entity.set_pos(body.pos);
         entity.set_velocity(body.velocity);
         entity.set_old_pos();
+        // `teleportSetPosition`: `setYRot`, `setYHeadRot` and `setXRot` of the absolute
+        // rotation (a relative 0 turns -0.0 into 0.0, a plugin's turn applies).
+        entity.set_rot(soulshale_world::entity::Rotation {
+            y_rot: body.y_rot,
+            x_rot: body.x_rot,
+            y_head_rot: body.y_rot,
+        });
     }
     Some(body.pos)
 }
