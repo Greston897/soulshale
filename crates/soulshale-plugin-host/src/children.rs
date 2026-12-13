@@ -61,6 +61,7 @@ fn manifest(spec: &ChildPlugin) -> Result<Manifest> {
             .collect(),
         website: text(spec.website, MAX_SHORT, "website")?,
         id,
+        sleep_safe: false,
     })
 }
 

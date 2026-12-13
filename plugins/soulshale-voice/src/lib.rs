@@ -29,7 +29,8 @@ pub(crate) enum State {
 }
 
 struct VoicePlugin {
-    /// The configuration, resolved in `load`.
+    /// The configuration, resolved in `load`; kept for every `enable` (a sleeping server
+    /// disables and enables its plugins).
     start: Mutex<Option<settings::Resolved>>,
     state: Mutex<State>,
 }
@@ -60,7 +61,7 @@ impl VoicePlugin {
             .start
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take();
+            .clone();
         let state = match resolved {
             None => return,
             Some(Err(why)) => {

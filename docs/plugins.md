@@ -101,6 +101,7 @@ library in `native/<target-triple>/` (one per platform, e.g.
 | `threading` | no | `serialized` (default): never called on two threads at once. `concurrent`: the plugin is thread-safe and is called from several owners at once ([Concepts](plugins-concepts.md#threading)). |
 | `uses` | no | What the plugin uses (`files`, `network`, `admin`): shown to the admin, not enforced. |
 | `provides` | no | Slots the plugin may fill, e.g. `chunk-generator`. |
+| `sleep-safe` | no | `true`: the plugin keeps nothing running while nobody is online, so the server may sleep with it loaded (`performance.sleep`; the sleep stops it, the wake starts it again). Default `false`: loaded, it keeps the server awake unless `performance.sleep.with-plugins` is set. |
 | `description`, `authors`, `website` | no | Shown by `/version <plugin>` (`authors` is a list of names). |
 
 ### Plugin data packs

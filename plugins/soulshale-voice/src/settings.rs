@@ -14,7 +14,7 @@ use crate::voice::{VoiceSettings, bind_address, codec_id};
 pub(crate) type Resolved = Result<Start, String>;
 
 /// A voice chat ready to start.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Start {
     pub(crate) settings: VoiceSettings,
     /// `port` as configured (-1 = the game port), for the messages.

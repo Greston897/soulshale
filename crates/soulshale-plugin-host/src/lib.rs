@@ -922,6 +922,19 @@ impl PluginHost {
             .collect()
     }
 
+    /// Ids of the enabled plugins that keep a server awake (`performance.sleep`): all but the
+    /// ones whose `plugin.toml` says `sleep-safe = true`.
+    pub fn plugins_keeping_awake(&self) -> Vec<String> {
+        self.inner
+            .plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|p| p.enabled.load(Ordering::Acquire) && !p.manifest.sleep_safe)
+            .map(|p| p.id().to_owned())
+            .collect()
+    }
+
     /// Every plugin for `/plugins`, `/version` and Query: the native plugins in load order
     /// (disabled ones too), then the plugins they host, as reported. A hosted plugin counts as
     /// disabled while its host is. A plugin whose world generator failed carries the reason.

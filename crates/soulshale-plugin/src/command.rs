@@ -553,7 +553,7 @@ impl Invocation<'_> {
         if let Sender::Player(uuid) = self.sender() {
             raw::players::send_message(uuid, text)
         } else {
-            raw::log(abi::log_level::INFO, text.as_str());
+            raw::log(abi::log_level::INFO, &text.plain_text());
             Ok(())
         }
     }

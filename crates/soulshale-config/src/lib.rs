@@ -571,7 +571,9 @@ impl Config {
                 | set_rule(&mut world_defaults, &key, value).map_err(|e| format!("{key}: {e}"))?;
             if known {
                 explicit.extend(rule_keys(&key));
-            } else {
+            } else if !key.starts_with("voice.") {
+                // `[voice]` moves to the voice chat plugin on start ([`move_voice_section`]);
+                // a look at the file before that (`Config::peek`) does not call it unknown.
                 log::warn!("{SOULSHALE_FILE}: unknown key {key:?} is ignored");
             }
         }
