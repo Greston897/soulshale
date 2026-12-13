@@ -19,15 +19,20 @@
 //! thread ends, its blocks go back too (a destructor of a thread key: std runs no destructors
 //! of thread locals on WebAssembly).
 //!
+//! What the server has allocated ([`allocated`]) is counted where blocks come from and go back
+//! to the C library, not on the cached paths, which only touch the thread's own lists. Each
+//! thread adds up its changes and passes them on to the shared count once they reach
+//! [`COUNT_BATCH`] bytes, so threads that call `malloc` a lot do not also contend for the count.
+//!
 //! The rule that keeps blocks interchangeable: a block whose layout falls into a class (size
 //! up to [`MAX`], alignment up to [`ALIGN`]) always comes from `malloc` with at least the full
 //! size of that class, through every way in (`alloc`, `alloc_zeroed`, `realloc`), and goes
 //! back into that class's lists by the size of its layout.
 
-use core::cell::UnsafeCell;
+use core::cell::{Cell, UnsafeCell};
 use core::ffi::c_void;
 use core::ptr;
-use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicIsize, AtomicU32, AtomicUsize, Ordering};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::{Mutex, PoisonError};
 
@@ -171,8 +176,9 @@ impl List {
         List { head, len: take }
     }
 
-    /// Returns the blocks to `free`.
-    fn free_all(self) {
+    /// Returns the blocks, each `size` bytes, to `free`.
+    fn free_all(self, size: usize) {
+        unheld(self.len * size);
         let mut block = self.head;
         while !block.is_null() {
             // SAFETY: the list's own free `malloc` blocks; it is used up here.
@@ -225,6 +231,78 @@ static SHARED: [Mutex<Batches>; CLASSES] =
     [const { Mutex::new(Batches(ptr::null_mut())) }; CLASSES];
 /// What the shared lists hold, in bytes.
 static SHARED_BYTES: AtomicUsize = AtomicUsize::new(0);
+/// What the allocator holds from the C library, in bytes, but for what the threads have not
+/// passed on yet ([`PENDING`]): blocks of a class count with the class size, others with the
+/// size of their layout.
+static HELD: AtomicIsize = AtomicIsize::new(0);
+/// How far a thread's count may run ahead of [`HELD`], in bytes.
+pub const COUNT_BATCH: usize = 64 << 10;
+
+thread_local! {
+    /// The calling thread's change of [`HELD`] not passed on yet.
+    static PENDING: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Counts `delta` bytes taken from (positive) or given back to the C library.
+#[inline]
+#[expect(
+    clippy::cast_possible_wrap,
+    reason = "a block is never larger than `isize::MAX` bytes"
+)]
+fn count(delta: usize, taken: bool) {
+    let delta = if taken {
+        delta as isize
+    } else {
+        -(delta as isize)
+    };
+    PENDING.with(|pending| {
+        let sum = pending.get() + delta;
+        if sum.unsigned_abs() < COUNT_BATCH {
+            pending.set(sum);
+        } else {
+            pending.set(0);
+            HELD.fetch_add(sum, Ordering::Relaxed);
+        }
+    });
+}
+
+/// Passes the calling thread's count on to [`HELD`].
+fn count_flush() {
+    let sum = PENDING.with(|pending| pending.replace(0));
+    HELD.fetch_add(sum, Ordering::Relaxed);
+}
+
+/// Counts `bytes` more taken from the C library.
+#[inline]
+fn held(bytes: usize) {
+    count(bytes, true);
+}
+
+/// Counts `bytes` given back to the C library.
+#[inline]
+fn unheld(bytes: usize) {
+    count(bytes, false);
+}
+
+/// Counts `bytes` taken if `block` is one (not null), and returns it.
+#[inline]
+fn held_if(block: *mut u8, bytes: usize) -> *mut u8 {
+    if !block.is_null() {
+        held(bytes);
+    }
+    block
+}
+
+/// The bytes the program has allocated through [`ThreadCache`] and not freed: what it holds
+/// from the C library less the shared lists. The threads' own lists (at most [`THREAD_MAX`]
+/// each) count as allocated, and each thread's count may be up to [`COUNT_BATCH`] off; blocks
+/// the C library hands out itself (thread stacks) do not count. 0 when [`ThreadCache`] is not
+/// the global allocator.
+pub fn allocated() -> usize {
+    usize::try_from(HELD.load(Ordering::Relaxed))
+        .unwrap_or(0)
+        .saturating_sub(SHARED_BYTES.load(Ordering::Relaxed))
+}
 
 /// A thread's caches are not set up yet, set up, or ended.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -292,8 +370,9 @@ impl Cache {
                 }
             }
         }
+        let size = class_size(class);
         // SAFETY: `malloc` takes any size.
-        unsafe { malloc(class_size(class)).cast() }
+        held_if(unsafe { malloc(size).cast() }, size)
     }
 
     /// Keeps a freed block of `class`, or frees it on a thread without caches.
@@ -304,6 +383,7 @@ impl Cache {
     #[inline]
     unsafe fn dealloc(&mut self, block: *mut u8, class: usize) {
         if !self.start() {
+            unheld(class_size(class));
             // SAFETY: the caller's contract.
             return unsafe { free(block.cast()) };
         }
@@ -335,14 +415,14 @@ impl Cache {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(list);
         } else {
-            list.free_all();
+            list.free_all(class_size(class));
         }
     }
 
     /// Returns all of the thread's blocks to `free`.
     fn flush(&mut self) {
-        for list in &mut self.lists {
-            core::mem::take(list).free_all();
+        for (class, list) in self.lists.iter_mut().enumerate() {
+            core::mem::take(list).free_all(class_size(class));
         }
         self.bytes = 0;
     }
@@ -402,6 +482,7 @@ extern "C" fn thread_end(_: *mut c_void) {
         cache.flush();
         cache.state = State::Off;
     });
+    count_flush();
 }
 
 /// The class of the blocks of `layout`, if the caches keep them.
@@ -423,7 +504,7 @@ unsafe impl GlobalAlloc for ThreadCache {
         match cached(layout) {
             Some(class) => with_cache(|cache| cache.alloc(class)),
             // SAFETY: the caller's contract.
-            None => unsafe { System.alloc(layout) },
+            None => held_if(unsafe { System.alloc(layout) }, layout.size()),
         }
     }
 
@@ -431,7 +512,7 @@ unsafe impl GlobalAlloc for ThreadCache {
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         let Some(class) = cached(layout) else {
             // SAFETY: the caller's contract.
-            return unsafe { System.alloc_zeroed(layout) };
+            return held_if(unsafe { System.alloc_zeroed(layout) }, layout.size());
         };
         let block = with_cache(|cache| cache.alloc(class));
         if !block.is_null() {
@@ -443,20 +524,31 @@ unsafe impl GlobalAlloc for ThreadCache {
 
     #[inline]
     unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
-        match cached(layout) {
-            // SAFETY: the caller's contract: a block of `layout`, so one of `class`.
-            Some(class) => with_cache(|cache| unsafe { cache.dealloc(block, class) }),
+        let Some(class) = cached(layout) else {
+            unheld(layout.size());
             // SAFETY: the caller's contract.
-            None => unsafe { System.dealloc(block, layout) },
-        }
+            return unsafe { System.dealloc(block, layout) };
+        };
+        // SAFETY: the caller's contract: a block of `layout`, so one of `class`.
+        with_cache(|cache| unsafe { cache.dealloc(block, class) });
     }
 
     #[inline]
     unsafe fn realloc(&self, block: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         if layout.align() > ALIGN {
             // SAFETY: the caller's contract.
-            return unsafe { System.realloc(block, layout, new_size) };
+            let new = unsafe { System.realloc(block, layout, new_size) };
+            if !new.is_null() {
+                unheld(layout.size());
+                held(new_size);
+            }
+            return new;
         }
+        let old = if layout.size() <= MAX {
+            class_size(class(layout.size()))
+        } else {
+            layout.size()
+        };
         let size = if new_size <= MAX {
             if layout.size() <= MAX && class(layout.size()) == class(new_size) {
                 return block;
@@ -466,7 +558,12 @@ unsafe impl GlobalAlloc for ThreadCache {
             new_size
         };
         // SAFETY: every block of this alignment is a `malloc` block (the module's rule).
-        unsafe { realloc(block.cast(), size).cast() }
+        let new: *mut u8 = unsafe { realloc(block.cast(), size).cast() };
+        if !new.is_null() {
+            unheld(old);
+            held(size);
+        }
+        new
     }
 }
 
@@ -479,7 +576,7 @@ pub fn release_memory() {
             core::mem::take(&mut *shared.lock().unwrap_or_else(PoisonError::into_inner));
         while let Some(list) = batches.pop(batch(class)) {
             SHARED_BYTES.fetch_sub(list.len * class_size(class), Ordering::Relaxed);
-            list.free_all();
+            list.free_all(class_size(class));
         }
     }
 }

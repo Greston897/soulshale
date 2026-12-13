@@ -114,8 +114,9 @@ Errors are `RuntimeError`s with a `code` (`eula`, `busy`, `another-running`, `ru
   while it is paused: `tps` (over those ticks, at most the tick rate), `mspt` and `msptMax`
   (mean and longest tick in ms), `ticks` (the ms of each of those ticks, oldest first, for a
   curve), `chunks` and `entities` (loaded in all worlds), `players`, `maxPlayers`,
-  `memoryUsed` (bytes of the wasm memory; it only grows, so it is what reaches the limit) and
-  `memoryLimit` (bytes, the runtime's `SOULSHALE_WEB_MEMORY_LIMIT`; `null` without it). The
+  `memoryUsed` (bytes the server has allocated and not freed), `memoryReserved` (bytes of the
+  wasm memory; it only grows, so it is the high-water mark and what reaches the limit; bundles
+  without `memoryReserved` sent this size as `memoryUsed`) and `memoryLimit` (bytes, the runtime's `SOULSHALE_WEB_MEMORY_LIMIT`; `null` without it). The
   numbers are those the server measures anyway; without an event sink nothing is built.
 - **Settings.** `startServer({args: ['settings', 'get']})` prints one JSON object on standard
   output and exits 0: `level-name`, `level-seed`, `gamemode`, `difficulty`, `view-distance`,
