@@ -436,8 +436,9 @@ impl Level {
             return;
         }
         // `getControllingPassengerOrSelf() instanceof ServerPlayer`: that player's client
-        // gets the knockback (`ClientboundAddEntityMotionPacket`) and moves the entity,
-        // unless the server simulates it (`canSimulateMovement`).
+        // gets the knockback (`ClientboundAddEntityMotionPacket`); the server pushes it too
+        // when it can simulate it (`canSimulateMovement`: a player always, its server-side
+        // motion; a vehicle its client moves never).
         let controller = if self.entities.player(id).is_some() {
             Some(id)
         } else {
@@ -449,12 +450,7 @@ impl Level {
         };
         if let Some(controller) = controller {
             hit_players.push((controller, id, knockback));
-            let simulated = controller == id
-                && self
-                    .entities
-                    .player(id)
-                    .is_some_and(|p| p.survival.simulate_movement);
-            if !simulated {
+            if controller != id {
                 return;
             }
         }
