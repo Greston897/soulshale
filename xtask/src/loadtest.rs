@@ -640,7 +640,7 @@ pub(crate) fn clear_rules(host: &str) -> Result<()> {
 
 fn deploy_or_restart(target: Target, o: &Options, host: &str, bin_dir: &Path) -> Result<()> {
     if target == Target::Soulshale {
-        // The rule profile is explicit (#319: the binary's default is paper); a
+        // The rule profile is explicit (#319: the binary's default is balanced); a
         // `--rule profile=<name>` comes later and wins.
         let mut rules = vec![("profile".to_owned(), "vanilla".to_owned())];
         rules.extend(o.rules.iter().cloned());

@@ -63,7 +63,10 @@ const LEGS: &[(&str, &str)] = &[
         "made-own",
         "world made by Soulshale (own format) -> export -> Vanilla",
     ),
-    ("paper", "Paper world -> Soulshale (paper profile) -> Paper"),
+    (
+        "paper",
+        "Paper world -> Soulshale (balanced profile) -> Paper",
+    ),
     (
         "spigot",
         "Spigot world (world_nether, world_the_end) -> Soulshale (spigot profile) -> Spigot",
@@ -370,7 +373,7 @@ fn leg(ctx: &Ctx, name: &str) -> Result<()> {
             copy_worlds(ctx, "p0", "pp")?;
             serve(ctx, Kind::Paper, "pp", Phase::Load)?;
             copy_worlds(ctx, "p0", "p0x")?;
-            serve(ctx, Kind::Soulshale("paper", None), "p0x", Phase::Load)?;
+            serve(ctx, Kind::Soulshale("balanced", None), "p0x", Phase::Load)?;
             copy_worlds(ctx, "p0x", "p0xp")?;
             serve(ctx, Kind::Paper, "p0xp", Phase::Load)
         }
@@ -490,7 +493,7 @@ fn pairs(legs: &[&str]) -> Vec<Pair> {
                 out.push(p(
                     "p0",
                     "p0x",
-                    "Soulshale (paper profile) loads a Paper world",
+                    "Soulshale (balanced profile) loads a Paper world",
                     Some(("p0", "pp")),
                     Some(("p0x", None)),
                 ));

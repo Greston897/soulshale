@@ -156,7 +156,7 @@ fn a_paper_folder_becomes_a_soulshale_toml() {
         ),
         "{text}"
     );
-    assert_eq!(config.profile, Profile::Paper);
+    assert_eq!(config.profile, Profile::Balanced);
     let overworld = config.world_rules("minecraft:overworld");
     assert_eq!(overworld.activation.animals, 24);
     assert_eq!(overworld.spawning.monster_cap, VanillaOr::Value(50));

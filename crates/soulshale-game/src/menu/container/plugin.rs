@@ -407,11 +407,7 @@ pub fn set_title(level: &mut Level, player: EntityId, title: Component) -> Optio
 /// The stack on a player's cursor (its open menu's carried stack); `None` when the player is
 /// not in the level.
 pub fn cursor(level: &Level, player: EntityId) -> Option<ItemStack> {
-    let inv = &level.entities.player(player)?.inventory;
-    Some(match inv.container.as_deref() {
-        Some(menu) => menu.state.carried.clone(),
-        None => inv.menu.carried.clone(),
-    })
+    Some(level.entities.player(player)?.inventory.carried().clone())
 }
 
 /// `HumanEntity.setItemOnCursor`: the open menu's carried stack, sent at once

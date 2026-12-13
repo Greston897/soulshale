@@ -89,7 +89,7 @@ run these updates in the same order and can only make each one cheaper.
 
 ## `alternate-current`
 
-`performance.redstone.implementation = "alternate-current"` already existed; the `paper` profile
+`performance.redstone.implementation = "alternate-current"` already existed; the `paper` profile (now `balanced`)
 set it when these runs were made. Since this branch only the `performance` profile does. Final
 wire powers match Vanilla, **the order of neighbour and shape updates does not**; some piston
 and observer builds can behave differently.

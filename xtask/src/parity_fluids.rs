@@ -1,5 +1,5 @@
 //! `cargo xtask parity fluids`: the fluid fuzzer (#372). Random air in real and synthetic
-//! terrain becomes water and lava; Vanilla and Soulshale (profiles `vanilla`, `paper`,
+//! terrain becomes water and lava; Vanilla and Soulshale (profiles `vanilla`, `balanced`,
 //! `performance`) are compared tick by tick and a divergence is shrunk
 //! (`crates/soulshale-test/src/fluid_fuzz.rs`, run by the `parity_fuzz` driver).
 //!

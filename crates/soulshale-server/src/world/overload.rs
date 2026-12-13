@@ -463,7 +463,7 @@ mod tests {
     /// players are in the world; otherwise the relief starts at the whole view distance.
     #[test]
     fn memory_relief_starts_low_and_holds_while_empty() {
-        let rules = WorldRules::for_profile(Profile::Paper).overload;
+        let rules = WorldRules::for_profile(Profile::Balanced).overload;
         let min = rules.min_view_distance;
         let limit = Some(128 << 20);
         let free = || Some(16 << 20);
@@ -492,7 +492,7 @@ mod tests {
     /// longer next time.
     #[test]
     fn memory_relief_settles_without_flapping() {
-        let mut rules = WorldRules::for_profile(Profile::Paper).overload;
+        let mut rules = WorldRules::for_profile(Profile::Balanced).overload;
         rules.min_view_distance = 4;
         let mib = 1u64 << 20;
         let limit = 128 * mib;

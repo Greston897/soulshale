@@ -88,8 +88,8 @@ step parity-worlds 45 cargo xtask parity worlds --jobs 2 --heap 2G --minutes 30
 [ -f target/parity-worlds/summary.md ] && cp target/parity-worlds/summary.md "$out/parity-worlds.md"
 [ -d target/parity-worlds ] && cp -r target/parity-worlds "$out/parity-worlds"
 
-# Farm-rate and dupe check of the paper profile (#799): the farm and sorter
-# worlds of the corpus in paper and in paper under a forced overload; items per kind after the
+# Farm-rate and dupe check of the balanced profile (#799): the farm and sorter
+# worlds of the corpus in balanced and in balanced under a forced overload; items per kind after the
 # last tick within 3 % of Vanilla's (recorded once into the bulk store), else the step fails.
 step parity-farms 40 cargo xtask parity farms --jobs 2 --heap 2G
 [ -f target/parity-farms/summary.md ] && cp target/parity-farms/summary.md "$out/parity-farms.md"

@@ -319,7 +319,7 @@ fn args() -> Result<Args, String> {
     }
     if a.profiles.is_empty() {
         a.profiles = if a.fluids.is_some() {
-            vec!["vanilla".into(), "paper".into(), "performance".into()]
+            vec!["vanilla".into(), "balanced".into(), "performance".into()]
         } else {
             vec!["vanilla".into()]
         };

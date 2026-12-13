@@ -203,6 +203,24 @@ impl PlayerInventory {
             .any(|s| !s.is_empty() && s.same_item_same_components(stack))
     }
 
+    /// The stack on the cursor (`containerMenu.getCarried()`): the open container menu's
+    /// carried stack, else the inventory menu's. Commands, `/clear` and plugins read and
+    /// write the cursor through this, never through `menu.carried` directly.
+    pub fn carried(&self) -> &ItemStack {
+        match self.container.as_deref() {
+            Some(menu) => &menu.state.carried,
+            None => &self.menu.carried,
+        }
+    }
+
+    /// [`Self::carried`], mutably (`containerMenu.setCarried`).
+    pub fn carried_mut(&mut self) -> &mut ItemStack {
+        match self.container.as_deref_mut() {
+            Some(menu) => &mut menu.state.carried,
+            None => &mut self.menu.carried,
+        }
+    }
+
     /// The selected hotbar stack (`getSelectedItem`).
     pub fn selected_item(&self) -> &ItemStack {
         self.get(self.selected)

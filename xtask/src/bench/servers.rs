@@ -4,14 +4,14 @@ use crate::Result;
 use crate::loadtest::Target;
 
 /// The four compared servers, in pairs of the same game behaviour: Soulshale's `vanilla` rule
-/// profile next to Vanilla, its `paper` profile next to Paper.
+/// profile next to Vanilla, its `balanced` profile next to Paper.
 pub(super) const WORLD_SERVERS: &[&str] = &["soulshale", "vanilla", "soulshale-paper", "paper"];
 
 /// Column order, display names and chart colours of the servers.
 pub(super) const SERVERS: &[(&str, &str, &str)] = &[
     ("soulshale", "Soulshale (vanilla profile)", "#2f81f7"),
     ("vanilla", "Vanilla", "#3fb950"),
-    ("soulshale-paper", "Soulshale (paper profile)", "#a371f7"),
+    ("soulshale-paper", "Soulshale (balanced profile)", "#a371f7"),
     ("paper", "PaperMC", "#f0883e"),
     (
         "soulshale-performance",
@@ -43,7 +43,7 @@ pub(super) const PAIRS: &[(&str, &str, &str)] = &[
         "vanilla",
     ),
     (
-        "Paper's optimisations: Soulshale's `paper` profile vs PaperMC",
+        "Optimised defaults: Soulshale's `balanced` profile vs PaperMC",
         "soulshale-paper",
         "paper",
     ),
@@ -71,9 +71,9 @@ pub(super) fn display(server: &str) -> &str {
 /// The test server target and the Soulshale rule profile of a server id.
 pub(super) fn target_of(server: &str) -> Result<(Target, Option<&'static str>)> {
     Ok(match server {
-        // Explicit (#319): the binary's default profile is paper.
+        // Explicit (#319): the binary's default profile is balanced.
         "soulshale" => (Target::Soulshale, Some("vanilla")),
-        "soulshale-paper" => (Target::Soulshale, Some("paper")),
+        "soulshale-paper" => (Target::Soulshale, Some("balanced")),
         "soulshale-performance" => (Target::Soulshale, Some("performance")),
         "paper" => (Target::Paper, None),
         "vanilla" => (Target::Vanilla, None),

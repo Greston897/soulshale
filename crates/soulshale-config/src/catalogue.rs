@@ -23,10 +23,10 @@ rules! {
             /// Dimensions tick in parallel, each on its own thread (decision D2). Cross-dimension
             /// effects then apply at the end of the tick instead of immediately: an entity
             /// entering a portal from the overworld arrives one tick later, `execute in` other
-            /// dimensions runs at the end of the tick. `false` (the `vanilla` and `technical`
-            /// profiles) ticks the dimensions one after another in Vanilla's exact order.
+            /// dimensions runs at the end of the tick. `false` (the `vanilla` profile)
+            /// ticks the dimensions one after another in Vanilla's exact order.
             parallel_dimensions: bool = "parallel-dimensions", Performance, restart = true,
-                vanilla = false, paper = true, spigot = true, performance = true;
+                vanilla = false, balanced = true, spigot = true, performance = true;
         }
         /// Thread counts.
         threads: ThreadRules = "performance.threads" {
@@ -86,10 +86,10 @@ rules! {
         /// `performance.chunks.packet-recompression` 0; without a memory limit the free
         /// physical memory less an eighth is the limit.
         hardware: HardwareRules = "performance.hardware" {
-            /// Adapts the defaults to weak hardware. `false` (the `vanilla` and `technical`
-            /// profiles) keeps the profile's values; the log then only names the class.
+            /// Adapts the defaults to weak hardware. `false` (the `vanilla` profile)
+            /// keeps the profile's values; the log then only names the class.
             auto_adapt: bool = "auto-adapt", Performance, restart = true, vanilla = false,
-                paper = true, spigot = true, performance = true;
+                balanced = true, spigot = true, performance = true;
             /// The hardware class: "auto" measures it at startup; "weak", "normal" or "strong"
             /// skip the measurement.
             class: HardwareClass = "class", Setting, restart = true,
@@ -166,7 +166,7 @@ rules! {
             /// else; `"spigot"` and `"paper"` keep it where those servers do, so the world
             /// moves there with it. Data in the other places is still read.
             extra_data: ExtraData = "extra-data", Setting, restart = true,
-                vanilla = ExtraData::Soulshale, paper = ExtraData::Paper,
+                vanilla = ExtraData::Soulshale, balanced = ExtraData::Paper,
                 spigot = ExtraData::Spigot;
             /// Format of the chunk, entity and POI files of new worlds: `"soulshale"`, the own
             /// format (about 1.75 × smaller than Anvil, loads and saves several times faster,
@@ -422,13 +422,13 @@ rules! {
             /// `performance.chunks.trim-block-entities`). `false` closes the client's
             /// connection like Vanilla. Chat packets are always left out, like in Vanilla.
             degrade_oversized_packets: bool = "degrade-oversized-packets", Security,
-                restart = true, vanilla = false, paper = true, spigot = true;
+                restart = true, vanilla = false, balanced = true, spigot = true;
             /// Java player names at login may only use letters, digits, `_` and `.` (Paper);
             /// others are refused (`multiplayer.disconnect.invalid_player_data`). Vanilla
             /// accepts every printable ASCII character, which in offline mode or behind
             /// unsigned forwarding lets names look like selectors.
             reasonable_player_names: bool = "reasonable-player-names", Security,
-                restart = true, vanilla = false, paper = true;
+                restart = true, vanilla = false, balanced = true;
         }
         /// Remote administration: RCON (`enable-rcon`, `rcon.port`, `rcon.password`) and Query
         /// (`enable-query`, `query.port`) of `server.properties`, with the limits of SEC-24.
@@ -460,7 +460,7 @@ rules! {
                 range = [1, 10_000], restart = true, vanilla = 20;
             /// Query's full stat lists the server's plugins with their versions (Bukkit's
             /// `query-plugins`). Off: only the server's name and version.
-            query_plugins: bool = "query-plugins", Security, vanilla = false, paper = true;
+            query_plugins: bool = "query-plugins", Security, vanilla = false, balanced = true;
             /// Path of a Unix socket for panels and automation (newline-delimited JSON:
             /// commands with their feedback, state, save, backups, world export, the console
             /// lines), relative to the server folder. The socket is only open to the server's
@@ -502,28 +502,28 @@ rules! {
             /// Vanilla's version dump moves to `/minecraft:version`. Off, `/version` is
             /// Vanilla's command for operators. `/plugins` is always there.
             bukkit_commands: bool = "bukkit-commands", Setting, restart = true,
-                vanilla = false, paper = true, spigot = true;
+                vanilla = false, balanced = true, spigot = true;
             /// Commands refused for a broken signature count toward
             /// `command-spam-threshold-seconds` like any other command (Vanilla counts only
             /// the commands that pass the signature check).
             count_refused_commands: bool = "count-refused-commands", Security, restart = true,
-                vanilla = false, paper = true, spigot = true;
+                vanilla = false, balanced = true, spigot = true;
             /// Written books fill in the `nbt`, `score` and `selector` parts of their pages for
             /// every player who opens them, like Vanilla. Off, only players with permission
             /// level 2 or more get them filled in; for others the pages stay as written.
             book_resolution_for_everyone: bool = "book-resolution-for-everyone", Security,
-                restart = true, vanilla = true, paper = false;
+                restart = true, vanilla = true, balanced = false;
             /// A command that does not parse gets a single error message: the error and, on
             /// a second line, where it is in the command (Paper). Vanilla sends them as two
             /// messages.
             joined_parse_error: bool = "joined-parse-error", Setting, restart = true,
-                vanilla = false, paper = true;
+                vanilla = false, balanced = true;
             /// Bytes the target of `data modify` (an entity, a block or a command storage) may
             /// hold after a change that adds large values; a change beyond it is refused, so
             /// copying data into itself cannot double it again and again. 0 = no limit
             /// (Vanilla).
             max_data_bytes: u32 = "max-data-bytes", Limit, range = [0, 1_073_741_824],
-                restart = true, vanilla = 0, paper = 8_388_608, spigot = 8_388_608;
+                restart = true, vanilla = 0, balanced = 8_388_608, spigot = 8_388_608;
             /// Commands nobody may run: players, operators, command blocks, functions and the
             /// console. They are left out of the command tree players get, so they are not
             /// suggested either. An entry is a command (`"stop"`, also `minecraft:stop`) or a
@@ -537,7 +537,7 @@ rules! {
             /// Clients run the clocks themselves in between; a longer interval saves traffic
             /// with many players, the game time on the client may then lag behind a little.
             time_sync_interval: u32 = "time-sync-interval", Performance, range = [1, 1200],
-                vanilla = 20, paper = 60, performance = 60;
+                vanilla = 20, balanced = 60, performance = 60;
         }
         /// Redstone.
         redstone: RedstoneRules = "performance.redstone" {

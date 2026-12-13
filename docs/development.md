@@ -275,7 +275,7 @@ not quiet: run it again with a filter.
 ## Benchmarks
 
 `cargo xtask bench all|<scenario>...` runs the benchmark suite on the test server against
-Soulshale (soulshale@30901) with the `vanilla` and the `paper` rule profile, Vanilla and Paper
+Soulshale (soulshale@30901) with the `vanilla` and the `balanced` rule profile, Vanilla and Paper
 (`cargo xtask bench list` shows the
 scenarios; the test server is locked with `soulshale-bench lock` while it runs, about 3.5 h for
 `all`). Raw results stay on the test server under `/opt/soulshale/bench/suite/<time>/`
@@ -535,6 +535,7 @@ written by hand. `soulshale --version` and the first log line show both and the 
 | Release archive | `soulshale-<version>-mc<minecraft>-<os>-<arch>.<tar.xz\|zip>` (`.tar.gz` up to 0.1.0-beta.11) | `soulshale-0.1.0-beta.1-mc26.4-windows-x86_64.zip` |
 | Bare server binary (without archive) | `soulshale-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `soulshale-0.1.0-beta.1-mc26.4-linux-x86_64`, `soulshale-0.1.0-beta.1-mc26.4-windows-x86_64.exe` |
 | All platforms in one zip | `soulshale-<version>-mc<minecraft>-all-platforms.zip` | `soulshale-0.1.0-beta.1-mc26.4-all-platforms.zip` |
+| Web bundle (server in a browser tab) and its manifest | `soulshale-<version>-mc<minecraft>-web.tar.gz`, `.json` | `soulshale-0.1.0-beta.1-mc26.4-web.tar.gz` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.4` |
 | Docker tag, newest of a channel for a Minecraft version | `mc<minecraft>-<channel>`, stable: `mc<minecraft>` | `mc26.4-beta`, `mc26.4` |
 | Docker tag, newest of a channel | `<channel>` | `beta` |

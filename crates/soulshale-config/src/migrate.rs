@@ -2,7 +2,7 @@
 //!
 //! When `soulshale.toml` is missing and the folder holds `bukkit.yml`, `spigot.yml` or Paper's
 //! `config/paper-*.yml`, the `soulshale.toml` written on the first start carries what that
-//! server was configured to do: the profile `paper` (or `spigot`), every setting of
+//! server was configured to do: the profile `balanced` (or `spigot`), every setting of
 //! `bukkit.yml`, `spigot.yml`, `config/paper-global.yml`, `config/paper-world-defaults.yml`
 //! and the per-world files (`world-settings.<world>` of `spigot.yml`, `paper-world.yml`) that
 //! has a Soulshale equivalent and differs from the profile, each with a comment naming its
@@ -97,7 +97,7 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
         || dir.join(PAPER_WORLD_DEFAULTS).is_file()
         || dir.join("paper.yml").is_file();
     let profile = if paper {
-        Profile::Paper
+        Profile::Balanced
     } else {
         Profile::Spigot
     };

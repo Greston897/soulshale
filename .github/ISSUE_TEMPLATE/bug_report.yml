@@ -45,7 +45,7 @@ body:
     id: profile
     attributes:
       label: Profile and configuration
-      description: The profile (paper, vanilla, ...) and any changed settings.
+      description: The profile (balanced, vanilla, ...) and any changed settings.
   - type: textarea
     id: logs
     attributes:

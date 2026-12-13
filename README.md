@@ -57,7 +57,7 @@ Or get your own free Soulshale test server at [megapanel.cloud](https://megapane
   servers; its interface is still being reworked for that, so expect changes.
 - **Native plugins** in Rust or C with a stable API.
 - **Vanilla, Paper and Spigot worlds** open as they are.
-- **Profiles**: `paper` (default) or `vanilla` for the most exact Vanilla behaviour.
+- **Profiles**: `balanced` (default: faster than Vanilla without changes players notice) or `vanilla` for the most exact Vanilla behaviour.
 - **Windows, Linux, macOS, Docker and Pterodactyl.** No Java needed.
 
 ## How light is it?

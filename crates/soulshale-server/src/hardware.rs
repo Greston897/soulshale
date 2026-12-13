@@ -1,7 +1,7 @@
 //! Weak hardware (`performance.hardware`, #602): what one core can do, measured at startup
 //! with a short calibration, together with the cores, the CPU quota, the steal time and the
 //! memory, gives the hardware class. On weak hardware the defaults the operator did not set
-//! are lowered ([`Hardware::adapt`]) in every profile but `vanilla` and `technical`.
+//! are lowered ([`Hardware::adapt`]) in every profile but `vanilla`.
 //!
 //! The core score is cached in `cache/hardware.toml` (the best of the first [`RUNS`]
 //! measurements) and measured again when the CPU, the cores or the CPU limit change.
@@ -164,7 +164,7 @@ impl Hardware {
             log::info!("Hardware: {what} - not adapting (performance.hardware.auto-adapt = false)");
         } else if !adapts(config) {
             log::info!(
-                "Hardware: {what} - profile {} keeps Vanilla's settings; the profiles paper, \
+                "Hardware: {what} - profile {} keeps Vanilla's settings; the profiles balanced, \
                  spigot, performance and crowd adapt them to weak hardware",
                 config.profile
             );
@@ -177,7 +177,7 @@ impl Hardware {
 }
 
 fn vanilla_like(profile: Profile) -> bool {
-    matches!(profile, Profile::Vanilla | Profile::Technical)
+    profile == Profile::Vanilla
 }
 
 fn adapts(config: &Config) -> bool {
