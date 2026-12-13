@@ -19,13 +19,6 @@ pub struct LightChange {
 }
 
 impl LightChange {
-    /// Every section changed.
-    pub const ALL: LightChange = LightChange {
-        sky: SectionMask([u64::MAX; 4]),
-        block: SectionMask([u64::MAX; 4]),
-        stamp: 0,
-    };
-
     /// The sections whose levels differ between two light states of a chunk. A layer that
     /// only comes or goes is no change (`LayerLightSectionStorage` reports the sections whose
     /// levels it set): an absent block layer reads as 0, an absent sky layer as the data above.
@@ -46,6 +39,25 @@ impl LightChange {
             block: diff(old.block(), new.block(), false),
             stamp: 0,
         }
+    }
+
+    /// The sections of a chunk whose levels differ between `old` and `new`, and those of the
+    /// same chunk next to a changed cell ([`Self::affected`]); the sections of the chunks
+    /// around, whose levels stay, are left out.
+    pub fn within(old: &ChunkLight, new: &ChunkLight) -> LightChange {
+        let mut change = LightChange::between(old, new);
+        let mut own = LightChange::default();
+        change.affected(old, new, |dx, dz, sky, index| {
+            if dx == 0 && dz == 0 {
+                if sky {
+                    own.sky.set(index);
+                } else {
+                    own.block.set(index);
+                }
+            }
+        });
+        change.add(&own);
+        change
     }
 
     /// `LayerLightSectionStorage.setStoredLevel` reports the sections around every cell it
@@ -153,4 +165,27 @@ pub(super) fn note_light(
     let entry = changes.entry(pos).or_default();
     entry.add(change);
     entry.stamp = *stamp;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A merge that raises one block light level at the bottom of a section reports that
+    /// section and the one below it (the cell is at their border), nothing else; one that
+    /// changes no level reports nothing.
+    #[test]
+    fn within_reports_the_changed_sections() {
+        let mut old = ChunkLight::new(4);
+        for layer in old.block_mut().iter_mut() {
+            *layer = LightNibbles::Uniform(0);
+        }
+        let mut new = old.clone();
+        assert!(LightChange::within(&old, &new).is_empty());
+        new.block_mut()[3].set(5, 0, 5, 7);
+        let change = LightChange::within(&old, &new);
+        assert!(change.sky.is_empty());
+        let sections: Vec<usize> = (0..6).filter(|&i| change.block.contains(i)).collect();
+        assert_eq!(sections, [2, 3]);
+    }
 }

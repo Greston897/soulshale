@@ -79,6 +79,8 @@ impl LivePort for Chunks {
         let Some(current) = holder.chunk.as_mut() else {
             return;
         };
+        // The layers share their arrays: a cheap copy to tell what the merge changed.
+        let old = current.chunk.light().clone();
         let light = Arc::make_mut(current).chunk.light_mut();
         light.merge_max(from.chunk.light());
         // Layers the blocks of the chunk lit next to it added (a copy from before the
@@ -86,13 +88,15 @@ impl LivePort for Chunks {
         if from.light_on {
             light.adopt_layers(from.chunk.light(), false);
         }
+        // A chunk sent before its neighbours were lit (`fast-view-fill`) gets the sections
+        // whose levels the merge changed, not all of them: mostly the neighbour's light
+        // changes nothing there.
+        let change = LightChange::within(&old, light);
+        let noted = !change.is_empty() || !old.same_layers(light);
         holder.touch(pos, &mut self.changed);
-        note_light(
-            &mut self.light_changes,
-            &mut self.light_stamp,
-            pos,
-            &LightChange::ALL,
-        );
+        if noted {
+            note_light(&mut self.light_changes, &mut self.light_stamp, pos, &change);
+        }
     }
 
     fn patch(&mut self, (pos, blocks): finished::Patch) {

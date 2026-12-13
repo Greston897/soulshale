@@ -179,3 +179,28 @@ fn every_chunk_that_becomes_ready_is_logged() {
     }
     assert!(became > 300, "the scenario made chunks ready: {became}");
 }
+
+/// A neighbour's light step that changes no level of a full chunk is no light update: a
+/// chunk sent before its neighbours were lit (`fast-view-fill`) must not get a light update
+/// of all its sections for every neighbour lit after it.
+#[test]
+fn neighbour_light_that_changes_nothing_is_no_light_update() {
+    let (mut chunks, pool) = world();
+    let _ticket = chunks.add_ticket(ChunkPos::new(0, 0), 30);
+    let mut changes = Vec::new();
+    for step in 0_i32..3000 {
+        // Few jobs per tick: chunks become full while the ones around are still being lit.
+        pool.run(usize::try_from(step % 5 * 4).unwrap_or(1));
+        chunks.tick();
+        chunks.take_light_changes(&mut changes);
+    }
+    assert!(
+        chunks.is_ready_to_send(ChunkPos::new(0, 0)),
+        "the area loaded"
+    );
+    assert!(
+        changes.is_empty(),
+        "light changes without a changed level: {:?}",
+        changes.iter().take(8).collect::<Vec<_>>()
+    );
+}
