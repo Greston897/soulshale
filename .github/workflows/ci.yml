@@ -450,7 +450,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The pinned toolchain (rust-toolchain.toml) from the cache: faster than rustup's download.
-      # llvm-tools has the llvm-ar that cargo-xwin links as the Windows archiver.
+      # llvm-tools has the llvm-ar that cargo-xwin names as the Windows archiver; rustup keeps it
+      # off PATH, so its directory goes onto PATH for the later steps.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -460,6 +461,7 @@ jobs:
       - run: |
           rustup toolchain install --profile minimal --component llvm-tools
           rustup target add wasm32-wasip1-threads x86_64-pc-windows-msvc
+          echo "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin" >> "$GITHUB_PATH"
       # The Vanilla data the build extracts from Mojang's server jars (#213), saved by the job
       # vanilla-data before this one starts.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
