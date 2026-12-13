@@ -12,6 +12,7 @@ use crate::Error;
 use crate::feature::region::flags;
 use crate::feature::{FeatureContext, FeatureParser, FeatureType, float_field, int_field};
 use crate::mth::round_f;
+use crate::proto::ProtoChunk;
 
 /// The configuration of `AbstractOreFeature`: replacement targets, vein size and the chance to
 /// discard a block that touches air.
@@ -27,6 +28,10 @@ struct OreConfig {
     /// when the block and its Y decide the test of every target (at most eight): bit `i` is set
     /// where the test of `targets[i]` passes. `None` for an interval where they don't.
     by_block: Vec<Option<Box<[u8]>>>,
+    /// Whether the block alone decides the target at every height and no block is discarded
+    /// on air exposure: then a block's replacement draws no random value
+    /// ([`Self::replace_plain`]).
+    plain: bool,
 }
 
 impl OreConfig {
@@ -70,14 +75,59 @@ impl OreConfig {
                     })
                     .flatten()
             })
-            .collect();
+            .collect::<Vec<Option<Box<[u8]>>>>();
+        let plain = height_breaks.is_empty()
+            && by_block.first().is_some_and(Option::is_some)
+            && discard <= 0.0;
         Ok(Self {
             targets,
             size,
             discard_chance_on_air_exposure: discard,
             height_breaks,
             by_block,
+            plain,
         })
+    }
+
+    /// The table of a [`Self::plain`] configuration: per block id, bit `i` where the test of
+    /// `targets[i]` passes.
+    fn plain_table(&self) -> Option<&[u8]> {
+        self.plain
+            .then(|| self.by_block.first().and_then(Option::as_deref))
+            .flatten()
+    }
+
+    /// [`Self::target_for`] and the write for the blocks of column `(x, z)` from `y_min` to
+    /// `y_max` of a [`Self::plain`] configuration, bottom up as `doPlace` visits them: the
+    /// first passing target replaces the block (no air check: it is never discarded, and the
+    /// check draws nothing then). Returns the blocks replaced.
+    #[allow(
+        clippy::cast_sign_loss,
+        reason = "sections inside the build height are not negative"
+    )]
+    fn replace_plain(
+        &self,
+        chunk: &mut ProtoChunk,
+        table: &[u8],
+        (x, z): (i32, i32),
+        (y_min, y_max): (i32, i32),
+        min_section: i32,
+    ) -> i32 {
+        let mut placed = 0;
+        for y in y_min..=y_max {
+            let section = ((y >> 4) - min_section) as usize;
+            let state = chunk.section_block(section, x, y, z);
+            let passing = table
+                .get(usize::from(state.block().0))
+                .copied()
+                .unwrap_or(0);
+            if passing != 0 {
+                let replacement = self.targets[passing.trailing_zeros() as usize].state;
+                chunk.set_section_block(section, x, y, z, replacement);
+                placed += 1;
+            }
+        }
+        placed
     }
 
     /// The replacement for `state` at `pos`: the first target whose test passes, kept when
@@ -237,6 +287,7 @@ impl OreFeature {
             (level.min_y(), level.max_y()),
         );
         let min_section = level.min_y() >> 4;
+        let plain = self.config.plain_table();
         let mut placed = 0;
         // The chunk of the last column as `(x, z, slot if writable)`: a blob touches few chunks.
         let mut chunk = (i32::MIN, i32::MIN, None);
@@ -256,6 +307,18 @@ impl OreFeature {
                 let Some(slot) = chunk.2 else {
                     continue;
                 };
+                if let Some(table) = plain
+                    && !level.is_read_only_slot(slot)
+                {
+                    placed += self.config.replace_plain(
+                        level.chunk_at_mut(slot),
+                        table,
+                        (x, z),
+                        (y_min, y_max),
+                        min_section,
+                    );
+                    continue;
+                }
                 for y in y_min..=y_max {
                     let section = ((y >> 4) - min_section) as usize;
                     // The targets against the section's block; the first matching
@@ -349,6 +412,11 @@ impl OreColumns {
             touched_max_x = touched_max_x.max(x_max - start.0);
             touched_min_z = touched_min_z.min(z_min - start.1);
             touched_max_z = touched_max_z.max(z_max - start.1);
+            // The widest Y range the sphere gives any column: `remaining` is at most `r_sq`, so
+            // no span is longer. A column that already holds it gains nothing from the sphere.
+            let widest = r_sq.sqrt();
+            let widest_low = (floor(yy - 0.5 - widest) + 1).max(build.0);
+            let widest_high = (ceil(yy - 0.5 + widest) - 1).min(build.1);
             for x in x_min..=x_max {
                 let dx = f64::from(x) + 0.5 - xx;
                 let remaining_after_x = r_sq - dx * dx;
@@ -357,6 +425,10 @@ impl OreColumns {
                 }
                 let row = (x - start.0) * size_xz - start.1;
                 for z in z_min..=z_max {
+                    let index = (row + z) as usize;
+                    if min_y[index] <= widest_low && max_y[index] >= widest_high {
+                        continue;
+                    }
                     let dz = f64::from(z) + 0.5 - zz;
                     let remaining = remaining_after_x - dz * dz;
                     if remaining <= 0.0 {
@@ -366,7 +438,6 @@ impl OreColumns {
                     let y_low = (floor(yy - 0.5 - half_span) + 1).max(build.0);
                     let y_high = (ceil(yy - 0.5 + half_span) - 1).min(build.1);
                     if y_low <= y_high {
-                        let index = (row + z) as usize;
                         min_y[index] = min_y[index].min(y_low);
                         max_y[index] = max_y[index].max(y_high);
                     }
