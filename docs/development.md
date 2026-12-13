@@ -537,7 +537,6 @@ written by hand. `soulshale --version` and the first log line show both and the 
 | Release archive | `soulshale-<version>-mc<minecraft>-<os>-<arch>.<tar.xz\|zip>` (`.tar.gz` up to 0.1.0-beta.11) | `soulshale-0.1.0-beta.1-mc26.4-windows-x86_64.zip` |
 | Bare server binary (without archive) | `soulshale-<version>-mc<minecraft>-<os>-<arch>[.exe]` | `soulshale-0.1.0-beta.1-mc26.4-linux-x86_64`, `soulshale-0.1.0-beta.1-mc26.4-windows-x86_64.exe` |
 | Bare plugin build (Linux, `soulshale-gnu`) | `soulshale-<version>-mc<minecraft>-linux-<arch>-gnu` | `soulshale-0.1.0-beta.1-mc26.4-linux-x86_64-gnu` |
-| All platforms in one zip | `soulshale-<version>-mc<minecraft>-all-platforms.zip` | `soulshale-0.1.0-beta.1-mc26.4-all-platforms.zip` |
 | Web bundle (server in a browser tab) and its manifest | `soulshale-<version>-mc<minecraft>-web.tar.gz`, `.json` | `soulshale-0.1.0-beta.1-mc26.4-web.tar.gz` |
 | Docker tag, immutable | `<version>-mc<minecraft>` | `0.1.0-beta.1-mc26.4` |
 | Docker tag, newest of a channel for a Minecraft version | `mc<minecraft>-<channel>`, stable: `mc<minecraft>` | `mc26.4-beta`, `mc26.4` |
@@ -576,14 +575,6 @@ To release: set the workspace version (and the `version` of every internal crate
   `.zip` for Windows (7-Zip Deflate at its strongest, which Windows' own extractor opens).
 - Its `size` job holds every release binary against its `[release]` entry in
   `size-baseline.toml` and warns about more than 5 % growth (see "Binary size" under CI).
-- `scripts/release/all-platforms.sh` also packs the binaries of every platform (Windows already
-  signed) into one zip, `soulshale-<version>-mc<minecraft>-all-platforms.zip`: a folder per
-  platform (`windows-x86_64/`, `linux-x86_64/`, `linux-aarch64/`, `macos-aarch64/`,
-  `macos-x86_64/`) with its binaries and THIRD-PARTY-LICENSES, LICENSE, NOTICE and a README.txt
-  for all systems at the top. 7-Zip Deflate at `-mx=9 -mpass=15 -mfb=258`, so Windows' own
-  extractor opens it; the binaries keep their executable bit. It is in SHA256SUMS and attested
-  like the other files. Its own job `zip` packs it next to the jars (job `jar`) instead of after
-  them and keeps it as the artifact `all-platforms-zip` (a dry run's result to look at).
 - Every release file gets a build provenance attestation (`gh attestation verify <file> --repo
   hthoene/soulshale`) and SHA256SUMS a keyless Sigstore signature, `SHA256SUMS.sigstore.json`
   (`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp
@@ -596,8 +587,8 @@ To release: set the workspace version (and the `version` of every internal crate
   (`scripts/docker/check-image.sh`: `--version`, `/licenses/`, the server's
   `license --third-party`) and keeps both platforms of each as an OCI archive (artifact
   `docker-<image>`); it pushes nothing. The last job, `publish`, is the only one that makes
-  anything public, and only after every platform was built, packed and signed and the jars, the
-  zip and both images were made: it first checks that neither image's version tag nor the
+  anything public, and only after every platform was built, packed and signed and the jars and
+  both images were made: it first checks that neither image's version tag nor the
   release is published yet, then attests and signs the files, pushes both images byte for byte
   with the tags above (`scripts/release/docker-publish.sh`, skopeo `--preserve-digests`), signs
   them with keyless cosign (`cosign verify` against the workflow like above) and creates the
