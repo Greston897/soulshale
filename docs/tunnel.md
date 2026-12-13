@@ -64,8 +64,6 @@ needed:
 - In the browser version, the page opens the check in a small window before the start, and
   skips it while the server still has a valid pass.
 
-Your own relay asks for no captcha unless you turn it on.
-
 The relay gives every server a readable generated name (`brave-otter-2741`); a relay may also
 turn own names off, then `/soulshale tunnel` says so and offers to go back to the generated name.
 
@@ -85,19 +83,3 @@ relay-pin = "eu1"
 
 The default relay is the default public relay of the Soulshale project. Players on a server
 that is also reachable directly (port forwarding, a hosting provider) do not need the tunnel.
-
-## Your own relay
-
-You can run the relay yourself, for example on a small rented server, and point your servers to
-it in `soulshale.toml`:
-
-```toml
-[tunnel]
-enabled = true
-relay = "tunnel.example.org:25580"
-# only when the relay uses a self-signed certificate: its SHA-256 fingerprint
-relay-fingerprint = ""
-```
-
-How to set up a relay (DNS, ports, certificate, limits) is described in the
-[soulshale-relay](https://github.com/hthoene/soulshale-relay) project.
