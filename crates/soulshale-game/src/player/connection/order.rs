@@ -283,8 +283,13 @@ mod tests {
             conn.chat.requests.as_slice(),
             [ChatRequest::Command { command, signed: None }] if command.starts_with("data get")
         ));
-        assert_eq!(conn.taken.len(), 1);
-        assert!(matches!(conn.taken[0].packet, ServerboundPlay::UseItemOn(_)));
+        assert!(matches!(
+            conn.taken.as_slice(),
+            [Inbound {
+                packet: ServerboundPlay::UseItemOn(_),
+                ..
+            }]
+        ));
         assert_eq!(conn.taken_ahead, Some(false));
     }
 }
