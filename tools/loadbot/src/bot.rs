@@ -777,19 +777,26 @@ impl Conn {
             self.flush().await?;
         }
 
-        self.queue(&csb::ClientInformation(ClientInfo {
-            view_distance: config.view_distance,
-            ..ClientInfo::default()
-        }))?;
-        self.flush().await?;
-        self.configure().await
+        self.configure(Some(config.view_distance)).await
     }
 
     /// The configuration phase; ends in the play state.
-    async fn configure(&mut self) -> BotResult<()> {
+    ///
+    /// `client_information` (with `view_distance`; none when the server reconfigures) goes out
+    /// with the answer to the server's first configuration packet: a server that handles `login_acknowledged` off its network thread (Spigot) turns
+    /// compression on only then, and reads an earlier compressed frame as an uncompressed one.
+    async fn configure(&mut self, view_distance: Option<i8>) -> BotResult<()> {
         use ids::configuration::clientbound as id;
+        let mut inform = view_distance;
         loop {
             let frame = self.next_frame().await?;
+            if let Some(view_distance) = inform.take() {
+                self.queue(&csb::ClientInformation(ClientInfo {
+                    view_distance,
+                    ..ClientInfo::default()
+                }))?;
+                self.flush().await?;
+            }
             let packet_id = Reader::new(&frame)
                 .varint()
                 .map_err(|e| format!("id: {e}"))?;
