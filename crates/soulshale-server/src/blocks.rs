@@ -50,7 +50,7 @@ fn game_data_of<'scope, 'env>(
     let recipes = scope.spawn(move || {
         soulshale_game::recipe::Recipes::load_with(
             packs.roots(),
-            &|tag| recipe_tags.get(tag).cloned().unwrap_or_default(),
+            &|tag| recipe_tags.get(tag).cloned(),
             &plugin_recipes,
         )
     });

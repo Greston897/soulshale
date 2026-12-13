@@ -77,6 +77,12 @@ impl Ingredient {
         self.exact.as_deref()
     }
 
+    /// `Ingredient.isEmpty`: an existing but empty tag; recipes with one are
+    /// `NOT_PLACEABLE` and never match.
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
     /// The items.
     pub fn items(&self) -> &[u16] {
         &self.items
@@ -268,6 +274,29 @@ pub enum Smithing {
         /// `minecraft:trim_pattern` id.
         pattern: String,
     },
+}
+
+impl Smithing {
+    /// `!placementInfo().isImpossibleToPlace()`: no given ingredient is empty.
+    fn placeable(&self) -> bool {
+        match self {
+            Smithing::Transform {
+                template,
+                base,
+                addition,
+                ..
+            } => [template, base, addition]
+                .into_iter()
+                .flatten()
+                .all(|i| !i.is_empty()),
+            Smithing::Trim {
+                template,
+                base,
+                addition,
+                ..
+            } => [template, base, addition].iter().all(|i| !i.is_empty()),
+        }
+    }
 }
 
 /// A brewing recipe (`brewing`, data driven in 26.3): a reagent turns a bottle of one potion
@@ -484,7 +513,7 @@ impl Recipes {
     /// [`Recipes::load`] with plugin recipes (id and recipe file JSON) after the packs'.
     pub fn load_with(
         roots: &[PathBuf],
-        tag: &dyn Fn(&str) -> Vec<u16>,
+        tag: &dyn Fn(&str) -> Option<Vec<u16>>,
         extra: &[(String, Value)],
     ) -> Recipes {
         let mut recipe_files = BTreeMap::new();
@@ -582,7 +611,8 @@ impl Recipes {
             .filter_map(|(id, r)| Some((id, r.ok()?)))
             .collect();
         let mut sets = (Vec::new(), Vec::new(), Vec::new());
-        for (_, r) in &recipes.smithing {
+        // `finalizeRecipeLoading` leaves recipes that can't be placed out of the property sets.
+        for (_, r) in recipes.smithing.iter().filter(|(_, r)| r.placeable()) {
             let (t, b, a) = match r {
                 Smithing::Transform {
                     template,
@@ -641,7 +671,7 @@ impl Recipes {
         &mut self,
         id: &str,
         json: &Value,
-        tag: &dyn Fn(&str) -> Vec<u16>,
+        tag: &dyn Fn(&str) -> Option<Vec<u16>>,
     ) -> Result<(), String> {
         let kind = json
             .get("type")
@@ -737,7 +767,7 @@ impl Recipes {
         id: &str,
         kind: &str,
         json: &Value,
-        tag: &dyn Fn(&str) -> Vec<u16>,
+        tag: &dyn Fn(&str) -> Option<Vec<u16>>,
     ) -> Result<(), String> {
         let ing = |key: &str| -> Result<Ingredient, String> {
             ingredient(json.get(key).ok_or_else(|| format!("no {key}"))?, tag)
@@ -842,7 +872,7 @@ impl Recipes {
             ingredients,
             shaped: None,
         };
-        match r {
+        let placement = match r {
             book::RecipeRef::Crafting(i) => match &self.crafting.get(i)?.kind {
                 Crafting::Shaped {
                     width,
@@ -896,7 +926,9 @@ impl Recipes {
             book::RecipeRef::Cooking(i) => Some(seq(vec![self.cooking.get(i)?.ingredient.clone()])),
             // Stonecutter and smithing recipes have no recipe book menu.
             book::RecipeRef::Stonecutting(_) | book::RecipeRef::Smithing(_) => None,
-        }
+        };
+        // An empty ingredient (an empty tag) makes the recipe `NOT_PLACEABLE`.
+        placement.filter(|p| !p.ingredients.iter().any(Ingredient::is_empty))
     }
 
     /// `recipeMatches` of a crafting recipe on a grid.
@@ -1116,7 +1148,7 @@ impl Recipes {
             add(key, items);
         }
         let (mut base, mut template, mut addition) = (Vec::new(), Vec::new(), Vec::new());
-        for (_, r) in &self.smithing {
+        for (_, r) in self.smithing.iter().filter(|(_, r)| r.placeable()) {
             match r {
                 Smithing::Transform {
                     template: t,
@@ -1161,6 +1193,7 @@ impl Recipes {
             stonecutter: self
                 .stonecutting
                 .iter()
+                .filter(|r| !r.ingredient.is_empty())
                 .map(|r| StonecutterEntry {
                     input: r.ingredient.wire(),
                     result: r.result.clone(),
@@ -1181,7 +1214,10 @@ impl Recipes {
 }
 
 /// The `crafting_transmute` arm of `Recipes::add`.
-fn transmute_recipe(json: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<Crafting, String> {
+fn transmute_recipe(
+    json: &Value,
+    tag: &dyn Fn(&str) -> Option<Vec<u16>>,
+) -> Result<Crafting, String> {
     let ing = |key: &str| -> Result<Ingredient, String> {
         ingredient(json.get(key).ok_or_else(|| format!("no {key}"))?, tag)
     };
@@ -1233,7 +1269,10 @@ fn transmute_recipe(json: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<Craf
 }
 
 /// The `crafting_special_firework_star` arm of `Recipes::add`.
-fn firework_star_recipe(json: &Value, tag: &dyn Fn(&str) -> Vec<u16>) -> Result<Crafting, String> {
+fn firework_star_recipe(
+    json: &Value,
+    tag: &dyn Fn(&str) -> Option<Vec<u16>>,
+) -> Result<Crafting, String> {
     let ing = |key: &str| -> Result<Ingredient, String> {
         ingredient(json.get(key).ok_or_else(|| format!("no {key}"))?, tag)
     };

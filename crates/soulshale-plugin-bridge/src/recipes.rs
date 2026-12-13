@@ -259,10 +259,8 @@ pub(super) fn add(global: &dyn PluginFrame, id: String, json: Value) -> Result<b
         return Ok(false);
     }
     let tags = std::sync::Arc::clone(&game.item_tags);
-    Recipes::check(&id, &json, &|tag| {
-        tags.get(tag).cloned().unwrap_or_default()
-    })
-    .map_err(|e| Error::invalid(format!("the recipe manager rejects the recipe: {e}")))?;
+    Recipes::check(&id, &json, &|tag| tags.get(tag).cloned())
+        .map_err(|e| Error::invalid(format!("the recipe manager rejects the recipe: {e}")))?;
     if !global.parts().systems.packs.plugin_recipes.insert(id, json) {
         return Ok(false);
     }
