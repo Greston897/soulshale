@@ -515,16 +515,6 @@ impl Server {
         }
     }
 
-    /// Whether the empty server is paused (`pause-when-empty-seconds`): its worlds do not tick,
-    /// so nothing that waits for the next ticks makes progress.
-    pub(crate) fn paused(&self) -> bool {
-        let pause_seconds =
-            u64::try_from(self.config.properties.pause_when_empty_seconds).unwrap_or(0);
-        pause_seconds > 0
-            && self.global.ticking.tick_rate().pause_allowed()
-            && self.empty_ticks >= pause_seconds * 20
-    }
-
     /// Vanilla's `tickServer`: pause check, global pre-phase, world phase, global post-phase.
     fn tick_game(&mut self) {
         let clock = self.global.ticking.clock;
@@ -550,9 +540,10 @@ impl Server {
             if self.empty_ticks >= threshold {
                 if self.empty_ticks == threshold {
                     log::info!("Server empty for {pause_seconds} seconds, pausing");
-                    // Paused worlds run no save rounds: write everything now.
+                    // Vanilla's `autoSave`: the held ticks take the save round, so the server
+                    // thread does not wait for the disk.
                     self.ticks_until_autosave = self.autosave_interval();
-                    self.save_everything(true, false, None);
+                    self.save_everything(false, false, None);
                 }
                 self.sleep_when_paused(threshold);
                 // The console stays responsive while paused, like Vanilla.
@@ -1363,8 +1354,6 @@ impl Server {
     /// its ticks; files are written in the background. `then` runs once every world has saved
     /// (with `flush`: once everything is on disk).
     pub(crate) fn save_everything(&mut self, flush: bool, force: bool, then: Option<AfterSave>) {
-        // A paused server runs no save rounds: it writes everything now instead.
-        let flush = flush || self.paused();
         let skip_chunks = !force && !self.global.world.level.auto_save.load(Ordering::Relaxed);
         self.global.systems.game.save(&self.global.world.level.data);
         self.global.world.level.save();

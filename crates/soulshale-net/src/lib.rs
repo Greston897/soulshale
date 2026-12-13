@@ -6,6 +6,7 @@
 //! reaches the server only after configuration, as a [`Joined`] with a bounded inbound queue of
 //! validated play packets and an [`Outbound`] handle.
 
+pub mod accept_retry;
 mod auth;
 pub mod bungee;
 mod compression;
@@ -721,15 +722,16 @@ fn open_tcp(
 }
 
 async fn accept_loop(listener: soulshale_platform::net::TcpListener, shared: Arc<Shared>) {
+    let mut retry = accept_retry::AcceptRetry::default();
     loop {
         let (socket, addr) = match listener.accept().await {
             Ok(v) => v,
             Err(e) => {
-                log::warn!("accept failed: {e}");
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                retry.failed("Network", log::Level::Warn, &e).await;
                 continue;
             }
         };
+        retry.succeeded();
         serve(socket, addr, &shared);
     }
 }

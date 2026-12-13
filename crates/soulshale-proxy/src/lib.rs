@@ -779,15 +779,16 @@ fn bedrock_frontend(
 }
 
 async fn accept_loop(listener: tokio::net::TcpListener, shared: Arc<Shared>) {
+    let mut retry = soulshale_net::accept_retry::AcceptRetry::default();
     loop {
         let (socket, addr) = match listener.accept().await {
             Ok(v) => v,
             Err(e) => {
-                log::warn!("accept failed: {e}");
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                retry.failed("Proxy", log::Level::Warn, &e).await;
                 continue;
             }
         };
+        retry.succeeded();
         let config = shared.config();
         if config.haproxy_protocol {
             // Only trusted load balancers may name another address.

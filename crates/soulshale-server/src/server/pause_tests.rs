@@ -3,6 +3,7 @@
 
 use soulshale_base::ChunkPos;
 use soulshale_plugin_host::ServerHost;
+use std::sync::atomic::AtomicBool;
 
 use super::super::*;
 
@@ -119,6 +120,48 @@ fn a_restart_scheduled_while_paused_stops_the_server() {
     server.pause_test_step();
     assert!(!server.running, "the paused server stops for the restart");
     assert!(server.frame.operator.restart.restarting());
+    drop(server);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_save_while_paused_finishes_without_ticks() {
+    let dir = std::env::temp_dir().join(format!("soulshale-pause-save-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    fs::write(
+        dir.join("server.properties"),
+        "view-distance=2\nsimulation-distance=2\npause-when-empty-seconds=1\n",
+    )
+    .unwrap();
+    fs::write(dir.join(SOULSHALE_FILE), "profile = \"vanilla\"\n").unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder.harness = true;
+    let mut server = builder.start().expect("server starts");
+
+    for _ in 0..30 {
+        server.pause_test_step();
+    }
+    let paused_at = server.tick_count;
+    // The save of a paused server (backups, `save-all`) runs in the held ticks.
+    let saved = Arc::new(AtomicBool::new(false));
+    let done = Arc::clone(&saved);
+    server.save_everything(
+        false,
+        true,
+        Some(Box::new(move || done.store(true, Ordering::SeqCst))),
+    );
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !saved.load(Ordering::SeqCst) && Instant::now() < deadline {
+        server.pause_test_step();
+    }
+    assert!(
+        saved.load(Ordering::SeqCst),
+        "the save finishes while paused"
+    );
+    assert_eq!(server.tick_count, paused_at, "the server stays paused");
     drop(server);
     let _ = fs::remove_dir_all(&dir);
 }

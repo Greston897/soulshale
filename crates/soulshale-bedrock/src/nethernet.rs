@@ -277,15 +277,18 @@ pub(crate) async fn serve(
         HTTP_PER_NETWORK,
         soulshale_platform::time::now(),
     );
+    let mut retry = soulshale_net::accept_retry::AcceptRetry::default();
     while let Some(next) = incoming.next().await {
         let (stream, from) = match next {
             Ok(v) => v,
             Err(e) => {
-                log::debug!("Bedrock signaling accept failed: {e}");
-                tokio::time::sleep(Duration::from_millis(50)).await;
+                retry
+                    .failed("Bedrock signaling", log::Level::Debug, &e)
+                    .await;
                 continue;
             }
         };
+        retry.succeeded();
         if !rate.allow(from.ip(), soulshale_platform::time::now()) {
             continue;
         }
