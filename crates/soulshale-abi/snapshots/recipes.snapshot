@@ -1,4 +1,4 @@
-abi 1.2
+abi 1.3
 const recipe_type::UNKNOWN: u32 = 0
 const recipe_type::SHAPED: u32 = 1
 const recipe_type::SHAPELESS: u32 = 2
@@ -20,6 +20,7 @@ const recipe_category::BLOCKS: u32 = 6
 const choice_kind::UNKNOWN: u32 = 0
 const choice_kind::ITEM: u32 = 1
 const choice_kind::TAG: u32 = 2
+const choice_kind::STACK: u32 = 3
 struct RecipeChoice size=24 align=8
   kind: u32 @0
   key: Str @8

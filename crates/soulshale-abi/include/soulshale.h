@@ -9251,7 +9251,7 @@ struct SoulRecipeChoice {
      */
     uint32_t kind;
     /**
-     * The item or tag id.
+     * The item or tag id; the stack's SNBT for `choice_kind::STACK`.
      */
     SoulStr key;
 };
@@ -12991,7 +12991,7 @@ struct SoulInventories {
 /* Tier: common. */
 #define SOUL_RECIPES_NAME "soulshale.recipes"
 #define SOUL_RECIPES_MAJOR 1
-#define SOUL_RECIPES_MINOR 2
+#define SOUL_RECIPES_MINOR 3
 struct SoulRecipes {
     uint32_t size;
     uint16_t major;
@@ -15673,6 +15673,7 @@ struct SoulStructures {
 #define SOUL_CHOICE_KIND_UNKNOWN 0u
 #define SOUL_CHOICE_KIND_ITEM 1u
 #define SOUL_CHOICE_KIND_TAG 2u
+#define SOUL_CHOICE_KIND_STACK 3u
 
 /**
  * Advancement frames (`AdvancementType`).

@@ -94,6 +94,10 @@ fn category(name: &str) -> i32 {
 }
 
 fn tag(i: &Ingredient) -> SlotDisplay {
+    if let Some(exact) = i.exact() {
+        // Paper shows exact stacks as such.
+        return SlotDisplay::Composite(exact.iter().map(stack).collect());
+    }
     SlotDisplay::Tag(i.wire())
 }
 

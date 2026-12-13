@@ -57,13 +57,24 @@ pub struct Ingredient {
     /// A direct list in its stored order where that is not the sorted one: Vanilla sends the
     /// holder set's contents as listed.
     listed: Option<Box<[u16]>>,
+    /// Exact stacks of a plugin's recipe (Bukkit's `ExactChoice`): a stack matches one of them
+    /// with the same item and components, its count aside; `items` are their items.
+    exact: Option<Box<[ItemStack]>>,
 }
 
 impl Ingredient {
     /// `Ingredient.test`.
     #[inline]
     pub fn test(&self, stack: &ItemStack) -> bool {
+        if let Some(exact) = &self.exact {
+            return !stack.is_empty() && exact.iter().any(|e| e.same_item_same_components(stack));
+        }
         !stack.is_empty() && self.items.binary_search(&stack.item).is_ok()
+    }
+
+    /// The exact stacks of a plugin's recipe, `None` for an item set.
+    pub fn exact(&self) -> Option<&[ItemStack]> {
+        self.exact.as_deref()
     }
 
     /// The items.

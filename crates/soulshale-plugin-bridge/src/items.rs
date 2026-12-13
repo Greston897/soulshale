@@ -294,7 +294,7 @@ fn checked_count(count: u32) -> Result<i32> {
     i32::try_from(count).map_err(|_| Error::invalid("count out of range"))
 }
 
-fn snbt_compound(snbt: &str) -> Result<Compound> {
+pub(super) fn snbt_compound(snbt: &str) -> Result<Compound> {
     if snbt.len() > soulshale_abi::limits::MAX_SNBT as usize {
         return Err(Error::invalid("the SNBT is too long"));
     }
