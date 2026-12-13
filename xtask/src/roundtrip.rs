@@ -45,6 +45,9 @@ use diff::{Groups, diff_worlds, render};
 
 /// The name the load bot's first player gets.
 const PLAYER: &str = "bot00000";
+/// What every server logs once a player is in the world. The player's name alone also shows
+/// in the line of a server that drops it during the configuration phase.
+const JOINED: &str = "logged in with entity id";
 /// Bukkit PDC on entities and block entities of Paper and Spigot test worlds.
 const PDC: &str = r#",BukkitValues:{"test:k":"v","test:n":5}"#;
 const BPDC: &str = r#",PublicBukkitValues:{"test:k":"v"}"#;
@@ -1100,7 +1103,9 @@ fn session(
     let mut bot_in = bot.stdin.take().ok_or("no loadbot stdin")?;
     let joined = (|| -> Result<()> {
         writeln!(bot_in, "target 1").map_err(|e| format!("loadbot: {e}"))?;
-        server.wait_for(PLAYER, Duration::from_secs(60))?;
+        server
+            .wait_for(JOINED, Duration::from_secs(60))
+            .map_err(|e| format!("{PLAYER} did not join ({e}); see bot.log and the server log"))?;
         if phase == Phase::Seed {
             server.pause(Duration::from_secs(3));
             for c in &player {
@@ -1120,6 +1125,14 @@ fn session(
     }
     let _ = bot.kill();
     let _ = bot.wait();
+    if joined.is_err()
+        && matches!(kind, Kind::Spigot)
+        && let Some(jar) = &ctx.spigot_jar
+    {
+        // A Spigot build from before an upstream protocol fix keeps refusing the bot: the next
+        // run builds the current one.
+        let _ = std::fs::remove_file(jar);
+    }
     joined?;
     server.pause(Duration::from_secs(3));
     rc(server, "save-all flush")?;
