@@ -701,17 +701,42 @@ pub fn craft_prepare_event(
     result: &ItemStack,
     grid: (&[ItemStack], usize, usize),
 ) -> Option<ItemStack> {
+    let mut ev = craft_prepare(hooks, player, result, grid)?;
+    hooks.event(world, &mut ev);
+    ev.item_out.as_deref().and_then(crate::hooks::parse_item)
+}
+
+/// [`craft_prepare_event`] of an open container's crafting grid: `parts` reads the result and
+/// grid of `lent`, which the handlers get lent ([`crate::hooks::LentMenu`]) so that they read
+/// the grid as it is now (Bukkit's `CraftingInventory.getMatrix`).
+pub fn craft_prepare_event_lent<L: crate::hooks::LentMenu>(
+    hooks: &dyn crate::hooks::GameHooks,
+    player: u128,
+    lent: &mut L,
+    parts: impl for<'a> FnOnce(&'a L) -> (&'a ItemStack, (&'a [ItemStack], usize, usize)),
+) -> Option<ItemStack> {
+    let (result, grid) = parts(lent);
+    let mut ev = craft_prepare(hooks, player, result, grid)?;
+    hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, player, lent);
+    ev.item_out.as_deref().and_then(crate::hooks::parse_item)
+}
+
+/// The `CRAFT_PREPARE` event of a crafting result, `None` when no handler wants it.
+fn craft_prepare(
+    hooks: &dyn crate::hooks::GameHooks,
+    player: u128,
+    result: &ItemStack,
+    grid: (&[ItemStack], usize, usize),
+) -> Option<crate::hooks::Event> {
     if !hooks.wants(crate::hooks::EventKind::CraftPrepare) {
         return None;
     }
-    let mut ev = crate::hooks::Event {
+    Some(crate::hooks::Event {
         entity: player,
         key: crafting_recipe_id(grid.0, grid.1, grid.2),
         item: crate::hooks::item_snbt(result),
         ..crate::hooks::Event::new(crate::hooks::EventKind::CraftPrepare)
-    };
-    hooks.event(world, &mut ev);
-    ev.item_out.as_deref().and_then(crate::hooks::parse_item)
+    })
 }
 
 /// The `crate::hooks::codes::click` code of a click type.
