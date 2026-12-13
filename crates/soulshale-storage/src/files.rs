@@ -6,7 +6,7 @@
 //! the file itself is missing or damaged.
 
 use soulshale_platform::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -29,10 +29,8 @@ pub fn write_atomic(path: &Path, bytes: &[u8], keep_old: bool) -> io::Result<()>
         fs::create_dir_all(parent)?;
     }
     let (tmp, file) = create_temp(path)?;
-    let written = {
-        let mut file = file;
-        file.write_all(bytes).and_then(|()| file.sync_all())
-    };
+    // Through the platform's positional write: a fresh file, so offset 0 is a plain write.
+    let written = fs::write_all_at(&file, bytes, 0).and_then(|()| file.sync_all());
     if let Err(e) = written {
         // A full disk leaves a partial temp file; the old file is untouched.
         let _ = fs::remove_file(&tmp);

@@ -64,6 +64,8 @@ windows-sys = { workspace = true, features = [
 # The browser's host on WASI (the web shell): streams, name lookups and HTTP through its
 # imports. Ignored on other targets.
 browser = []
+# Tests only: `fs::faults` makes writes fail on purpose (a full disk). Never in a release build.
+fault-injection = []
 
 [dev-dependencies]
 # The harness of the facade benchmarks. Without a version, so `cargo publish` leaves it out.

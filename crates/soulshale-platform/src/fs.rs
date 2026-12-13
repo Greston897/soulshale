@@ -49,6 +49,8 @@ pub fn read_exact_at(file: &File, buf: &mut [u8], offset: u64) -> io::Result<()>
 
 /// Writes all of `buf` into `file` at `offset`, without moving a shared cursor.
 pub fn write_all_at(file: &File, buf: &[u8], offset: u64) -> io::Result<()> {
+    #[cfg(feature = "fault-injection")]
+    faults::check()?;
     <Current as Files>::write_all_at(file, buf, offset)
 }
 
@@ -104,4 +106,34 @@ pub fn free_space(path: &Path) -> Option<u64> {
         existing = existing.parent()?;
     }
     <Current as Files>::free_space(existing)
+}
+
+/// Writes that fail on purpose, for tests of what a full disk or quota does (feature
+/// `fault-injection`, never in a release build): while set, [`write_all_at`] fails with the
+/// chosen error before it writes anything. The setting is for the whole process, so a test
+/// that uses it runs alone in its test binary.
+#[cfg(feature = "fault-injection")]
+pub mod faults {
+    use std::io;
+    use std::sync::Mutex;
+
+    static FAIL: Mutex<Option<io::ErrorKind>> = Mutex::new(None);
+
+    /// Makes every write fail with `kind` from now on (`ErrorKind::StorageFull` is `ENOSPC`),
+    /// or work again with `None`.
+    pub fn fail_writes(kind: Option<io::ErrorKind>) {
+        *FAIL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = kind;
+    }
+
+    pub(super) fn check() -> io::Result<()> {
+        match *FAIL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            Some(kind) => Err(kind.into()),
+            None => Ok(()),
+        }
+    }
 }

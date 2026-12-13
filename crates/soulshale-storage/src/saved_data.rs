@@ -111,9 +111,15 @@ impl SavedDataStore {
     pub fn write(&self, id: &str, data: Compound) {
         let dir = self.dir.clone();
         let id = id.to_owned();
+        let writer = self.writer.clone();
         self.writer.submit(move || {
-            if let Err(e) = write_saved_data(&dir, &id, data) {
-                log::error!("Could not save data {id}: {e}");
+            let key = format!("saved data {} {id}", dir.display());
+            let name = id.clone();
+            // A failed write is kept and retried by the writer.
+            if let Err(e) =
+                writer.write_or_keep(key, move || write_saved_data(&dir, &id, data.clone()))
+            {
+                log::error!("Could not save data {name}: {e}");
             }
         });
     }
