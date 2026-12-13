@@ -13,7 +13,7 @@ use pearls::PEARLS_TAG;
 use soulshale_base::hash::FxHashSet;
 use soulshale_base::{Aabb, BlockPos};
 use soulshale_config::GameMode;
-use soulshale_game::entities::PERSISTENT_DATA;
+use soulshale_game::entities::{Entities, PERSISTENT_DATA};
 use soulshale_game::gameplay_actions::remove_cause::PICKUP as PICKED_UP;
 use soulshale_game::hooks::GameHooks;
 use soulshale_game::item::ItemStack;
@@ -167,54 +167,25 @@ impl WorldPlayers {
         self.deliver_tick_lists(level, (global, world), frame, dimension_name, blocks, lists);
     }
 
-    /// `ServerPlayerGameMode.tick` of every player (in `ServerPlayer.tick`): the dig
-    /// progress and delayed breaks, before the connection tick acknowledges the block changes
-    /// ([`WorldPlayers::tick_players`]), so their level events reach the client first.
-    pub(crate) fn tick_digs(&mut self, level: &mut Level, global: &Global) {
-        let protection = self.spawn_protection(global, level);
-        let dimension_name = self.level.dimension.clone();
-        let gear_hooks = level.hooks().cloned();
-        let hide_items = level.entities.item_obfuscation;
-        let mut players = level.entities.lend_players();
-        let spectators: FxHashSet<EntityId> = players
-            .iter()
-            .filter(|(_, p)| p.unseen())
-            .map(|(id, _)| id)
-            .collect();
-        let ctx = TickShared {
+    /// What `ServerPlayer.tick` of this tick's entity walk needs from the players
+    /// ([`PlayerWalk::tick`]); `dimension_name` is this world's dimension key.
+    pub(crate) fn walk<'a>(
+        &self,
+        global: &'a Global,
+        dimension_name: &'a str,
+        level: &Level,
+    ) -> PlayerWalk<'a> {
+        PlayerWalk {
             global,
-            dimension_name: dimension_name.as_str(),
-            spectators: &spectators,
-            gear_hooks: gear_hooks.as_deref(),
-            protection,
-            hide_items,
-        };
-        for (id, player) in players.iter_mut() {
-            if !player.connection.play.is_digging() && player.connection.paper.breaks.is_empty() {
-                player.connection.play.tick_counters();
-                continue;
-            }
-            let Some(entity) = level.entities.store.get(id) else {
-                player.connection.play.tick_counters();
-                continue;
-            };
-            let actor = actor_of(
-                &entity,
-                player.game_mode,
-                &player.survival,
-                &player.inventory,
-                global,
-                &level.chunks,
-            );
-            let me = Ticking {
-                id,
-                aabb: entity.aabb(),
-                uuid: entity.uuid(),
-                actor,
-            };
-            tick_play(&ctx, level, player, &me);
+            dimension_name,
+            spectators: (level.entities.all_players())
+                .filter(|(_, p)| p.unseen())
+                .map(|(id, _)| id)
+                .collect(),
+            gear_hooks: level.hooks().cloned(),
+            protection: self.spawn_protection(global, level),
+            hide_items: level.entities.item_obfuscation,
         }
-        level.entities.restore_players(players);
     }
 
     /// The end of [`WorldPlayers::tick_players`] once the players are back in the level: the
@@ -665,6 +636,85 @@ struct TickLists {
     /// Picked up stacks with a thrower: the picker, the thrower's UUID and `getItem()`.
     thrown: Vec<(EntityId, u128, ItemStack)>,
     taken_projectiles: Vec<(EntityId, EntityId)>,
+}
+
+/// `ServerPlayer.tick` of the players at their places in one tick's entity walk
+/// ([`WorldPlayers::walk`]).
+pub(crate) struct PlayerWalk<'a> {
+    global: &'a Global,
+    dimension_name: &'a str,
+    spectators: FxHashSet<EntityId>,
+    gear_hooks: Option<std::sync::Arc<dyn GameHooks + Send>>,
+    protection: SpawnProtection,
+    hide_items: ItemObfuscation,
+}
+
+impl PlayerWalk<'_> {
+    /// `ServerPlayer.tick` of player `id` at its place in the entity walk: the client load
+    /// timeout, `ServerPlayerGameMode.tick` (dig progress, delayed and plugin breaks), the
+    /// warden spawn tracker, the damage cooldown, the open container's `broadcastChanges` and
+    /// the camera. `ents` are the world's entities, taken out of `level`; they go back into
+    /// it only for the parts that need the whole level.
+    pub(crate) fn tick(&self, level: &mut Level, ents: &mut Entities, id: EntityId) {
+        let Some(player) = ents.player_mut(id) else {
+            return;
+        };
+        player.connection.movement.tick_client_load_timeout();
+        let digging =
+            player.connection.play.is_digging() || !player.connection.paper.breaks.is_empty();
+        if digging {
+            std::mem::swap(&mut level.entities, ents);
+            self.dig(level, id);
+            std::mem::swap(&mut level.entities, ents);
+        } else {
+            player.connection.play.tick_counters();
+        }
+        let Some(player) = ents.player_mut(id) else {
+            return;
+        };
+        soulshale_game::block::sculk_shrieker::tick_player_tracker(player);
+        soulshale_game::survival::player::tick_entity(player);
+        if player.inventory.container.is_some() {
+            std::mem::swap(&mut level.entities, ents);
+            soulshale_game::menu::container::broadcast_container_slots(level, id);
+            std::mem::swap(&mut level.entities, ents);
+        }
+        soulshale_game::player::spectator::tick(ents, id);
+    }
+
+    /// `ServerPlayerGameMode.tick` of a digging player: the dig progress and delayed breaks,
+    /// before the connection tick acknowledges the block changes
+    /// ([`WorldPlayers::tick_players`]), so their level events reach the client first.
+    fn dig(&self, level: &mut Level, id: EntityId) {
+        let mut players = level.entities.lend_players();
+        let player = (level.entities.player_row(id)).and_then(|row| players.get_mut(row));
+        if let (Some(player), Some(entity)) = (player, level.entities.store.get(id)) {
+            let actor = actor_of(
+                &entity,
+                player.game_mode,
+                &player.survival,
+                &player.inventory,
+                self.global,
+                &level.chunks,
+            );
+            let me = Ticking {
+                id,
+                aabb: entity.aabb(),
+                uuid: entity.uuid(),
+                actor,
+            };
+            let ctx = TickShared {
+                global: self.global,
+                dimension_name: self.dimension_name,
+                spectators: &self.spectators,
+                gear_hooks: self.gear_hooks.as_deref(),
+                protection: self.protection,
+                hide_items: self.hide_items,
+            };
+            tick_play(&ctx, level, player, &me);
+        }
+        level.entities.restore_players(players);
+    }
 }
 
 /// What [`WorldPlayers::tick_players`] has for all players of one tick.

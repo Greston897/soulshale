@@ -174,10 +174,6 @@ impl ScenarioWorld for GameWorld {
         let level = &mut self.level;
         level.tick_block_entities();
         level.tick_entity_manager();
-        // `ServerPlayer.tick` → `ServerPlayerGameMode.tick`: after the entity phase, before the
-        // players' own ticks (as the server's world tick).
-        self.tick_client_digs();
-        let level = &mut self.level;
         // Nobody watches: drop what would go to clients, and the destroyed entities (the
         // scenario scoreboard keeps their scores).
         *level.output() = LevelOutput::default();

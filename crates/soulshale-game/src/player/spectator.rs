@@ -95,44 +95,43 @@ fn teleport(entities: &mut Entities, player: EntityId, to: Vec3, y_rot: f32, x_r
     }
 }
 
-/// The camera part of `ServerPlayer.tick`: a spectator follows its living camera and leaves
-/// it when sneaking; a gone camera falls back to the player.
-pub fn tick(entities: &mut Entities) {
-    let watching: Vec<(EntityId, EntityId, bool)> = entities
-        .all_players()
-        .filter_map(|(id, p)| {
-            let spectator = p.game_mode == soulshale_config::GameMode::Spectator;
-            p.connection.camera.map(|c| (id, c, spectator))
-        })
-        .collect();
-    for (player, camera, spectator) in watching {
-        // `setGameMode` out of spectator sets the camera back (`setCamera(this)`).
-        if !spectator || !alive(entities, camera) {
-            set_camera(entities, player, None, true);
-            continue;
-        }
-        // `absSnapTo(camera position and rotation)`.
-        let Some((pos, rot)) = entities.store.get(camera).map(|e| (e.pos(), e.rot())) else {
-            continue;
-        };
-        let sneaking = if let Some(mut e) = entities.store.get_mut(player) {
-            e.set_pos(pos);
-            let mut own = e.as_ref().rot();
-            own.y_rot = rot.y_rot;
-            own.x_rot = rot.x_rot;
-            e.set_rot(own);
-            e.as_ref().flags().contains(EntityFlags::CROUCHING)
-        } else {
-            false
-        };
-        if let Some(p) = entities.player_mut(player) {
-            p.connection.movement.reset_position(pos);
-            p.connection.movement.chunk_move = true;
-        }
-        // `wantsToStopRiding`.
-        if sneaking {
-            set_camera(entities, player, None, true);
-        }
+/// The camera part of `ServerPlayer.tick` of `player`: a spectator follows its living camera
+/// and leaves it when sneaking; a gone camera falls back to the player.
+pub fn tick(entities: &mut Entities, player: EntityId) {
+    let Some((camera, spectator)) = entities.player(player).and_then(|p| {
+        Some((
+            p.connection.camera?,
+            p.game_mode == soulshale_config::GameMode::Spectator,
+        ))
+    }) else {
+        return;
+    };
+    // `setGameMode` out of spectator sets the camera back (`setCamera(this)`).
+    if !spectator || !alive(entities, camera) {
+        set_camera(entities, player, None, true);
+        return;
+    }
+    // `absSnapTo(camera position and rotation)`.
+    let Some((pos, rot)) = entities.store.get(camera).map(|e| (e.pos(), e.rot())) else {
+        return;
+    };
+    let sneaking = if let Some(mut e) = entities.store.get_mut(player) {
+        e.set_pos(pos);
+        let mut own = e.as_ref().rot();
+        own.y_rot = rot.y_rot;
+        own.x_rot = rot.x_rot;
+        e.set_rot(own);
+        e.as_ref().flags().contains(EntityFlags::CROUCHING)
+    } else {
+        false
+    };
+    if let Some(p) = entities.player_mut(player) {
+        p.connection.movement.reset_position(pos);
+        p.connection.movement.chunk_move = true;
+    }
+    // `wantsToStopRiding`.
+    if sneaking {
+        set_camera(entities, player, None, true);
     }
 }
 

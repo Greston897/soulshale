@@ -50,6 +50,7 @@ pub(crate) use menus::drop_menus_on_leave;
 
 mod joining;
 mod tick;
+pub(crate) use tick::PlayerWalk;
 
 /// Packets handled per player and tick; the rest waits for the next tick (SEC-16).
 pub(crate) const PACKETS_PER_TICK: usize = 128;
@@ -560,18 +561,6 @@ impl WorldPlayers {
             area: Some((p.x, p.z, p.radius)),
             operators,
         }
-    }
-
-    /// The player part of the entity tick (`ServerPlayer.tick`).
-    #[allow(
-        clippy::unused_self,
-        reason = "one per-tick hook shape for all player systems; the call site stays the same"
-    )]
-    pub(crate) fn tick_entities(&mut self, entities: &mut Entities) {
-        for (_, player) in entities.all_players_mut() {
-            player.connection.movement.tick_client_load_timeout();
-        }
-        crate::spectator::tick(entities);
     }
 
     /// `ChunkMap.tick`: one chunk batch per player ([`ChunkPackets::send`]), after each heard

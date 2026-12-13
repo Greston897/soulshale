@@ -777,9 +777,6 @@ impl ServerWorld {
             ctx.compute,
         );
         self.tick_entity_phase(ctx);
-        // `ServerPlayer.tick` → `ServerPlayerGameMode.tick` in the entity ticks: the dig
-        // particles and sounds go out before the tracking and the connection tick.
-        self.players.tick_digs(&mut self.level, ctx.global);
         self.level.chunks.end_tick();
         let (light, ready) = self.updates.light_and_ready();
         self.level.chunks.take_light_changes(light);

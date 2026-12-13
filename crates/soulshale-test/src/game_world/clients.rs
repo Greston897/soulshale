@@ -372,32 +372,26 @@ impl GameWorld {
         }
     }
 
-    /// `ServerPlayerGameMode.tick` of the client players (`WorldPlayers::tick_digs`): the dig
-    /// progress and delayed breaks, right after the entity phase like `ServerPlayer.tick`, so
-    /// they see the player as its packets left it, before its own tick moves it
-    /// (`ServerPlayer.doTick` in the connection tick).
-    pub(super) fn tick_client_digs(&mut self) {
-        if self.clients.is_empty() {
+    /// `ServerPlayerGameMode.tick` of client player `id` (`PlayerWalk::tick` of the server):
+    /// the dig progress and delayed breaks at the player's place in the entity walk
+    /// (`ServerPlayer.tick`), so they see the player as its packets left it, before its own
+    /// tick moves it (`ServerPlayer.doTick` in the connection tick).
+    pub(super) fn tick_client_dig(&mut self, id: EntityId) {
+        if !self.clients.iter().any(|c| c.id == id) {
             return;
         }
         let Some(data) = soulshale_game::player::play::game_data() else {
             return;
         };
-        let ids: Vec<EntityId> = self.clients.iter().map(|c| c.id).collect();
         let mut players = self.level.entities.lend_players();
         let spectators = soulshale_base::hash::FxHashSet::default();
-        for &id in &ids {
-            let Some(entity) = self.level.entities.store.get(id) else {
-                continue;
-            };
-            let Some(player) = self
+        if let Some(entity) = self.level.entities.store.get(id)
+            && let Some(player) = self
                 .level
                 .entities
                 .player_row(id)
                 .and_then(|slot| players.get_mut(slot))
-            else {
-                continue;
-            };
+        {
             let actor = soulshale_server::player_actor(
                 &entity,
                 player.game_mode,
