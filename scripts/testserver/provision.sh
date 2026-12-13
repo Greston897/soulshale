@@ -43,8 +43,8 @@
 # - Join info on 30001, 30002, 30030, 30040 and 30100 (soulshale-join-notice@<port>): links,
 #   version and dev commit, profile, hardware share, distances, recording notice and
 #   how to report bugs, in chat for every player who joins.
-# - Plugins of the public server 30100: the release packages of the voice chat (UDP 30100) and the
-#   tab-list numbers (RAM, CPU in the footer), pinned by public_plugins_release.
+# - Plugins of the public server 30100: the packages of the voice chat (UDP 30100) and the
+#   tab-list numbers (RAM, CPU in the footer), from each dev build soulshale-autodeploy brings.
 # - Session recording on Soulshale 30001 and 30100 (drop-ins session-recording.conf and
 #   public.conf, #152): every player session goes to /opt/soulshale/<port>/recordings/<start>/ for
 #   `cargo xtask parity replay <port>:latest`; soulshale-disk-guard keeps them 7 days (near-empty
@@ -3106,16 +3106,12 @@ if [ -e /etc/systemd/system/soulshale-footer@.timer ] || [ -e /usr/local/bin/sou
 fi
 
 echo "== public server plugins (Soulshale 30100: voice chat and tab-list numbers)"
-# The packages soulshale-<version>-mc<mc>-<name>.soul of the release public_plugins_release
-# (tag v<version>+mc<mc>) as plugins/soulshale-<name>.soul of 30100: the voice chat for the Simple
-# Voice Chat mod (docs/voice.md; UDP on the game port 30100, forwarded like TCP) and live RAM and
-# CPU in the tab-list footer (docs/tablist.md). Neither makes a plugin intervention, so the
-# recorded sessions stay comparable with Vanilla. The plugin ABI is stable, so a released
-# package runs on the dev builds 30100 gets. Each file is checked against the release's
-# SHA256SUMS; a failed download keeps what is installed. They load with the next restart of
-# 30100 (its update, or `soulshale-console 30100 "soulshale restart 0"`). Empty = none yet.
-public_plugins_release=
-public_plugins=(voice tablist)
+# soulshale-autodeploy installs plugins/soulshale-<name>.soul of each dev build it brings to 30100
+# (built by CI from plugins/soulshale-<name>): the voice chat for the Simple Voice Chat mod
+# (docs/voice.md; UDP on the game port 30100, forwarded like TCP) and live RAM and CPU in the
+# tab-list footer (docs/tablist.md). Neither makes a plugin intervention, so the recorded
+# sessions stay comparable with Vanilla. They load with the next restart of 30100 (its update,
+# or `soulshale-console 30100 "soulshale restart 0"`).
 install -d -o soulshale -g soulshale /opt/soulshale/30100/plugins
 write_if_changed /etc/systemd/system/soulshale@30100.service.d/plugins.conf <<'EOF'
 [Service]
@@ -3129,31 +3125,6 @@ if [ ! -f "$voice_config" ]; then
     chown soulshale:soulshale "$voice_config"
 else
     sed -i 's/^port = .*/port = -1/' "$voice_config"
-fi
-if [ -n "$public_plugins_release" ]; then
-    rel_url="https://github.com/hthoene/soulshale/releases/download/v${public_plugins_release/+/%2B}"
-    rel_name="soulshale-${public_plugins_release/+/-}"
-    tmp=$(mktemp -d)
-    if curl -fsSL --retry 3 --max-time 120 -o "$tmp/SHA256SUMS" "$rel_url/SHA256SUMS"; then
-        for name in "${public_plugins[@]}"; do
-            file=$rel_name-$name.soul
-            sum=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
-            dst=/opt/soulshale/30100/plugins/soulshale-$name.soul
-            if [ -n "$sum" ] && [ -f "$dst" ] && [ "$(sha256sum "$dst" | cut -d' ' -f1)" = "$sum" ]; then
-                continue
-            fi
-            if [ -n "$sum" ] && curl -fsSL --retry 3 --max-time 300 -o "$tmp/$file" "$rel_url/$file" \
-                && [ "$(sha256sum "$tmp/$file" | cut -d' ' -f1)" = "$sum" ]; then
-                install -o soulshale -g soulshale -m 644 "$tmp/$file" "$dst"
-                echo "installed $file on 30100 (loads with its next restart)"
-            else
-                echo "WARNING: $file of release $public_plugins_release (missing or SHA-256 mismatch), keeping what 30100 has"
-            fi
-        done
-    else
-        echo "WARNING: no SHA256SUMS of release $public_plugins_release, 30100's plugins unchanged"
-    fi
-    rm -rf "$tmp"
 fi
 
 echo "== server icon (the Soulshale logo, 64x64, on every Soulshale test instance)"
@@ -3482,6 +3453,9 @@ declare -A motd=([30001]="Soulshale test: own worldgen" [30002]="Soulshale test:
 # The instance with plugins and the example plugins (directories in examples/) it gets.
 plugin_port=30040
 native_examples=(hello packets)
+# The instance with the first-party plugins of each build (plugins/soulshale-<name>.soul).
+public_port=30100
+public_plugins=(tablist voice)
 state=/var/lib/soulshale-autodeploy
 incoming=$state/incoming
 plugins_cur=$state/plugins-$plugin_port
@@ -3713,6 +3687,20 @@ install_plugins() { # <staged dir>
         install -o soulshale -g soulshale -m 644 "$1/$f" "$dst/$f"
     done
 }
+# Installs this build's first-party plugin packages into $public_port (new inode, so a running
+# server keeps what it loaded); a build without them leaves the installed ones.
+install_public_plugins() {
+    local dst=/opt/soulshale/$public_port/plugins name src
+    for name in "${public_plugins[@]}"; do
+        src=$incoming/bin/plugins/soulshale-$name.soul
+        [ -f "$src" ] || continue
+        cmp -s "$src" "$dst/soulshale-$name.soul" && continue
+        install -d -o soulshale -g soulshale "$dst"
+        install -o soulshale -g soulshale -m 644 "$src" "$dst/.soulshale-$name.soul.tmp" \
+            && mv -f "$dst/.soulshale-$name.soul.tmp" "$dst/soulshale-$name.soul" \
+            && log "installed soulshale-$name.soul on $public_port (loads with its next restart)"
+    done
+}
 # Records what runs now.
 # Ports listed in /etc/soulshale-test/autodeploy-deferred (one per line) are never restarted
 # here: a deployed build is staged as soulshale.next in their folder, and their own updater
@@ -3737,6 +3725,7 @@ commit_state() {
                 && mv -f "$dir/.soulshale.next.tmp" "$dir/soulshale.next" \
                 && log "staged $dir/soulshale.next"
         fi
+        if [ "$port" = "$public_port" ]; then install_public_plugins; fi
     done
 }
 
@@ -3812,6 +3801,7 @@ for port in "${changed[@]}"; do
     cp -p "/opt/soulshale/$port/soulshale" "$state/prev-$port" 2> /dev/null || rm -f "$state/prev-$port"
     done_ports+=("$port")
     [ "$port" = "$plugin_port" ] && install_plugins "$plugins_new"
+    [ "$port" = "$public_port" ] && install_public_plugins
     if ! deploy_server "$port" "$server_bin" "${sha:0:7}"; then
         failed="soulshale@$port did not start within $start_timeout s"
         journalctl -q -u "soulshale@$port" -n 30 -o cat --no-pager

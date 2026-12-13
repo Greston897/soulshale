@@ -691,7 +691,8 @@ jobs:
               if [ "$TESTSERVER" = true ]; then
                 nice -n 19 cargo build --locked --profile release-fast -p soulshale-proxy
                 nice -n 19 cargo build --locked --profile release-fast \
-                  -p soulshale-example-hello -p soulshale-example-packets
+                  -p soulshale-example-hello -p soulshale-example-packets \
+                  -p soulshale-tablist -p soulshale-voice
               fi
             )
             echo $? > "$side/status"
@@ -717,7 +718,8 @@ jobs:
         run: cargo xtask join-stall --loadbot "$SIDE_TARGET/release-fast/loadbot"
       # The test server deploys the newest green dev from these files instead of compiling on
       # its own CPUs: the server binary built above, the proxy, the load bot (for its weekly
-      # plugin start comparison) and the native example plugins (release-fast, from the side
+      # plugin start comparison), the native example plugins and the public server's plugins
+      # tablist and voice as packages (plugins/soulshale-<name>.soul; release-fast, from the side
       # builds), with the pinned Open Bukkit Layer release. Only for dev pushes (and manual runs).
       - name: Test server binaries
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
@@ -731,6 +733,15 @@ jobs:
             mkdir -p "$out/examples/$ex"
             cp examples/$ex/plugin.toml examples/$ex/config.toml \
               "$SIDE_TARGET/release-fast/libsoulshale_example_$ex.so" "$out/examples/$ex/"
+          done
+          mkdir -p "$out/plugins"
+          target=$(rustc -vV | sed -n 's/^host: //p')
+          for name in tablist voice; do
+            pkg="$RUNNER_TEMP/soul-$name"
+            mkdir -p "$pkg/native/$target"
+            cp "plugins/soulshale-$name/plugin.toml" LICENSE NOTICE "$pkg/"
+            cp "$SIDE_TARGET/release-fast/libsoulshale_$name.so" "$pkg/native/$target/"
+            (cd "$pkg" && zip -X -q -r -9 "$GITHUB_WORKSPACE/$out/plugins/soulshale-$name.soul" .)
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
