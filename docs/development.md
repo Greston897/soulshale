@@ -506,16 +506,18 @@ the client log that only Soulshale causes. It needs Java, `xvfb`, `xdotool`, `im
 Mesa (`libgl1-mesa-dri`), downloads the clients and servers into `~/.cache/soulshale/clients`,
 and writes `report.md` and `result.json` to `target/client-parity`. Every difference is either
 fixed or listed in `crates/soulshale-multiversion/client-differences.toml` with its versions,
-cause and owner; an unlisted difference fails the run. It is not part of a nightly run: it
-needs a desktop session and Mojang's downloads, so it runs when the layer or a kept version
-changes.
+cause and owner; an unlisted difference fails the run. Packets about other entities and batched
+block changes depend on randomly spawned mobs and on tick timing: they are not compared. The heavy nightly on
+soulshale-test2 runs it (step `client-parity`) when the multi-version layer or the comparison
+changed since its last green run, or a week after it; a red run repeats every night and reaches
+PlainBoard through the daily status report.
 
 The state: every supported version from 1.20.1 up to the current one is compared, and no
 version shows a difference that is not listed. The listed differences are deliberate (the `raw`
 chat type plugins use, known packs naming every release of a protocol, the recipe list resent to
 clients before the newer recipe book), follow from what Vanilla changed since that version (older
 clients get the current version's tags, so their prediction follows the rules the server
-enforces), vary with timing (item pickups, mob movement, block update batching), or are core
+enforces), or are core
 differences the current version's own client sees as well. Open in the layer: tags Vanilla
 renamed or removed since a version are not recreated under their old name.
 

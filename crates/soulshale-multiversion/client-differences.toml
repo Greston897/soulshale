@@ -91,38 +91,12 @@ owner = "network developer (entity tracking)"
 
 [[difference]]
 versions = ["26.4"]
-key = "play: extra minecraft:*"
+key = "play: extra minecraft:damage_event"
 cause = "Respawn step: /kill right after the nether portal killed the player on Soulshale, while Vanilla 26.4 left the player alive (no damage_event/player_combat_kill). Vanilla treats a player as invulnerable while changing dimension until the client confirms the teleport (ServerPlayer.isInvulnerableTo); Soulshale seems to have no such window (to check against the teleport confirmation). Only 26.4's leg showed it, older versions died on both sides."
 owner = "gameplay developer (open)"
 
-# --- Timing: the two servers run independently, so these vary from run to run ---
-
 [[difference]]
-versions = ["*"]
-key = "play: * minecraft:take_item_entity"
-cause = "Timing: whether the dropped item is picked up inside the step's window."
-owner = "harness (noise)"
-
-[[difference]]
-versions = ["*"]
-key = "play: * minecraft:move_entity_*"
-cause = "Nether mobs near the portal differ between the two worlds (spawning is random), and so do their moves and turns."
-owner = "harness (noise)"
-
-[[difference]]
-versions = ["*"]
-key = "play: * minecraft:rotate_head"
-cause = "Nether mobs near the portal differ between the two worlds (spawning is random)."
-owner = "harness (noise)"
-
-[[difference]]
-versions = ["*"]
-key = "play: count minecraft:update_attributes"
-cause = "Sent per mob coming into view; the nether mobs near the portal differ between the two worlds."
-owner = "harness (noise)"
-
-[[difference]]
-versions = ["*"]
-key = "play: count minecraft:*block*_update"
-cause = "Timing: block updates of the scene setup arrive batched or single depending on the tick they land in."
-owner = "harness (noise)"
+versions = ["26.4"]
+key = "play: extra minecraft:player_combat_kill"
+cause = "Respawn step: /kill right after the nether portal killed the player on Soulshale, while Vanilla 26.4 left the player alive (no damage_event/player_combat_kill). Vanilla treats a player as invulnerable while changing dimension until the client confirms the teleport (ServerPlayer.isInvulnerableTo); Soulshale seems to have no such window (to check against the teleport confirmation). Only 26.4's leg showed it, older versions died on both sides."
+owner = "gameplay developer (open)"

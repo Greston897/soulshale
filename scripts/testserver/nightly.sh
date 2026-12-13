@@ -32,6 +32,7 @@ step() {
     esac
     [ "$status" = 0 ] || failed=1
     echo "| $name | $result | $(((SECONDS - started) / 60)) |" >> "$out/summary.md"
+    return "$status"
 }
 
 # Minutes left until 05:20 Europe/Berlin; a run started by hand at another time gets 290.
@@ -201,6 +202,30 @@ step parity-determinism 15 cargo xtask parity fuzz --generate vehicles --shard "
     --determinism 3 --heap 1g --out target/parity-determinism
 mkdir -p "$out/parity-determinism"
 cp target/parity-determinism/summary.md "$out/parity-determinism/" 2> /dev/null
+
+# Older clients against Vanilla: Mojang's client of every supported version plays a session
+# under Xvfb against Mojang's server of that version and against Soulshale; a difference not
+# listed in crates/soulshale-multiversion/client-differences.toml fails the step. It runs when
+# the multi-version layer or the comparison changed since its last green run, or a week after
+# it; a red run repeats every night until it is fixed or listed.
+green_file=$HOME/.cache/soulshale/client-parity-green
+last_green=
+last_time=0
+[ -f "$green_file" ] && read -r last_green last_time < "$green_file"
+if [ -z "$last_green" ] || [ $(($(date +%s) - last_time)) -ge $((7 * 86400)) ] ||
+    ! git --git-dir="$HOME/repo.git" diff --quiet "$last_green" "$commit" -- \
+        crates/soulshale-multiversion crates/soulshale-datagen/src/multiversion.rs data/multiversion \
+        xtask/src/clientparity.rs xtask/src/clientparity xtask/src/realclients.rs 2> /dev/null; then
+    rm -rf target/client-parity
+    if step client-parity 60 cargo xtask multiversion client-parity --jobs 1 --port 30700; then
+        mkdir -p "$(dirname "$green_file")"
+        echo "$commit $(date +%s)" > "$green_file"
+    fi
+    mkdir -p "$out/client-parity"
+    cp target/client-parity/report.md target/client-parity/result.json "$out/client-parity/" 2> /dev/null
+else
+    echo "| client-parity | skipped (layer unchanged since green ${last_green:0:12}) | 0 |" >> "$out/summary.md"
+fi
 
 # Soak parity runs (#166): game days against Vanilla, per-tick checksums; Vanilla's run is
 # recorded once per golden key, so only a new jar, harness or scenario costs its recording.

@@ -106,7 +106,11 @@ fetch() {
 echo "== packages"
 export DEBIAN_FRONTEND=noninteractive
 missing=()
-for pkg in openjdk-25-jdk-headless curl rsync jq python3 git build-essential pkg-config; do
+# xvfb to libxxf86vm1: Mojang's clients for `cargo xtask multiversion client-parity` (nightly),
+# software OpenGL on a virtual display, driven by xdotool, the window libraries GLFW loads.
+for pkg in openjdk-25-jdk-headless curl rsync jq python3 git build-essential pkg-config \
+    xvfb xdotool imagemagick libgl1 libgl1-mesa-dri libxrandr2 libxinerama1 libxcursor1 libxi6 \
+    libxxf86vm1; do
     dpkg -s "$pkg" > /dev/null 2>&1 || missing+=("$pkg")
 done
 if [ ${#missing[@]} -gt 0 ]; then

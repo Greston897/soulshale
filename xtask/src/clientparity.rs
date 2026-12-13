@@ -386,7 +386,8 @@ fn compare_version(
     };
     let dir = work.join("vanilla").join(&client.version);
     let mut cmd = Command::new(java);
-    cmd.args(["-Xmx2G", "-jar"]).arg(jar).arg("nogui");
+    // One player in a void world: 1 GiB leaves room for the client within the nightly's 5 GiB.
+    cmd.args(["-Xmx1G", "-jar"]).arg(jar).arg("nogui");
     let vanilla_server = match Server::launch(cmd, &dir.join("server"), ports.vanilla, PROPERTIES) {
         Ok(s) => s,
         Err(e) => {
