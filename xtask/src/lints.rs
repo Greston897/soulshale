@@ -55,9 +55,15 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let packages = match args {
         [] => None,
         ["--since", rev] => crate::affected::packages(root, rev)?,
-        _ => return Err("usage: cargo xtask lints [--since <rev>]".to_owned()),
+        ["--target", target, packages @ ..] => return cross(root, target, packages),
+        _ => {
+            return Err(
+                "usage: cargo xtask lints [--since <rev> | --target <triple> -p <package>...]"
+                    .to_owned(),
+            );
+        }
     };
-    let found = clippy(root, packages.as_deref())?;
+    let found = clippy(root, packages.as_deref(), &ALL_TARGETS)?;
     let lines = file_lines(root)?;
     let harness = harness_exits(root)?;
     let failures: Vec<String> = [
@@ -75,6 +81,32 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     } else {
         Err(failures.join("\n"))
     }
+}
+
+/// The flags of the clippy run over the host: every target and feature of the packages.
+const ALL_TARGETS: [&str; 3] = ["--all-targets", "--all-features", "--locked"];
+
+/// Clippy with the same rules over the libraries and binaries of `packages` (`-p <name>` each)
+/// built for another `target` (WebAssembly): code behind `cfg(target_os = ...)` is seen only
+/// there. Their tests and the build scripts run on the host and are linted by the host's run.
+fn cross(root: &Path, target: &str, packages: &[&str]) -> Result<()> {
+    let mut names = Vec::new();
+    let mut it = packages.iter();
+    while let Some(arg) = it.next() {
+        match (*arg, it.next()) {
+            ("-p", Some(name)) => names.push((*name).to_owned()),
+            _ => {
+                return Err(format!(
+                    "lints --target: expected `-p <package>`, got `{arg}`"
+                ));
+            }
+        }
+    }
+    if names.is_empty() {
+        return Err("lints --target: name the packages with -p".to_owned());
+    }
+    let found = clippy(root, Some(&names), &["--locked", "--target", target])?;
+    check(&found, &BTreeMap::new(), &[])
 }
 
 /// Prints every warning and oversized file; any of them fails.
@@ -118,7 +150,7 @@ fn check(found: &Found, lines: &BTreeMap<String, usize>, harness: &[String]) -> 
 
 /// Runs clippy with JSON messages over `packages` (`None`: the workspace) and counts its warnings
 /// per file and lint. Errors fail.
-fn clippy(root: &Path, packages: Option<&[String]>) -> Result<Found> {
+fn clippy(root: &Path, packages: Option<&[String]>, flags: &[&str]) -> Result<Found> {
     let select: Vec<&str> = match packages {
         None => vec!["--workspace"],
         Some([]) => {
@@ -127,7 +159,6 @@ fn clippy(root: &Path, packages: Option<&[String]>) -> Result<Found> {
         }
         Some(p) => p.iter().flat_map(|p| ["-p", p.as_str()]).collect(),
     };
-    let flags = ["--all-targets", "--all-features", "--locked"];
     println!("== cargo clippy {} {}", select.join(" "), flags.join(" "));
     let mut child = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
         .current_dir(root)

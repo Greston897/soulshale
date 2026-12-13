@@ -1,3 +1,4 @@
+use std::future::{Future, Ready, ready};
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::{FromRawFd as _, RawFd};
@@ -33,12 +34,12 @@ impl UdpSocket {
     }
 
     /// Receives a datagram into `buf`: its length and sender.
-    pub async fn recv_from(&self, _buf: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
+    pub fn recv_from(&self, _buf: &mut [u8]) -> Ready<io::Result<(usize, SocketAddr)>> {
         match *self {}
     }
 
     /// Sends `buf` to `target`.
-    pub async fn send_to(&self, _buf: &[u8], _target: SocketAddr) -> io::Result<usize> {
+    pub fn send_to(&self, _buf: &[u8], _target: SocketAddr) -> Ready<io::Result<usize>> {
         match *self {}
     }
 
@@ -51,54 +52,34 @@ impl UdpSocket {
 impl Network for Wasi {
     const UDP: bool = false;
 
-    async fn listen(_addr: SocketAddr) -> io::Result<TcpListener> {
-        if LISTENER_TAKEN.swap(true, Ordering::AcqRel) {
-            return Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                "the host opened one listening socket, which is taken",
-            ));
-        }
-        let fd = std::env::var("SOULSHALE_LISTEN_FD")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(LISTEN_FD);
-        // SAFETY: the descriptor is the host's listening socket, taken once (above); it is not
-        // used anywhere else. Checked to be a socket right after.
-        let listener = unsafe { blocking::TcpListener::from_raw_fd(fd) };
-        if !is_socket(&listener) {
-            return Err(io::Error::new(
-                io::ErrorKind::Unsupported,
-                format!("the host opened no listening socket (descriptor {fd})"),
-            ));
-        }
-        listener.set_nonblocking(true)?;
-        TcpListener::from_std(listener)
+    fn listen(_addr: SocketAddr) -> impl Future<Output = io::Result<TcpListener>> + Send {
+        ready(take_listener())
     }
 
     #[cfg(not(feature = "browser"))]
-    async fn connect(_addr: SocketAddr) -> io::Result<TcpStream> {
-        Err(io::ErrorKind::Unsupported.into())
+    fn connect(_addr: SocketAddr) -> impl Future<Output = io::Result<TcpStream>> + Send {
+        ready(Err(io::ErrorKind::Unsupported.into()))
     }
 
     /// Blocks the runtime thread until the host opened the stream (a WebSocket): connections
     /// are rare there (the tunnel and its player streams).
     #[cfg(feature = "browser")]
-    async fn connect(addr: SocketAddr) -> io::Result<TcpStream> {
-        super::browser::connect(addr)
+    fn connect(addr: SocketAddr) -> impl Future<Output = io::Result<TcpStream>> + Send {
+        ready(super::browser::connect(addr))
     }
 
-    async fn bind_udp(_addr: SocketAddr) -> io::Result<UdpSocket> {
-        Err(io::ErrorKind::Unsupported.into())
+    fn bind_udp(_addr: SocketAddr) -> impl Future<Output = io::Result<UdpSocket>> + Send {
+        ready(Err(io::ErrorKind::Unsupported.into()))
     }
 
     #[cfg(not(feature = "browser"))]
-    async fn lookup(_host: &str) -> io::Result<Vec<SocketAddr>> {
-        Err(io::ErrorKind::Unsupported.into())
+    fn lookup(_host: &str) -> impl Future<Output = io::Result<Vec<SocketAddr>>> + Send {
+        ready(Err(io::ErrorKind::Unsupported.into()))
     }
 
     #[cfg(feature = "browser")]
-    async fn lookup(host: &str) -> io::Result<Vec<SocketAddr>> {
-        super::browser::lookup(host)
+    fn lookup(host: &str) -> impl Future<Output = io::Result<Vec<SocketAddr>>> + Send {
+        ready(super::browser::lookup(host))
     }
 
     fn bind_udp_blocking(_addr: SocketAddr) -> io::Result<blocking::UdpSocket> {
@@ -116,6 +97,31 @@ impl Network for Wasi {
     fn duplicate_udp(socket: &UdpSocket) -> io::Result<blocking::UdpSocket> {
         match *socket {}
     }
+}
+
+/// Takes the host's listening socket (there is one).
+fn take_listener() -> io::Result<TcpListener> {
+    if LISTENER_TAKEN.swap(true, Ordering::AcqRel) {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "the host opened one listening socket, which is taken",
+        ));
+    }
+    let fd = std::env::var("SOULSHALE_LISTEN_FD")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(LISTEN_FD);
+    // SAFETY: the descriptor is the host's listening socket, taken once (above); it is not
+    // used anywhere else. Checked to be a socket right after.
+    let listener = unsafe { blocking::TcpListener::from_raw_fd(fd) };
+    if !is_socket(&listener) {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("the host opened no listening socket (descriptor {fd})"),
+        ));
+    }
+    listener.set_nonblocking(true)?;
+    TcpListener::from_std(listener)
 }
 
 /// Whether `listener`'s descriptor is a socket (WASI preview 1 tells no socket addresses).
