@@ -44,6 +44,8 @@ pub struct Settings {
     pub queue: usize,
     /// Seconds between rounds that push changed terrain.
     pub update_interval: Duration,
+    /// Logs every message to and from the clients' mod (to find why a client gets nothing).
+    pub debug: bool,
 }
 
 /// A world as one client knows it, by the level key it was told.
@@ -220,6 +222,16 @@ impl Service {
         self.settings.threads
     }
 
+    /// With `debug` on: what happened with a player's mod.
+    fn log(&self, player: u128, what: impl FnOnce() -> String) {
+        if self.settings.debug {
+            let name = Player::new(Uuid::from_u128(player))
+                .name()
+                .unwrap_or_else(|_| format!("{player:032x}"));
+            soulshale_plugin::info!("distant terrain, {name}: {}", what());
+        }
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -227,6 +239,7 @@ impl Service {
     /// A message from a client on the channel.
     pub fn message(self: &Arc<Self>, player: u128, data: &[u8]) {
         let message = wire::decode(data);
+        self.log(player, || format!("got {message:?} ({} bytes)", data.len()));
         let mut state = self.state();
         if !self.tracking.swap(true, Ordering::Relaxed) {
             state.known_since = now_millis();
@@ -253,6 +266,7 @@ impl Service {
             Ok(Incoming::SessionConfig(client)) => {
                 let config = self.settings.session.combine(&client);
                 peer.config = Some(config);
+                self.log(player, || format!("sent the session settings {config:?}"));
                 send(player, &wire::session_config(&config));
             }
             Ok(Incoming::RequestLevelInit { dimension }) => {
@@ -284,6 +298,9 @@ impl Service {
         if let Some(level) = level_of(player, &dimension) {
             let mut state = self.state();
             if let Some(peer) = state.players.get_mut(&player).filter(|p| !p.closed) {
+                self.log(player, || {
+                    format!("sent level key {} for {dimension}", level.key)
+                });
                 send(
                     player,
                     &wire::level_init(&dimension, &level.key, now_millis()),
@@ -291,6 +308,9 @@ impl Service {
                 peer.levels.insert(level.key.clone(), level);
             }
         } else if tries > 0 {
+            self.log(player, || {
+                format!("no position yet for {dimension}, asking again")
+            });
             let this = Arc::clone(self);
             let _ = scheduler::run_on(Owner::Global, LEVEL_INIT_DELAY, move |_ctx| {
                 this.init_level(player, dimension, tries - 1);
@@ -309,7 +329,12 @@ impl Service {
         section: Section,
         since: Option<i64>,
     ) {
-        let answer = |kind: i32, text: &str| send(player, &wire::exception(request, kind, text));
+        let answer = |kind: i32, text: &str| {
+            self.log(player, || {
+                format!("request {request} for {section:?}: exception {kind} ({text})")
+            });
+            send(player, &wire::exception(request, kind, text));
+        };
         let Some(peer) = state.players.get_mut(&player) else {
             return;
         };
@@ -347,6 +372,9 @@ impl Service {
             let newer = since < state.known_since
                 || state.changed.get(&place).is_some_and(|&at| at > since);
             if !newer {
+                self.log(player, || {
+                    format!("request {request}: {section:?} is up to date")
+                });
                 return send(player, &wire::response(request, None));
             }
         }
@@ -464,6 +492,15 @@ impl Service {
     /// Builds a requested section and sends it.
     fn answer(&self, job: &Job) {
         let built = build(&job.level, job.section);
+        self.log(job.player, || {
+            let result = match &built {
+                Ok((Some(data), outcome)) => format!("{} bytes, chunks {outcome:?}", data.len()),
+                Ok((None, outcome)) => format!("nothing generated, chunks {outcome:?}"),
+                Err(e) => format!("failed: {e}"),
+            };
+            format!("request {} for {:?}: {result}", job.request, job.section)
+        });
+        let built = built.map(|(data, _)| data);
         let mut state = self.state();
         finished(&mut state, job);
         let open = state.players.get(&job.player).is_some_and(|p| !p.closed);
@@ -526,7 +563,7 @@ impl Service {
         let Some((_, level)) = targets.first() else {
             return;
         };
-        let data = match build(level, section) {
+        let data = match build(level, section).map(|(data, _)| data) {
             Ok(Some(data)) => data,
             Ok(None) => return,
             Err(e) => {
@@ -535,6 +572,7 @@ impl Service {
             }
         };
         for (player, level) in &targets {
+            self.log(*player, || format!("pushed the changed {section:?}"));
             let buffer = {
                 let mut state = self.state();
                 if let Some(peer) = state.players.get_mut(player) {
@@ -598,32 +636,55 @@ fn level_of(player: u128, dimension: &str) -> Option<Level> {
     level
 }
 
+/// How the chunks of a built section turned out (for the debug log).
+#[derive(Debug, Default)]
+struct Outcome {
+    added: u8,
+    /// Not stored, or not readable: the first error.
+    missing: u8,
+    error: Option<String>,
+    not_full: u8,
+    broken: u8,
+}
+
 /// Builds a block-detail section from the chunks the world has (loaded or saved); `None`
 /// when none of them was generated.
-fn build(level: &Level, section: Section) -> Result<Option<Vec<u8>>> {
+fn build(level: &Level, section: Section) -> Result<(Option<Vec<u8>>, Outcome)> {
     let positions = Lod::chunk_positions(section);
     let captures = level.world.capture_chunks(&positions)?;
     let mut lod = Lod::new(section, level.height);
+    let mut outcome = Outcome::default();
     for capture in captures {
-        add(&mut lod, capture);
+        add(&mut lod, capture, &mut outcome);
     }
     if lod.is_empty() {
-        return Ok(None);
+        return Ok((None, outcome));
     }
     lod.encode(now_millis())
-        .map(Some)
+        .map(|data| (Some(data), outcome))
         .map_err(|e| Error::new(soulshale_plugin::ErrorCode::Other, e.to_string()))
 }
 
 /// Adds a captured chunk; one never generated, not fully generated or unreadable stays out.
-fn add(lod: &mut Lod, capture: ChunkCapture) {
-    let Ok(nbt) = capture.nbt() else {
-        return;
+fn add(lod: &mut Lod, capture: ChunkCapture, outcome: &mut Outcome) {
+    let nbt = match capture.nbt() {
+        Ok(nbt) => nbt,
+        Err(e) => {
+            outcome.missing += 1;
+            outcome.error.get_or_insert_with(|| e.to_string());
+            return;
+        }
     };
     match Chunk::decode(&nbt, lod.names()) {
-        Ok(chunk) => lod.add(&chunk),
-        Err(Skip::NotFull) => {}
-        Err(Skip::Broken) => soulshale_plugin::debug!("distant terrain: a chunk did not decode"),
+        Ok(chunk) => {
+            outcome.added += 1;
+            lod.add(&chunk);
+        }
+        Err(Skip::NotFull) => outcome.not_full += 1,
+        Err(Skip::Broken) => {
+            outcome.broken += 1;
+            soulshale_plugin::debug!("distant terrain: a chunk did not decode");
+        }
     }
 }
 

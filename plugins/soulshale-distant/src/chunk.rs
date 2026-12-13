@@ -18,7 +18,7 @@ const SIDE: usize = 16;
 const VOLUME: usize = SIDE * SIDE * SIDE;
 /// Bytes of a section's light layer (a nibble per block).
 const LIGHT_BYTES: usize = VOLUME / 2;
-/// The biome cells of a section (4×4×4).
+/// The biome cells of a section before 26.4 (4×4×4); since then a biome per block.
 const BIOME_CELLS: usize = 64;
 
 /// Interned block state and biome names of one build; index = id.
@@ -103,10 +103,11 @@ impl Packed {
         self.0.get(i).or(self.0.first()).copied().unwrap_or(0)
     }
 
-    /// Reads `{palette, data}`; `min_bits` is 4 for blocks, 1 for biomes.
+    /// Reads `{palette, data}` of the first of `sizes` (cells) the data holds; `min_bits` is 4
+    /// for blocks, 1 for biomes.
     fn read(
         tag: Option<&Tag>,
-        cells: usize,
+        sizes: &[usize],
         min_bits: u32,
         names: &mut Names,
         entry: impl Fn(&Tag) -> Option<String>,
@@ -128,9 +129,10 @@ impl Packed {
         };
         let bits = (palette.len() - 1).bit_width().max(min_bits);
         let per_long = 64 / usize::try_from(bits).ok()?;
-        if data.len() < cells.div_ceil(per_long) {
-            return None;
-        }
+        let cells = sizes
+            .iter()
+            .copied()
+            .find(|&cells| data.len() >= cells.div_ceil(per_long))?;
         let mask = (1u64 << bits) - 1;
         let fallback = palette.first().copied().unwrap_or(0);
         let mut out = Vec::with_capacity(cells);
@@ -305,7 +307,11 @@ impl Layer<'_> {
     /// The block at section-local `x`, `z` (0 to 15).
     pub fn block(&self, x: usize, z: usize) -> Block {
         let i = (self.ly * SIDE + z) * SIDE + x;
-        let biome = ((self.ly / 4) * 4 + z / 4) * 4 + x / 4;
+        let biome = if self.section.biomes.0.len() == VOLUME {
+            i
+        } else {
+            ((self.ly / 4) * 4 + z / 4) * 4 + x / 4
+        };
         Block {
             state: self.section.blocks.get(i),
             biome: self.section.biomes.get(biome),
@@ -334,11 +340,11 @@ impl Section {
     ) -> Result<Section, Skip> {
         let blocks = match c.get("block_states") {
             None => Packed::single(air),
-            tag => Packed::read(tag, VOLUME, 4, names, palette_block).ok_or(Skip::Broken)?,
+            tag => Packed::read(tag, &[VOLUME], 4, names, palette_block).ok_or(Skip::Broken)?,
         };
         let biomes = match c.get("biomes") {
             None => Packed::single(plains),
-            tag => Packed::read(tag, BIOME_CELLS, 1, names, |t| {
+            tag => Packed::read(tag, &[VOLUME, BIOME_CELLS], 1, names, |t| {
                 t.as_str().map(str::to_owned)
             })
             .ok_or(Skip::Broken)?,
@@ -352,18 +358,20 @@ impl Section {
     }
 }
 
-/// A block palette entry (`{Name, Properties}` or the name) as the client names block states:
-/// `minecraft:oak_stairs_STATE_{facing:north}{half:bottom}...` with every property sorted by
-/// name, `minecraft:stone_STATE_` without properties, [`AIR`] for air.
+/// A block palette entry (the name, `{id, properties}` or before 26.1 `{Name, Properties}`) as
+/// the client names block states: `minecraft:oak_stairs_STATE_{facing:north}{half:bottom}...`
+/// with every property sorted by name, `minecraft:stone_STATE_` without properties, [`AIR`]
+/// for air.
 fn palette_block(tag: &Tag) -> Option<String> {
-    // A state without properties is its name alone (since 26.1); in a list of mixed entries
-    // that name is wrapped in a compound with one empty key.
-    let (name, c) = match tag {
+    // A default state is its name alone (since 26.1); in a list of mixed entries that name is
+    // wrapped in a compound with one empty key.
+    let (name, properties) = match tag {
         Tag::String(name) => (name.as_str(), None),
-        Tag::Compound(c) => match c.get("Name") {
-            Some(name) => (name.as_str()?, Some(c)),
-            None => (c.get("")?.as_str()?, None),
-        },
+        Tag::Compound(c) => {
+            let name = ["id", "Name", ""].iter().find_map(|key| c.get(key))?;
+            let properties = c.get("properties").or_else(|| c.get("Properties"));
+            (name.as_str()?, properties.and_then(Tag::as_compound))
+        }
         _ => return None,
     };
     if matches!(
@@ -372,7 +380,7 @@ fn palette_block(tag: &Tag) -> Option<String> {
     ) {
         return Some(AIR.to_owned());
     }
-    let mut props: Vec<(&str, &str)> = match c.and_then(|c| c.get("Properties")?.as_compound()) {
+    let mut props: Vec<(&str, &str)> = match properties {
         Some(p) => p
             .iter()
             .filter_map(|(k, v)| Some((k, v.as_str()?)))
@@ -391,4 +399,64 @@ fn palette_block(tag: &Tag) -> Option<String> {
         out.push('}');
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soulshale_nbt::List;
+
+    /// The 26.4 record: default states by name, others as `{id, properties}`, a biome per block.
+    #[test]
+    fn decodes_the_current_chunk_format() {
+        let palette = List(vec![
+            Tag::String("minecraft:stone".into()),
+            Tag::Compound(
+                Compound::new()
+                    .with("id", "minecraft:grass_block")
+                    .with("properties", Compound::new().with("snowy", "true")),
+            ),
+        ]);
+        // 4 bits per block, 1 bit per biome: only the block at x 1 of the bottom row differs.
+        let mut blocks = vec![0i64; 256];
+        blocks[0] = 1 << 4;
+        let mut biomes = vec![0i64; 64];
+        biomes[0] = 1 << 1;
+        let biome_palette = List(vec![
+            Tag::String("minecraft:plains".into()),
+            Tag::String("minecraft:desert".into()),
+        ]);
+        let section = Compound::new()
+            .with("Y", 0i8)
+            .with(
+                "block_states",
+                Compound::new()
+                    .with("palette", palette)
+                    .with("data", blocks),
+            )
+            .with(
+                "biomes",
+                Compound::new()
+                    .with("palette", biome_palette)
+                    .with("data", biomes),
+            );
+        let root = Compound::new()
+            .with("xPos", 0)
+            .with("zPos", 0)
+            .with("status", "minecraft:full")
+            .with("sections", List(vec![Tag::Compound(section)]));
+        let mut nbt = Vec::new();
+        soulshale_nbt::write::write_named("", &root, &mut nbt).unwrap_or_default();
+        let mut names = Names::default();
+        let chunk = Chunk::decode(&nbt, &mut names).unwrap_or_else(|e| panic!("{e:?}"));
+        let layer = chunk.layer(0).unwrap_or_else(|| panic!("no bottom layer"));
+        let (grass, stone) = (layer.block(1, 0), layer.block(0, 0));
+        assert_eq!(
+            names.name(grass.state),
+            "minecraft:grass_block_STATE_{snowy:true}"
+        );
+        assert_eq!(names.name(grass.biome), "minecraft:desert");
+        assert_eq!(names.name(stone.state), "minecraft:stone_STATE_");
+        assert_eq!(names.name(stone.biome), "minecraft:plains");
+    }
 }

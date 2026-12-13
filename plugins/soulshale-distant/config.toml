@@ -22,3 +22,5 @@ update-interval = 10
 sync = true
 # Such questions a player may have waiting at once (1 to 100).
 sync-requests-per-player = 4
+# Log every message to and from the clients' mod, to find out why a client gets no terrain.
+debug = false

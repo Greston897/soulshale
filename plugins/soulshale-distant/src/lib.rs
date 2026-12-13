@@ -62,6 +62,7 @@ fn read_settings(config: Config) -> Settings {
         threads: count("threads", 1..=16, 1),
         queue: count("queue", 16..=4096, 64),
         update_interval: Duration::from_secs(u64::from(seconds.unsigned_abs())),
+        debug: config.bool_or("debug", false),
     }
 }
 
