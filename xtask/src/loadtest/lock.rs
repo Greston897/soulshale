@@ -97,9 +97,19 @@ impl Lock {
 }
 
 impl Drop for Lock {
+    /// Closing stdin ends the remote command (held or still waiting: its watchdog sees the end
+    /// of input), which leaves the queue and gives the background work back; ssh ends with it.
+    /// Only an ssh that does not end on its own (dead connection) is killed after a while.
     fn drop(&mut self) {
         let Some(child) = &mut self.0 else { return };
         drop(child.stdin.take());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while std::time::Instant::now() < deadline {
+            if !matches!(child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         let _ = child.kill();
         let _ = child.wait();
     }
