@@ -10,7 +10,12 @@
 //! Stonecutter recipes (`update_recipes`) become shapeless `stonecutter` recipes, smithing
 //! displays of the book smithing transform recipes, and one smithing trim recipe over the
 //! Bedrock trim tags lets the client preview trims.
+//!
+//! Bedrock cannot take single recipes back: when the Java server removes displays from the book
+//! (`recipe_book_remove`), the whole crafting data is sent again without them, rebuilt from the
+//! book entries kept in their compact Java wire form.
 
+use soulshale_protocol::codec::{Decode, Encode, Reader};
 use soulshale_protocol::item::ItemStack;
 use soulshale_protocol::recipe_display::{ItemSet, RecipeDisplay, RecipeDisplayEntry, SlotDisplay};
 
@@ -71,6 +76,9 @@ pub struct Recipes {
     java: Vec<Entry>,
     /// The stonecutter recipes of the server, in Java order.
     stonecutter: Vec<Stonecut>,
+    /// The crafting and smithing book entries sent, by `RecipeDisplayId`, in the Java wire
+    /// form (tags by name), to rebuild the crafting data without removed ones.
+    book: Vec<(i32, Box<[u8]>)>,
 }
 
 /// Most stonecutter recipes kept (vanilla has about 300).
@@ -418,7 +426,9 @@ impl Recipes {
     ) -> Option<Vec<u8>> {
         if replace {
             self.java.clear();
+            self.book.clear();
         }
+        self.keep(entries);
         let mut shaped = Vec::new();
         let mut shapeless = Vec::new();
         let mut transform = Vec::new();
@@ -569,13 +579,50 @@ impl Recipes {
         body.push(u8::from(replace));
         Some(body)
     }
+
+    /// Keeps the entries `add` turns into Bedrock recipes, for [`Self::remove`].
+    fn keep(&mut self, entries: &[(RecipeDisplayEntry, u8)]) {
+        for (entry, _) in entries {
+            if self.book.len() >= MAX_RECIPES {
+                return;
+            }
+            if matches!(
+                entry.display,
+                RecipeDisplay::Shaped { .. }
+                    | RecipeDisplay::Shapeless { .. }
+                    | RecipeDisplay::Smithing { .. }
+            ) {
+                let mut wire = Vec::new();
+                entry.encode(&mut wire);
+                self.book.push((entry.id, wire.into_boxed_slice()));
+            }
+        }
+    }
+
+    /// `recipe_book_remove`: the body of a `crafting_data` that replaces the client's recipes
+    /// with those of the book without `ids` (`None` when none of them was sent).
+    pub fn remove(&mut self, items: &Items, tags: &Tags, ids: &[i32]) -> Option<Vec<u8>> {
+        let removed: rustc_hash::FxHashSet<i32> = ids.iter().copied().collect();
+        let before = self.book.len();
+        self.book.retain(|(id, _)| !removed.contains(id));
+        if self.book.len() == before {
+            return None;
+        }
+        let mut entries: Vec<(RecipeDisplayEntry, u8)> = self
+            .book
+            .iter()
+            .filter_map(|(_, wire)| RecipeDisplayEntry::decode(&mut Reader::new(wire)).ok())
+            .map(|e| (e, 0))
+            .collect();
+        resolve_tags(&mut entries, tags);
+        self.add(items, &entries, true)
+    }
 }
 
 #[cfg(test)]
 #[allow(clippy::indexing_slicing, reason = "tests build input by hand")]
 mod tests {
     use super::*;
-    use soulshale_protocol::codec::{Decode, Encode, Reader};
     use soulshale_protocol::packets::play::clientbound::RecipeBookAdd;
 
     fn item(name: &str) -> u16 {
@@ -694,5 +741,14 @@ mod tests {
             1,
             "the whole book replaces the client's recipes"
         );
+
+        // Taking the table back sends everything again without it.
+        let tags = Tags::default();
+        assert_eq!(recipes.remove(items, &tags, &[42]), None);
+        let body = recipes.remove(items, &tags, &[7]).unwrap();
+        assert_eq!(body[0], 0, "no shaped recipe left");
+        assert_eq!(recipes.java(1), Some(9));
+        assert_eq!(recipes.java(2), None);
+        assert_eq!(*body.last().unwrap(), 1, "replaces the client's recipes");
     }
 }

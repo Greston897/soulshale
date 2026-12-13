@@ -231,8 +231,8 @@ impl Session {
                 self.send_entity_move(m.entity_id, true, false);
             }
             ClientboundPlay::Waypoint(w) => self.java_waypoint(&w),
-            // Bedrock has no statistics screen (the frontend never asks for them) and no chat
-            // completion besides commands.
+            // Bedrock has no statistics screen (the frontend never asks for them; its pause
+            // menu has nothing to open one from) and no chat completion besides commands.
             ClientboundPlay::AwardStats(_) | ClientboundPlay::CustomChatCompletions(_) => {}
             ClientboundPlay::RotateHead(h) => {
                 if let Some(e) = self
