@@ -820,3 +820,6 @@ mod profile_guard_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod nightly_status_tests;
