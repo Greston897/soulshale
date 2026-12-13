@@ -119,14 +119,17 @@ impl ChunkSystem {
         }
         let codec = Arc::clone(&self.slots.codec);
         let tx = self.done_tx.clone();
-        let priority =
-            self.protos
-                .get(&pos)
-                .map_or(job_priority(MAX_LEVEL + NOT_URGENT, MAX_LEVEL, 0), |h| {
-                    let reach = ChunkStatus::Empty.reach();
-                    job_priority(urgency(h.level, reach, h.urgent), h.level, h.rank)
-                });
-        self.slots.executor.spawn(
+        let (priority, urgent) = self.protos.get(&pos).map_or(
+            (job_priority(MAX_LEVEL + NOT_URGENT, MAX_LEVEL, 0), false),
+            |h| {
+                let reach = ChunkStatus::Empty.reach();
+                let priority = job_priority(urgency(h.level, reach, h.urgent), h.level, h.rank);
+                (priority, h.urgent)
+            },
+        );
+        super::step::spawn_step(
+            &*self.slots.executor,
+            urgent,
             priority,
             Box::new(move || {
                 let chunk = load_result(chunk).and_then(|record| {

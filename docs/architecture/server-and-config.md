@@ -82,7 +82,11 @@ the embedder's defaults through `Config::adapt_default`, values it fixes by assi
   (a synchronous load, a flush; `world_setup/executor.rs`) it runs queued jobs itself, the
   tick helpers are lent to it (one queued job per urgent turn), and the workers leave the jobs
   they would start to them until the wait ends: on a host whose other processes keep every core
-  busy, idle-class workers get next to no CPU and would hold the wait up.
+  busy, idle-class workers get next to no CPU and would hold the wait up. Chunk jobs a player
+  waits for without a blocked thread (the urgent areas of joins and of travellers arriving from
+  another world or through a portal, `Executor::spawn_awaited`) go to turns on the plugin
+  threads at the normal priority instead of the workers, at most one thread less than the
+  workers.
 - **No lock shared with the lowered workers** (priority inversion): a worker at the lowered
   priority that is preempted while it holds a lock gets next to no CPU on a busy host, and a
   tick thread waiting for that lock stalls for seconds. So tick threads never take a lock a

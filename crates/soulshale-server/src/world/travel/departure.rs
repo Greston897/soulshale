@@ -874,7 +874,11 @@ impl ServerWorld {
             let level = FULL_LEVEL.saturating_sub(u8::try_from(radius).unwrap_or(u8::MAX));
             (center, radius, self.level.chunks.add_ticket(center, level))
         });
+        let urgent = area.is_some();
         self.arrivals.push(Waiting { traveller, area });
+        if urgent {
+            self.update_urgent_spawns();
+        }
         self.place_arrivals(global, &std::sync::Arc::clone(&self.frame));
     }
 
