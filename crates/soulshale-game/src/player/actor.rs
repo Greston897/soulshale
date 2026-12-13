@@ -3,7 +3,7 @@
 use soulshale_base::BlockPos;
 use soulshale_config::GameMode;
 use soulshale_world::chunks::Chunks;
-use soulshale_world::entity::{EntityFlags, EntityRef, Pose};
+use soulshale_world::entity::{EntityFlags, EntityRef};
 
 use crate::player::play::Actor;
 use crate::survival::player::Survival;
@@ -20,14 +20,11 @@ pub fn player_actor(
 ) -> Actor {
     let effects = &survival.effects;
     let pose = entity.pose();
-    // `Player.getDefaultDimensions(pose).eyeHeight()`.
-    // Eye heights are floats in Vanilla (`EntityDimensions.eyeHeight`).
-    let eye_height = f64::from(match pose {
-        Pose::Crouching => 1.27f32,
-        Pose::Swimming | Pose::FallFlying | Pose::SpinAttack => 0.4,
-        Pose::Sleeping | Pose::Dying => 0.2,
-        _ => 1.62,
-    });
+    // `getEyeHeight()`: the pose's eye height scaled by `minecraft:scale`.
+    let eye_height = crate::player::eye_height(
+        pose,
+        crate::effect::attribute_map::scale_of(&effects.modifiers),
+    );
     let pos = entity.pos();
     // `Entity.updateFluidOnEyes`: the water at `getEyeY() - 0.11111111F` reaches above it
     // (`FluidState.getHeight`: a full block below water).

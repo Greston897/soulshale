@@ -28,14 +28,15 @@ pub fn use_boat_item(
     let reach = ents.player(player).map_or(4.5, |p| {
         crate::player::play::interaction_ranges(&p.inventory, p.game_mode).0
     });
+    // `getEyePosition()`: the eye height of the player's pose and scale (0.4 while swimming).
+    let eye_height = crate::player::player_eye_height(ents, player);
     let Some(e) = ents.store.get(player) else {
         return false;
     };
     let rot = e.rot();
-    let eye = e.pos() + Vec3::new(0.0, f64::from(e.kind().info().eye_height), 0.0);
+    let eye = e.pos() + Vec3::new(0.0, eye_height, 0.0);
     let look = crate::mob::missile::direction_from_rotation(rot.x_rot, rot.y_rot, 0.0);
-    let to = eye + look * reach;
-    let Some((_, hit)) = physics::clip_outline_fluids(level, eye, to) else {
+    let Some(hit) = boat_hit(level, eye, look, reach) else {
         return false;
     };
     // A pickable entity around the player's eyes blocks it.
@@ -118,6 +119,13 @@ pub fn use_boat_item(
         stack.shrink(1);
     }
     true
+}
+
+/// `getPlayerPOVHitResult(level, player, Fluid.ANY)` of `BoatItem.use`: where the look from
+/// `eye` along `look` within `reach` first meets a block outline or any fluid. Eyes inside a
+/// fluid hit it at once, so a boat used underwater goes to the eyes.
+fn boat_hit(blocks: &dyn physics::Blocks, eye: Vec3, look: Vec3, reach: f64) -> Option<Vec3> {
+    physics::clip_outline_fluids(blocks, eye, eye + look * reach).map(|(_, hit)| hit)
 }
 
 /// `EntityType.createDefaultStackConfig` on a new boat or minecart (after its custom name):
@@ -203,5 +211,52 @@ pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemSt
             e.set_rot(rot);
         }
         e.mark_data_dirty();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use soulshale_data::block::BlockState;
+    use soulshale_world::entity::Pose;
+
+    /// Water up to y 69 (its top block without water above), stone below y 50.
+    struct Pool;
+    impl physics::Blocks for Pool {
+        fn state(&self, pos: BlockPos) -> BlockState {
+            if pos.y < 50 {
+                soulshale_data::block::ids::STONE.default_state()
+            } else if pos.y <= 69 {
+                soulshale_data::block::ids::WATER.default_state()
+            } else {
+                BlockState::AIR
+            }
+        }
+    }
+
+    fn look(x_rot: f32) -> Vec3 {
+        crate::mob::missile::direction_from_rotation(x_rot, 0.0, 0.0)
+    }
+
+    #[test]
+    fn swimming_player_places_the_boat_at_its_eyes() {
+        // A player swimming at feet y 60 has its eyes 0.4 up: the boat goes there, whichever
+        // way it looks, not 1.62 up where standing eyes would be.
+        let feet = Vec3::new(0.5, 60.0, 0.5);
+        let eye = feet + Vec3::new(0.0, crate::player::eye_height(Pose::Swimming, 1.0), 0.0);
+        for x_rot in [-90.0, 0.0, 45.0, 90.0] {
+            let hit = boat_hit(&Pool, eye, look(x_rot), 4.5).expect("water hit");
+            assert!((hit.y - eye.y).abs() < 0.005, "{x_rot}: {hit:?}");
+        }
+    }
+
+    #[test]
+    fn eyes_above_the_water_hit_its_surface() {
+        // Standing eyes above the pool looking down: the source's shape ends 8/9 up its block.
+        let eye = Vec3::new(0.5, 70.0 + f64::from(1.62f32), 0.5);
+        let hit = boat_hit(&Pool, eye, look(90.0), 4.5).expect("surface hit");
+        let surface = 69.0 + f64::from(8.0f32 / 9.0);
+        assert!((hit.y - surface).abs() < 1.0e-4, "{hit:?}");
+        assert!(boat_hit(&Pool, eye, look(-90.0), 4.5).is_none());
     }
 }
