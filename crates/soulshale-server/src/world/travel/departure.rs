@@ -615,6 +615,10 @@ impl ServerWorld {
     /// dropped, like `TeleportCommand.performTeleport` does. A player fires the plugins'
     /// teleport event with `cause` first (`None`: it already did); a handler may send it
     /// elsewhere, another world too.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn teleport_to_world(
         &mut self,
         global: &Global,

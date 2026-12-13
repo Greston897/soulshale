@@ -11,6 +11,10 @@ use crate::player_list::Uuid;
 
 impl WorldPlayers {
     /// The connection tick (`ServerGamePacketListenerImpl.tick`) after the world tick.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn tick_connections(
         &mut self,
         level: &mut Level,

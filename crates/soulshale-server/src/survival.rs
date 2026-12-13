@@ -609,6 +609,10 @@ impl WorldSurvival {
 
     /// Kills a player (`/kill`) and delivers the effects at once; `random` is the level
     /// random.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn kill(
         entities: &mut Entities,
         chunks: Option<&Chunks>,
@@ -645,6 +649,10 @@ impl WorldSurvival {
     }
 
     /// A plugin's `setHealth(0)` of a player: `die(generic)` at once, without a hurt.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn die(
         entities: &mut Entities,
         chunks: Option<&Chunks>,

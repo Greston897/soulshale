@@ -1077,11 +1077,8 @@ fn test(
         ExecuteCondition::Biome => {
             let pos = loaded_block_pos(args, "pos", source, env)?;
             let biome = env.level.biome(pos);
-            let name = env
-                .global
-                .world
-                .registries
-                .get("minecraft:worldgen/biome")
+            let biomes = env.global.world.registries.get("minecraft:worldgen/biome");
+            let name = biomes
                 .and_then(|b| b.get(usize::from(biome)))
                 .cloned()
                 .unwrap_or_default();

@@ -15,6 +15,10 @@ impl WorldMobs {
     /// `FallingBlockEntity.tick` or `PrimedTnt.tick` of `id` with the level's entities taken
     /// out as `ents`. TNT handles the portal before it moves, a falling block
     /// right after (inside [`falling::resume_tick`]).
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(super) fn tick_gravity_entity(
         &mut self,
         level: &mut Level,

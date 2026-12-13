@@ -304,6 +304,10 @@ pub(crate) struct WorldFactory {
 
 impl WorldFactory {
     /// Builds the world `id` of `(dimension, dimension type)` stored at `place`.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn build(
         &self,
         global: &Arc<Global>,

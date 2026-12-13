@@ -127,6 +127,10 @@ impl WorldSurvival {
     }
 
     /// [`Self::do_tick`], or with `arrived` only the rest of that player's tick.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     fn tick_players(
         &mut self,
         world_mut: &mut soulshale_game::level::Level,

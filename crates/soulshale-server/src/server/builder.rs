@@ -270,21 +270,15 @@ impl ServerBuilder {
         let level_setup = level_setup(env, &prepared.worlds);
         let world_players = prepared.worlds.into_iter();
         let packs = prepared.packs.map(Arc::new);
+        let pack_set = packs.as_deref();
         let selected = prepared.selected;
-        init_behaviour_tags(packs.as_deref(), &mut phases);
+        init_behaviour_tags(pack_set, &mut phases);
         let spawn_known = prepared.spawn_known;
         let seed = prepared.world_gen.seed;
         let world_gen = prepared.world_gen.clone();
-        let (behaviours, spawn_table) =
-            behaviours_and_spawns(&config, packs.as_deref(), &mut phases);
-        let (world_format, upgrades) = world_format(
-            env,
-            format_plan,
-            &dimensions,
-            packs.as_deref(),
-            seed,
-            workers,
-        )?;
+        let (behaviours, spawn_table) = behaviours_and_spawns(&config, pack_set, &mut phases);
+        let (world_format, upgrades) =
+            world_format(env, format_plan, &dimensions, pack_set, seed, workers)?;
         phases.lap("world format");
         let builder_slots = BuilderSlots {
             storage: self.chunk_storage,
@@ -328,15 +322,8 @@ impl ServerBuilder {
         let (sender, receiver) = mpsc::channel();
         phases.lap("watchdog state");
 
-        let listen = (self.network, self.inherited, self.handed);
-        let net = start_net(
-            env,
-            prepared.configuration,
-            listen,
-            &global,
-            &frame,
-            &sender,
-        )?;
+        let ports = (self.network, self.inherited, self.handed);
+        let net = start_net(env, prepared.configuration, ports, &global, &frame, &sender)?;
         phases.lap("network");
 
         let factory_parts = FactoryParts {

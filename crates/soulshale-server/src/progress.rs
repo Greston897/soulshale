@@ -355,7 +355,7 @@ pub(crate) fn tick(
     fire_scores(level, &hooks, &mut scores, fire);
     apply_scores(global, scores);
     let mut env = Env {
-        frame: frame,
+        frame,
         level,
         global,
         world,
@@ -486,7 +486,7 @@ pub(crate) fn tick_location(
     level.entities.restore_players(players);
     drop(tags);
     let mut env = Env {
-        frame: frame,
+        frame,
         level,
         global,
         world,

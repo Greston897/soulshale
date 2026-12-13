@@ -103,6 +103,10 @@ pub(super) fn spawn_world_thread(
 
 /// The loop of a world thread: ticks on command and runs the world's tasks in between. Ends
 /// when the world does not come back from a lend (it always does: see [`lent::lend`]).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "shared state and frame are separate parameters"
+)]
 fn world_loop(
     slot: &mut Option<Box<ServerWorld>>,
     receiver: &Receiver<WorldMsg>,

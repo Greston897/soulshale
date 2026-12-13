@@ -634,6 +634,10 @@ impl CommandSource {
     }
 
     /// A source with the defaults of `CommandSourceStack`'s constructor.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     pub(crate) fn new(
         global: Arc<Global>,
         frame: Arc<crate::frame::Frame>,

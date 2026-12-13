@@ -477,6 +477,10 @@ impl ServerWorld {
 
     /// The packets of the new client player (`PlayerList.respawn`) or of the dimension change
     /// (`ServerPlayer.teleport`) up to the abilities; returns the player's new body.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "shared state and frame are separate parameters"
+    )]
     fn send_arrival(
         &self,
         global: &Global,

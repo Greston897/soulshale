@@ -56,19 +56,15 @@ pub(crate) fn handle(
             } else if !global.world.level.difficulty_locked() {
                 // `MinecraftServer.setDifficulty(difficulty, false)`.
                 global.world.level.set_difficulty(difficulty);
-                global.roster.players.broadcast(
-                    &crate::survival::change_difficulty(&global.world.level),
-                    None,
-                );
+                let packet = crate::survival::change_difficulty(&global.world.level);
+                global.roster.players.broadcast(&packet, None);
             }
         }
         AdminRequest::LockDifficulty(locked) => {
             if gamemaster {
                 global.world.level.set_difficulty_locked(locked);
-                global.roster.players.broadcast(
-                    &crate::survival::change_difficulty(&global.world.level),
-                    None,
-                );
+                let packet = crate::survival::change_difficulty(&global.world.level);
+                global.roster.players.broadcast(&packet, None);
             }
         }
         AdminRequest::ChangeGameMode(raw) => {
