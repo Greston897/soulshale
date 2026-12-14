@@ -286,7 +286,7 @@ fn finalize_spawn_inner(m: &mut MobData, ctx: &mut fam::SpawnContext<'_>) {
             m.sound_variant = super::super::variants::random_sound(sound, &mut m.random, sounds);
         }
         if group_index > 0 && m.random.next_float() <= 0.05 {
-            m.age = -24000;
+            m.age = crate::mob::age_lock::baby_start_age(m.kind);
             m.baby = true;
         }
         mob_part(m);

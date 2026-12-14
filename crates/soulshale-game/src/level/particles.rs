@@ -84,10 +84,7 @@ pub fn vibration_to_block(
     let mut options = Vec::with_capacity(10);
     // `PositionSourceType.BLOCK` (the first registered type), then `BlockPos.STREAM_CODEC`.
     write_varint(&mut options, 0);
-    let packed = ((i64::from(destination.x) & 0x3FF_FFFF) << 38)
-        | ((i64::from(destination.z) & 0x3FF_FFFF) << 12)
-        | (i64::from(destination.y) & 0xFFF);
-    options.extend_from_slice(&packed.to_be_bytes());
+    options.extend_from_slice(&destination.as_long().to_be_bytes());
     write_varint(&mut options, arrival_in_ticks);
     Particle {
         kind: kind("minecraft:vibration"),

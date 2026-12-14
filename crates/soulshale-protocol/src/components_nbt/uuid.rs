@@ -13,12 +13,7 @@ pub(super) fn uuid_from_tag(tag: &Tag) -> Result<u128> {
             uuid_from_tag(&Tag::IntArray(ints))
         }
         Tag::IntArray(a) => {
-            let [a, b, c, d] = <[i32; 4]>::try_from(a.as_slice())
-                .map_err(|_| Error::Invalid("uuid int array length"))?;
-            let bytes = [a, b, c, d].map(i32::to_be_bytes).concat();
-            let bytes = <[u8; 16]>::try_from(bytes.as_slice())
-                .map_err(|_| Error::Invalid("uuid int array length"))?;
-            Ok(u128::from_be_bytes(bytes))
+            soulshale_nbt::uuid::from_ints(a).ok_or(Error::Invalid("uuid int array length"))
         }
         Tag::String(s) => {
             let hex: String = s.chars().filter(|c| *c != '-').collect();

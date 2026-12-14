@@ -14,7 +14,7 @@
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::ids;
-use soulshale_nbt::Compound;
+use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::super::super::missile::{MissileData, MissileKind, MissileTick};
@@ -983,13 +983,7 @@ pub fn save(d: &MissileData, out: &mut Compound) {
         }
         MissileKind::ShulkerBullet => {
             if let Some(u) = d.target_uuid {
-                let ints = vec![
-                    (u >> 96) as i32,
-                    (u >> 64) as i32,
-                    (u >> 32) as i32,
-                    u as i32,
-                ];
-                out.insert("Target", ints);
+                out.insert("Target", Tag::uuid(u));
             }
             if d.ints[0] != NO_DIR {
                 out.insert("Dir", d.ints[0]);
@@ -1017,7 +1011,7 @@ pub fn load(d: &mut MissileData, tag: &Compound) {
             }
         }
         MissileKind::ShulkerBullet => {
-            d.target_uuid = super::super::super::nbt::uuid_key_of(tag, "Target");
+            d.target_uuid = tag.get_uuid("Target");
             d.ints[0] = int("Dir").filter(|v| (0..6).contains(v)).unwrap_or(NO_DIR);
             d.ints[1] = int("Steps").unwrap_or(0);
             d.vec = Vec3::new(

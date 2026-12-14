@@ -20,7 +20,6 @@ use soulshale_game::effect::Operation;
 use soulshale_game::effect::attribute::Attribute;
 use soulshale_game::entities::Entities;
 use soulshale_game::player::using;
-use soulshale_nbt::{Compound, Tag};
 use soulshale_plugin_host::Text;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_protocol::text::Component;
@@ -72,21 +71,17 @@ fn decor_key(prop: u32) -> Option<&'static str> {
     })
 }
 
-fn nbt_flag(data: &Compound, key: &str) -> bool {
-    data.get(key).and_then(Tag::as_i64).is_some_and(|v| v != 0)
-}
-
 /// A flag of a decoration or armor stand from its entity data.
 fn decor_flag(entities: &Entities, id: EntityId, key: &str) -> Result<f64> {
     let data = soulshale_command_exec::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
-    Ok(flag(nbt_flag(&data, key)))
+    Ok(flag(data.get_bool_or(key, false)))
 }
 
 /// Sets a flag of a decoration or armor stand as `/data merge entity` would; `UNSUPPORTED`
 /// when the entity does not keep it.
 fn set_decor_flag(entities: &mut Entities, id: EntityId, key: &str, on: bool) -> Result<()> {
     let old = soulshale_command_exec::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
-    if nbt_flag(&old, key) == on {
+    if old.get_bool_or(key, false) == on {
         return Ok(());
     }
     let mut new = old.clone();
@@ -94,7 +89,7 @@ fn set_decor_flag(entities: &mut Entities, id: EntityId, key: &str, on: bool) ->
     soulshale_command_exec::apply_entity_nbt(entities, id, &new)
         .map_err(|_| status::INVALID_ARGUMENT)?;
     let now = soulshale_command_exec::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
-    if nbt_flag(&now, key) == on {
+    if now.get_bool_or(key, false) == on {
         Ok(())
     } else {
         Err(status::UNSUPPORTED)

@@ -352,11 +352,7 @@ fn destroy_progress(t: &mut Tick<'_, '_>, pos: BlockPos, progress: i32) {
     let id = t.core().network_id().0;
     let packet = SharedPacket::of(&BlockDestruction {
         id,
-        pos: soulshale_protocol::types::BlockPos {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-        },
+        pos,
         progress: u8::try_from(progress & 0xff).unwrap_or(u8::MAX),
     });
     t.env.out.push(Effect::Nearby {

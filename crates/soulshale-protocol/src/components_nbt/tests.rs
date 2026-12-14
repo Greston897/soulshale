@@ -506,18 +506,6 @@ fn bad_nbt_is_rejected() {
     }
 }
 
-#[test]
-fn block_positions_pack_like_vanilla() {
-    for (x, y, z) in [
-        (0, 0, 0),
-        (-1, -64, -1),
-        (30_000_000, 319, -30_000_000),
-        (5, -2048, 7),
-    ] {
-        assert_eq!(unpack_pos(pack_pos(x, y, z)), [x, y, z]);
-    }
-}
-
 /// `CustomData.COMPOUND_TAG_CODEC` (I6-02 of #272): `custom_data`, `bucket_entity_data` and the
 /// typed `entity_data` also read an SNBT string; `lock` does not.
 #[test]

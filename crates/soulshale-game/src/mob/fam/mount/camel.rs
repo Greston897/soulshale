@@ -538,9 +538,9 @@ pub fn save(m: &MobData, out: &mut Compound) {
 pub fn load(m: &mut MobData, tag: &Compound) {
     let can_be_baby = m.kind == Kind::Camel;
     load_ageable(m, tag, can_be_baby);
-    let flags = (u8::from(super::boolean(tag, "Tame")) << 1)
-        | (u8::from(super::boolean(tag, "Bred")) << 3)
-        | (u8::from(super::boolean(tag, "EatingHaystack")) << 4);
+    let flags = (u8::from(tag.get_bool_or("Tame", false)) << 1)
+        | (u8::from(tag.get_bool_or("Bred", false)) << 3)
+        | (u8::from(tag.get_bool_or("EatingHaystack", false)) << 4);
     let temper = super::int(tag, "Temper").unwrap_or(0);
     let tick = long(tag, "LastPoseTick").unwrap_or(0);
     let c = camel_mut(m);

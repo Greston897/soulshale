@@ -312,7 +312,13 @@ impl EntityPredicate {
                 Value::String(s) if name.contains('/') => {
                     Some(soulshale_nbt::Tag::String(qualify(s).into_owned()))
                 }
-                other => normalized_component(&name, &crate::item_nbt::json_to_nbt(other)),
+                other => {
+                    let tag = match soulshale_protocol::components_nbt::type_by_name(&name) {
+                        Some(t) => crate::item_nbt::component_json_to_nbt(t, other),
+                        None => crate::item_nbt::json_to_nbt(other),
+                    };
+                    normalized_component(&name, &tag)
+                }
             };
             out.push((name, expected));
         }

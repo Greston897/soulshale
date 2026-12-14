@@ -108,7 +108,7 @@ impl CloudData {
             out.insert("custom_particle", Tag::Compound(p));
         }
         if let Some(uuid) = self.owner_uuid {
-            out.insert("Owner", crate::mob::nbt::uuid_tag(uuid));
+            out.insert("Owner", Tag::uuid(uuid));
         }
         if self.contents != PotionContents::default() {
             out.insert("potion_contents", Tag::Compound(self.contents.to_nbt()));
@@ -151,7 +151,7 @@ impl CloudData {
             age: int("Age", 0),
             waiting: false,
             owner: None,
-            owner_uuid: crate::mob::nbt::uuid_from_tag(tag.get("Owner")),
+            owner_uuid: tag.get_uuid("Owner"),
             custom_name: tag
                 .get("CustomName")
                 .and_then(crate::mob::nbt::tag_component),

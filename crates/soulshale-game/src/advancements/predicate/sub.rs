@@ -15,7 +15,7 @@ pub(super) fn lenient_nbt(v: &Value) -> Res<soulshale_nbt::Tag> {
         Value::String(s) => soulshale_nbt::snbt::parse_compound(s)
             .map(soulshale_nbt::Tag::Compound)
             .map_err(|e| format!("bad nbt {s}: {e:?}"))?,
-        other => crate::item_nbt::json_to_nbt(other),
+        other => soulshale_nbt::json::convert(other),
     })
 }
 

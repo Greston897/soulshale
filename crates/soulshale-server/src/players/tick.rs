@@ -499,10 +499,7 @@ impl WorldPlayers {
         let game_mode = game_mode_id(player.game_mode);
         let uuid = entity.uuid();
         let mut live = soulshale_nbt::Compound::new();
-        live.insert(
-            "UUID",
-            Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec()),
-        );
+        live.insert("UUID", Tag::uuid(uuid));
         let motion = entity.velocity();
         live.insert(
             "Motion",
@@ -546,10 +543,7 @@ impl WorldPlayers {
             && let Some(uuid) =
                 soulshale_game::mob::entity_nbt::last_hurt_by_mob_uuid(player, entities, attacker)
         {
-            live.insert(
-                "last_hurt_by_mob",
-                Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec()),
-            );
+            live.insert("last_hurt_by_mob", Tag::uuid(uuid));
             live.insert(
                 "ticks_since_last_hurt_by_mob",
                 Tag::Int(player.survival.tick_count.wrapping_sub(tick)),

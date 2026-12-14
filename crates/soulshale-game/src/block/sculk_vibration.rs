@@ -210,23 +210,6 @@ pub fn entity_listener_particles(
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "bit packing: the low bits are meant"
-)]
-fn uuid_ints(uuid: u128) -> Vec<i32> {
-    (0..4)
-        .map(|i| ((uuid >> (96 - 32 * i)) as u32).cast_signed())
-        .collect()
-}
-
-fn ints_uuid(v: &[i32]) -> Option<u128> {
-    (v.len() == 4).then(|| {
-        v.iter()
-            .fold(0u128, |acc, &w| acc << 32 | u128::from(w.cast_unsigned()))
-    })
-}
-
 fn save_info(v: &Vibration, uuids: [Option<u128>; 2]) -> Compound {
     let mut c = Compound::new();
     if let Some(name) = soulshale_data::registry::GAME_EVENT.name(v.event) {
@@ -242,10 +225,10 @@ fn save_info(v: &Vibration, uuids: [Option<u128>; 2]) -> Compound {
         ])),
     );
     if let Some(u) = uuids[0] {
-        c.insert("source", Tag::IntArray(uuid_ints(u)));
+        c.insert("source", Tag::uuid(u));
     }
     if let Some(u) = uuids[1] {
-        c.insert("projectile_owner", Tag::IntArray(uuid_ints(u)));
+        c.insert("projectile_owner", Tag::uuid(u));
     }
     c
 }
@@ -266,10 +249,7 @@ fn load_info(c: &Compound, entity: &impl Fn(u128) -> Option<EntityId>) -> Option
         },
         _ => return None,
     };
-    let uuid_of = |key: &str| match c.get(key) {
-        Some(Tag::IntArray(v)) => ints_uuid(v).and_then(entity),
-        _ => None,
-    };
+    let uuid_of = |key: &str| c.get_uuid(key).and_then(entity);
     Some(Vibration {
         event,
         distance,
@@ -291,11 +271,7 @@ impl LoadedUuids {
     pub fn of(tag: &Compound) -> Option<Box<LoadedUuids>> {
         let mut out = Vec::new();
         let mut add = |c: &Compound| {
-            let uuid = |key: &str| match c.get(key) {
-                Some(Tag::IntArray(v)) => ints_uuid(v),
-                _ => None,
-            };
-            let uuids = [uuid("source"), uuid("projectile_owner")];
+            let uuids = [c.get_uuid("source"), c.get_uuid("projectile_owner")];
             if uuids != [None, None]
                 && let Some(v) = load_info(c, &|_| None)
             {

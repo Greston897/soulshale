@@ -292,7 +292,7 @@ fn merge_player_data(
 ) -> Result<()> {
     use soulshale_nbt::Tag;
     let fire = match nbt.get("HasVisualFire") {
-        Some(t) => Some(t.as_i64().ok_or(status::INVALID_ARGUMENT)? != 0),
+        Some(t) => Some(t.as_bool().ok_or(status::INVALID_ARGUMENT)?),
         None => None,
     };
     let tags = match nbt.get("Tags") {

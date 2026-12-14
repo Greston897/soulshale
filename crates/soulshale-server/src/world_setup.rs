@@ -24,8 +24,8 @@ mod spawn_table;
 use crate::server::StartError;
 use debug_generator::DebugGenerator;
 pub(crate) use executor::ComputeExecutor;
-use soulshale_command_exec::nbt_json::json_to_nbt;
 pub(crate) use soulshale_command_exec::nbt_json::nbt_to_json;
+use soulshale_nbt::json::to_nbt as json_to_nbt;
 pub use spawn_table::spawn_table;
 
 /// Installs the per-state block facts the chunk format needs (once per process). Without data
@@ -357,15 +357,12 @@ impl WorldGen {
                 stems.push(Stem::from_json(key, &nbt_to_json(stem)));
             }
         }
-        // Vanilla reads a missing or non-byte value as `true`.
-        let generate_structures = !matches!(
-            data.get("generate_structures"),
-            Some(soulshale_nbt::Tag::Byte(0))
-        );
+        // Vanilla reads a missing or non-numeric value as `true`.
+        let generate_structures = data.get_bool_or("generate_structures", true);
         Self {
             seed,
             generate_structures,
-            bonus_chest: matches!(data.get("bonus_chest"), Some(soulshale_nbt::Tag::Byte(b)) if *b != 0),
+            bonus_chest: data.get_bool_or("bonus_chest", false),
             stems,
         }
     }

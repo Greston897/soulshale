@@ -118,7 +118,7 @@ pub fn offer_from_nbt(c: &Compound) -> Option<MerchantOffer> {
         result: sell,
         uses: int("uses", 0),
         max_uses: int("maxUses", 4),
-        reward_exp: !matches!(c.get("rewardExp"), Some(Tag::Byte(0))),
+        reward_exp: c.get_bool_or("rewardExp", true),
         special_price_diff: int("specialPrice", 0),
         demand: int("demand", 0),
         price_multiplier: match c.get("priceMultiplier") {

@@ -71,7 +71,7 @@ impl Input for NbtIn<'_> {
 
     fn as_uuid(&self) -> Option<u128> {
         match self.0 {
-            Tag::IntArray(a) => ints_to_uuid(a),
+            Tag::IntArray(a) => soulshale_nbt::uuid::from_ints(a),
             Tag::List(l) => {
                 let ints: Option<Vec<i32>> =
                     l.0.iter()
@@ -80,7 +80,7 @@ impl Input for NbtIn<'_> {
                             _ => None,
                         })
                         .collect();
-                ints_to_uuid(&ints?)
+                soulshale_nbt::uuid::from_ints(&ints?)
             }
             Tag::String(s) => parse_uuid(s),
             _ => None,
@@ -144,7 +144,7 @@ impl Input for JsonIn<'_> {
                     .iter()
                     .map(|v| v.as_i64().and_then(|v| i32::try_from(v).ok()))
                     .collect();
-                ints_to_uuid(&ints?)
+                soulshale_nbt::uuid::from_ints(&ints?)
             }
             Value::String(s) => parse_uuid(s),
             _ => None,
@@ -202,12 +202,6 @@ fn float_to_i64(v: f64) -> Option<i64> {
     (-9.2e18..=9.2e18)
         .contains(&t)
         .then(|| format!("{t:.0}").parse().ok())?
-}
-
-fn ints_to_uuid(a: &[i32]) -> Option<u128> {
-    let [a, b, c, d] = <[i32; 4]>::try_from(a).ok()?;
-    let part = |v: i32| u128::from(u32::from_ne_bytes(v.to_ne_bytes()));
-    Some((part(a) << 96) | (part(b) << 64) | (part(c) << 32) | part(d))
 }
 
 /// A UUID in the dashed form `UUID.fromString` accepts.

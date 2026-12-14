@@ -203,7 +203,7 @@ fn turtle_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     for i in 0..eggs {
         level.level_event(None, BREAK_PARTICLES, pos, i32::from(state.0));
         let mut turtle = MobData::new(Kind::Turtle, crate::mob::new_entity_seed());
-        turtle.age = -24000;
+        turtle.age = crate::mob::age_lock::baby_start_age(turtle.kind);
         turtle.baby = true;
         crate::mob::fam::wildlife::st_mut(&mut turtle).home_pos = pos;
         let at = Vec3::new(
@@ -289,7 +289,7 @@ fn sniffer_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 0.7, pitch);
     level.destroy_block(pos, false, None);
     let mut sniffer = MobData::new(Kind::Sniffer, crate::mob::new_entity_seed());
-    sniffer.age = -24000;
+    sniffer.age = crate::mob::age_lock::baby_start_age(sniffer.kind);
     sniffer.baby = true;
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
@@ -345,4 +345,27 @@ fn tadpole_offset(level: &mut Level) -> f64 {
         .random()
         .next_double()
         .clamp(f64::from(0.2_f32), 0.799_999_997_019_767_8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `SnifferEggBlock.hatchSniffer` calls `setBaby(true)`: a hatched sniffer starts at the
+    /// sniffer's own baby age (`Sniffer.getBabyStartAge`, -48000), not -24000.
+    #[test]
+    fn a_hatched_sniffer_starts_at_the_sniffer_baby_age() {
+        let mut level = crate::level::tests::flat_level();
+        let pos = BlockPos::new(0, -60, 0);
+        let egg = ids::SNIFFER_EGG.default_state().set_int("hatch", 2);
+        assert!(level.set_block(pos, egg, update::ALL));
+        sniffer_tick(&mut level, egg, pos);
+        let ages: Vec<i32> = level
+            .entities
+            .all_mobs()
+            .filter(|(_, m)| m.kind == Kind::Sniffer)
+            .map(|(_, m)| m.age)
+            .collect();
+        assert_eq!(ages, [-48_000]);
+    }
 }

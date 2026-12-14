@@ -22,41 +22,9 @@ fn doubles(v: Vec3) -> List {
     List(vec![Tag::Double(v.x), Tag::Double(v.y), Tag::Double(v.z)])
 }
 
-fn uuid_ints(uuid: u128) -> Vec<i32> {
-    let part = |shift: u32| (uuid >> shift) as u32 as i32;
-    vec![part(96), part(64), part(32), part(0)]
-}
-
-/// A UUID as four ints (`UUIDUtil.CODEC`).
-pub fn uuid_tag(uuid: u128) -> Tag {
-    Tag::IntArray(uuid_ints(uuid))
-}
-
 /// The UUID of an entity compound (`UUID` as four ints).
 pub fn uuid_of(tag: &Compound) -> Option<u128> {
-    uuid_from_tag(tag.get("UUID"))
-}
-
-/// A UUID stored as four ints.
-pub fn uuid_from_tag(tag: Option<&Tag>) -> Option<u128> {
-    match tag {
-        Some(Tag::IntArray(v)) if v.len() == 4 => {
-            let part = |i: usize| u128::from(v[i] as u32);
-            Some((part(0) << 96) | (part(1) << 64) | (part(2) << 32) | part(3))
-        }
-        _ => None,
-    }
-}
-
-/// A UUID stored as four ints under `key`.
-fn uuid_key(tag: &Compound, key: &str) -> Option<u128> {
-    match tag.get(key) {
-        Some(Tag::IntArray(v)) if v.len() == 4 => {
-            let part = |i: usize| u128::from(v[i] as u32);
-            Some((part(0) << 96) | (part(1) << 64) | (part(2) << 32) | part(3))
-        }
-        _ => None,
-    }
+    tag.get_uuid("UUID")
 }
 
 /// A text component of a `custom_name` component value (network NBT) as an NBT tag.
@@ -81,10 +49,6 @@ fn vec3_of(tag: &Compound, key: &str) -> Option<Vec3> {
 
 fn int(tag: &Compound, key: &str) -> Option<i32> {
     entity_nbt::get_int(tag, key)
-}
-
-fn boolean(tag: &Compound, key: &str) -> bool {
-    entity_nbt::get_bool(tag, key).unwrap_or(false)
 }
 
 fn double(tag: &Compound, key: &str) -> Option<f64> {
@@ -120,11 +84,6 @@ pub fn load_entity_base(tag: &Compound) -> Option<LoadedEntity> {
     load_entity(tag)
 }
 
-/// A UUID int array under `key`.
-pub fn uuid_key_of(tag: &Compound, key: &str) -> Option<u128> {
-    uuid_key(tag, key)
-}
-
 fn save_entity(core: &EntityRef<'_>, out: &mut Compound) {
     let name = core.kind().info().name;
     out.insert("id", qualify(name).into_owned());
@@ -137,7 +96,7 @@ fn save_entity(core: &EntityRef<'_>, out: &mut Compound) {
     );
     out.insert("OnGround", core.flags().contains(EntityFlags::ON_GROUND));
     out.insert("PortalCooldown", 0);
-    out.insert("UUID", uuid_ints(core.uuid()));
+    out.insert("UUID", Tag::uuid(core.uuid()));
     entity_nbt::save_flags(core.flags(), out);
 }
 
@@ -241,7 +200,7 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
     }
     super::equipment::save_equipment(&m.equipment, &mut out);
     if let Some(owner) = m.owner {
-        out.insert("Owner", uuid_ints(owner));
+        out.insert("Owner", Tag::uuid(owner));
     }
     // `TamableAnimal.addAdditionalSaveData`, also without an owner; horses have no `Sitting`.
     if matches!(
@@ -254,7 +213,7 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
         match l {
             super::LeashRef::Entity(u) => {
                 let mut c = Compound::new();
-                c.insert("UUID", uuid_ints(u));
+                c.insert("UUID", Tag::uuid(u));
                 out.insert("leash", c);
             }
             super::LeashRef::Knot(p) => out.insert("leash", vec![p.x, p.y, p.z]),
@@ -284,7 +243,7 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
             out.insert("AgeLocked", m.age_locked);
             out.insert("InLove", m.in_love);
             if let Some(cause) = m.love_cause {
-                out.insert("LoveCause", uuid_ints(cause));
+                out.insert("LoveCause", Tag::uuid(cause));
             }
             if m.kind == Kind::Sheep {
                 out.insert("Color", super::fam::classic::sheep(m).color as i8);
@@ -362,7 +321,7 @@ fn load_steering(m: &mut MobData, tag: &Compound) {
         .get("item_based_steering")
         .and_then(Tag::as_compound)
         .unwrap_or(&empty);
-    m.boosting = boolean(steering, "boosting");
+    m.boosting = steering.get_bool_or("boosting", false);
     m.boost_time = int(steering, "boost_time").unwrap_or(0);
     m.boost_total = if m.boosting {
         int(steering, "boost_time_total").unwrap_or(0)
@@ -461,7 +420,7 @@ pub fn load_mob(tag: &Compound, seed: i64) -> Option<LoadedMob> {
         velocity,
         rot: loaded_rotation(y_rot, x_rot),
         uuid,
-        on_ground: boolean(tag, "OnGround"),
+        on_ground: tag.get_bool_or("OnGround", false),
         data: m,
     })
 }
@@ -514,10 +473,10 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
     m.death_time = int(tag, "DeathTime").unwrap_or(0);
     // Elder guardians are persistent from birth (`setPersistenceRequired`), also when
     // generated monuments store them without the key.
-    m.persistent = boolean(tag, "PersistenceRequired")
+    m.persistent = tag.get_bool_or("PersistenceRequired", false)
         || kind == Kind::ElderGuardian && tag.get("PersistenceRequired").is_none();
-    m.no_ai = boolean(tag, "NoAI");
-    m.silent = boolean(tag, "Silent");
+    m.no_ai = tag.get_bool_or("NoAI", false);
+    m.silent = tag.get_bool_or("Silent", false);
     m.custom_name = tag.get("CustomName").and_then(tag_component);
     super::fam::reload_brain(m, tag);
     super::equipment::load(m, tag);
@@ -530,8 +489,8 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
         m.equipment
             .set_guaranteed_drop(crate::item::EquipmentSlot::Saddle);
     }
-    m.can_pick_up_loot = boolean(tag, "CanPickUpLoot");
-    m.left_handed = boolean(tag, "LeftHanded");
+    m.can_pick_up_loot = tag.get_bool_or("CanPickUpLoot", false);
+    m.left_handed = tag.get_bool_or("LeftHanded", false);
     if let Some(r) = int(tag, "home_radius")
         && r >= 0
         && let Some(Tag::IntArray(v)) = tag.get("home_pos")
@@ -540,35 +499,35 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
         m.restrict_radius = r;
         m.restrict_center = soulshale_base::BlockPos::new(v[0], v[1], v[2]);
     }
-    m.owner = uuid_key(tag, "Owner");
+    m.owner = tag.get_uuid("Owner");
     m.tame = m.owner.is_some();
-    m.order_to_sit = boolean(tag, "Sitting");
+    m.order_to_sit = tag.get_bool_or("Sitting", false);
     m.in_sitting_pose = m.order_to_sit;
     m.pending_leash = leash_ref(tag);
     match kind {
         Kind::Zombie => {
-            super::fam::undead::set_baby(m, boolean(tag, "IsBaby"));
-            super::movement::set_can_break_doors(m, boolean(tag, "CanBreakDoors"));
+            super::fam::undead::set_baby(m, tag.get_bool_or("IsBaby", false));
+            super::movement::set_can_break_doors(m, tag.get_bool_or("CanBreakDoors", false));
             super::fam::undead::zombies::load_conversion(m, tag);
         }
         Kind::Creeper => {
             let c = super::fam::classic::creeper_mut(m);
             c.max_swell = int(tag, "Fuse").unwrap_or(30);
             c.explosion_radius = int(tag, "ExplosionRadius").unwrap_or(3);
-            c.powered = boolean(tag, "powered");
-            c.ignited = boolean(tag, "ignited");
+            c.powered = tag.get_bool_or("powered", false);
+            c.ignited = tag.get_bool_or("ignited", false);
         }
         Kind::Cow | Kind::Pig | Kind::Sheep | Kind::Chicken => {
             m.age = int(tag, "Age").unwrap_or(0);
             m.baby = m.age < 0;
             m.in_love = int(tag, "InLove").unwrap_or(0);
-            m.love_cause = uuid_key(tag, "LoveCause");
+            m.love_cause = tag.get_uuid("LoveCause");
             m.forced_age = int(tag, "ForcedAge").unwrap_or(0);
-            m.age_locked = boolean(tag, "AgeLocked");
+            m.age_locked = tag.get_bool_or("AgeLocked", false);
             if kind == Kind::Sheep {
                 super::fam::classic::sheep_mut(m).color =
                     u8::try_from(int(tag, "Color").unwrap_or(0) & 15).unwrap_or(0);
-                m.sheared = boolean(tag, "Sheared");
+                m.sheared = tag.get_bool_or("Sheared", false);
             } else {
                 let (variants, sounds) = super::kinds::farm_registries(kind);
                 let id = |name: &str| {
@@ -602,7 +561,7 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
                     if let Some(t) = int(tag, "EggLayTime") {
                         c.egg_time = t;
                     }
-                    c.jockey = boolean(tag, "IsChickenJockey");
+                    c.jockey = tag.get_bool_or("IsChickenJockey", false);
                 }
             }
         }
@@ -714,7 +673,7 @@ fn load_entity(tag: &Compound) -> Option<LoadedEntity> {
         velocity: entity_nbt::motion(tag.get("Motion")).unwrap_or(Vec3::ZERO),
         rot: loaded_rotation(y_rot, x_rot),
         uuid: uuid_of(tag)?,
-        on_ground: boolean(tag, "OnGround"),
+        on_ground: tag.get_bool_or("OnGround", false),
     })
 }
 
@@ -734,10 +693,10 @@ pub fn save_item(core: &EntityRef<'_>, d: &crate::item_entity::ItemData) -> Comp
         out.insert("CustomName", tag);
     }
     if let Some(t) = d.thrower {
-        out.insert("Thrower", uuid_ints(t));
+        out.insert("Thrower", Tag::uuid(t));
     }
     if let Some(t) = d.target {
-        out.insert("Owner", uuid_ints(t));
+        out.insert("Owner", Tag::uuid(t));
     }
     out.insert("Item", crate::inventory::stack_to_nbt(&d.stack));
     out
@@ -763,13 +722,13 @@ pub fn load_item(
     let mut d = crate::item_entity::ItemData::new(
         stack,
         short("PickupDelay"),
-        uuid_key(tag, "Thrower"),
+        tag.get_uuid("Thrower"),
         crate::item_entity::loaded_random(seed),
     );
     d.age = short("Age");
     d.health = int(tag, "Health").map_or(5, |v| i16::try_from(v).unwrap_or(5));
     d.fire_ticks = int(tag, "Fire").unwrap_or(0).max(0);
-    d.target = uuid_key(tag, "Owner");
+    d.target = tag.get_uuid("Owner");
     d.custom_name = tag.get("CustomName").and_then(tag_component);
     Some((e, d))
 }
@@ -804,7 +763,7 @@ pub fn save_arrow(
     out.insert("PierceLevel", a.pierce_level as i8);
     out.insert("SoundEvent", hit_sound(a));
     if let Some(o) = owner.or(a.owner_uuid) {
-        out.insert("Owner", uuid_ints(o));
+        out.insert("Owner", Tag::uuid(o));
     }
     out.insert("HasBeenShot", a.has_been_shot);
     out.insert("LeftOwner", a.left_owner);
@@ -844,13 +803,13 @@ pub fn load_arrow(
         e,
         super::projectile::ArrowData {
             owner: None,
-            owner_uuid: uuid_key(tag, "Owner"),
+            owner_uuid: tag.get_uuid("Owner"),
             base_damage: damage,
-            in_ground: boolean(tag, "inGround"),
+            in_ground: tag.get_bool_or("inGround", false),
             life: int(tag, "life").unwrap_or(0),
             shake: int(tag, "shake").unwrap_or(0),
-            crit: boolean(tag, "crit"),
-            left_owner: boolean(tag, "LeftOwner"),
+            crit: tag.get_bool_or("crit", false),
+            left_owner: tag.get_bool_or("LeftOwner", false),
             last_state: None,
             tick_count: 0,
             pickup: u8::try_from(int(tag, "pickup").unwrap_or(0).clamp(0, 2)).unwrap_or(0),
@@ -862,7 +821,7 @@ pub fn load_arrow(
             item,
             in_ground_time: 0,
             spectral_duration: int(tag, "Duration").unwrap_or(200),
-            has_been_shot: boolean(tag, "HasBeenShot"),
+            has_been_shot: tag.get_bool_or("HasBeenShot", false),
             pierce_level: u8::try_from(int(tag, "PierceLevel").unwrap_or(0).clamp(0, 127))
                 .unwrap_or(0),
             pierced: Vec::new(),
@@ -901,22 +860,22 @@ fn arrow_item(kind: EntityTypeId, tag: &Compound) -> crate::item::ItemStack {
 /// plugins): what [`save_arrow`] writes, as [`load_arrow`] reads it. Its random, the
 /// entities it pierced and its flight state stay; a new `Owner` is looked up by its UUID.
 pub fn apply_arrow(a: &mut super::projectile::ArrowData, kind: EntityTypeId, tag: &Compound) {
-    let owner_uuid = uuid_key(tag, "Owner");
+    let owner_uuid = tag.get_uuid("Owner");
     if owner_uuid != a.owner_uuid {
         a.owner = None;
     }
     a.owner_uuid = owner_uuid;
     a.base_damage = double(tag, "damage").unwrap_or(2.0);
-    a.in_ground = boolean(tag, "inGround");
+    a.in_ground = tag.get_bool_or("inGround", false);
     a.life = int(tag, "life").unwrap_or(0);
     a.shake = int(tag, "shake").unwrap_or(0);
-    a.crit = boolean(tag, "crit");
-    a.left_owner = boolean(tag, "LeftOwner");
+    a.crit = tag.get_bool_or("crit", false);
+    a.left_owner = tag.get_bool_or("LeftOwner", false);
     a.pickup = u8::try_from(int(tag, "pickup").unwrap_or(0).clamp(0, 2)).unwrap_or(0);
     a.fire = int(tag, "Fire").unwrap_or(0).max(0);
     a.item = arrow_item(kind, tag);
     a.spectral_duration = int(tag, "Duration").unwrap_or(200);
-    a.has_been_shot = boolean(tag, "HasBeenShot");
+    a.has_been_shot = tag.get_bool_or("HasBeenShot", false);
     a.pierce_level = u8::try_from(int(tag, "PierceLevel").unwrap_or(0).clamp(0, 127)).unwrap_or(0);
     a.crossbow_sound = matches!(
         tag.get("SoundEvent"),
@@ -950,7 +909,7 @@ pub fn save_boat(
     match leash {
         Some(super::LeashRef::Entity(u)) => {
             let mut c = Compound::new();
-            c.insert("UUID", uuid_ints(u));
+            c.insert("UUID", Tag::uuid(u));
             out.insert("leash", c);
         }
         Some(super::LeashRef::Knot(p)) => out.insert("leash", vec![p.x, p.y, p.z]),
@@ -1117,16 +1076,13 @@ pub fn apply_minecart(m: &mut crate::minecart::MinecartData, tag: &Compound) {
         m.display_state = Some(state);
     }
     m.display_offset = int(tag, "DisplayOffset").unwrap_or(kind.default_display_offset());
-    m.flipped = boolean(tag, "FlippedRotation");
-    m.first_tick = boolean(tag, "HasTicked");
+    m.flipped = tag.get_bool_or("FlippedRotation", false);
+    m.first_tick = tag.get_bool_or("HasTicked", false);
     match kind {
         MinecartKind::Chest | MinecartKind::Hopper => {
             m.loot_table = load_chest_vehicle(tag, &mut m.items);
             if kind == MinecartKind::Hopper {
-                m.enabled = tag
-                    .get("Enabled")
-                    .and_then(Tag::as_i64)
-                    .is_none_or(|v| v != 0);
+                m.enabled = tag.get_bool_or("Enabled", true);
             }
         }
         MinecartKind::Furnace => {
@@ -1172,8 +1128,8 @@ mod tests {
                 Tag::Double(0.5),
             ])),
         );
-        tag.insert("Owner", Tag::IntArray(uuid_ints(owner)));
-        tag.insert("UUID", Tag::IntArray(uuid_ints(9)));
+        tag.insert("Owner", Tag::uuid(owner));
+        tag.insert("UUID", Tag::uuid(9));
         let (_, arrow) = load_arrow(&tag, Some(1)).unwrap_or_else(|| panic!("arrow"));
         assert_eq!(arrow.owner, None);
         assert_eq!(arrow.owner_uuid, Some(owner));

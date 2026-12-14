@@ -1,6 +1,6 @@
 //! `JigsawBlock`: the connection points of jigsaw structures and `jigsaw_generate`.
 
-use soulshale_base::{BlockPos, Direction};
+use soulshale_base::Direction;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::serverbound::{JigsawGenerate, SetJigsawBlock};
@@ -146,7 +146,7 @@ pub fn handle(level: &mut Level, p: SetJigsawBlock, editor: &Editor<'_>) {
     if !editor.allowed {
         return;
     }
-    let pos = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+    let pos = p.pos;
     let Some(BlockEntity::Jigsaw(jigsaw)) = level.block_entity_mut(pos) else {
         return;
     };
@@ -170,7 +170,7 @@ pub fn handle_generate(level: &mut Level, p: &JigsawGenerate, editor: &Editor<'_
     if !editor.allowed {
         return;
     }
-    let pos = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+    let pos = p.pos;
     let Some(BlockEntity::Jigsaw(jigsaw)) = level.block_entity(pos) else {
         return;
     };

@@ -924,7 +924,7 @@ fn sent_chunks(w: &impl ReadWorld, player: u128, out: &mut dyn FnMut(&i64)) -> R
         .and_then(|id| entities.player(id))
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
     p.connection.chunks.for_each_sent(|pos| {
-        out(&(i64::from(pos.x) & 0xffff_ffff | i64::from(pos.z) << 32));
+        out(&pos.as_long());
     });
     Ok(())
 }

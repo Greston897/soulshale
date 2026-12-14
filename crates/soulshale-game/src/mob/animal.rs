@@ -237,7 +237,7 @@ pub fn breed(
             super::fam::breed_offspring(a, b, &mut child, &mut random);
         }
     }
-    child.age = -24000;
+    child.age = crate::mob::age_lock::baby_start_age(child.kind);
     child.baby = true;
     let uuid = crate::mob::new_uuid();
     // The breed event (`crate::hooks::EventKind::EntityBreed`): the experience is drawn from

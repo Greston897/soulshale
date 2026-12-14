@@ -493,31 +493,13 @@ pub struct Conduit {
 impl Conduit {
     /// `loadAdditional`.
     pub fn load(&mut self, nbt: &Compound) {
-        self.target = match nbt.get("Target") {
-            Some(Tag::IntArray(a)) => match a.as_slice() {
-                [a, b, c, d] => Some(
-                    u128::from(u32::from_ne_bytes(a.to_ne_bytes())) << 96
-                        | u128::from(u32::from_ne_bytes(b.to_ne_bytes())) << 64
-                        | u128::from(u32::from_ne_bytes(c.to_ne_bytes())) << 32
-                        | u128::from(u32::from_ne_bytes(d.to_ne_bytes())),
-                ),
-                _ => None,
-            },
-            _ => None,
-        };
+        self.target = nbt.get_uuid("Target");
     }
 
     /// `saveAdditional`.
     pub fn save(&self, nbt: &mut Compound) {
         if let Some(uuid) = self.target {
-            let part = |shift: u32| {
-                let v = u32::try_from((uuid >> shift) & 0xFFFF_FFFF).unwrap_or(0);
-                i32::from_ne_bytes(v.to_ne_bytes())
-            };
-            nbt.insert(
-                "Target",
-                Tag::IntArray(vec![part(96), part(64), part(32), part(0)]),
-            );
+            nbt.insert("Target", Tag::uuid(uuid));
         }
     }
 }

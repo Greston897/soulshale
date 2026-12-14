@@ -9,6 +9,7 @@
 
 use soulshale_nbt::{Compound, Tag};
 
+use crate::pre120::level::uuid_tag;
 use crate::{compound_mut, list_mut, rename};
 
 /// `ABSTRACT_HORSES` and `TAMEABLE_ANIMALS` of `EntityUUIDFix`: animals with an owner.
@@ -107,16 +108,6 @@ const PROJECTILES: &[&str] = &[
     "minecraft:trident",
     "minecraft:wither_skull",
 ];
-
-/// `AbstractUUIDFix.createUUIDTag`: the four ints of a UUID.
-fn uuid_tag(most: i64, least: i64) -> Tag {
-    Tag::IntArray(vec![
-        (most >> 32) as i32,
-        most as i32,
-        (least >> 32) as i32,
-        least as i32,
-    ])
-}
 
 /// `Dynamic.asLong(0)`.
 fn long(c: &Compound, key: &str) -> i64 {

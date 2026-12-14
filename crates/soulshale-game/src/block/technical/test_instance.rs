@@ -166,10 +166,7 @@ impl Data {
             Tag::String(r) => Rotation::ALL.into_iter().find(|x| rotation_name(*x) == r)?,
             _ => return None,
         };
-        let ignore_entities = match c.get("ignore_entities")? {
-            Tag::Byte(b) => *b != 0,
-            _ => return None,
-        };
+        let ignore_entities = c.get("ignore_entities")?.as_bool()?;
         let status = match c.get("status")? {
             Tag::String(s) => Status::by_name(s)?,
             _ => return None,
@@ -650,7 +647,7 @@ pub(super) fn fill(_block: BlockId, _b: &mut BlockBehaviour) {}
 /// `handleTestInstanceBlockAction`: operators in creative act on a test instance block; the
 /// server's game tests do the rest (they know the test registry).
 pub fn handle(level: &mut Level, packet: TestInstanceBlockAction, editor: &Editor<'_>) {
-    let pos = BlockPos::new(packet.pos.x, packet.pos.y, packet.pos.z);
+    let pos = packet.pos;
     if !editor.allowed || get(level, pos).is_none() {
         return;
     }

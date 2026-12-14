@@ -455,7 +455,7 @@ pub struct ItemPredicate {
 impl ItemPredicate {
     /// Parses an item predicate.
     pub fn parse(v: &Value) -> Res<ItemPredicate> {
-        use crate::item_nbt::{component_from_nbt, component_to_nbt, json_to_nbt};
+        use crate::item_nbt::{component_from_nbt, component_json_to_nbt, component_to_nbt};
         let o = object(v)?;
         let items = match o.get("items").map(IdSet::parse).transpose()? {
             None => None,
@@ -480,8 +480,8 @@ impl ItemPredicate {
             let t = soulshale_protocol::components_nbt::type_by_name(&name)
                 .ok_or_else(|| format!("unknown component {name}"))?;
             // Both sides in the form the stack's wire value converts to.
-            let value =
-                component_from_nbt(t, &json_to_nbt(v)).and_then(|w| component_to_nbt(t, &w));
+            let value = component_from_nbt(t, &component_json_to_nbt(t, v))
+                .and_then(|w| component_to_nbt(t, &w));
             exact.push((t, value));
         }
         let mut predicates = Vec::new();
@@ -659,12 +659,15 @@ impl ExplosionTest {
     }
 
     fn test(&self, c: &soulshale_nbt::Compound) -> bool {
-        let flag = |k: &str| c.get(k).and_then(soulshale_nbt::Tag::as_i64).unwrap_or(0) != 0;
         self.shape
             .as_deref()
             .is_none_or(|s| c.get("shape").and_then(soulshale_nbt::Tag::as_str) == Some(s))
-            && self.twinkle.is_none_or(|t| flag("has_twinkle") == t)
-            && self.trail.is_none_or(|t| flag("has_trail") == t)
+            && self
+                .twinkle
+                .is_none_or(|t| c.get_bool_or("has_twinkle", false) == t)
+            && self
+                .trail
+                .is_none_or(|t| c.get_bool_or("has_trail", false) == t)
     }
 }
 

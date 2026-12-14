@@ -21,7 +21,7 @@ use soulshale_base::hash::FxHashSet;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
-use soulshale_nbt::Compound;
+use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 use soulshale_worldgen::behaviour::StateExt;
 
@@ -80,7 +80,7 @@ pub struct CreakingHeart {
 impl CreakingHeart {
     /// `loadAdditional`: the creaking's UUID, unresolved.
     pub fn load(&mut self, nbt: &Compound) {
-        match nbt.get("creaking").and_then(super::trial_spawner::uuid_of) {
+        match nbt.get_uuid("creaking") {
             Some(uuid) => self.set_uuid(uuid),
             None => self.creaking = None,
         }
@@ -89,7 +89,7 @@ impl CreakingHeart {
     /// `saveAdditional`.
     pub fn save(&self, nbt: &mut Compound) {
         if let Some(link) = self.creaking {
-            nbt.insert("creaking", super::trial_spawner::uuid_tag(link.uuid));
+            nbt.insert("creaking", Tag::uuid(link.uuid));
         }
     }
 

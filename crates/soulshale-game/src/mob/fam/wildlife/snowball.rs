@@ -674,7 +674,7 @@ fn egg_variant(item: Option<&ItemStack>) -> i32 {
 fn spawn_chick(t: &mut MissileTick<'_, '_>, at: Vec3, y_rot: f32, variant: i32) -> bool {
     let seed = crate::mob::new_entity_seed();
     let mut chick = crate::mob::MobData::new(Kind::Chicken, seed);
-    chick.age = -24000;
+    chick.age = crate::mob::age_lock::baby_start_age(chick.kind);
     chick.baby = true;
     chick.variant = variant;
     let height = f64::from(Kind::Chicken.type_id().info().height * 0.5);

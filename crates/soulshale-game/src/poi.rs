@@ -907,7 +907,7 @@ fn scan(
 
 fn unpack_section(chunk: ChunkPos, y: i32, data: &Compound) -> PoiSection {
     let mut s = PoiSection {
-        valid: matches!(data.get("Valid"), Some(Tag::Byte(b)) if *b != 0),
+        valid: data.get_bool_or("Valid", false),
         ..PoiSection::default()
     };
     if let Some(Tag::List(list)) = data.get("Records") {

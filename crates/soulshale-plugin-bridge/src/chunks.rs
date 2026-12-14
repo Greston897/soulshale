@@ -97,7 +97,7 @@ pub fn report_saved(world: &mut dyn crate::PluginPorts, global: &dyn crate::Plug
     }
     let packed: Vec<i64> = saved
         .into_iter()
-        .map(soulshale_game::level::forced::pack)
+        .map(soulshale_base::ChunkPos::as_long)
         .collect();
     let plugins = global.plugin().plugins.clone();
     plugins.chunks_saved(&mut PluginWorld(world, global), &packed);
@@ -134,7 +134,7 @@ macro_rules! chunks_read {
 
             fn force_loaded(&self, _world: WorldHandle, out: &mut dyn FnMut(&i64)) -> Result<()> {
                 for pos in self.level()?.forced.sorted() {
-                    out(&soulshale_game::level::forced::pack(pos));
+                    out(&pos.as_long());
                 }
                 Ok(())
             }
@@ -156,7 +156,7 @@ macro_rules! chunks_read {
             fn loaded(&self, _world: WorldHandle, out: &mut dyn FnMut(&i64)) -> Result<()> {
                 self.level()?
                     .chunks
-                    .for_each_full(&mut |pos| out(&soulshale_game::level::forced::pack(pos)));
+                    .for_each_full(&mut |pos| out(&pos.as_long()));
                 Ok(())
             }
         }

@@ -140,7 +140,7 @@ pub fn handle(
         };
         let s = &player.survival.shoulders;
         let tag = if left { &s.left } else { &s.right };
-        if tag.is_empty() || matches!(tag.get("Silent"), Some(Tag::Byte(b)) if *b != 0) {
+        if tag.is_empty() || tag.get_bool_or("Silent", false) {
             continue;
         }
         let parrot = parrot_variant(tag).is_some();

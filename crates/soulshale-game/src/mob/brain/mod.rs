@@ -883,7 +883,7 @@ pub fn save(brain: &Brain, out: &mut soulshale_nbt::Compound) {
             MemValue::Bool(b) => Tag::Byte(i8::from(*b)),
             MemValue::Int(i) => Tag::Int(*i),
             MemValue::Long(l) => Tag::Long(*l),
-            MemValue::Uuid(u) => uuid_tag(*u),
+            MemValue::Uuid(u) => Tag::uuid(*u),
             MemValue::GlobalPos(g) => global_pos_tag(g),
             MemValue::GlobalPositions(list) => {
                 Tag::List(List(list.iter().map(global_pos_tag).collect()))
@@ -900,17 +900,6 @@ pub fn save(brain: &Brain, out: &mut soulshale_nbt::Compound) {
     let mut c = Compound::new();
     c.insert("memories", memories);
     out.insert("Brain", c);
-}
-
-fn uuid_tag(u: u128) -> soulshale_nbt::Tag {
-    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
-    let v = vec![
-        (u >> 96) as i32,
-        (u >> 64) as i32,
-        (u >> 32) as i32,
-        u as i32,
-    ];
-    soulshale_nbt::Tag::IntArray(v)
 }
 
 fn global_pos_tag(g: &GlobalPos) -> soulshale_nbt::Tag {
@@ -957,16 +946,10 @@ pub fn load(brain: &mut Brain, tag: &soulshale_nbt::Compound) {
         };
         let value = match (m.kind(), v) {
             (ValueKind::Unit, _) => Some(MemValue::Unit),
-            (ValueKind::Bool, Tag::Byte(b)) => Some(MemValue::Bool(*b != 0)),
+            (ValueKind::Bool, t) => t.as_bool().map(MemValue::Bool),
             (ValueKind::Int, Tag::Int(i)) => Some(MemValue::Int(*i)),
             (ValueKind::Long, Tag::Long(l)) => Some(MemValue::Long(*l)),
-            (ValueKind::Uuid, Tag::IntArray(a)) if a.len() == 4 => {
-                #[allow(clippy::cast_sign_loss, reason = "Java's primitive cast")]
-                let u = a
-                    .iter()
-                    .fold(0u128, |acc, &x| (acc << 32) | u128::from(x as u32));
-                Some(MemValue::Uuid(u))
-            }
+            (ValueKind::Uuid, t) => t.as_uuid().map(MemValue::Uuid),
             (ValueKind::GlobalPos, t) => global_pos_of(t).map(MemValue::GlobalPos),
             (ValueKind::GlobalPositions, Tag::List(l)) => Some(MemValue::GlobalPositions(
                 l.0.iter().filter_map(global_pos_of).collect(),

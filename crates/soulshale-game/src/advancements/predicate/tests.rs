@@ -112,7 +112,7 @@ fn item_predicates() {
 fn entity_data_and_collection_sub_predicates() {
     use soulshale_nbt::{Compound, Tag};
     let p = EntityPredicate::parse(&json!({
-        "nbt": "{data:{quest:1},Tags:[\"a\"]}",
+        "nbt": "{data:{quest:1b},Tags:[\"a\"]}",
         "entity_tags": {"all_of": ["a"], "none_of": ["b"]},
         "predicates": {"minecraft:custom_data": {"quest": 1}},
         "components": {"minecraft:custom_data": {"quest": 1}}
@@ -121,7 +121,8 @@ fn entity_data_and_collection_sub_predicates() {
     assert!(p.is_supported() && entity_nbt_wanted());
     let mut v = EntityView::new("minecraft:pig", Vec3::ZERO);
     let mut data = Compound::new();
-    data.insert("quest", Tag::Int(1));
+    // JSON `1` in an NBT pass-through is a byte (`JsonOps.convertTo`), and NBT matches by type.
+    data.insert("quest", Tag::Byte(1));
     let mut nbt = Compound::new();
     nbt.insert("data", Tag::Compound(data));
     nbt.insert(
@@ -210,7 +211,7 @@ fn block_component_matchers() {
         fn block_components(&self, pos: BlockPos) -> Option<Vec<(u16, Box<[u8]>)>> {
             use soulshale_protocol::components::ids::CUSTOM_DATA;
             let mut c = soulshale_nbt::Compound::new();
-            c.insert("k", soulshale_nbt::Tag::Int(2));
+            c.insert("k", soulshale_nbt::Tag::Byte(2));
             let v =
                 crate::item_nbt::component_from_nbt(CUSTOM_DATA, &soulshale_nbt::Tag::Compound(c))?;
             (pos.y == -1).then(|| vec![(CUSTOM_DATA, v)])

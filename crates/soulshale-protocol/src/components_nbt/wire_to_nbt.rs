@@ -2,10 +2,11 @@
 
 use super::{
     Conv, D, F, M, MAX_ELEMENTS, PROPERTY, S, SKIN_PATCH, component_type, is_transient, list_len,
-    make_list, read_tag, same, schema, type_name, unpack_pos,
+    make_list, read_tag, same, schema, type_name,
 };
 use crate::codec::{Error, Reader, Result};
 use crate::types::MAX_STRING;
+use soulshale_base::BlockPos;
 use soulshale_nbt::{Compound, List, Tag};
 
 impl Conv<'_> {
@@ -35,8 +36,11 @@ impl Conv<'_> {
                 tag @ Tag::Compound(_) => tag,
                 _ => return Err(Error::Invalid("expected compound tag")),
             },
-            S::Uuid => Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(r.u128()?).to_vec()),
-            S::BlockPos => Tag::IntArray(unpack_pos(r.i64()?).to_vec()),
+            S::Uuid => Tag::uuid(r.u128()?),
+            S::BlockPos => {
+                let pos = BlockPos::from_long(r.i64()?);
+                Tag::IntArray(vec![pos.x, pos.y, pos.z])
+            }
             S::Enum(names) => {
                 let id = usize::try_from(r.varint()?).map_err(|_| Error::Invalid("enum id"))?;
                 Tag::String((*names.get(id).ok_or(Error::Invalid("enum id"))?).to_owned())

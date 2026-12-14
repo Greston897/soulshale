@@ -481,16 +481,7 @@ fn spawn_other(
         ]),
     );
     tag.insert("Rotation", List(vec![Tag::Float(y_rot), Tag::Float(0.0)]));
-    let words = [
-        (uuid >> 96) as u32,
-        (uuid >> 64) as u32,
-        (uuid >> 32) as u32,
-        uuid as u32,
-    ];
-    tag.insert(
-        "UUID",
-        Tag::IntArray(words.iter().map(|w| w.cast_signed()).collect()),
-    );
+    tag.insert("UUID", Tag::uuid(uuid));
     level.add_fresh_entity(tag, seed, crate::hooks::codes::spawn_reason::SPAWNER)
 }
 

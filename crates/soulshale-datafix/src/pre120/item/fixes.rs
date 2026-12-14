@@ -9,6 +9,7 @@
 use soulshale_nbt::{Compound, List, Tag};
 
 use super::ensure_namespaced;
+use crate::pre120::level::uuid_tag;
 use crate::pre120::tables::{flattened_item, is_damageable_item};
 use crate::pre120::text::plain_json;
 use crate::{compound_mut, get_str, int_or, list_mut};
@@ -322,7 +323,7 @@ pub(super) fn uuids(c: &mut Compound) {
         && let Some(owner) = compound_mut(tag, "SkullOwner")
         && let Some(uuid) = get_str(owner, "Id").and_then(java_uuid)
     {
-        owner.insert("Id", uuid_ints(uuid));
+        owner.insert("Id", uuid_tag(uuid.0, uuid.1));
     }
 }
 
@@ -336,18 +337,8 @@ pub(super) fn uuid_from_most_least(c: &mut Compound, key: &str) {
     if most != 0 && least != 0 {
         c.remove(&most_key);
         c.remove(&least_key);
-        c.insert(key, uuid_ints((most, least)));
+        c.insert(key, uuid_tag(most, least));
     }
-}
-
-/// `AbstractUUIDFix.createUUIDTag`.
-fn uuid_ints((most, least): (i64, i64)) -> Tag {
-    Tag::IntArray(vec![
-        (most >> 32) as i32,
-        most as i32,
-        (least >> 32) as i32,
-        least as i32,
-    ])
 }
 
 /// `UUID.fromString`: five dash separated hexadecimal numbers (`Long.parseLong` with radix

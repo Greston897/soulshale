@@ -261,10 +261,7 @@ fn entry_tag(ents: &Entities, types: &DamageTypes, e: &CombatEntry) -> Tag {
     let uuid = |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map(|e| e.uuid());
     for (name, id) in [("causing", e.source.cause), ("direct", e.source.direct)] {
         if let Some(u) = uuid(id) {
-            c.insert(
-                name,
-                Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(u).to_vec()),
-            );
+            c.insert(name, Tag::uuid(u));
         }
     }
     if let Some(p) = e.source.position {
@@ -293,14 +290,9 @@ fn entry_of(ents: &Entities, types: &DamageTypes, entry: &Compound) -> Result<Da
         .and_then(|t| types.kind(t))
         .ok_or(status::INVALID_ARGUMENT)?;
     let entity = |name: &str| -> Result<Option<EntityId>> {
-        match entry.get(name) {
-            Some(Tag::IntArray(ints)) if ints.len() == 4 => {
-                let uuid = ints.iter().fold(0u128, |acc, word| {
-                    (acc << 32) | u128::from(word.cast_unsigned())
-                });
-                ents.store.by_uuid(uuid).map(Some).ok_or(status::NOT_FOUND)
-            }
-            _ => Ok(None),
+        match entry.get_uuid(name) {
+            Some(uuid) => ents.store.by_uuid(uuid).map(Some).ok_or(status::NOT_FOUND),
+            None => Ok(None),
         }
     };
     let (cause, direct) = (entity("causing")?, entity("direct")?);

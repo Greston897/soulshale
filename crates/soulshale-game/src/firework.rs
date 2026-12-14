@@ -683,8 +683,7 @@ pub fn load(d: &mut MissileData, tag: &Compound) {
         Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
         _ => crate::mob::equipment::stack("minecraft:firework_rocket"),
     };
-    d.ints[SHOT_AT_ANGLE] =
-        i32::from(matches!(tag.get("ShotAtAngle"), Some(Tag::Byte(b)) if *b != 0));
+    d.ints[SHOT_AT_ANGLE] = i32::from(tag.get_bool_or("ShotAtAngle", false));
 }
 
 /// The synched data: the rocket item (8), the attached entity (9), shot at an angle (10).

@@ -195,11 +195,7 @@ pub fn spawn_info(level: &LevelInfo, player: &PlayerData) -> SpawnInfo {
         last_death_location: player.survival.last_death.as_ref().and_then(|(dim, pos)| {
             Some(GlobalPos {
                 dimension: Identifier::new(dim).ok()?,
-                pos: BlockPos {
-                    x: pos.x,
-                    y: pos.y,
-                    z: pos.z,
-                },
+                pos: *pos,
             })
         }),
         portal_cooldown: player.survival.portal.cooldown,

@@ -37,7 +37,8 @@ pub fn component_from_nbt(type_id: u16, tag: &Tag) -> Option<Box<[u8]>> {
     conv::from_nbt(type_id, tag, &InstalledRegistries).ok()
 }
 
-pub use soulshale_protocol::item_defaults::json_to_nbt;
+pub use soulshale_nbt::json::to_nbt as json_to_nbt;
+pub use soulshale_protocol::item_defaults::{component_json_to_nbt, components_json_to_nbt};
 
 /// The wire value of an item type's default component, if it has one.
 pub fn default_component(item: u16, type_id: u16) -> Option<std::borrow::Cow<'static, [u8]>> {

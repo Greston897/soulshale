@@ -145,7 +145,7 @@ impl PoolElement {
                         registry.pool_placed_id(feature).ok_or_else(|| {
                             Error::new("inline placed feature outside a registered template pool")
                         })?,
-                        json_to_tag(feature),
+                        soulshale_nbt::json::to_nbt(feature),
                     ),
                 };
                 Self::Feature(FeaturePoolElement {
@@ -469,7 +469,7 @@ impl SinglePoolElement {
             location,
             saved_processors: match processors_json.as_str() {
                 Some(id) => Tag::String(qualify(id).into_owned()),
-                None => json_to_tag(processors_json),
+                None => soulshale_nbt::json::to_nbt(processors_json),
             },
             projection,
             override_liquid_settings,
@@ -548,30 +548,6 @@ impl SinglePoolElement {
             &mut *ctx.random,
             18,
         )
-    }
-}
-
-/// A JSON value as NBT the way `JsonOps` → `NbtOps` converts it (whole numbers as ints or
-/// longs, others as doubles, booleans as bytes). Only used to write inline processor lists and
-/// placed features (a non-empty one keeps its JSON field order and number forms rather than the
-/// codecs' encoding).
-fn json_to_tag(json: &Value) -> Tag {
-    match json {
-        Value::Null => Tag::Compound(Compound::new()),
-        Value::Bool(b) => Tag::Byte(i8::from(*b)),
-        Value::Number(n) => match n.as_i64() {
-            Some(v) => i32::try_from(v).map_or(Tag::Long(v), Tag::Int),
-            None => Tag::Double(n.as_f64().unwrap_or_default()),
-        },
-        Value::String(s) => Tag::String(s.clone()),
-        Value::Array(items) => Tag::List(List(items.iter().map(json_to_tag).collect())),
-        Value::Object(map) => {
-            let mut compound = Compound::with_capacity(map.len());
-            for (key, value) in map {
-                compound.insert(key.as_str(), json_to_tag(value));
-            }
-            Tag::Compound(compound)
-        }
     }
 }
 

@@ -2036,6 +2036,7 @@ name = "soulshale-nbt"
 version = "0.1.0-beta.33"
 dependencies = [
  "microbench",
+ "serde_json",
  "soulshale-base",
 ]
 

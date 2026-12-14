@@ -160,8 +160,8 @@ impl Level {
             let Tag::Compound(mut nbt) = tag else {
                 continue;
             };
-            if uuid_of(&nbt, "UUID").is_none() {
-                nbt.insert("UUID", crate::mob::nbt::uuid_tag(crate::mob::new_uuid()));
+            if nbt.get_uuid("UUID").is_none() {
+                nbt.insert("UUID", Tag::uuid(crate::mob::new_uuid()));
             }
             if loaded {
                 self.load_entity(nbt);
@@ -367,7 +367,7 @@ impl Level {
     /// stream and whose data has its `UUID`: the plugins' spawn event fires with `reason`.
     /// Returns the new entity unless it is not modelled or a plugin cancelled it.
     pub fn add_fresh_entity(&mut self, nbt: Compound, seed: i64, reason: u32) -> Option<EntityId> {
-        let uuid = uuid_of(&nbt, "UUID")?;
+        let uuid = nbt.get_uuid("UUID")?;
         self.next_entity_seed = Some(seed);
         let ok = self.load_new_entity(nbt, reason);
         self.next_entity_seed = None;
@@ -381,7 +381,7 @@ impl Level {
     /// passengers: `EntityType.create` (a new entity: its random takes the next entity seed)
     /// and `restoreFrom` the stored data. Returns the new entity.
     pub fn load_travelled_entity(&mut self, nbt: Compound) -> Option<EntityId> {
-        let uuid = uuid_of(&nbt, "UUID")?;
+        let uuid = nbt.get_uuid("UUID")?;
         self.next_entity_seed = Some(crate::mob::new_entity_seed());
         let loaded = self.load_entity(nbt);
         self.next_entity_seed = None;
@@ -458,7 +458,7 @@ impl Level {
         };
         let next = self.next_entity_seed.take();
         let seed = next.unwrap_or_else(|| {
-            uuid_of(&nbt, "UUID").map_or(0, |uuid| uuid as i64) ^ self.game_time()
+            nbt.get_uuid("UUID").map_or(0, |uuid| uuid as i64) ^ self.game_time()
         });
         let network_ids = Arc::clone(self.network_ids_arc());
         let mut raw = None;
@@ -578,7 +578,10 @@ impl Level {
         }
         let entity = self.save_with_passengers(root)?;
         let mut out = Compound::with_capacity(2);
-        out.insert("Attach", uuid_tag(self.entities.store.get(vehicle)?.uuid()));
+        out.insert(
+            "Attach",
+            Tag::uuid(self.entities.store.get(vehicle)?.uuid()),
+        );
         out.insert("Entity", Tag::Compound(entity));
         Some(out)
     }
@@ -613,7 +616,7 @@ impl Level {
         let Some(Tag::Compound(entity)) = data.get("Entity") else {
             return;
         };
-        let attach = uuid_of(data, "Attach");
+        let attach = data.get_uuid("Attach");
         let mut loaded = Vec::new();
         let result = self.load_with_passengers(entity.clone(), &mut loaded, false);
         // `addWithUUID`: a vehicle that is in the world already is not added again.
@@ -740,7 +743,7 @@ impl Level {
         } else {
             nbt.remove("NoGravity");
         }
-        nbt.insert("UUID", uuid_tag(entity.uuid()));
+        nbt.insert("UUID", Tag::uuid(entity.uuid()));
         // Fields the game does not model keep their loaded value, else Vanilla's default.
         or_default(&mut nbt, "fall_distance", Tag::Double(0.0));
         or_default(&mut nbt, "Fire", Tag::Short(0));
@@ -765,13 +768,13 @@ impl Level {
                 }
             }
             match data.thrower {
-                Some(thrower) => nbt.insert("Thrower", uuid_tag(thrower)),
+                Some(thrower) => nbt.insert("Thrower", Tag::uuid(thrower)),
                 None => {
                     nbt.remove("Thrower");
                 }
             }
             match data.target {
-                Some(target) => nbt.insert("Owner", uuid_tag(target)),
+                Some(target) => nbt.insert("Owner", Tag::uuid(target)),
                 None => {
                     nbt.remove("Owner");
                 }
@@ -797,7 +800,7 @@ impl Level {
                 nbt.insert("explosion_power", data.explosion_power);
             }
             if let Some(owner) = data.owner.and_then(|o| self.entities.store.get(o)) {
-                nbt.insert("owner", uuid_tag(owner.uuid()));
+                nbt.insert("owner", Tag::uuid(owner.uuid()));
             }
         }
         Some(nbt)
@@ -1022,9 +1025,9 @@ impl Base {
                 x_rot,
                 y_head_rot: y_rot,
             },
-            on_ground: flag(nbt, "OnGround").unwrap_or(false),
-            no_gravity: flag(nbt, "NoGravity").unwrap_or(false),
-            uuid: uuid_of(nbt, "UUID"),
+            on_ground: nbt.get_bool_or("OnGround", false),
+            no_gravity: nbt.get_bool_or("NoGravity", false),
+            uuid: nbt.get_uuid("UUID"),
         }
     }
 }
@@ -1229,13 +1232,13 @@ fn create_entity_in(
         let mut data = ItemData::new(
             stack,
             short("PickupDelay", 0),
-            uuid_of(&nbt, "Thrower"),
+            nbt.get_uuid("Thrower"),
             crate::item_entity::loaded_random(seed),
         );
         data.age = short("Age", 0);
         data.health = short("Health", 5);
         data.fire_ticks = i32::from(short("Fire", 0)).max(0);
-        data.target = uuid_of(&nbt, "Owner");
+        data.target = nbt.get_uuid("Owner");
         data.custom_name = nbt
             .get("CustomName")
             .and_then(crate::mob::nbt::tag_component);
@@ -1286,31 +1289,8 @@ fn or_default(nbt: &mut Compound, name: &str, value: Tag) {
     }
 }
 
-fn flag(nbt: &Compound, name: &str) -> Option<bool> {
-    crate::mob::entity_nbt::get_bool(nbt, name)
-}
-
 fn doubles(v: Vec3) -> List {
     List(vec![Tag::Double(v.x), Tag::Double(v.y), Tag::Double(v.z)])
-}
-
-/// `UUIDUtil.CODEC`: four ints, most significant first.
-fn uuid_tag(uuid: u128) -> Tag {
-    Tag::IntArray(
-        (0..4)
-            .map(|i| (uuid >> (96 - 32 * i)) as u32 as i32)
-            .collect(),
-    )
-}
-
-fn uuid_of(nbt: &Compound, name: &str) -> Option<u128> {
-    match nbt.get(name) {
-        Some(Tag::IntArray(v)) if v.len() == 4 => Some(
-            v.iter()
-                .fold(0u128, |acc, &part| acc << 32 | u128::from(part as u32)),
-        ),
-        _ => None,
-    }
 }
 
 /// A chunk section as the POI manager scans it.

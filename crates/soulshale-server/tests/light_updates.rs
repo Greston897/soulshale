@@ -222,10 +222,8 @@ impl<S: Read + Write> Client<S> {
                 self.chunks.insert((c.x, c.z));
             }
             ClientboundPlay::ForgetLevelChunk(c) => {
-                // `ChunkPos.asLong`: x in the low 32 bits, z in the high ones.
-                #[allow(clippy::cast_possible_truncation, reason = "the halves of the long")]
-                let at = (c.pos as i32, (c.pos >> 32) as i32);
-                self.chunks.remove(&at);
+                let at = soulshale_base::ChunkPos::from_long(c.pos);
+                self.chunks.remove(&(at.x, at.z));
             }
             ClientboundPlay::PlayerPosition(t) => {
                 let pos = t.change.position;

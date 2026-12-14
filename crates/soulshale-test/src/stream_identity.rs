@@ -298,11 +298,7 @@ fn player(name: &str, pos: [f64; 3], yaw: f32, index: usize) -> EntitySpec {
 fn place_on(pos: BlockPos) -> ServerboundPlay {
     ServerboundPlay::UseItemOn(UseItemOn {
         hand: Hand::MainHand,
-        pos: soulshale_protocol::types::BlockPos {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-        },
+        pos,
         face: 1,
         cursor_x: 0.5,
         cursor_y: 1.0,

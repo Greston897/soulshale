@@ -93,7 +93,7 @@ pub fn new_ghastling(seed: i64) -> MobData {
     super::ai::happy_ghast_brain(&mut m);
     m.random = now;
     m.baby = true;
-    m.age = -24000;
+    m.age = crate::mob::age_lock::baby_start_age(m.kind);
     setup_for_age(&mut m);
     register_goals(&mut m);
     m
@@ -934,7 +934,7 @@ mod tests {
         assert_eq!(m.move_ctl.kind, MoveKind::Custom);
         let mut b = MobData::new(Kind::HappyGhast, 1);
         b.baby = true;
-        b.age = -24000;
+        b.age = crate::mob::age_lock::baby_start_age(b.kind);
         setup_for_age(&mut b);
         register_goals(&mut b);
         assert!(b.goals.slots.is_empty());

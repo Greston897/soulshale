@@ -253,7 +253,9 @@ impl TrialConfig {
 
     /// A registry entry (`data/<ns>/trial_spawner/**.json`).
     pub fn from_json(json: &Value) -> TrialConfig {
-        match json_to_nbt(json) {
+        // `SpawnData.entity` is `CompoundTag.CODEC`: Vanilla's number types; the numbers of the
+        // configuration itself are read as any numeric type.
+        match soulshale_nbt::json::convert(json) {
             Tag::Compound(c) => TrialConfig::from_nbt(&c),
             _ => TrialConfig::default(),
         }
@@ -275,27 +277,6 @@ impl TrialConfig {
     /// `ticksBetweenItemSpawners`.
     pub fn ticks_between_item_spawners(&self) -> i64 {
         160
-    }
-}
-
-/// JSON of a registry entry as NBT (numbers become ints or doubles).
-fn json_to_nbt(json: &Value) -> Tag {
-    match json {
-        Value::Null => Tag::Byte(0),
-        Value::Bool(b) => Tag::Byte(i8::from(*b)),
-        Value::Number(n) => match n.as_i64().and_then(|v| i32::try_from(v).ok()) {
-            Some(v) => Tag::Int(v),
-            None => Tag::Double(n.as_f64().unwrap_or(0.0)),
-        },
-        Value::String(s) => Tag::String(s.clone()),
-        Value::Array(a) => Tag::List(List(a.iter().map(json_to_nbt).collect())),
-        Value::Object(o) => {
-            let mut c = Compound::new();
-            for (k, v) in o {
-                c.insert(k.as_str(), json_to_nbt(v));
-            }
-            Tag::Compound(c)
-        }
     }
 }
 
@@ -390,31 +371,11 @@ impl Default for TrialSpawner {
     }
 }
 
-pub(crate) fn uuid_tag(uuid: u128) -> Tag {
-    let parts = [
-        (uuid >> 96) as u32 as i32,
-        (uuid >> 64) as u32 as i32,
-        (uuid >> 32) as u32 as i32,
-        uuid as u32 as i32,
-    ];
-    Tag::IntArray(parts.to_vec())
-}
-
-pub(crate) fn uuid_of(tag: &Tag) -> Option<u128> {
-    match tag {
-        Tag::IntArray(a) if a.len() == 4 => Some(
-            a.iter()
-                .fold(0u128, |acc, &p| (acc << 32) | u128::from(p.cast_unsigned())),
-        ),
-        _ => None,
-    }
-}
-
 /// A UUID set (`UUIDUtil.CODEC_SET`) from NBT.
 pub fn uuid_list(tag: Option<&Tag>) -> Vec<u128> {
     let mut out = Vec::new();
     if let Some(Tag::List(l)) = tag {
-        for u in l.0.iter().filter_map(uuid_of) {
+        for u in l.0.iter().filter_map(Tag::as_uuid) {
             if !out.contains(&u) {
                 out.push(u);
             }
@@ -425,7 +386,7 @@ pub fn uuid_list(tag: Option<&Tag>) -> Vec<u128> {
 
 /// A UUID set as NBT.
 pub fn uuid_list_tag(uuids: impl Iterator<Item = u128>) -> Tag {
-    Tag::List(List(uuids.map(uuid_tag).collect()))
+    Tag::List(List(uuids.map(Tag::uuid).collect()))
 }
 
 impl TrialSpawner {
@@ -635,13 +596,6 @@ fn can_spawn_in_level(level: &Level) -> bool {
     env.spawner_blocks_work && env.difficulty != Difficulty::Peaceful && env.spawn_mobs
 }
 
-/// `BlockPos.asLong`.
-fn pos_long(pos: BlockPos) -> i64 {
-    ((i64::from(pos.x) & 0x3FF_FFFF) << 38)
-        | ((i64::from(pos.z) & 0x3FF_FFFF) << 12)
-        | (i64::from(pos.y) & 0xFFF)
-}
-
 /// `inLineOfSight(level, origin, dest)`: the ray from `dest` hits nothing before the origin's
 /// block (`ClipContext.Block.VISUAL`: glass, grates and bars do not block it).
 pub fn in_line_of_sight(level: &Level, origin: Vec3, dest: Vec3) -> bool {
@@ -730,7 +684,7 @@ fn bad_omen_to_trial_omen(level: &mut Level, player: EntityId) {
 /// `tryDetectPlayers`.
 fn try_detect_players(level: &mut Level, pos: BlockPos, state: TrialState) {
     let game_time = level.game_time();
-    if pos_long(pos).wrapping_add(game_time) % 20 != 0 {
+    if pos.as_long().wrapping_add(game_time) % 20 != 0 {
         return;
     }
     let Some(s) = spawner_mut(level, pos) else {

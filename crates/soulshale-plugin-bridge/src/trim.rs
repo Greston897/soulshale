@@ -125,21 +125,16 @@ fn region_chunks(chunks: &[i64], stamps: &[u64]) -> Result<RegionChunks> {
     if chunks.len() > REGION_CHUNKS {
         return Err(Error::invalid("more chunks than a region has"));
     }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "ChunkPos.toLong: x in the low 32 bits, z in the high ones"
-    )]
-    let unpack = |packed: i64| soulshale_base::ChunkPos::new(packed as i32, (packed >> 32) as i32);
     let Some(&first) = chunks.first() else {
         return Ok(None);
     };
-    let first = unpack(first);
+    let first = soulshale_base::ChunkPos::from_long(first);
     let region = (first.x >> 5, first.z >> 5);
     let list = chunks
         .iter()
         .zip(stamps)
         .map(|(&packed, &stamp)| {
-            let pos = unpack(packed);
+            let pos = soulshale_base::ChunkPos::from_long(packed);
             if (pos.x >> 5, pos.z >> 5) == region {
                 Ok((pos, stamp))
             } else {
@@ -374,7 +369,7 @@ mod tests {
 
     #[test]
     fn chunks_must_lie_in_the_region() {
-        let pack = |x: i32, z: i32| (i64::from(z) << 32) | i64::from(x.cast_unsigned());
+        let pack = |x: i32, z: i32| soulshale_base::ChunkPos::new(x, z).as_long();
         let ok = region_chunks(&[pack(-1, 64), pack(-32, 95)], &[7, 0]).unwrap();
         assert_eq!(
             ok,

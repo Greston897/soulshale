@@ -212,19 +212,18 @@ impl EffectInstance {
 
     fn details_from_nbt(effect: MobEffect, c: &Compound, depth: u32) -> EffectInstance {
         let int = |key: &str| c.get(key).and_then(Tag::as_i64);
-        let flag = |key: &str| int(key).map(|v| v != 0);
         // `ExtraCodecs.UNSIGNED_BYTE`: the byte read as `0..=255`.
         let amplifier = int("amplifier").map_or(0, |v| v & 0xFF);
-        let visible = flag("show_particles").unwrap_or(true);
+        let visible = c.get_bool_or("show_particles", true);
         let mut instance = EffectInstance::with_flags(
             effect,
             int("duration")
                 .and_then(|v| i32::try_from(v).ok())
                 .unwrap_or(0),
             i32::try_from(amplifier).unwrap_or(0),
-            flag("ambient").unwrap_or(false),
+            c.get_bool_or("ambient", false),
             visible,
-            flag("show_icon").unwrap_or(visible),
+            c.get_bool_or("show_icon", visible),
         );
         // The hidden chain is bounded: a crafted file cannot recurse without end.
         if depth < 16

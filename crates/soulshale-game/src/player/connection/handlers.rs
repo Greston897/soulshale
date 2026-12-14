@@ -131,7 +131,7 @@ impl Connection {
             | DigAction::ChangeDestroyDirection
             | DigAction::AbortDestroyBlock
             | DigAction::StopDestroyBlock => {
-                let pos = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+                let pos = p.pos;
                 self.play.handle_action(
                     play,
                     p.action,
@@ -512,11 +512,10 @@ impl Connection {
     /// `handlePickItemFromBlock` (middle click).
     pub(super) fn pick_item_from_block(
         &mut self,
-        pos: soulshale_protocol::types::BlockPos,
+        pos: BlockPos,
         include_data: bool,
         play: &mut PlayContext<'_>,
     ) {
-        let pos = BlockPos::new(pos.x, pos.y, pos.z);
         if !play.actor.within_block_range(pos, 1.0) || !play.level.is_loaded(pos) {
             return;
         }

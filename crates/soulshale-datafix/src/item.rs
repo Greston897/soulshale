@@ -473,13 +473,7 @@ pub(super) fn modifier_ids(modifiers: Vec<Tag>) -> Vec<Tag> {
         let Tag::Compound(modifier) = modifier else {
             continue;
         };
-        let uuid = match modifier.get("uuid") {
-            Some(Tag::IntArray(ints)) if ints.len() == 4 => Some(
-                ints.iter()
-                    .fold(0u128, |acc, &i| acc << 32 | u128::from(i.cast_unsigned())),
-            ),
-            _ => None,
-        };
+        let uuid = modifier.get_uuid("uuid");
         let name = get_str(&modifier, "name").unwrap_or("").to_owned();
         let by_uuid = uuid.and_then(|u| MODIFIER_IDS.iter().find(|(id, _)| *id == u));
         let by_name = NAMES.iter().find(|(n, _)| *n == name).map(|(_, id)| *id);

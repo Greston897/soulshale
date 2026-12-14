@@ -8,6 +8,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use soulshale_base::BlockPos;
 use soulshale_data::block::BlockId;
 use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
@@ -225,13 +226,6 @@ fn item(tag: &Tag, out: &mut Vec<u8>) -> Result<(), OptionsError> {
     Ok(())
 }
 
-/// `BlockPos.asLong`.
-fn block_pos_long(x: i32, y: i32, z: i32) -> i64 {
-    ((i64::from(x) & 0x3FF_FFFF) << 38)
-        | ((i64::from(z) & 0x3FF_FFFF) << 12)
-        | (i64::from(y) & 0xFFF)
-}
-
 /// `VibrationParticleOption`: a block destination (entity sources are refused) and the
 /// arrival time.
 fn vibration(options: &Options<'_>, out: &mut Vec<u8>) -> Result<(), OptionsError> {
@@ -263,7 +257,7 @@ fn vibration(options: &Options<'_>, out: &mut Vec<u8>) -> Result<(), OptionsErro
     };
     let arrival = int(options.get("arrival_in_ticks")?)?;
     write_varint(out, 0);
-    block_pos_long(*x, *y, *z).encode(out);
+    BlockPos::new(*x, *y, *z).as_long().encode(out);
     write_varint(out, arrival);
     Ok(())
 }

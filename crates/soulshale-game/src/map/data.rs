@@ -48,10 +48,6 @@ impl MapData {
             Some(Tag::Int(v)) => Some(*v),
             _ => None,
         };
-        let flag = |k: &str, default: bool| match c.get(k) {
-            Some(Tag::Byte(v)) => *v != 0,
-            _ => default,
-        };
         let dimension = match c.get("dimension") {
             Some(Tag::String(s)) => s.clone(),
             _ => return None,
@@ -64,9 +60,9 @@ impl MapData {
                 Some(Tag::Byte(v)) => (*v).clamp(0, MAX_SCALE),
                 _ => 0,
             },
-            flag("trackingPosition", true),
-            flag("unlimitedTracking", false),
-            flag("locked", false),
+            c.get_bool_or("trackingPosition", true),
+            c.get_bool_or("unlimitedTracking", false),
+            c.get_bool_or("locked", false),
         );
         if let Some(Tag::ByteArray(b)) = c.get("colors")
             && b.len() == 16384

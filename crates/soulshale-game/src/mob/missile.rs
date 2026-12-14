@@ -736,17 +736,6 @@ pub fn shoot_event(out: &mut Vec<crate::survival::Effect>, pos: Vec3, owner: Opt
     );
 }
 
-/// The owner as a UUID array.
-fn uuid_ints(uuid: u128) -> Vec<i32> {
-    let v = vec![
-        (uuid >> 96) as i32,
-        (uuid >> 64) as i32,
-        (uuid >> 32) as i32,
-        uuid as i32,
-    ];
-    v
-}
-
 /// A projectile as entity NBT: the entity, the owner, the item, then the kind's own data.
 pub fn save(core: &EntityRef<'_>, d: &MissileData, owner: Option<u128>) -> Compound {
     let mut out = super::nbt::save_entity_base(core);
@@ -754,7 +743,7 @@ pub fn save(core: &EntityRef<'_>, d: &MissileData, owner: Option<u128>) -> Compo
     if let Some(o) = owner.or(d.owner_uuid)
         && d.kind != MissileKind::EyeOfEnder
     {
-        out.insert("Owner", uuid_ints(o));
+        out.insert("Owner", Tag::uuid(o));
     }
     if !matches!(d.kind, MissileKind::EyeOfEnder | MissileKind::EvokerFangs) {
         if d.left_owner {
@@ -781,9 +770,9 @@ pub fn load(tag: &Compound) -> Option<(super::nbt::LoadedEntity, MissileData)> {
 
 /// What [`save`] writes, read into `d`.
 fn read(d: &mut MissileData, tag: &Compound) {
-    d.owner_uuid = super::nbt::uuid_key_of(tag, "Owner");
-    d.left_owner = crate::mob::entity_nbt::get_bool(tag, "LeftOwner").unwrap_or(false);
-    d.has_been_shot = crate::mob::entity_nbt::get_bool(tag, "HasBeenShot").unwrap_or(false);
+    d.owner_uuid = tag.get_uuid("Owner");
+    d.left_owner = tag.get_bool_or("LeftOwner", false);
+    d.has_been_shot = tag.get_bool_or("HasBeenShot", false);
     d.item = match tag.get("Item") {
         Some(Tag::Compound(c)) => crate::inventory::stack_from_nbt(c),
         _ => default_item(d.kind).map_or_else(ItemStack::default, super::equipment::stack),

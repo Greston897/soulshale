@@ -1017,8 +1017,8 @@ pub fn load_frame(tag: &Compound, pos: Vec3) -> (Frame, bool) {
     };
     f.rotation = super::int(tag, "ItemRotation").unwrap_or(0).rem_euclid(8);
     f.drop_chance = super::float(tag, "ItemDropChance").unwrap_or(1.0);
-    f.fixed = super::flag(tag, "Fixed");
-    (f, super::flag(tag, "Invisible"))
+    f.fixed = tag.get_bool_or("Fixed", false);
+    (f, tag.get_bool_or("Invisible", false))
 }
 
 /// `BlockAttachedEntity.readAdditionalSaveData`: the stored block when it is within 16 blocks

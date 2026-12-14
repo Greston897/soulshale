@@ -83,7 +83,7 @@ fn load_egg_entity(
         ]),
     );
     nbt.insert("Rotation", List(vec![Tag::Float(yaw), Tag::Float(0.0)]));
-    nbt.insert("UUID", crate::mob::nbt::uuid_tag(uuid));
+    nbt.insert("UUID", Tag::uuid(uuid));
     if let Some(name) = component(ids::CUSTOM_NAME) {
         nbt.insert("CustomName", name);
     }
@@ -97,7 +97,7 @@ fn load_egg_entity(
     {
         crate::decoration::stand::merge(&mut nbt, &data);
         nbt.insert("id", ty.name());
-        nbt.insert("UUID", crate::mob::nbt::uuid_tag(uuid));
+        nbt.insert("UUID", Tag::uuid(uuid));
     }
     crate::level::load_detached(ents, network_ids, nbt)
 }
@@ -240,7 +240,7 @@ pub(super) fn spawn_offspring(
                 m.random = random;
             }
         }
-        child.age = -24000;
+        child.age = crate::mob::age_lock::baby_start_age(child.kind);
     } else if super::super::fam::undead::zombies::is_zombie(kind)
         || matches!(kind, Kind::Piglin | Kind::Zoglin)
     {

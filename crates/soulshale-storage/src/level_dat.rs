@@ -233,7 +233,9 @@ impl LevelData {
     pub fn from_nbt(mut data: Compound) -> LevelData {
         let mut take = |name: &str| data.remove(name);
         let int = |tag: Option<Tag>| tag.as_ref().and_then(Tag::as_i64);
-        let flag = |tag: Option<Tag>, default: bool| int(tag).map_or(default, |v| v != 0);
+        let flag = |tag: Option<Tag>, default: bool| {
+            tag.as_ref().and_then(Tag::as_bool).unwrap_or(default)
+        };
         let string = |tag: Option<Tag>| match tag {
             Some(Tag::String(s)) => Some(s),
             _ => None,
@@ -302,14 +304,8 @@ impl LevelData {
             if let Some(name) = settings.get("difficulty").and_then(Tag::as_str) {
                 name.clone_into(&mut out.difficulty);
             }
-            let flag = |name| {
-                settings
-                    .get(name)
-                    .and_then(Tag::as_i64)
-                    .is_some_and(|v| v != 0)
-            };
-            out.hardcore = flag("hardcore");
-            out.difficulty_locked = flag("locked");
+            out.hardcore = settings.get_bool_or("hardcore", false);
+            out.difficulty_locked = settings.get_bool_or("locked", false);
         } else {
             if let Some(id) = legacy_difficulty {
                 match id {

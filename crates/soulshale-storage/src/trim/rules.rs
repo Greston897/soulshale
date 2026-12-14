@@ -111,10 +111,6 @@ fn id(nbt: &Compound) -> &str {
     nbt.get("id").and_then(Tag::as_str).unwrap_or_default()
 }
 
-fn flag(nbt: &Compound, key: &str) -> bool {
-    nbt.get(key).and_then(Tag::as_i64).is_some_and(|v| v != 0)
-}
-
 /// Whether a tag holds something: a non-empty list, compound, string or array, or any number.
 fn filled(tag: Option<&Tag>) -> bool {
     match tag {
@@ -208,7 +204,7 @@ pub fn player_entity(nbt: &Compound) -> bool {
         "ChestedHorse",
     ]
     .iter()
-    .any(|key| flag(nbt, key))
+    .any(|key| nbt.get_bool_or(key, false))
     {
         return true;
     }

@@ -310,13 +310,12 @@ impl FamilyHooks for Hooks {
             m.age = age;
             m.baby = age < 0;
         }
-        m.age_locked = crate::mob::entity_nbt::get_bool(tag, "AgeLocked").unwrap_or(false);
+        m.age_locked = tag.get_bool_or("AgeLocked", false);
         if let Some(f) = int("ForcedAge") {
             m.forced_age = f;
         }
         merchant::load(&mut state_mut(m).merchant, tag);
-        let finalized =
-            crate::mob::entity_nbt::get_bool(tag, "VillagerDataFinalized").unwrap_or(false);
+        let finalized = tag.get_bool_or("VillagerDataFinalized", false);
         let data = tag.get("VillagerData").and_then(Tag::as_compound);
         if finalized || data.is_some() {
             let mut ty = plains();

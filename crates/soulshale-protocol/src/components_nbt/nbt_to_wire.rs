@@ -1,10 +1,11 @@
 //! Conversion of component values from NBT to the wire.
 
 use super::{
-    Conv, F, M, PROPERTY, S, SKIN_PATCH, compound, double, elements, float, int, long, pack_pos,
-    rgb, schema, snbt_or_compound, string, type_by_name, type_name, uuid, write_bool, write_tag,
+    Conv, F, M, PROPERTY, S, SKIN_PATCH, compound, double, elements, float, int, long, rgb, schema,
+    snbt_or_compound, string, type_by_name, type_name, uuid, write_bool, write_tag,
 };
 use crate::codec::{Error, Result, write_len, write_str, write_varint};
+use soulshale_base::BlockPos;
 use soulshale_data::registry::{HolderSetRef, qualify};
 use soulshale_nbt::{Compound, List, Tag};
 use uuid::uuid_from_tag;
@@ -56,7 +57,7 @@ impl Conv<'_> {
                 };
                 let [x, y, z] = <[i32; 3]>::try_from(a.as_slice())
                     .map_err(|_| Error::Invalid("block position length"))?;
-                out.extend_from_slice(&pack_pos(x, y, z).to_be_bytes());
+                out.extend_from_slice(&BlockPos::new(x, y, z).as_long().to_be_bytes());
             }
             S::Enum(names) => {
                 let name = string(tag)?;

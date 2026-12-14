@@ -174,10 +174,7 @@ fn hover_to_nbt(e: &HoverEvent) -> Tag {
         }
         HoverEvent::ShowEntity { id, uuid, name } => {
             c.insert("id", id.as_str());
-            c.insert(
-                "uuid",
-                Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(*uuid).to_vec()),
-            );
+            c.insert("uuid", Tag::uuid(*uuid));
             if let Some(n) = name {
                 c.insert("name", n.to_nbt());
             }

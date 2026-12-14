@@ -61,14 +61,6 @@ fn format_from_nbt(tag: &Tag) -> Option<NumberFormat> {
     })
 }
 
-/// `Codec.BOOL` read from NBT (`NbtOps.getBooleanValue`): `doubleValue() != 0`, so `256` and
-/// `0.5` are `true`.
-fn flag(c: &Compound, key: &str, default: bool) -> bool {
-    c.get(key)
-        .and_then(Tag::as_f64)
-        .map_or(default, |v| v != 0.0)
-}
-
 fn compounds<'a>(data: &'a Compound, key: &str) -> impl Iterator<Item = &'a Compound> {
     let list = match data.get(key) {
         Some(Tag::List(List(v))) => v.as_slice(),
@@ -115,7 +107,7 @@ fn unpack_objective(c: &Compound) -> Option<Objective> {
         name,
         criteria,
         render_type,
-        display_auto_update: flag(c, "display_auto_update", false),
+        display_auto_update: c.get_bool_or("display_auto_update", false),
         number_format: c.get("format").and_then(format_from_nbt),
     })
 }
@@ -143,7 +135,7 @@ fn unpack_score(c: &Compound) -> Score {
             .and_then(Tag::as_i64)
             .and_then(|v| i32::try_from(v).ok())
             .unwrap_or(0),
-        locked: flag(c, "Locked", false),
+        locked: c.get_bool_or("Locked", false),
         display: component(c, "display"),
         number_format: c.get("format").and_then(format_from_nbt),
     }
@@ -277,8 +269,8 @@ impl Scoreboard {
                     t.display_name = display;
                 }
                 t.color = c.get("TeamColor").and_then(Tag::as_str).and_then(color_id);
-                t.allow_friendly_fire = flag(c, "AllowFriendlyFire", true);
-                t.see_friendly_invisibles = flag(c, "SeeFriendlyInvisibles", true);
+                t.allow_friendly_fire = c.get_bool_or("AllowFriendlyFire", true);
+                t.see_friendly_invisibles = c.get_bool_or("SeeFriendlyInvisibles", true);
                 t.prefix = component(c, "MemberNamePrefix").unwrap_or_else(Component::empty);
                 t.suffix = component(c, "MemberNameSuffix").unwrap_or_else(Component::empty);
                 t.nametag_visibility = visibility("NameTagVisibility");
@@ -307,7 +299,7 @@ mod tests {
     use super::*;
     use crate::scoreboard::Team;
 
-    /// Scoreboard booleans are `Codec.BOOL`: `doubleValue() != 0` of any number.
+    /// Scoreboard booleans are `Codec.BOOL`: `byteValue() != 0` of any number.
     #[test]
     fn flags_read_like_codec_bool() {
         let mut c = Compound::new();
@@ -315,11 +307,11 @@ mod tests {
         c.insert("b", Tag::Double(0.5));
         c.insert("c", Tag::Byte(0));
         c.insert("d", Tag::String("x".into()));
-        assert!(flag(&c, "a", false));
-        assert!(flag(&c, "b", false));
-        assert!(!flag(&c, "c", true));
-        assert!(flag(&c, "d", true));
-        assert!(!flag(&c, "missing", false));
+        assert!(!c.get_bool_or("a", true));
+        assert!(!c.get_bool_or("b", true));
+        assert!(!c.get_bool_or("c", true));
+        assert!(c.get_bool_or("d", true));
+        assert!(!c.get_bool_or("missing", false));
     }
 
     #[test]

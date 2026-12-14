@@ -126,8 +126,8 @@ impl RandomSequences {
         if let Some(salt) = number("salt") {
             out.salt = salt as i32;
         }
-        out.include_world_seed = number("include_world_seed").is_none_or(|v| v != 0);
-        out.include_sequence_id = number("include_sequence_id").is_none_or(|v| v != 0);
+        out.include_world_seed = data.get_bool_or("include_world_seed", true);
+        out.include_sequence_id = data.get_bool_or("include_sequence_id", true);
         if let Some(Tag::Compound(sequences)) = data.get("sequences") {
             for (id, entry) in sequences.iter() {
                 let Tag::Compound(entry) = entry else {

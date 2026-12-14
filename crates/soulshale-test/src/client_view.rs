@@ -56,7 +56,7 @@
 //! in it; the game mode after the join tick is compared (abilities, game events, respawns). A frame's view lists the events of every player as
 //! `<player> <event>`, sorted.
 
-use soulshale_base::jcast;
+use soulshale_base::{BlockPos, jcast};
 use std::collections::{BTreeMap, HashMap};
 
 use soulshale_protocol::Packet;
@@ -463,8 +463,7 @@ impl ClientView {
                 let (a, b) = (ab[0], ab[1]);
                 let block = r.varint().map_err(e)?;
                 r.finish(BLOCK_EVENT).map_err(e)?;
-                // `BlockPos.of`: x 26 bits, z 26 bits, y 12 bits.
-                let (x, y, z) = (pos >> 38, pos << 52 >> 52, pos << 26 >> 38);
+                let BlockPos { x, y, z } = BlockPos::from_long(pos);
                 let block = u16::try_from(block)
                     .ok()
                     .and_then(|id| soulshale_data::registry::BLOCK.name(id))

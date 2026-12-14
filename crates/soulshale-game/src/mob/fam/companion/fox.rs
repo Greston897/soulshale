@@ -427,7 +427,7 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         variant
     };
     if ctx.group_index >= 2 {
-        m.age = -24000;
+        m.age = crate::mob::age_lock::baby_start_age(m.kind);
         m.baby = true;
     }
     set_target_goals(m);
@@ -622,12 +622,7 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
 /// `Fox.addAdditionalSaveData`.
 pub fn save(m: &MobData, out: &mut Compound) {
     let s = st(m);
-    let list: Vec<Tag> = s
-        .trusted
-        .iter()
-        .flatten()
-        .map(|&u| Tag::IntArray(super::uuid_ints(u)))
-        .collect();
+    let list: Vec<Tag> = s.trusted.iter().flatten().map(|&u| Tag::uuid(u)).collect();
     out.insert("Trusted", List(list));
     out.insert("Sleeping", flag_of(m, SLEEPING));
     out.insert("Type", if m.variant == 1 { "snow" } else { "red" });
@@ -641,13 +636,9 @@ pub fn load(m: &mut MobData, tag: &Compound) {
     if let Some(Tag::List(l)) = tag.get("Trusted") {
         let mut i = 0;
         for t in &l.0 {
-            if let Tag::IntArray(v) = t
-                && v.len() == 4
+            if let Some(u) = t.as_uuid()
                 && i < 2
             {
-                let u = v
-                    .iter()
-                    .fold(0u128, |acc, &x| (acc << 32) | u128::from(x as u32));
                 trusted[i] = Some(u);
                 i += 1;
             }
@@ -655,13 +646,13 @@ pub fn load(m: &mut MobData, tag: &Compound) {
     }
     m.variant = i32::from(super::string(tag, "Type") == Some("snow"));
     let mut flags = 0;
-    if super::boolean(tag, "Sleeping") {
+    if tag.get_bool_or("Sleeping", false) {
         flags |= SLEEPING;
     }
-    if super::boolean(tag, "Sitting") {
+    if tag.get_bool_or("Sitting", false) {
         flags |= SITTING;
     }
-    if super::boolean(tag, "Crouching") {
+    if tag.get_bool_or("Crouching", false) {
         flags |= CROUCHING;
     }
     let s = st_mut(m);

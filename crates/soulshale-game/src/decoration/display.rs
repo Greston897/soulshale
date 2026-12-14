@@ -15,7 +15,7 @@ use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
-use super::{DecorData, flag, float, int};
+use super::{DecorData, float, int};
 use crate::entities::Entities;
 use crate::item::ItemStack;
 use crate::mob::animal::Interaction as Result;
@@ -254,7 +254,7 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> Option<Display> {
             ("see_through", 2),
             ("default_background", 4),
         ] {
-            if flag(tag, key) {
+            if tag.get_bool_or(key, false) {
                 flags |= bit;
             }
         }
@@ -455,7 +455,7 @@ pub fn entity_data(w: &mut DataWriter<'_>, d: &Display) {
 pub fn load_interaction(tag: &Compound) -> Interaction {
     let action = |key: &str| match tag.get(key) {
         Some(Tag::Compound(c)) => Some(PlayerAction {
-            player: crate::mob::nbt::uuid_key_of(c, "player")?,
+            player: c.get_uuid("player")?,
             timestamp: c.get("timestamp").and_then(Tag::as_i64)?,
         }),
         _ => None,
@@ -463,7 +463,7 @@ pub fn load_interaction(tag: &Compound) -> Interaction {
     Interaction {
         width: float(tag, "width").unwrap_or(1.0),
         height: float(tag, "height").unwrap_or(1.0),
-        response: flag(tag, "response"),
+        response: tag.get_bool_or("response", false),
         attack: action("attack"),
         interaction: action("interaction"),
     }
@@ -477,7 +477,7 @@ pub fn save_interaction(i: &Interaction, out: &mut Compound) {
         match a {
             Some(a) => {
                 let mut c = Compound::new();
-                c.insert("player", crate::mob::nbt::uuid_tag(a.player));
+                c.insert("player", Tag::uuid(a.player));
                 c.insert("timestamp", a.timestamp);
                 out.insert(key, c);
             }

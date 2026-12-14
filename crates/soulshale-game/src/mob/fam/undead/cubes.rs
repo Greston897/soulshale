@@ -171,7 +171,7 @@ pub fn set_size(m: &mut MobData, size: i32, update_health: bool) {
         m.health = m.max_health();
         if sulfur && size == 1 && !m.baby {
             m.baby = true;
-            m.age = -24000;
+            m.age = crate::mob::age_lock::baby_start_age(m.kind);
         }
     }
 }
@@ -335,7 +335,7 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
     if m.kind == Kind::SulfurCube {
         // `AgeableMob.finalizeSpawn` (5 % babies after the first of a group).
         if ctx.group_index > 0 && m.random.next_float() <= 0.05 {
-            m.age = -24000;
+            m.age = crate::mob::age_lock::baby_start_age(m.kind);
             m.baby = true;
         }
         let size = if m.baby { 1 } else { 2 };
@@ -539,7 +539,7 @@ fn split(t: &mut Tick<'_, '_>) {
         new.custom_name.clone_from(&old.custom_name);
         if kind == Kind::SulfurCube {
             new.baby = true;
-            new.age = -24000;
+            new.age = crate::mob::age_lock::baby_start_age(new.kind);
         }
         set_size(&mut new, half, true);
         // The head keeps the constructor's yaw; a size change (`onSyncedDataUpdated(ID_SIZE)`)
@@ -812,22 +812,21 @@ pub fn save(m: &MobData, out: &mut Compound) {
 
 pub fn load(m: &mut MobData, tag: &Compound) {
     let int = |k: &str| crate::mob::entity_nbt::get_int(tag, k);
-    let boolean = |k: &str| crate::mob::entity_nbt::get_bool(tag, k).unwrap_or(false);
     let health = m.health;
     set_size(m, int("Size").unwrap_or(0) + 1, false);
     m.health = health.min(m.max_health());
-    cs_mut(m).was_on_ground = boolean("wasOnGround");
+    cs_mut(m).was_on_ground = tag.get_bool_or("wasOnGround", false);
     if m.kind == Kind::SulfurCube {
         m.age = int("Age").unwrap_or(0);
         m.baby = m.age < 0;
         m.forced_age = int("ForcedAge").unwrap_or(0);
-        m.age_locked = boolean("AgeLocked");
+        m.age_locked = tag.get_bool_or("AgeLocked", false);
         let c = cs_mut(m);
         c.pickup_timer = int("pickup_timer").unwrap_or(0);
-        c.from_bucket = boolean("from_bucket");
+        c.from_bucket = tag.get_bool_or("from_bucket", false);
         c.fuse = int("fuse").unwrap_or(-1);
         c.max_fuse = c.fuse;
-        c.invulnerable = boolean("Invulnerable");
+        c.invulnerable = tag.get_bool_or("Invulnerable", false);
     }
 }
 

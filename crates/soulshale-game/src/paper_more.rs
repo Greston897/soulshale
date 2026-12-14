@@ -67,12 +67,11 @@ impl Default for PaperMore {
 impl PaperMore {
     /// The saved part from the keys of another server an entity was loaded with.
     pub(crate) fn load(foreign: &Compound) -> PaperMore {
-        let flag = |key: &str| !matches!(foreign.get(key), Some(Tag::Byte(0)));
         PaperMore {
-            trader_milk: flag(DRINK_MILK_KEY),
-            trader_potion: flag(DRINK_POTION_KEY),
-            cube_wander: flag(WANDER_KEY),
-            phantom_spawner: crate::mob::nbt::uuid_from_tag(foreign.get(SPAWNING_ENTITY_KEY)),
+            trader_milk: foreign.get_bool_or(DRINK_MILK_KEY, true),
+            trader_potion: foreign.get_bool_or(DRINK_POTION_KEY, true),
+            cube_wander: foreign.get_bool_or(WANDER_KEY, true),
+            phantom_spawner: foreign.get_uuid(SPAWNING_ENTITY_KEY),
             ..PaperMore::default()
         }
     }
@@ -171,7 +170,7 @@ impl Entities {
         if !self.has_hooks() {
             return;
         }
-        let saved = Some((SPAWNING_ENTITY_KEY, Some(crate::mob::nbt::uuid_tag(player))));
+        let saved = Some((SPAWNING_ENTITY_KEY, Some(Tag::uuid(player))));
         self.change_more(id, |m| m.phantom_spawner = Some(player), saved);
     }
 

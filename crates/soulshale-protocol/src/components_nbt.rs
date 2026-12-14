@@ -1049,21 +1049,6 @@ fn list_len(r: &mut Reader<'_>) -> Result<usize> {
     r.len_prefix("list", MAX_ELEMENTS, 1)
 }
 
-/// Packs a block position like `BlockPos.asLong`.
-fn pack_pos(x: i32, y: i32, z: i32) -> i64 {
-    ((i64::from(x) & 0x3FF_FFFF).wrapping_shl(38))
-        | ((i64::from(z) & 0x3FF_FFFF).wrapping_shl(12))
-        | (i64::from(y) & 0xFFF)
-}
-
-/// Unpacks a block position like `BlockPos.of(long)`.
-fn unpack_pos(v: i64) -> [i32; 3] {
-    let part = |shl: u32, shr: u32| -> i32 {
-        i32::try_from(v.wrapping_shl(shl).wrapping_shr(shr)).unwrap_or_default()
-    };
-    [part(0, 38), part(52, 52), part(26, 38)]
-}
-
 // ---- conversion -----------------------------------------------------------------------------
 
 struct Conv<'n> {

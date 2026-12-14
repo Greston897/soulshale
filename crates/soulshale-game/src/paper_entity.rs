@@ -315,7 +315,7 @@ impl Entities {
 
     /// Takes Paper's saved state from the keys of another server an entity was loaded with.
     pub(crate) fn load_paper(&mut self, id: EntityId, foreign: &soulshale_nbt::Compound) {
-        let aware = !matches!(foreign.get(AWARE_KEY), Some(Tag::Byte(0)));
+        let aware = foreign.get_bool_or(AWARE_KEY, true);
         let max_air = match foreign.get(MAX_AIR_KEY) {
             Some(Tag::Int(v)) => Some(*v),
             _ => None,
@@ -329,7 +329,7 @@ impl Entities {
             }
             _ => None,
         };
-        let ticks = !matches!(foreign.get(CAN_TICK_KEY), Some(Tag::Byte(0)));
+        let ticks = foreign.get_bool_or(CAN_TICK_KEY, true);
         self.load_piglin_items(id, foreign);
         let more = crate::paper_more::PaperMore::load(foreign);
         if aware

@@ -646,8 +646,7 @@ pub fn load(d: &mut MissileData, tag: &Compound) {
     if d.kind != MissileKind::Trident {
         return;
     }
-    let boolean = |k: &str| crate::mob::entity_nbt::get_bool(tag, k).unwrap_or(false);
-    d.in_ground = boolean("inGround");
+    d.in_ground = tag.get_bool_or("inGround", false);
     d.ints[0] = crate::mob::entity_nbt::get_int(tag, "life").unwrap_or(0);
     d.shake = crate::mob::entity_nbt::get_int(tag, "shake")
         .map_or(0, |v| u8::try_from(v & 255).unwrap_or(0));
@@ -657,7 +656,12 @@ pub fn load(d: &mut MissileData, tag: &Compound) {
         .get("inBlockState")
         .and_then(crate::level::block_entity::read_state_codec)
         .map_or(0, |state| i32::from(state.0) + 1);
-    d.ints[2] = (d.ints[2] & !DEALT) | if boolean("DealtDamage") { DEALT } else { 0 };
+    d.ints[2] = (d.ints[2] & !DEALT)
+        | if tag.get_bool_or("DealtDamage", false) {
+            DEALT
+        } else {
+            0
+        };
     d.base_damage = crate::mob::entity_nbt::get_double(tag, "damage").unwrap_or(2.0);
     d.pickup = crate::mob::entity_nbt::get_int(tag, "pickup")
         .map_or(0, |v| u8::try_from(v).unwrap_or(0).min(2));

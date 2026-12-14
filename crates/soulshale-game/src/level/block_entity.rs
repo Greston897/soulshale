@@ -140,8 +140,7 @@ impl Shelf {
     fn load(&mut self, nbt: &Compound) {
         self.items = Default::default();
         crate::block::container::load_items(nbt, &mut self.items);
-        self.align_items_to_bottom =
-            matches!(nbt.get("align_items_to_bottom"), Some(Tag::Byte(v)) if *v != 0);
+        self.align_items_to_bottom = nbt.get_bool_or("align_items_to_bottom", false);
     }
 
     fn save(&self, nbt: &mut Compound) {
@@ -1395,11 +1394,7 @@ pub fn update_packet(
     soulshale_nbt::write::write_network_compound(&tag, &mut nbt).ok()?;
     Some(
         soulshale_protocol::packets::play::clientbound::BlockEntityData {
-            pos: soulshale_protocol::types::BlockPos {
-                x: pos.x,
-                y: pos.y,
-                z: pos.z,
-            },
+            pos,
             kind: i32::from(kind),
             nbt,
         },

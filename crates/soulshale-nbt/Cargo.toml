@@ -11,6 +11,13 @@ homepage.workspace = true
 keywords = ["minecraft", "nbt", "snbt"]
 categories = ["encoding", "parser-implementations", "game-development"]
 
+[features]
+# JSON → NBT conversion (`json`).
+json = ["dep:serde_json"]
+
+[dependencies]
+serde_json = { workspace = true, optional = true }
+
 [dev-dependencies]
 microbench.workspace = true
 # The counting allocator of the exploit tests. Without a version, so `cargo publish` leaves it out.

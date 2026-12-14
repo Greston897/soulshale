@@ -99,7 +99,7 @@ impl TestBlock {
             Some(Tag::String(m)) => m.clone(),
             _ => String::new(),
         };
-        self.powered = matches!(nbt.get("powered"), Some(Tag::Byte(b)) if *b != 0);
+        self.powered = nbt.get_bool_or("powered", false);
     }
 
     /// `saveAdditional`.
@@ -386,7 +386,7 @@ pub fn handle(level: &mut Level, packet: SetTestBlock, editor: &Editor<'_>) {
     if !editor.allowed {
         return;
     }
-    let pos = BlockPos::new(packet.pos.x, packet.pos.y, packet.pos.z);
+    let pos = packet.pos;
     if !matches!(level.block_entity(pos), Some(BlockEntity::TestBlock(_))) {
         return;
     }

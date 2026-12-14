@@ -492,15 +492,7 @@ pub fn entity_data(out: &mut Vec<u8>, p: &ThrownPotion, all: bool) {
 /// The potion's NBT (`Projectile` and `ThrowableItemProjectile` fields).
 pub fn save(p: &ThrownPotion, out: &mut Compound) {
     if let Some(u) = p.owner_uuid {
-        out.insert(
-            "Owner",
-            Tag::IntArray(vec![
-                (u >> 96) as i32,
-                (u >> 64) as i32,
-                (u >> 32) as i32,
-                u as i32,
-            ]),
-        );
+        out.insert("Owner", Tag::uuid(u));
     }
     if p.left_owner {
         out.insert("LeftOwner", true);
@@ -514,13 +506,7 @@ pub fn save(p: &ThrownPotion, out: &mut Compound) {
 
 /// Reads a thrown potion's NBT; a missing item is the default potion item of `kind`.
 pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
-    let owner_uuid = match tag.get("Owner") {
-        Some(Tag::IntArray(a)) if a.len() == 4 => Some(
-            a.iter()
-                .fold(0_u128, |acc, &v| (acc << 32) | u128::from(v as u32)),
-        ),
-        _ => None,
-    };
+    let owner_uuid = tag.get_uuid("Owner");
     let stack = match tag.get("Item") {
         Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
         _ => ItemStack::default(),
@@ -539,15 +525,9 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
         owner: None,
         owner_uuid,
         stack,
-        left_owner: tag
-            .get("LeftOwner")
-            .and_then(Tag::as_i64)
-            .is_some_and(|v| v != 0),
+        left_owner: tag.get_bool_or("LeftOwner", false),
         tick_count: 0,
-        has_been_shot: tag
-            .get("HasBeenShot")
-            .and_then(Tag::as_i64)
-            .is_some_and(|v| v != 0),
+        has_been_shot: tag.get_bool_or("HasBeenShot", false),
     }
 }
 

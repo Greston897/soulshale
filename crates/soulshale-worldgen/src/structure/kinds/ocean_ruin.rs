@@ -15,7 +15,7 @@ use soulshale_nbt::Compound;
 
 use crate::Error;
 use crate::blocks::BlockSet;
-use crate::carver::providers::{IntProvider, next_int};
+use crate::carver::providers::IntProvider;
 use crate::feature::kinds::terrain::{fluid_tick_kind, fluid_water};
 use crate::feature::region::{block_entity_type, entity_tag};
 use crate::feature::{WorldGenRegion, field, float_field};
@@ -29,6 +29,7 @@ use crate::template::TemplateRef;
 use crate::template::rule::{BlockEntityModifier, PosRuleTest, ProcessorRule, RuleTest};
 use crate::template::transform::transform;
 use crate::template::{BoundingBox, Mirror, Rotation, StructureProcessor, StructureTemplate};
+use soulshale_base::random::mth_next_int as next_int;
 
 /// `OceanRuinStructure.Type`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

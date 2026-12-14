@@ -311,14 +311,7 @@ pub fn set_respawn(
         if let Ok(dimension) = Identifier::new(dimension) {
             global.roster.players.broadcast(
                 &SetDefaultSpawnPosition {
-                    pos: GlobalPos {
-                        dimension,
-                        pos: soulshale_protocol::types::BlockPos {
-                            x: pos.x,
-                            y: pos.y,
-                            z: pos.z,
-                        },
-                    },
+                    pos: GlobalPos { dimension, pos },
                     yaw,
                     pitch,
                 },

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
-use soulshale_base::jcast::{self, d2f, i2f, index, l2i, len};
+use soulshale_base::jcast::{self, d2f, i2f, index, len};
 use soulshale_chunk::BiomeId;
 use soulshale_chunk::slots::{self, ChunkStatus, Neighbours, OldGeneration};
 use soulshale_data::block::{BlockState, ids};
@@ -532,9 +532,9 @@ impl Blender {
                 let Some(data) = cache.get(area, pos, blocks) else {
                     continue;
                 };
-                height_keys.insert(pack(pos));
+                height_keys.insert(pos.as_long());
                 if dx.abs() <= DENSITY_RANGE_CHUNKS && dz.abs() <= DENSITY_RANGE_CHUNKS {
-                    density_keys.insert(pack(pos));
+                    density_keys.insert(pos.as_long());
                 }
                 by_pos.insert(pos, data);
             }
@@ -546,7 +546,7 @@ impl Blender {
         let entries = |keys: &LongOpenHashSet| -> Vec<Entry> {
             keys.iter()
                 .filter_map(|key| {
-                    let pos = ChunkPos::new(l2i(key), l2i(key >> 32));
+                    let pos = ChunkPos::from_long(key);
                     by_pos.get(&pos).map(|data| Entry {
                         cell_x: pos.x << 2,
                         cell_z: pos.z << 2,
@@ -774,11 +774,6 @@ impl BlendSampler for Blender {
     fn blend_density(&self, x: i32, y: i32, z: i32, noise: f32) -> f32 {
         self.density_at(x, y, z, noise)
     }
-}
-
-/// `ChunkPos.pack(x, z)`.
-fn pack(pos: ChunkPos) -> i64 {
-    i64::from(pos.x.cast_unsigned()) | (i64::from(pos.z) << 32)
 }
 
 /// `heightToOffset(height)`.

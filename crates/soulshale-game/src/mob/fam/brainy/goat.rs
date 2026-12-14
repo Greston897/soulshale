@@ -14,7 +14,7 @@ use soulshale_nbt::Compound;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
-use super::{SpawnContext, entity_event, nbt_bool, spec, state, state_mut};
+use super::{SpawnContext, entity_event, spec, state, state_mut};
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{Shape, Spec};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -204,7 +204,7 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         }
     }
     if ctx.group_index > 0 && m.random.next_float() <= 0.05 {
-        m.age = -24000;
+        m.age = crate::mob::age_lock::baby_start_age(m.kind);
         m.baby = true;
     }
     age_boundary(m);
@@ -339,9 +339,9 @@ pub fn save(m: &MobData, out: &mut Compound) {
 
 pub fn load(m: &mut MobData, tag: &Compound) {
     let s = state_mut(m);
-    s.screaming = nbt_bool(tag, "IsScreamingGoat", false);
-    s.left_horn = nbt_bool(tag, "HasLeftHorn", true);
-    s.right_horn = nbt_bool(tag, "HasRightHorn", true);
+    s.screaming = tag.get_bool_or("IsScreamingGoat", false);
+    s.left_horn = tag.get_bool_or("HasLeftHorn", true);
+    s.right_horn = tag.get_bool_or("HasRightHorn", true);
     age_boundary(m);
 }
 

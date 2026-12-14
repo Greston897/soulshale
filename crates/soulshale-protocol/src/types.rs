@@ -269,45 +269,20 @@ impl DecodeLimited for BitSet {
     }
 }
 
-/// A block position packed into a long: x 26 bits, z 26 bits, y 12 bits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub struct BlockPos {
-    pub x: i32,
-    pub y: i32,
-    pub z: i32,
-}
-
-impl BlockPos {
-    /// Packs into Vanilla's long layout.
-    pub fn pack(self) -> i64 {
-        let x = i64::from(self.x) & 0x3FF_FFFF;
-        let y = i64::from(self.y) & 0xFFF;
-        let z = i64::from(self.z) & 0x3FF_FFFF;
-        x.wrapping_shl(38) | z.wrapping_shl(12) | y
-    }
-
-    /// Unpacks Vanilla's long layout.
-    pub fn unpack(v: i64) -> Self {
-        let x = v.wrapping_shr(38);
-        let y = v.wrapping_shl(52).wrapping_shr(52);
-        let z = v.wrapping_shl(26).wrapping_shr(38);
-        Self {
-            x: i32::try_from(x).unwrap_or(0),
-            y: i32::try_from(y).unwrap_or(0),
-            z: i32::try_from(z).unwrap_or(0),
-        }
-    }
-}
+/// A block position, on the wire as `BlockPos.asLong` (protocol `Position`).
+pub use soulshale_base::BlockPos;
 
 impl Encode for BlockPos {
+    #[inline]
     fn encode(&self, out: &mut Vec<u8>) {
-        self.pack().encode(out);
+        self.as_long().encode(out);
     }
 }
 
 impl Decode for BlockPos {
+    #[inline]
     fn decode(r: &mut Reader<'_>) -> Result<Self> {
-        r.i64().map(Self::unpack)
+        r.i64().map(Self::from_long)
     }
 }
 

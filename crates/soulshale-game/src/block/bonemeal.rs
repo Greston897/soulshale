@@ -196,15 +196,6 @@ fn is_wall_coral(block: BlockId) -> bool {
     tags().ordered_blocks.wall_corals.contains(&block)
 }
 
-/// `Mth.nextInt(random, min, max)`.
-fn next_int_between(level: &mut Level, min: i32, max: i32) -> i32 {
-    if min >= max {
-        min
-    } else {
-        level.random().next_int_bounded(max - min + 1) + min
-    }
-}
-
 fn kind(state: BlockState) -> BlockKind {
     state.block().info().kind
 }
@@ -491,7 +482,7 @@ fn perform(level: &mut Level, pos: BlockPos, state: BlockState, player: u128) {
     let age = state.int("age").unwrap_or(0);
     match kind(state) {
         K::CropBlock | K::CarrotBlock | K::PotatoBlock | K::BeetrootBlock => {
-            let mut increase = next_int_between(level, 2, 5);
+            let mut increase = soulshale_base::random::mth_next_int(level.random(), 2, 5);
             if block == ids::BEETROOTS {
                 increase /= 3;
             }
@@ -503,7 +494,7 @@ fn perform(level: &mut Level, pos: BlockPos, state: BlockState, player: u128) {
             level.set_block(pos, growth::crop_state_for_age(block, age), update::CLIENTS);
         }
         K::StemBlock => {
-            let age = (age + next_int_between(level, 2, 5)).min(7);
+            let age = (age + soulshale_base::random::mth_next_int(level.random(), 2, 5)).min(7);
             let grown = state.set_int("age", age);
             level.set_block(pos, grown, update::CLIENTS);
             if age == 7 {
@@ -994,7 +985,7 @@ fn place_dripleaf(
 
 /// `BigDripleafBlock.placeWithRandomHeight`.
 fn big_dripleaf_with_random_height(level: &mut Level, bottom: BlockPos, facing: Direction) {
-    let desired = next_int_between(level, 2, 5);
+    let desired = soulshale_base::random::mth_next_int(level.random(), 2, 5);
     let mut height = 0;
     let mut pos = bottom;
     while height < desired && dripleaf_can_grow_into(level, pos) {

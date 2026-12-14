@@ -15,7 +15,7 @@ use soulshale_base::{BlockPos, ChunkPos, SectionPos};
 use soulshale_data::block::BlockState;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::live::{
-    EVENT_RANGE, block_pos_long, level_event_packet, particles_reach, sound_packet, sound_range,
+    EVENT_RANGE, level_event_packet, particles_reach, sound_packet, sound_range,
 };
 use soulshale_game::level::{EventKind, Level, LevelOutput, SectionChanges};
 use soulshale_protocol::SharedPacket;
@@ -520,7 +520,7 @@ fn section_pos_long(pos: SectionPos) -> i64 {
 fn block_update(pos: BlockPos, state: u16) -> Arc<SharedPacket> {
     let mut body = Vec::with_capacity(16);
     write_varint(&mut body, ids::BLOCK_UPDATE);
-    body.extend_from_slice(&block_pos_long(pos).to_be_bytes());
+    body.extend_from_slice(&pos.as_long().to_be_bytes());
     write_varint(&mut body, i32::from(state));
     Arc::new(SharedPacket::new(body))
 }
@@ -553,7 +553,7 @@ fn section_blocks_update(
 fn block_event(pos: BlockPos, block: u16, a: i32, b: i32) -> Arc<SharedPacket> {
     let mut body = Vec::with_capacity(16);
     write_varint(&mut body, ids::BLOCK_EVENT);
-    body.extend_from_slice(&block_pos_long(pos).to_be_bytes());
+    body.extend_from_slice(&pos.as_long().to_be_bytes());
     body.push(a as u8);
     body.push(b as u8);
     write_varint(&mut body, i32::from(block));

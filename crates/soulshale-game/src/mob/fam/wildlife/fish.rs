@@ -760,7 +760,7 @@ pub(super) fn save(m: &MobData, out: &mut Compound) {
 pub(super) fn load(m: &mut MobData, tag: &Compound) {
     let kind = m.kind;
     let s = st_mut(m);
-    s.from_bucket = super::boolean(tag, "FromBucket", false);
+    s.from_bucket = tag.get_bool_or("FromBucket", false);
     match kind {
         Kind::Salmon => {
             s.variant = match tag.get("type").and_then(Tag::as_str) {

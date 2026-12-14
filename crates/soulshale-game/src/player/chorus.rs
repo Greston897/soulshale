@@ -176,11 +176,7 @@ pub fn teleport_randomly(
             packet: soulshale_protocol::SharedPacket::of(
                 &soulshale_protocol::packets::play::clientbound::LevelEvent {
                     event: 2017,
-                    pos: soulshale_protocol::types::BlockPos {
-                        x: origin.x,
-                        y: origin.y,
-                        z: origin.z,
-                    },
+                    pos: origin,
                     data,
                     global: false,
                 },

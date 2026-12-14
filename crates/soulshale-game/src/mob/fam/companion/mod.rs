@@ -366,7 +366,7 @@ pub fn tame_by(m: &mut MobData, owner: u128) {
 /// members of a spawn group may be babies.
 pub fn ageable_group(m: &mut MobData, ctx: &SpawnContext<'_>, spawn_baby: bool, chance: f32) {
     if spawn_baby && ctx.group_index > 0 && m.random.next_float() <= chance {
-        m.age = -24000;
+        m.age = crate::mob::age_lock::baby_start_age(m.kind);
         m.baby = true;
     }
 }
@@ -381,7 +381,7 @@ pub fn save_ageable(m: &MobData, out: &mut Compound) {
     }
     out.insert("InLove", m.in_love);
     if let Some(c) = m.love_cause {
-        out.insert("LoveCause", uuid_ints(c));
+        out.insert("LoveCause", Tag::uuid(c));
     }
 }
 
@@ -390,9 +390,9 @@ pub fn load_ageable(m: &mut MobData, tag: &Compound) {
     m.age = int(tag, "Age").unwrap_or(0);
     m.baby = m.age < 0;
     m.forced_age = int(tag, "ForcedAge").unwrap_or(0);
-    m.age_locked = crate::mob::entity_nbt::get_bool(tag, "AgeLocked").unwrap_or(false);
+    m.age_locked = tag.get_bool_or("AgeLocked", false);
     m.in_love = int(tag, "InLove").unwrap_or(0);
-    m.love_cause = crate::mob::nbt::uuid_key_of(tag, "LoveCause");
+    m.love_cause = tag.get_uuid("LoveCause");
 }
 
 /// The `attributes` list of the base values a kind changes (horse stats, tame wolves).
@@ -411,26 +411,9 @@ pub fn save_attributes(m: &MobData, out: &mut Compound) {
     out.insert("attributes", soulshale_nbt::List(list));
 }
 
-/// A UUID as an int array.
-pub fn uuid_ints(u: u128) -> Vec<i32> {
-    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
-    let v = vec![
-        (u >> 96) as i32,
-        (u >> 64) as i32,
-        (u >> 32) as i32,
-        u as i32,
-    ];
-    v
-}
-
 /// An int (or byte/short) value of a compound.
 pub fn int(tag: &Compound, key: &str) -> Option<i32> {
     crate::mob::entity_nbt::get_int(tag, key)
-}
-
-/// A boolean (byte) value of a compound.
-pub fn boolean(tag: &Compound, key: &str) -> bool {
-    crate::mob::entity_nbt::get_bool(tag, key).unwrap_or(false)
 }
 
 /// A string value of a compound.
@@ -1044,7 +1027,7 @@ impl FamilyHooks for Hooks {
             k if is_horse(k) => horse::load(m, tag),
             Kind::Wolf => wolf::load(m, tag),
             Kind::Cat => feline::cat_load(m, tag),
-            Kind::Ocelot => st_mut(m).trusting = boolean(tag, "Trusting"),
+            Kind::Ocelot => st_mut(m).trusting = tag.get_bool_or("Trusting", false),
             Kind::Parrot => m.variant = int(tag, "Variant").unwrap_or(0).clamp(0, 4),
             Kind::Fox => fox::load(m, tag),
             Kind::Panda => panda::load(m, tag),

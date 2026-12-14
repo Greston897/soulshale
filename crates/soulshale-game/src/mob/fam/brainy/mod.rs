@@ -962,7 +962,7 @@ fn animal_bright(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
 fn animal_group_baby(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
     use soulshale_base::random::RandomSource;
     if ctx.group_index > 0 && m.random.next_float() <= 0.05 {
-        m.age = -24000;
+        m.age = crate::mob::age_lock::baby_start_age(m.kind);
         m.baby = true;
     }
 }
@@ -984,13 +984,8 @@ pub fn load_ageable(m: &mut MobData, tag: &Compound) {
     m.age = int("Age").unwrap_or(0);
     m.baby = m.age < 0;
     m.forced_age = int("ForcedAge").unwrap_or(0);
-    m.age_locked = crate::mob::entity_nbt::get_bool(tag, "AgeLocked").unwrap_or(false);
+    m.age_locked = tag.get_bool_or("AgeLocked", false);
     m.in_love = int("InLove").unwrap_or(0);
-}
-
-/// A boolean NBT key.
-pub fn nbt_bool(tag: &Compound, key: &str, default: bool) -> bool {
-    crate::mob::entity_nbt::get_bool(tag, key).unwrap_or(default)
 }
 
 /// An int NBT key.

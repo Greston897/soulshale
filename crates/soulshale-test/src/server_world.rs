@@ -1285,11 +1285,7 @@ impl ScenarioWorld for ServerWorld {
         let packet = if click.attack {
             ServerboundPlay::PlayerAction(PlayerActionPacket {
                 action: DigAction::StartDestroyBlock,
-                pos: soulshale_protocol::types::BlockPos {
-                    x: click.pos.x,
-                    y: click.pos.y,
-                    z: click.pos.z,
-                },
+                pos: click.pos,
                 direction: face,
                 sequence: 0,
             })
@@ -1309,11 +1305,7 @@ impl ScenarioWorld for ServerWorld {
                 } else {
                     Hand::MainHand
                 },
-                pos: soulshale_protocol::types::BlockPos {
-                    x: click.pos.x,
-                    y: click.pos.y,
-                    z: click.pos.z,
-                },
+                pos: click.pos,
                 face: i32::from(face),
                 cursor_x: x as f32,
                 cursor_y: y as f32,

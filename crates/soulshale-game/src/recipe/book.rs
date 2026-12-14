@@ -677,8 +677,10 @@ impl PlayerRecipeBook {
     pub fn load(c: &Compound, book: &Book) -> PlayerRecipeBook {
         let mut out = PlayerRecipeBook::default();
         for ((open_key, filter_key), s) in SETTINGS_KEYS.iter().zip(out.settings.iter_mut()) {
-            let flag = |k: &str| matches!(c.get(k), Some(Tag::Byte(v)) if *v != 0);
-            *s = (flag(open_key), flag(filter_key));
+            *s = (
+                c.get_bool_or(open_key, false),
+                c.get_bool_or(filter_key, false),
+            );
         }
         let ids = |key: &str| -> Vec<String> {
             match c.get(key) {
