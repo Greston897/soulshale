@@ -846,8 +846,12 @@ fn or_default(nbt: &mut Compound, name: &str, value: Tag) {
     }
 }
 
+/// `ValueInput.getBooleanOr(name, false)`: `byteValue() != 0` of any number, so `256` is
+/// `false`.
 pub(crate) fn flag(nbt: &Compound, name: &str) -> bool {
-    nbt.get(name).and_then(Tag::as_i64).is_some_and(|v| v != 0)
+    nbt.get(name)
+        .and_then(crate::mob::entity_nbt::bool_value)
+        .unwrap_or(false)
 }
 
 pub(crate) fn int(nbt: &Compound, name: &str) -> Option<i32> {
@@ -1038,5 +1042,23 @@ pub fn break_in_level(level: &mut Level, id: EntityId) {
             continue;
         }
         crate::block::drops::spawn_item_moving(level, at, stack, None, 10, None);
+    }
+}
+
+#[cfg(test)]
+mod flag_tests {
+    use super::*;
+
+    /// Entity flags read like `getBooleanOr`: `byteValue() != 0`, so `256` is `false`.
+    #[test]
+    fn flags_read_like_java() {
+        let mut c = Compound::new();
+        c.insert("Glowing", Tag::Int(256));
+        c.insert("Silent", Tag::Int(257));
+        c.insert("Fixed", Tag::Double(1.5));
+        assert!(!flag(&c, "Glowing"));
+        assert!(flag(&c, "Silent"));
+        assert!(flag(&c, "Fixed"));
+        assert!(!flag(&c, "Invisible"));
     }
 }

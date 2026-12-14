@@ -212,13 +212,15 @@ pub struct PlayerTime {
 }
 
 impl PlayerTime {
-    /// `getPlayerTime` over the ticks of the world's clock.
+    /// `getPlayerTime` over the ticks of the world's clock: a fixed time counts from the start
+    /// of the day (`clock - clock % 24000`, Java's remainder, so a negative clock rounds toward
+    /// zero).
     pub fn ticks(self, clock: i64) -> i64 {
         if self.relative {
             clock.wrapping_add(self.offset)
         } else {
             clock
-                .wrapping_sub(clock.rem_euclid(24_000))
+                .wrapping_sub(clock.wrapping_rem(24_000))
                 .wrapping_add(self.offset)
         }
     }

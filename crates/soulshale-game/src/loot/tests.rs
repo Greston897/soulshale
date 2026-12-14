@@ -694,3 +694,38 @@ fn filtered_any_enchantment() {
         assert!(!enchanted.is_empty(), "{key}");
     }
 }
+
+/// `set_custom_data` and `set_components` read JSON numbers like the item defaults: an integer
+/// beyond `int` stays a `long` (it was a lossy `double` before).
+#[test]
+fn json_numbers_keep_long_precision() {
+    let tables = LootTables::empty();
+    let ctx = LootContext::empty();
+    let mut rng = XoroshiroRandom::new(1);
+    let mut stack = ItemStack::new(items::STONE.0, 1);
+    let modifier: Value = serde_json::from_str(
+        r#"[{"type": "minecraft:set_custom_data", "tag": {"big": 9007199254740993, "small": 7}},
+            {"type": "minecraft:set_components",
+             "components": {"minecraft:repair_cost": 3}}]"#,
+    )
+    .expect("json");
+    tables
+        .modify(None, Some(&modifier), &mut stack, &ctx, &mut rng)
+        .expect("modifier");
+    let id = soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
+        .expect("custom_data");
+    let names = &soulshale_protocol::item::InstalledRegistries;
+    let nbt = stack
+        .component(id)
+        .and_then(|w| soulshale_protocol::components_nbt::to_nbt(id, w, names).ok())
+        .expect("custom data");
+    let soulshale_nbt::Tag::Compound(c) = nbt else {
+        panic!("not a compound: {nbt:?}");
+    };
+    assert_eq!(
+        c.get("big"),
+        Some(&soulshale_nbt::Tag::Long(9_007_199_254_740_993))
+    );
+    assert_eq!(c.get("small"), Some(&soulshale_nbt::Tag::Int(7)));
+    assert!(stack.component(ids::REPAIR_COST).is_some());
+}

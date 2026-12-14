@@ -257,7 +257,7 @@ impl Parser<'_> {
                     };
                     let id = soulshale_protocol::components_nbt::type_by_name(name)
                         .ok_or_else(|| format!("unknown component {name}"))?;
-                    let value = (!removed).then(|| crate::trading::data::json_to_nbt(value));
+                    let value = (!removed).then(|| crate::item_nbt::json_to_nbt(value));
                     components.push((id, value));
                 }
                 FuncKind::SetComponents(components.into())
@@ -267,7 +267,7 @@ impl Parser<'_> {
                     Value::String(snbt) => {
                         soulshale_nbt::snbt::parse_compound(snbt).map_err(|e| e.to_string())?
                     }
-                    other => match crate::trading::data::json_to_nbt(other) {
+                    other => match crate::item_nbt::json_to_nbt(other) {
                         soulshale_nbt::Tag::Compound(c) => c,
                         _ => return Err("`tag` is not a compound".into()),
                     },
@@ -279,7 +279,7 @@ impl Parser<'_> {
                     .as_array()
                     .ok_or("`lore` is not a list")?
                     .iter()
-                    .map(crate::trading::data::json_to_nbt)
+                    .map(crate::item_nbt::json_to_nbt)
                     .collect();
                 let entity = o
                     .get("entity")

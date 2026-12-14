@@ -29,6 +29,15 @@ pub fn split_identifier(name: &str) -> (&str, &str) {
     }
 }
 
+/// `name` as a full identifier (`namespace:path`, [`split_identifier`]); borrowed when it
+/// already is one.
+pub fn qualify(name: &str) -> std::borrow::Cow<'_, str> {
+    match split_identifier(name) {
+        (namespace, path) if namespace.len() + 1 + path.len() == name.len() => name.into(),
+        (namespace, path) => format!("{namespace}:{path}").into(),
+    }
+}
+
 /// `true` if `name` read as an identifier ([`split_identifier`]) is the full name `full`
 /// (`namespace:path`).
 pub fn is_identifier(full: &str, name: &str) -> bool {
@@ -78,5 +87,20 @@ impl Registry {
         ALL.binary_search_by(|r| r.name.cmp(name))
             .ok()
             .map(|i| ALL[i])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::qualify;
+
+    /// `Identifier.parse`: no namespace or an empty one is `minecraft`.
+    #[test]
+    fn qualify_like_identifier_parse() {
+        assert_eq!(qualify("stone"), "minecraft:stone");
+        assert_eq!(qualify(":stone"), "minecraft:stone");
+        assert_eq!(qualify("minecraft:stone"), "minecraft:stone");
+        assert_eq!(qualify("pack:a/b"), "pack:a/b");
+        assert!(matches!(qualify("pack:a"), std::borrow::Cow::Borrowed(_)));
     }
 }
