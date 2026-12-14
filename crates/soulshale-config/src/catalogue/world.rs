@@ -309,10 +309,12 @@ rules! {
             dragon_arena_in_background: bool = "dragon-arena-in-background", Performance,
                 vanilla = false, balanced = true, spigot = true, performance = true;
             /// Compresses a chunk packet again at this libdeflate level (1 to 12) once a
-            /// second player loads the chunk, in the background: the first players get it at
-            /// the fast network level, later ones about a tenth fewer bytes. 0 = off.
+            /// second player loads the chunk, in the background and only while no other
+            /// background work waits for the CPU: the first players get it at the fast network
+            /// level, later ones fewer bytes: at 9 about 7 % fewer, at 11 about 15 % fewer for
+            /// eight times the CPU time of 9 (generated terrain). 0 = off.
             packet_recompression: u8 = "packet-recompression", Performance, range = [0, 12],
-                vanilla = 11;
+                vanilla = 9;
             /// Keeps loaded chunks that do not tick (the border rings of the view, everything
             /// outside the simulation distance) packed after `cold-after` seconds: "lz4" or
             /// "zstd" (smaller, a little slower to unpack). A packed chunk is unpacked when it

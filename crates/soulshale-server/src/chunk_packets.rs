@@ -106,13 +106,11 @@ impl ChunkPackets {
 
     /// Once per tick: takes the result of the finished recompression job (the copies of
     /// packets that are still cached replace them) and starts the next job for up to
-    /// [`RECOMPRESS_BATCH`] packets asked for again, one job per world at a time, at the
-    /// lowest background priority: a worker takes it only after every waiting background job
-    /// (chunk generation, light, saving), and it compresses its whole batch. It must not wait for
-    /// an empty queue or give way half-way: under steady chunk generation it then never got
-    /// through, the packets stayed at the writers' fast level and every slow connection
-    /// compressed its own smaller copy on the network threads, beside the tick instead of on
-    /// the low-priority workers.
+    /// [`RECOMPRESS_BATCH`] packets another player asked for, one job per world at a time, at
+    /// the lowest background priority. Only spare capacity compresses again: while background
+    /// jobs wait for a worker (chunk generation, loading, light, saving) or for the CPU budget
+    /// ([`Compute::background_waits`]), the packets asked for meanwhile stay at the writers'
+    /// fast level.
     pub(crate) fn recompress(&mut self, compute: &Compute) {
         let cache = self.cache.get_mut();
         if let Some(rx) = &self.recompressing {
@@ -133,6 +131,10 @@ impl ChunkPackets {
         }
         let reused = &mut self.reused.get_mut().chunks;
         if self.recompress_level == 0 || reused.is_empty() {
+            return;
+        }
+        if compute.background_waits() {
+            reused.clear();
             return;
         }
         let mut batch = Vec::new();
@@ -864,10 +866,11 @@ mod tests {
             .collect()
     }
 
-    /// The recompression waits behind the background jobs queued before it (chunk generation,
-    /// light) but never for an empty queue: under steady generation it still gets through.
+    /// Only spare capacity compresses packets again: while a background job waits for the
+    /// only worker, the packets asked for meanwhile stay as they are; once nothing waits, the
+    /// packets another player asks for are compressed again.
     #[test]
-    fn recompression_runs_after_queued_jobs_and_never_starves() {
+    fn recompression_skips_while_background_jobs_wait() {
         let compute =
             Compute::new(Arc::new(ComputePool::new(1).expect("pool"))).with_phase_threads(1);
         let chunks = crate::anti_xray::tests::flat_chunks();
@@ -877,7 +880,7 @@ mod tests {
             soulshale_config::WorldRules::for_profile(soulshale_config::Profile::Balanced).chunks;
         rules.packet_recompression = 4;
         packets.set_rules(&rules);
-        let sinks: Vec<Recorder> = (0..2).map(|_| Recorder::default()).collect();
+        let sinks: Vec<Recorder> = (0..3).map(|_| Recorder::default()).collect();
         let mut players: Vec<PlayerChunks> = sinks
             .iter()
             .map(|sink| {
@@ -886,20 +889,21 @@ mod tests {
                 player
             })
             .collect();
-        let mut rows: Vec<(&mut PlayerChunks, &dyn PacketSink)> = players
-            .iter_mut()
-            .zip(&sinks)
-            .map(|(player, sink)| (player, sink as &dyn PacketSink))
-            .collect();
-        packets.send(
-            &mut rows,
-            &ReadyChanges::default(),
-            &chunks,
-            &block_entities,
-            &compute,
-        );
+        let send = |player: &mut PlayerChunks, sink: &Recorder, packets: &mut ChunkPackets| {
+            let mut rows: Vec<(&mut PlayerChunks, &dyn PacketSink)> = vec![(player, sink)];
+            packets.send(
+                &mut rows,
+                &ReadyChanges::default(),
+                &chunks,
+                &block_entities,
+                &compute,
+            );
+        };
+        let (first, rest) = players.split_first_mut().expect("players");
+        send(first, &sinks[0], &mut packets);
+        send(&mut rest[0], &sinks[1], &mut packets);
         assert!(
-            !packets.reused.borrow().chunks.is_empty(),
+            !packets.reused.get_mut().chunks.is_empty(),
             "the second player reused packets"
         );
 
@@ -911,19 +915,27 @@ mod tests {
             let _ = release_rx.recv();
         });
         started_rx.recv().expect("worker started");
-        let waited = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let ran = Arc::clone(&waited);
-        compute.spawn_background(0, move || {
-            ran.store(true, std::sync::atomic::Ordering::SeqCst);
-        });
+        compute.spawn_background(0, || {});
+        assert!(compute.background_waits());
         packets.recompress(&compute);
         assert!(
-            packets.recompressing.is_some(),
-            "a waiting job held the recompression back"
+            packets.recompressing.is_none(),
+            "compressed while a job waited"
         );
+        assert!(packets.reused.get_mut().chunks.is_empty());
 
         release_tx.send(()).expect("release");
         let start = std::time::Instant::now();
+        while compute.background_waits() {
+            assert!(start.elapsed().as_secs() < 10, "the jobs never ran");
+            std::thread::yield_now();
+        }
+        send(&mut rest[1], &sinks[2], &mut packets);
+        packets.recompress(&compute);
+        assert!(
+            packets.recompressing.is_some(),
+            "a free pool compresses again"
+        );
         while packets.recompressing.is_some() {
             assert!(
                 start.elapsed().as_secs() < 10,
@@ -932,11 +944,8 @@ mod tests {
             std::thread::yield_now();
             packets.recompress(&compute);
         }
-        assert!(
-            waited.load(std::sync::atomic::Ordering::SeqCst),
-            "the recompression ran before the job that waited"
-        );
     }
+
     /// Only another player's request compresses a cached packet again: neither the first
     /// request of a packet encoded ahead nor the same player asking again after its view left
     /// the chunk and came back.

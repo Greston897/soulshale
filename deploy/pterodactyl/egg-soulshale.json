@@ -1075,7 +1075,7 @@
     },
     {
       "name": "Performance: Chunks › Packet Recompression",
-      "description": "Compresses a chunk packet again at this libdeflate level (1 to 12) once a second player loads the chunk, in the background: the first players get it at the fast network level, later ones about a tenth fewer bytes. 0 = off. Applies to every world. Range: 0 to 12. Empty: soulshale.toml decides, else the profile (balanced profile: 11). soulshale.toml: performance.chunks.packet-recompression.",
+      "description": "Compresses a chunk packet again at this libdeflate level (1 to 12) once a second player loads the chunk, in the background and only while no other background work waits for the CPU: the first players get it at the fast network level, later ones fewer bytes: at 9 about 7 % fewer, at 11 about 15 % fewer for eight times the CPU time of 9 (generated terrain). 0 = off. Applies to every world. Range: 0 to 12. Empty: soulshale.toml decides, else the profile (balanced profile: 9). soulshale.toml: performance.chunks.packet-recompression.",
       "env_variable": "SOULSHALE_PERFORMANCE__CHUNKS__PACKET_RECOMPRESSION",
       "default_value": "",
       "user_viewable": true,

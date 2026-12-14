@@ -2361,6 +2361,7 @@ dependencies = [
  "soulshale-datapack",
  "soulshale-nbt",
  "soulshale-platform",
+ "soulshale-protocol",
  "soulshale-storage",
  "soulshale-world",
  "twox-hash",

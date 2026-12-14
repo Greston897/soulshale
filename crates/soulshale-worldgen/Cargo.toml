@@ -47,6 +47,8 @@ wide.workspace = true
 microbench.workspace = true
 # Reads Vanilla worlds in the comparison test.
 soulshale-storage.workspace = true
+# Compresses chunk packets in the benchmarks.
+soulshale-protocol.workspace = true
 # Generates chunks through the chunk runtime in the runtime generation test.
 soulshale-world.workspace = true
 
