@@ -12,6 +12,7 @@ use crate::facts::{self, BiomeId, BlockStateId};
 use crate::heightmap::{Heightmap, HeightmapKind, Heightmaps};
 use crate::light::ChunkLight;
 use crate::section::Section;
+use crate::sky_sources::SkySources;
 
 /// Highest number of sections a dimension can have (4064 blocks).
 pub const MAX_SECTIONS: usize = 254;
@@ -27,11 +28,13 @@ pub struct Chunk {
     /// The blocks while the chunk is generated ([`Self::set_dense`] to [`Self::pack_blocks`]);
     /// the sections' block containers are air meanwhile and must not be read.
     dense: Option<DenseBlocks>,
+    /// The light engine's lowest sky light sources per column, while it keeps them.
+    sky_sources: SkySources,
 }
 
 impl PartialEq for Chunk {
     fn eq(&self, other: &Self) -> bool {
-        // `hot` is a cache of the sections.
+        // `hot` and `sky_sources` are caches of the blocks.
         self.min_section == other.min_section
             && self.sections == other.sections
             && self.light == other.light
@@ -108,6 +111,7 @@ impl Chunk {
                 .dense
                 .as_ref()
                 .map_or(0, super::dense::DenseBlocks::heap_bytes)
+            + self.sky_sources.heap_bytes()
     }
 
     /// An empty chunk (air, one biome) from `min_y` with `height` blocks; both multiples of 16.
@@ -129,6 +133,7 @@ impl Chunk {
             light: ChunkLight::new(count),
             heightmaps: Heightmaps::new(height, &HeightmapKind::LIVE),
             dense: None,
+            sky_sources: SkySources::default(),
         }
     }
 
@@ -197,6 +202,7 @@ impl Chunk {
             light,
             heightmaps: Heightmaps::new(height, &HeightmapKind::LIVE),
             dense,
+            sky_sources: SkySources::default(),
         };
         let mut prime = [false; 6];
         for kind in HeightmapKind::LIVE {
@@ -268,6 +274,17 @@ impl Chunk {
         self.dense.is_some()
     }
 
+    /// The lowest sky light sources per column the light engine keeps with the chunk.
+    #[inline]
+    pub fn sky_sources(&self) -> &SkySources {
+        &self.sky_sources
+    }
+
+    /// Gives back the memory of [`Self::sky_sources`].
+    pub fn forget_sky_sources(&mut self) {
+        self.sky_sources.forget();
+    }
+
     /// The dense blocks, if the chunk is dense.
     #[inline]
     pub fn dense_blocks(&self) -> Option<&DenseBlocks> {
@@ -311,6 +328,14 @@ impl Chunk {
         true
     }
 
+    /// Takes the sky light sources `other`, a copy of this chunk with the same blocks, keeps
+    /// ([`Self::sky_sources`]) if this chunk keeps none.
+    pub fn adopt_sky_sources(&mut self, other: &mut Chunk) {
+        if self.sky_sources.get().is_none() {
+            self.sky_sources = std::mem::take(&mut other.sky_sources);
+        }
+    }
+
     /// Copies the arrays of the chunk that nothing else shares into new allocations; the
     /// contents stay the same. For memory: arrays kept long on allocator pages whose other
     /// blocks were freed keep those pages resident, the copies share pages.
@@ -327,6 +352,7 @@ impl Chunk {
             })
             .collect();
         self.light.compact();
+        self.sky_sources.forget();
         self.heightmaps = self.heightmaps.clone();
         if let Some(dense) = &mut self.dense {
             dense.compact();
@@ -335,6 +361,7 @@ impl Chunk {
 
     /// The section list, for swapping whole sections (cold chunks).
     pub(crate) fn sections_mut(&mut self) -> &mut [Arc<Section>] {
+        self.sky_sources.forget();
         &mut self.sections
     }
 
@@ -345,6 +372,7 @@ impl Chunk {
     pub fn section_mut(&mut self, index: usize) -> &mut Section {
         assert!(self.dense.is_none(), "sections of a dense chunk");
         self.hot.forget(index);
+        self.sky_sources.forget();
         Arc::make_mut(&mut self.sections[index])
     }
 
@@ -521,6 +549,7 @@ impl Chunk {
                 return None;
             }
             let old = dense.set(index, at, state);
+            self.sky_sources.changed((x + z * 16) as usize, row);
             for kind in HeightmapKind::LIVE {
                 self.update_heightmap(kind, x, y, z, state_flags);
             }
@@ -535,6 +564,8 @@ impl Chunk {
         let section = Arc::make_mut(&mut self.sections[index]);
         let old = section.set_block(x, local_y, z, state);
         self.hot.refresh(index, section);
+        self.sky_sources
+            .changed((x + z * 16) as usize, jcast::index(y - self.min_y()));
         for kind in HeightmapKind::LIVE {
             self.update_heightmap(kind, x, y, z, state_flags);
         }
@@ -629,6 +660,16 @@ impl Chunk {
         }
         if !changed {
             return false;
+        }
+        if self.sky_sources.get().is_some() {
+            for (word, mut bits) in (0usize..).zip(writes) {
+                while bits != 0 {
+                    let entry = (word << 6) | bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    self.sky_sources
+                        .changed(entry & 255, index * 16 + (entry >> 8));
+                }
+            }
         }
         if let Some(dense) = &mut self.dense {
             let (states, count) = dense.section_mut(index);

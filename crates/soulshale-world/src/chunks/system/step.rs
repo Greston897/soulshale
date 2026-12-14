@@ -25,6 +25,7 @@ impl ChunkSystem {
                 self.finish_step(pos, next, port);
                 return;
             }
+            ChunkStatus::Light => self.mark_light_read(pos),
             _ => {}
         }
         let Some(holder) = self.protos.get_mut(&pos) else {

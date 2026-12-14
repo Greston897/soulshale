@@ -233,6 +233,7 @@ impl ChunkSystem {
             // A save being encoded answers the load; a full chunk goes to the world.
             let full = encoding.status == ChunkStatus::Full;
             if let Some(holder) = self.protos.get_mut(&pos) {
+                holder.light_read = encoding.status >= ChunkStatus::InitializeLight;
                 holder.chunk = Some(encoding);
                 holder.saved.entities_stored = true;
                 holder.touch(pos, port);

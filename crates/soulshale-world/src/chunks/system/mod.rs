@@ -84,6 +84,9 @@ pub(super) trait LivePort {
     fn relight_queue(&mut self) -> &mut FxHashMap<ChunkPos, Vec<BlockPos>>;
     /// Drops the noise biomes a full chunk kept for its neighbours' retrogen.
     fn drop_retrogen_noise(&mut self, pos: ChunkPos);
+    /// Gives back the sky light sources a full chunk keeps for the light steps around it
+    /// ([`soulshale_chunk::Chunk::sky_sources`]) if nothing else holds the chunk.
+    fn forget_sky_sources(&mut self, pos: ChunkPos);
 }
 
 /// A chunk that became full and goes to the world ([`LivePort::adopt`]).
@@ -142,6 +145,11 @@ pub(super) struct ProtoHolder {
     /// 26.4, `MoveNoiseBiomesFix`): Vanilla loads it as a proto chunk, so the features of its
     /// neighbours write into it until it is full again, unlike a full chunk only lit again.
     pub(super) retrogen: bool,
+    /// Light was computed from the chunk's blocks: a light step or a light update read them
+    /// (also one still running), or the chunk was loaded lit. Until then, a change of its blocks
+    /// needs no light update: light from a chunk's blocks reaches no further than the chunks next
+    /// to it, and the light steps to come there read the blocks as they are then.
+    pub(super) light_read: bool,
     /// The stored chunk is too old to upgrade
     /// ([`TooOldRecord`](soulshale_chunk::slots::TooOldRecord)): the holder keeps an empty
     /// placeholder that takes no step and is never saved, so the record stays as it is.

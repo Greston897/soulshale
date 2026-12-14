@@ -15,9 +15,11 @@
 )]
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use soulshale_base::Direction;
 use soulshale_chunk::light::{ChunkLight, LightNibbles, NIBBLE_BYTES};
+use soulshale_chunk::sky_sources::UNKNOWN;
 use soulshale_chunk::{Chunk, SectionBlocks};
 
 use crate::facts::LightFacts;
@@ -32,6 +34,17 @@ const NORTH: u8 = 1;
 const SOUTH: u8 = 2;
 const WEST: u8 = 4;
 const EAST: u8 = 8;
+
+/// How [`Grid::fill_sky_sources`] finds a chunk's sky light sources.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kept {
+    /// From the blocks.
+    Fresh,
+    /// The ones kept with the chunk, if it keeps them.
+    Use,
+    /// The ones kept with the chunk, which keeps them from now on.
+    Keep,
+}
 
 /// Where the cells of a section of the grid take their blocks from.
 #[derive(Clone, Copy, Debug)]
@@ -359,22 +372,31 @@ impl<'a> Grid<'a> {
     /// cells above the bottom of the world: cells at and above it are sky sources. 0 means the
     /// whole column.
     ///
-    /// Every column is walked down from the highest non-air section until sky light cannot
-    /// pass from one block into the next, section by section over all columns at once.
-    fn lowest_sources(&self, chunk: &Chunk) -> [usize; 256] {
+    /// Every column whose value `known` does not hold ([`UNKNOWN`]) is walked down from the
+    /// highest non-air section until sky light cannot pass from one block into the next,
+    /// section by section over all those columns at once.
+    fn lowest_sources(&self, chunk: &Chunk, known: &[u16; 256]) -> [usize; 256] {
         let mut lowest = [0; 256];
+        let mut open = [0u8; 256];
+        let mut count = 0;
+        for (column, &value) in known.iter().enumerate() {
+            if value == UNKNOWN {
+                open[count] = column as u8;
+                count += 1;
+            } else {
+                lowest[column] = usize::from(value);
+            }
+        }
         let Some(top) = highest_filled_section(chunk) else {
+            for &column in &open[..count] {
+                lowest[usize::from(column)] = 0;
+            }
             return lowest;
         };
         let air = 0u16;
         // Per column still open: the block above the next one and the Y it would return.
         let mut top_state = [air; 256];
         let mut top_y = [(top + 1) * 16; 256];
-        let mut open = [0u8; 256];
-        for (column, slot) in open.iter_mut().enumerate() {
-            *slot = column as u8;
-        }
-        let mut count = 256;
         let facts = self.facts;
         let mut blocks = [air; CELLS];
         for index in (0..=top).rev() {
@@ -463,16 +485,48 @@ impl<'a> Grid<'a> {
         lowest
     }
 
-    /// Finds the sky sources of all present chunks and queues those of the chunks `seed(i)`
-    /// selects, where light can leave them (Vanilla's `propagateLightSources`).
-    pub(crate) fn fill_sky_sources(&mut self, has_sky: bool, seed: impl Fn(usize) -> bool) {
+    /// [`Self::lowest_sources`] of a chunk, kept with the chunk ([`Chunk::sky_sources`]) as
+    /// `kept` says.
+    fn kept_lowest_sources(&self, chunk: &Chunk, kept: Kept) -> [usize; 256] {
+        let values = match kept {
+            Kept::Fresh => None,
+            Kept::Use => chunk.sky_sources().get(),
+            Kept::Keep => Some(chunk.sky_sources().get_or_init()),
+        };
+        let Some(values) = values else {
+            return self.lowest_sources(chunk, &[UNKNOWN; 256]);
+        };
+        let known = values.each_ref().map(|value| value.load(Ordering::Relaxed));
+        if !known.contains(&UNKNOWN) {
+            return known.map(usize::from);
+        }
+        // Only the columns a block change made unknown are walked again.
+        let sources = self.lowest_sources(chunk, &known);
+        for ((value, &source), &was) in values.iter().zip(&sources).zip(&known) {
+            if was == UNKNOWN {
+                // At most the cells of the world plus one section: below `UNKNOWN`.
+                value.store(source as u16, Ordering::Relaxed);
+            }
+        }
+        sources
+    }
+
+    /// Finds the sky sources of all present chunks (kept with chunk `i` as `kept(i)` says) and
+    /// queues those of the chunks `seed(i)` selects, where light can leave them (Vanilla's
+    /// `propagateLightSources`).
+    pub(crate) fn fill_sky_sources(
+        &mut self,
+        has_sky: bool,
+        seed: impl Fn(usize) -> bool,
+        kept: impl Fn(usize) -> Kept,
+    ) {
         if !has_sky || self.height == 0 {
             return;
         }
         let width = self.width;
         for (i, chunk) in self.chunks.iter().enumerate() {
             let Some(chunk) = chunk else { continue };
-            let sources = self.lowest_sources(chunk);
+            let sources = self.kept_lowest_sources(chunk, kept(i));
             // In grid cells; a column open to the bottom also has sources below the world where
             // the chunk keeps light there.
             let below = if self.store[i][0] { 0 } else { self.bottom };
