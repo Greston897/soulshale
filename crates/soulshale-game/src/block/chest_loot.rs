@@ -316,7 +316,7 @@ fn with_context(
     luck: f32,
     player: Option<EntityId>,
     tool: Option<&ItemStack>,
-    f: impl FnOnce(&crate::player::play::GameData, &LootContext<'_>, &mut dyn LootRandom),
+    f: impl FnOnce(&soulshale_gamedata::GameData, &LootContext<'_>, &mut dyn LootRandom),
 ) {
     let level_data = level.game_data_arc().cloned();
     let Some(data) = level_data.as_deref() else {

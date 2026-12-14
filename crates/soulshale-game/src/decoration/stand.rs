@@ -324,7 +324,7 @@ pub fn spawn_stand(
 /// An armor stand made from `stack` in the level's entities, before its spawn event.
 fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> EntityId {
     let level_data = level.game_data_arc().cloned();
-    let seed = crate::mob::new_entity_seed(&level.seeds);
+    let seed = crate::seeds::new_entity_seed(&level.seeds);
     let mut m = MobData::new(Kind::ArmorStand, seed);
     state_mut(&mut m);
     m.y_body_rot = yaw;
@@ -332,7 +332,7 @@ fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> En
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let rot = soulshale_world::entity::Rotation {
         y_rot: yaw,
         x_rot: 0.0,
@@ -347,7 +347,7 @@ fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> En
 /// `EntityType.updateCustomEntityTag`: the `entity_data` component of the item merged into the
 /// new entity's data.
 pub fn apply_entity_data_component(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     stack: &ItemStack,
@@ -383,7 +383,7 @@ pub fn apply_entity_data_component(
         return;
     };
     let uuid = tag.get("UUID").cloned();
-    merge(&mut tag, &data);
+    tag.merge(&data);
     if let Some(u) = uuid {
         tag.insert("UUID", u);
     }
@@ -398,24 +398,14 @@ pub fn apply_entity_data_component(
     }
 }
 
-/// `CompoundTag.merge`: compounds merge, other values replace.
-pub(crate) fn merge(into: &mut Compound, from: &Compound) {
-    for (k, v) in from.iter() {
-        match (into.get_mut(k), v) {
-            (Some(Tag::Compound(a)), Tag::Compound(b)) => merge(a, b),
-            _ => into.insert(k, v.clone()),
-        }
-    }
-}
-
 /// `PREVENT_EQUIPMENT_DROP` (Curse of Vanishing).
-fn prevents_drop(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+fn prevents_drop(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     data.is_some_and(|d| d.prevents_equipment_drop(stack))
 }
 
 /// The stored data of a decoration or decor family mob (for merging).
 fn save_any(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> Option<Compound> {

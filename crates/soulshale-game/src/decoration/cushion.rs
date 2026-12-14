@@ -96,7 +96,7 @@ pub fn placed_color(stack: &ItemStack) -> Option<u8> {
 /// `BlockState.isSuffocating` without the world's block facts: `#causes_suffocation` blocks
 /// with a full collision cube.
 fn suffocating(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: soulshale_data::block::BlockState,
 ) -> bool {
     let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);
@@ -331,7 +331,7 @@ pub fn use_on(
         .map(Box::from);
     let yaw = (super::data_2d(super::from_y_rot(y_rot)) * 90) as f32;
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let id = super::spawn(
         level_data.as_deref(),
         &mut level.entities,

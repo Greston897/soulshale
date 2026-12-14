@@ -38,7 +38,7 @@ pub fn fire(
 
 /// The view of an entity with its vehicle (and the vehicle's passengers).
 pub fn snapshot(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> Option<Snapshot> {
@@ -63,7 +63,7 @@ pub fn snapshot(
 
 /// The views of entities (`createContext` of each).
 pub fn snapshots(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     ids: &[EntityId],
 ) -> Vec<EntityView<'static>> {
@@ -116,7 +116,7 @@ fn has_variant_component(kind: Kind) -> bool {
 
 /// The view of a mob's target (without its own target, vehicle or passengers).
 fn target_view(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> Option<Box<EntityView<'static>>> {
@@ -125,7 +125,7 @@ fn target_view(
 
 /// The view of one entity without vehicle and passengers.
 fn base(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> Option<EntityView<'static>> {
@@ -134,7 +134,7 @@ fn base(
 
 /// [`base`]; `with_target` follows a mob's target one level.
 fn base_inner(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
     with_target: bool,
@@ -262,7 +262,7 @@ fn base_inner(
 
 /// `DamageSource` as the damage source predicates see it.
 pub fn damage_view(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     types: &DamageTypes,
     source: &DamageSource,
@@ -280,7 +280,7 @@ pub fn damage_view(
 
 /// A damage event (`DamagePredicate.matches` arguments).
 pub fn damage_event(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     types: &DamageTypes,
     source: &DamageSource,
@@ -319,7 +319,7 @@ pub enum PendingCombat {
 
 /// Fires the triggers of a player's [`PendingCombat`] with the entities as they are now.
 pub fn resolve_combat(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     types: &DamageTypes,
     player: EntityId,

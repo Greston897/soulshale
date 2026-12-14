@@ -17,11 +17,11 @@ use std::sync::OnceLock;
 use crate::hooks::codes::spawn_reason;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{EntityId, NewEntity, Rotation};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::data;
 use super::special::SpecialData;
@@ -91,7 +91,7 @@ fn state_mut(m: &mut MobData) -> Option<&mut State> {
 /// Whether an entity type is in `#wither_friends` (`#undead`: `#skeletons`, `#zombies`, the
 /// wither and the phantom).
 pub fn is_wither_friend(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     kind: soulshale_data::entity::EntityTypeId,
 ) -> bool {
     static IDS: OnceLock<Vec<u16>> = OnceLock::new();
@@ -306,7 +306,7 @@ pub fn check_spawn(
     };
     make_invulnerable(&mut m);
     m.y_body_rot = yaw;
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let id = crate::mob::spawn(
         &mut level.entities,
@@ -393,7 +393,7 @@ impl WitherGoal {
 
 /// `registerGoals`.
 pub fn register_goals(m: &mut MobData) {
-    let bar = crate::mob::random_uuid(&mut m.random);
+    let bar = crate::seeds::random_uuid(&mut m.random);
     if let Some(s) = state_mut(m) {
         s.bar_id = bar;
     }
@@ -908,7 +908,7 @@ fn perform_ranged_attack(t: &mut Tick<'_, '_>, head: usize, at: Vec3, dangerous:
     let direction = (at - from).normalize();
     let rot = t.core().rot();
     let owner = t.id;
-    let uuid = crate::mob::new_entity_uuid(&t.level.seeds);
+    let uuid = crate::seeds::new_entity_uuid(&t.level.seeds);
     spawn_skull(
         t.level, t.ents, owner, from, direction, rot, dangerous, uuid,
     );
@@ -1233,7 +1233,7 @@ pub fn on_death(
         return;
     };
     // `spawnAtLocation`: `new ItemEntity(level, x, y, z, stack)` draws from its own random.
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     let mut data = crate::item_entity::ItemData::new(
         crate::item::ItemStack::new(item, 1),
         10,

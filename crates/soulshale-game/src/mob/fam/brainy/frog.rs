@@ -329,7 +329,7 @@ fn init_memories(m: &mut MobData, random: &mut impl RandomSource) {
 
 /// `finalizeSpawn`: the variant of the biome, then the jump cooldown.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -840,7 +840,7 @@ fn eat_entity(t: &mut Tick<'_, '_>) {
             };
             if let Some(p) = bh::entity_pos(t, target) {
                 let (uuid, y_rot, velocity, item_random) =
-                    crate::mob::new_item_entity(&t.level.seeds);
+                    crate::seeds::new_item_entity(&t.level.seeds);
                 t.env.out.push(crate::survival::Effect::DropItem {
                     dropper: None,
                     random: item_random,

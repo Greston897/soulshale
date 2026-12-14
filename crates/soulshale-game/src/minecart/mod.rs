@@ -16,6 +16,7 @@ mod movement;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::PosExt;
 use soulshale_data::block::property::{FACING, LIT};
 use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_data::entity::{EntityTypeId, ids};
@@ -25,7 +26,6 @@ use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
-use soulshale_worldgen::behaviour::PosExt;
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -962,7 +962,7 @@ pub(crate) fn spawn_at_location(
     stack: ItemStack,
     dropper: Option<(u128, soulshale_data::entity::EntityTypeId)>,
 ) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper,
         random: item_random,
@@ -1000,7 +1000,7 @@ pub(crate) fn drop_contents(env: &mut Env<'_>, pos: Vec3, items: &[ItemStack]) {
             let velocity = Vec3::new(triangle(0.0), triangle(0.2), triangle(0.0));
             // `new ItemEntity(level, x, y, z, stack)` draws its yaw and first motion from the
             // item's own random.
-            let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
             env.out.push(Effect::DropItem {
                 dropper: None,
                 random: item_random,

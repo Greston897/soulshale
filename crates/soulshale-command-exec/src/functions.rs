@@ -7,12 +7,12 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::syntax::CommandId;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, FunctionRef, GameValue};
 use soulshale_data::registry::HolderSetRef;
 use soulshale_datapack::OpenedPack;
 use soulshale_datapack::resource::java_trim;
-use soulshale_game::commands::CommandId;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::text::{Arg, Component};
 
@@ -289,7 +289,7 @@ pub fn load(
     global: &Parts<'_>,
     frame: &dyn crate::CommandFrame,
     packs: &[OpenedPack],
-    game: Option<Arc<soulshale_game::player::play::GameData>>,
+    game: Option<Arc<soulshale_gamedata::GameData>>,
     tags: Option<Arc<crate::systems::RegistryTags>>,
     advancements: Option<Arc<soulshale_game::advancements::Advancements>>,
 ) -> FunctionLibrary {
@@ -684,7 +684,7 @@ pub fn arguments(
 pub fn function_sender(source: &CommandSource) -> CommandSource {
     let mut out = source.clone();
     out.silent = true;
-    out.level = out.level.max(soulshale_game::commands::level::GAMEMASTERS);
+    out.level = out.level.max(crate::syntax::level::GAMEMASTERS);
     out
 }
 
@@ -696,7 +696,7 @@ pub fn game_loop_sender(
     let mut source = CommandSource::new(
         frame.arc(),
         SourceKind::Server,
-        soulshale_game::commands::level::GAMEMASTERS,
+        crate::syntax::level::GAMEMASTERS,
         WorldId(0),
         global.systems.game.spawn(),
         (0.0, 0.0),

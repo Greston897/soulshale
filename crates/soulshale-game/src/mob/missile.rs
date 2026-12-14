@@ -279,7 +279,7 @@ pub fn spawn_from(
     rot: Rotation,
     data: MissileData,
 ) -> EntityId {
-    let uuid = crate::mob::new_entity_uuid(&t.level.seeds);
+    let uuid = crate::seeds::new_entity_uuid(&t.level.seeds);
     spawn_owned(t, uuid, pos, velocity, rot, data)
 }
 
@@ -293,8 +293,8 @@ pub fn margin(life: i32) -> f64 {
 /// The own random of a projectile a mob is about to shoot (`Entity.random`, seeded like every
 /// new entity): `Projectile.shoot` draws its spread from it. Spawn the projectile with
 /// [`spawn_shot`] then.
-pub fn new_projectile_random(seeds: &crate::mob::Seeds) -> soulshale_base::random::LegacyRandom {
-    soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(seeds))
+pub fn new_projectile_random(seeds: &crate::seeds::Seeds) -> soulshale_base::random::LegacyRandom {
+    soulshale_base::random::LegacyRandom::new(crate::seeds::new_entity_seed(seeds))
 }
 
 /// [`spawn_from`] for a projectile that took its seed in [`new_projectile_random`].
@@ -307,7 +307,7 @@ pub fn spawn_shot(
 ) -> EntityId {
     spawn_owned(
         t,
-        crate::mob::new_uuid(&t.level.seeds),
+        crate::seeds::new_uuid(&t.level.seeds),
         pos,
         velocity,
         rot,
@@ -360,7 +360,7 @@ fn spawn_owned(
 /// launch (it is gone again).
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn_from_rotation(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     source: EntityId,
@@ -379,7 +379,7 @@ pub fn spawn_from_rotation(
     );
     let known = crate::spear::known_movement(ents, source);
     let mut own = new_projectile_random(seeds);
-    let projectile_uuid = crate::mob::new_uuid(seeds);
+    let projectile_uuid = crate::seeds::new_uuid(seeds);
     let dir = direction_from_rotation(rot.x_rot, rot.y_rot, y_offset);
     let (velocity, shot_rot) = crate::mob::projectile::shoot(&mut own, dir, pow, uncertainty);
     let velocity = velocity + Vec3::new(known.x, if on_ground { 0.0 } else { known.y }, known.z);
@@ -547,7 +547,7 @@ pub enum HitWhat {
 /// `Entity.deflection(projectile)`: a breeze (`#deflects_projectiles`) reverses every
 /// projectile but wind charges.
 pub fn deflects(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     target: EntityId,
     projectile: EntityTypeId,
@@ -779,8 +779,8 @@ pub fn save(core: &EntityRef<'_>, d: &MissileData, owner: Option<u128>) -> Compo
 
 /// A projectile from entity NBT; `None` for other types.
 pub fn load(
-    seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     tag: &Compound,
 ) -> Option<(super::nbt::LoadedEntity, MissileData)> {
     let kind = MissileKind::of(super::nbt::type_of(tag)?)?;
@@ -792,8 +792,8 @@ pub fn load(
 
 /// What [`save`] writes, read into `d`.
 fn read(
-    seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     d: &mut MissileData,
     tag: &Compound,
 ) {
@@ -827,8 +827,8 @@ fn default_item(kind: MissileKind) -> Option<&'static str> {
 /// writes. Its random, bobber, removal and deflection state, the fangs' life and spike flag
 /// stay, and the owner and the bullet's target while their UUIDs stay.
 pub fn apply(
-    seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     d: &mut MissileData,
     tag: &Compound,
 ) {

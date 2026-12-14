@@ -6,9 +6,9 @@
 //! column checks itself again 5 ticks after a change below it.
 
 use soulshale_base::BlockPos;
+use soulshale_block::{Class, PosExt, StateExt, class_of, tags};
 use soulshale_data::block::property::DRAG;
 use soulshale_data::block::{BlockId, BlockState, ids};
-use soulshale_worldgen::behaviour::{Class, PosExt, StateExt, class_of, tags};
 
 use crate::level::{Level, update};
 

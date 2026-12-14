@@ -110,9 +110,8 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
             }
         } else if ravager_griefs
             && matches!(
-                soulshale_worldgen::behaviour::class_of_block(block),
-                soulshale_worldgen::behaviour::Class::Crop
-                    | soulshale_worldgen::behaviour::Class::PitcherCrop
+                soulshale_block::class_of_block(block),
+                soulshale_block::Class::Crop | soulshale_block::Class::PitcherCrop
             )
         {
             // `CropBlock.entityInside` / `PitcherCropBlock.entityInside`.
@@ -419,7 +418,7 @@ pub const TICKS_TO_FREEZE: i32 = 140;
 
 /// `LivingEntity.canFreeze`: not an `#immune_to_freezing` kind, not on fire and no
 /// `#freeze_immune_wearables` (leather) armor.
-fn can_freeze(data: Option<&crate::player::play::GameData>, m: &super::super::MobData) -> bool {
+fn can_freeze(data: Option<&soulshale_gamedata::GameData>, m: &super::super::MobData) -> bool {
     use super::super::Kind;
     use crate::tags::entity_known as has;
     use soulshale_data::tags::entity_type as bit;
@@ -441,7 +440,7 @@ fn can_freeze(data: Option<&crate::player::play::GameData>, m: &super::super::Mo
 /// `LivingEntity.isWearingFreezeImmuneWearables`: `#freeze_immune_wearables` (leather) in an
 /// armor slot.
 pub fn wears_freeze_immune(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &super::super::MobData,
 ) -> bool {
     use crate::item::EquipmentSlot;

@@ -127,8 +127,8 @@ fn saved_data(kind: EntityTypeId, uuid: u128, place: &Place, mut nbt: Compound) 
 
 /// Makes the fake's entity in the stage under `network_id`; none for a fake player.
 fn make(
-    seeds: &soulshale_game::mob::Seeds,
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    seeds: &soulshale_game::seeds::Seeds,
+    game_data: Option<&soulshale_gamedata::GameData>,
     stage: &mut Entities,
     kind: EntityTypeId,
     network_id: i32,
@@ -165,7 +165,7 @@ fn unmake(stage: &mut Entities, entity: Option<EntityId>) {
 
 /// `fake_spawn`.
 pub(super) fn spawn(
-    seeds: &soulshale_game::mob::Seeds,
+    seeds: &soulshale_game::seeds::Seeds,
     state: &mut Locked<'_>,
     global: &dyn PluginFrame,
     owner: &str,
@@ -426,7 +426,7 @@ fn merge(into: &mut Compound, from: &Compound) {
 /// `fake_data`: the fake is made again of its merged data under its id; its viewers get all
 /// its data.
 pub(super) fn merge_data(
-    seeds: &soulshale_game::mob::Seeds,
+    seeds: &soulshale_game::seeds::Seeds,
     state: &mut Locked<'_>,
     global: &dyn PluginFrame,
     owner: &str,

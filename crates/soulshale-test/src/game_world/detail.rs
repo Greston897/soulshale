@@ -134,7 +134,7 @@ pub(crate) fn spawn_mob(
 /// scenario names, `is_client` tells the packet-level players.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(crate) fn entity_detail(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
     name_of: &dyn Fn(EntityId) -> Option<String>,

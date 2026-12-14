@@ -52,7 +52,7 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                 };
                 let network_ids = std::sync::Arc::clone(level.network_ids_arc());
                 for _ in 0..count {
-                    let seed = crate::mob::new_entity_seed(&level.seeds);
+                    let seed = crate::seeds::new_entity_seed(&level.seeds);
                     let mut slime = crate::mob::MobData::new(crate::mob::Kind::Slime, seed);
                     crate::mob::fam::undead::cubes::set_size(&mut slime, 2, true);
                     let seed_yaw = crate::mob::constructor_y_rot(seed);
@@ -61,7 +61,7 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                     let slime_id = crate::mob::spawn(
                         &mut level.entities,
                         &network_ids,
-                        crate::mob::new_uuid(&level.seeds),
+                        crate::seeds::new_uuid(&level.seeds),
                         Vec3::new(pos.x, pos.y + 0.5, pos.z),
                         soulshale_world::entity::Rotation {
                             y_rot,

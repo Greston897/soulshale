@@ -7,7 +7,9 @@
 use soulshale_base::{BlockPos, Vec3};
 
 use super::Level;
-use crate::environment::{Discrete, EnvironmentAttributes, Sample, discrete_bit, float_bit};
+use soulshale_gamedata::environment::{
+    Discrete, EnvironmentAttributes, Sample, discrete_bit, float_bit,
+};
 
 /// What the attribute layers of a level read besides the position: the dimension type, the
 /// clocks' total ticks and the weather (`canHaveWeather` with the rain and thunder levels).

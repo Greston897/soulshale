@@ -8,7 +8,6 @@ use soulshale_data::block::property::WATERLOGGED;
 use soulshale_data::block::{BlockState, ids};
 
 use crate::Error;
-use crate::behaviour::{SupportType, is_face_sturdy};
 use crate::blocks::BlockSet;
 use crate::carver::providers::IntProvider;
 use crate::feature::kinds::tree::java_set::JavaHashSet;
@@ -16,6 +15,7 @@ use crate::feature::{
     BlockStateProvider, FeatureContext, FeatureParser, FeatureType, PlacedFeatureId, field,
     float_field, int_field,
 };
+use soulshale_block::{SupportType, is_face_sturdy};
 
 /// The configuration both patch features share (`VegetationPatchFeature.makeCodec`).
 #[derive(Debug)]

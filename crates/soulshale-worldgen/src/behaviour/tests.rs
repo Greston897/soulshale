@@ -8,12 +8,12 @@ use soulshale_data::block::property::{
 };
 use soulshale_data::block::values::{RedstoneSide, StairsShape, WallSide};
 
-use super::*;
 use crate::blocks::parse_block_state;
 use crate::feature::region::{WorldGenRegion, flags as update};
 use crate::proto::ProtoChunk;
 use crate::random_state::RandomState;
 use crate::test_support::packs;
+use soulshale_block::*;
 
 fn state(text: &str) -> BlockState {
     let json = if text.starts_with('{') {

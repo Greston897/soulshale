@@ -93,7 +93,7 @@ pub(crate) fn custom_named_item(stack: &crate::item::ItemStack) -> Option<Compon
         && stack
             .component(soulshale_protocol::components::ids::CUSTOM_NAME)
             .is_some())
-    .then(|| crate::item_name::display_name(stack, None))
+    .then(|| soulshale_item::item_name::display_name(stack, None))
 }
 
 /// The names of a damage source's entities for the death message of a player.

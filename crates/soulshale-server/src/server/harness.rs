@@ -23,7 +23,7 @@ impl ServerBuilder {
     /// behaviour lists and the wandering trader spawner take Vanilla's recorded seeds).
     pub fn parity_seeds(
         &mut self,
-        seeds: Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>>,
+        seeds: Arc<std::sync::Mutex<soulshale_game::seeds::ParitySeeds>>,
     ) -> &mut Self {
         self.parity_seeds = Some(seeds);
         self

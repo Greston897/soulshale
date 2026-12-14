@@ -7,10 +7,10 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::syntax::{AttributeOp, ExperienceOp};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args};
 use soulshale_data::registry::ATTRIBUTE;
-use soulshale_game::commands::{AttributeOp, ExperienceOp};
 use soulshale_game::inventory_events::PlayerHooks;
 use soulshale_game::level::Level;
 use soulshale_game::player::{PlayerData, with_player_hooks};
@@ -225,7 +225,7 @@ pub fn recipe(
     let mut tracker = Tracker::<Component>::default();
     // Bukkit's `PlayerRecipeDiscoverEvent` per recipe given.
     let kinds = [soulshale_game::hooks::EventKind::RecipeDiscover];
-    let apply = move |data: Option<&soulshale_game::player::play::GameData>,
+    let apply = move |data: Option<&soulshale_gamedata::GameData>,
                       p: &mut PlayerData,
                       events: Option<PlayerHooks<'_>>,
                       refs: &[&str]| {
@@ -525,16 +525,12 @@ fn attribute_read(
 
 /// The effect operation of a command modifier operation.
 fn modifier_operation(
-    operation: soulshale_game::commands::ModifierOperation,
+    operation: crate::syntax::ModifierOperation,
 ) -> soulshale_game::effect::Operation {
     use soulshale_game::effect::Operation;
     match operation {
-        soulshale_game::commands::ModifierOperation::AddValue => Operation::AddValue,
-        soulshale_game::commands::ModifierOperation::AddMultipliedBase => {
-            Operation::AddMultipliedBase
-        }
-        soulshale_game::commands::ModifierOperation::AddMultipliedTotal => {
-            Operation::AddMultipliedTotal
-        }
+        crate::syntax::ModifierOperation::AddValue => Operation::AddValue,
+        crate::syntax::ModifierOperation::AddMultipliedBase => Operation::AddMultipliedBase,
+        crate::syntax::ModifierOperation::AddMultipliedTotal => Operation::AddMultipliedTotal,
     }
 }

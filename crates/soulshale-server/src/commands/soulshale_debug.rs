@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Parsed};
-use soulshale_game::commands::CommandId;
+use soulshale_command_exec::syntax::CommandId;
 use soulshale_protocol::text::style::{self, Rating};
 use soulshale_protocol::text::{ClickEvent, Component, HoverEvent};
 

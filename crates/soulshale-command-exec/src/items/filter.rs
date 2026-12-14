@@ -188,7 +188,7 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
                 ItemCheck::Count(int_bounds(value).ok_or_else(|| malformed("component", &name))?)
             } else {
                 let t = component_type(&name)?;
-                let wire = soulshale_game::item_nbt::component_from_nbt(t, value)
+                let wire = soulshale_item::item_nbt::component_from_nbt(t, value)
                     .ok_or_else(|| malformed("component", &name))?;
                 ItemCheck::Equals(t, wire)
             }
@@ -279,15 +279,11 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
 
 /// The effective wire value of a component: the patch, else the item's default.
 pub fn effective_component(stack: &ItemStack, type_id: u16) -> Option<Box<[u8]>> {
-    soulshale_game::item_nbt::effective_component(stack, type_id).map(|v| v.into_owned().into())
+    soulshale_item::item_nbt::effective_component(stack, type_id).map(|v| v.into_owned().into())
 }
 
 impl ItemCheck {
-    fn matches(
-        &self,
-        data: Option<&soulshale_game::player::play::GameData>,
-        stack: &ItemStack,
-    ) -> bool {
+    fn matches(&self, data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
         match self {
             ItemCheck::Not(t) => !t.matches(data, stack),
             ItemCheck::Count(b) => b.matches(i64::from(stack.count)),
@@ -309,7 +305,7 @@ impl ItemCheck {
                 let actual = DATA_COMPONENT_TYPE
                     .id("minecraft:custom_data")
                     .and_then(|t| Some((t, stack.component(t)?)))
-                    .and_then(|(t, v)| soulshale_game::item_nbt::component_to_nbt(t, v));
+                    .and_then(|(t, v)| soulshale_item::item_nbt::component_to_nbt(t, v));
                 let empty = Compound::new();
                 let actual = match &actual {
                     Some(Tag::Compound(c)) => c,
@@ -341,11 +337,7 @@ impl ItemCheck {
 
 impl ItemFilter {
     /// Whether a non-empty stack matches.
-    pub fn matches(
-        &self,
-        data: Option<&soulshale_game::player::play::GameData>,
-        stack: &ItemStack,
-    ) -> bool {
+    pub fn matches(&self, data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
         !stack.is_empty()
             && self.items.as_ref().is_none_or(|a| a.contains(&stack.item))
             && self
@@ -394,7 +386,7 @@ pub fn accepted_items_of(
 /// `Inventory.clearOrCountMatchingItems`: the inventory, the crafting grid and the carried
 /// stack; `max` < 0 removes all.
 fn clear_player(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     entities: &mut Entities,
     id: EntityId,
     accepted: &ItemFilter,

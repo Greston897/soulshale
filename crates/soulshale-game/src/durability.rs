@@ -19,7 +19,7 @@ use crate::item::{self, EquipmentSlot, ItemStack};
 /// damage or for players with infinite materials; a positive amount through the
 /// enchantments' `item_damage` effects.
 pub fn change(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     amount: i32,
     infinite: bool,
@@ -39,7 +39,7 @@ pub fn change(
 
 /// [`change`] with the plugins' item damage event of `owner` (`None`: no plugin listens).
 pub fn change_by(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     amount: i32,
     infinite: bool,
@@ -74,7 +74,7 @@ pub fn apply(stack: &mut ItemStack, new_damage: i32) -> bool {
 /// `hurtAndBreak(amount, level, null, ...)` without an owner: [`change`] and [`apply`].
 /// Returns whether it broke.
 pub fn hurt_and_break(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &mut ItemStack,
     amount: i32,
     random: &mut dyn FloatRandom,

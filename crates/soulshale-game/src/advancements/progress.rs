@@ -481,7 +481,7 @@ impl PlayerAdvancements {
     /// Evaluates the queued events, then `extra`.
     pub fn process(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         extra: impl IntoIterator<Item = Event>,
         ctx: &TriggerContext<'_>,
     ) {
@@ -493,7 +493,7 @@ impl PlayerAdvancements {
     /// `SimpleCriterionTrigger.trigger`: awards every listening criterion the event meets.
     pub fn fire(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         event: &Event,
         ctx: &TriggerContext<'_>,
     ) {
@@ -682,6 +682,20 @@ fn id_hash(id: &Identifier) -> i32 {
     31i32
         .wrapping_mul(soulshale_base::math::java_string_hash(id.namespace()))
         .wrapping_add(soulshale_base::math::java_string_hash(id.path()))
+}
+
+impl soulshale_gamedata::advancements::predicate::AdvancementProgress for PlayerAdvancements {
+    fn done(&self, id: &str) -> Option<bool> {
+        let index = self.advancements().index(id)?;
+        Some(self.is_done(index))
+    }
+
+    fn criterion_done(&self, id: &str, criterion: &str) -> Option<bool> {
+        let set = self.advancements();
+        let index = set.index(id)?;
+        let c = set.get(index)?.criterion(criterion)?;
+        Some(PlayerAdvancements::criterion_done(self, index, c))
+    }
 }
 
 #[cfg(test)]

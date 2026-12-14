@@ -1,11 +1,11 @@
 //! Dispenser behaviour tests on the flat test world (grass at Y -61).
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::ids;
 use soulshale_data::block::property::{AGE, CHARGES, DOUBLE_BLOCK_HALF, FACING, HONEY_LEVEL};
 use soulshale_data::block::values::DoubleBlockHalf;
 use soulshale_data::item::ids as items;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{Behaviour, behaviour_of, tick};
 use crate::block::container;
@@ -63,7 +63,7 @@ fn items_on_ground(level: &Level) -> usize {
 
 #[test]
 fn registry_matches_bootstrap() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     assert_eq!(
         behaviour_of(data, &stack(items::ARROW, 1)),
         Behaviour::Projectile

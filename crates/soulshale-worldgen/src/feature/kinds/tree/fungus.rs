@@ -7,7 +7,6 @@ use soulshale_data::block::property::AGE;
 use soulshale_data::block::{BlockState, ids};
 
 use crate::Error;
-use crate::behaviour;
 use crate::blocks::parse_block_state;
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{BlockPredicate, FeatureContext, FeatureParser, FeatureType, bool_or, field};
@@ -77,7 +76,7 @@ impl HugeFungusFeature {
         pos: BlockPos,
         check_plants: bool,
     ) -> bool {
-        behaviour::can_be_replaced(level.block(pos))
+        soulshale_block::can_be_replaced(level.block(pos))
             || check_plants && self.replaceable_blocks.test(level, pos)
     }
 

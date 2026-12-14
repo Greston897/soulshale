@@ -113,7 +113,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         let source = CommandSource::new(
             Arc::clone(&frame),
             SourceKind::CommandBlock(Arc::new(source::BlockOutput::new(false, name))),
-            soulshale_game::commands::level::GAMEMASTERS,
+            crate::syntax::level::GAMEMASTERS,
             self.world,
             pos,
             (0.0, 0.0),
@@ -165,7 +165,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         let mut source = CommandSource::new(
             Arc::clone(&frame),
             SourceKind::Server,
-            soulshale_game::commands::level::GAMEMASTERS,
+            crate::syntax::level::GAMEMASTERS,
             self.world,
             pos,
             rot,

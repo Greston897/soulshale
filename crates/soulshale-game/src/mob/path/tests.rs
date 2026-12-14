@@ -198,8 +198,8 @@ fn node_index_is_a_map() {
 /// over many random worlds, mobs, starts and goals, also after blocks change.
 #[test]
 fn kept_facts_give_the_same_paths() {
-    let game_data: Option<&crate::player::play::GameData> = None;
-    let data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut random = LegacyRandom::new(318);
     let mut kept = PathFinder::new();
     let water_ok = [(PathType::Water, 0.0), (PathType::Fence, 2.0)];
@@ -312,7 +312,7 @@ fn search(malus: &MalusTable) -> Search<'_> {
 }
 
 fn find(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     blocks: &dyn Blocks,
     mob: &PathMob,
     to: BlockPos,
@@ -327,7 +327,7 @@ fn find(
 
 #[test]
 fn finds_a_path_over_a_step() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let path = find(
         data,
         &Flat,
@@ -357,7 +357,7 @@ fn walkable_ground_and_open_air() {
 
 #[test]
 fn fish_swim_through_water_only() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let pos = Vec3::new(1.5, 61.0, 0.5);
     let aabb = Aabb::new(
         pos.x - 0.25,
@@ -408,7 +408,7 @@ fn dolphins_breach_the_surface() {
 
 #[test]
 fn flyers_cross_a_gap() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let pos = Vec3::new(1.5, 64.0, 0.5);
     let aabb = Aabb::new(
         pos.x - 0.25,
@@ -429,7 +429,7 @@ fn flyers_cross_a_gap() {
 
 #[test]
 fn amphibious_mobs_walk_into_the_water_and_swim() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let pos = Vec3::new(12.5, 64.0, 0.5);
     let aabb = Aabb::new(
         pos.x - 0.6,
@@ -454,7 +454,7 @@ fn amphibious_mobs_walk_into_the_water_and_swim() {
 
 #[test]
 fn doors_need_opening() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let pos = Vec3::new(1.5, 64.0, 0.5);
     let closed = find(data, &Door, &mob(pos), BlockPos::new(5, 64, 0), &[]);
     assert!(!closed.reached);

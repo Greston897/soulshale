@@ -16,6 +16,7 @@ use soulshale_config::{GameMode, WorldRules};
 use soulshale_game::advancements::PlayerAdvancements;
 use soulshale_game::entities::Entities;
 use soulshale_game::entities::PERSISTENT_DATA;
+use soulshale_game::hooks::stat_events::StatEventsExt as _;
 use soulshale_game::inventory::{Drop, PlayerInventory};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
@@ -879,7 +880,10 @@ fn handle_drops(
                     player.stats.award(Stat::of(StatType::Dropped, item), count);
                     player.stats.award(custom::DROP, 1);
                     // As Paper: the statistic events right after the drop's.
-                    if let Some(mut events) = player.stats.prepare_new(hooks) {
+                    if let Some(mut events) = player
+                        .stats
+                        .prepare_new(soulshale_game::hooks::stat_events::listened(hooks))
+                    {
                         let world = soulshale_game::hooks::HookWorld::of(level.level)
                             .with_player(player_uuid, &player.inventory);
                         events.fire(hooks, world, player_uuid);

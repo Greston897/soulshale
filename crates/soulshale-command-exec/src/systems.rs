@@ -345,7 +345,7 @@ impl GameSystems {
                     .map_or(0, |d| i64::try_from(d.as_nanos() % (1 << 62)).unwrap_or(0)),
             );
             *self.bossbars() = crate::bossbars::CustomBossEvents::load(&c, &mut || {
-                soulshale_game::mob::random_uuid(&mut random)
+                soulshale_game::seeds::random_uuid(&mut random)
             });
         }
     }

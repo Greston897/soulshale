@@ -17,7 +17,7 @@ use crate::inventory_events;
 use crate::item::{self, ItemStack};
 use crate::level::Level;
 use crate::mob::fam::village::{self as village, merchant};
-use crate::trading::MerchantOffers;
+use soulshale_gamedata::trading::MerchantOffers;
 
 /// The merchant part of a merchant menu (`MerchantContainer` and the menu's flags).
 #[derive(Clone, Debug, Default)]
@@ -94,7 +94,7 @@ fn own_offers_packet(
 ) -> soulshale_protocol::packets::play::clientbound::MerchantOffers {
     soulshale_protocol::packets::play::clientbound::MerchantOffers {
         container_id,
-        offers: crate::trading::nbt::to_wire(offers),
+        offers: soulshale_gamedata::trading::nbt::to_wire(offers),
         villager_level: 1,
         villager_xp: 0,
         show_progress: false,
@@ -236,7 +236,7 @@ impl ContainerView<'_> {
         else {
             return Some((true, true));
         };
-        let offer = crate::trading::nbt::offer_snbt(offer);
+        let offer = soulshale_gamedata::trading::nbt::offer_snbt(offer);
         let merchant = ents.store.get(id).map_or(0, |e| e.uuid());
         let index = i32::try_from(active).unwrap_or(i32::MAX);
         let world = crate::hooks::HookWorld::of(self.level);
@@ -248,7 +248,7 @@ impl ContainerView<'_> {
     /// `PLAYER_TRADE` takes the result (`taken`) back.
     pub(super) fn merchant_take_result(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         taken: &mut ItemStack,
     ) {
         use crate::advancements::trigger::{Event, TriggerKind};
@@ -334,7 +334,7 @@ impl ContainerView<'_> {
     /// `MerchantMenu.quickMoveStack`.
     pub(super) fn merchant_quick_move(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -407,7 +407,7 @@ impl ContainerView<'_> {
     }
 
     /// `handleSelectTrade`: `setSelectionHint` and `tryMoveItems`.
-    pub fn merchant_select(&mut self, data: Option<&crate::player::play::GameData>, index: i32) {
+    pub fn merchant_select(&mut self, data: Option<&soulshale_gamedata::GameData>, index: i32) {
         if self.merchant_id().is_none() && self.menu.merchant.own.is_none() {
             return;
         }
@@ -449,7 +449,7 @@ impl ContainerView<'_> {
     }
 
     /// `moveFromInventoryToPaymentSlot(paymentSlot, cost)`.
-    fn move_to_payment(&mut self, payment: usize, cost: &crate::trading::ItemCost) {
+    fn move_to_payment(&mut self, payment: usize, cost: &soulshale_gamedata::trading::ItemCost) {
         for i in 3..39 {
             let inv = self.item(i).clone();
             if inv.is_empty() || !cost.test(&inv) {

@@ -27,7 +27,7 @@ pub mod vec3;
 pub use aabb::Aabb;
 pub use arena::TickArena;
 pub use bitset::BitSet;
-pub use pos::{BlockPos, ChunkPos, Direction, SectionPos};
+pub use pos::{BlockPos, ChunkPos, Direction, SectionPos, block_pos_of};
 pub use random::{
     LegacyPositionalFactory, LegacyRandom, PositionalRandomFactory, RandomSource,
     XoroshiroPositionalFactory, XoroshiroRandom,

@@ -6,7 +6,7 @@ use crate::player::PlayerData;
 /// Adds to `changed` every attribute a modifier of the item in one of `slots` (ordinals)
 /// names: `handleEquipmentChanges` removes and adds those modifiers again.
 pub(super) fn touched_attributes(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &PlayerData,
     slots: &[u8],
     changed: &mut Vec<Attribute>,

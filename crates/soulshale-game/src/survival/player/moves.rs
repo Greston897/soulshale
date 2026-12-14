@@ -678,7 +678,7 @@ fn clips_block(pos: BlockPos, from: Vec3, to: Vec3) -> bool {
 
 /// `ShelfMushroomBlock.bounceOn`: the bounce sound at the block below that affects the
 /// movement (`getBlockPosBelowThatAffectsMyMovement`) of an entity at `pos`.
-pub fn shelf_mushroom_bounce(seeds: &crate::mob::Seeds, out: &mut Vec<Effect>, pos: Vec3) {
+pub fn shelf_mushroom_bounce(seeds: &crate::seeds::Seeds, out: &mut Vec<Effect>, pos: Vec3) {
     let below = BlockPos::new(
         soulshale_base::math::floor(pos.x),
         soulshale_base::math::floor(pos.y - 0.500_001),

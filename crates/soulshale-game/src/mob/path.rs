@@ -845,7 +845,7 @@ impl PathFinder {
     /// level's read view, as Vanilla's `PathNavigationRegion`), never the tick view.
     pub fn find_path(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         blocks: &dyn Blocks,
         mob: &PathMob,
         targets: &[BlockPos],
@@ -899,7 +899,7 @@ impl PathFinder {
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     fn find_path_in(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         blocks: &dyn Blocks,
         statics: Option<&StateCache>,
         world: Option<&WorldView<'_>>,
@@ -977,7 +977,7 @@ impl PathFinder {
 
     fn search(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         from: u32,
         targets: &mut [Target],

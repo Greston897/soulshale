@@ -16,6 +16,7 @@ use soulshale_config::GameMode;
 use soulshale_game::entities::{Entities, PERSISTENT_DATA};
 use soulshale_game::gameplay_actions::remove_cause::PICKUP as PICKED_UP;
 use soulshale_game::hooks::GameHooks;
+use soulshale_game::hooks::stat_events::StatEventsExt as _;
 use soulshale_game::item::ItemStack;
 use soulshale_game::item_obfuscation::ItemObfuscation;
 use soulshale_game::level::Level;
@@ -302,11 +303,10 @@ impl WorldPlayers {
                 let Some(uuid) = level.entities.store.get(picker).map(|e| e.uuid()) else {
                     continue;
                 };
-                let Some(mut events) = level
-                    .entities
-                    .player_mut(picker)
-                    .and_then(|p| p.stats.prepare_new(&hooks))
-                else {
+                let Some(mut events) = level.entities.player_mut(picker).and_then(|p| {
+                    p.stats
+                        .prepare_new(soulshale_game::hooks::stat_events::listened(&hooks))
+                }) else {
                     continue;
                 };
                 events.fire(&hooks, soulshale_game::hooks::HookWorld::of(level), uuid);
@@ -369,7 +369,10 @@ impl WorldPlayers {
         };
         player.stats.award(custom::LEAVE_GAME, 1);
         let mut changes = player.stats.take_score_changes();
-        if let Some(mut events) = player.stats.prepare_increases(&mut changes, &hooks) {
+        if let Some(mut events) = player.stats.prepare_increases(
+            &mut changes,
+            soulshale_game::hooks::stat_events::listened(&hooks),
+        ) {
             events.fire(&hooks, soulshale_game::hooks::HookWorld::of(level), uuid);
             if let Some(player) = level.entities.player_mut(id) {
                 changes.append(&mut player.stats.apply(events));
@@ -777,7 +780,7 @@ fn tick_play(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, m
 /// events) before `aiStep`, so what the player picks up after it counts next tick.
 #[inline]
 fn equipment_updates(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ctx: &TickShared<'_>,
     player: &mut PlayerData,
     me: &Ticking,

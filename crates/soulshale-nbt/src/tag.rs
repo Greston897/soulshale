@@ -341,6 +341,16 @@ impl Compound {
         self.0.is_empty()
     }
 
+    /// `CompoundTag.merge`: compounds merge, other values replace.
+    pub fn merge(&mut self, from: &Compound) {
+        for (k, v) in from.iter() {
+            match (self.get_mut(k), v) {
+                (Some(Tag::Compound(a)), Tag::Compound(b)) => a.merge(b),
+                _ => self.insert(k, v.clone()),
+            }
+        }
+    }
+
     /// Entries in insertion order.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Tag)> {
         self.0.iter().map(|(n, v)| (n.as_str(), v))

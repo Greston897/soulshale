@@ -343,15 +343,15 @@ impl FamilyHooks for Hooks {
         80
     }
     fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         Some(merchant::ambient_sound(m))
     }
-    fn hurt_sound(_data: Option<&crate::player::play::GameData>, _m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, _m: &MobData) -> &'static str {
         "minecraft:entity.wandering_trader.hurt"
     }
-    fn death_sound(_data: Option<&crate::player::play::GameData>, _m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&soulshale_gamedata::GameData>, _m: &MobData) -> &'static str {
         "minecraft:entity.wandering_trader.death"
     }
     fn experience_reward(_m: &mut MobData) -> i32 {
@@ -362,7 +362,7 @@ impl FamilyHooks for Hooks {
     }
     /// `AbstractVillager.finalizeSpawn`: no babies (`AgeableMobGroupData(false)`).
     fn finalize_spawn(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         _m: &mut MobData,
         _ctx: &mut SpawnContext<'_>,
     ) {
@@ -393,7 +393,7 @@ impl FamilyHooks for Hooks {
         w.boolean(17, m.age_locked, false);
         w.int(18, state(m).merchant.unhappy_counter, 0);
     }
-    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         out.insert("Age", m.age);
         out.insert("ForcedAge", m.forced_age);
         out.insert("AgeLocked", m.age_locked);

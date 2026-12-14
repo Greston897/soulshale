@@ -8,8 +8,8 @@ use std::sync::Arc;
 use jiff::Timestamp;
 use soulshale_command::Parsed;
 use soulshale_command::error::CommandError;
+use soulshale_command_exec::syntax::{CommandId, ScheduleOp};
 use soulshale_config::schedule::{self, Action, NewTask, Schedule, Task, When};
-use soulshale_game::commands::{CommandId, ScheduleOp};
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{ClickEvent, Component, NamedColor};
 

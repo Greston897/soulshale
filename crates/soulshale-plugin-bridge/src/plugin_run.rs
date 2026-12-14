@@ -97,7 +97,7 @@ pub fn add_late_plugin_commands(global: &dyn PluginFrame) {
         crate::command_tree::register(
             &mut next,
             &late,
-            soulshale_game::commands::CommandId::Plugin,
+            soulshale_command_exec::syntax::CommandId::Plugin,
         );
         *tree = Arc::new(next);
     }
@@ -158,7 +158,7 @@ fn source(
                 false,
                 Component::text("@"),
             ))),
-            soulshale_game::commands::level::GAMEMASTERS,
+            soulshale_command_exec::syntax::level::GAMEMASTERS,
             id,
             pos,
             (0.0, 0.0),

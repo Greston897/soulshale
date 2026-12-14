@@ -1,9 +1,9 @@
 //! Score holders, objectives and `/scoreboard` (Vanilla's `ScoreHolderArgument`,
 //! `ObjectiveArgument`, `ScoreboardCommand` with its `CommandResponseTracker` feedback).
 
+use crate::syntax::ScoreboardOp;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, GameValue, ScoreHolderArg, ScoreOperation};
-use soulshale_game::commands::ScoreboardOp;
 use soulshale_game::scoreboard::{CriteriaKind, NumberFormat, Objective, RenderType};
 use soulshale_protocol::text::{Arg, Component, HoverEvent};
 

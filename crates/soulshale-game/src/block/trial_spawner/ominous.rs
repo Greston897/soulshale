@@ -95,13 +95,13 @@ pub(super) fn spawn_ominous_item_spawner(level: &mut Level, pos: BlockPos) {
         return;
     };
     // `new OminousItemSpawner`: the entity's random takes the next seed of the stream.
-    let _ = crate::mob::new_entity_seed(&level.seeds);
+    let _ = crate::seeds::new_entity_seed(&level.seeds);
     let after = i64::from(level.random().next_int_between_inclusive(60, 120));
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let new = soulshale_world::entity::NewEntity::new(
         soulshale_data::entity::ids::OMINOUS_ITEM_SPAWNER,
         network_ids.next(),
-        crate::mob::new_uuid(&level.seeds),
+        crate::seeds::new_uuid(&level.seeds),
         at,
     );
     let id = level.entities.spawn_special(
@@ -295,7 +295,7 @@ pub fn save_item_spawner(s: &OminousItemSpawner, out: &mut Compound) {
     if !s.item.is_empty() {
         out.insert(
             "item",
-            Tag::Compound(crate::item_nbt::stack_to_nbt(&s.item)),
+            Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(&s.item)),
         );
     }
     out.insert(
@@ -310,7 +310,7 @@ pub fn load_item_spawner(tag: &Compound) -> OminousItemSpawner {
         item: tag
             .get("item")
             .and_then(Tag::as_compound)
-            .map_or(ItemStack::EMPTY, crate::item_nbt::stack_from_nbt),
+            .map_or(ItemStack::EMPTY, soulshale_item::item_nbt::stack_from_nbt),
         spawn_item_after_ticks: match tag.get("spawn_item_after_ticks") {
             Some(Tag::Long(v)) => *v,
             _ => 0,

@@ -36,6 +36,7 @@ use crate::commands::Env;
 use crate::global::Global;
 use crate::systems::RegistryTags;
 use crate::world::WorldId;
+use soulshale_game::hooks::stat_events::StatEventsExt as _;
 
 /// The world as the advancement predicates of one player read it.
 struct LevelWorld<'a> {
@@ -634,7 +635,7 @@ fn check_player(
 /// The first checks of [`check_player`]: the awards and crafts of the tick and the inventory
 /// (`events`: for Bukkit's events of recipe unlocks and inventory slot changes).
 fn inventory_checks(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &mut PlayerData,
     events: Option<PlayerHooks<'_>>,
 ) {
@@ -754,7 +755,10 @@ fn take_scores(
     if changes.is_empty() {
         return;
     }
-    if let Some(events) = player.stats.prepare_increases(&mut changes, hooks) {
+    if let Some(events) = player.stats.prepare_increases(
+        &mut changes,
+        soulshale_game::hooks::stat_events::listened(hooks),
+    ) {
         fire.push((id, scores.len(), events));
     }
     scores.push((player.profile.name.clone(), uuid, changes));
@@ -1007,7 +1011,7 @@ pub(crate) fn grant_rewards(global: &Global, env: &mut Env<'_>, id: EntityId) {
             ) {
                 // `withSuppressedOutput().withPermission(GAMEMASTER)`.
                 source.silent = true;
-                source.level = soulshale_game::commands::level::GAMEMASTERS;
+                source.level = soulshale_command_exec::syntax::level::GAMEMASTERS;
                 crate::commands::functions::run_function(f, &source, env);
             }
         }
@@ -1247,7 +1251,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         &self,
         attribute: u16,
         at: Option<soulshale_base::Vec3>,
-    ) -> Option<soulshale_game::environment::Discrete> {
+    ) -> Option<soulshale_gamedata::environment::Discrete> {
         let global = self.world.global;
         let level = self.world.level;
         let world = global.world.dimensions.world(self.world.dimension)?;
@@ -1267,7 +1271,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         let clock_ticks = |clock: usize| clocks.total_ticks(clock);
         Some(global.world.game().environment.discrete_value(
             attribute,
-            &soulshale_game::environment::Sample {
+            &soulshale_gamedata::environment::Sample {
                 dimension_type,
                 biome: biome.as_deref(),
                 clock_ticks: &clock_ticks,

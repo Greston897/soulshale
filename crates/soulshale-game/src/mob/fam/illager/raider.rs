@@ -119,7 +119,7 @@ pub fn stroll(speed: f64, interval: i32) -> MobGoal {
 /// `Raider.finalizeSpawn` and `PatrollingMonster.finalizeSpawn`: the raid flag, captains with
 /// the ominous banner, patrolling for patrol spawns.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -158,7 +158,7 @@ const OMINOUS_BANNER_LAYERS: [(&str, i32); 8] = [
 /// `Raid.getOminousBannerInstance`: a white banner with the ominous patterns (`addIfRegistered`:
 /// patterns the loaded registry lacks are left out) hidden from the tooltip, named "Ominous
 /// Banner", uncommon.
-pub fn ominous_banner(game_data: Option<&crate::player::play::GameData>) -> ItemStack {
+pub fn ominous_banner(game_data: Option<&soulshale_gamedata::GameData>) -> ItemStack {
     let mut s = equipment::stack("minecraft:white_banner");
     if s.is_empty() {
         return s;
@@ -267,7 +267,7 @@ pub fn register_vindicator(m: &mut MobData) {
 
 /// `Vindicator.finalizeSpawn`: doors and the iron axe.
 pub fn finalize_vindicator(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -731,7 +731,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
 }
 
 /// `ItemStack.matches(stack, Raid.getOminousBannerInstance())`.
-pub fn is_ominous_banner(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_ominous_banner(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     let banner = ominous_banner(data);
     !stack.is_empty() && stack.same_item_same_components(&banner) && stack.count == banner.count
 }
@@ -754,7 +754,8 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
         let chance = t.mob_ref().equipment.drop_chance(EquipmentSlot::Head);
         if !current.is_empty() && (t.mob().random.next_float() - 0.1).max(0.0) < chance {
             let pos = t.pos();
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+            let (uuid, y_rot, velocity, item_random) =
+                crate::seeds::new_item_entity(&t.level.seeds);
             t.env.out.push(crate::survival::Effect::DropItem {
                 dropper: None,
                 random: item_random,

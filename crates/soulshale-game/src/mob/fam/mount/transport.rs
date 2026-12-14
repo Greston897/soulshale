@@ -410,10 +410,7 @@ fn picking_up(t: &Tick<'_, '_>) -> bool {
 /// `isWantedBlock`: copper chests to take from, chests and trapped chests to put into.
 fn wanted_block(t: &Tick<'_, '_>, state: BlockState) -> bool {
     if picking_up(t) {
-        soulshale_worldgen::behaviour::tags()
-            .blocks
-            .copper_chests
-            .contains(state)
+        soulshale_block::tags().blocks.copper_chests.contains(state)
     } else {
         state.block() == soulshale_data::block::ids::CHEST
             || state.block() == soulshale_data::block::ids::TRAPPED_CHEST

@@ -130,7 +130,7 @@ pub fn is_straw_bed(state: BlockState) -> bool {
 /// `getBedRule(level, pos)`: the `bed_rule` (`straw_bed_rule`) attribute at `pos` for this
 /// kind of bed; the dimension's rule where nothing else changes it.
 pub fn bed_rule(level: &Level, state: BlockState, pos: BlockPos) -> std::borrow::Cow<'_, BedRule> {
-    use crate::environment::{Discrete, attr};
+    use soulshale_gamedata::environment::{Discrete, attr};
     let straw = is_straw_bed(state);
     let attribute = if straw {
         attr::STRAW_BED_RULE
@@ -152,7 +152,7 @@ pub fn bed_rule(level: &Level, state: BlockState, pos: BlockPos) -> std::borrow:
 
 /// `RespawnAnchorBlock.canSetSpawn`: the `respawn_anchor_works` attribute at `pos`.
 pub fn respawn_anchor_works(level: &Level, pos: BlockPos) -> bool {
-    use crate::environment::{Discrete, attr};
+    use soulshale_gamedata::environment::{Discrete, attr};
     match level.attribute_at(
         attr::RESPAWN_ANCHOR_WORKS,
         crate::level::attributes::center(pos),
@@ -205,7 +205,7 @@ pub fn sleep_height(level: &Level, state: BlockState, pos: BlockPos) -> Option<f
 
 /// `NodeEvaluator.isBurningBlock`: `#fire`, lava, magma, a lit `#campfires` campfire or a lava
 /// cauldron.
-pub(crate) fn is_burning(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+pub(crate) fn is_burning(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     use crate::block::place::tags;
     let block = state.block();
     tags::FIRE.has(data, state)
@@ -217,10 +217,7 @@ pub(crate) fn is_burning(data: Option<&crate::player::play::GameData>, state: Bl
 
 /// `EntityType.isBlockDangerous` of an entity that is not fire immune and immune to no block
 /// (players, villagers, breezes).
-pub(crate) fn is_dangerous(
-    data: Option<&crate::player::play::GameData>,
-    state: BlockState,
-) -> bool {
+pub(crate) fn is_dangerous(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     let block = state.block();
     is_burning(data, state)
         || block == ids::WITHER_ROSE
@@ -230,7 +227,7 @@ pub(crate) fn is_dangerous(
 }
 
 fn in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     tag: soulshale_data::tags::BlockTag,
     fallback: impl FnOnce(&str) -> bool,
@@ -241,7 +238,7 @@ fn in_tag(
 
 /// `DismountHelper.nonClimbableShape`'s top: none for climbable blocks and open trapdoors.
 fn non_climbable_top(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
 ) -> Option<f64> {
     let climbable = in_tag(data, state, soulshale_data::tags::block::CLIMBABLE, |n| {

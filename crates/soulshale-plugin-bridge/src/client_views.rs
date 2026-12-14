@@ -442,7 +442,7 @@ impl ClientViews {
 
     pub fn fake_spawn(
         &self,
-        level_seeds: &soulshale_game::mob::Seeds,
+        level_seeds: &soulshale_game::seeds::Seeds,
         global: &dyn PluginFrame,
         owner: &str,
         spec: FakeSpec,
@@ -462,7 +462,7 @@ impl ClientViews {
 
     pub fn fake_data(
         &self,
-        seeds: &soulshale_game::mob::Seeds,
+        seeds: &soulshale_game::seeds::Seeds,
         global: &dyn PluginFrame,
         owner: &str,
         id: i32,

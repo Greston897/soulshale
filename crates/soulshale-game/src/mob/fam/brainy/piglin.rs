@@ -23,6 +23,7 @@ pub use brains::*;
 
 use super::{SpawnContext, SpawnReason, convert_to, make_sound, nbt_int, spec, state, state_mut};
 use crate::item::{EquipmentSlot, ItemStack};
+use crate::loot::RollLoot as _;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Spec, for_manhattan};
 use crate::mob::brain::{
@@ -138,14 +139,14 @@ pub fn player_holding_loved(t: &Tick<'_, '_>, id: EntityId) -> bool {
 }
 
 /// `PiglinAi.isLovedItem`.
-pub fn is_loved(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_loved(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     !stack.is_empty()
         && super::item_in_tag(data, stack.item, soulshale_data::tags::item::PIGLIN_LOVED)
 }
 
 /// [`is_loved`] with the piglin's own interest items (Paper's `interestItems`).
 pub fn loved_by(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     stack: &ItemStack,
 ) -> bool {
@@ -182,7 +183,7 @@ pub(crate) fn apply_baby_speed(m: &mut MobData) {
 
 /// `finalizeSpawn`.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -930,11 +931,7 @@ pub fn wants_to_pick_up(t: &Tick<'_, '_>, stack: &ItemStack) -> bool {
     wants_item(t.level.game_data(), m, stack)
 }
 
-fn wants_item(
-    data: Option<&crate::player::play::GameData>,
-    m: &MobData,
-    stack: &ItemStack,
-) -> bool {
+fn wants_item(data: Option<&soulshale_gamedata::GameData>, m: &MobData, stack: &ItemStack) -> bool {
     if m.baby
         && super::item_in_tag(
             data,
@@ -976,7 +973,7 @@ fn wants_item(
 
 /// `Piglin.canReplaceCurrentItem`: loved items and the preferred weapons first.
 fn can_replace(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     new: &ItemStack,
     current: &ItemStack,
@@ -1093,7 +1090,7 @@ fn throw_items(t: &mut Tick<'_, '_>, items: Vec<ItemStack>, target: Vec3) {
         let d = Vec3::new(aim.x - p.x, aim.y - p.y, aim.z - p.z).normalize();
         let v = f64::from(0.3_f32);
         let velocity = Vec3::new(d.x * v, d.y * v, d.z * v);
-        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+        let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
         let dropper = Some((t.core().uuid(), t.core().kind()));
         t.env.out.push(Effect::DropItem {
             dropper,

@@ -25,8 +25,8 @@ use std::cell::Cell;
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{HORIZONTAL, PosExt, StateExt, clockwise, counter_clockwise};
 use soulshale_data::block::{BlockId, BlockState, ids};
-use soulshale_worldgen::behaviour::{HORIZONTAL, PosExt, StateExt, clockwise, counter_clockwise};
 
 use super::wire;
 use crate::block::{Behaviours, drops};

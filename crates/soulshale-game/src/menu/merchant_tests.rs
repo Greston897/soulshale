@@ -14,7 +14,7 @@ use crate::item::ItemStack;
 use crate::level::Level;
 use crate::mob::fam::village::{self, merchant};
 use crate::mob::{Kind, MobData};
-use crate::trading::{ItemCost, MerchantOffer, MerchantOffers};
+use soulshale_gamedata::trading::{ItemCost, MerchantOffer, MerchantOffers};
 
 fn villager(level: &mut Level, profession: &str, lvl: i32) -> EntityId {
     let mut m = MobData::new(Kind::Villager, 1);
@@ -75,8 +75,11 @@ fn offers_generate_from_the_trade_sets_and_round_trip() {
         &offers
     );
     // NBT.
-    let nbt = crate::trading::nbt::offers_to_nbt(&offers);
-    assert_eq!(crate::trading::nbt::offers_from_nbt(&nbt), offers);
+    let nbt = soulshale_gamedata::trading::nbt::offers_to_nbt(&offers);
+    assert_eq!(
+        soulshale_gamedata::trading::nbt::offers_from_nbt(&nbt),
+        offers
+    );
     // Wire.
     let packet = merchant::offers_packet(&mut level, id, 3).expect("packet");
     let mut bytes = Vec::new();
@@ -102,9 +105,9 @@ fn nitwits_have_no_offers() {
 #[test]
 fn a_trade_pays_uses_the_offer_and_gives_experience() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let mut level = crate::level::tests::flat_level();
     level.set_game_data(Some(install_data()));

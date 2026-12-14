@@ -11,6 +11,9 @@ publish = false
 homepage.workspace = true
 
 [dependencies]
+soulshale-gamedata.workspace = true
+soulshale-item.workspace = true
+soulshale-block.workspace = true
 soulshale-abi.workspace = true
 soulshale-base.workspace = true
 soulshale-bedrock.workspace = true

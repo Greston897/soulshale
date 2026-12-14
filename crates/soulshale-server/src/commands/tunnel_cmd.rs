@@ -5,9 +5,9 @@
 
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Parsed};
+use soulshale_command_exec::syntax::{CommandId, SoulshaleOp};
 use soulshale_config::edit::{self, KeyPath};
 use soulshale_config::toml;
-use soulshale_game::commands::{CommandId, SoulshaleOp};
 use soulshale_net::tunnel::TunnelState;
 use soulshale_protocol::text::style::{self, Rating};
 use soulshale_protocol::text::{ClickEvent, Component, HoverEvent};

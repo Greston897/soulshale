@@ -324,10 +324,10 @@ pub enum Goal {
     },
 }
 
-use crate::mob::Seeds;
 /// `Goal.Flag` bits.
 use crate::mob::goals::flag;
-use crate::player::play::GameData;
+use crate::seeds::Seeds;
+use soulshale_gamedata::GameData;
 
 /// Adds a status effect to a mob or player, applied by `source`.
 pub(crate) fn add_effect(
@@ -372,7 +372,7 @@ pub(crate) fn goal_interruptable(g: &Goal) -> bool {
 }
 
 /// A block of the given block tag (the tag tables of the data packs).
-pub(crate) fn block_tags() -> &'static soulshale_worldgen::behaviour::BlockTags {
+pub(crate) fn block_tags() -> &'static soulshale_block::BlockTags {
     crate::block::block_tags()
 }
 

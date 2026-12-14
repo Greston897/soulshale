@@ -10,6 +10,7 @@ use crate::player_list::Uuid;
 use landing::Landing;
 use placement::{containing, free_position};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_block::HorizontalAxis;
 use soulshale_config::GameMode;
 use soulshale_game::level::forced::SavedTickets;
 use soulshale_game::mob::fam::wildlife::ender_pearl;
@@ -23,7 +24,6 @@ use soulshale_protocol::packets::play::clientbound::{
 use soulshale_protocol::types::VarIntList;
 use soulshale_world::chunks::FULL_LEVEL;
 use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
-use soulshale_worldgen::behaviour::HorizontalAxis;
 use std::sync::Arc;
 
 impl ServerWorld {

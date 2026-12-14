@@ -15,7 +15,7 @@ use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::{Axis, BLOCK_COUNT, BlockId, BlockState};
 
-use crate::behaviour::{direction_property, wall_side_property, wire_side_property};
+use soulshale_block::{direction_property, wall_side_property, wire_side_property};
 
 use crate::Error;
 

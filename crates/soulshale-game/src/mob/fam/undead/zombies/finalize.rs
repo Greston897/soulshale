@@ -12,7 +12,7 @@ use soulshale_data::item::ids as items;
 
 /// `Zombie.finalizeSpawn` (after `Mob.finalizeSpawn`) of every zombie, the classic one too.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -32,7 +32,7 @@ pub fn finalize_spawn(
 
 /// `Zombie.finalizeSpawn`.
 pub fn zombie_finalize(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -41,7 +41,7 @@ pub fn zombie_finalize(
 
 /// `Zombie.finalizeSpawn`; `roll_baby` false for a given `ZombieGroupData(false, true)`.
 fn zombie_finalize_with(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
     roll_baby: bool,
@@ -89,7 +89,7 @@ fn zombie_finalize_with(
 /// from a villager: `Mob.finalizeSpawn` and the zombie part without a baby roll, drawing from
 /// the level's `random`.
 pub fn finalize_converted(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
     random: &mut LegacyRandom,
@@ -121,7 +121,7 @@ pub fn set_villager_data(m: &mut MobData, ty: u16, profession: u16, level: i32, 
 pub fn set_villager_trades(
     m: &mut MobData,
     gossips: crate::mob::fam::village::gossip::Gossips,
-    offers: crate::trading::MerchantOffers,
+    offers: soulshale_gamedata::trading::MerchantOffers,
     xp: i32,
 ) {
     let z = zs_mut(m);
@@ -258,7 +258,7 @@ pub fn villager_type_of_biome(biome: &str) -> &'static str {
 
 /// `Husk.finalizeSpawn`: the loot roll again and the camel husk with its parched rider.
 fn husk_finalize(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -283,8 +283,8 @@ fn husk_finalize(
         EquipmentSlot::MainHand,
         equipment::stack("minecraft:iron_spear"),
     );
-    let mut camel = MobData::new(Kind::CamelHusk, crate::mob::new_entity_seed(&ctx.seeds));
-    let mut parched = MobData::new(Kind::Parched, crate::mob::new_entity_seed(&ctx.seeds));
+    let mut camel = MobData::new(Kind::CamelHusk, crate::seeds::new_entity_seed(&ctx.seeds));
+    let mut parched = MobData::new(Kind::Parched, crate::seeds::new_entity_seed(&ctx.seeds));
     for mob in [&mut camel, &mut parched] {
         let mut inner = SpawnContext {
             seeds: ctx.seeds.clone(),
@@ -309,7 +309,7 @@ fn husk_finalize(
 
 /// `Drowned.finalizeSpawn`: the nautilus shell and the zombie nautilus jockey.
 fn drowned_finalize(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -329,7 +329,7 @@ fn drowned_finalize(
     {
         let mut nautilus = MobData::new(
             Kind::ZombieNautilus,
-            crate::mob::new_entity_seed(&ctx.seeds),
+            crate::seeds::new_entity_seed(&ctx.seeds),
         );
         if ctx.reason == SpawnReason::Structure {
             nautilus.persistent = true;

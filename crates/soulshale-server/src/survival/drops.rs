@@ -13,7 +13,7 @@ use crate::global::Global;
 /// [`Effect::Experience`]s. `random` is the level random.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(super) fn spawn_drops(
-    seeds: &soulshale_game::mob::Seeds,
+    seeds: &soulshale_game::seeds::Seeds,
     effects: &[Effect],
     entities: &mut Entities,
     level: Option<&Level>,
@@ -46,7 +46,7 @@ pub(super) fn spawn_drops(
             && let Some(kind) = soulshale_game::mob::Kind::of(*kind)
         {
             let (uuid, seed) = soulshale_game::experience_orb::with_entity_random(seeds, |r| {
-                (soulshale_game::mob::random_uuid(r), r.next_long())
+                (soulshale_game::seeds::random_uuid(r), r.next_long())
             });
             let rot = soulshale_world::entity::Rotation {
                 y_rot: *y_rot,
@@ -140,7 +140,7 @@ pub(super) fn spawn_drops(
 /// `ExperienceOrb.award` of an [`Effect::Experience`]: the merge group comes from the level
 /// `random`, the new orbs' yaw and motion from the orbs' own random.
 pub(super) fn award_experience(
-    seeds: &soulshale_game::mob::Seeds,
+    seeds: &soulshale_game::seeds::Seeds,
     effect: &Effect,
     entities: &mut Entities,
     level: Option<&Level>,

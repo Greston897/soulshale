@@ -22,9 +22,9 @@ pub use spike::{EndSpike, EndSpikeFeature, spikes_for_seed};
 
 use super::vegetation::util::{HORIZONTAL, parse_block_pos, shuffle};
 use crate::Error;
-use crate::behaviour::can_survive;
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{FeatureContext, FeatureParser, FeatureType, bool_or, field};
+use soulshale_block::can_survive;
 
 /// `BuiltInLootTables.SPAWN_BONUS_CHEST`.
 const SPAWN_BONUS_CHEST: &str = "minecraft:chests/spawn_bonus_chest";

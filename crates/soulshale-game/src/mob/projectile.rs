@@ -207,8 +207,8 @@ pub fn shoot(
 /// cancelled the shot.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot_arrow(
-    seeds: &crate::mob::Seeds,
-    game_data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     level: Option<&Level>,
     network_ids: &soulshale_world::entity::NetworkIds,
@@ -222,8 +222,8 @@ pub fn shoot_arrow(
     pickup: u8,
 ) -> Option<EntityId> {
     // The arrow's own random (its constructor), then `shoot` draws the spread from it.
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
-    let uuid = crate::mob::new_uuid(seeds);
+    let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(seeds));
+    let uuid = crate::seeds::new_uuid(seeds);
     let (velocity, rot) = shoot(&mut own, dir, power, uncertainty);
     let velocity = velocity + movement;
     let (kind, item) = arrow_of(ammo);
@@ -301,7 +301,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
     let m = t.mob();
     // The arrow's own random (its constructor); `setBaseDamageFromMob` and `shoot` draw from
     // it, not from the skeleton's.
-    let mut own = LegacyRandom::new(super::new_entity_seed(&level.seeds));
+    let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(&level.seeds));
     // `getArrow` of the skeleton kinds: tipped arrows and the wither skeleton's fire.
     let (effect, fire) = super::fam::undead::skeleton_arrow(m.kind);
     let (kind, item) = match &ammo {
@@ -347,7 +347,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
         1.6,
         uncertainty,
     );
-    let uuid = crate::mob::new_uuid(&t.level.seeds);
+    let uuid = crate::seeds::new_uuid(&t.level.seeds);
     let ammo = item.clone();
     let mut data = ArrowData::shot(Some(id), base_damage, 0, own.state(), item);
     data.crit = false;
@@ -957,11 +957,11 @@ fn weapon_hit_values(
     let combat = super::attack::combat_data(env.data);
     let (enchants, tags): (
         &crate::enchant::Enchantments,
-        &dyn crate::predicate::EntityTags,
+        &dyn soulshale_gamedata::predicate::EntityTags,
     ) = (&combat.enchants, combat);
-    let arrow = crate::predicate::EntityFacts {
+    let arrow = soulshale_gamedata::predicate::EntityFacts {
         kind: Some(kind),
-        ..crate::predicate::EntityFacts::default()
+        ..soulshale_gamedata::predicate::EntityFacts::default()
     };
     let cx = crate::enchant::EnchantContext {
         types: env.types,

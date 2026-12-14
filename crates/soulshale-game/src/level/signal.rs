@@ -8,9 +8,9 @@
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{POWER, POWERED};
 use soulshale_data::block::{BlockState, flags, ids};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::Level;
 
@@ -189,7 +189,7 @@ impl Level {
         pos: BlockPos,
         source: soulshale_data::block::BlockId,
     ) {
-        for direction in soulshale_worldgen::behaviour::HORIZONTAL {
+        for direction in soulshale_block::HORIZONTAL {
             let mut neighbour = pos.relative(direction);
             if !self.is_loaded(neighbour) {
                 continue;
@@ -258,11 +258,7 @@ pub fn is_diode(state: BlockState) -> bool {
 #[inline]
 pub fn wire_power(state: BlockState) -> i32 {
     if state.is(ids::REDSTONE_WIRE) {
-        return i32::from(
-            soulshale_worldgen::behaviour::wire_properties()
-                .power
-                .index(state),
-        );
+        return i32::from(soulshale_block::wire_properties().power.index(state));
     }
     state.get(POWER).unwrap_or(0)
 }
@@ -278,7 +274,7 @@ pub fn power(state: BlockState) -> i32 {
 #[inline]
 pub fn with_power(state: BlockState, power: i32) -> BlockState {
     if state.is(ids::REDSTONE_WIRE) {
-        let property = soulshale_worldgen::behaviour::wire_properties().power;
+        let property = soulshale_block::wire_properties().power;
         return property.with_index(state, jcast::i2c(power.clamp(0, 15)));
     }
     state.set(POWER, power.clamp(0, 15))

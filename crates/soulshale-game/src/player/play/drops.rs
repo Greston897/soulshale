@@ -4,8 +4,10 @@ use super::{Actor, PlayContext};
 use crate::inventory::Drop;
 use crate::item::ItemStack;
 use crate::loot::BlockLootContext;
+use crate::loot::RollLoot as _;
 use crate::player::world::PlayLevel;
-use soulshale_base::math::{cos, floor, sin};
+pub use soulshale_base::block_pos_of;
+use soulshale_base::math::{cos, sin};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 
@@ -122,8 +124,8 @@ pub(super) fn drop_resources(
 }
 
 /// The cause of the orbs of a block the player `player` broke.
-fn break_cause(player: u128) -> crate::paper_more::OrbCause {
-    crate::paper_more::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, player)
+fn break_cause(player: u128) -> crate::plugin_state::more::OrbCause {
+    crate::plugin_state::more::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, player)
 }
 
 /// The world's random source for loot rolls.
@@ -203,7 +205,7 @@ pub fn throw_item_event(
         actor.x_rot,
         random,
     );
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(&level.seeds);
+    let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(&level.seeds);
     let network_id = level.network_ids().next();
     let id = level.entities.spawn_item(
         network_id,
@@ -264,9 +266,4 @@ pub fn throw_motion(
             + soulshale_base::jmath::sin(f64::from(dir)) * f64::from(pow2),
     );
     (Vec3::new(pos.x, y, pos.z), velocity)
-}
-
-/// `floor` of a position.
-pub fn block_pos_of(v: Vec3) -> BlockPos {
-    BlockPos::new(floor(v.x), floor(v.y), floor(v.z))
 }

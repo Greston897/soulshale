@@ -266,9 +266,9 @@ fn trigger_stroll_and_village(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) 
                 }
             }
             // `Collections.shuffle(list)`: a random of its own, not the mob's.
-            let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed(
-                &t.level.seeds,
-            ));
+            let mut own = soulshale_base::random::LegacyRandom::new(
+                crate::seeds::new_shuffle_seed(&t.level.seeds),
+            );
             crate::poi::shuffle(&mut list, &mut own);
             let dims = t.core().dims();
             let mut scratch = Vec::new();
@@ -528,10 +528,10 @@ fn trigger_raid_and_breed(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> b
 /// `loadedAndEntityCanStandOn(pos, entity)`.
 fn stand_on(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let state = t.level.block(pos);
-    soulshale_worldgen::behaviour::is_face_sturdy(
+    soulshale_block::is_face_sturdy(
         state,
         soulshale_base::Direction::Up,
-        soulshale_worldgen::behaviour::SupportType::Full,
+        soulshale_block::SupportType::Full,
     )
 }
 

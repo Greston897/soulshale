@@ -150,7 +150,7 @@ pub fn register_goals(m: &mut MobData) {
 
 /// The wolf variant of a spawn (`wolf_variant` spawn conditions), pale without data.
 pub fn variant_for(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ctx: &SpawnContext<'_>,
     random: &mut LegacyRandom,
 ) -> i32 {
@@ -159,7 +159,7 @@ pub fn variant_for(
 
 /// `WolfSoundVariants.pickRandomSoundVariant`.
 pub fn random_sound_variant(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     r: &mut LegacyRandom,
 ) -> u8 {
     variants::random_sound(data, variants::SoundVariant::Wolf, r, SOUND_NAMES.len())
@@ -168,7 +168,7 @@ pub fn random_sound_variant(
 /// `finalizeSpawn`: the pack variant of the biome and a random sound variant, before
 /// `Mob.finalizeSpawn`; a pack (`WolfPackData`) has no babies.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -197,7 +197,7 @@ pub fn apply_taming_side_effects(m: &mut MobData) {
 }
 
 fn sound_set(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     sound: &str,
 ) -> &'static str {
@@ -246,7 +246,7 @@ fn sound_set(
 
 /// `getAmbientSound`: growls when angry, whines when hurt and tame, pants.
 pub fn ambient_sound(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
 ) -> Option<&'static str> {
     if m.anger_end > 0 {
@@ -263,7 +263,7 @@ pub fn ambient_sound(
 }
 
 /// `getHurtSound`: the armour sound when the armour takes the hit.
-pub fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn hurt_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     if wearing_armor(m) {
         "minecraft:entity.wolf.armor_damage"
     } else {
@@ -271,7 +271,7 @@ pub fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> 
     }
 }
 
-pub fn death_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn death_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     sound_set(data, m, "death")
 }
 
@@ -600,7 +600,7 @@ pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
 
 /// The things a wolf begs for: bones and its food.
 fn interesting(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     pd: &crate::player::PlayerData,
 ) -> bool {
     super::holds(pd, |s| {

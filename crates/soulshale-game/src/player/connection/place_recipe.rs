@@ -12,8 +12,8 @@ impl Connection {
         play: &mut PlayContext<'_>,
     ) {
         use crate::menu::container::MenuKind;
+        use crate::menu::recipe_place::{self as place, Grid};
         use crate::recipe::book::RecipeRef;
-        use crate::recipe::place::{self, Grid};
         let sink = self.sink.as_ref();
         let actor = play.actor;
         if actor.game_mode == soulshale_config::GameMode::Spectator {
@@ -171,11 +171,11 @@ fn click_event(
 }
 
 /// A crafting grid of `w` × `h` slots from slot `first` on, the result in slot 0.
-fn grid_of(w: usize, h: usize, first: usize) -> crate::recipe::place::Grid {
+fn grid_of(w: usize, h: usize, first: usize) -> crate::menu::recipe_place::Grid {
     let input: Vec<usize> = (first..first.saturating_add(w.saturating_mul(h))).collect();
     let mut content = vec![0];
     content.extend_from_slice(&input);
-    crate::recipe::place::Grid {
+    crate::menu::recipe_place::Grid {
         width: w,
         height: h,
         clear: input.clone(),

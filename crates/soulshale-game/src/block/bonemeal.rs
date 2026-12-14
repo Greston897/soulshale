@@ -16,13 +16,13 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{HORIZONTAL, PosExt, StateExt, direction_property, tags};
 use soulshale_data::block::property::{
     AGE, BERRIES, BOTTOM, DOUBLE_BLOCK_HALF, FACING, FLOWER_AMOUNT, HANGING, LEAVES, PICKLES,
     STAGE, TIP, WATERLOGGED,
 };
 use soulshale_data::block::values::{BambooLeaves, DoubleBlockHalf};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
-use soulshale_worldgen::behaviour::{HORIZONTAL, PosExt, StateExt, direction_property, tags};
 
 use super::{block_tags, growth};
 use crate::item::ItemStack;

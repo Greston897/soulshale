@@ -5,11 +5,11 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{AGE, BERRIES, COPPER_GOLEM_POSE, FACING, LEVEL};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_data::item::ids as items;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -69,7 +69,10 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
         Direction::East => 270.0,
         _ => 0.0,
     };
-    let mut golem = MobData::new(Kind::CopperGolem, crate::mob::new_entity_seed(&level.seeds));
+    let mut golem = MobData::new(
+        Kind::CopperGolem,
+        crate::seeds::new_entity_seed(&level.seeds),
+    );
     golem.y_body_rot = y_rot;
     // `setCustomName(components().get(CUSTOM_NAME))`.
     golem.custom_name = level.block_entity(pos).and_then(|e| {
@@ -102,7 +105,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
     let id = crate::mob::spawn(
         &mut level.entities,
         &network_ids,
-        crate::mob::new_uuid(&level.seeds),
+        crate::seeds::new_uuid(&level.seeds),
         at,
         rot,
         golem,

@@ -7,7 +7,7 @@ use super::*;
 /// the mob's sound variant (`entity.<kind>[_<variant>]`; babies of pigs and chickens use
 /// `entity.baby_<kind>`).
 pub(super) fn farm_sound_set(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
 ) -> [&'static str; 4] {
     macro_rules! sets {

@@ -12,7 +12,7 @@ use crate::mob::{Kind, MobData};
 /// `appendDefaultStackConfig` after the mob was created and `finalizeSpawn` ran: its
 /// components, then the `entity_data` of the item.
 pub fn apply_spawn_item(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     stack: &ItemStack,
@@ -27,7 +27,8 @@ pub fn apply_components(ents: &mut Entities, id: EntityId, stack: &ItemStack) {
     // `Entity.applyImplicitComponents`: `custom_data` of any entity.
     if let Some(t) = soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
         && let Some(wire) = stack.component(t)
-        && let Some(soulshale_nbt::Tag::Compound(data)) = crate::item_nbt::component_to_nbt(t, wire)
+        && let Some(soulshale_nbt::Tag::Compound(data)) =
+            soulshale_item::item_nbt::component_to_nbt(t, wire)
     {
         ents.set_custom_data(id, Some(data));
     }
@@ -247,7 +248,7 @@ pub fn entity_component(ents: &Entities, id: EntityId, cid: u16) -> Option<Box<[
     }
     if soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data") == Some(cid) {
         let data = ents.custom_data(id)?;
-        return crate::item_nbt::component_from_nbt(cid, &Tag::Compound(data.clone()));
+        return soulshale_item::item_nbt::component_from_nbt(cid, &Tag::Compound(data.clone()));
     }
     let m = ents.mob(id)?;
     let name = soulshale_data::registry::DATA_COMPONENT_TYPE.name(cid)?;

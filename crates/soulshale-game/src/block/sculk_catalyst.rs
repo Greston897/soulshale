@@ -15,10 +15,10 @@ use crate::hooks::EventKind;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::{StateExt, can_be_replaced, direction_property, tags};
 use soulshale_data::block::property::{BLOOM, CAN_SUMMON, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, List, Tag};
-use soulshale_worldgen::behaviour::{StateExt, can_be_replaced, direction_property, tags};
 
 use super::{BlockBehaviour, is_face_sturdy, sound_id};
 use crate::level::game_event::{containing, events};

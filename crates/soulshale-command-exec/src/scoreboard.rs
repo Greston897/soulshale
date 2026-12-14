@@ -353,7 +353,7 @@ pub fn swap_scoreboard(
 /// `ServerPlayer.doTick`'s `updateScoreForCriteria`: the changed built-in criteria (health,
 /// food, air, armour, experience, level) of this world's players.
 pub fn update_criteria(
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     global: &Parts<'_>,
     entities: &mut Entities,
 ) {

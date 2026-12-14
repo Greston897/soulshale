@@ -6,6 +6,10 @@ use crate::hooks::EventKind;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{
+    Class, HORIZONTAL, PosExt, StateExt, can_attach_multiface, class_of, clockwise,
+    counter_clockwise, is_horizontal,
+};
 use soulshale_data::block::Property;
 use soulshale_data::block::property::{
     AGE, BERRIES, DOUBLE_BLOCK_HALF, DOWN, EAST, FACING, HANGING, LEAVES, MOISTURE, NORTH, SOUTH,
@@ -13,10 +17,6 @@ use soulshale_data::block::property::{
 };
 use soulshale_data::block::values::{BambooLeaves, DoubleBlockHalf};
 use soulshale_data::block::{BlockId, BlockState, ids};
-use soulshale_worldgen::behaviour::{
-    Class, HORIZONTAL, PosExt, StateExt, can_attach_multiface, class_of, clockwise,
-    counter_clockwise, is_horizontal,
-};
 
 use super::hook_events as he;
 use super::{block_tags, fluid};
@@ -629,7 +629,7 @@ pub(super) fn chorus_flower_random_tick(level: &mut Level, state: BlockState, po
 
 /// The vine face property of a horizontal direction.
 fn vine_face(direction: Direction) -> Property<bool> {
-    soulshale_worldgen::behaviour::direction_property(direction)
+    soulshale_block::direction_property(direction)
 }
 
 /// `VineBlock.isAcceptableNeighbour`.

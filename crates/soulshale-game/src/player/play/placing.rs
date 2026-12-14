@@ -30,7 +30,7 @@ impl Digging {
     ) -> bool {
         // `canSurvive` with the light the placement rules take as met: crops and pitcher
         // pods need light 8, mushrooms less than 13 (`getRawBrightness(pos, 0)`).
-        use soulshale_worldgen::behaviour::{Class, class_of_block};
+        use soulshale_block::{Class, class_of_block};
         let target = place_ctx.pos;
         if target.y < ctx.level.min_y() || target.y > ctx.level.max_y() {
             return false;
@@ -392,8 +392,7 @@ fn placement_extras(
     }
     // `CoralBlock.getStateForPlacement`: without water next to it the die tick is scheduled
     // (`scanForWater`).
-    if soulshale_worldgen::behaviour::class_of_block(state.block())
-        == soulshale_worldgen::behaviour::Class::Coral
+    if soulshale_block::class_of_block(state.block()) == soulshale_block::Class::Coral
         && !Direction::ALL
             .iter()
             .any(|&d| crate::mob::is_water(ctx.level.block(target.relative(d))))

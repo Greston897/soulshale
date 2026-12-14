@@ -22,8 +22,9 @@ use crate::effect::attribute::Attribute;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::level::Level;
 use crate::player::PlayerData;
-use crate::predicate::EntityFacts;
 use crate::survival::player::Env;
+use soulshale_gamedata::enchant::slot_name;
+use soulshale_gamedata::predicate::EntityFacts;
 
 /// `EquipmentSlot.VALUES`.
 const SLOTS: [EquipmentSlot; 8] = [
@@ -36,20 +37,6 @@ const SLOTS: [EquipmentSlot; 8] = [
     EquipmentSlot::Body,
     EquipmentSlot::Saddle,
 ];
-
-/// `EquipmentSlot.getSerializedName`.
-pub(crate) fn slot_name(slot: EquipmentSlot) -> &'static str {
-    match slot {
-        EquipmentSlot::MainHand => "mainhand",
-        EquipmentSlot::OffHand => "offhand",
-        EquipmentSlot::Feet => "feet",
-        EquipmentSlot::Legs => "legs",
-        EquipmentSlot::Chest => "chest",
-        EquipmentSlot::Head => "head",
-        EquipmentSlot::Body => "body",
-        EquipmentSlot::Saddle => "saddle",
-    }
-}
 
 /// An active location based effect: the slot, the enchantment (registry id) and the index of
 /// the effect in its `location_changed` list, with the level it became active with.
@@ -78,7 +65,7 @@ impl LocationState {
     /// `(id, operation, amount)`.
     pub fn modifiers(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         attribute: &str,
         out: &mut Vec<(String, u8, f64)>,
     ) {
@@ -149,7 +136,7 @@ trait Living {
     fn level_random(&mut self) -> &mut LegacyRandom;
     fn context<'a>(
         &'a self,
-        tags: &'a dyn crate::predicate::EntityTags,
+        tags: &'a dyn soulshale_gamedata::predicate::EntityTags,
         this: Option<EntityFacts>,
     ) -> EnchantContext<'a>;
     /// `EnchantmentEntityEffect.apply` (or `onChangedBlock`) of an effect at the position.
@@ -158,7 +145,7 @@ trait Living {
 
 /// `EnchantmentHelper.tickEffects`: the `tick` effects of every slot whose requirements
 /// hold.
-fn tick_effects(game_data: Option<&crate::player::play::GameData>, l: &mut dyn Living) {
+fn tick_effects(game_data: Option<&soulshale_gamedata::GameData>, l: &mut dyn Living) {
     let data = crate::mob::attack::combat_data(game_data);
     for slot in SLOTS {
         let list = in_slot(&data.enchants, l.stack(slot), slot);
@@ -183,7 +170,7 @@ fn tick_effects(game_data: Option<&crate::player::play::GameData>, l: &mut dyn L
 
 /// `Enchantment.runLocationChangedEffects` of the enchantments of one slot.
 fn location_changed_slot(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     l: &mut dyn Living,
     slot: EquipmentSlot,
 ) {
@@ -230,7 +217,7 @@ fn location_changed_slot(
 }
 
 /// `EnchantmentHelper.runLocationChangedEffects(level, entity)`: every slot.
-fn location_changed(data: Option<&crate::player::play::GameData>, l: &mut dyn Living) {
+fn location_changed(data: Option<&soulshale_gamedata::GameData>, l: &mut dyn Living) {
     for slot in SLOTS {
         location_changed_slot(data, l, slot);
     }
@@ -248,10 +235,7 @@ fn stop_slot(l: &mut dyn Living, slot: EquipmentSlot) -> bool {
 /// `collectEquipmentChanges` for the location based effects: a slot whose stack with such
 /// effects changed (or went) stops its effects, then the new stack runs its
 /// `location_changed` effects. Returns whether active effects changed.
-fn equipment_changes(
-    game_data: Option<&crate::player::play::GameData>,
-    l: &mut dyn Living,
-) -> bool {
+fn equipment_changes(game_data: Option<&soulshale_gamedata::GameData>, l: &mut dyn Living) -> bool {
     let data = crate::mob::attack::combat_data(game_data);
     let mut changed = false;
     for slot in SLOTS {
@@ -354,7 +338,7 @@ impl Living for PlayerLiving<'_, '_, '_> {
 
     fn context<'a>(
         &'a self,
-        tags: &'a dyn crate::predicate::EntityTags,
+        tags: &'a dyn soulshale_gamedata::predicate::EntityTags,
         this: Option<EntityFacts>,
     ) -> EnchantContext<'a> {
         let pos = self.pos();
@@ -384,7 +368,7 @@ impl Living for PlayerLiving<'_, '_, '_> {
 /// `apply_mob_effect` on a player: a random one of `effects` with a random duration and
 /// amplifier between the bounds.
 fn player_apply_mob_effect(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     l: &mut PlayerLiving<'_, '_, '_>,
     effects: &[crate::effect::MobEffect],
     [min_duration, max_duration]: [&super::LevelBased; 2],
@@ -626,7 +610,7 @@ pub fn on_changed_block(
 /// The modifiers of the active location based `attribute` effects of a player (Soul Speed:
 /// movement speed and movement efficiency).
 pub fn location_modifiers(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &PlayerData,
     out: &mut crate::effect::attribute::Modifiers,
 ) {
@@ -693,7 +677,7 @@ impl Living for MobLiving<'_, '_, '_> {
 
     fn context<'a>(
         &'a self,
-        tags: &'a dyn crate::predicate::EntityTags,
+        tags: &'a dyn soulshale_gamedata::predicate::EntityTags,
         this: Option<EntityFacts>,
     ) -> EnchantContext<'a> {
         let at = block_pos(self.pos());

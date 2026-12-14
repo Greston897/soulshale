@@ -11,7 +11,7 @@ use crate::survival::player::Survival;
 /// The player as the packet handlers see it: eye height of its pose, eyes in water, mining
 /// speed effects. The scenario harness builds its packet-level players' actor with it too.
 pub fn player_actor(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     entity: &EntityRef<'_>,
     game_mode: GameMode,
     survival: &Survival,

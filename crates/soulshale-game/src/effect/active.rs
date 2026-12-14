@@ -53,7 +53,7 @@ pub trait EffectHost {
     /// `setAbsorptionAmount` (clamped to `[0, max_absorption]` by the host).
     fn set_absorption(&mut self, amount: f32);
     /// `isInvertedHealAndHarm` (`#minecraft:inverted_healing_and_harm`: the undead).
-    fn inverted_heal_and_harm(&self, data: Option<&crate::player::play::GameData>) -> bool;
+    fn inverted_heal_and_harm(&self, data: Option<&soulshale_gamedata::GameData>) -> bool;
     /// `tickCount` (infinite effects tick on it).
     fn tick_count(&self) -> i32;
     /// `Player.causeFoodExhaustion`; nothing for mobs.
@@ -61,7 +61,7 @@ pub trait EffectHost {
     /// `FoodData.eat(food, saturation)`; nothing for mobs.
     fn eat(&mut self, _food: i32, _saturation: f32) {}
     /// `Entity.freezeForTicks` (`FreezingMobEffect.applyEffectTick`).
-    fn freeze_for_ticks(&mut self, _data: Option<&crate::player::play::GameData>, _ticks: i32) {}
+    fn freeze_for_ticks(&mut self, _data: Option<&soulshale_gamedata::GameData>, _ticks: i32) {}
     /// Plays `sound` at the entity for everyone near (`MobEffect.onEffectAdded`'s sound).
     fn play_sound(&mut self, _sound: &str) {}
     /// `BadOmenMobEffect.applyEffectTick`: whether the effect stays (a player in a village
@@ -173,11 +173,13 @@ impl ActiveEffects {
     }
 
     /// `hasEffect`.
+    #[inline]
     pub fn has(&self, effect: MobEffect) -> bool {
         self.get(effect).is_some()
     }
 
     /// `getEffect`.
+    #[inline]
     pub fn get(&self, effect: MobEffect) -> Option<&EffectInstance> {
         self.list
             .binary_search_by_key(&effect, |e| e.effect)
@@ -574,7 +576,7 @@ pub fn add_from(host: &mut dyn EffectHost, new: EffectInstance, source: Option<E
 /// `tickEffects` on the server: every effect's `tickServer`; run-out effects are removed,
 /// every 600 ticks an effect is resent. An effect tick updating an active effect applies at
 /// once, an effect it adds anew after the whole tick.
-pub fn tick(data: Option<&crate::player::play::GameData>, host: &mut dyn EffectHost) {
+pub fn tick(data: Option<&soulshale_gamedata::GameData>, host: &mut dyn EffectHost) {
     let mut next = 0usize;
     loop {
         let fx = host.effects();
@@ -754,7 +756,7 @@ pub fn clear_by(host: &mut dyn EffectHost, cause: u32) -> bool {
 
 /// `MobEffect.applyEffectTick`: whether the effect stays.
 pub fn apply_tick(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     effect: MobEffect,
     host: &mut dyn EffectHost,
     amplifier: i32,
@@ -801,7 +803,7 @@ pub fn apply_tick(
 
 /// `HealOrHarmMobEffect.applyEffectTick` (`scale` `None`) and `applyInstantaneousEffect`.
 fn heal_or_harm(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     effect: MobEffect,
     host: &mut dyn EffectHost,
     amplifier: i32,
@@ -830,7 +832,7 @@ fn heal_or_harm(
 /// `MobEffect.applyInstantaneousEffect(level, source, owner, mob, amplifier, scale)`: instant
 /// health and damage scale with the distance; other effects tick once.
 pub fn apply_instantaneous(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     effect: MobEffect,
     host: &mut dyn EffectHost,
     amplifier: i32,
@@ -902,7 +904,7 @@ mod tests {
         fn set_absorption(&mut self, amount: f32) {
             self.absorption = amount;
         }
-        fn inverted_heal_and_harm(&self, _data: Option<&crate::player::play::GameData>) -> bool {
+        fn inverted_heal_and_harm(&self, _data: Option<&soulshale_gamedata::GameData>) -> bool {
             self.undead
         }
         fn tick_count(&self) -> i32 {
@@ -915,7 +917,7 @@ mod tests {
 
     #[test]
     fn poison_hits_every_25_ticks_and_never_kills() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut host = Host {
             health: 3.0,
             ..Host::default()
@@ -938,7 +940,7 @@ mod tests {
 
     #[test]
     fn instant_health_harms_the_undead() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut host = Host {
             health: 20.0,
             undead: true,
@@ -988,7 +990,7 @@ mod tests {
 
     #[test]
     fn hunger_exhausts_every_tick() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut host = Host::default();
         add(&mut host, EffectInstance::new(MobEffect::HUNGER, 20, 2));
         for _ in 0..20 {
@@ -1024,7 +1026,7 @@ mod tests {
     /// (later in the order) ticks down to 599.
     #[test]
     fn effect_added_by_a_tick_stops_the_tick() {
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut host = Host {
             health: 20.0,
             village: true,

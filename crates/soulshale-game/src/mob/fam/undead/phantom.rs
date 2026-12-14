@@ -92,11 +92,11 @@ pub fn ambient_sound(_m: &MobData) -> Option<&'static str> {
     Some("minecraft:entity.phantom.ambient")
 }
 
-pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, _m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, _m: &MobData) -> &'static str {
     "minecraft:entity.phantom.hurt"
 }
 
-pub fn death_sound(_data: Option<&crate::player::play::GameData>, _m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&soulshale_gamedata::GameData>, _m: &MobData) -> &'static str {
     "minecraft:entity.phantom.death"
 }
 
@@ -165,7 +165,7 @@ pub fn register_goals(m: &mut MobData) {
 
 /// `Phantom.finalizeSpawn`: the anchor five blocks above, size 0.
 pub fn finalize_spawn(
-    _data: Option<&crate::player::play::GameData>,
+    _data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -298,7 +298,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     w.int(16, ps(m).size, 0);
 }
 
-pub fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+pub fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
     let s = ps(m);
     if let Some(a) = s.anchor {
         out.insert("anchor_pos", vec![a.x, a.y, a.z]);
@@ -658,7 +658,7 @@ pub fn phantom_spawner_tick(
         }
         let group = 1 + level.random().next_int_bounded(difficulty as i32 + 1);
         for _ in 0..group {
-            let seed = crate::mob::new_entity_seed(&level.seeds);
+            let seed = crate::seeds::new_entity_seed(&level.seeds);
             let mut mob = MobData::new(Kind::Phantom, seed);
             let extra = crate::mob::spawn::with_level_random(level, |level, random| {
                 crate::mob::spawn::finalize(
@@ -703,7 +703,7 @@ mod tests {
 
     #[test]
     fn size_round_trip() {
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut m = MobData::new(Kind::Phantom, 1);
         set_size(&mut m, 5);
         ps_mut(&mut m).anchor = Some(BlockPos::new(1, 80, 2));

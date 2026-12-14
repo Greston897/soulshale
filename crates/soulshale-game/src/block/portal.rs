@@ -12,11 +12,11 @@
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_block::{HorizontalAxis, PortalShape, PosExt, StateExt};
 use soulshale_chunk::ProtoChunk;
 use soulshale_data::block::property::{EYE, FACING};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
-use soulshale_worldgen::behaviour::{HorizontalAxis, PortalShape, PosExt, StateExt};
 
 use super::BlockBehaviour;
 use crate::level::block_entity::BlockEntity;
@@ -47,7 +47,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
     if !level.settings.spawning_monsters
         || difficulty == Difficulty::Peaceful
         || !level.bool_attribute_at(
-            crate::environment::attr::NETHER_PORTAL_SPAWNS_PIGLIN,
+            soulshale_gamedata::environment::attr::NETHER_PORTAL_SPAWNS_PIGLIN,
             crate::level::attributes::center(pos),
             level.spawner_env.env.nether_portal_spawns_piglins,
         )
@@ -65,7 +65,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         return;
     }
     let at = pos.above();
-    let mut mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed(&level.seeds));
+    let mut mob = crate::mob::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let env = level.spawner_env.env;
     let extra = crate::mob::spawn::with_level_random(level, |level, random| {
@@ -207,7 +207,7 @@ pub fn lights_portal(level: &Level, pos: BlockPos, forward: Direction) -> bool {
     }
     let next_to_frame = Direction::ALL
         .iter()
-        .any(|&face| soulshale_worldgen::behaviour::is_frame(level.block(pos.relative(face))));
+        .any(|&face| soulshale_block::is_frame(level.block(pos.relative(face))));
     if !next_to_frame {
         return false;
     }
@@ -230,7 +230,7 @@ pub fn lights_portal_any(level: &mut Level, pos: BlockPos, forward: Direction) -
     }
     let next_to_frame = Direction::ALL
         .iter()
-        .any(|&face| soulshale_worldgen::behaviour::is_frame(level.block(pos.relative(face))));
+        .any(|&face| soulshale_block::is_frame(level.block(pos.relative(face))));
     if !next_to_frame {
         return false;
     }
@@ -448,7 +448,7 @@ pub fn find_tallest_block(
             while y > floor {
                 let pos = BlockPos::new(around.x + xd, y, around.z + zd);
                 let state = level.block(pos);
-                if soulshale_worldgen::behaviour::is_full_block(state.collision_shape())
+                if soulshale_block::is_full_block(state.collision_shape())
                     && (allow_bedrock || !state.is(ids::BEDROCK))
                 {
                     tallest = Some(pos);
@@ -771,9 +771,7 @@ fn find_valid_spawn_in_chunk(level: &Level, chunk: &ProtoChunk) -> Option<BlockP
         Some(index) => (chunk.chunk.min_section() + index as i32) * 16,
         None => chunk.chunk.min_y(),
     } + 15;
-    let full = |pos: BlockPos| {
-        soulshale_worldgen::behaviour::is_full_block(level.block(pos).collision_shape())
-    };
+    let full = |pos: BlockPos| soulshale_block::is_full_block(level.block(pos).collision_shape());
     let mut closest: Option<(BlockPos, f64)> = None;
     for z in min_z..=min_z + 15 {
         for y in top.min(30)..=top.max(30) {

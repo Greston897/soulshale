@@ -652,7 +652,7 @@ impl Deferred {
             let mut source = CommandSource::new(
                 env.frame.arc(),
                 SourceKind::Console,
-                soulshale_game::commands::level::GAMEMASTERS,
+                crate::syntax::level::GAMEMASTERS,
                 env.world,
                 env.global.systems.game.spawn(),
                 (0.0, 0.0),

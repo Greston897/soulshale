@@ -214,7 +214,7 @@ fn register_enderman_goals(m: &mut MobData) {
 /// from the level's random (`ServerLevelAccessor.getRandom()`), passed as `random`: while it
 /// runs, the mob's `random` is that random.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut fam::SpawnContext<'_>,
     random: &mut soulshale_base::random::LegacyRandom,
@@ -242,7 +242,7 @@ pub fn mob_spawn_part(m: &mut MobData) {
 }
 
 fn finalize_spawn_inner(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut fam::SpawnContext<'_>,
 ) {
@@ -324,13 +324,13 @@ fn finalize_spawn_inner(
 /// `Spider.finalizeSpawn` (after `Mob.finalizeSpawn`): 1 % carry a skeleton, and on hard the
 /// first spider of a group may choose a lasting effect for the whole group.
 fn spider_finalize(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut fam::SpawnContext<'_>,
 ) {
     use crate::effect::{EffectInstance, MobEffect};
     if m.random.next_int_bounded(100) == 0 {
-        let seed = crate::mob::new_entity_seed(&ctx.seeds);
+        let seed = crate::seeds::new_entity_seed(&ctx.seeds);
         let mut rider = MobData::new(Kind::Skeleton, seed);
         let mut inner = fam::SpawnContext {
             seeds: ctx.seeds.clone(),
@@ -377,7 +377,7 @@ fn spider_finalize(
     reason = "Vanilla draws a new random number in each condition"
 )]
 pub fn zombie_chicken_jockey(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut fam::SpawnContext<'_>,
 ) {
@@ -408,7 +408,7 @@ pub fn zombie_chicken_jockey(
             }
         }
     } else if m.random.next_float() < 0.05 {
-        let seed = crate::mob::new_entity_seed(&ctx.seeds);
+        let seed = crate::seeds::new_entity_seed(&ctx.seeds);
         let mut chicken = MobData::new(Kind::Chicken, seed);
         let mut inner = fam::SpawnContext {
             seeds: ctx.seeds.clone(),

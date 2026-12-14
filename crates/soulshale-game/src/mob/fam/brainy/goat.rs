@@ -878,7 +878,7 @@ fn drop_horn(t: &mut Tick<'_, '_>) -> bool {
     let dy = f64::from(0.3 + r.next_float() * 0.4);
     let dz = f64::from(-0.2 + r.next_float() * 0.4);
     let pos = t.pos();
-    let (uuid, y_rot, item_random) = crate::mob::new_item_entity_with_motion(&t.level.seeds);
+    let (uuid, y_rot, item_random) = crate::seeds::new_item_entity_with_motion(&t.level.seeds);
     let stack = create_horn(
         t.level.game_data(),
         t.core().uuid(),
@@ -1014,7 +1014,7 @@ fn pick_candidate(
 fn optimal_jump(t: &mut Tick<'_, '_>, target: Vec3) -> Option<Vec3> {
     let mut angles = [65, 70, 75, 80];
     let mut random =
-        soulshale_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed(&t.level.seeds));
+        soulshale_base::random::LegacyRandom::new(crate::seeds::new_shuffle_seed(&t.level.seeds));
     for i in (1..angles.len()).rev() {
         let j = usize::try_from(random.next_int_bounded(i32::try_from(i + 1).unwrap_or(1)))
             .unwrap_or(0);
@@ -1123,7 +1123,7 @@ fn clear_transition(t: &Tick<'_, '_>, dims: crate::mob::Dimensions, a: Vec3, b: 
 /// `Goat.createHorn`: a goat horn with an instrument of `#regular_goat_horns` or
 /// `#screaming_goat_horns`, picked by a random seeded from the goat's UUID hash.
 fn create_horn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     uuid: u128,
     screaming: bool,
 ) -> crate::item::ItemStack {

@@ -200,7 +200,7 @@ pub(super) fn die_end(
         let (pos, dead) = (entity.as_ref().pos(), entity.as_ref().uuid());
         throw_drops(drops, &mut player.survival.random, from, env);
         if amount > 0 && !consumed {
-            crate::paper_more::player_death_orbs(env, pos, amount, dead, source.cause);
+            crate::plugin_state::more::player_death_orbs(env, pos, amount, dead, source.cause);
         }
     }
     // `getKillCredit`: `ENTITY_KILLED_BY`, `awardKillScore` (`entity_killed_player`).
@@ -264,7 +264,7 @@ fn throw_drops(
     for stack in drops {
         // `new ItemEntity(level, x, y, z, stack)`; the throw replaces its motion and draws
         // from the player's own random.
-        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+        let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
         let pow = random.next_float() * 0.5;
         let dir = random.next_float() * std::f32::consts::TAU;
         let velocity = Vec3::new(

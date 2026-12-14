@@ -15,8 +15,8 @@ use soulshale_game::item::{ItemStack, ToolTable};
 use soulshale_game::item_entity;
 use soulshale_game::level::Level;
 use soulshale_game::loot::LootTables;
-use soulshale_game::player::play::GameData;
 use soulshale_game::player::world::{PlayLevel, SoundSource};
+use soulshale_gamedata::GameData;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityStore};
 
 /// Builds the gameplay data from the loaded data packs and installs the registry sizes and
@@ -370,14 +370,14 @@ fn json_entries(packs: &LoadedPacks, registry: &str) -> Vec<(String, serde_json:
 }
 
 /// The environment attributes of the dimension types, biomes and timelines.
-fn environment(packs: &LoadedPacks) -> soulshale_game::environment::EnvironmentAttributes {
+fn environment(packs: &LoadedPacks) -> soulshale_gamedata::environment::EnvironmentAttributes {
     let clocks = json_entries(packs, "minecraft:world_clock");
     let (dimension_types, biomes, timelines) = (
         json_entries(packs, "minecraft:dimension_type"),
         json_entries(packs, "minecraft:worldgen/biome"),
         json_entries(packs, "minecraft:timeline"),
     );
-    soulshale_game::environment::EnvironmentAttributes::load(
+    soulshale_gamedata::environment::EnvironmentAttributes::load(
         dimension_types.iter().map(|(id, v)| (id.as_str(), v)),
         biomes.iter().map(|(id, v)| (id.as_str(), v)),
         timelines.iter().filter_map(|(id, v)| {
@@ -396,8 +396,8 @@ fn environment(packs: &LoadedPacks) -> soulshale_game::environment::EnvironmentA
 }
 
 /// The villager trades and trade sets.
-fn trades(packs: &LoadedPacks, loot: &LootTables) -> soulshale_game::trading::data::TradeData {
-    soulshale_game::trading::data::TradeData::load(
+fn trades(packs: &LoadedPacks, loot: &LootTables) -> soulshale_gamedata::trading::data::TradeData {
+    soulshale_gamedata::trading::data::TradeData::load(
         &json_entries(packs, "minecraft:villager_trade"),
         &json_entries(packs, "minecraft:trade_set"),
         &|tag| {
@@ -447,7 +447,7 @@ impl PlayLevel for WorldLevel<'_> {
         Some(self.level)
     }
 
-    fn seeds(&self) -> &soulshale_game::mob::Seeds {
+    fn seeds(&self) -> &soulshale_game::seeds::Seeds {
         &self.level.seeds
     }
 
@@ -574,7 +574,7 @@ impl PlayLevel for WorldLevel<'_> {
         placing: &soulshale_game::gameplay_actions::Placing<'_>,
     ) -> bool {
         // `new EndCrystal(...)`: the UUID comes from the new entity's own random, not the level's.
-        let uuid = soulshale_game::mob::new_entity_uuid(&self.level.seeds);
+        let uuid = soulshale_game::seeds::new_entity_uuid(&self.level.seeds);
         soulshale_game::mob::boss::dragon::fight::use_end_crystal(self.level, uuid, on, placing)
     }
 

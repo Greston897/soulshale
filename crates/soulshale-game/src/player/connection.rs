@@ -286,7 +286,7 @@ pub struct Connection {
     pub recorded: Option<Vec<ServerboundPlay>>,
     /// Where the other worlds see the player (shared through the player list).
     pub presence: Arc<crate::presence::Presence>,
-    pub paper: crate::paper_extra::PaperPlayer,
+    pub paper: crate::plugin_state::extra::PaperPlayer,
     /// Where the player stood and looked when the packets of this tick dropped stacks: the
     /// first index into the tick's drops with that pose (Vanilla throws them right away).
     drop_poses: Vec<(usize, Vec3, f32, f32)>,
@@ -366,7 +366,7 @@ impl Connection {
             is_virtual,
             recorded: None,
             presence: Arc::default(),
-            paper: crate::paper_extra::PaperPlayer::default(),
+            paper: crate::plugin_state::extra::PaperPlayer::default(),
             drop_poses: Vec::new(),
         }
     }
@@ -1406,7 +1406,7 @@ fn chat_validation_failed() -> Kick {
 
 /// The bundle sounds of a click (`Entity.playSound` of the player: everyone around but the
 /// player, who predicted them).
-fn play_bundle_sounds(play: &mut PlayContext<'_>, sounds: Vec<crate::bundle::Sound>) {
+fn play_bundle_sounds(play: &mut PlayContext<'_>, sounds: Vec<soulshale_item::bundle::Sound>) {
     for sound in sounds {
         let (name, volume, random_pitch) = sound.params();
         let pitch = if random_pitch {

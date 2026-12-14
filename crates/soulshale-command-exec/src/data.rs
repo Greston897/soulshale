@@ -251,7 +251,7 @@ pub fn read_source(
 /// `Entity.saveWithoutId` for the data the server keeps for every entity, with the kind's own
 /// data for players and items.
 pub fn entity_nbt(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     entities: &Entities,
     id: EntityId,
 ) -> Option<Compound> {
@@ -262,8 +262,8 @@ pub fn entity_nbt(
 /// keys ([`soulshale_game::mob::entity_nbt::load_base`]) and the kind's data. Players
 /// cannot be changed (`commands.data.entity.invalid`).
 pub fn apply_entity_nbt(
-    seeds: &soulshale_game::mob::Seeds,
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    seeds: &soulshale_game::seeds::Seeds,
+    game_data: Option<&soulshale_gamedata::GameData>,
     entities: &mut Entities,
     id: EntityId,
     data: &Compound,
@@ -392,8 +392,8 @@ pub fn apply_entity_nbt(
 /// orbs, arrows, area effect clouds (a new radius resizes it), falling blocks, projectiles
 /// and special entities.
 fn apply_object_nbt(
-    seeds: &soulshale_game::mob::Seeds,
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    seeds: &soulshale_game::seeds::Seeds,
+    game_data: Option<&soulshale_gamedata::GameData>,
     entities: &mut Entities,
     id: EntityId,
     data: &Compound,

@@ -10,6 +10,7 @@ use crate::item::ItemStack;
 use crate::item_entity::ItemData;
 use crate::level::Level;
 use crate::loot::BlockLootContext;
+use crate::loot::RollLoot as _;
 
 /// `Block.dropResources(state, level, pos, blockEntity, breaker, tool)` without a tool: the
 /// block's loot at `pos`, if the `doTileDrops` game rule allows. Player breaks evaluate the
@@ -115,7 +116,7 @@ pub fn block_loot(
     state: BlockState,
     tool: &ItemStack,
     breaker: Option<EntityId>,
-    data: &crate::player::play::GameData,
+    data: &soulshale_gamedata::GameData,
     random: &mut dyn crate::loot::LootRandom,
     out: &mut Vec<ItemStack>,
 ) {
@@ -377,7 +378,7 @@ pub fn spawn_item_moving(
     }
     // The `ItemEntity` constructor draws `bobOffs`, the yaw and the motion from the item's own
     // random (seeded from the entity seed stream).
-    let (uuid, y_rot, motion, item_random) = crate::mob::new_item_entity(&level.seeds);
+    let (uuid, y_rot, motion, item_random) = crate::seeds::new_item_entity(&level.seeds);
     let velocity = velocity.unwrap_or(motion);
     add_item(
         level,
@@ -402,7 +403,7 @@ pub fn spawn_item_with_motion(
     if stack.is_empty() {
         return None;
     }
-    let new = crate::mob::new_item_entity_with_motion(&level.seeds);
+    let new = crate::seeds::new_item_entity_with_motion(&level.seeds);
     add_item(level, new, pos, stack, velocity, pickup_delay, None)
 }
 

@@ -9,6 +9,9 @@
 
 use std::sync::Arc;
 
+use crate::syntax::{
+    CommandId, CompareOp, DataKind, ExecuteCondition, ExecuteOp, NumType, Relation, StoreTarget,
+};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_command::error::CommandError;
 use soulshale_command::nbt_path::NbtPath;
@@ -17,9 +20,6 @@ use soulshale_command::{Arg as ErrArg, Args, GameValue, HeightmapKind, ResourceO
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_data::registry::qualify;
-use soulshale_game::commands::{
-    CommandId, CompareOp, DataKind, ExecuteCondition, ExecuteOp, NumType, Relation, StoreTarget,
-};
 use soulshale_nbt::Tag;
 use soulshale_protocol::text::{Arg, Component};
 use soulshale_world::entity::NewEntity;
@@ -667,7 +667,7 @@ fn summon_one(
     let mut fresh_seed = None;
     let mut fresh_uuid = || {
         if own_seed {
-            soulshale_game::mob::new_uuid(&env.level.seeds)
+            soulshale_game::seeds::new_uuid(&env.level.seeds)
         } else {
             let (uuid, seed) = env.level.new_uuid_and_seed();
             fresh_seed = Some(seed);
@@ -762,8 +762,8 @@ fn summon_one(
 /// when `finalize`): its `UUID` (`uuid`) replaces the constructor's, the given tags go on top
 /// of what the mob has (like `data merge`).
 fn load_summoned(
-    seeds: &soulshale_game::mob::Seeds,
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    seeds: &soulshale_game::seeds::Seeds,
+    game_data: Option<&soulshale_gamedata::GameData>,
     entities: &mut soulshale_game::entities::Entities,
     id: soulshale_world::entity::EntityId,
     uuid: Option<u128>,
@@ -817,7 +817,7 @@ fn summon_decor(
     );
     // The constructor takes the entity's seed, then its UUID from it (`createInsecureUUID`);
     // the load replaces a given one.
-    let seed = soulshale_game::mob::new_entity_seed(&env.level.seeds);
+    let seed = soulshale_game::seeds::new_entity_seed(&env.level.seeds);
     let uuid = uuid.unwrap_or_else(|| env.level.seeds.uuid());
     full.insert("UUID", Tag::uuid(uuid));
     let loaded = soulshale_game::mob::nbt::load_mob(&full, seed).ok_or_else(failed)?;

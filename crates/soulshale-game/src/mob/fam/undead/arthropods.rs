@@ -55,7 +55,7 @@ pub fn ambient_sound(m: &MobData) -> Option<&'static str> {
     })
 }
 
-pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::CaveSpider => "minecraft:entity.spider.hurt",
         Kind::Silverfish => "minecraft:entity.silverfish.hurt",
@@ -63,7 +63,7 @@ pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) ->
     }
 }
 
-pub fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::CaveSpider => "minecraft:entity.spider.death",
         Kind::Silverfish => "minecraft:entity.silverfish.death",
@@ -237,7 +237,7 @@ pub fn register_goals(m: &mut MobData) {
 /// `CaveSpider.finalizeSpawn` does nothing (not even `Mob.finalizeSpawn`; `kinds.rs` skips
 /// it); silverfish and endermites only have `Mob.finalizeSpawn`.
 pub fn finalize_spawn(
-    _data: Option<&crate::player::play::GameData>,
+    _data: Option<&soulshale_gamedata::GameData>,
     _m: &mut MobData,
     _ctx: &mut SpawnContext<'_>,
 ) {
@@ -358,7 +358,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     }
 }
 
-pub fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+pub fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
     if m.kind == Kind::Endermite {
         out.insert("Lifetime", st(m).map_or(0, |s| s.life));
     }
@@ -561,7 +561,7 @@ mod tests {
 
     #[test]
     fn endermite_lifetime_round_trip() {
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut m = MobData::new(Kind::Endermite, 3);
         st_mut(&mut m).life = 1234;
         let mut out = Compound::new();

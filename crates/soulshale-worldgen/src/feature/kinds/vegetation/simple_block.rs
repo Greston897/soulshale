@@ -11,12 +11,12 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use super::multiface::can_attach_at;
 use super::util::{HORIZONTAL, is_water};
 use crate::Error;
-use crate::behaviour::wall_side_property;
-use crate::behaviour::{can_be_replaced, can_survive};
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{
     BlockStateProvider, FeatureContext, FeatureParser, FeatureType, bool_or, field,
 };
+use soulshale_block::wall_side_property;
+use soulshale_block::{can_be_replaced, can_survive};
 use soulshale_data::block::values::WallSide;
 
 /// `simple_block`: one block from a provider if it can survive; double plants get both halves,

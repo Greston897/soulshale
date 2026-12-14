@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 
 use soulshale_command::error::CommandError;
 use soulshale_command::{Parsed, Source as _};
-use soulshale_game::commands::{CommandId, SoulshaleOp};
+use soulshale_command_exec::syntax::{CommandId, SoulshaleOp};
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{ClickEvent, Component, HoverEvent};
 
@@ -104,7 +104,7 @@ fn players(source: &CommandSource, global: &Global, page: usize) -> i32 {
     let mut list = global.roster.players.snapshot();
     list.sort_by_key(|p| p.name.to_lowercase());
     // Addresses only for those who may see them in `debug` too.
-    let addresses = source.permission_level() >= soulshale_game::commands::level::OWNERS;
+    let addresses = source.permission_level() >= soulshale_command_exec::syntax::level::OWNERS;
     let (entries, page, pages) = style::page(&list, page, PER_PAGE);
     reply(
         source,

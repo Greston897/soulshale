@@ -649,10 +649,10 @@ impl Level {
         {
             return false;
         }
-        let wire = soulshale_worldgen::behaviour::wire_properties();
+        let wire = soulshale_block::wire_properties();
         let side = wire.side_of(direction).index(state);
         side == wire.side
-            && !soulshale_worldgen::behaviour::HORIZONTAL
+            && !soulshale_block::HORIZONTAL
                 .into_iter()
                 .all(|d| wire.connected(state, d))
             && self.is_wire_at(pos.relative(direction))
@@ -677,7 +677,7 @@ impl Level {
 /// (`BlockBehaviour.updateShape` without override; the level's extra work for beehives and
 /// potent sulfur aside).
 fn is_plain(state: BlockState) -> bool {
-    use soulshale_worldgen::behaviour::{Class, class_of};
+    use soulshale_block::{Class, class_of};
     class_of(state) == Class::Plain
         && state.block() != ids::POTENT_SULFUR
         && !crate::block::beehive::is_beehive(state.block())

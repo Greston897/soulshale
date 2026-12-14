@@ -699,7 +699,7 @@ fn apply_item_blocking(
     env: &mut Env<'_>,
     source: &DamageSource,
     damage: f32,
-) -> (f32, Option<Option<crate::consumable::Sound>>) {
+) -> (f32, Option<Option<soulshale_item::consumable::Sound>>) {
     use soulshale_protocol::packets::play::serverbound::Hand;
     if damage <= 0.0 {
         return (0.0, None);
@@ -804,7 +804,7 @@ fn apply_item_blocking(
             // `stopUsingItem`: the item (still in hand) vibrates.
             player.survival.using_item = None;
             player.survival.stabbed = Vec::new();
-            if crate::consumable::use_vibrations(&stack) {
+            if soulshale_item::consumable::use_vibrations(&stack) {
                 crate::survival::game_event(
                     env.out,
                     crate::level::game_event::events().item_interact_finish,

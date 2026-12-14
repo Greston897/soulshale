@@ -8,13 +8,13 @@ use soulshale_data::block::BlockState;
 
 use super::{is_lava, is_water};
 use crate::Error;
-use crate::behaviour::{SupportType, can_survive, is_face_sturdy, is_solid};
 use crate::blocks::BlockSet;
 use crate::feature::region::{WorldGenRegion, flags};
 use crate::feature::{
     BlockPredicate, BlockStateProvider, FeatureContext, FeatureParser, FeatureType,
     PlacedFeatureId, field, int_field,
 };
+use soulshale_block::{SupportType, can_survive, is_face_sturdy, is_solid};
 
 /// `Direction.from2DDataValue(0..4)`: south, west, north, east.
 const BY_2D_DATA: [Direction; 4] = [

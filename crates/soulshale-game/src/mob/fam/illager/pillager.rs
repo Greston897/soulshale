@@ -67,7 +67,7 @@ pub fn register_goals(m: &mut MobData) {
 
 /// `Pillager.finalizeSpawn`: the crossbow, its enchantments (1 in 300 with Piercing).
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -98,7 +98,7 @@ pub fn finalize_spawn(
 
 /// `enchantItemFromProvider(mainHand, PILLAGER_SPAWN_CROSSBOW)` on a crossbow.
 fn enchant_piercing(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     special_multiplier: f32,
 ) {
@@ -142,7 +142,7 @@ pub fn crossbow_can_continue(t: &mut Tick<'_, '_>) -> bool {
 }
 
 /// `CrossbowItem.getChargeDuration` of the crossbow in use.
-fn charge_duration(data: Option<&crate::player::play::GameData>, m: &mut MobData) -> i32 {
+fn charge_duration(data: Option<&soulshale_gamedata::GameData>, m: &mut MobData) -> i32 {
     let s = m.equipment.get(crate::crossbow::mob_hand(m)).clone();
     crate::crossbow::charge_duration(data, &s, &mut m.random)
 }

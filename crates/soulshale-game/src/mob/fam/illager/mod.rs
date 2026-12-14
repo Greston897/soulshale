@@ -394,7 +394,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         match m.kind {
@@ -403,14 +403,14 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Shulker if st(m).peek == 0 => "minecraft:entity.shulker.hurt_closed",
             _ => m.kind.default_sound(DefaultSound::Hurt),
         }
     }
 
-    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         m.kind.default_sound(DefaultSound::Death)
     }
 
@@ -499,7 +499,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn finalize_spawn(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
         ctx: &mut SpawnContext<'_>,
     ) {
@@ -736,7 +736,7 @@ impl FamilyHooks for Hooks {
         u8::from(m.using_item >= 0)
     }
 
-    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         let s = st(m);
         if is_raider(m.kind) {
             if let Some(p) = s.patrol_target {
@@ -770,7 +770,7 @@ impl FamilyHooks for Hooks {
                     .iter()
                     .flat_map(|i| i.iter())
                     .filter(|i| !i.is_empty())
-                    .map(|i| Tag::Compound(crate::item_nbt::stack_to_nbt(i)))
+                    .map(|i| Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(i)))
                     .collect();
                 out.insert("Inventory", soulshale_nbt::List(items));
             }
@@ -814,7 +814,7 @@ impl FamilyHooks for Hooks {
                 if let Some(Tag::List(list)) = tag.get("Inventory") {
                     let mut inv: [ItemStack; 5] = Default::default();
                     for c in list.0.iter().filter_map(Tag::as_compound) {
-                        let stack = crate::item_nbt::stack_from_nbt(c);
+                        let stack = soulshale_item::item_nbt::stack_from_nbt(c);
                         let _ = crate::mob::fam::village::merchant::container_add(&mut inv, stack);
                     }
                     s.inventory = inv.iter().any(|i| !i.is_empty()).then(|| Box::new(inv));
@@ -852,8 +852,8 @@ impl FamilyHooks for Hooks {
     }
 
     fn missile_load(
-        _seeds: &crate::mob::Seeds,
-        _data: Option<&crate::player::play::GameData>,
+        _seeds: &crate::seeds::Seeds,
+        _data: Option<&soulshale_gamedata::GameData>,
         d: &mut super::super::missile::MissileData,
         tag: &Compound,
     ) {

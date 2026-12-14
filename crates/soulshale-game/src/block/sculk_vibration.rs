@@ -4,9 +4,9 @@
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
+use soulshale_block::tags;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
-use soulshale_worldgen::behaviour::tags;
 
 use crate::level::Level;
 use crate::level::game_event::{GameEventContext, frequency};

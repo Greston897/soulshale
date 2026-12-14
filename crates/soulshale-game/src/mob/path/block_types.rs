@@ -3,9 +3,9 @@
 use super::super::physics::Blocks;
 use super::PathType;
 use soulshale_base::BlockPos;
+use soulshale_block::{Class, class_of_block};
 use soulshale_data::block::property::{LAYERS, LIT, OPEN, WATERLOGGED};
 use soulshale_data::block::{BlockState, STATE_COUNT, flags, ids};
-use soulshale_worldgen::behaviour::{Class, class_of_block};
 use std::sync::OnceLock;
 
 /// Blocks that are never pathfindable (`isPathfindable` returns `false` for every type).

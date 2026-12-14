@@ -17,7 +17,7 @@ use crate::survival::damage::{DamageKind, DamageTypes, tag};
 
 /// The death effects of a stack's `death_protection` component, `None` without one.
 pub fn death_protection(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
 ) -> Option<Vec<ConsumeEffect>> {
     if stack.is_empty() {
@@ -35,15 +35,12 @@ pub fn death_protection(
     item::item_id(stack)
         .info()
         .death_protection
-        .map(crate::consumable::default_effects)
+        .map(soulshale_item::consumable::default_effects)
 }
 
 /// `DeathProtection.STREAM_CODEC`: the list of consume effects.
-fn decode_effects(
-    data: Option<&crate::player::play::GameData>,
-    bytes: &[u8],
-) -> Vec<ConsumeEffect> {
-    crate::consumable::read_effects(data, &mut Reader::new(bytes)).unwrap_or_default()
+fn decode_effects(data: Option<&soulshale_gamedata::GameData>, bytes: &[u8]) -> Vec<ConsumeEffect> {
+    soulshale_item::consumable::read_effects(data, &mut Reader::new(bytes)).unwrap_or_default()
 }
 
 /// Whether damage of `kind` may be survived with a totem.
@@ -53,7 +50,7 @@ pub fn can_protect(types: &DamageTypes, kind: DamageKind) -> bool {
 
 /// The first hand (main, then off hand) that holds a death protection item, with its effects.
 pub fn protecting_hand(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     main: &ItemStack,
     off: &ItemStack,
 ) -> Option<(EquipmentSlot, Vec<ConsumeEffect>)> {
@@ -67,7 +64,7 @@ pub fn protecting_hand(
 /// (`PlaySoundConsumeEffect`) and `teleport_randomly` (diameter, directional particles)
 /// through `teleport`.
 pub fn apply_effects(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     effects: &[ConsumeEffect],
     kind: soulshale_data::entity::EntityTypeId,
     host: &mut dyn EffectHost,
@@ -94,7 +91,7 @@ pub fn apply_effects(
 /// `PlaySoundConsumeEffect.apply`: `playSound(null, entity.blockPosition(), sound,
 /// entity.getSoundSource(), 1, 1)`.
 pub fn play_consume_sound(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     out: &mut Vec<Effect>,
     pos: soulshale_base::Vec3,
     sound: &str,

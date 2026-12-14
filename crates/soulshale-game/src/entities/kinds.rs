@@ -60,13 +60,13 @@ pub struct KindData {
     pub(crate) foreign: std::collections::HashMap<EntityId, soulshale_nbt::Compound>,
     /// The Paper state of the entities a plugin changed ([`super::Entities::paper`]); empty
     /// in a world without any.
-    pub(crate) paper: FxHashMap<EntityId, crate::paper_entity::PaperState>,
+    pub(crate) paper: FxHashMap<EntityId, crate::plugin_state::entity::PaperState>,
     /// Why and where entities were added while plugins were loaded
     /// ([`super::Entities::spawn_info`]); empty in a world without plugins.
-    pub(crate) spawn_info: FxHashMap<EntityId, crate::paper_extra::SpawnInfo>,
+    pub(crate) spawn_info: FxHashMap<EntityId, crate::plugin_state::extra::SpawnInfo>,
     /// Why experience orbs were added while plugins were loaded
     /// ([`super::Entities::orb_cause`]); empty in a world without plugins.
-    pub(crate) orb_info: FxHashMap<EntityId, crate::paper_more::OrbCause>,
+    pub(crate) orb_info: FxHashMap<EntityId, crate::plugin_state::more::OrbCause>,
     /// `DATA_ARROW_COUNT_ID` and `removeArrowTime` of the mobs with arrows stuck in them
     /// (players keep theirs in their survival state).
     pub stuck_arrows: FxHashMap<EntityId, crate::mob::projectile::StuckArrows>,

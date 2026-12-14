@@ -57,7 +57,7 @@ pub fn after_use(
     let creative = ents
         .player(player)
         .is_some_and(|p| p.game_mode == GameMode::Creative);
-    if !creative && let Some(remainder) = crate::consumable::use_remainder(before) {
+    if !creative && let Some(remainder) = soulshale_item::consumable::use_remainder(before) {
         let i = hand_index(ents, player, hand);
         let mut extra = None;
         if let Some(p) = ents.player_mut(player) {
@@ -274,7 +274,7 @@ fn use_held(
             crate::fishing::use_rod(level, ents, env, cx, network_ids, player, &mut stack, hand);
         let _ = take_held(ents, player, hand);
         used
-    } else if !crate::consumable::is_consumable(&stack)
+    } else if !soulshale_item::consumable::is_consumable(&stack)
         && let Some(slot) = crate::elytra::swappable_slot(&stack)
     {
         crate::elytra::swap_with_equipment(ents, env, player, &mut stack, slot)

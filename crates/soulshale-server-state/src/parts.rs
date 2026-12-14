@@ -70,7 +70,7 @@ pub struct Ticking {
 
 impl WorldState {
     /// The current game data (loot tables, recipes, tags), replaced by `/reload`.
-    pub fn game(&self) -> Arc<soulshale_game::player::play::GameData> {
+    pub fn game(&self) -> Arc<soulshale_gamedata::GameData> {
         Arc::clone(
             &self
                 .game_data
@@ -82,7 +82,7 @@ impl WorldState {
 
     /// Replaces the game data after a reload; each world hands it to its level at the start
     /// of its next tick.
-    pub fn set_game(&self, game: Arc<soulshale_game::player::play::GameData>) {
+    pub fn set_game(&self, game: Arc<soulshale_gamedata::GameData>) {
         *self
             .game_data
             .data
@@ -151,12 +151,12 @@ pub struct ChatTypes {
 /// [`Level::game_data`]: soulshale_game::level::Level::game_data
 #[derive(Debug)]
 pub struct GameSlot {
-    data: std::sync::RwLock<Arc<soulshale_game::player::play::GameData>>,
+    data: std::sync::RwLock<Arc<soulshale_gamedata::GameData>>,
 }
 
 impl GameSlot {
     /// The slot of a server's game data.
-    pub fn new(game: Arc<soulshale_game::player::play::GameData>) -> Self {
+    pub fn new(game: Arc<soulshale_gamedata::GameData>) -> Self {
         Self {
             data: std::sync::RwLock::new(game),
         }

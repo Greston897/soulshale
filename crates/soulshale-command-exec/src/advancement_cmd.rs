@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
+use crate::syntax::AdvancementMode;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args};
 use soulshale_game::advancements::{Advancement, Advancements, Grant};
-use soulshale_game::commands::AdvancementMode;
 use soulshale_game::level::Level;
 use soulshale_protocol::text::{Arg, Component};
 use soulshale_world::entity::EntityId;

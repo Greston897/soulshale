@@ -1,8 +1,8 @@
 //! The data slots of container menus (`ContainerData`) as plugins read and change them, and the
 //! anvil fields plugins set (Bukkit's `InventoryView` subtypes such as `AnvilView`).
 
+use soulshale_block::PosExt;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::PosExt;
 
 use super::{ContainerMenu, MenuKind, Storage, with_player};
 use crate::block::beacon;

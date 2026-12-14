@@ -42,7 +42,7 @@ impl FamilyHooks for Hooks {
         MALUS
     }
     fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         if is_sleeping(m) {
@@ -88,7 +88,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn finalize_spawn(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
         ctx: &mut SpawnContext<'_>,
     ) {
@@ -272,7 +272,7 @@ impl FamilyHooks for Hooks {
         wants_to_pick_up(t.level.game_data(), t.mob_ref(), stack)
     }
 
-    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         out.insert("Age", m.age);
         out.insert("ForcedAge", m.forced_age);
         out.insert("AgeLocked", m.age_locked);

@@ -518,7 +518,7 @@ impl<'a> WorldGenRegion<'a> {
             // `ImposterProtoChunk.setBlockState` writes nothing; the post-processing mark still
             // goes to the chunk of its position.
             if update_flags & flags::KNOWN_SHAPE == 0
-                && let Some(post) = crate::behaviour::post_process_pos(self, state, pos)
+                && let Some(post) = soulshale_block::post_process_pos(self, state, pos)
             {
                 self.mark_post_processing(post);
             }
@@ -551,7 +551,7 @@ impl<'a> WorldGenRegion<'a> {
             chunk.remove_block_entity(pos);
         }
         if update_flags & flags::KNOWN_SHAPE == 0
-            && let Some(post) = crate::behaviour::post_process_pos(self, state, pos)
+            && let Some(post) = soulshale_block::post_process_pos(self, state, pos)
         {
             self.mark_post_processing(post);
         }

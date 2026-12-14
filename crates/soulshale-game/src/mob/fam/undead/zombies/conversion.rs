@@ -55,7 +55,7 @@ impl Affliction {
     }
 
     /// `isAfflicted`.
-    pub fn afflicted(self, data: Option<&crate::player::play::GameData>, m: &MobData) -> bool {
+    pub fn afflicted(self, data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> bool {
         match self {
             Affliction::Drowning => m.fluids.eye_in_water,
             Affliction::Freezing => {
@@ -288,7 +288,7 @@ fn finish_curing(t: &mut Tick<'_, '_>) {
     };
     // The dropped equipment (`spawnAtLocation`, created after the villager).
     for stack in dropped {
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+        let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
         t.env.out.push(crate::survival::Effect::DropItem {
             dropper: None,
             random: item_random,

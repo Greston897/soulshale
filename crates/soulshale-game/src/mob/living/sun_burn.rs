@@ -3,8 +3,8 @@
 use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;
 
-use crate::environment::attr;
 use crate::mob::Tick;
+use soulshale_gamedata::environment::attr;
 
 /// `Mob.isSunBurnTick`.
 pub fn is_sun_burn_tick(t: &mut Tick<'_, '_>) -> bool {

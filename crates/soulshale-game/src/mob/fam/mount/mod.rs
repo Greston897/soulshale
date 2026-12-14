@@ -254,7 +254,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         match m.kind {
@@ -270,7 +270,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Camel => "minecraft:entity.camel.hurt",
             Kind::CamelHusk => "minecraft:entity.camel_husk.hurt",
@@ -282,7 +282,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Camel => "minecraft:entity.camel.death",
             Kind::CamelHusk => "minecraft:entity.camel_husk.death",
@@ -356,7 +356,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&soulshale_gamedata::GameData>, kind: Kind, item: u16) -> bool {
         let tag = match kind {
             Kind::Camel => soulshale_data::tags::item::CAMEL_FOOD,
             Kind::CamelHusk => soulshale_data::tags::item::CAMEL_HUSK_FOOD,
@@ -387,7 +387,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn finalize_spawn(
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
         ctx: &mut SpawnContext<'_>,
     ) {
@@ -550,7 +550,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn breed_offspring(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         parent: &MobData,
         _partner: &MobData,
         child: &mut MobData,
@@ -582,7 +582,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         match m.kind {
             Kind::Camel | Kind::CamelHusk => camel::save(m, out),
             Kind::HappyGhast => ghast::save(m, out),
@@ -615,8 +615,8 @@ impl FamilyHooks for Hooks {
     }
 
     fn missile_load(
-        _seeds: &crate::mob::Seeds,
-        _data: Option<&crate::player::play::GameData>,
+        _seeds: &crate::seeds::Seeds,
+        _data: Option<&soulshale_gamedata::GameData>,
         d: &mut MissileData,
         tag: &Compound,
     ) {

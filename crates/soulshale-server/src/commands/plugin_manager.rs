@@ -7,7 +7,7 @@
 use soulshale_command::Arg as ErrArg;
 use soulshale_command::Parsed;
 use soulshale_command::error::CommandError;
-use soulshale_game::commands::{CommandId, SoulshaleOp};
+use soulshale_command_exec::syntax::{CommandId, SoulshaleOp};
 use soulshale_plugin_host::{PluginEntry, RestartDone, manager_op};
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{Arg, ClickEvent, Component, HoverEvent};

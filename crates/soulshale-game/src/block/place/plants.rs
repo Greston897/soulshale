@@ -21,7 +21,7 @@ const LOWER: DoubleBlockHalf = DoubleBlockHalf::Lower;
 
 /// `getStateForPlacement` of the kinds of this group (no survival check).
 pub(super) fn state_for_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -104,7 +104,7 @@ pub(super) fn state_for_placement(
 
 /// `canSurvive` of the kinds of this group.
 pub(super) fn can_survive(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -310,7 +310,7 @@ fn full_water(state: BlockState) -> bool {
 /// `VegetationBlock.mayPlaceOn` and its overrides: whether `support` at `support_pos` carries
 /// `block` above it.
 fn may_place_on(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     support: BlockState,
     support_pos: BlockPos,
@@ -378,7 +378,7 @@ fn may_place_on(
 
 /// `VegetationBlock.canSurvive`: `mayPlaceOn` of the block below.
 fn vegetation_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -396,7 +396,7 @@ fn vegetation_survives(
 /// `DoublePlantBlock.canSurvive`: the lower half follows `VegetationBlock`, the upper half needs
 /// the lower half below.
 fn double_plant_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -423,7 +423,7 @@ fn double_plant_placement(
 
 /// `BambooStalkBlock.getStateForPlacement` (may place a bamboo sapling instead).
 fn bamboo_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -482,7 +482,7 @@ fn segment_can_be_replaced(state: BlockState, ctx: &PlaceContext, amount: Proper
 
 /// `SugarCaneBlock.canSurvive`.
 fn sugar_cane_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -507,7 +507,7 @@ fn sugar_cane_survives(
 
 /// `CactusBlock.canSurvive`.
 fn cactus_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -525,7 +525,7 @@ fn cactus_survives(
 
 /// `ChorusFlowerBlock.canSurvive`.
 fn chorus_flower_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     pos: BlockPos,
     level: &dyn BlockReader,
 ) -> bool {
@@ -555,7 +555,7 @@ fn chorus_flower_survives(
 /// `PotentSulfurBlock.validBlockState` (the geyser countdown reset of the block entity is the
 /// caller's).
 fn potent_sulfur_state(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -590,7 +590,7 @@ mod tests {
 
     #[test]
     fn flowers_need_vegetation_support() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let pos = BlockPos::new(0, 65, 0);
         let poppy = block("poppy").default_state();
@@ -621,7 +621,7 @@ mod tests {
 
     #[test]
     fn tall_flowers_place_their_upper_half() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(3, 64, -2);
         level.set_block(ground, "grass_block");
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn flower_beds_stack_and_face_the_player() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "grass_block");
@@ -687,7 +687,7 @@ mod tests {
 
     #[test]
     fn sugar_cane_needs_water_next_to_its_ground() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "sand");
@@ -704,7 +704,7 @@ mod tests {
 
     #[test]
     fn coral_wall_fans_attach_to_the_clicked_wall() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let wall = BlockPos::new(0, 64, 0);
         level.set_block(wall, "stone");
@@ -719,7 +719,7 @@ mod tests {
 
     #[test]
     fn bamboo_on_grass_becomes_a_sapling() {
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "grass_block");

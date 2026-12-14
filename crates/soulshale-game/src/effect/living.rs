@@ -80,7 +80,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     fn effects(&mut self) -> &mut ActiveEffects {
         &mut self.player.survival.effects
     }
-    fn freeze_for_ticks(&mut self, data: Option<&crate::player::play::GameData>, ticks: i32) {
+    fn freeze_for_ticks(&mut self, data: Option<&soulshale_gamedata::GameData>, ticks: i32) {
         crate::survival::player::freeze_for_ticks(data, self.entity, self.player, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
@@ -190,7 +190,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
             self.entity.mark_data_dirty();
         }
     }
-    fn inverted_heal_and_harm(&self, _data: Option<&crate::player::play::GameData>) -> bool {
+    fn inverted_heal_and_harm(&self, _data: Option<&soulshale_gamedata::GameData>) -> bool {
         false
     }
     fn tick_count(&self) -> i32 {
@@ -285,7 +285,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn effects(&mut self) -> &mut ActiveEffects {
         &mut self.t.mob().effects
     }
-    fn freeze_for_ticks(&mut self, _data: Option<&crate::player::play::GameData>, ticks: i32) {
+    fn freeze_for_ticks(&mut self, _data: Option<&soulshale_gamedata::GameData>, ticks: i32) {
         crate::mob::living::freeze_for_ticks(self.t, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
@@ -380,7 +380,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
         let amount = amount.clamp(0.0, max as f32);
         m.absorption = amount;
     }
-    fn inverted_heal_and_harm(&self, data: Option<&crate::player::play::GameData>) -> bool {
+    fn inverted_heal_and_harm(&self, data: Option<&soulshale_gamedata::GameData>) -> bool {
         super::inverted_heal_and_harm(data, self.t.core().kind())
     }
     fn tick_count(&self) -> i32 {
@@ -1263,7 +1263,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                 // random's yaw, added at once.
                 let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
                 for _ in 0..count {
-                    let seed = crate::mob::new_entity_seed(&t.level.seeds);
+                    let seed = crate::seeds::new_entity_seed(&t.level.seeds);
                     let mut slime = crate::mob::MobData::new(crate::mob::Kind::Slime, seed);
                     crate::mob::fam::undead::cubes::set_size(&mut slime, 2, true);
                     // `setSize` turns head and body to the constructor's yaw, `snapTo` only
@@ -1274,7 +1274,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                     let id = crate::mob::spawn(
                         t.ents,
                         &network_ids,
-                        crate::mob::new_uuid(&t.level.seeds),
+                        crate::seeds::new_uuid(&t.level.seeds),
                         Vec3::new(pos.x, pos.y + 0.5, pos.z),
                         soulshale_world::entity::Rotation {
                             y_rot,
@@ -1467,7 +1467,7 @@ pub fn apply_mob_effect(
 /// and apply with the mob's next effect tick (`InstantenousMobEffect.shouldApplyEffectTickThisTick`),
 /// as `addEffect` does. Returns whether the effect changed.
 pub fn add_to_mob(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut crate::mob::MobData,
     new: EffectInstance,
 ) -> bool {
@@ -1490,7 +1490,7 @@ mod slots;
 pub use death::player_death_effects;
 
 mod bare;
-use crate::mob::Seeds;
+use crate::seeds::Seeds;
 use bare::{BareHost, BareMobHost};
 
 #[cfg(test)]

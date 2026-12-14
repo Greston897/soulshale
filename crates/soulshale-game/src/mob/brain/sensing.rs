@@ -233,7 +233,7 @@ pub fn entity_is_visible(t: &mut Tick<'_, '_>, id: EntityId) -> bool {
 /// The factor of a stack's `mob_visibility` for a targeting entity type (`None` when it does
 /// not apply): the patched component, or the mob heads' own (their mob at 0.5).
 fn mob_visibility(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &crate::item::ItemStack,
     viewer: soulshale_data::entity::EntityTypeId,
 ) -> Option<f32> {

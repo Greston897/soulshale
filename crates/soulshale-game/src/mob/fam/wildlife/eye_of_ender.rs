@@ -7,10 +7,10 @@
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_config::GameMode;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityId, NetworkIds, Rotation};
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -61,8 +61,8 @@ pub fn use_item(
     let Some(target) = nearest_stronghold(level, ents, pos) else {
         return Used::Started;
     };
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(env.seeds));
-    let uuid = crate::mob::new_uuid(env.seeds);
+    let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(env.seeds));
+    let uuid = crate::seeds::new_uuid(env.seeds);
     let start = Vec3::new(pos.x, pos.y + f64::from(height) * 0.5, pos.z);
     let mut data = MissileData::new(MissileKind::EyeOfEnder);
     data.item = stack.with_count(1);
@@ -209,7 +209,7 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
     }
     if d.ints[1] != 0 {
         // `new ItemEntity(level, x, y, z, item)`: its own random motion, no pickup delay.
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+        let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
         t.env.out.push(crate::survival::Effect::DropItem {
             dropper: None,
             random: item_random,

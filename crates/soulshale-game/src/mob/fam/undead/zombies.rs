@@ -70,7 +70,7 @@ pub struct ZombieState {
     pub villager_xp: i32,
     /// `ZombieVillager.gossips` and `tradeOffers` of the villager it was.
     pub gossips: Option<crate::mob::fam::village::gossip::Gossips>,
-    pub offers: Option<crate::trading::MerchantOffers>,
+    pub offers: Option<soulshale_gamedata::trading::MerchantOffers>,
     /// `ZombifiedPiglin`: the first anger sound, the alert interval and whether the
     /// attacking speed bonus is on.
     pub first_anger_sound_in: i32,
@@ -173,7 +173,7 @@ pub fn ambient_sound(m: &MobData) -> Option<&'static str> {
     })
 }
 
-pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::Husk => "minecraft:entity.husk.hurt",
         Kind::Frostbite => "minecraft:entity.frostbite.hurt",
@@ -187,7 +187,7 @@ pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) ->
     }
 }
 
-pub fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::Husk => "minecraft:entity.husk.death",
         Kind::Frostbite => "minecraft:entity.frostbite.death",
@@ -365,7 +365,7 @@ pub fn init(m: &mut MobData) {
             // gets its seed: the draw is not from the mob's random.
             let professions = soulshale_data::registry::VILLAGER_PROFESSION.entries.len();
             let p = soulshale_base::random::LegacyRandom::new(
-                crate::mob::generate_unique_seed().cast_signed(),
+                crate::seeds::generate_unique_seed().cast_signed(),
             )
             .next_int_bounded(i32::try_from(professions).unwrap_or(1).max(1));
             let plains = soulshale_data::registry::VILLAGER_TYPE
@@ -875,7 +875,7 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
     {
         return;
     }
-    let seed = crate::mob::new_entity_seed(&h.level.seeds);
+    let seed = crate::seeds::new_entity_seed(&h.level.seeds);
     let mut new = MobData::new(kind, seed);
     let (x, y, z) = (
         soulshale_base::math::floor(pos.x),
@@ -926,7 +926,7 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
         let z = zs_mut(&mut new);
         z.callee_charge = true;
         z.refresh_reinforcement();
-        let uuid = crate::mob::new_uuid(&h.level.seeds);
+        let uuid = crate::seeds::new_uuid(&h.level.seeds);
         // `setPos` only: `LivingEntity`'s constructor yaw, the head facing it, the body at 0.
         let y_rot = crate::mob::constructor_y_rot(seed);
         let rot = soulshale_world::entity::Rotation {
@@ -1035,7 +1035,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 
 /// `startConverting`: weakness goes, strength for the cure time.
 fn start_curing(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     starter: Option<u128>,
     time: i32,
@@ -1108,7 +1108,7 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
 }
 
 fn in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &ItemStack,
     tag: soulshale_data::tags::ItemTag,
 ) -> bool {
@@ -1117,7 +1117,7 @@ fn in_tag(
 
 /// `Zombie.canHoldItem`: babies riding something do not take eggs.
 fn zombie_can_hold(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     riding_baby: bool,
     s: &ItemStack,
 ) -> bool {
@@ -1126,7 +1126,7 @@ fn zombie_can_hold(
 
 /// `Zombie.wantsToPickUp`: never glow ink sacs.
 fn zombie_wants(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     riding_baby: bool,
     s: &ItemStack,
 ) -> bool {

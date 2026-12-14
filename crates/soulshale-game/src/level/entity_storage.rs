@@ -161,7 +161,7 @@ impl Level {
                 continue;
             };
             if nbt.get_uuid("UUID").is_none() {
-                nbt.insert("UUID", Tag::uuid(crate::mob::new_uuid(&self.seeds)));
+                nbt.insert("UUID", Tag::uuid(crate::seeds::new_uuid(&self.seeds)));
             }
             if loaded {
                 self.load_entity(nbt);
@@ -382,7 +382,7 @@ impl Level {
     /// and `restoreFrom` the stored data. Returns the new entity.
     pub fn load_travelled_entity(&mut self, nbt: Compound) -> Option<EntityId> {
         let uuid = nbt.get_uuid("UUID")?;
-        self.next_entity_seed = Some(crate::mob::new_entity_seed(&self.seeds));
+        self.next_entity_seed = Some(crate::seeds::new_entity_seed(&self.seeds));
         let loaded = self.load_entity(nbt);
         self.next_entity_seed = None;
         if !loaded {
@@ -1051,8 +1051,8 @@ impl Base {
 )]
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn load_one(
-    seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
@@ -1090,13 +1090,13 @@ fn load_one(
 /// type). Its constructor takes the next entity seed. `None` when the kind is not modelled or
 /// the data makes no entity.
 pub fn load_detached(
-    seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
 ) -> Option<EntityId> {
-    let seed = crate::mob::new_entity_seed(seeds);
+    let seed = crate::seeds::new_entity_seed(seeds);
     load_one(
         seeds,
         data,
@@ -1122,8 +1122,8 @@ pub fn load_detached(
 )]
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn create_entity_in(
-    seeds: &crate::mob::Seeds,
-    game_data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
@@ -1239,8 +1239,8 @@ fn create_entity_in(
     let base = Base::load(&nbt);
     let network_id = network_ids.next();
     let uuid = base.uuid.unwrap_or_else(|| {
-        crate::mob::new_entity_seed(seeds);
-        crate::mob::new_uuid(seeds)
+        crate::seeds::new_entity_seed(seeds);
+        crate::seeds::new_uuid(seeds)
     });
     let mut new = NewEntity::new(kind, network_id, uuid, base.pos);
     new.velocity = base.motion;
@@ -1284,7 +1284,7 @@ fn create_entity_in(
             state,
             true,
             BlockPos::containing(base.pos.x, base.pos.y, base.pos.z),
-            crate::mob::new_entity_seed(seeds),
+            crate::seeds::new_entity_seed(seeds),
         );
         crate::block::falling::load_data(game_data, &mut data, &nbt);
         ents.spawn_falling_block(new, data)

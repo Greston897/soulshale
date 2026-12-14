@@ -6,8 +6,7 @@
 )]
 
 use soulshale_data::block::property::{HAS_BOTTLE_0, LIT};
-use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use soulshale_base::random::{RandomSource, XoroshiroRandom};
 use soulshale_base::{BlockPos, Vec3};
@@ -21,119 +20,12 @@ use super::{ClickContext, MenuSlots};
 use crate::inventory::{Drop, PlayerInventory};
 use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level, update};
-use crate::player::play::GameData;
-use crate::recipe::{CookingKind, CraftingInput, Recipes};
+use crate::recipe::{CookingKind, CraftingInput};
+use soulshale_gamedata::GameData;
 
-/// Installs gameplay data with the Vanilla recipes and item tags (once per test binary).
+/// [`soulshale_gamedata::test_support::vanilla_data`].
 pub(crate) fn install_data() -> std::sync::Arc<GameData> {
-    static DATA: OnceLock<Arc<GameData>> = OnceLock::new();
-    let data = DATA.get_or_init(|| {
-        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
-            || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
-            PathBuf::from,
-        );
-        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
-        let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
-            .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
-        let packs = soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
-        let tag = |t: &str| -> Option<Vec<u16>> {
-            packs.tag_ids("minecraft:item", t).ok().map(|ids| {
-                ids.into_iter()
-                    .filter_map(|i| u16::try_from(i).ok())
-                    .collect()
-            })
-        };
-        let recipes = Recipes::load(packs.roots(), &tag);
-        let registry = |name: &str| -> Vec<(String, serde_json::Value)> {
-            packs
-                .registry(name)
-                .map(|r| {
-                    r.entries()
-                        .iter()
-                        .map(|e| {
-                            (
-                                e.id.clone(),
-                                serde_json::from_str(e.json.get()).unwrap_or_default(),
-                            )
-                        })
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
-        let entries = registry("minecraft:enchantment");
-        let mut enchanting =
-            crate::enchant::Enchanting::load(&entries, &|t| tag(t).unwrap_or_default(), &|t| {
-                packs
-                    .tag_ids("minecraft:enchantment", t)
-                    .unwrap_or_default()
-            });
-        let names = |r: &str| registry(r).into_iter().map(|(n, _)| n).collect::<Vec<_>>();
-        enchanting.set_trims(
-            &names("minecraft:trim_material"),
-            &names("minecraft:trim_pattern"),
-        );
-        let banner_patterns = crate::menu::BannerPatterns {
-            names: names("minecraft:banner_pattern"),
-            tags: packs
-                .tags("minecraft:banner_pattern")
-                .map(|tags| {
-                    tags.keys()
-                        .map(|t| {
-                            let ids = packs
-                                .tag_ids("minecraft:banner_pattern", t)
-                                .unwrap_or_default();
-                            (t.clone(), ids)
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-        };
-        let registry_tags = packs
-            .tagged_registries()
-            .map(|registry| {
-                let tags = packs
-                    .tags(registry)
-                    .map(|tags| {
-                        tags.keys()
-                            .map(|t| (t.clone(), packs.tag_ids(registry, t).unwrap_or_default()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (registry.to_owned(), tags)
-            })
-            .collect();
-        let trades = crate::trading::data::TradeData::load(
-            &registry("minecraft:villager_trade"),
-            &registry("minecraft:trade_set"),
-            &|t| {
-                packs
-                    .tag_ids("minecraft:villager_trade", t)
-                    .unwrap_or_default()
-            },
-            &|id| {
-                packs
-                    .registry("minecraft:villager_trade")
-                    .and_then(|r| r.id_of(id))
-                    .and_then(|i| u32::try_from(i).ok())
-            },
-            None,
-        );
-        let registry_tags: std::collections::HashMap<
-            String,
-            std::collections::HashMap<String, Vec<u32>>,
-        > = registry_tags;
-        Arc::new(GameData {
-            trades: Arc::new(trades),
-            loot: Arc::new(crate::loot::LootTables::empty()),
-            recipes: Arc::new(recipes),
-            enchanting: Arc::new(enchanting),
-            banner_patterns,
-            tags: crate::tags::GameTags::build(&registry_tags),
-            registry_tags: Arc::new(registry_tags),
-            ..GameData::default()
-        })
-    });
-    Arc::clone(data)
+    soulshale_gamedata::test_support::vanilla_data()
 }
 
 pub(super) fn item(name: &str) -> u16 {
@@ -163,7 +55,7 @@ fn recipes_load_every_type() {
 #[test]
 fn shaped_recipes_match_anywhere_and_mirrored() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let r = &install_data().recipes;
     // Four planks make a crafting table in any corner of the 3×3 grid.
     let p = stack("oak_planks", 1);
@@ -229,7 +121,7 @@ fn shaped_recipes_match_anywhere_and_mirrored() {
 #[test]
 fn shapeless_and_transmute_recipes() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let r = &install_data().recipes;
     let log = [
         stack("oak_log", 1),
@@ -290,7 +182,7 @@ fn fuel_and_cooking_times() {
 #[test]
 fn inventory_crafting_takes_ingredients_once() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
@@ -322,7 +214,7 @@ fn inventory_crafting_takes_ingredients_once() {
 #[test]
 fn result_slot_hands_out_the_whole_result() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
@@ -343,7 +235,7 @@ fn result_slot_hands_out_the_whole_result() {
 #[test]
 fn inventory_shift_crafting_crafts_everything() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
@@ -368,12 +260,12 @@ fn inventory_shift_crafting_crafts_everything() {
 #[test]
 fn bundle_changed_in_the_grid_recomputes_the_result() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
     let mut bundle = stack("bundle", 1);
-    crate::bundle::set_items(&mut bundle, &[stack("diamond", 8)]);
+    soulshale_item::bundle::set_items(&mut bundle, &[stack("diamond", 8)]);
     inv.menu.carried = bundle;
     inv.click(data, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     inv.menu.carried = stack("red_dye", 1);
@@ -382,7 +274,7 @@ fn bundle_changed_in_the_grid_recomputes_the_result() {
     // A right click with an empty cursor takes the diamonds out of the bundle in the grid.
     inv.click(data, 1, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(inv.menu.carried.item, item("diamond"));
-    let inside = crate::bundle::items(&inv.craft_result).unwrap_or_default();
+    let inside = soulshale_item::bundle::items(&inv.craft_result).unwrap_or_default();
     assert!(inside.is_empty(), "result still holds {inside:?}");
 }
 
@@ -466,7 +358,7 @@ pub(super) fn random_click(rng: &mut XoroshiroRandom, slots: i32) -> (i16, i8, C
 #[test]
 fn random_inventory_clicks_conserve_items() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let mut rng = XoroshiroRandom::new(40);
     for round in 0..200 {
@@ -548,7 +440,7 @@ pub(super) fn open(inv: &mut PlayerInventory, level: &mut Level, request: MenuRe
 #[test]
 fn random_chest_clicks_conserve_items() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let mut rng = XoroshiroRandom::new(7);
@@ -607,7 +499,7 @@ fn random_chest_clicks_conserve_items() {
 #[test]
 fn result_and_shulker_slots_refuse_items() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     // Furnace: nothing goes into the result slot (2), fuel only into slot 1.
@@ -683,7 +575,7 @@ fn result_and_shulker_slots_refuse_items() {
 #[test]
 fn breaking_a_chest_drops_its_contents_and_closing_returns_the_carried_stack() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let mut level = level_with(pos, blocks::CHEST.default_state());
@@ -783,7 +675,7 @@ fn removing_a_dead_player_drops_carried_grid_and_open_menu_cursor() {
 #[test]
 fn furnace_smelts_in_200_ticks_and_burns_coal() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let mut level = level_with(pos, blocks::FURNACE.default_state());
@@ -845,7 +737,7 @@ fn with_enchantments(name: &str, list: &[(&str, i32)]) -> ItemStack {
 #[test]
 fn stonecutter_selects_and_cuts() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Stonecutter, blocks::STONECUTTER);
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
@@ -899,7 +791,7 @@ fn stonecutter_selects_and_cuts() {
 #[test]
 fn anvil_name_equal_to_the_item_name_is_free() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     crate::player::language::install_language(Arc::new(
         soulshale_protocol::text::Language::from_json(
             r#"{"item.minecraft.diamond_sword":"Diamond Sword"}"#,
@@ -956,7 +848,7 @@ fn anvil_name_equal_to_the_item_name_is_free() {
 #[test]
 fn anvil_repairs_renames_and_combines() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Anvil, blocks::ANVIL);
     let mut xp = crate::survival::player::Experience {
         level: 30,
@@ -1058,7 +950,7 @@ fn anvil_repairs_renames_and_combines() {
 #[test]
 fn grindstone_removes_enchantments_but_curses() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Grindstone, blocks::GRINDSTONE);
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
@@ -1094,7 +986,7 @@ fn grindstone_removes_enchantments_but_curses() {
 #[test]
 fn smithing_upgrades_to_netherite() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Smithing, blocks::SMITHING_TABLE);
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
@@ -1178,7 +1070,7 @@ fn brewing_stand_brews_awkward_potions_with_blaze_powder() {
 #[test]
 fn enchanting_table_enchants_with_lapis_and_levels() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Enchantment, blocks::ENCHANTING_TABLE);
     // Fifteen bookshelves around the table.
     for x in -2i32..=2 {
@@ -1340,9 +1232,9 @@ impl crate::hooks::GameHooks for SetCurrentItem {
 #[test]
 fn click_handler_writes_before_the_click() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
@@ -1397,7 +1289,7 @@ impl crate::hooks::GameHooks for ReadsBlock {
 #[test]
 fn click_handlers_read_the_world() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let furnace = blocks::FURNACE.default_state();

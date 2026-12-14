@@ -179,7 +179,7 @@ pub enum GroupData {
 #[derive(Debug)]
 pub struct SpawnContext<'a> {
     /// The level's seeds of new entities.
-    pub seeds: crate::mob::Seeds,
+    pub seeds: crate::seeds::Seeds,
     pub difficulty: Difficulty,
     /// `DifficultyInstance.getSpecialMultiplier`.
     pub special_multiplier: f32,
@@ -212,7 +212,7 @@ impl<'a> SpawnContext<'a> {
     pub fn simple(difficulty: Difficulty, reason: SpawnReason) -> SpawnContext<'static> {
         let instance = DifficultyInstance::new(difficulty, 0, 0, 0.0);
         SpawnContext {
-            seeds: crate::mob::Seeds::default(),
+            seeds: crate::seeds::Seeds::default(),
             difficulty,
             special_multiplier: instance.special_multiplier(),
             effective_difficulty: instance.effective,
@@ -423,15 +423,15 @@ pub trait FamilyHooks {
         false
     }
     fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         Some(m.kind.default_sound(DefaultSound::Ambient))
     }
-    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         m.kind.default_sound(DefaultSound::Hurt)
     }
-    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         m.kind.default_sound(DefaultSound::Death)
     }
     /// `getBaseExperienceReward`.
@@ -489,11 +489,7 @@ pub trait FamilyHooks {
     /// `PlayerRideableJumping.handleStartJump`: the rider's jump key (strength 0 to 100).
     fn rider_jump(_ents: &mut Entities, _env: &mut Env<'_>, _vehicle: EntityId, _strength: i32) {}
     /// The breeding food (`isFood`).
-    fn is_food(
-        _game_data: Option<&crate::player::play::GameData>,
-        _kind: Kind,
-        _item: u16,
-    ) -> bool {
+    fn is_food(_game_data: Option<&soulshale_gamedata::GameData>, _kind: Kind, _item: u16) -> bool {
         false
     }
 
@@ -508,7 +504,7 @@ pub trait FamilyHooks {
     fn created(_m: &mut MobData, _game_time: i64, _day_time: i64) {}
     /// `finalizeSpawn` (after `Mob.finalizeSpawn`'s follow range bonus and handedness).
     fn finalize_spawn(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         _m: &mut MobData,
         _ctx: &mut SpawnContext<'_>,
     ) {
@@ -607,7 +603,7 @@ pub trait FamilyHooks {
     }
     /// `getBreedOffspring` setup of a bred baby (variants, colours, genes).
     fn breed_offspring(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         _parent: &MobData,
         _partner: &MobData,
         _child: &mut MobData,
@@ -633,7 +629,7 @@ pub trait FamilyHooks {
         u8::from(m.using_item >= 0)
     }
     /// `addAdditionalSaveData` of the kind.
-    fn save(_data: Option<&crate::player::play::GameData>, _m: &MobData, _out: &mut Compound) {}
+    fn save(_data: Option<&soulshale_gamedata::GameData>, _m: &MobData, _out: &mut Compound) {}
     /// `readAdditionalSaveData` of the kind.
     fn load(_m: &mut MobData, _tag: &Compound) {}
 
@@ -645,8 +641,8 @@ pub trait FamilyHooks {
     fn missile_save(_d: &super::missile::MissileData, _out: &mut Compound) {}
     /// Reads the projectile's own NBT.
     fn missile_load(
-        _seeds: &crate::mob::Seeds,
-        _data: Option<&crate::player::play::GameData>,
+        _seeds: &crate::seeds::Seeds,
+        _data: Option<&soulshale_gamedata::GameData>,
         _d: &mut super::missile::MissileData,
         _tag: &Compound,
     ) {
@@ -806,15 +802,15 @@ pub fn jump_in_liquid(t: &mut Tick<'_, '_>) -> bool {
     by_family!(t.mob_ref().kind, false, jump_in_liquid(t))
 }
 pub fn ambient_sound(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
 ) -> Option<&'static str> {
     by_family!(m.kind, m.kind.ambient_sound(), ambient_sound(data, m))
 }
-pub fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn hurt_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     by_family!(m.kind, m.kind.hurt_sound(), hurt_sound(data, m))
 }
-pub fn death_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn death_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     by_family!(m.kind, m.kind.death_sound(), death_sound(data, m))
 }
 pub fn experience_reward(m: &mut MobData) -> i32 {
@@ -869,7 +865,7 @@ pub fn rider_jump(ents: &mut Entities, env: &mut Env<'_>, vehicle: EntityId, str
     };
     by_family!(kind, (), rider_jump(ents, env, vehicle, strength));
 }
-pub fn is_food(data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+pub fn is_food(data: Option<&soulshale_gamedata::GameData>, kind: Kind, item: u16) -> bool {
     by_family!(kind, false, is_food(data, kind, item))
 }
 pub fn init(m: &mut MobData) {
@@ -945,7 +941,7 @@ pub fn mob_spawn_part_inside(kind: Kind) -> bool {
 }
 
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -1065,7 +1061,7 @@ pub fn rider_controls_mob(m: &MobData) -> bool {
     by_family!(m.kind, false, rider_controls_mob(m))
 }
 pub fn breed_offspring(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     parent: &MobData,
     partner: &MobData,
     child: &mut MobData,
@@ -1089,7 +1085,7 @@ pub fn wants_to_pick_up(t: &Tick<'_, '_>, stack: &ItemStack) -> bool {
 pub fn living_flags(m: &MobData) -> u8 {
     by_family!(m.kind, u8::from(m.using_item >= 0), living_flags(m))
 }
-pub fn save(data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+pub fn save(data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
     by_family!(m.kind, (), save(data, m, out));
 }
 pub fn load(m: &mut MobData, tag: &Compound) {
@@ -1125,8 +1121,8 @@ pub fn missile_save(d: &super::missile::MissileData, out: &mut Compound) {
     by_missile!(d.kind, missile_save(d, out));
 }
 pub fn missile_load(
-    seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     d: &mut super::missile::MissileData,
     tag: &Compound,
 ) {

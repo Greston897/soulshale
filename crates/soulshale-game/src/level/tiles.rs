@@ -690,8 +690,8 @@ mod tests {
     use super::*;
     use crate::level::tests::flat_level;
     use crate::level::update;
+    use soulshale_block::StateExt;
     use soulshale_data::block::ids;
-    use soulshale_worldgen::behaviour::StateExt;
 
     /// A fork on real threads: every job on its own thread.
     pub(crate) fn threaded_fork(n: usize, job: &(dyn Fn(usize) + Sync)) {

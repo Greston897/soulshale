@@ -5,11 +5,11 @@
 use soulshale_base::BlockPos;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
+use soulshale_block::PosExt;
 use soulshale_data::block::property::{INSTRUMENT, NOTE, POWERED};
 use soulshale_data::block::values::NoteBlockInstrument;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::PosExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::ItemStack;

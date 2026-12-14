@@ -23,25 +23,7 @@ use soulshale_world::entity::EntityId;
 
 /// `SoundSource.BLOCKS`.
 const BLOCKS: u8 = 4;
-/// The 16 dye colours in `DyeColor` order.
-pub const DYE_COLORS: [&str; 16] = [
-    "white",
-    "orange",
-    "magenta",
-    "light_blue",
-    "yellow",
-    "lime",
-    "pink",
-    "gray",
-    "light_gray",
-    "cyan",
-    "purple",
-    "blue",
-    "brown",
-    "green",
-    "red",
-    "black",
-];
+pub use soulshale_item::item_name::DYE_COLORS;
 
 /// One side of a sign (`SignText`).
 #[derive(Clone, Debug, PartialEq)]
@@ -80,7 +62,7 @@ impl SignText {
     pub fn of_component(stack: &ItemStack, id: u16) -> SignText {
         stack
             .component(id)
-            .and_then(|w| crate::item_nbt::component_to_nbt(id, w))
+            .and_then(|w| soulshale_item::item_nbt::component_to_nbt(id, w))
             .and_then(|t| match t {
                 Tag::Compound(c) => Some(SignText::load(&c)),
                 _ => None,
@@ -90,7 +72,7 @@ impl SignText {
 
     /// This side as a `sign_text_front`/`sign_text_back` component value.
     pub fn component(&self, id: u16) -> Option<Box<[u8]>> {
-        crate::item_nbt::component_from_nbt(id, &Tag::Compound(self.save()))
+        soulshale_item::item_nbt::component_from_nbt(id, &Tag::Compound(self.save()))
     }
 
     /// `hasMessage`: any non-empty line.

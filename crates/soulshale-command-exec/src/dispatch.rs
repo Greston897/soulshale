@@ -1,11 +1,11 @@
 //! Runs a parsed command: reads its typed arguments, resolves selectors and messages, and calls
 //! the command's implementation in [`super::exec`].
 
+use crate::syntax::{CommandId, ExecuteOp};
 use soulshale_command::error::CommandError;
 use soulshale_command::selector::EntitySelector;
 use soulshale_command::values::Anchor;
 use soulshale_command::{GameProfileArg, Message, Parsed, Source as _};
-use soulshale_game::commands::{CommandId, ExecuteOp};
 use soulshale_game::player::chat::ChatMessage;
 use soulshale_game::player::join::display_name;
 use soulshale_protocol::packets::play::clientbound::{LookAtEntity, PlayerLookAt};

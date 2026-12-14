@@ -9,6 +9,7 @@
 pub mod container;
 pub mod merchant;
 pub mod mount;
+pub mod recipe_place;
 pub(crate) mod station;
 pub(crate) mod workstation;
 
@@ -141,7 +142,7 @@ pub struct MenuState {
     /// Whether the player has infinite materials (creative), as of the last click.
     pub creative: bool,
     /// Bundle sounds of the last clicks, for the players around.
-    pub sounds: Vec<crate::bundle::Sound>,
+    pub sounds: Vec<soulshale_item::bundle::Sound>,
     hashes: ComponentHashes,
 }
 
@@ -238,29 +239,29 @@ pub trait MenuSlots {
     /// grid recomputing its result).
     fn set_item(
         &mut self,
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         stack: ItemStack,
     );
     /// `Slot.setChanged`.
-    fn set_changed(&mut self, _data: Option<&crate::player::play::GameData>, _slot: usize) {}
+    fn set_changed(&mut self, _data: Option<&soulshale_gamedata::GameData>, _slot: usize) {}
     /// `slotsChanged(player.getInventory())`, what a bundle calls after it changed a stack in
     /// place: crafting grids recompute their result, other menus their own reactions.
-    fn inventory_slots_changed(&mut self, _data: Option<&crate::player::play::GameData>) {}
+    fn inventory_slots_changed(&mut self, _data: Option<&soulshale_gamedata::GameData>) {}
     /// What a slot does in `setByPlayer(stack, previous)` before it sets the stack
     /// (`ArmorSlot`: the owner's `onEquipItem`).
     fn before_set_by_player(&mut self, _slot: usize, _stack: &ItemStack, _previous: &ItemStack) {}
     /// `Slot.mayPlace`.
     fn may_place(
         &self,
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         _slot: usize,
         _stack: &ItemStack,
     ) -> bool {
         true
     }
     /// `Slot.mayPickup`.
-    fn may_pickup(&self, _data: Option<&crate::player::play::GameData>, _slot: usize) -> bool {
+    fn may_pickup(&self, _data: Option<&soulshale_gamedata::GameData>, _slot: usize) -> bool {
         true
     }
     /// `Slot.getMaxStackSize()`.
@@ -279,7 +280,7 @@ pub trait MenuSlots {
     /// whole stack).
     fn remove(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         amount: i32,
     ) -> ItemStack {
@@ -301,14 +302,14 @@ pub trait MenuSlots {
     /// grid recomputes its result).
     fn slot_contents_changed(
         &mut self,
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         _slot: usize,
     ) {
     }
     /// `Slot.onTake`.
     fn on_take(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         _taken: &mut ItemStack,
         _ctx: ClickContext,
@@ -319,7 +320,7 @@ pub trait MenuSlots {
     /// `Slot.onQuickCraft(picked, count)` (stats of result slots).
     fn on_quick_craft(
         &mut self,
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         _slot: usize,
         _count: i32,
     ) {
@@ -329,7 +330,7 @@ pub trait MenuSlots {
     /// `AbstractContainerMenu.quickMoveStack` (shift click).
     fn quick_move(
         &mut self,
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -356,7 +357,7 @@ pub trait MenuSlots {
 
 /// `Slot.setByPlayer(stack)` = `set`: the container's `setItem`, then `setChanged`.
 pub fn set_by_player<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: usize,
     stack: ItemStack,
@@ -367,7 +368,7 @@ pub fn set_by_player<S: MenuSlots + ?Sized>(
 
 /// `Slot.setByPlayer(stack, previous)`.
 pub fn set_by_player_from<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: usize,
     stack: ItemStack,
@@ -380,7 +381,7 @@ pub fn set_by_player_from<S: MenuSlots + ?Sized>(
 
 /// `Slot.allowModification`.
 fn allow_modification<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &S,
     slot: usize,
 ) -> bool {
@@ -389,7 +390,7 @@ fn allow_modification<S: MenuSlots + ?Sized>(
 
 /// `Slot.tryRemove`.
 pub fn try_remove<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: usize,
     amount: i32,
@@ -413,7 +414,7 @@ pub fn try_remove<S: MenuSlots + ?Sized>(
 
 /// `Slot.safeTake`.
 pub fn safe_take<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: usize,
     amount: i32,
@@ -432,7 +433,7 @@ pub fn safe_take<S: MenuSlots + ?Sized>(
 
 /// `Slot.safeInsert(input, amount)`: moves up to `amount` of `input` into the slot.
 pub fn safe_insert<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: usize,
     input: &mut ItemStack,
@@ -460,7 +461,7 @@ pub fn safe_insert<S: MenuSlots + ?Sized>(
 
 /// `moveItemStackTo(stack, start, end, backwards)`.
 pub fn move_to<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     stack: &mut ItemStack,
     start: usize,
@@ -525,7 +526,7 @@ pub fn move_to<S: MenuSlots + ?Sized>(
 /// returns the original stack if anything moved, else the empty stack (which ends the shift
 /// click loop).
 pub fn finish_quick_move<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: usize,
     stack: ItemStack,
@@ -548,7 +549,7 @@ pub enum Taken {
 /// [`finish_quick_move`] whose `onTake` gets `taken`.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn finish_quick_move_taking<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: usize,
     stack: ItemStack,
@@ -681,7 +682,7 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
 /// The id of the crafting recipe a `width` × `height` grid makes (empty for none): the `key`
 /// of craft events.
 fn crafting_recipe_id(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     grid: &[ItemStack],
     width: usize,
     height: usize,
@@ -710,7 +711,7 @@ pub type CraftParts<'a> = (
 /// ([`crate::hooks::LentMenu`]). `false` when cancelled.
 #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn craft_item_event<L: crate::hooks::LentMenu>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     hooks: &dyn crate::hooks::GameHooks,
     info: MenuEventInfo<'_>,
     lent: &mut L,
@@ -751,7 +752,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
 /// `CRAFT_PREPARE` (Bukkit's `PrepareItemCraftEvent`) for the crafting result just computed
 /// from `grid` (`width` × `height`): the result as plugins change it (`None`: unchanged).
 pub fn craft_prepare_event(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     hooks: &dyn crate::hooks::GameHooks,
     world: crate::hooks::HookWorld<'_>,
     player: u128,
@@ -767,7 +768,7 @@ pub fn craft_prepare_event(
 /// grid of `lent`, which the handlers get lent ([`crate::hooks::LentMenu`]) so that they read
 /// the grid as it is now (Bukkit's `CraftingInventory.getMatrix`).
 pub fn craft_prepare_event_lent<L: crate::hooks::LentMenu>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     hooks: &dyn crate::hooks::GameHooks,
     player: u128,
     lent: &mut L,
@@ -781,7 +782,7 @@ pub fn craft_prepare_event_lent<L: crate::hooks::LentMenu>(
 
 /// The `CRAFT_PREPARE` event of a crafting result, `None` when no handler wants it.
 fn craft_prepare(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     hooks: &dyn crate::hooks::GameHooks,
     player: u128,
     result: &ItemStack,
@@ -820,7 +821,7 @@ pub fn is_valid_slot_index<S: MenuSlots + ?Sized>(s: &S, slot: i16) -> bool {
 /// `AbstractContainerMenu.doClick`. Dropped stacks go to `drops`. The slot index must have
 /// passed [`is_valid_slot_index`].
 pub fn click<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: i16,
     button: i8,
@@ -930,7 +931,7 @@ pub fn click<S: MenuSlots + ?Sized>(
 
 /// The `QUICK_CRAFT` (drag) branch of `doClick`.
 fn quick_craft<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     index: Option<usize>,
     button: i32,
@@ -1030,14 +1031,14 @@ fn quick_craft<S: MenuSlots + ?Sized>(
 /// (`BundleItem.overrideStackedOnOther` of the carried stack, then
 /// `overrideOtherStackedOnMe` of the clicked one). Returns whether the click was handled.
 fn bundle_override<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     index: usize,
     primary: bool,
     ctx: ClickContext,
     drops: &mut Vec<Drop>,
 ) -> bool {
-    use crate::bundle::{self, Contents, Sound};
+    use soulshale_item::bundle::{self, Contents, Sound};
     let carried = s.state_ref().carried.clone();
     let clicked = s.item(index).clone();
     let selection = s.inventory().bundle_selection;
@@ -1129,7 +1130,7 @@ fn bundle_override<S: MenuSlots + ?Sized>(
 
 /// The `PICKUP` branch of `doClick` on a slot (without bundle overrides).
 fn pickup<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     index: usize,
     primary: bool,
@@ -1181,7 +1182,7 @@ fn pickup<S: MenuSlots + ?Sized>(
 
 /// The `SWAP` branch of `doClick` (number keys and F).
 fn swap<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     index: usize,
     source_index: usize,
@@ -1240,7 +1241,7 @@ fn swap<S: MenuSlots + ?Sized>(
 
 /// The `PICKUP_ALL` branch of `doClick` (double click).
 fn pickup_all<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     index: usize,
     button: i32,

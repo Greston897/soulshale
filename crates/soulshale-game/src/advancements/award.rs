@@ -20,7 +20,7 @@ impl Award {
     /// Applies the award to the player (`events`: for Bukkit's `PlayerRecipeDiscoverEvent`).
     pub fn apply(
         self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         player: &mut PlayerData,
         events: Option<crate::inventory_events::PlayerHooks<'_>>,
     ) {

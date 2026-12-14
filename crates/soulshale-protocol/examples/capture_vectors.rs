@@ -6,7 +6,7 @@
 //! for suggestions, take damage, die, respawn and leave. The first body of every clientbound
 //! play packet is kept; the files that already exist in the vector folders are rewritten:
 //! `soulshale-protocol/tests/vectors/play/<packet>.bin` and `.../text/<name>.bin` (system chat
-//! answers of commands), `soulshale-game/tests/vectors/commands_*.bin` (command trees) and
+//! answers of commands), `soulshale-command-exec/tests/vectors/commands_*.bin` (command trees) and
 //! `suggest_*.bin` (command suggestions). A vector the session does not produce is an error.
 
 #![allow(
@@ -626,7 +626,7 @@ fn write_all(root: &Path, s: &Session) -> R<()> {
     for (dir, found) in [
         ("crates/soulshale-protocol/tests/vectors/play", &s.play),
         ("crates/soulshale-protocol/tests/vectors/text", &s.text),
-        ("crates/soulshale-game/tests/vectors", &s.game),
+        ("crates/soulshale-command-exec/tests/vectors", &s.game),
     ] {
         let dir = root.join(dir);
         let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;

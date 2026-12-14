@@ -42,7 +42,7 @@ pub fn throw(t: &mut Tick<'_, '_>, start: Vec3, dir: Vec3, item: ItemStack, unce
 /// `ItemStack.hasFoil`: the glint override, else whether it is enchanted.
 pub fn has_foil(item: &ItemStack) -> bool {
     use soulshale_protocol::components::ids::ENCHANTMENT_GLINT_OVERRIDE;
-    match crate::item_nbt::effective_component(item, ENCHANTMENT_GLINT_OVERRIDE) {
+    match soulshale_item::item_nbt::effective_component(item, ENCHANTMENT_GLINT_OVERRIDE) {
         Some(v) => v.first().is_some_and(|&b| b != 0),
         None => !crate::item::enchantments(item).is_empty(),
     }
@@ -50,8 +50,8 @@ pub fn has_foil(item: &ItemStack) -> bool {
 
 /// The return acceleration of a trident (`getTridentReturnToOwnerAcceleration`: Loyalty).
 pub fn loyalty(
-    seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     item: &ItemStack,
 ) -> i32 {
     let combat = crate::mob::attack::combat_data(data);
@@ -112,7 +112,7 @@ fn returns_to(
 
 /// `spawnAtLocation(getPickupItem(), 0.1)` of a trident whose owner is gone.
 fn drop_pickup_item(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -486,7 +486,7 @@ fn hit_entity(
         let combat = crate::mob::attack::combat_data(t.level.game_data());
         let (enchants, tags): (
             &crate::enchant::Enchantments,
-            &dyn crate::predicate::EntityTags,
+            &dyn soulshale_gamedata::predicate::EntityTags,
         ) = (&combat.enchants, combat);
         let cx = crate::enchant::EnchantContext {
             types: t.env.types,
@@ -654,8 +654,8 @@ pub fn save(d: &MissileData, out: &mut Compound) {
 
 /// Reads `ThrownTrident` NBT.
 pub fn load(
-    seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    seeds: &crate::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     d: &mut MissileData,
     tag: &Compound,
 ) {
@@ -763,8 +763,8 @@ mod tests {
     /// (#272, I3-28).
     #[test]
     fn trident_nbt_keeps_arrow_state() {
-        let seeds = &crate::mob::Seeds::default();
-        let data: Option<&crate::player::play::GameData> = None;
+        let seeds = &crate::seeds::Seeds::default();
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut d = MissileData::new(MissileKind::Trident);
         d.shake = 5;
         d.arrow_hit_sound = true;

@@ -110,7 +110,7 @@ fn locked<R>(view: &mut ContainerView<'_>, f: impl FnOnce(&mut ContainerView<'_>
 /// [`crate::menu::click`] on an open container menu; on a plugin container's menu with the
 /// container locked.
 pub fn click(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     view: &mut ContainerView<'_>,
     slot: i16,
     button: i8,
@@ -250,7 +250,7 @@ pub fn open_merchant(
     level: &mut Level,
     player: EntityId,
     title: Component,
-    offers: crate::trading::MerchantOffers,
+    offers: soulshale_gamedata::trading::MerchantOffers,
 ) -> Option<i32> {
     let id = open_plugin(level, player, MenuKind::Merchant, title, Vec::new())?;
     with_player(level, player, |inv, _, _, _, _, _| {
@@ -270,7 +270,7 @@ pub fn open_merchant(
 pub fn set_own_offers(
     level: &mut Level,
     player: EntityId,
-    offers: crate::trading::MerchantOffers,
+    offers: soulshale_gamedata::trading::MerchantOffers,
 ) -> Option<()> {
     with_player(level, player, |inv, _, _, _, _, _| {
         let menu = inv
@@ -285,7 +285,10 @@ pub fn set_own_offers(
 }
 
 /// The offers of the player's open plugin merchant menu with their uses; `None` without one.
-pub fn own_offers(level: &Level, player: EntityId) -> Option<crate::trading::MerchantOffers> {
+pub fn own_offers(
+    level: &Level,
+    player: EntityId,
+) -> Option<soulshale_gamedata::trading::MerchantOffers> {
     let menu = super::open_container(level, player)?;
     menu.merchant.own.as_deref().cloned()
 }

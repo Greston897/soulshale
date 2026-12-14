@@ -515,7 +515,7 @@ fn vec3_list(v: Vec3) -> Tag {
 /// `Entity.saveWithoutId` (`NbtPredicate.getEntityTagToCompare`, `/data get entity`) for the data the server keeps for every entity, with the kind's own
 /// data for players and items.
 pub fn save_full(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     entities: &Entities,
     id: EntityId,
 ) -> Option<Compound> {
@@ -586,7 +586,7 @@ fn add_player_attributes(out: &mut Compound, kind: EntityTypeId) {
 /// stands and mannequins too), minecarts, boats (the leash comes from `save_full`), arrows
 /// and other missiles.
 fn save_stored(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     entities: &Entities,
     id: EntityId,
 ) -> Option<Compound> {
@@ -653,7 +653,7 @@ fn with_entity_keys(mut out: Compound) -> Compound {
 
 /// [`save_full`] without the passengers.
 fn save_own(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     entities: &Entities,
     id: EntityId,
 ) -> Option<Compound> {

@@ -63,7 +63,7 @@ impl MenuSlots for ContainerView<'_> {
 
     fn set_item(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         stack: ItemStack,
     ) {
@@ -123,7 +123,7 @@ impl MenuSlots for ContainerView<'_> {
         }
     }
 
-    fn set_changed(&mut self, game_data: Option<&crate::player::play::GameData>, slot: usize) {
+    fn set_changed(&mut self, game_data: Option<&soulshale_gamedata::GameData>, slot: usize) {
         if let Some(Source::Container(i)) = self.menu.source(slot)
             && self.menu.kind.is_workstation()
             && Some(i) != super::super::workstation::result_slot(self.menu.kind)
@@ -153,7 +153,7 @@ impl MenuSlots for ContainerView<'_> {
         }
     }
 
-    fn inventory_slots_changed(&mut self, game_data: Option<&crate::player::play::GameData>) {
+    fn inventory_slots_changed(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         match self.menu.kind {
             MenuKind::Crafting => self.craft_changed(game_data),
             MenuKind::Merchant => self.merchant_update_sell(),
@@ -166,7 +166,7 @@ impl MenuSlots for ContainerView<'_> {
 
     fn slot_contents_changed(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
     ) {
         if let Some(Source::Container(i)) = self.menu.source(slot)
@@ -184,7 +184,7 @@ impl MenuSlots for ContainerView<'_> {
 
     fn remove(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         amount: i32,
     ) -> ItemStack {
@@ -211,7 +211,7 @@ impl MenuSlots for ContainerView<'_> {
 
     fn may_place(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         stack: &ItemStack,
     ) -> bool {
@@ -269,7 +269,7 @@ impl MenuSlots for ContainerView<'_> {
         }
     }
 
-    fn may_pickup(&self, game_data: Option<&crate::player::play::GameData>, slot: usize) -> bool {
+    fn may_pickup(&self, game_data: Option<&soulshale_gamedata::GameData>, slot: usize) -> bool {
         match self.menu.source(slot) {
             // Only the take button (with `mayBuild`) takes the book: Vanilla's slot would hand
             // a modified client the book (in adventure mode too) and its swap shares the
@@ -310,7 +310,7 @@ impl MenuSlots for ContainerView<'_> {
 
     fn on_take(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         taken: &mut ItemStack,
         ctx: ClickContext,
@@ -325,7 +325,7 @@ impl MenuSlots for ContainerView<'_> {
                 // `PotionSlot.onTake`: `BREWED_POTION` with the potion contents (also the
                 // item's default ones).
                 let contents = soulshale_protocol::components::ids::POTION_CONTENTS;
-                if crate::item_nbt::effective_component(taken, contents).is_some() {
+                if soulshale_item::item_nbt::effective_component(taken, contents).is_some() {
                     let potion = crate::recipe::potion_of(taken)
                         .and_then(|p| soulshale_data::registry::POTION.name(p))
                         .map(str::to_owned);
@@ -363,7 +363,7 @@ impl MenuSlots for ContainerView<'_> {
 
     fn on_quick_craft(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         count: i32,
     ) {
@@ -390,7 +390,7 @@ impl MenuSlots for ContainerView<'_> {
 
     fn quick_move(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -567,7 +567,7 @@ impl ContainerView<'_> {
     /// `CraftingMenu.quickMoveStack`.
     fn crafting_quick_move(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -616,7 +616,7 @@ impl ContainerView<'_> {
     /// `BrewingStandMenu.quickMoveStack`.
     fn brewing_quick_move(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,

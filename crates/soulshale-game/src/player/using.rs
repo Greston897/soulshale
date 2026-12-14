@@ -2,7 +2,7 @@
 //! `releaseUsingItem`, `completeUsingItem`) for players: eating and drinking, blocking with a
 //! shield, drawing a bow, loading and firing a crossbow, charging with a spear (its damage is
 //! [`crate::spear::tick_players`]). What a stack does comes from its components
-//! ([`crate::consumable`], [`crate::blocking`]), and from the item for those with an own use
+//! ([`soulshale_item::consumable`], [`crate::blocking`]), and from the item for those with an own use
 //! ([`class_use_duration`]).
 
 use crate::hooks::EventKind;
@@ -13,12 +13,12 @@ use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
-use crate::consumable::{Consumable, ConsumeEffect};
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::player::play::GameData;
 use crate::survival::play_sound;
 use crate::survival::player::Env;
+use soulshale_gamedata::GameData;
+use soulshale_item::consumable::{Consumable, ConsumeEffect};
 
 /// The item a player uses (`useItem`, `useItemRemaining`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,7 +76,7 @@ fn class_use_duration(data: Option<&GameData>, stack: &ItemStack) -> i32 {
     if name == "minecraft:bow" || name == crate::crossbow::CROSSBOW || name == "minecraft:trident" {
         return 72000;
     }
-    if name == "minecraft:brush" || crate::bundle::has_contents(stack) {
+    if name == "minecraft:brush" || soulshale_item::bundle::has_contents(stack) {
         return 200;
     }
     if name == "minecraft:spyglass" {
@@ -96,7 +96,7 @@ pub(crate) fn use_duration(data: Option<&GameData>, stack: &ItemStack) -> i32 {
     if class > 0 {
         return class;
     }
-    if let Some(c) = crate::consumable::consumable(data, stack) {
+    if let Some(c) = soulshale_item::consumable::consumable(data, stack) {
         return c.consume_ticks();
     }
     if crate::blocking::has_blocks_attacks(stack) || crate::spear::is_kinetic(stack) {
@@ -112,13 +112,13 @@ fn item_consumable(data: Option<&GameData>, stack: &ItemStack) -> Option<Consuma
     if class_use_duration(data, stack) > 0 {
         return None;
     }
-    crate::consumable::consumable(data, stack)
+    soulshale_item::consumable::consumable(data, stack)
 }
 
 /// `ItemStack.causeUseVibration`: `use_effects.interact_vibrations` of the stack (on by
 /// default, off for spears).
 pub(crate) fn use_vibrations(stack: &ItemStack) -> bool {
-    crate::consumable::use_vibrations(stack)
+    soulshale_item::consumable::use_vibrations(stack)
 }
 
 /// `gameEvent(event)` of a player at its position.
@@ -159,7 +159,7 @@ pub fn start(
     }
     // `Item.use`: `Consumable.startConsuming` (`canConsume`: food needs `Player.canEat`).
     if let Some(c) = item_consumable(env.data, &stack) {
-        let can = crate::consumable::food(&stack).is_none_or(|food| {
+        let can = soulshale_item::consumable::food(&stack).is_none_or(|food| {
             ents.player(player).is_some_and(|p| {
                 food.can_always_eat
                     || matches!(p.game_mode, GameMode::Creative | GameMode::Spectator)
@@ -397,7 +397,7 @@ pub fn tick(ents: &mut Entities, env: &mut Env<'_>, player: EntityId) {
         crossbow_use_tick(ents, env, player, u.hand, ticks.saturating_sub(1));
         return;
     }
-    if crate::bundle::has_contents(&stack) {
+    if soulshale_item::bundle::has_contents(&stack) {
         // `BundleItem.onUseTick` with Vanilla's remaining ticks before the decrement.
         super::items::bundle_use_tick(
             ents,
@@ -653,7 +653,7 @@ fn on_use_tick(
     stack: &ItemStack,
     remaining: i32,
 ) {
-    if let Some(c) = crate::consumable::consumable(env.data, stack)
+    if let Some(c) = soulshale_item::consumable::consumable(env.data, stack)
         && c.should_emit(remaining)
     {
         emit(ents, env, player, &c, 5);
@@ -778,7 +778,7 @@ fn consume(
         );
     }
     // `FoodProperties.onConsume`: the consume sound for everyone, the food, the burp.
-    if let Some(food) = crate::consumable::food(stack)
+    if let Some(food) = soulshale_item::consumable::food(stack)
         && let Some((pitch, burp)) = random(ents, player, |r| {
             let pitch =
                 (!c.sound.is_empty()).then(|| 1.0 + 0.4 * (r.next_float() - r.next_float()));
@@ -860,7 +860,7 @@ fn consume(
     // `stack.consume(1, user)`, then `UseRemainder.convertIntoRemainder`: the remainder takes
     // the place of a used up stack, else it goes to the inventory.
     if !creative {
-        let remainder = crate::consumable::use_remainder(stack);
+        let remainder = soulshale_item::consumable::use_remainder(stack);
         let i = hand_index(ents, player, hand);
         let mut extra = None;
         if let Some(p) = ents.player_mut(player) {

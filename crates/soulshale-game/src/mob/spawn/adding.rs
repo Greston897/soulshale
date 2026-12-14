@@ -243,7 +243,7 @@ fn add_mob_raw_looking(
     head: f32,
     body: f32,
 ) -> EntityId {
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     mob.y_body_rot = body;
     let rot = Rotation {
         y_rot,

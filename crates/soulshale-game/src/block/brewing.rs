@@ -78,7 +78,7 @@ impl Default for BrewingStand {
 }
 
 /// `PotionIngredient.isPotionInput`: a bottle a brewing stand takes.
-pub fn is_potion_input(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_potion_input(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     data.is_some_and(|d| {
         d.recipes.brewing.iter().any(|r| r.input.test(stack))
             || d.tags.item(
@@ -92,7 +92,7 @@ pub fn is_potion_input(data: Option<&crate::player::play::GameData>, stack: &Ite
 /// the item's default: blaze powder).
 pub fn is_fuel(stack: &ItemStack) -> bool {
     use soulshale_protocol::components::ids::BREWING_FUEL;
-    crate::item_nbt::effective_component(stack, BREWING_FUEL).is_some()
+    soulshale_item::item_nbt::effective_component(stack, BREWING_FUEL).is_some()
         || default_fuel_unknown(stack)
 }
 
@@ -109,7 +109,7 @@ fn default_fuel_unknown(stack: &ItemStack) -> bool {
 /// (`brewing/uses_default`: 20, `brewing/speed_default`: 1).
 fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32) {
     use soulshale_protocol::components::ids::BREWING_FUEL;
-    let Some(v) = crate::item_nbt::effective_component(stack, BREWING_FUEL) else {
+    let Some(v) = soulshale_item::item_nbt::effective_component(stack, BREWING_FUEL) else {
         return if default_fuel_unknown(stack) {
             (FUEL_USES, 1.0)
         } else {
@@ -128,12 +128,14 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
                 Some(p) => {
                     let state = level.block(pos);
                     let mut random = level.lend_random();
-                    let site = crate::block::composter::ProviderSite {
+                    let uses = crate::block::composter::provider_at(
+                        &p,
                         level,
                         pos,
-                        source: None,
-                    };
-                    let uses = p.get(level.game_data(), Some(&site), state, &mut random);
+                        None,
+                        state,
+                        &mut random,
+                    );
                     level.restore_random(random);
                     uses
                 }
@@ -154,7 +156,7 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
 }
 
 /// Whether the stack is a reagent of some brewing recipe.
-pub fn is_reagent(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_reagent(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     data.is_some_and(|d| d.recipes.is_brewing_reagent(stack))
 }
 
@@ -173,7 +175,7 @@ impl BrewingStand {
     /// `canPlaceItem`.
     pub fn can_place_item(
         &self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         stack: &ItemStack,
     ) -> bool {
@@ -236,7 +238,7 @@ impl BrewingStand {
     reason = "None: absent; Some(None): present but empty, like Vanilla's optional of an optional"
 )]
 fn brew_event(
-    data: &crate::player::play::GameData,
+    data: &soulshale_gamedata::GameData,
     hooks: &dyn crate::hooks::GameHooks,
     pos: BlockPos,
     state: BlockState,
@@ -256,7 +258,7 @@ fn brew_event(
             Tag::Compound(if s.is_empty() {
                 soulshale_nbt::Compound::new()
             } else {
-                crate::item_nbt::stack_to_nbt(s)
+                soulshale_item::item_nbt::stack_to_nbt(s)
             })
         })
         .collect();
@@ -276,7 +278,7 @@ fn brew_event(
     // A bottle slot holds one item.
     Some(Some(std::array::from_fn(|slot| match list.0.get(slot) {
         Some(Tag::Compound(c)) => {
-            let stack = crate::item_nbt::stack_from_nbt(c);
+            let stack = soulshale_item::item_nbt::stack_from_nbt(c);
             if stack.is_empty() {
                 stack
             } else {

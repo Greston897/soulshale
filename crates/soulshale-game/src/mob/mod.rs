@@ -58,10 +58,8 @@ pub use fam::undead::cubes::Archetypes as SulfurArchetypes;
 pub use kinds::Kind;
 pub use soulshale_world::entity::Dimensions;
 
-mod seeds;
 mod tick_access;
 mod world_action;
-pub use seeds::*;
 pub use world_action::*;
 
 /// The attribute values a mob uses (`AttributeMap` with the base values and the spawn
@@ -654,7 +652,7 @@ pub struct Environment {
     pub nether_portal_spawns_piglins: bool,
     /// `EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN` (false in the `early_game`).
     pub can_pillager_patrol_spawn: bool,
-    /// The attributes a biome changes ([`crate::environment::EnvironmentAttributes::positional`]):
+    /// The attributes a biome changes ([`soulshale_gamedata::environment::EnvironmentAttributes::positional`]):
     /// the others have the dimension values above at every position.
     pub positional_attributes: u64,
     /// The attributes a biome, a timeline or the weather changes: the others have the
@@ -706,10 +704,10 @@ impl Environment {
     /// weather, and which attributes a biome changes.
     pub fn set_attributes(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         inputs: &crate::level::attributes::LevelEnvironment,
     ) {
-        use crate::environment::attr;
+        use soulshale_gamedata::environment::attr;
         let (raining, thundering) = inputs.weather.map_or((false, false), |(rain, thunder)| {
             (f64::from(rain) > 0.2, f64::from(thunder) > 0.9)
         });
@@ -751,45 +749,6 @@ impl Environment {
     pub fn is_dark_outside(&self) -> bool {
         !self.has_fixed_time && self.sky_darken >= 4
     }
-}
-
-/// `EasingType.CubicBezier.apply(x)`: Newton–Raphson, then bisection.
-pub fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
-    let curve = |v1: f32, v2: f32| (3.0 * v1 - 3.0 * v2 + 1.0, -6.0 * v1 + 3.0 * v2, 3.0 * v1);
-    let sample = |(a, b, c): (f32, f32, f32), t: f32| ((a * t + b) * t + c) * t;
-    let gradient = |(a, b, c): (f32, f32, f32), t: f32| (3.0 * a * t + 2.0 * b) * t + c;
-    let (xc, yc) = (curve(x1, x2), curve(y1, y2));
-    let mut t = x;
-    let mut solved = false;
-    for _ in 0..4 {
-        let error = sample(xc, t) - x;
-        if error.abs() < 1.0e-5 {
-            solved = true;
-            break;
-        }
-        let g = gradient(xc, t);
-        if g < 1.0e-5 {
-            break;
-        }
-        t -= (error / g).clamp(-0.25, 0.25);
-    }
-    if !solved {
-        // `solveTBisect`.
-        let (mut t0, mut t1) = (0.0f32, 1.0f32);
-        while t0 < t1 {
-            let error = sample(xc, t) - x;
-            if error.abs() < 1.0e-5 {
-                break;
-            }
-            if error < 0.0 {
-                t0 = t;
-            } else {
-                t1 = t;
-            }
-            t = (t1 + t0) / 2.0;
-        }
-    }
-    sample(yc, t)
 }
 
 /// Performance knobs of the entity tick (rules of `performance.*`). The default is Vanilla.
@@ -1080,7 +1039,7 @@ impl std::fmt::Debug for Tick<'_, '_> {
 /// is a mob that can control vehicles (not in `#non_controlling_rider`). Player controllers
 /// (saddled horses, pigs, striders) are not mobs and never steer through the AI.
 pub fn controlling_mob_passenger(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     vehicle: EntityId,
 ) -> Option<EntityId> {
@@ -1103,7 +1062,7 @@ pub fn controlling_mob_passenger(
 
 /// `hasControllingPassenger`: a player steers `vehicle` or a mob rider does.
 pub fn has_controlling_passenger(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     vehicle: EntityId,
 ) -> bool {
@@ -1115,7 +1074,7 @@ pub fn has_controlling_passenger(
 
 /// `getControlledVehicle() instanceof Mob`: the mob vehicle `id` steers.
 pub fn controlled_mob_vehicle(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> Option<EntityId> {
@@ -1134,7 +1093,7 @@ pub fn root_vehicle(ents: &Entities, id: EntityId) -> EntityId {
 
 /// The end of the [`controlled_mob_vehicle`] chain from `id` (`getNavigation` recurses).
 pub fn nav_owner(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> EntityId {
@@ -1199,7 +1158,7 @@ pub fn tick(
         return;
     }
     living::check_despawn(&mut t);
-    if t.mob_ref().removed || crate::paper_entity::frozen_stand(&mut t) {
+    if t.mob_ref().removed || crate::plugin_state::entity::frozen_stand(&mut t) {
         return;
     }
     nav::take_moved_path(&mut t);

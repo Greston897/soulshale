@@ -1,12 +1,12 @@
 //! `/loot` (Vanilla's `LootCommand`) and the loot context commands share: loot tables,
 //! predicates and item modifiers by id or inline.
 
+use crate::syntax::{LootSource, LootTarget, LootTool};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_command::Args;
 use soulshale_command::error::{Arg as ErrArg, CommandError};
 use soulshale_command::game_values::{GameValue, InlineOrId};
 use soulshale_command::nbt_path::NbtPath;
-use soulshale_game::commands::{LootSource, LootTarget, LootTool};
 use soulshale_game::item::ItemStack;
 use soulshale_game::loot::{BlockLootContext, EntityLootContext, LootContext, LootRandom};
 use soulshale_nbt::Tag;
@@ -19,6 +19,7 @@ use super::items::{self, ItemInput};
 use super::select;
 use super::source::CommandSource;
 use super::tracker::Tracker;
+use soulshale_game::loot::RollLoot as _;
 
 fn missing(name: &str) -> CommandError {
     CommandError::new(
@@ -62,7 +63,7 @@ pub struct Params<'a> {
 pub fn with_context<R>(
     env: &mut Env<'_>,
     params: Params<'_>,
-    f: impl FnOnce(&soulshale_game::player::play::GameData, &LootContext<'_>, &mut dyn LootRandom) -> R,
+    f: impl FnOnce(&soulshale_gamedata::GameData, &LootContext<'_>, &mut dyn LootRandom) -> R,
 ) -> R {
     let data = env.global.world.game();
     let global = env.global;
@@ -88,7 +89,7 @@ pub fn with_context<R>(
         let clock_ticks = |clock: usize| clocks.total_ticks(clock);
         data.environment.float_value(
             attribute,
-            &soulshale_game::environment::Sample {
+            &soulshale_gamedata::environment::Sample {
                 dimension_type,
                 biome: origin.and(noise_biome.as_deref()),
                 clock_ticks: &clock_ticks,
@@ -229,7 +230,7 @@ fn stored_number(global: &crate::Parts<'_>, id: &str, path: &NbtPath) -> Option<
 /// `location_check` (without them a block predicate holds).
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn test_predicate(
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     entities: &soulshale_game::entities::Entities,
     level: Option<&soulshale_game::level::Level>,
     global: &crate::Parts<'_>,
@@ -536,7 +537,7 @@ fn kill_drops(
         attacker: killer,
         direct_attacker: killer,
         last_damage_player: player,
-        source: Some(soulshale_game::predicate::SourceFacts {
+        source: Some(soulshale_gamedata::predicate::SourceFacts {
             kind: types.magic,
             is_direct: true,
             direct: None,
@@ -654,7 +655,7 @@ fn output(
             for drop in drops {
                 if drop.is_empty() {
                     // An empty item entity takes its seed and is gone on its first tick.
-                    soulshale_game::mob::new_entity_uuid(&env.level.seeds);
+                    soulshale_game::seeds::new_entity_uuid(&env.level.seeds);
                     used.track(drop, 1);
                     continue;
                 }

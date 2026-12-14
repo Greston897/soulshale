@@ -13,12 +13,12 @@
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_config::GameMode;
 use soulshale_nbt::Compound;
 use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
@@ -184,7 +184,7 @@ pub fn use_rod(
 
 /// `new FishingHook(player, level, luck, lureSpeed)` and `addFreshEntity`.
 fn cast(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     player: EntityId,
@@ -196,8 +196,8 @@ fn cast(
     };
     let (pos, rot, uuid) = (e.pos(), e.rot(), e.uuid());
     let eye = missile::eye_height(ents, player);
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
-    let hook_uuid = crate::mob::new_uuid(seeds);
+    let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(seeds));
+    let hook_uuid = crate::seeds::new_uuid(seeds);
     let rad = crate::mob::DEG_TO_RAD;
     let pi = std::f32::consts::PI;
     let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
@@ -976,7 +976,7 @@ fn catch_orb(
 ) {
     let owner_uuid = ents.store.get(owner).map_or(0, |e| e.uuid());
     let reason = crate::hooks::codes::xp_orb_reason::FISHING;
-    let cause = crate::paper_more::orb_cause(reason, 0, owner_uuid);
+    let cause = crate::plugin_state::more::orb_cause(reason, 0, owner_uuid);
     ents.with_orb_cause(cause, |ents| {
         crate::experience_orb::spawn(
             &level.seeds,
@@ -1096,7 +1096,7 @@ fn retrieve(
         }
         let mut own = LegacyRandom::from_state(d.random_state);
         for stack in items {
-            let (item_uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (item_uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
             let amount = own.next_int_bounded(6) + 1;
             let world = crate::hooks::HookWorld::split(level, ents);
             let Some(amount) = catch_event(env, world, uuid, &mut catch, item_uuid, &stack, amount)
@@ -1175,7 +1175,7 @@ fn fishing_loot(
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
     let enchant_level = |name: &str| data.enchantment_level(rod, name);
-    let this = crate::predicate::EntityFacts {
+    let this = soulshale_gamedata::predicate::EntityFacts {
         kind: Some(soulshale_data::entity::ids::FISHING_BOBBER),
         fishing_hook: Some(b.open_water),
         ..Default::default()

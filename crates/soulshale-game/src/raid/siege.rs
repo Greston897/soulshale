@@ -120,7 +120,7 @@ fn try_spawn(level: &mut Level, siege: &VillageSiege, input: &SiegeInput<'_>) {
     let Some(pos) = find_random_spawn_pos(level, siege.spawn, input) else {
         return;
     };
-    let mut zombie = MobData::new(Kind::Zombie, crate::mob::new_entity_seed(&level.seeds));
+    let mut zombie = MobData::new(Kind::Zombie, crate::seeds::new_entity_seed(&level.seeds));
     // `finalizeSpawn` runs before the zombie is placed (at the origin).
     let extra = spawn::with_level_random(level, |level, random| {
         spawn::finalize(

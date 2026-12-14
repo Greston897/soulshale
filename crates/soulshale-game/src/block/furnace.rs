@@ -106,7 +106,7 @@ impl Furnace {
     /// Sets Paper's cook speed multiplier; a running cooking keeps its progress ratio.
     pub fn set_cook_speed(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         multiplier: f64,
     ) {
         self.cook_speed = multiplier;
@@ -134,7 +134,7 @@ impl Furnace {
     /// `setItem(slot, stack)`: a new kind of input restarts the cooking.
     pub fn set_item(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         mut stack: ItemStack,
     ) {

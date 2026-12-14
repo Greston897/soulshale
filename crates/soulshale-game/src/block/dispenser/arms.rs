@@ -3,10 +3,10 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::ids;
 use soulshale_data::block::property::{CHARGES, ROTATION};
 use soulshale_data::item::ids as items;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{
     Source, WAX_ON, consume_with_remainder, default_execute, dispense_equipment,
@@ -221,7 +221,7 @@ pub(super) fn wither_skull(
             .set(ROTATION, segment);
         level.set_block_and_update(target, skull);
         level.game_event_at(None, events().block_place, target);
-        let seed = crate::mob::new_entity_seed(&level.seeds);
+        let seed = crate::seeds::new_entity_seed(&level.seeds);
         crate::mob::boss::wither::check_spawn(level, target, difficulty, seed);
         stack.shrink(1);
         *success = true;

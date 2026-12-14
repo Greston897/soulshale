@@ -13,7 +13,7 @@
 )]
 
 pub mod award;
-pub mod predicate;
+pub use soulshale_gamedata::advancements::predicate;
 mod progress;
 pub mod tracking;
 pub mod trigger;
@@ -188,7 +188,7 @@ pub struct Advancements {
     /// Indices in tree insertion order.
     tree_order: Vec<u32>,
     /// The files that failed to parse (registry loading errors: the caller fails the load).
-    errors: Vec<crate::registry_errors::ElementError>,
+    errors: Vec<soulshale_gamedata::registry_errors::ElementError>,
 }
 
 /// `DisplayInfo.CODEC`.
@@ -388,11 +388,13 @@ impl Advancements {
                     set.by_id.insert(id.clone(), index);
                     set.list.push(a);
                 }
-                Err(e) => set.errors.push(crate::registry_errors::ElementError::new(
-                    "minecraft:advancement",
-                    id,
-                    e,
-                )),
+                Err(e) => set
+                    .errors
+                    .push(soulshale_gamedata::registry_errors::ElementError::new(
+                        "minecraft:advancement",
+                        id,
+                        e,
+                    )),
             }
         }
         set.list.shrink_to_fit();
@@ -403,7 +405,7 @@ impl Advancements {
     }
 
     /// The files [`Advancements::load`] could not parse, with the reason.
-    pub fn errors(&self) -> &[crate::registry_errors::ElementError] {
+    pub fn errors(&self) -> &[soulshale_gamedata::registry_errors::ElementError] {
         &self.errors
     }
 
@@ -907,7 +909,7 @@ mod tests {
         use crate::inventory::PlayerInventory;
         use crate::item::ItemStack;
 
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))

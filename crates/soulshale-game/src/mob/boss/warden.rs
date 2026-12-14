@@ -412,7 +412,7 @@ pub fn set_disturbance_location(
 /// `Warden.applyDarknessAround` (`MobEffectUtil.addEffectToPlayersAround` with darkness for
 /// 260 ticks, refreshed when less than 200 are left).
 pub fn apply_darkness_around(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     env: Option<&Env<'_>>,
     position: Vec3,
@@ -961,7 +961,7 @@ fn possible_spawn_position(level: &Level, search: BlockPos, range_y: i32) -> Opt
 /// building and no block collision in its box. An obstructed warden is discarded after its
 /// draws and sound.
 fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
-    let mut m = MobData::new(Kind::Warden, crate::mob::new_entity_seed(&level.seeds));
+    let mut m = MobData::new(Kind::Warden, crate::seeds::new_entity_seed(&level.seeds));
     let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     // `snapTo` with the yaw: the body faces it too.
     m.y_body_rot = yaw;
@@ -1015,7 +1015,7 @@ fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
     {
         return false;
     }
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let id = crate::mob::spawn(
         &mut level.entities,

@@ -541,7 +541,7 @@ fn restitute_after_collisions(
 /// The mob's powder snow collision: falling more than 2.5 blocks lands on it, powder snow
 /// walkers (`#powder_snow_walkable_mobs`, leather boots) stand on it.
 fn snow_collision(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &super::super::MobData,
     aabb: Aabb,
 ) -> physics::SnowCollision {

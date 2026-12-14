@@ -270,7 +270,7 @@ pub fn register_goals(m: &mut MobData) {
 
 /// `finalizeSpawn` of cats and ocelots.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -295,7 +295,7 @@ pub fn finalize_spawn(
 /// A cat sound of its sound variant (`entity.cat.*`, `entity.cat_royal.*`,
 /// `entity.baby_cat.*`).
 pub fn cat_sound(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     which: &str,
 ) -> &'static str {
@@ -343,7 +343,7 @@ pub fn cat_sound(
 
 /// `Cat.getAmbientSound`.
 pub fn cat_ambient_sound(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
 ) -> Option<&'static str> {
     Some(if m.tame {
@@ -784,7 +784,7 @@ pub fn stop(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 .and_then(|o| t.ents.player(o))
                 .is_some_and(|p| p.survival.sleep_timer >= 100);
             let chance = t.level.float_attribute_at(
-                crate::environment::attr::CAT_WAKING_UP_GIFT_CHANCE,
+                soulshale_gamedata::environment::attr::CAT_WAKING_UP_GIFT_CHANCE,
                 t.pos(),
                 t.cx.env.cat_waking_up_gift_chance,
             );
@@ -838,7 +838,7 @@ fn give_morning_gift(t: &mut Tick<'_, '_>) {
     );
     let dropper = Some((t.core().uuid(), t.core().kind()));
     for stack in crate::mob::fam::brainy::gift_loot(t, "minecraft:gameplay/cat_morning_gift") {
-        let (uuid, y_rot, velocity, random) = crate::mob::new_item_entity(&t.level.seeds);
+        let (uuid, y_rot, velocity, random) = crate::seeds::new_item_entity(&t.level.seeds);
         t.env.out.push(crate::survival::Effect::DropItem {
             dropper,
             random,

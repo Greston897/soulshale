@@ -738,7 +738,7 @@ impl FeatureSet {
         templates: &std::sync::Arc<crate::template::StructureTemplateManager>,
         flat: Option<&FlatFeatures>,
     ) -> Result<Self, Error> {
-        crate::behaviour::init(packs);
+        soulshale_block::init(packs);
         let mut parser = FeatureParser::new(packs, biomes, random_state).with_templates(templates);
         let mut biome_steps = vec![Vec::new(); biomes.all().len()];
         for biome in biomes.all() {

@@ -130,14 +130,14 @@ pub fn spawn_projectile_item(
         d.item = stack.with_count(1);
         d
     };
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(&level.seeds));
+    let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(&level.seeds));
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, power, uncertainty);
     let mut data = data;
     data.random_state = own.state();
     Some(missile::spawn(
         &mut level.entities,
         &network_ids,
-        crate::mob::new_uuid(&level.seeds),
+        crate::seeds::new_uuid(&level.seeds),
         at,
         velocity,
         rot,

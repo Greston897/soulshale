@@ -3,7 +3,7 @@ use super::*;
 
 #[test]
 fn groups_by_difficulty_and_bonus_wave() {
-    let seeds = &crate::mob::Seeds::default();
+    let seeds = &crate::seeds::Seeds::default();
     assert_eq!(num_groups(Difficulty::Easy), 3);
     assert_eq!(num_groups(Difficulty::Hard), 7);
     let mut r = Raid::new(seeds, BlockPos::ZERO, Difficulty::Easy);
@@ -19,7 +19,7 @@ fn groups_by_difficulty_and_bonus_wave() {
 
 #[test]
 fn raid_omen_absorbs_up_to_five() {
-    let seeds = &crate::mob::Seeds::default();
+    let seeds = &crate::seeds::Seeds::default();
     let mut r = Raid::new(seeds, BlockPos::ZERO, Difficulty::Normal);
     assert!(!r.absorb_raid_omen(None));
     assert!(r.absorb_raid_omen(Some(3)));
@@ -31,7 +31,7 @@ fn raid_omen_absorbs_up_to_five() {
 
 #[test]
 fn saved_data_round_trip() {
-    let seeds = &crate::mob::Seeds::default();
+    let seeds = &crate::seeds::Seeds::default();
     let mut raids = Raids::default();
     let mut r = Raid::new(seeds, BlockPos::new(1, 64, -3), Difficulty::Hard);
     r.status = RaidStatus::Victory;
@@ -47,7 +47,7 @@ fn saved_data_round_trip() {
 
 #[test]
 fn nearby_raid_needs_active_within_range() {
-    let seeds = &crate::mob::Seeds::default();
+    let seeds = &crate::seeds::Seeds::default();
     let mut raids = Raids::default();
     raids.raids.push((
         2,
@@ -61,7 +61,7 @@ fn nearby_raid_needs_active_within_range() {
 
 #[test]
 fn tick_counter_moves_without_raids() {
-    let seeds = &crate::mob::Seeds::default();
+    let seeds = &crate::seeds::Seeds::default();
     let mut raids = Raids::load(seeds, &Compound::new().with("tick", 198));
     raids.tick_counter();
     assert_eq!((raids.tick, raids.dirty), (199, false));

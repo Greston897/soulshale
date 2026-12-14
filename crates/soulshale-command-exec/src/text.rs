@@ -79,7 +79,7 @@ fn apply_to(over: &Style, under: &Style) -> Style {
 impl Context<'_, '_> {
     fn resolve(
         &mut self,
-        game_data: Option<&soulshale_game::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         component: &Component,
         depth: u32,
     ) -> Result<Component, CommandError> {
@@ -105,7 +105,7 @@ impl Context<'_, '_> {
 
     fn separator(
         &mut self,
-        game_data: Option<&soulshale_game::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         separator: Option<&Component>,
         depth: u32,
     ) -> Result<Option<Component>, CommandError> {
@@ -117,7 +117,7 @@ impl Context<'_, '_> {
     /// `ComponentContents.resolve`.
     fn contents(
         &mut self,
-        game_data: Option<&soulshale_game::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         content: &Content,
         depth: u32,
     ) -> Result<Component, CommandError> {
@@ -217,7 +217,7 @@ impl Context<'_, '_> {
     /// (`TextComponentTagVisitor`), uncoloured when `plain`.
     fn nbt(
         &mut self,
-        game_data: Option<&soulshale_game::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         path: &str,
         (interpret, plain): (bool, bool),
         separator: Option<&Component>,

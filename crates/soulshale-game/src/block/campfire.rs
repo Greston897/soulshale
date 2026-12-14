@@ -104,7 +104,7 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
     }
 }
 
-fn recipes(data: Option<&crate::player::play::GameData>) -> Option<&crate::player::play::GameData> {
+fn recipes(data: Option<&soulshale_gamedata::GameData>) -> Option<&soulshale_gamedata::GameData> {
     data
 }
 

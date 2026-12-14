@@ -13,13 +13,13 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::LIT;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::codec::Encode;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::potion::PotionContents;
 use crate::entities::Entities;
@@ -66,7 +66,7 @@ pub fn kind_of(stack: &ItemStack) -> Option<EntityTypeId> {
 /// owner. Returns the potion entity.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn_shot(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -79,9 +79,9 @@ pub fn spawn_shot(
     let kind = kind_of(stack)?;
     // The potion's own random (its constructor takes the next entity seed), then `shoot`
     // draws the spread from it.
-    let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(seeds));
+    let mut own = soulshale_base::random::LegacyRandom::new(crate::seeds::new_entity_seed(seeds));
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, power, uncertainty);
-    let mut new = NewEntity::new(kind, network_ids.next(), crate::mob::new_uuid(seeds), at);
+    let mut new = NewEntity::new(kind, network_ids.next(), crate::seeds::new_uuid(seeds), at);
     new.velocity = velocity;
     new.rot = rot;
     new.flags = EntityFlags::HAS_IMPULSE;
@@ -142,9 +142,10 @@ pub fn throw(
     );
     // The potion's own random (its constructor takes the next entity seed), then `shoot`
     // draws the spread from it.
-    let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(env.seeds));
+    let mut own =
+        soulshale_base::random::LegacyRandom::new(crate::seeds::new_entity_seed(env.seeds));
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, 0.5, 1.0);
-    let uuid = crate::mob::new_uuid(env.seeds);
+    let uuid = crate::seeds::new_uuid(env.seeds);
     let on_ground = flags.contains(EntityFlags::ON_GROUND);
     let velocity = velocity
         + Vec3::new(
@@ -423,7 +424,7 @@ fn on_hit(
 fn douse_fire(t: &mut SpecialTick<'_, '_>, pos: BlockPos, owner: Option<EntityId>) {
     use soulshale_data::block::ids as block_ids;
     let state = t.level.block(pos);
-    let blocks = &soulshale_worldgen::behaviour::tags().blocks;
+    let blocks = &soulshale_block::tags().blocks;
     let lit = state.get(LIT) == Some(true);
     if state.is(block_ids::FIRE) || state.is(block_ids::SOUL_FIRE) {
         t.cx.actions.push(WorldAction::DestroyBlock(pos, false));
@@ -502,7 +503,7 @@ pub fn save(p: &ThrownPotion, out: &mut Compound) {
     out.insert("HasBeenShot", p.has_been_shot);
     out.insert(
         "Item",
-        Tag::Compound(crate::item_nbt::stack_to_nbt(&p.stack)),
+        Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(&p.stack)),
     );
 }
 
@@ -510,7 +511,7 @@ pub fn save(p: &ThrownPotion, out: &mut Compound) {
 pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
     let owner_uuid = tag.get_uuid("Owner");
     let stack = match tag.get("Item") {
-        Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
+        Some(Tag::Compound(c)) => soulshale_item::item_nbt::stack_from_nbt(c),
         _ => ItemStack::default(),
     };
     let stack = if stack.is_empty() {
@@ -537,7 +538,7 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
 /// `Some(hurts)`, true for a potion in `#hurts_water_sensitive_entities` (water); `None` for
 /// any other damage.
 pub(crate) fn enderman_potion_hurts(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &crate::entities::Entities,
     direct: Option<EntityId>,
 ) -> Option<bool> {

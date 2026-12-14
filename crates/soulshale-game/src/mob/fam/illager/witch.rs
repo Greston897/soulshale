@@ -255,7 +255,7 @@ pub fn perform_ranged_attack(t: &mut Tick<'_, '_>, target: EntityId) {
     let mut new = NewEntity::new(
         kind,
         t.level.network_ids().next(),
-        crate::mob::new_uuid(&t.level.seeds),
+        crate::seeds::new_uuid(&t.level.seeds),
         start,
     );
     new.velocity = velocity;

@@ -4,11 +4,11 @@ use super::super::Level;
 use super::{BlockEntity, update_tag};
 use crate::item::ItemStack;
 use soulshale_base::BlockPos;
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{COPPER_GOLEM_POSE, HONEY_LEVEL, LEVEL, TEST_BLOCK_MODE};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::components::ids as components;
 use soulshale_protocol::text::Component;
-use soulshale_worldgen::behaviour::StateExt;
 
 /// `BlockEntity.collectComponents`: the value of component `id` the block entity puts on the
 /// item it drops (loot `copy_components`), as a wire value: its own (implicit) value, else the
@@ -22,8 +22,8 @@ pub fn collect_component_with(
         return Some(v);
     }
     let kept = kept?;
-    let name = crate::item_nbt::component_type_name(id)?;
-    crate::item_nbt::component_from_nbt(id, kept.get(name)?)
+    let name = soulshale_item::item_nbt::component_type_name(id)?;
+    soulshale_item::item_nbt::component_from_nbt(id, kept.get(name)?)
 }
 
 /// The `"components"` of saved block entity data.
@@ -69,7 +69,7 @@ fn kept_of(stack: &ItemStack, sign: bool) -> Option<Compound> {
             kept.removed.remove(i);
         }
     }
-    let (nbt, _) = crate::item_nbt::patch_to_nbt(&kept);
+    let (nbt, _) = soulshale_item::item_nbt::patch_to_nbt(&kept);
     (!nbt.is_empty()).then_some(nbt)
 }
 
@@ -102,8 +102,8 @@ pub fn collect_component(entity: &BlockEntity, id: u16) -> Option<Box<[u8]>> {
         BlockEntity::Beehive(hive) => hive.component(id),
         // `components()` of a statue: what it kept from the placed item or the golem's name.
         BlockEntity::CopperGolemStatue(kept) => {
-            let name = crate::item_nbt::component_type_name(id)?;
-            crate::item_nbt::component_from_nbt(id, kept.as_deref()?.get(name)?)
+            let name = soulshale_item::item_nbt::component_type_name(id)?;
+            soulshale_item::item_nbt::component_from_nbt(id, kept.as_deref()?.get(name)?)
         }
         BlockEntity::Sign(sign) => match id {
             components::SIGN_TEXT_FRONT => sign.front.component(id),
@@ -281,7 +281,7 @@ fn apply_item_components(level: &mut Level, pos: BlockPos, stack: &ItemStack) {
                 for id in [components::BLOCK_ENTITY_DATA, components::BLOCK_STATE] {
                     patch.unset(id);
                 }
-                let (nbt, _) = crate::item_nbt::patch_to_nbt(&patch);
+                let (nbt, _) = soulshale_item::item_nbt::patch_to_nbt(&patch);
                 (!nbt.is_empty()).then(|| Box::new(nbt))
             });
         }
@@ -362,7 +362,7 @@ const LEGACY_WIRE_PREFIX: &str = "vanillite:";
 
 /// Stores a component value under `key` in its persistent form (or its wire bytes).
 pub fn save_component(out: &mut Compound, key: &str, type_id: u16, wire: &[u8]) {
-    if let Some(tag) = crate::item_nbt::component_to_nbt(type_id, wire) {
+    if let Some(tag) = soulshale_item::item_nbt::component_to_nbt(type_id, wire) {
         out.insert(key, tag);
     } else {
         let bytes: Vec<i8> = wire.iter().map(|b| i8::from_ne_bytes([*b])).collect();
@@ -373,7 +373,7 @@ pub fn save_component(out: &mut Compound, key: &str, type_id: u16, wire: &[u8]) 
 /// Reads what [`save_component`] stored; invalid values read as none.
 pub fn load_component(nbt: &Compound, key: &str, type_id: u16) -> Option<Box<[u8]>> {
     if let Some(tag) = nbt.get(key) {
-        return crate::item_nbt::component_from_nbt(type_id, tag);
+        return soulshale_item::item_nbt::component_from_nbt(type_id, tag);
     }
     let Some(Tag::ByteArray(bytes)) = nbt
         .get(&format!("{WIRE_PREFIX}{key}"))
@@ -518,7 +518,7 @@ pub fn pick_stack(level: &Level, pos: BlockPos, item: u16, include_data: bool) -
             }
         }
         if let Some(kept) = kept {
-            let patch = crate::item_nbt::patch_from_nbt(kept);
+            let patch = soulshale_item::item_nbt::patch_from_nbt(kept);
             for (id, v) in patch.added {
                 stack.set_component(id, v);
             }

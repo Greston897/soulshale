@@ -264,7 +264,7 @@ impl WorldMobs {
     pub(crate) fn init_trader_spawner(
         &mut self,
         data: &soulshale_storage::saved_data::SavedDataStore,
-        seeds: &soulshale_game::mob::Seeds,
+        seeds: &soulshale_game::seeds::Seeds,
     ) {
         use soulshale_game::mob::fam::village::trader::spawner::{TraderData, TraderSpawner};
         let saved = match data.read("minecraft:wandering_trader") {
@@ -337,7 +337,7 @@ impl WorldMobs {
         // The fight has the whole level and draws `level.getRandom()` from it; its `Env`
         // random is the unseeded `RandomSource.create()` of the spikes and gateways.
         let level_seeds = level.seeds.clone();
-        let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed(&level_seeds));
+        let mut random = LegacyRandom::new(soulshale_game::seeds::new_unique_seed(&level_seeds));
         let mut env = survival.env(
             level_data.as_deref(),
             &level_seeds,
@@ -386,7 +386,7 @@ impl WorldMobs {
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         // As in `tick_dragon_fight`: the fight draws the level random from the level.
         let level_seeds = level.seeds.clone();
-        let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed(&level_seeds));
+        let mut random = LegacyRandom::new(soulshale_game::seeds::new_unique_seed(&level_seeds));
         let mut env = survival.env(
             level_data.as_deref(),
             &level_seeds,
@@ -713,7 +713,7 @@ impl WorldMobs {
         // `CAN_PILLAGER_PATROL_SPAWN` at the position (the `early_game` timeline, biomes).
         let can_patrol = |level: &Level, pos: BlockPos| {
             level.bool_attribute_at(
-                soulshale_game::environment::attr::CAN_PILLAGER_PATROL_SPAWN,
+                soulshale_gamedata::environment::attr::CAN_PILLAGER_PATROL_SPAWN,
                 soulshale_game::level::attributes::center(pos),
                 env.can_pillager_patrol_spawn,
             )
@@ -806,7 +806,7 @@ impl WorldMobs {
         let rules = state.rules().clone();
         // `WitherSkullBlock.setPlacedBy` of the skulls players placed since the last tick.
         for pos in std::mem::take(&mut level.output().summon_checks) {
-            let seed = soulshale_game::mob::new_entity_seed(&level.seeds);
+            let seed = soulshale_game::seeds::new_entity_seed(&level.seeds);
             boss::wither::check_spawn(level, pos, state.difficulty(), seed);
         }
         // `getNearestPlayer` skips spectators.

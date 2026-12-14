@@ -6,7 +6,7 @@ use super::*;
 /// `player.addEffect` from a block entity (beacon powers, conduit power): see
 /// [`add_detached`].
 pub fn add_to_player(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     player: EntityId,
     new: EffectInstance,
@@ -19,7 +19,7 @@ pub fn add_to_player(
 /// packets, flags, attributes and the sound follow with the entity's next tick. Returns
 /// whether the effect changed.
 pub fn add_detached(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
@@ -29,7 +29,7 @@ pub fn add_detached(
 
 /// [`add_detached`] with the entity that applies the effect (`addEffect(effect, source)`).
 pub fn add_detached_from(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
@@ -40,7 +40,7 @@ pub fn add_detached_from(
 
 /// [`add_detached_from`] for a plugin `cause` (`effect_cause`).
 pub fn add_detached_by(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
@@ -55,7 +55,7 @@ pub fn add_detached_by(
 /// with the entity's next effect tick (`InstantenousMobEffect.shouldApplyEffectTickThisTick`).
 /// Returns whether the effect changed.
 pub fn add_queued(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
@@ -66,7 +66,7 @@ pub fn add_queued(
 /// [`add_queued`] with the entity that applies the effect (`addEffect(effect, source)`, the
 /// command source's entity of `/effect give`).
 pub fn add_queued_from(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
@@ -77,7 +77,7 @@ pub fn add_queued_from(
 
 /// [`add_queued`] for a plugin's call (Bukkit's cause `PLUGIN`).
 pub fn add_queued_by_plugin(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
@@ -86,7 +86,7 @@ pub fn add_queued_by_plugin(
 }
 
 pub(super) fn add_bare(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,

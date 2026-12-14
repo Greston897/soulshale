@@ -21,11 +21,11 @@ mod shape;
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::{EXTENDED, FACING, PISTON_TYPE};
 use soulshale_data::block::values::PistonType;
 use soulshale_data::block::{BlockId, BlockState, PushReaction, flags, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::level::game_event::{GameEventContext, events};

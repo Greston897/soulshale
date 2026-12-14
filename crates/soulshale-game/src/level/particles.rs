@@ -13,6 +13,7 @@ use soulshale_protocol::codec::write_varint;
 pub use soulshale_protocol::packets::play::clientbound::{LevelParticles, Particle};
 
 use super::Level;
+pub use soulshale_gamedata::particle_options::packet;
 
 /// `RandomizationType.ALTERNATIVE_WITH_SPEED`: the deltas spread the speed instead of the
 /// position.
@@ -120,28 +121,6 @@ pub fn reaches_a_player(entities: &crate::entities::Entities, pos: Vec3) -> bool
             dx * dx + dy * dy + dz * dz < 32.0 * 32.0
         })
     })
-}
-
-/// The packet of `sendParticles(particle, false, false, x, y, z, count, xDist, yDist, zDist,
-/// speed)`.
-pub fn packet(particle: Particle, pos: Vec3, count: i32, dist: Vec3, speed: f64) -> LevelParticles {
-    let speed = speed as f32;
-    LevelParticles {
-        particle,
-        override_limiter: false,
-        always_show: false,
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-        x_dist: dist.x as f32,
-        y_dist: dist.y as f32,
-        z_dist: dist.z as f32,
-        x_max_speed: speed,
-        y_max_speed: speed,
-        z_max_speed: speed,
-        count,
-        randomization: 0,
-    }
 }
 
 /// `PowderSnowBlock.entityInside`'s snowflake at `pos` with the speeds the level random gave

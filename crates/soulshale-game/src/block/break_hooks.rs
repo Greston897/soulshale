@@ -4,9 +4,9 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::UNSTABLE;
 use soulshale_data::block::{BlockState, ids};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use crate::item::ItemStack;
 use crate::level::Level;
@@ -162,7 +162,11 @@ fn pop_experience(level: &mut Level, pos: BlockPos, amount: i32) {
         );
         // A player's break names the player (set around it), others no one.
         let cause = level.entities.orb_cause.unwrap_or_else(|| {
-            crate::paper_more::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, 0)
+            crate::plugin_state::more::orb_cause(
+                crate::hooks::codes::xp_orb_reason::BLOCK_BREAK,
+                0,
+                0,
+            )
         });
         level.award_experience_by(at, amount, cause);
     }
@@ -170,7 +174,7 @@ fn pop_experience(level: &mut Level, pos: BlockPos, amount: i32) {
 
 /// `EnchantmentHelper.hasTag(stack, tag)`.
 pub fn has_enchantment_tag(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     tag: &str,
 ) -> bool {
@@ -193,7 +197,7 @@ pub fn has_enchantment_tag(
 /// south, without `finalizeSpawn`.
 fn spawn_infestation(level: &mut Level, pos: BlockPos) {
     let kind = crate::mob::Kind::Silverfish;
-    let mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed(&level.seeds));
+    let mob = crate::mob::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),

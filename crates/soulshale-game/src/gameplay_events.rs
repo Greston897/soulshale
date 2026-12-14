@@ -6,6 +6,7 @@
 use crate::hooks::EventKind;
 pub use crate::hooks::codes::{exhaustion_reason, toggle_kind};
 
+use crate::hooks::stat_events::StatEventsExt as _;
 use crate::hooks::{Event, GameHooks, HookWorld, Place, item_snbt};
 use crate::item::ItemStack;
 
@@ -408,10 +409,10 @@ pub fn fire_player_stats(
     ) else {
         return;
     };
-    let Some(mut events) = ents
-        .player_mut(id)
-        .and_then(|p| p.stats.prepare_new(&*hooks))
-    else {
+    let Some(mut events) = ents.player_mut(id).and_then(|p| {
+        p.stats
+            .prepare_new(crate::hooks::stat_events::listened(&*hooks))
+    }) else {
         return;
     };
     let world = match level {

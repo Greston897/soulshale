@@ -297,7 +297,7 @@ impl Session {
         let level = entities.store.get(id).map_or(0, |e| {
             crate::commands::permission_level(&global.parts(), e.uuid())
         });
-        let permitted = level >= soulshale_game::commands::level::GAMEMASTERS;
+        let permitted = level >= soulshale_command_exec::syntax::level::GAMEMASTERS;
         if !(permitted && kept_command(command)) {
             // A kept command below the game master level fails.
             if !kept_command(command) && untracked_effect(command) {

@@ -379,7 +379,7 @@ fn charged_creeper_heads(
             if let Some(c) = ents.mob_mut(cause) {
                 super::super::fam::classic::creeper_mut(c).dropped_skulls = true;
             }
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
             env.out.push(Effect::DropItem {
                 dropper: None,
                 random: item_random,
@@ -529,7 +529,7 @@ fn spawn_death_drops(
 ) {
     for stack in drops {
         // `spawnAtLocation`: an item entity with the default random motion.
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+        let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
         env.out.push(Effect::DropItem {
             dropper: None,
             random: item_random,
@@ -544,7 +544,7 @@ fn spawn_death_drops(
     if experience > 0 {
         let uuid =
             |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
-        let cause = crate::paper_more::orb_cause(
+        let cause = crate::plugin_state::more::orb_cause(
             crate::hooks::codes::xp_orb_reason::ENTITY_DEATH,
             uuid(Some(target)),
             uuid(killer),
@@ -591,7 +591,7 @@ pub fn create_wither_rose(
     let Some(item) = soulshale_data::registry::ITEM.id("minecraft:wither_rose") else {
         return;
     };
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -606,6 +606,6 @@ pub fn create_wither_rose(
 
 /// `ExperienceOrb.award`: the world splits `amount` into orbs from the [`Effect::Experience`].
 pub fn award_experience(env: &mut Env<'_>, pos: Vec3, amount: i32) {
-    let cause = crate::paper_more::OrbCause::default();
+    let cause = crate::plugin_state::more::OrbCause::default();
     env.out.push(Effect::Experience { pos, amount, cause });
 }

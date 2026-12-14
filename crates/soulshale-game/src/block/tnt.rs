@@ -14,10 +14,10 @@ use crate::hooks::codes::tnt_cause;
 use soulshale_base::math::{floor, lerp};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_block::{Class, StateExt, class_of_block};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
-use soulshale_worldgen::behaviour::{Class, StateExt, class_of_block};
 
 use super::{BlockBehaviour, falling, sound_id};
 use crate::entities::PrimedTntData;
@@ -245,8 +245,8 @@ pub(crate) fn spawn_primed(
 }
 
 /// `Mth.createInsecureUUID(entity.random)`: entities draw their UUID from their own random,
-/// not the level's, so spawning one does not shift the level random ([`crate::mob::Seeds::uuid`]).
-pub fn insecure_uuid(seeds: &crate::mob::Seeds) -> u128 {
+/// not the level's, so spawning one does not shift the level random ([`crate::seeds::Seeds::uuid`]).
+pub fn insecure_uuid(seeds: &crate::seeds::Seeds) -> u128 {
     seeds.uuid()
 }
 

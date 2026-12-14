@@ -6,10 +6,10 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use crate::syntax::CommandId;
 use soulshale_base::Vec3;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Parsed, SuggestionsBuilder};
-use soulshale_game::commands::CommandId;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
 use soulshale_nbt::Compound;

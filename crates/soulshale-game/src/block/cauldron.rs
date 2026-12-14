@@ -5,12 +5,12 @@
 
 use crate::hooks::codes::cauldron_reason;
 use soulshale_base::BlockPos;
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::LEVEL;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::item::ids as items;
 use soulshale_protocol::components::ids as components;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, PlayerEffect, UseContext, sound_id};
 use crate::item::{self, ItemStack};

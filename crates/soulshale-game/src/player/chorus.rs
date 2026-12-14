@@ -25,7 +25,7 @@ impl physics::Blocks for EnvBlocks<'_> {
 
 /// `#entities_can_teleport_to` (without loaded tags: `blocksMotion`, solid and not cobweb or
 /// bamboo sapling).
-fn can_teleport_onto(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+fn can_teleport_onto(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     crate::tags::block_known(
         data,
         state.block().0,

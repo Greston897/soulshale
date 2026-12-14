@@ -43,7 +43,7 @@ pub(crate) fn with_tick<R>(
         let mut env = crate::survival::player::Env {
             types: &types,
             data: None,
-            seeds: &crate::mob::Seeds::default(),
+            seeds: &crate::seeds::Seeds::default(),
             facts: &facts,
             blocks: &blocks,
             rules: &rules,

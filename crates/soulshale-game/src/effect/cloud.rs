@@ -500,7 +500,7 @@ fn is_affected_by_potions(ents: &Entities, id: EntityId) -> bool {
 /// `ThrownLingeringPotion.onHitAsPotion`: a cloud of radius 3 that shrinks to nothing in 600
 /// ticks and by 0.5 per use, after a wait of 10 ticks.
 pub fn spawn_lingering(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -520,7 +520,7 @@ pub fn spawn_lingering(
         contents: PotionContents::of_stack(stack),
         duration_scale: potion::duration_scale(stack),
         // `applyComponentsFromItemStack`: the name and the custom data of the potion.
-        custom_name: crate::item_nbt::effective_component(
+        custom_name: soulshale_item::item_nbt::effective_component(
             stack,
             soulshale_protocol::components::ids::CUSTOM_NAME,
         )
@@ -528,12 +528,15 @@ pub fn spawn_lingering(
         ..CloudData::default()
     };
     let id = spawn_cloud(seeds, ents, level, network_ids, pos, data);
-    let custom_data = crate::item_nbt::effective_component(
+    let custom_data = soulshale_item::item_nbt::effective_component(
         stack,
         soulshale_protocol::components::ids::CUSTOM_DATA,
     )
     .and_then(|v| {
-        crate::item_nbt::component_to_nbt(soulshale_protocol::components::ids::CUSTOM_DATA, &v)
+        soulshale_item::item_nbt::component_to_nbt(
+            soulshale_protocol::components::ids::CUSTOM_DATA,
+            &v,
+        )
     })
     .and_then(|t| match t {
         Tag::Compound(c) => Some(c),
@@ -561,14 +564,14 @@ pub fn owner(ents: &mut Entities, id: EntityId) -> Option<EntityId> {
 
 /// Adds an area effect cloud.
 pub fn spawn_cloud(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
     pos: Vec3,
     data: CloudData,
 ) -> EntityId {
-    let uuid = crate::experience_orb::with_entity_random(seeds, crate::mob::random_uuid);
+    let uuid = crate::experience_orb::with_entity_random(seeds, crate::seeds::random_uuid);
     let mut data = data;
     data.owner_uuid = data.owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
     let radius = data.radius;
@@ -707,7 +710,7 @@ impl Pass<'_> {
     /// by one of the effects, and within `radius` horizontally.
     fn eligible(
         &self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         ents: &Entities,
         target: EntityId,
         radius: f32,

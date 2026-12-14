@@ -1408,7 +1408,7 @@ fn scenario_stack(
         let components = soulshale_nbt::snbt::parse_compound(snbt).map_err(|e| e.to_string())?;
         c.insert("components", soulshale_nbt::Tag::Compound(components));
     }
-    Ok(soulshale_game::item_nbt::stack_from_nbt(&c))
+    Ok(soulshale_item::item_nbt::stack_from_nbt(&c))
 }
 
 /// Rain and thunder of the scenario's `weather`.

@@ -53,7 +53,7 @@ pub(super) fn menu_offers(w: &impl ReadWorld, uuid: Uuid) -> Result<String> {
     let list: Vec<Tag> = offers
         .0
         .iter()
-        .map(|o| Tag::Compound(soulshale_game::trading::nbt::offer_to_nbt(o)))
+        .map(|o| Tag::Compound(soulshale_gamedata::trading::nbt::offer_to_nbt(o)))
         .collect();
     Ok(soulshale_nbt::snbt::to_string(&Tag::List(
         soulshale_nbt::List(list),
@@ -104,11 +104,11 @@ pub(super) fn open_merchant(
     if list.0.len() > MAX_OFFERS {
         return Err(Error::invalid("too many offers"));
     }
-    let mut parsed = soulshale_game::trading::MerchantOffers::default();
+    let mut parsed = soulshale_gamedata::trading::MerchantOffers::default();
     for tag in &list.0 {
         let offer = tag
             .as_compound()
-            .and_then(soulshale_game::trading::nbt::offer_from_nbt)
+            .and_then(soulshale_gamedata::trading::nbt::offer_from_nbt)
             .ok_or_else(|| Error::invalid("an offer is no merchant offer"))?;
         parsed.0.push(offer);
     }

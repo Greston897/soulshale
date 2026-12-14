@@ -3,7 +3,7 @@
 //! The family hooks dispatch by kind: [`villager::Hooks`] for villagers (brain AI, gossip,
 //! professions, sleeping, breeding) and [`trader::Hooks`] for wandering traders (goals,
 //! despawn timer). What both share as merchants (offers, the trading player, the unhappy
-//! counter, the 8 slot inventory) is [`Merchant`]; trading itself is in [`crate::trading`].
+//! counter, the 8 slot inventory) is [`Merchant`]; trading itself is in [`soulshale_gamedata::trading`].
 
 pub mod ai;
 pub mod conversions;
@@ -31,7 +31,7 @@ use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
 use crate::survival::damage::DamageSource;
 use crate::survival::player::Env;
-use crate::trading::MerchantOffers;
+use soulshale_gamedata::trading::MerchantOffers;
 
 /// The family's hooks.
 #[derive(Debug)]
@@ -170,15 +170,15 @@ impl FamilyHooks for Hooks {
         by_kind!(t.mob_ref().kind, jump_in_liquid(t))
     }
     fn ambient_sound(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         by_kind!(m.kind, ambient_sound(data, m))
     }
-    fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         by_kind!(m.kind, hurt_sound(data, m))
     }
-    fn death_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         by_kind!(m.kind, death_sound(data, m))
     }
     fn experience_reward(m: &mut MobData) -> i32 {
@@ -224,7 +224,7 @@ impl FamilyHooks for Hooks {
             rider_jump(ents, env, vehicle, strength)
         );
     }
-    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&soulshale_gamedata::GameData>, kind: Kind, item: u16) -> bool {
         by_kind!(kind, is_food(game_data, kind, item))
     }
     fn init(m: &mut MobData) {
@@ -237,7 +237,7 @@ impl FamilyHooks for Hooks {
         by_kind!(m.kind, created(m, game_time, day_time));
     }
     fn finalize_spawn(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
         ctx: &mut SpawnContext<'_>,
     ) {
@@ -334,7 +334,7 @@ impl FamilyHooks for Hooks {
         by_kind!(m.kind, rider_controls_mob(m))
     }
     fn breed_offspring(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         parent: &MobData,
         partner: &MobData,
         child: &mut MobData,
@@ -357,7 +357,7 @@ impl FamilyHooks for Hooks {
     fn living_flags(m: &MobData) -> u8 {
         by_kind!(m.kind, living_flags(m))
     }
-    fn save(data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         by_kind!(m.kind, save(data, m, out));
     }
     fn load(m: &mut MobData, tag: &Compound) {

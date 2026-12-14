@@ -27,7 +27,7 @@ impl Blocks for Pillars {
 /// The deferred searches give the paths of inline searches, whatever the number of lanes.
 #[test]
 fn lanes_give_the_inline_paths() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut random = LegacyRandom::new(328);
     let requests: Vec<PathRequest> = (0..60_u32)
         .map(|i| {

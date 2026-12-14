@@ -63,7 +63,7 @@ pub fn food_tag(kind: Kind) -> Option<soulshale_data::tags::ItemTag> {
 }
 
 /// `Animal.isFood(item)`.
-pub fn is_food(data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+pub fn is_food(data: Option<&soulshale_gamedata::GameData>, kind: Kind, item: u16) -> bool {
     if kind.family() != super::Family::Classic {
         return super::fam::is_food(data, kind, item);
     }
@@ -200,7 +200,7 @@ pub fn breed(
     let Some(pos) = ents.store.get(parent).map(|e| e.pos()) else {
         return;
     };
-    let seed = crate::mob::new_entity_seed(env.seeds);
+    let seed = crate::seeds::new_entity_seed(env.seeds);
     let child_kind = match (ents.mob(parent), ents.mob(partner)) {
         (Some(a), Some(b)) if kind.family() != super::Family::Classic => {
             super::fam::offspring_kind(a, b)
@@ -237,7 +237,7 @@ pub fn breed(
     }
     child.age = crate::mob::age_lock::baby_start_age(child.kind);
     child.baby = true;
-    let uuid = crate::mob::new_uuid(env.seeds);
+    let uuid = crate::seeds::new_uuid(env.seeds);
     // The breed event (`crate::hooks::EventKind::EntityBreed`): the experience is drawn from
     // the parent's random first, which nothing else draws from in between.
     let mut experience = None;
@@ -301,7 +301,7 @@ pub fn breed(
         None => 0,
     };
     if xp > 0 {
-        let cause = crate::paper_more::orb_cause(
+        let cause = crate::plugin_state::more::orb_cause(
             crate::hooks::codes::xp_orb_reason::BREED,
             child_uuid,
             breeder,
@@ -356,7 +356,7 @@ pub fn player_by_uuid(ents: &Entities, uuid: Option<u128>) -> Option<EntityId> {
 /// the love cause of `parent`, else of `partner`, gets `animals_bred` and `bred_animals`.
 /// Called before the love is reset.
 pub fn award_breeding(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     parent: EntityId,
     partner: EntityId,
@@ -413,7 +413,7 @@ pub fn entity_by_uuid(ents: &Entities, uuid: u128) -> Option<EntityId> {
 /// `thrown_item_picked_up_by_player` (`ServerPlayer.onItemPickup`). `stack` is the item
 /// entity's stack after the pickup (`getItem()`).
 pub fn item_picked_up(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     picker: EntityId,
     thrower: u128,
@@ -440,7 +440,7 @@ pub fn item_picked_up(
 
 /// `SUMMONED_ENTITY.trigger(player, entity)` for each of `players`.
 pub fn award_summoned(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     players: &[EntityId],
     entity: EntityId,
@@ -585,7 +585,7 @@ fn fill_held_with(
         *s = filled;
     } else if !p.inventory.add(None, &mut filled, false) {
         // `drop(filled, false)`: it falls in front of the player.
-        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+        let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
         env.out.push(Effect::DropItem {
             dropper: None,
             random: item_random,
@@ -967,7 +967,7 @@ fn use_item_with_remainder(ents: &mut Entities, env: &mut Env<'_>, player: Entit
     if let Some(p) = ents.player_mut(player)
         && let Some(s) = p.inventory.get_mut(i)
     {
-        let remainder = crate::consumable::use_remainder(s);
+        let remainder = soulshale_item::consumable::use_remainder(s);
         let before = s.count;
         s.shrink(1);
         if let Some(rest) = remainder.filter(|_| s.count < before) {
@@ -1140,7 +1140,7 @@ pub(crate) fn shear_sheep(
                 return;
             };
             // `spawnAtLocation(stack, 1.0F)`: an item one block up with the default motion.
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
             let r = &mut m.random;
             let extra = Vec3::new(
                 f64::from((r.next_float() - r.next_float()) * 0.1),

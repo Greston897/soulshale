@@ -84,6 +84,7 @@ mod host_locks;
 mod ident_check;
 mod idlecpu;
 mod joinstall;
+mod layer_check;
 mod lightcheck;
 mod lints;
 mod loadtest;

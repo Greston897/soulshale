@@ -255,7 +255,7 @@ impl PlayerData {
     /// (cancelled: it stays locked; it may hide the toast).
     pub fn unlock_recipes(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         events: Option<crate::inventory_events::PlayerHooks<'_>>,
         ids: &[&str],
     ) -> usize {
@@ -348,7 +348,7 @@ impl PlayerData {
     /// recipe displays.
     pub fn lock_recipes(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         ids: &[&str],
     ) -> usize {
         let Some(data) = game_data else {

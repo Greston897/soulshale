@@ -444,8 +444,8 @@ impl WorldSurvival {
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn env<'a>(
         &'a mut self,
-        data: Option<&'a soulshale_game::player::play::GameData>,
-        seeds: &'a soulshale_game::mob::Seeds,
+        data: Option<&'a soulshale_gamedata::GameData>,
+        seeds: &'a soulshale_game::seeds::Seeds,
         random: &'a mut LegacyRandom,
         level: &'a LevelState,
         rules: &'a GameRules,
@@ -574,7 +574,7 @@ impl WorldSurvival {
         reason = "shared state and frame are separate parameters"
     )]
     pub(crate) fn kill(
-        level_seeds: &soulshale_game::mob::Seeds,
+        level_seeds: &soulshale_game::seeds::Seeds,
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
@@ -616,7 +616,7 @@ impl WorldSurvival {
         reason = "shared state and frame are separate parameters"
     )]
     pub(crate) fn die(
-        level_seeds: &soulshale_game::mob::Seeds,
+        level_seeds: &soulshale_game::seeds::Seeds,
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
@@ -651,7 +651,7 @@ impl WorldSurvival {
     /// Hurts a player (`/damage`, `hurtServer`) and delivers the effects at once.
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn hurt(
-        level_seeds: &soulshale_game::mob::Seeds,
+        level_seeds: &soulshale_game::seeds::Seeds,
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
@@ -826,7 +826,7 @@ impl WorldSurvival {
     /// plugins' damage and death events see the world's entities.
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     fn on_player(
-        seeds: &soulshale_game::mob::Seeds,
+        seeds: &soulshale_game::seeds::Seeds,
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,

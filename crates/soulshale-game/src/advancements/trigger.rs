@@ -778,7 +778,9 @@ impl World for BlockAt<'_> {
     fn can_see_sky(&self, pos: BlockPos) -> bool {
         self.world.can_see_sky(pos)
     }
-    fn progress(&self) -> Option<&super::PlayerAdvancements> {
+    fn progress(
+        &self,
+    ) -> Option<&dyn soulshale_gamedata::advancements::predicate::AdvancementProgress> {
         self.world.progress()
     }
     fn looking_at(&self) -> Option<&EntityView<'static>> {
@@ -836,7 +838,9 @@ impl World for WithProgress<'_> {
     fn can_see_sky(&self, pos: BlockPos) -> bool {
         self.world.can_see_sky(pos)
     }
-    fn progress(&self) -> Option<&super::PlayerAdvancements> {
+    fn progress(
+        &self,
+    ) -> Option<&dyn soulshale_gamedata::advancements::predicate::AdvancementProgress> {
         Some(self.progress)
     }
     fn looking_at(&self) -> Option<&EntityView<'static>> {
@@ -881,7 +885,7 @@ impl Conditions {
     /// The `player` condition (`EntityPredicate.createContext(player, player)`).
     fn player_matches(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         ctx: &TriggerContext<'_>,
     ) -> bool {
         self.player.as_ref().is_none_or(|c| {
@@ -901,7 +905,7 @@ impl Conditions {
     /// Whether the criterion is met by `event` (`TriggerInstance.matches` and `player`).
     pub fn matches(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         event: &Event,
         ctx: &TriggerContext<'_>,
     ) -> bool {
@@ -910,7 +914,7 @@ impl Conditions {
 
     fn data_matches(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         event: &Event,
         ctx: &TriggerContext<'_>,
     ) -> bool {
@@ -1034,7 +1038,7 @@ impl Conditions {
     /// `data_matches` for the breeding, curing, item, movement and fishing triggers.
     fn data_matches_entities(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         event: &Event,
         ctx: &TriggerContext<'_>,
     ) -> bool {
@@ -1142,7 +1146,7 @@ impl Conditions {
     /// `data_matches` for the victims, bee nest, target, loot and lightning triggers.
     fn data_matches_rest(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         event: &Event,
         ctx: &TriggerContext<'_>,
     ) -> bool {
@@ -1225,7 +1229,7 @@ impl Conditions {
 
 /// `EntityPredicate.createContext(player, entity)`: the entity at the player's position.
 fn test_entity(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ctx: &TriggerContext<'_>,
     c: &Condition,
     e: Option<&EntityView<'_>>,
@@ -1244,7 +1248,7 @@ fn test_entity(
 
 /// `InventoryChangeTrigger.TriggerInstance.matches`.
 fn inventory_matches(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     slots: &[Bounds; 3],
     items: &[ItemPredicate],
     changed: &ItemStack,

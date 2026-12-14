@@ -33,7 +33,7 @@ pub struct Owner<'a> {
 
 /// `hasMapInvisibilityItemEquipped`.
 pub(crate) fn map_invisible(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     inventory: &crate::inventory::PlayerInventory,
 ) -> bool {
     let Some(data) = game_data else {

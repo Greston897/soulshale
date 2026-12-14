@@ -153,7 +153,7 @@ const OVERWORLD_SEA_LEVEL: i32 = 63;
 /// The Vanilla data pack, for the noise generator of snapshot worlds.
 static PACKS: OnceLock<soulshale_datapack::LoadedPacks> = OnceLock::new();
 /// The game data of the Vanilla packs (loot tables, recipes, tags) the levels get.
-static GAME_DATA: OnceLock<Arc<soulshale_game::player::play::GameData>> = OnceLock::new();
+static GAME_DATA: OnceLock<Arc<soulshale_gamedata::GameData>> = OnceLock::new();
 
 /// The sea level of a scenario world.
 fn sea_level(spec: &WorldSpec) -> i32 {
@@ -282,7 +282,7 @@ pub(crate) fn install() {
             &tag("minecraft:blocks_motion_in_heightmap_no_leaves"),
             u32::try_from(biomes).unwrap_or(u32::MAX),
         );
-        soulshale_worldgen::behaviour::init(&packs);
+        soulshale_block::init(&packs);
         let _ = PACK.set((
             soulshale_server::load_damage_types(&packs),
             soulshale_server::load_block_facts(&packs),
@@ -437,8 +437,8 @@ pub(crate) const PARITY_SHUFFLE_SEED: i64 = 0x5348_5546;
 
 /// The seed streams of a parity scenario, shared by all its levels: the recorder seeds every
 /// shuffled behaviour list's random alike (`ParityHooks.shuffleRandom`).
-pub(crate) fn parity_seeds() -> Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>> {
-    let mut seeds = soulshale_game::mob::ParitySeeds::default();
+pub(crate) fn parity_seeds() -> Arc<std::sync::Mutex<soulshale_game::seeds::ParitySeeds>> {
+    let mut seeds = soulshale_game::seeds::ParitySeeds::default();
     seeds.set_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
     Arc::new(std::sync::Mutex::new(seeds))
 }

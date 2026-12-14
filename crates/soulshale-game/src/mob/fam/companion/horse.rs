@@ -278,7 +278,7 @@ pub fn randomize_attributes(m: &mut MobData) {
 
 /// `finalizeSpawn` of the horses.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -299,7 +299,7 @@ pub fn finalize_spawn(
         Kind::ZombieHorse => {
             if ctx.reason == SpawnReason::Natural {
                 // A zombie with an iron spear rides it.
-                let seed = crate::mob::new_entity_seed(&ctx.seeds);
+                let seed = crate::seeds::new_entity_seed(&ctx.seeds);
                 let mut zombie = MobData::new(Kind::Zombie, seed);
                 let mut inner = SpawnContext {
                     seeds: ctx.seeds.clone(),
@@ -553,7 +553,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
 
 /// An item entity at `pos` with the default random motion (`spawnAtLocation`).
 pub fn drop_item(env: &mut crate::survival::player::Env<'_>, pos: Vec3, stack: ItemStack) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -1369,7 +1369,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
     let block = t.block_pos();
     let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
     let spawn_skeleton = |t: &mut Tick<'_, '_>, horse: EntityId| {
-        let seed = crate::mob::new_entity_seed(&t.level.seeds);
+        let seed = crate::seeds::new_entity_seed(&t.level.seeds);
         let mut sk = MobData::new(Kind::Skeleton, seed);
         let mut ctx = SpawnContext::at(t.level, block, SpawnReason::Triggered);
         crate::mob::kinds::finalize_spawn(t.level.game_data(), &mut sk, &mut ctx, t.env.random);
@@ -1393,7 +1393,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
             sk.equipment.set(slot, s);
         }
         let hp = t.ents.store.get(horse).map_or(pos, |e| e.pos());
-        let uuid = crate::mob::new_uuid(&t.level.seeds);
+        let uuid = crate::seeds::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(t.ents, &network_ids, uuid, hp, constructor_rot(seed), sk);
         // `startRiding(horse)`: `AbstractHorse.addPassenger` turns it the horse's old way.
         crate::riding::start_riding(t.ents, t.env, id, horse, false);
@@ -1404,7 +1404,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
     let me = t.id;
     spawn_skeleton(t, me);
     for _ in 0..3 {
-        let seed = crate::mob::new_entity_seed(&t.level.seeds);
+        let seed = crate::seeds::new_entity_seed(&t.level.seeds);
         let mut horse = MobData::new(Kind::SkeletonHorse, seed);
         let mut ctx = SpawnContext::at(t.level, block, SpawnReason::Triggered);
         crate::mob::kinds::finalize_spawn(t.level.game_data(), &mut horse, &mut ctx, t.env.random);
@@ -1415,7 +1415,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         horse.baby = false;
         let dx = t.mob().random.triangle(0.0, 1.1485);
         let dz = t.mob().random.triangle(0.0, 1.1485);
-        let uuid = crate::mob::new_uuid(&t.level.seeds);
+        let uuid = crate::seeds::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(
             t.ents,
             &network_ids,

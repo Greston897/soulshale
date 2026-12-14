@@ -438,10 +438,7 @@ pub(crate) fn shear(
 }
 
 /// `readyForShearing`: the antenna slot holds `#shearable_from_copper_golem`.
-pub(crate) fn ready_for_shearing(
-    data: Option<&crate::player::play::GameData>,
-    m: &MobData,
-) -> bool {
+pub(crate) fn ready_for_shearing(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> bool {
     let s = m.equipment.get(EquipmentSlot::Saddle);
     !s.is_empty()
         && data.is_some_and(|d| {
@@ -460,7 +457,7 @@ fn drop_above(
     if stack.is_empty() {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(crate::survival::Effect::DropItem {
         dropper: None,
         random: item_random,

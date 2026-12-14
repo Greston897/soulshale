@@ -86,7 +86,7 @@ impl Server {
         crate::plugins::command_tree::register(
             &mut commands,
             &self.global.plugin.plugins.command_trees(),
-            soulshale_game::commands::CommandId::Plugin,
+            soulshale_command_exec::syntax::CommandId::Plugin,
         );
         *self
             .global

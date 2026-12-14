@@ -710,7 +710,7 @@ impl PathLane {
     /// Runs the lane's searches against `blocks` (a pure read view).
     pub fn run(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         requests: &[PathRequest],
         blocks: &dyn super::physics::Blocks,
     ) {

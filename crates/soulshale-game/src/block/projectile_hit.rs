@@ -5,10 +5,10 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::{Class, class_of_block};
 use soulshale_data::block::property::{CRACKED, LIT, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::{EntityFlags, EntityId};
-use soulshale_worldgen::behaviour::{Class, class_of_block};
 
 use super::{BlockBehaviour, block_tags, sound_id};
 use crate::level::{Level, SOUND_BLOCKS, update};

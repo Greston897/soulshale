@@ -38,6 +38,7 @@ mod death;
 pub use death::*;
 
 mod tracker;
+use crate::loot::RollLoot as _;
 pub use tracker::current as combat_tracker;
 
 /// A damage source caused by an entity (`damageSources().mobAttack(mob)` and friends): the
@@ -826,10 +827,7 @@ pub fn knock_mob(
 
 /// The armour and armour toughness of a mob: its attributes with the modifiers of its
 /// equipment.
-fn mob_armor_values(
-    data: Option<&crate::player::play::GameData>,
-    m: &super::MobData,
-) -> (f32, f32) {
+fn mob_armor_values(data: Option<&soulshale_gamedata::GameData>, m: &super::MobData) -> (f32, f32) {
     let mut armor = Vec::new();
     let mut toughness = Vec::new();
     for slot in (0..8).filter_map(crate::item::EquipmentSlot::from_ordinal) {
@@ -872,7 +870,7 @@ fn mob_protection(
 
 /// [`mob_protection`] drawing from `random`.
 fn protection_with(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     types: &crate::survival::damage::DamageTypes,
     target: EntityId,
@@ -891,7 +889,7 @@ fn protection_with(
         return 0.0;
     }
     let combat = super::attack::combat_data(data);
-    let tags: &dyn crate::predicate::EntityTags = combat;
+    let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     let cx = super::attack::damage_context(data, ents, types, tags, target, source);
     combat
         .enchants
@@ -901,7 +899,7 @@ fn protection_with(
 /// `EnchantmentHelper.processMobExperience`: the `mob_experience` effects of a living
 /// killer's equipment change the experience of the killed mob.
 fn mob_experience(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     types: &crate::survival::damage::DamageTypes,
     killed: EntityId,
@@ -931,7 +929,7 @@ fn mob_experience(
         .filter(|(_, s)| !s.is_empty())
         .map(|(slot, s)| (*slot, s))
         .collect();
-    let tags: &dyn crate::predicate::EntityTags = combat;
+    let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     // `Enchantment.entityContext`: only the killed mob and its position.
     let cx = crate::enchant::EnchantContext {
         types,
@@ -958,7 +956,7 @@ fn mob_experience(
 /// `EnchantmentHelper.processEquipmentDropChance` for each slot with a drop chance: the
 /// `equipment_drops` effects (Looting) of a living killer's equipment change the chances.
 fn equipment_drop_chances(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     types: &crate::survival::damage::DamageTypes,
     source: &DamageSource,
@@ -990,7 +988,7 @@ fn equipment_drop_chances(
         .filter(|(_, s)| !s.is_empty())
         .map(|(slot, s)| (*slot, s))
         .collect();
-    let tags: &dyn crate::predicate::EntityTags = combat;
+    let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     // `Enchantment.damageContext` with the killer as the entity (as Vanilla passes it).
     let cx = super::attack::damage_context(data, ents, types, tags, killer, source);
     let random: &mut dyn crate::enchant::FloatRandom = if ents.player(killer).is_some() {
@@ -1034,7 +1032,7 @@ fn immune_to_damage(
         return false;
     }
     let combat = super::attack::combat_data(env.data);
-    let tags: &dyn crate::predicate::EntityTags = combat;
+    let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     let cx = super::attack::damage_context(env.data, ents, env.types, tags, target, source);
     combat
         .enchants
@@ -1128,7 +1126,7 @@ fn actually_hurt(
 /// `resolveMobResponsibleForDamage` / `resolvePlayerResponsibleForDamage` without damage
 /// (`Creaking.blameSourceForDamage`): the responsible player, if any.
 pub fn blame(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     types: &crate::survival::damage::DamageTypes,
     target: EntityId,
@@ -1153,7 +1151,7 @@ pub fn blame(
 /// The conditions of `resolveMobResponsibleForDamage` on the damage: not `#no_anger`
 /// (`mob_attack_no_aggro`), and no wind charge damage to a `#no_anger_from_wind_charge` mob.
 fn angers(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     types: &crate::survival::damage::DamageTypes,
     target: EntityId,
@@ -1215,7 +1213,7 @@ pub fn mob_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, sound: &s
 
 /// `Mob.doHurtTarget`: a melee hit with the mob's attack damage.
 pub fn mob_attack(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     t: &mut super::Tick<'_, '_>,
     target: EntityId,
 ) -> bool {
@@ -1234,7 +1232,7 @@ pub fn mob_attack(
 /// `Mob.doHurtTarget` itself (families call it from their override).
 /// `getAttributeValue(ATTACK_DAMAGE)`: the mob's attack damage with the attribute modifiers of
 /// its equipment (a vex's iron sword, a vindicator's axe).
-pub fn attack_damage(data: Option<&crate::player::play::GameData>, m: &super::MobData) -> f32 {
+pub fn attack_damage(data: Option<&soulshale_gamedata::GameData>, m: &super::MobData) -> f32 {
     let mut mods = Vec::new();
     for slot in (0..8).filter_map(crate::item::EquipmentSlot::from_ordinal) {
         crate::item::attribute_modifiers(
@@ -1255,11 +1253,11 @@ pub fn attack_damage(data: Option<&crate::player::play::GameData>, m: &super::Mo
 }
 
 pub fn base_mob_attack(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     t: &mut super::Tick<'_, '_>,
     target: EntityId,
 ) -> bool {
-    use crate::predicate::EntityTags;
+    use soulshale_gamedata::predicate::EntityTags;
     let weapon = t
         .mob_ref()
         .equipment
@@ -1431,7 +1429,7 @@ fn named_table_loot(
         attacker,
         direct_attacker: direct,
         last_damage_player: last_player,
-        source: Some(crate::predicate::SourceFacts {
+        source: Some(soulshale_gamedata::predicate::SourceFacts {
             kind: source.kind,
             is_direct: source.cause.is_some() && source.cause == source.direct,
             direct,

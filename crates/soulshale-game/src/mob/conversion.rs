@@ -14,7 +14,7 @@ use crate::survival::player::Env;
 /// `NoAI`, persistence, silence, invulnerable time, the custom name and a zombie's door
 /// breaking. The fire ticks stay with the old mob (only the shared flag is copied).
 pub fn copy_data(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     old: &MobData,
     new: &mut MobData,
     keep_equipment: bool,

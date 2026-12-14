@@ -1,7 +1,7 @@
 //! Fire (`FireBlock`, `SoulFireBlock`, `BaseFireBlock`): the scheduled fire tick that ages,
 //! burns out and spreads fire, and lava setting its surroundings on fire (`LavaFluid.randomTick`).
 //! Placement, survival and shape updates of fire are shared block behaviour
-//! (`soulshale_worldgen::behaviour`); the portal check of `onPlace` is in [`super::portal`].
+//! (`soulshale_block`); the portal check of `onPlace` is in [`super::portal`].
 
 use soulshale_base::jcast;
 use soulshale_data::block::property::{AGE, WATERLOGGED};
@@ -11,10 +11,10 @@ use crate::hooks::EventKind;
 use crate::hooks::codes::ignite_cause;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::{PosExt, StateExt, fire_state_with_age, tags};
 use soulshale_config::GameMode;
 use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
 use soulshale_data::fluid::FluidState;
-use soulshale_worldgen::behaviour::{PosExt, StateExt, fire_state_with_age, tags};
 
 use super::hook_events as he;
 use crate::level::{Level, update};
@@ -42,7 +42,7 @@ impl Infiniburn {
         }
     }
 
-    fn contains(&self, data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    fn contains(&self, data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
         let blocks = &tags().blocks;
         match self {
             Infiniburn::Overworld => blocks.infiniburn_overworld.contains(state),

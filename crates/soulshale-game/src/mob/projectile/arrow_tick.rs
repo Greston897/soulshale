@@ -818,7 +818,7 @@ fn hit_living(
 /// player's arrow fires the trigger with that list on every hit, else with what it hit if
 /// that died.
 fn arrow_kills(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     a: &mut ArrowData,
     target: EntityId,

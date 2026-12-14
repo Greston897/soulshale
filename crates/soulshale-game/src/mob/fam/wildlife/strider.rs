@@ -79,7 +79,7 @@ pub(super) fn spawn_rules(level: &Level, pos: BlockPos) -> bool {
 
 /// `Strider.finalizeSpawn`: jockeys (a zombified piglin or a baby strider) and babies.
 pub(super) fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -89,7 +89,7 @@ pub(super) fn finalize_spawn(
     // `level.isSpawningMonsters()`.
     if m.random.next_int_bounded(30) == 0 && ctx.level.is_none_or(|l| l.settings.spawning_monsters)
     {
-        let seed = crate::mob::new_entity_seed(&ctx.seeds);
+        let seed = crate::seeds::new_entity_seed(&ctx.seeds);
         let mut rider = MobData::new(Kind::ZombifiedPiglin, seed);
         let mut inner = SpawnContext {
             seeds: ctx.seeds.clone(),
@@ -112,7 +112,7 @@ pub(super) fn finalize_spawn(
             relation: Relation::RidesIt,
         });
     } else if m.random.next_int_bounded(10) == 0 {
-        let seed = crate::mob::new_entity_seed(&ctx.seeds);
+        let seed = crate::seeds::new_entity_seed(&ctx.seeds);
         let mut rider = MobData::new(Kind::Strider, seed);
         rider.age = crate::mob::age_lock::baby_start_age(rider.kind);
         rider.baby = true;

@@ -64,7 +64,7 @@ impl Bookshelf {
 }
 
 /// `acceptsItemType`: `#bookshelf_books`.
-pub fn accepts(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn accepts(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     data.is_some_and(|d| {
         d.tags
             .item(stack.item, soulshale_data::tags::item::BOOKSHELF_BOOKS)

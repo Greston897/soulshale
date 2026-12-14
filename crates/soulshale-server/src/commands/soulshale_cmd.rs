@@ -17,8 +17,8 @@ use std::path::Path;
 use soulshale_base::ChunkPos;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Parsed};
+use soulshale_command_exec::syntax::{CommandId, SoulshaleOp};
 use soulshale_data::entity::EntityTypeId;
-use soulshale_game::commands::{CommandId, SoulshaleOp};
 use soulshale_protocol::text::style::{self, Rating};
 use soulshale_protocol::text::{Arg, ClickEvent, Component, HoverEvent};
 

@@ -2,11 +2,11 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{LEVEL, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_data::item::{ItemId, ids as items};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::DESTROY_BLOCK;
 use crate::block::sound_id;

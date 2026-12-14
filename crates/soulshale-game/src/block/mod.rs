@@ -1,7 +1,7 @@
 //! Block behaviours (architecture 4.4): per block a table of plain functions that the level
 //! calls (`onPlace`, `affectNeighborsAfterRemoval`, `neighborChanged`, scheduled `tick`,
 //! `randomTick`, `triggerEvent`). Shape updates and survival checks are shared with world
-//! generation (`soulshale_worldgen::behaviour`).
+//! generation (`soulshale_block`).
 //!
 //! [`Behaviours::vanilla`] fills the table from the Vanilla class of every block; a plugin may
 //! replace entries before the world starts. Blocks whose class has no such behaviour have
@@ -72,7 +72,7 @@ pub(crate) mod spawner_tests;
 mod spread;
 pub mod technical;
 pub mod tnt;
-pub mod transformer;
+pub use soulshale_gamedata::transformer;
 pub mod tree;
 pub mod trial_spawner;
 pub mod tripwire;
@@ -80,9 +80,9 @@ pub mod vault;
 pub mod weather;
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::{self as shared, Class, class_of_block, tags};
 use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{self as shared, Class, class_of_block, tags};
 
 use crate::level::Level;
 
@@ -480,7 +480,7 @@ pub fn is_rail(block: BlockId) -> bool {
 }
 
 /// `state.is(BlockTags.FIRE)`.
-pub fn is_fire(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+pub fn is_fire(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     place::tags::FIRE.has(data, state)
 }
 

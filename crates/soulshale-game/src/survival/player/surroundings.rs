@@ -683,7 +683,7 @@ fn combust(
 
 /// `igniteForTicks`.
 fn ignite_for_ticks(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &mut PlayerData,
     ticks: i32,
 ) {

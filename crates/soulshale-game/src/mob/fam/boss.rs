@@ -37,7 +37,7 @@ impl FamilyHooks for Hooks {
     type Goal = Goal;
 
     fn finalize_spawn(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
         _ctx: &mut super::SpawnContext<'_>,
     ) {
@@ -91,7 +91,7 @@ impl FamilyHooks for Hooks {
         }
     }
     fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         Some(boss::guardian::sound_variant(
@@ -99,10 +99,10 @@ impl FamilyHooks for Hooks {
             m.kind.default_sound(DefaultSound::Ambient),
         ))
     }
-    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         boss::guardian::sound_variant(m, m.kind.default_sound(DefaultSound::Hurt))
     }
-    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         if m.kind == Kind::EnderDragon {
             // The dragon has no own death sound (`GENERIC_DEATH`).
             return "minecraft:entity.generic.death";
@@ -182,7 +182,7 @@ impl FamilyHooks for Hooks {
         let (out, all) = w.parts();
         boss::entity_data(out, m, all);
     }
-    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         boss::save(m, out);
     }
     fn load(m: &mut MobData, tag: &Compound) {

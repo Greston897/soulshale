@@ -1,10 +1,10 @@
 //! `/bossbar` (Vanilla's `BossBarCommands`) on the server's command boss bars.
 
 use crate::player_list::Uuid;
+use crate::syntax::BossbarOp;
 use soulshale_command::Args;
 use soulshale_command::error::{Arg as ErrArg, CommandError};
 use soulshale_command::game_values::GameValue;
-use soulshale_game::commands::BossbarOp;
 use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;
@@ -87,7 +87,7 @@ pub fn run(
             }
             let name = name_arg(env, source, args)?;
             // `Mth.createInsecureUUID(source.getLevel().getRandom())`.
-            let uuid = soulshale_game::mob::random_uuid(env.level.random());
+            let uuid = soulshale_game::seeds::random_uuid(env.level.random());
             let (display, count) = {
                 let mut bars = global.systems.game.bossbars();
                 let display = bars.create(uuid, id, name).display_name();

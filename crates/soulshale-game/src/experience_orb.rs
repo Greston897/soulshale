@@ -105,9 +105,9 @@ pub fn icon(value: i32) -> i32 {
 }
 
 /// Runs `f` with the random of entities that is not the level random (`Entity.random` of
-/// orbs and players: pickup choice and Mending, [`crate::mob::Seeds::with_entity_random`]).
+/// orbs and players: pickup choice and Mending, [`crate::seeds::Seeds::with_entity_random`]).
 pub fn with_entity_random<R>(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     f: impl FnOnce(&mut LegacyRandom) -> R,
 ) -> R {
     seeds.with_entity_random(f)
@@ -141,7 +141,7 @@ pub fn award_with_direction(level: &mut Level, pos: Vec3, direction: Vec3, amoun
 /// [`award_with_direction`] on the parts of a level: its entities, network ids and random.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn award_in<R: RandomSource>(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     entities: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -204,7 +204,7 @@ fn can_merge(entities: &Entities, orb: EntityId, group: i32, value: i32) -> bool
 
 /// `new ExperienceOrb(level, pos, roughly, value)` and `addFreshEntity`.
 pub(crate) fn spawn(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     entities: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -214,7 +214,7 @@ pub(crate) fn spawn(
 ) -> EntityId {
     // The orb's own random (seeded from the entity seed stream): the yaw, then the motion.
     let (y_rot, mut motion, random_state) = {
-        let mut r = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
+        let mut r = LegacyRandom::new(crate::seeds::new_entity_seed(seeds));
         let y_rot = r.next_float() * 360.0;
         let x = (r.next_double() * 0.2 - 0.1) * 2.0;
         let y = r.next_double() * 0.2 * 2.0;
@@ -1301,7 +1301,7 @@ mod tests {
 
     #[test]
     fn awards_merge_into_orbs_of_the_same_group() {
-        let seeds = &crate::mob::Seeds::default();
+        let seeds = &crate::seeds::Seeds::default();
         let ids = NetworkIds::new();
         let mut entities = Entities::new();
         let mut random = LegacyRandom::new(1);

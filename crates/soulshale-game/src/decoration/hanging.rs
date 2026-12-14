@@ -156,14 +156,14 @@ fn frame_box(pos: BlockPos, direction: Direction, map: bool) -> Aabb {
 }
 
 /// The width and height of a painting variant in blocks.
-pub fn variant_size(data: Option<&crate::player::play::GameData>, variant: u32) -> (i32, i32) {
+pub fn variant_size(data: Option<&soulshale_gamedata::GameData>, variant: u32) -> (i32, i32) {
     data.and_then(|d| d.painting_variants.get(variant as usize).copied())
         .unwrap_or((1, 1))
 }
 
 /// `Painting.calculateBoundingBox`.
 fn painting_box(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     pos: BlockPos,
     direction: Direction,
     variant: u32,
@@ -185,7 +185,7 @@ fn painting_box(
 
 /// The bounding box of a hanging entity (`calculateBoundingBox`).
 pub fn bounding_box(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     kind: EntityTypeId,
     data: &DecorData,
 ) -> Option<Aabb> {
@@ -207,7 +207,7 @@ pub fn bounding_box(
 }
 
 /// `getPopBox`: frames without the map's larger box.
-fn pop_box(game_data: Option<&crate::player::play::GameData>, data: &DecorData) -> Option<Aabb> {
+fn pop_box(game_data: Option<&soulshale_gamedata::GameData>, data: &DecorData) -> Option<Aabb> {
     match data {
         DecorData::Frame(f) => Some(frame_box(f.attached.pos, f.attached.direction, false)),
         DecorData::Painting(p) => Some(painting_box(
@@ -381,7 +381,7 @@ pub fn use_on(
         return Placed::Consume;
     }
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let rot = match &decor.data {
         DecorData::Frame(f) => rotation_of(kind, f.attached.direction),
         DecorData::Painting(p) => rotation_of(kind, p.attached.direction),
@@ -484,7 +484,7 @@ fn create_painting(
     if placeable.is_empty() {
         return None;
     }
-    let mut random = LegacyRandom::new(crate::mob::new_entity_seed(&level.seeds));
+    let mut random = LegacyRandom::new(crate::seeds::new_entity_seed(&level.seeds));
     let mut fits: Vec<u32> = placeable
         .into_iter()
         .filter(|&v| {
@@ -617,7 +617,7 @@ pub fn held_item(ents: &Entities, id: EntityId) -> Option<&ItemStack> {
 /// `ItemFrame.getSlot(0).set` from a command (`/item`, `/loot`): the frame holds one of
 /// `stack`. Its sound and comparator update are left out. Whether `id` is a frame.
 pub fn set_frame_item(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     stack: &ItemStack,

@@ -22,10 +22,10 @@ use std::collections::VecDeque;
 use soulshale_base::hash::FxHashSet;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::place::{tags, util};
 use super::{BlockBehaviour, sound_id};
@@ -147,7 +147,7 @@ pub fn has_required_logs(level: &Level, state: BlockState, pos: BlockPos) -> boo
 /// `EnvironmentAttributes.CREAKING_ACTIVE` at the heart.
 fn creaking_active(level: &Level, pos: BlockPos) -> bool {
     level.bool_attribute_at(
-        crate::environment::attr::CREAKING_ACTIVE,
+        soulshale_gamedata::environment::attr::CREAKING_ACTIVE,
         crate::level::attributes::center(pos),
         level.spawner_env.env.creaking_active,
     )
@@ -581,7 +581,7 @@ fn spawn_protector(level: &mut Level, pos: BlockPos) -> Option<EntityId> {
         }
         // `EntityType.create`: the yaw, then `finalizeSpawn(SPAWNER)`.
         let mut mob =
-            crate::mob::MobData::new(Kind::Creaking, crate::mob::new_entity_seed(&level.seeds));
+            crate::mob::MobData::new(Kind::Creaking, crate::seeds::new_entity_seed(&level.seeds));
         let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
         let extra = super::spawner::finalize_spawner_mob(
             level,

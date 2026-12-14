@@ -706,10 +706,10 @@ impl Digging {
         stack: &ItemStack,
         pos: BlockPos,
     ) {
-        if !crate::consumable::is_consumable(stack) {
+        if !soulshale_item::consumable::is_consumable(stack) {
             return;
         }
-        let can = crate::consumable::food(stack).is_none_or(|food| {
+        let can = soulshale_item::consumable::food(stack).is_none_or(|food| {
             food.can_always_eat
                 || matches!(
                     ctx.actor.game_mode,

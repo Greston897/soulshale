@@ -13,11 +13,11 @@
 
 use soulshale_platform::time::Instant;
 
+use crate::syntax::{LocateOp, PlaceOp};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, GameValue, ResourceOrTag};
 use soulshale_data::registry::HolderSetRef;
-use soulshale_game::commands::{LocateOp, PlaceOp};
 use soulshale_game::hooks::HookWorld;
 use soulshale_game::level::locate::{
     MAX_STRUCTURE_SEARCH_RADIUS, Search, claim_structure_at, search_with_event,

@@ -236,7 +236,7 @@ pub fn item_name(stack: &ItemStack) -> &'static str {
 
 /// `stack.is(tag)` for an item tag.
 pub fn in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     tag: soulshale_data::tags::ItemTag,
 ) -> bool {
@@ -569,7 +569,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn ambient_sound(
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         match m.kind {
@@ -590,7 +590,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn hurt_sound(game_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(game_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             k if is_horse(k) => horse::hurt_sound(m),
             Kind::Wolf => wolf::hurt_sound(game_data, m),
@@ -601,7 +601,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn death_sound(game_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(game_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             k if is_horse(k) => horse::death_sound(m),
             Kind::Wolf => wolf::death_sound(game_data, m),
@@ -681,7 +681,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&soulshale_gamedata::GameData>, kind: Kind, item: u16) -> bool {
         let tag = match kind {
             Kind::Horse | Kind::Donkey | Kind::Mule | Kind::SkeletonHorse => {
                 soulshale_data::tags::item::HORSE_FOOD
@@ -734,7 +734,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn finalize_spawn(
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
         ctx: &mut SpawnContext<'_>,
     ) {
@@ -956,7 +956,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn breed_offspring(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         parent: &MobData,
         partner: &MobData,
         child: &mut MobData,
@@ -1014,7 +1014,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         save_ageable(m, out);
         if is_horse(m.kind) || m.kind == Kind::Wolf || m.kind == Kind::Panda {
             save_attributes(m, out);

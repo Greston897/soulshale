@@ -3,7 +3,7 @@
 //! portals, a bee's rolling override, a cube's wandering, a falling block's expiry, a
 //! phantom's spawning player, why an experience orb was added, a piglin's own items) and the
 //! states of guardians, skeletons, sulfur cubes, sniffers and witches. The game keeps them
-//! where Vanilla or Paper does; see [`soulshale_game::paper_more`].
+//! where Vanilla or Paper does; see [`soulshale_game::plugin_state::more`].
 
 use soulshale_abi::entities::{ActionSpec, entity_action as action, prop};
 use soulshale_abi::status;
@@ -16,7 +16,7 @@ use soulshale_game::mob::boss::guardian;
 use soulshale_game::mob::fam::brainy::sniffer;
 use soulshale_game::mob::fam::illager::witch;
 use soulshale_game::mob::fam::undead::{cubes, skeletons};
-use soulshale_game::paper_more::PiglinItems;
+use soulshale_game::plugin_state::more::PiglinItems;
 use soulshale_world::entity::EntityId;
 
 use super::entity_gaps::{block, bobber, boolean, flag, float, int, number, uuid, value, whole};
@@ -225,7 +225,7 @@ fn stack_of(spec: &ActionSpec) -> Result<soulshale_game::item::ItemStack> {
         return Ok(soulshale_game::item::ItemStack::default());
     }
     let c = soulshale_nbt::snbt::parse_compound(text).map_err(|_| status::INVALID_ARGUMENT)?;
-    Ok(soulshale_game::item_nbt::stack_from_nbt(&c))
+    Ok(soulshale_item::item_nbt::stack_from_nbt(&c))
 }
 
 /// Runs one of this module's actions, `None` for the others.

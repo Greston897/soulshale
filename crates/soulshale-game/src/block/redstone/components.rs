@@ -2,10 +2,10 @@
 //! trapdoors and fence gates.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{BlockLevel, PosExt, StateExt};
 use soulshale_data::block::property::{DOUBLE_BLOCK_HALF, FACING, LEVEL, LIT, OPEN, POWERED};
 use soulshale_data::block::values::DoubleBlockHalf;
 use soulshale_data::block::{BlockId, BlockState};
-use soulshale_worldgen::behaviour::{BlockLevel, PosExt, StateExt};
 
 use super::{BlockSet, connected_direction, direction_from_yaw, door_pitch, game_event};
 use crate::block::fluid::WATER;

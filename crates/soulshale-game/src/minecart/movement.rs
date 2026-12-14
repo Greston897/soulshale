@@ -11,9 +11,9 @@
 
 use soulshale_base::math::{atan2, cos, floor, sin, wrap_degrees_f};
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{MinecartData, MinecartKind};
 use crate::block::is_rail;
@@ -246,7 +246,7 @@ fn current_block_pos_or_rail_below(level: &Level, pos: Vec3) -> BlockPos {
     reason = "ports Vanilla's `moveAlongTrack` in one piece for parity review"
 )]
 fn move_along_track(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     c: &mut Cart<'_, '_>,
     pos: BlockPos,
     state: BlockState,
@@ -581,7 +581,7 @@ fn push_along(push: Vec3, movement: Vec3) -> Vec3 {
 /// `AbstractMinecart.comeOffTrack`; `path` records the moves (`movementThisTick`) with the
 /// experiment.
 pub(super) fn come_off_track(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     c: &mut Cart<'_, '_>,
     path: Option<&mut Vec<Movement>>,
 ) {
@@ -760,7 +760,7 @@ pub(super) fn pushable(
 /// (`AbstractMinecart.move` without the experiment). With `path` (the experiment) the move
 /// is recorded there (`addMovementThisTick`) and the blocks do not react yet.
 pub(super) fn move_cart(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     c: &mut Cart<'_, '_>,
     delta: Vec3,
     path: Option<&mut Vec<Movement>>,

@@ -13,13 +13,13 @@ use super::{
     parse_fluid_state, schedule_fluid_tick,
 };
 use crate::Error;
-use crate::behaviour::is_solid;
 use crate::blocks::BlockSet;
 use crate::feature::region::{WorldGenRegion, flags};
 use crate::feature::{
     BlockPredicate, BlockStateProvider, FeatureContext, FeatureParser, FeatureType, bool_or, field,
     float_field, int_field, int_or,
 };
+use soulshale_block::is_solid;
 
 /// `lake` (deprecated in Vanilla, still used by lava lakes).
 #[derive(Debug)]

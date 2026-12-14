@@ -404,7 +404,7 @@ fn drop_at(env: &mut Env<'_>, pos: Vec3, stack: ItemStack) {
     if stack.is_empty() {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -439,7 +439,7 @@ pub fn throw_item(
     // `new ItemEntity(...)`: its random motion is replaced by the throw.
     let dir = (target - pos).normalize();
     let v = Vec3::new(dir.x * velocity.x, dir.y * velocity.y, dir.z * velocity.z);
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: Some((e.uuid(), e.kind())),
         random: item_random,
@@ -646,7 +646,7 @@ pub fn duplicate_allay(
     target: EntityId,
 ) -> Option<EntityId> {
     let pos = ents.store.get(target).map(|e| e.pos())?;
-    let seed = crate::mob::new_entity_seed(&level.seeds);
+    let seed = crate::seeds::new_entity_seed(&level.seeds);
     let mut child = MobData::new(Kind::Allay, seed);
     child.persistent = true;
     allay_mut(&mut child).duplication_cooldown = DUPLICATION_COOLDOWN_TICKS;
@@ -656,7 +656,7 @@ pub fn duplicate_allay(
     if let Some(mut e) = ents.store.get_mut(target) {
         e.mark_data_dirty();
     }
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let id = crate::mob::spawn(
         ents,
         level.network_ids(),

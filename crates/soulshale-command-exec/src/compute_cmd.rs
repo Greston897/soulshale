@@ -8,10 +8,10 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::syntax::ComputeType;
 use soulshale_command::Arg as ErrArg;
 use soulshale_command::Args;
 use soulshale_command::error::CommandError;
-use soulshale_game::commands::ComputeType;
 use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;

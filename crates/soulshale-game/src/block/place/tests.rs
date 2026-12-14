@@ -128,7 +128,7 @@ pub(super) fn assert_state(state: Option<BlockState>, name: &str, props: &[(&str
 
 #[test]
 fn stone_goes_next_to_the_clicked_face() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = TestLevel::new();
     let ground = BlockPos::new(0, 64, 0);
     level.set_block(ground, "stone");

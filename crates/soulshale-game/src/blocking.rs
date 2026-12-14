@@ -13,11 +13,11 @@ use soulshale_data::registry::HolderSetRef;
 use soulshale_protocol::codec::Reader;
 use soulshale_protocol::components::ids;
 
-use crate::consumable::{
+use crate::item::{self, ItemStack};
+use soulshale_item::consumable::{
     HolderSet, Patched, Sound, patched, read_bool, read_holder_set, read_optional_sound,
 };
-use crate::item::{self, ItemStack};
-use crate::survival::damage::{DamageKind, DamageTypes, tag};
+use soulshale_item::damage::{DamageKind, DamageTypes, tag};
 
 /// A set of damage types (`HolderSet<DamageType>`).
 #[derive(Clone, Debug, PartialEq)]

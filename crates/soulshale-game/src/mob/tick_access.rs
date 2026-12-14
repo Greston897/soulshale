@@ -120,6 +120,7 @@ impl Tick<'_, '_> {
     }
 
     /// Whether the ticking mob still exists.
+    #[inline]
     pub fn exists(&self) -> bool {
         self.ents.mob(self.id).is_some()
     }
@@ -129,6 +130,7 @@ impl Tick<'_, '_> {
         clippy::expect_used,
         reason = "the ticking mob stays in the store for its whole tick; callers check `exists` first"
     )]
+    #[inline]
     pub fn core(&self) -> EntityRef<'_> {
         self.ents
             .store
@@ -141,6 +143,7 @@ impl Tick<'_, '_> {
         clippy::expect_used,
         reason = "the ticking mob stays in the store for its whole tick; callers check `exists` first"
     )]
+    #[inline]
     pub fn core_mut(&mut self) -> EntityMut<'_> {
         self.ents
             .store
@@ -148,18 +151,22 @@ impl Tick<'_, '_> {
             .expect("the ticking mob is in the store")
     }
 
+    #[inline]
     pub fn pos(&self) -> Vec3 {
         self.core().pos()
     }
 
+    #[inline]
     pub fn velocity(&self) -> Vec3 {
         self.core().velocity()
     }
 
+    #[inline]
     pub fn set_velocity(&mut self, v: Vec3) {
         self.core_mut().set_velocity(v);
     }
 
+    #[inline]
     pub fn on_ground(&self) -> bool {
         self.core().flags().contains(EntityFlags::ON_GROUND)
     }

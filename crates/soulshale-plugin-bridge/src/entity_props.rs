@@ -73,7 +73,7 @@ fn decor_key(prop: u32) -> Option<&'static str> {
 
 /// A flag of a decoration or armor stand from its entity data.
 fn decor_flag(
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     entities: &Entities,
     id: EntityId,
     key: &str,
@@ -86,8 +86,8 @@ fn decor_flag(
 /// Sets a flag of a decoration or armor stand as `/data merge entity` would; `UNSUPPORTED`
 /// when the entity does not keep it.
 fn set_decor_flag(
-    seeds: &soulshale_game::mob::Seeds,
-    data: Option<&soulshale_game::player::play::GameData>,
+    seeds: &soulshale_game::seeds::Seeds,
+    data: Option<&soulshale_gamedata::GameData>,
     entities: &mut Entities,
     id: EntityId,
     key: &str,

@@ -260,6 +260,15 @@ impl Direction {
     }
 }
 
+/// `floor` of a position.
+pub fn block_pos_of(v: crate::Vec3) -> BlockPos {
+    BlockPos::new(
+        crate::math::floor(v.x),
+        crate::math::floor(v.y),
+        crate::math::floor(v.z),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

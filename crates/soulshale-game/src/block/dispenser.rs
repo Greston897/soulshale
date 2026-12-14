@@ -23,12 +23,12 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::PosExt;
 use soulshale_data::block::property::{FACING, HONEY_LEVEL, LIT, TRIGGERED, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_data::item::{ItemId, ids as items};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::PosExt;
 
 use super::container::ContainerRef;
 use super::{BlockBehaviour, block_tags, sound_id};
@@ -269,7 +269,7 @@ pub enum Behaviour {
 
 /// `DispenserBlock.getDispenseMethod`: the registered behaviour of the stack's item, else
 /// `getDefaultDispenseMethod`.
-pub fn behaviour_of(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> Behaviour {
+pub fn behaviour_of(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> Behaviour {
     let id = item::item_id(stack);
     if let Some(b) = registered(id) {
         return b;
@@ -592,12 +592,12 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
     } else {
         0.0
     };
-    let mut data = crate::vehicle::BoatData::new(kind, crate::mob::new_entity_seed(&level.seeds));
+    let mut data = crate::vehicle::BoatData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     data.custom_name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
     let yaw = ((crate::decoration::data_2d(source.facing) & 3) * 90) as f32;
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let (ents, network_ids, _) = level.entity_parts();
     let id = crate::vehicle::spawn_boat(
         ents,

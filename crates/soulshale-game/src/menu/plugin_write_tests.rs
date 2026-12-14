@@ -77,9 +77,9 @@ fn dropped(level: &Level, name: &str) -> i32 {
 #[test]
 fn click_on_a_chest_its_handler_removed_is_skipped() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let (mut level, mut inv) = open_chest(&[("diamond", 10)]);
     let hooks = Writes(EventKind::InventoryClick, |level| {
         level.set_block(CHEST, blocks::AIR.default_state(), update::ALL);
@@ -110,9 +110,9 @@ fn click_on_a_chest_its_handler_removed_is_skipped() {
 #[test]
 fn click_runs_on_what_its_handler_wrote() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let (mut level, mut inv) = open_chest(&[("diamond", 10)]);
     let hooks = Writes(EventKind::InventoryClick, |level| {
         if let Some(slots) = items_mut(level, CHEST) {
@@ -137,7 +137,7 @@ fn click_runs_on_what_its_handler_wrote() {
 #[test]
 fn drag_skips_a_slot_its_handler_filled() {
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let game_data = data;
     let (mut level, mut inv) = open_chest(&[]);
     let hooks = Writes(EventKind::InventoryDrag, |level| {

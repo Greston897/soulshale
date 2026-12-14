@@ -14,7 +14,7 @@ use soulshale_data::block::{BlockState, ids};
 impl PathFinder {
     pub(super) fn amphibious_neighbors(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         out: &mut [u32; 32],
         pos: u32,
@@ -82,7 +82,7 @@ impl PathFinder {
 
     pub(super) fn swim_neighbors(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         out: &mut [u32; 32],
         pos: u32,
@@ -134,7 +134,7 @@ impl PathFinder {
     /// `SwimNodeEvaluator.findAcceptedNode`.
     fn swim_accepted(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -197,7 +197,7 @@ impl PathFinder {
     /// `FlyNodeEvaluator.getStart`.
     pub(super) fn fly_start(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         random: &mut LegacyRandom,
     ) -> u32 {
@@ -255,7 +255,7 @@ impl PathFinder {
     /// `FlyNodeEvaluator.findAcceptedNode`.
     fn fly_accepted(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -275,7 +275,7 @@ impl PathFinder {
 
     pub(super) fn fly_neighbors(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         out: &mut [u32; 32],
         pos: u32,
@@ -435,7 +435,7 @@ pub fn amphibious_path_type(blocks: &dyn Blocks, min_y: i32, x: i32, y: i32, z: 
 
 /// `#minecraft:frog_prefer_jump_to`.
 pub(super) fn is_frog_jump_target(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
 ) -> bool {
     crate::block::place::tags::FROG_PREFER_JUMP_TO.has(data, state)

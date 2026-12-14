@@ -15,6 +15,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{FACING, HONEY_LEVEL, LIT};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
@@ -22,7 +23,6 @@ use soulshale_data::item::ids as items;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::components::ids as components;
 use soulshale_world::entity::{EntityFlags, EntityId};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, block_tags, sound_id};
 use crate::item::ItemStack;
@@ -367,7 +367,7 @@ fn release_occupant(
 ) -> Option<EntityId> {
     let emergency = force || status == ReleaseStatus::Emergency;
     let stay = level.bool_attribute_at(
-        crate::environment::attr::BEES_STAY_IN_HIVE,
+        soulshale_gamedata::environment::attr::BEES_STAY_IN_HIVE,
         crate::level::attributes::center(pos),
         level.spawner_env.env.bees_stay_in_hive,
     );
@@ -407,7 +407,8 @@ fn release_occupant(
             Tag::Double(0.0),
         ])),
     );
-    let mut mob = crate::mob::nbt::load_mob(&tag, crate::mob::new_entity_seed(&level.seeds))?.data;
+    let mut mob =
+        crate::mob::nbt::load_mob(&tag, crate::seeds::new_entity_seed(&level.seeds))?.data;
     if mob.kind != Kind::Bee {
         return None;
     }
@@ -893,7 +894,7 @@ pub fn creative_drop(level: &mut Level, pos: BlockPos, state: BlockState) {
     let bees = encode_bees(&h.stored);
     // `applyComponents(collectComponents())`: the kept components, then the bees.
     if let Some(kept) = level.block_entities.kept_components(pos) {
-        for (id, v) in crate::item_nbt::patch_from_nbt(kept).added {
+        for (id, v) in soulshale_item::item_nbt::patch_from_nbt(kept).added {
             stack.set_component(id, v);
         }
     }

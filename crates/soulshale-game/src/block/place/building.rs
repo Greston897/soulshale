@@ -23,7 +23,7 @@ use super::{BlockReader, PlaceContext};
 
 /// `getStateForPlacement` of the kinds of this group (no survival check).
 pub(super) fn state_for_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -137,7 +137,7 @@ pub(super) fn state_for_placement(
 /// `state_for_placement` of huge mushrooms, leaves, chorus plants, anvils, snowy blocks,
 /// farmland, paths, concrete powder and the plain kinds.
 fn state_for_placement_more(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -202,7 +202,7 @@ fn state_for_placement_more(
 
 /// `canSurvive` of the kinds of this group.
 pub(super) fn can_survive(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -512,7 +512,7 @@ fn neighbour(level: &dyn BlockReader, pos: BlockPos, direction: Direction) -> (B
 
 /// `FenceBlock.getStateForPlacement`.
 fn fence(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -542,7 +542,7 @@ fn fence(
 
 /// `IronBarsBlock.getStateForPlacement` (also panes and copper bars).
 fn bars(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     default: BlockState,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -565,7 +565,7 @@ fn bars(
 
 /// `FenceGateBlock.getStateForPlacement`.
 fn fence_gate(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     default: BlockState,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -604,7 +604,7 @@ const WALL_POST_RECT: [f64; 4] = [7.0 / 16.0, 7.0 / 16.0, 9.0 / 16.0, 9.0 / 16.0
 
 /// `WallBlock.getStateForPlacement`.
 fn wall(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     default: BlockState,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -628,7 +628,7 @@ fn wall(
 /// `WallBlock.updateShape(level, state, topPos, topNeighbour, north, east, south, west)`;
 /// `connected` is in [`HORIZONTAL`] order (north, east, south, west).
 fn wall_update_shape(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     top: BlockState,
     connected: [bool; 4],
@@ -781,7 +781,7 @@ fn trapdoor(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) ->
 
 /// `LadderBlock.getStateForPlacement` (survival checked per direction).
 fn ladder(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -878,7 +878,7 @@ fn chest_connected_direction(state: BlockState) -> Option<Direction> {
 /// `CopperChestBlock.getFromCopperBlock` with the chest block of the copper block: the chest
 /// joins a single copper chest beside it (`getChestType`) as the least oxidized of the pair.
 pub fn copper_chest_from_block(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     chest: BlockId,
     facing: Direction,
     pos: BlockPos,
@@ -934,14 +934,14 @@ fn least_oxidized_copper_chest(
         ids::COPPER_CHEST.0
     };
     let block = BlockId(base + ordinal.min(other_ordinal));
-    soulshale_worldgen::behaviour::with_properties_of(block, state)
+    soulshale_block::with_properties_of(block, state)
 }
 
 // --- Lanterns, leaves, chorus plants, creaking hearts ----------------------------------------
 
 /// `LanternBlock.canSurvive`.
 fn lantern_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -967,7 +967,7 @@ fn is_leaves(state: BlockState) -> bool {
 
 /// `LeavesBlock.updateDistance`.
 fn leaves_distance(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -992,7 +992,7 @@ fn leaves_distance(
 
 /// `ChorusPlantBlock.getStateWithConnections`.
 fn chorus_plant_connections(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -1021,7 +1021,7 @@ fn chorus_plant_connections(
 
 /// `ChorusPlantBlock.canSurvive`.
 fn chorus_plant_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -1047,7 +1047,7 @@ fn chorus_plant_survives(
 /// (`EnvironmentAttributes.CREAKING_ACTIVE`), which is not known here: a heart between logs is
 /// dormant, [`crate::block::creaking_heart::placement_state`] wakes it at night.
 fn creaking_heart(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -1072,7 +1072,7 @@ fn creaking_heart(
 
 /// `FarmlandBlock.canSurvive`.
 fn farmland_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     pos: BlockPos,
     level: &dyn BlockReader,
 ) -> bool {
