@@ -371,6 +371,17 @@ pub(super) fn fresh_start(
             started["version"].as_str().unwrap_or("?"),
         ));
     }
+    // Velocity answers a status ping of an unknown client with the newest protocol it knows;
+    // an older one refuses every bot (outdated_client) and the ramp only ends at 0 players.
+    if matches!(target, Target::Velocity)
+        && started["protocol"].as_i64().is_none_or(|p| p < expected)
+    {
+        return Err(format!(
+            "unsupported: Velocity knows protocols up to {}, the bots speak {expected}: pin a \
+             newer VELOCITY_JAR in scripts/testserver/provision.sh and provision the host",
+            started["protocol"],
+        ));
+    }
     Ok(started)
 }
 
