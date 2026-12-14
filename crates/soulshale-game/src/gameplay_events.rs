@@ -6,9 +6,9 @@
 use crate::hooks::EventKind;
 pub use crate::hooks::codes::{exhaustion_reason, toggle_kind};
 
+use crate::hooks::stat_events::StatEventsExt as _;
 use crate::hooks::{Event, GameHooks, HookWorld, Place, item_snbt};
 use crate::item::ItemStack;
-use crate::stats::StatEventsExt as _;
 
 /// `EntityExhaustionEvent`: `player` is about to get `amount` exhaustion for `reason`
 /// ([`exhaustion_reason`]). The exhaustion to add, `None` when cancelled.
@@ -409,10 +409,10 @@ pub fn fire_player_stats(
     ) else {
         return;
     };
-    let Some(mut events) = ents
-        .player_mut(id)
-        .and_then(|p| p.stats.prepare_new(crate::stats::listened(&*hooks)))
-    else {
+    let Some(mut events) = ents.player_mut(id).and_then(|p| {
+        p.stats
+            .prepare_new(crate::hooks::stat_events::listened(&*hooks))
+    }) else {
         return;
     };
     let world = match level {

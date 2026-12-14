@@ -37,7 +37,7 @@ mod placing;
 mod use_on;
 pub use drops::*;
 
-use crate::stats::StatEventsExt as _;
+use crate::hooks::stat_events::StatEventsExt as _;
 pub use soulshale_gamedata::GameData;
 
 /// The acting player.
@@ -282,7 +282,8 @@ impl PlayContext<'_> {
             return;
         };
         stats.award(stat, count);
-        let Some(mut events) = stats.prepare_new(crate::stats::listened(self.hooks)) else {
+        let Some(mut events) = stats.prepare_new(crate::hooks::stat_events::listened(self.hooks))
+        else {
             return;
         };
         events.fire(self.hooks, self.hook_world(), self.actor.uuid);

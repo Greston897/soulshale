@@ -36,7 +36,7 @@ use crate::commands::Env;
 use crate::global::Global;
 use crate::systems::RegistryTags;
 use crate::world::WorldId;
-use soulshale_game::stats::StatEventsExt as _;
+use soulshale_game::hooks::stat_events::StatEventsExt as _;
 
 /// The world as the advancement predicates of one player read it.
 struct LevelWorld<'a> {
@@ -755,10 +755,10 @@ fn take_scores(
     if changes.is_empty() {
         return;
     }
-    if let Some(events) = player
-        .stats
-        .prepare_increases(&mut changes, soulshale_game::stats::listened(hooks))
-    {
+    if let Some(events) = player.stats.prepare_increases(
+        &mut changes,
+        soulshale_game::hooks::stat_events::listened(hooks),
+    ) {
         fire.push((id, scores.len(), events));
     }
     scores.push((player.profile.name.clone(), uuid, changes));

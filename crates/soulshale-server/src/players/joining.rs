@@ -16,6 +16,7 @@ use soulshale_config::{GameMode, WorldRules};
 use soulshale_game::advancements::PlayerAdvancements;
 use soulshale_game::entities::Entities;
 use soulshale_game::entities::PERSISTENT_DATA;
+use soulshale_game::hooks::stat_events::StatEventsExt as _;
 use soulshale_game::inventory::{Drop, PlayerInventory};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
@@ -26,7 +27,6 @@ use soulshale_game::player::{
     Body, ChatContext, ChunkView, Connection, Handled, MoveContext, PacketSink, PlayerData,
     PlayerState, effective_view_distance,
 };
-use soulshale_game::stats::StatEventsExt as _;
 use soulshale_game::stats::{Stat, StatType, StatsCounter, custom};
 use soulshale_game::survival::player::Survival;
 use soulshale_nbt::Tag;
@@ -882,7 +882,7 @@ fn handle_drops(
                     // As Paper: the statistic events right after the drop's.
                     if let Some(mut events) = player
                         .stats
-                        .prepare_new(soulshale_game::stats::listened(hooks))
+                        .prepare_new(soulshale_game::hooks::stat_events::listened(hooks))
                     {
                         let world = soulshale_game::hooks::HookWorld::of(level.level)
                             .with_player(player_uuid, &player.inventory);

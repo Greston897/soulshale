@@ -1,34 +1,4 @@
-//! Player statistics ([`soulshale_gamedata::stats`]) and their plugin events.
+//! Player statistics ([`soulshale_gamedata::stats`]); their plugin events are
+//! [`crate::hooks::stat_events`].
 
 pub use soulshale_gamedata::stats::*;
-
-use crate::hooks::{Event, EventKind, GameHooks, HookWorld};
-
-/// Fires Bukkit's `PlayerStatisticIncrementEvent`s of [`StatEvents`] to the plugins.
-pub trait StatEventsExt {
-    /// Fires the events of player `player` (UUID) to `hooks`, which read `world`.
-    fn fire(&mut self, hooks: &dyn GameHooks, world: HookWorld<'_>, player: u128);
-}
-
-impl StatEventsExt for StatEvents {
-    fn fire(&mut self, hooks: &dyn GameHooks, world: HookWorld<'_>, player: u128) {
-        self.fire_with(|stat, value, extra| {
-            let mut ev = Event {
-                entity: player,
-                entity_type: "minecraft:player".to_owned(),
-                key: stat.name(),
-                value,
-                extra,
-                ..Event::new(EventKind::PlayerStatistic)
-            };
-            hooks.event(world, &mut ev);
-            ev.cancelled
-        });
-    }
-}
-
-/// Whether a plugin listens to the statistic events (the `listened` of
-/// [`StatsCounter::prepare_new`] and [`StatsCounter::prepare_increases`]).
-pub fn listened(hooks: &dyn GameHooks) -> bool {
-    hooks.wants(EventKind::PlayerStatistic)
-}

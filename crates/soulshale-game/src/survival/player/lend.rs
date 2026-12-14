@@ -5,8 +5,8 @@ use crate::hooks::EventKind;
 use soulshale_world::entity::{EntityId, EntityMut};
 
 use super::Env;
+use crate::hooks::stat_events::StatEventsExt as _;
 use crate::player::PlayerData;
-use crate::stats::StatEventsExt as _;
 
 /// What holds a player's place while its tick has its entity store and data out
 /// ([`PlayerLend`]); kept from tick to tick.
@@ -352,7 +352,10 @@ pub(super) fn apply_item_damage(
 /// Bukkit's `PlayerStatisticIncrementEvent` of a ticking player's increases so far, at once
 /// (the world lent with it, [`event_world`]).
 pub(super) fn fire_stats(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
-    let Some(mut events) = player.stats.prepare_new(crate::stats::listened(env.hooks)) else {
+    let Some(mut events) = player
+        .stats
+        .prepare_new(crate::hooks::stat_events::listened(env.hooks))
+    else {
         return;
     };
     let uuid = entity.as_ref().uuid();
