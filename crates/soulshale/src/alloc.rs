@@ -197,15 +197,28 @@ mod early_limit {
 /// Runs a jemalloc control command that takes and returns nothing.
 #[cfg(alloc = "jemalloc")]
 fn jemalloc_command(name: &core::ffi::CStr) {
-    // SAFETY: `name` is a command without input or output (no pointers are read or written).
+    jemalloc_ctl::<u8>(name, None, None);
+}
+
+/// Runs the jemalloc control `name` whose value has the type `T`: reads it into `old` and
+/// writes `new`, each if given. Whether jemalloc accepted it.
+#[cfg(alloc = "jemalloc")]
+fn jemalloc_ctl<T: Copy>(name: &core::ffi::CStr, old: Option<&mut T>, new: Option<T>) -> bool {
+    let mut old_len = core::mem::size_of::<T>();
+    let (old_ptr, old_len_ptr) = match old {
+        Some(old) => (core::ptr::from_mut(old).cast(), &raw mut old_len),
+        None => (core::ptr::null_mut(), core::ptr::null_mut()),
+    };
+    let mut new = new;
+    let (new_ptr, new_len) = match new.as_mut() {
+        Some(new) => (core::ptr::from_mut(new).cast(), core::mem::size_of::<T>()),
+        None => (core::ptr::null_mut(), 0),
+    };
+    // SAFETY: `old` and `new`, when given, point to values of `T`, the size passed with them;
+    // the caller names a control whose value has that type, so jemalloc reads and writes only
+    // within them.
     unsafe {
-        tikv_jemalloc_sys::mallctl(
-            name.as_ptr(),
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            0,
-        );
+        tikv_jemalloc_sys::mallctl(name.as_ptr(), old_ptr, old_len_ptr, new_ptr, new_len) == 0
     }
 }
 
@@ -354,6 +367,15 @@ static MIMALLOC_DEFAULTS: extern "C" fn() = {
     set
 };
 
+/// Gives the server this binary's allocator hooks.
+pub(crate) fn install(builder: &mut soulshale_server::ServerBuilder) {
+    builder.memory_release(release_memory);
+    #[cfg(any(alloc = "jemalloc", alloc = "mimalloc"))]
+    builder.thread_memory_release(release_thread_memory);
+    #[cfg(alloc = "jemalloc")]
+    builder.allocator_memory(memory).worker_heap(worker_arena);
+}
+
 /// Returns freed memory of the allocators to the system. glibc's malloc serves the server
 /// itself without a release allocator, and C libraries and the Open Bukkit Layer's Java runtime always: its
 /// freed memory otherwise stays in the arenas of the threads that used it (#331).
@@ -368,6 +390,50 @@ pub(crate) fn release_memory() {
     unsafe {
         libc::malloc_trim(0);
     }
+}
+
+/// Arenas of the idle-class compute workers ([`worker_arena`]): created on first use, then
+/// shared round robin, so restarted pools reuse them instead of creating more.
+#[cfg(alloc = "jemalloc")]
+static WORKER_ARENAS: [core::sync::atomic::AtomicU32; 64] =
+    [const { core::sync::atomic::AtomicU32::new(0) }; 64];
+/// The next slot of [`WORKER_ARENAS`] a worker takes.
+#[cfg(alloc = "jemalloc")]
+static NEXT_WORKER_ARENA: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Moves the calling compute worker to a jemalloc arena no tick thread uses
+/// ([`soulshale_server::ServerBuilder::worker_heap`]). Threads are spread over the automatic
+/// arenas round robin, so a tick thread used to share an arena, and the locks of its bins and
+/// extents, with idle-class workers: one preempted inside such a lock stalled the tick until it
+/// got a core again. Arenas made with `arenas.create` are never handed out automatically. If
+/// jemalloc refuses, the worker stays where it is. Not below the tiny memory tier, whose one
+/// arena saves the memory more arenas would hold.
+#[cfg(alloc = "jemalloc")]
+pub(crate) fn worker_arena() {
+    use core::sync::atomic::Ordering;
+    if !core::ptr::eq(
+        JEMALLOC_CONF.load(Ordering::Relaxed).cast_const(),
+        JEMALLOC_OPTIONS.as_ptr(),
+    ) {
+        return;
+    }
+    let slot =
+        &WORKER_ARENAS[NEXT_WORKER_ARENA.fetch_add(1, Ordering::Relaxed) % WORKER_ARENAS.len()];
+    let mut arena = slot.load(Ordering::Acquire);
+    if arena == 0 {
+        let mut created: core::ffi::c_uint = 0;
+        let made = jemalloc_ctl(c"arenas.create", Some(&mut created), None);
+        // Arena 0 is an automatic one: never a worker arena.
+        if !made || created == 0 {
+            return;
+        }
+        arena = match slot.compare_exchange(0, created, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => created,
+            // Another worker filled the slot meanwhile; the arena made here stays unused.
+            Err(other) => other,
+        };
+    }
+    jemalloc_ctl::<core::ffi::c_uint>(c"thread.arena", None, Some(arena));
 }
 
 /// Returns what the calling thread's jemalloc cache keeps to its arena, so that the next

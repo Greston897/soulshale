@@ -288,11 +288,7 @@ fn run(
                         builder.inherit(inherited);
                     }
                 }
-                builder.memory_release(alloc::release_memory);
-                #[cfg(any(alloc = "jemalloc", alloc = "mimalloc"))]
-                builder.thread_memory_release(alloc::release_thread_memory);
-                #[cfg(alloc = "jemalloc")]
-                builder.allocator_memory(alloc::memory);
+                alloc::install(&mut builder);
                 if let Some(package) = handed.take() {
                     builder.adopt(package);
                 }

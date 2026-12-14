@@ -10,6 +10,7 @@ pub(super) struct MemoryHooks {
     pub(super) release: Option<fn()>,
     pub(super) thread_release: Option<fn()>,
     pub(super) allocator: Option<fn() -> crate::budget::AllocatorMemory>,
+    pub(super) worker_heap: Option<fn()>,
 }
 
 /// Loads the configuration and the hardware budget, and checks the EULA.
@@ -70,6 +71,9 @@ pub(super) fn start_compute(
         budget.set_memory_release(release);
     }
     budget.set_thread_memory_release(memory.thread_release.unwrap_or(|| {}));
+    if let Some(heap) = memory.worker_heap {
+        budget.set_worker_heap(heap);
+    }
     if let Some(allocator) = memory.allocator {
         budget.set_allocator_memory(allocator);
     }

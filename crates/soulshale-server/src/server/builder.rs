@@ -28,6 +28,7 @@ pub struct ServerBuilder {
     memory_release: Option<fn()>,
     thread_memory_release: Option<fn()>,
     allocator_memory: Option<fn() -> crate::budget::AllocatorMemory>,
+    worker_heap: Option<fn()>,
     /// [`ServerBuilder::sleep`].
     sleep: bool,
     /// Overrides `plugins.enabled` ([`ServerBuilder::plugins`]).
@@ -75,6 +76,7 @@ impl ServerBuilder {
             memory_release: None,
             thread_memory_release: None,
             allocator_memory: None,
+            worker_heap: None,
             sleep: false,
             plugins: None,
             inherited: None,
@@ -103,6 +105,25 @@ impl ServerBuilder {
     /// long-lived thread then runs it at its next idle point after every memory release.
     pub fn thread_memory_release(&mut self, release: fn()) -> &mut Self {
         self.thread_memory_release = Some(release);
+        self
+    }
+
+    /// The allocator hooks given to the builder.
+    fn memory_hooks(&self) -> MemoryHooks {
+        MemoryHooks {
+            release: self.memory_release,
+            thread_release: self.thread_memory_release,
+            allocator: self.allocator_memory,
+            worker_heap: self.worker_heap,
+        }
+    }
+
+    /// The allocator's way to give the calling thread a heap of its own that no other thread
+    /// allocates from (jemalloc: an arena of its own). Compute workers at the idle scheduling
+    /// class run it when they start: a worker preempted while it holds its heap's lock then
+    /// never holds up a tick thread's allocations ([`crate::budget::Budget::worker_started`]).
+    pub fn worker_heap(&mut self, heap: fn()) -> &mut Self {
+        self.worker_heap = Some(heap);
         self
     }
 
@@ -251,6 +272,7 @@ impl ServerBuilder {
     pub fn start(self) -> Result<Server, StartError> {
         crash::install_hook();
         let started = soulshale_platform::time::now();
+        let memory = self.memory_hooks();
         let events = self.events;
         let mut phases = crate::startup::StartupPhases::new(events.clone());
         crate::startup::log_starting(&self.version);
@@ -269,11 +291,6 @@ impl ServerBuilder {
                 crate::net::VanillaRoot::start(&self.vanilla_pack, &dir)
             });
         phases.lap("plugins");
-        let memory = MemoryHooks {
-            release: self.memory_release,
-            thread_release: self.thread_memory_release,
-            allocator: self.allocator_memory,
-        };
         let (compute, workers) = start_compute(self.scheduler, memory, &config, &budget, &dir)?;
         phases.lap("pools");
         let tracker_provider = entity_tracker(self.entity_tracker);
