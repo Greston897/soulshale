@@ -85,7 +85,7 @@ pub fn with_context<R>(
     });
     let environment = |attribute: u16, origin: Option<Vec3>| {
         let clocks = global.world.level.clocks();
-        let clock_ticks = |clock: usize| clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
+        let clock_ticks = |clock: usize| clocks.total_ticks(clock);
         data.environment.float_value(
             attribute,
             &soulshale_game::environment::Sample {

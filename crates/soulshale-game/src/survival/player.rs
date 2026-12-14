@@ -208,9 +208,10 @@ pub struct PlayerTime {
 }
 
 impl PlayerTime {
-    /// `getPlayerTime` over the ticks of the world's clock: a fixed time counts from the start
-    /// of the day (`clock - clock % 24000`, Java's remainder, so a negative clock rounds toward
-    /// zero).
+    /// `getPlayerTime` over the ticks of the world's default clock: a fixed time counts from
+    /// the start of the day (`clock - clock % 24000`, Java's remainder, so a negative clock
+    /// rounds toward zero). The 24000 is the plugin API's fixed day, not the clock's timeline
+    /// period (`ServerPlayer.getPlayerTime` of the plugin servers does the same).
     pub fn ticks(self, clock: i64) -> i64 {
         if self.relative {
             clock.wrapping_add(self.offset)

@@ -735,7 +735,8 @@ impl WorldSurvival {
                 rules: &rules,
                 // The level's own (the server's, kept in sync every tick).
                 difficulty: level.settings.difficulty,
-                game_time: state.game_time(),
+                // The level's time, not the shared one another world may be advancing.
+                game_time: level.game_time(),
                 min_y: level.min_y(),
                 logical_height: global.world.dimensions.logical_height_of(dimension),
                 dimension,
@@ -849,7 +850,8 @@ impl WorldSurvival {
             blocks,
             rules: &rules,
             difficulty: level.difficulty(),
-            game_time: level.game_time(),
+            // The entities' level time, not the shared one another world may be advancing.
+            game_time: entities.game_time,
             min_y: 0,
             logical_height: global.world.dimensions.logical_height_of(dimension),
             dimension,

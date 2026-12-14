@@ -1393,14 +1393,7 @@ fn distance_sqr_to_box(b: &Aabb, p: Vec3) -> f64 {
 
 /// `getOverworldClockTime`: the ticks of the overworld clock.
 pub(crate) fn overworld_clock_time(global: &Global) -> i64 {
-    global
-        .world
-        .level
-        .clocks()
-        .clocks
-        .iter()
-        .find(|c| c.id == "minecraft:overworld")
-        .map_or(0, |c| c.total_ticks)
+    global.world.level.clocks().overworld_ticks()
 }
 
 /// The facts of a loaded world's dimension type (Vanilla's by key when it is not loaded).

@@ -98,7 +98,7 @@ pub fn time_set(
 ) -> Result<i32, CommandError> {
     {
         let clocks = global.world.level.clocks();
-        let current = clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
+        let current = clocks.total_ticks(clock);
         if current == i64::from(ticks) {
             return Err(error(
                 "commands.time.set.already_at_time",
@@ -141,7 +141,7 @@ pub fn time_add(
     let total = {
         let mut clocks = global.world.level.clocks();
         clocks.add_ticks(clock, ticks);
-        clocks.clocks.get(clock).map_or(0, |c| c.total_ticks)
+        clocks.total_ticks(clock)
     };
     clock_changed(global, clock);
     source.send_success(
@@ -165,13 +165,9 @@ pub fn time_set_marker(
     let marker = qualify(marker).into_owned();
     let (result, before, mut total) = {
         let mut clocks = global.world.level.clocks();
-        let before = clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
+        let before = clocks.total_ticks(clock);
         let result = clocks.move_to_marker(clock, &marker);
-        (
-            result,
-            before,
-            clocks.clocks.get(clock).map_or(0, |c| c.total_ticks),
-        )
+        (result, before, clocks.total_ticks(clock))
     };
     // Paper's `TimeSkipEvent` of the move: cancelled, the clock stays; changed, it moves by the
     // plugin's amount.
@@ -282,13 +278,7 @@ pub fn time_query(
     global: &Parts<'_>,
     (clock, name): (usize, String),
 ) -> i32 {
-    let total = global
-        .world
-        .level
-        .clocks()
-        .clocks
-        .get(clock)
-        .map_or(0, |c| c.total_ticks);
+    let total = global.world.level.clocks().total_ticks(clock);
     source.send_success(
         global,
         Component::translatable_args(
@@ -326,7 +316,7 @@ pub fn time_timeline(
                 vec![ErrArg::Str(timeline), ErrArg::Str(name)],
             ));
         }
-        let total = clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
+        let total = clocks.total_ticks(clock);
         if repetition {
             info.period_count(total)
         } else {
