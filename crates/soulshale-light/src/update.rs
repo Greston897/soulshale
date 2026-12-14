@@ -550,21 +550,8 @@ impl<'a> Update<'a> {
         for z in 0..16usize {
             for x in 0..16usize {
                 let mut new = jcast::len(lowest_source(self.facts, chunk, x as u32, z as u32));
-                let mut old = self.height;
-                'scan: for section in (0..sections).rev() {
-                    match &views[section] {
-                        View::Uniform(15) => old = jcast::len(section) * 16,
-                        View::Uniform(_) => break,
-                        layer => {
-                            for y in (0..16).rev() {
-                                if layer.get(x, y, z) != 15 {
-                                    break 'scan;
-                                }
-                                old = jcast::len(section) * 16 + jcast::len(y);
-                            }
-                        }
-                    }
-                }
+                let mut old =
+                    Self::old_source(&views, x, z, column_changed[z * 16 + x], self.height);
                 // Open below the world: -16.
                 if old == 0 && below.get(x, 15, z) == 15 {
                     old = -16;
@@ -595,6 +582,32 @@ impl<'a> Update<'a> {
             }
         }
         self.lowest.insert(pos, lowest);
+    }
+
+    /// The lowest sky source a column had before: the lowest cell its stored light gives 15
+    /// (`height` if none). Consistent light is 15 only from the top down to the lowest source,
+    /// so the scan stops at the first other level, except in a changed column: light merged
+    /// from steps that read the chunk at different times can keep 15 below a block placed
+    /// meanwhile (a leaf at 14 over air at 15), and all of it was a source.
+    fn old_source(views: &[View<'_>], x: usize, z: usize, changed: bool, height: i32) -> i32 {
+        let mut old = height;
+        for (section, layer) in views.iter().enumerate().rev() {
+            match layer {
+                View::Uniform(15) => old = jcast::len(section) * 16,
+                View::Uniform(_) if changed => {}
+                View::Uniform(_) => break,
+                layer => {
+                    for y in (0..16).rev() {
+                        if layer.get(x, y, z) == 15 {
+                            old = jcast::len(section) * 16 + jcast::len(y);
+                        } else if !changed {
+                            return old;
+                        }
+                    }
+                }
+            }
+        }
+        old
     }
 
     /// Whether the light of the changes can be updated by the queue from the changed cells

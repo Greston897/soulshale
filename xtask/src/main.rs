@@ -51,6 +51,7 @@
 //! cargo xtask size [--update] | size --binary <file> --key <os-arch/file> [--update] [--warn]
 //! cargo xtask idle-cpu [--binary <file>] [--loadbot <file>] [--seconds N]
 //! cargo xtask join-stall [--binary <file>] [--loadbot <file>]
+//! cargo xtask light-check [--runs <n>] [--radius <blocks>] [--workers <n>] [--binary <file>]
 //! cargo xtask callgrind -p <package> (--test <name> | --bench <name> | --lib) [--base <rev>] [--set K=V,...]... [-- <args>]
 //! cargo xtask microbench ab <A> <B> [<filter>] [-p <package>]... [--rounds <n>] [--measure-ms <ms>] [--host <host>]
 //! cargo xtask setup [--global] | regen
@@ -83,6 +84,7 @@ mod host_locks;
 mod ident_check;
 mod idlecpu;
 mod joinstall;
+mod lightcheck;
 mod lints;
 mod loadtest;
 mod merge;
@@ -643,6 +645,12 @@ pub const USAGE: &str = "usage:
       respawn. Fails when no tick finished for 1 s (watchdog), the server falls behind, or a
       player does not get in or is disconnected. Builds both binaries (release-fast) unless
       given. Linux only.
+  cargo xtask light-check [--runs <n>] [--radius <blocks>] [--workers <n>] [--binary <file>]
+      The stored light guard: pregenerates a fresh Anvil world per run (fixed seed, a square
+      of the radius around 1000000,1000000; defaults 4 runs, 384 blocks, 4 workers) and
+      relights every chunk from its stored blocks (soulshale-light stored_world_light); fails
+      when the stored light of any chunk differs in any run. Builds the server (release-fast)
+      unless given.
   cargo xtask callgrind -p <package> (--test <name> | --bench <name> | --lib) [--base <rev>]
                         [--profile <name>] [--set K=V[,K=V...]]... [--top N] [--jobs N]
                         [-- <test binary args>]
@@ -760,6 +768,7 @@ fn main() -> ExitCode {
         ["size", rest @ ..] => size::run(&repo_root(), rest),
         ["idle-cpu", rest @ ..] => idlecpu::run(&repo_root(), rest),
         ["join-stall", rest @ ..] => joinstall::run(&repo_root(), rest),
+        ["light-check", rest @ ..] => lightcheck::run(&repo_root(), rest),
         ["callgrind", rest @ ..] => callgrind::run(&repo_root(), rest),
         ["microbench", rest @ ..] => microbench::run(&repo_root(), rest),
         ["setup", rest @ ..] => merge::setup(rest),

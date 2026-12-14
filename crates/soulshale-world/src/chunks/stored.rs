@@ -198,6 +198,7 @@ impl Chunks {
                 && holder.level > MAX_LEVEL
                 && holder.unload_at.is_some_and(|at| at <= now)
                 && (save_allowed || !holder.unsaved())
+                && !system.relight_reaches(pos, &self.relight)
             {
                 ready.push(pos);
             }

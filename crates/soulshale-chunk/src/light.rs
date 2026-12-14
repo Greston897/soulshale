@@ -155,6 +155,11 @@ pub struct ChunkLight {
     /// tests no edge below the bottom block): a change there treats the column as open below
     /// the world if it is open down to its bottom block, whatever the stored light says.
     reset_sources: Option<Box<[u64; 4]>>,
+    /// The light the lit chunks around carry into this chunk is missing: its light was
+    /// initialised again after they were lit (a chunk stored before its light step and loaded
+    /// again), or sky layers were added after they were lit. Its light step gathers that light
+    /// ([`Self::set_gathers_lit_neighbours`]). Not stored.
+    gather: bool,
 }
 
 impl ChunkLight {
@@ -199,7 +204,20 @@ impl ChunkLight {
             sky: vec![LightNibbles::Absent; layers].into_boxed_slice(),
             block: vec![LightNibbles::Absent; layers].into_boxed_slice(),
             reset_sources: None,
+            gather: false,
         }
+    }
+
+    /// Sets whether the next light step of the chunk also propagates the sources of its lit
+    /// neighbours into it, because the light they carry into it is missing.
+    pub fn set_gathers_lit_neighbours(&mut self, gather: bool) {
+        self.gather = gather;
+    }
+
+    /// See [`Self::set_gathers_lit_neighbours`].
+    #[inline]
+    pub fn gathers_lit_neighbours(&self) -> bool {
+        self.gather
     }
 
     /// Marks the sky light sources of every column as taken from the blocks (a chunk loaded

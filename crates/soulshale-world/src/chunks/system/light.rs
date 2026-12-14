@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos, jcast};
-use soulshale_chunk::light::ChunkLight;
+use soulshale_chunk::light::{ChunkLight, LightNibbles};
 use soulshale_chunk::slots::Neighbours;
 use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
@@ -241,7 +241,7 @@ impl ChunkSystem {
         light.retain(|(pos, _)| !discarded(&mut groups, *pos));
         // The sections next to changed borders in the chunks around (`aroundAndAtBlockPos`).
         let mut around: FxHashMap<ChunkPos, LightChange> = FxHashMap::default();
-        for (pos, light) in light {
+        for (pos, mut light) in light {
             let current = match self.protos.get(&pos) {
                 Some(holder) => holder.chunk.clone(),
                 None => port.snapshot(pos),
@@ -249,6 +249,16 @@ impl ChunkSystem {
             let Some(current) = current else {
                 continue;
             };
+            if !current.light_on {
+                // Sky layers an unlit chunk does not have yet start as copies of the light
+                // above, whatever its blocks there: its light step computes them, with the
+                // sources of the lit chunks around.
+                for (layer, now) in light.sky_mut().iter_mut().zip(current.chunk.light().sky()) {
+                    if *now == LightNibbles::Absent {
+                        *layer = LightNibbles::Absent;
+                    }
+                }
+            }
             let mut change = LightChange::between(current.chunk.light(), &light);
             let mut own = LightChange::default();
             change.affected(current.chunk.light(), &light, |dx, dz, sky, index| {

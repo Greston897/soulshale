@@ -96,6 +96,25 @@ impl BfsLightEngine {
         let before = self.lowest_section.fetch_min(lowest, Ordering::Relaxed);
         before.min(lowest)
     }
+
+    /// The highest section with blocks of a chunk about to be lit if a sky layer at or below
+    /// it is absent: blocks went above its highest section after its light was initialised.
+    fn missing_sky_layers(&self, chunk: &Chunk) -> Option<usize> {
+        let top = highest_filled_section(chunk).filter(|_| self.has_sky)?;
+        chunk.light().sky()[1..=top + 1]
+            .contains(&LightNibbles::Absent)
+            .then_some(top)
+    }
+}
+
+/// Creates the missing sky layers up to the one above section `top` dark: the light computed
+/// for them is merged in.
+fn fill_missing_sky(chunk: &mut Chunk, top: usize) {
+    for layer in &mut chunk.light_mut().sky_mut()[1..=top + 1] {
+        if *layer == LightNibbles::Absent {
+            *layer = LightNibbles::Uniform(0);
+        }
+    }
 }
 
 /// Provider of [`BfsLightEngine`].
@@ -149,6 +168,25 @@ impl LightEngine for BfsLightEngine {
                     .map(|c| &c.chunk)
             }));
             let added = kept::kept_layers([&target.chunk]);
+            // Light the lit neighbours carry into the chunk is missing where its light was
+            // initialised after they were lit, and in the sky layers its blocks need that it
+            // did not keep when they were lit (a neighbour's features wrote blocks above its
+            // highest section since): the step propagates their sources as well.
+            let missing_sky = self.missing_sky_layers(&target.chunk);
+            let gather = target.chunk.light().gathers_lit_neighbours();
+            // An unlit neighbour misses the same layers until its own light step: the light this
+            // step brings into them goes back with it (a light step next to it that runs at the
+            // same time does not see this chunk lit).
+            for i in (0..9).filter(|&i| i != 4) {
+                if let Some(chunk) = neighbours.get_mut(grid_pos(origin, 3, i))
+                    && chunk.status >= soulshale_chunk::ChunkStatus::InitializeLight
+                    && !chunk.light_on
+                    && let Some(top) = self.missing_sky_layers(&chunk.chunk)
+                {
+                    fill_missing_sky(&mut chunk.chunk, top);
+                }
+            }
+            let mut lit = [false; 9];
             let result = {
                 let mut chunks = [None; 9];
                 // The chunks being generated keep their sky light sources for the light steps
@@ -164,18 +202,29 @@ impl LightEngine for BfsLightEngine {
                     if proto.is_some_and(|c| c.status < soulshale_chunk::ChunkStatus::Full) {
                         kept[i] = Kept::Keep;
                     }
+                    lit[i] = pos != center && proto.is_some_and(|c| c.light_on);
                     *slot = proto.map(|c| &c.chunk);
                 }
                 self.note_lowest(chunks.iter().flatten().copied(), false);
                 let buffers = self.buffers.take_or(GridBuffers::default);
                 let mut grid = Grid::new(3, &chunks, buffers);
-                grid.fill_sky_sources(self.has_sky, |i| i == 4, |i| kept[i]);
-                grid.seed_block_sources(|i| i == 4);
+                let gather_sky = gather || missing_sky.is_some();
+                grid.fill_sky_sources(
+                    self.has_sky,
+                    |i| i == 4 || (gather_sky && lit[i]),
+                    |i| kept[i],
+                );
+                grid.seed_block_sources(|i| i == 4 || (gather && lit[i]));
                 grid.run();
                 let light = grid.light();
                 self.buffers.give(grid.buffers());
                 light
             };
+            target.chunk.light_mut().set_gathers_lit_neighbours(false);
+            if let Some(top) = missing_sky {
+                // Computed here, not copied from the layer above: the merge below fills them.
+                fill_missing_sky(&mut target.chunk, top);
+            }
             for (i, light) in result.into_iter().enumerate() {
                 let Some(light) = light else { continue };
                 let pos = grid_pos(origin, 3, i);
