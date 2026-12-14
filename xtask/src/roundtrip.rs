@@ -936,7 +936,9 @@ fn serve(ctx: &Ctx, kind: Kind, name: &str, phase: Phase) -> Result<()> {
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let port = free_port()?;
     let rcon_port = free_port()?;
-    let password = format!("roundtrip{}", std::process::id());
+    // One password per server: when two servers race for the same free port, the harness must
+    // fail to reach this one instead of driving the other server over its RCON.
+    let password = format!("roundtrip{}{name}", std::process::id());
     crate::write(
         &dir.join("server.properties"),
         &format!(
