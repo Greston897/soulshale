@@ -355,13 +355,13 @@ impl FamilyHooks for Hooks {
 
     fn is_food(kind: Kind, item: u16) -> bool {
         let tag = match kind {
-            Kind::Camel => "minecraft:camel_food",
-            Kind::CamelHusk => "minecraft:camel_husk_food",
-            Kind::HappyGhast => "minecraft:happy_ghast_food",
-            Kind::Nautilus | Kind::ZombieNautilus => "minecraft:nautilus_food",
+            Kind::Camel => soulshale_data::tags::item::CAMEL_FOOD,
+            Kind::CamelHusk => soulshale_data::tags::item::CAMEL_HUSK_FOOD,
+            Kind::HappyGhast => soulshale_data::tags::item::HAPPY_GHAST_FOOD,
+            Kind::Nautilus | Kind::ZombieNautilus => soulshale_data::tags::item::NAUTILUS_FOOD,
             _ => return false,
         };
-        crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+        crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
     }
 
     fn init(m: &mut MobData) {

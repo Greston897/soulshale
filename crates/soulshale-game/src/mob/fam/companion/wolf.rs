@@ -394,7 +394,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             super::feed(ix, 2.0, 2.0, None);
             return Interaction::Success;
         }
-        if in_tag(ix.stack, "minecraft:wolf_collar_dyes") && owned {
+        if in_tag(ix.stack, soulshale_data::tags::item::WOLF_COLLAR_DYES) && owned {
             if let Some(c) = super::dye_color(ix.stack)
                 && c != st(m).collar
             {

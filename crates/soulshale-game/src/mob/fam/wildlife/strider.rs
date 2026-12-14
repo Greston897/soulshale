@@ -28,7 +28,10 @@ pub(super) fn register_goals(m: &mut MobData) {
     g.add(2, MobGoal::breed(1.0));
     g.add(
         3,
-        MobGoal::tempt(1.4, TemptItems::Tag("minecraft:strider_tempt_items")),
+        MobGoal::tempt(
+            1.4,
+            TemptItems::Tag(soulshale_data::tags::item::STRIDER_TEMPT_ITEMS),
+        ),
     );
     g.add(
         4,

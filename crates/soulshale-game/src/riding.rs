@@ -528,7 +528,10 @@ pub fn passenger_removed(ents: &mut Entities, passenger: EntityId) {
 pub fn dismount_underwater(ents: &mut Entities, env: &mut Env<'_>, passenger: EntityId) {
     if let Some(v) = ents.vehicle_of(passenger)
         && ents.store.get(v).is_some_and(|e| {
-            crate::effect::entity_in_tag(e.kind(), "minecraft:dismounts_underwater")
+            crate::effect::entity_in_tag(
+                e.kind(),
+                soulshale_data::tags::entity_type::DISMOUNTS_UNDERWATER,
+            )
         })
     {
         stop_riding(ents, env, passenger);
@@ -761,7 +764,9 @@ fn boat_turn_mob(ents: &mut Entities, p: EntityId, boat_y_rot: f32, delta: f32, 
         return;
     };
     let kind = e.kind();
-    if ents.mob(p).is_none() || crate::effect::entity_in_tag(kind, "minecraft:can_turn_in_boats") {
+    if ents.mob(p).is_none()
+        || crate::effect::entity_in_tag(kind, soulshale_data::tags::entity_type::CAN_TURN_IN_BOATS)
+    {
         return;
     }
     let body = if full && is_animal(kind) {

@@ -254,10 +254,9 @@ fn launch_tick(level: &mut Level, pos: BlockPos) {
     let threshold = f64::from(0.3_f32) + f64::from(water_blocks) * 0.1;
     let immune = |kind| {
         crate::player::play::game_data().is_some_and(|d| {
-            crate::predicate::EntityTags::entity_in_tag(
-                &*d,
+            d.tags.entity(
                 kind,
-                "minecraft:not_affected_by_geysers",
+                soulshale_data::tags::entity_type::NOT_AFFECTED_BY_GEYSERS,
             )
         })
     };

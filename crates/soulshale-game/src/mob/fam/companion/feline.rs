@@ -98,9 +98,9 @@ fn tempt_can_use(t: &mut Tick<'_, '_>, s: &mut Tempt, cat: bool) -> bool {
         return false;
     }
     let food = if cat {
-        "minecraft:cat_food"
+        soulshale_data::tags::item::CAT_FOOD
     } else {
-        "minecraft:ocelot_food"
+        soulshale_data::tags::item::OCELOT_FOOD
     };
     s.player = crate::mob::goals::tempting_player(t, TemptItems::Tag(food));
     s.player.is_some() && !(cat && t.mob_ref().tame)
@@ -392,7 +392,7 @@ pub fn cat_interact(ix: &mut Interact<'_, '_>) -> Interaction {
     let food = crate::mob::fam::is_food(Kind::Cat, ix.stack.item);
     if m.tame {
         if owned_by(ix) {
-            if in_tag(ix.stack, "minecraft:cat_collar_dyes") {
+            if in_tag(ix.stack, soulshale_data::tags::item::CAT_COLLAR_DYES) {
                 if let Some(c) = super::dye_color(ix.stack)
                     && c != st(m).collar
                 {
@@ -801,7 +801,7 @@ fn give_morning_gift(t: &mut Tick<'_, '_>) {
         t.ents,
         id,
         to,
-        "minecraft:cat_does_not_teleport_to",
+        soulshale_data::tags::block::CAT_DOES_NOT_TELEPORT_TO,
     );
     let at = t.block_pos();
     let body = t.mob_ref().y_body_rot * (std::f32::consts::PI / 180.0);

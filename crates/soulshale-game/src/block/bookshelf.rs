@@ -65,8 +65,10 @@ impl Bookshelf {
 
 /// `acceptsItemType`: `#bookshelf_books`.
 pub fn accepts(stack: &ItemStack) -> bool {
-    crate::player::play::game_data()
-        .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:bookshelf_books"))
+    crate::player::play::game_data().is_some_and(|d| {
+        d.tags
+            .item(stack.item, soulshale_data::tags::item::BOOKSHELF_BOOKS)
+    })
 }
 
 /// Fills the chiseled bookshelf behaviours.

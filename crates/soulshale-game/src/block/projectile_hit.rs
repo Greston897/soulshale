@@ -173,7 +173,7 @@ pub fn may_break(level: &Level, projectile: EntityId, pos: BlockPos) -> bool {
     let Some(kind) = level.entities.store.get(projectile).map(|e| e.kind()) else {
         return false;
     };
-    crate::effect::entity_in_tag(kind, "minecraft:impact_projectiles")
+    crate::effect::entity_in_tag(kind, soulshale_data::tags::entity_type::IMPACT_PROJECTILES)
         && level.settings.projectiles_can_break_blocks
         && can_break_in_adventure_mode(level, projectile, pos)
 }

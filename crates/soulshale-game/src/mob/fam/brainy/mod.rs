@@ -124,8 +124,8 @@ pub enum Goal {
 }
 
 /// Whether an item is in an item tag of the data packs.
-pub fn item_in_tag(item: u16, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+pub fn item_in_tag(item: u16, tag: soulshale_data::tags::ItemTag) -> bool {
+    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// Whether a stack is of the named item.
@@ -630,12 +630,12 @@ impl FamilyHooks for Hooks {
 
     fn is_food(kind: Kind, item: u16) -> bool {
         let tag = match kind {
-            Kind::Hoglin => "minecraft:hoglin_food",
-            Kind::Goat => "minecraft:goat_food",
-            Kind::Axolotl => "minecraft:axolotl_food",
-            Kind::Frog => "minecraft:frog_food",
-            Kind::Armadillo => "minecraft:armadillo_food",
-            Kind::Sniffer => "minecraft:sniffer_food",
+            Kind::Hoglin => soulshale_data::tags::item::HOGLIN_FOOD,
+            Kind::Goat => soulshale_data::tags::item::GOAT_FOOD,
+            Kind::Axolotl => soulshale_data::tags::item::AXOLOTL_FOOD,
+            Kind::Frog => soulshale_data::tags::item::FROG_FOOD,
+            Kind::Armadillo => soulshale_data::tags::item::ARMADILLO_FOOD,
+            Kind::Sniffer => soulshale_data::tags::item::SNIFFER_FOOD,
             _ => return false,
         };
         item_in_tag(item, tag)

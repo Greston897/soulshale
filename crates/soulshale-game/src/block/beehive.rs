@@ -387,9 +387,9 @@ fn release_occupant(
         .and_then(Tag::as_str)
         .and_then(EntityTypeId::by_name)?;
     let inhabitor = match crate::player::play::game_data() {
-        Some(d) => {
-            crate::predicate::EntityTags::entity_in_tag(&*d, kind, "minecraft:beehive_inhabitors")
-        }
+        Some(d) => d
+            .tags
+            .entity(kind, soulshale_data::tags::entity_type::BEEHIVE_INHABITORS),
         None => kind == entity_ids::BEE,
     };
     if !inhabitor {

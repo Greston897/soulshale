@@ -1084,9 +1084,9 @@ pub fn controlling_mob_passenger(ents: &Entities, vehicle: EntityId) -> Option<E
         return None;
     }
     let rider = ents.mob(first)?;
-    let passive = crate::entity_tags::has(
+    let passive = crate::tags::entity_known(
         rider.kind.type_id(),
-        crate::entity_tags::bit::NON_CONTROLLING_RIDER,
+        soulshale_data::tags::entity_type::NON_CONTROLLING_RIDER,
     )
     .unwrap_or(matches!(
         rider.kind,

@@ -98,8 +98,12 @@ pub fn placed_color(stack: &ItemStack) -> Option<u8> {
 fn suffocating(state: soulshale_data::block::BlockState) -> bool {
     let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);
     full && !crate::survival::blocks::never_suffocating(state.block())
-        && crate::player::play::game_data()
-            .is_none_or(|d| d.block_in_tag(state.block().0, "minecraft:causes_suffocation"))
+        && crate::player::play::game_data().is_none_or(|d| {
+            d.tags.block(
+                state.block().0,
+                soulshale_data::tags::block::CAUSES_SUFFOCATION,
+            )
+        })
 }
 
 fn floor(v: f64) -> i32 {
@@ -258,7 +262,12 @@ pub fn use_on(
     };
     let state = level.block(pos);
     let (face, click_y) = match crate::player::play::game_data() {
-        Some(d) if d.block_in_tag(state.block().0, "minecraft:cushion_uses_collision_shape") => {
+        Some(d)
+            if d.tags.block(
+                state.block().0,
+                soulshale_data::tags::block::CUSHION_USES_COLLISION_SHAPE,
+            ) =>
+        {
             match state
                 .collision_shape()
                 .iter()
@@ -445,7 +454,9 @@ fn in_fire(level: &Level, aabb: &Aabb) -> bool {
         for y in floor(d.min_y)..=floor(d.max_y) {
             for z in floor(d.min_z)..=floor(d.max_z) {
                 let state = level.block(BlockPos::new(x, y, z));
-                if g.block_in_tag(state.block().0, "minecraft:fire") {
+                if g.tags
+                    .block(state.block().0, soulshale_data::tags::block::FIRE)
+                {
                     return true;
                 }
             }

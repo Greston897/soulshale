@@ -226,16 +226,17 @@ pub(crate) fn is_dangerous(state: BlockState) -> bool {
         || block == ids::POWDER_SNOW
 }
 
-fn in_tag(state: BlockState, tag: &str, fallback: impl FnOnce(&str) -> bool) -> bool {
-    match crate::player::play::game_data() {
-        Some(d) if d.block_tags.contains_key(tag) => d.block_in_tag(state.block().0, tag),
-        _ => fallback(state.block().name()),
-    }
+fn in_tag(
+    state: BlockState,
+    tag: soulshale_data::tags::BlockTag,
+    fallback: impl FnOnce(&str) -> bool,
+) -> bool {
+    crate::tags::block_known(state.block().0, tag).unwrap_or_else(|| fallback(state.block().name()))
 }
 
 /// `DismountHelper.nonClimbableShape`'s top: none for climbable blocks and open trapdoors.
 fn non_climbable_top(state: BlockState) -> Option<f64> {
-    let climbable = in_tag(state, "minecraft:climbable", |n| {
+    let climbable = in_tag(state, soulshale_data::tags::block::CLIMBABLE, |n| {
         n.ends_with("ladder") || n.ends_with("vines") || n == "minecraft:scaffolding"
     });
     let open_trapdoor = state.block().info().kind == BlockKind::TrapDoorBlock && state.flag(OPEN);
@@ -297,7 +298,7 @@ pub fn safe_dismount(
     }
     if player {
         let invalid = |s: BlockState| {
-            in_tag(s, "minecraft:invalid_spawn_inside", |n| {
+            in_tag(s, soulshale_data::tags::block::INVALID_SPAWN_INSIDE, |n| {
                 n == "minecraft:end_portal" || n == "minecraft:end_gateway"
             })
         };

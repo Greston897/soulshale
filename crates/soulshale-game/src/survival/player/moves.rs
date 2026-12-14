@@ -362,9 +362,15 @@ fn player_walking_step_sound(
     } else {
         let above_pos = BlockPos::new(on_pos.x, on_pos.y + 1, on_pos.z);
         let above = env.blocks.block_state(above_pos);
-        let combination =
-            above.is_some_and(|a| in_block_tag(a, "minecraft:combination_step_sound_blocks"));
-        let inside = above.is_some_and(|a| in_block_tag(a, "minecraft:inside_step_sound_blocks"));
+        let combination = above.is_some_and(|a| {
+            in_block_tag(
+                a,
+                soulshale_data::tags::block::COMBINATION_STEP_SOUND_BLOCKS,
+            )
+        });
+        let inside = above.is_some_and(|a| {
+            in_block_tag(a, soulshale_data::tags::block::INSIDE_STEP_SOUND_BLOCKS)
+        });
         match above {
             Some(a) if combination => {
                 block_step_sound(env, id, pos, a, false);
@@ -376,7 +382,7 @@ fn player_walking_step_sound(
     }
     let s = &mut player.survival;
     if s.tick_count >= s.last_crystal_tick.saturating_add(20)
-        && in_block_tag(on_state, "minecraft:crystal_sound_blocks")
+        && in_block_tag(on_state, soulshale_data::tags::block::CRYSTAL_SOUND_BLOCKS)
     {
         let decay =
             soulshale_base::jmath::pow(0.997, f64::from(s.tick_count - s.last_crystal_tick)) as f32;
@@ -619,8 +625,10 @@ fn fall_damage_resetting_hack(
             || block == soulshale_data::block::ids::END_GATEWAY
             || (block == soulshale_data::block::ids::NETHER_PORTAL && instant_nether);
         if portal
-            || (crate::mob::spawn::in_block_tag(state, "minecraft:fall_damage_resetting")
-                && clips_block(pos, from, to))
+            || (crate::mob::spawn::in_block_tag(
+                state,
+                soulshale_data::tags::block::FALL_DAMAGE_RESETTING,
+            ) && clips_block(pos, from, to))
         {
             reset = true;
         }

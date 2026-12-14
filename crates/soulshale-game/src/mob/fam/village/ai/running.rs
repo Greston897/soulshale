@@ -488,7 +488,10 @@ fn harvest_tick(
                     continue;
                 }
                 let plantable = crate::player::play::game_data().is_some_and(|d| {
-                    d.item_in_tag(stack.item, "minecraft:villager_plantable_seeds")
+                    d.tags.item(
+                        stack.item,
+                        soulshale_data::tags::item::VILLAGER_PLANTABLE_SEEDS,
+                    )
                 });
                 let Some(block) = seed_block(stack.item).filter(|_| plantable) else {
                     continue;

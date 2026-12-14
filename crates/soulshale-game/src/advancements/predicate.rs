@@ -361,12 +361,8 @@ impl EnchantmentMatcher {
             Some(set) => {
                 let data = crate::player::play::game_data();
                 let name = |id: u32| {
-                    data.as_ref().and_then(|d| {
-                        d.enchantments
-                            .iter()
-                            .find(|(_, v)| **v == id)
-                            .map(|(n, _)| n.clone())
-                    })
+                    data.as_ref()
+                        .and_then(|d| d.enchanting.get(id).map(|e| e.name.clone()))
                 };
                 // `matchesEnchantment`: a level of 0 does not count.
                 present.iter().any(|&(id, level)| {

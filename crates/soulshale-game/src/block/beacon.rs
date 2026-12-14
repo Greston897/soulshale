@@ -141,13 +141,8 @@ impl Beacon {
 }
 
 /// Whether a block is in a block tag of the loaded data packs.
-fn in_block_tag(state: BlockState, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| {
-        d.registry_tags
-            .get("minecraft:block")
-            .and_then(|tags| tags.get(tag))
-            .is_some_and(|ids| ids.contains(&u32::from(state.block().0)))
-    })
+fn in_block_tag(state: BlockState, tag: soulshale_data::tags::BlockTag) -> bool {
+    crate::player::play::game_data().is_some_and(|d| d.tags.block(state.block().0, tag))
 }
 
 /// `getHeight(WORLD_SURFACE, x, z)`.
@@ -295,7 +290,7 @@ fn update_base(level: &Level, x: i32, y: i32, z: i32) -> i32 {
             (z - step..=z + step).all(|lz| {
                 in_block_tag(
                     level.block(BlockPos::new(lx, ly, lz)),
-                    "minecraft:beacon_base_blocks",
+                    soulshale_data::tags::block::BEACON_BASE_BLOCKS,
                 )
             })
         });
@@ -570,7 +565,10 @@ fn conduit_shape(level: &Level, pos: BlockPos) -> Option<u32> {
                         || oz == 0 && (ax == 2 || ay == 2))
                 {
                     let p = BlockPos::new(pos.x + ox, pos.y + oy, pos.z + oz);
-                    if in_block_tag(level.block(p), "minecraft:conduit_effect_block") {
+                    if in_block_tag(
+                        level.block(p),
+                        soulshale_data::tags::block::CONDUIT_EFFECT_BLOCK,
+                    ) {
                         count += 1;
                     }
                 }

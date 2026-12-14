@@ -54,18 +54,18 @@ fn provided_patterns(stack: &ItemStack) -> Option<Vec<u32>> {
     Some(ids)
 }
 
-fn in_tag(stack: &ItemStack, tag: &str) -> bool {
-    game_data().is_some_and(|d| d.item_in_tag(stack.item, tag))
+fn in_tag(stack: &ItemStack, tag: soulshale_data::tags::ItemTag) -> bool {
+    game_data().is_some_and(|d| d.tags.item(stack.item, tag))
 }
 
 /// `LoomMenu.isPatternItem`.
 pub fn is_pattern_item(stack: &ItemStack) -> bool {
-    in_tag(stack, "minecraft:loom_patterns") && provided_patterns(stack).is_some()
+    in_tag(stack, soulshale_data::tags::item::LOOM_PATTERNS) && provided_patterns(stack).is_some()
 }
 
 /// `LoomMenu.isDyeItem`.
 pub fn is_dye_item(stack: &ItemStack) -> bool {
-    in_tag(stack, "minecraft:loom_dyes") && dye_color(stack).is_some()
+    in_tag(stack, soulshale_data::tags::item::LOOM_DYES) && dye_color(stack).is_some()
 }
 
 /// `item instanceof BannerItem`.
@@ -344,7 +344,7 @@ impl ContainerView<'_> {
             return;
         };
         let extra = item::item_id(&additional);
-        let extendable = in_tag(&map, "minecraft:extendable_maps");
+        let extendable = in_tag(&map, soulshale_data::tags::item::EXTENDABLE_MAPS);
         let new = if extra == items::PAPER && extendable && !info.locked && info.scale < 4 {
             let mut r = map.with_count(1);
             crate::map::set_post_processing(&mut r, crate::map::PostProcessing::Scale);

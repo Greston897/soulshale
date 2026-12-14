@@ -419,7 +419,8 @@ pub const TICKS_TO_FREEZE: i32 = 140;
 /// `#freeze_immune_wearables` (leather) armor.
 fn can_freeze(m: &super::super::MobData) -> bool {
     use super::super::Kind;
-    use crate::entity_tags::{bit, has};
+    use crate::tags::entity_known as has;
+    use soulshale_data::tags::entity_type as bit;
     let immune = has(m.kind.type_id(), bit::IMMUNE_TO_FREEZING).unwrap_or(
         matches!(m.kind, Kind::PolarBear | Kind::SnowGolem | Kind::Wither)
             || super::super::fam::undead::is_undead(m.kind),
@@ -438,8 +439,8 @@ fn can_freeze(m: &super::super::MobData) -> bool {
 /// `LivingEntity.isWearingFreezeImmuneWearables`: `#freeze_immune_wearables` (leather) in an
 /// armor slot.
 pub fn wears_freeze_immune(m: &super::super::MobData) -> bool {
-    use crate::entity_tags::item_in_tag;
     use crate::item::EquipmentSlot;
+    use crate::tags::item_known;
     use soulshale_data::item::ids;
     let leather = [
         ids::LEATHER_BOOTS,
@@ -458,7 +459,7 @@ pub fn wears_freeze_immune(m: &super::super::MobData) -> bool {
     .into_iter()
     .any(|slot| {
         let id = crate::item::item_id(m.equipment.get(slot));
-        item_in_tag(id.0, "minecraft:freeze_immune_wearables")
+        item_known(id.0, soulshale_data::tags::item::FREEZE_IMMUNE_WEARABLES)
             .unwrap_or_else(|| leather.contains(&id))
     })
 }
@@ -502,9 +503,9 @@ pub(super) fn tick_freezing(t: &mut Tick<'_, '_>) {
     if t.mob_ref().tick_count % 40 == 0 && frozen >= TICKS_TO_FREEZE && can_freeze(t.mob_ref()) {
         // `freeze` damage, five times for `#freeze_hurts_extra_types`.
         let kind = t.mob_ref().kind;
-        let extra = crate::entity_tags::has(
+        let extra = crate::tags::entity_known(
             kind.type_id(),
-            crate::entity_tags::bit::FREEZE_HURTS_EXTRA_TYPES,
+            soulshale_data::tags::entity_type::FREEZE_HURTS_EXTRA_TYPES,
         )
         .unwrap_or(matches!(
             kind,

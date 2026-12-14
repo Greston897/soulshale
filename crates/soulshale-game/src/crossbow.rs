@@ -51,7 +51,7 @@ pub fn is_arrow(stack: &ItemStack) -> bool {
     !stack.is_empty()
         && crate::player::play::game_data().map_or_else(
             || item::item_id(stack).name() == "minecraft:arrow",
-            |d| d.item_in_tag(stack.item, "minecraft:arrows"),
+            |d| d.tags.item(stack.item, soulshale_data::tags::item::ARROWS),
         )
 }
 

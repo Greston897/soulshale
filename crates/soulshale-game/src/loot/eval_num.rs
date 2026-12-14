@@ -494,7 +494,7 @@ pub(super) fn read_stew_effects(data: Option<&[u8]>) -> Vec<(u32, i32)> {
 pub(super) fn block_matches(
     p: &BlockPredicate,
     state: BlockState,
-    tags: Option<&HashMap<String, Vec<u16>>>,
+    tags: Option<&crate::tags::TagIndex>,
 ) -> bool {
     let block = state.block();
     if let Some(blocks) = &p.blocks

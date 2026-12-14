@@ -282,9 +282,8 @@ impl Equippable {
             Some(crate::consumable::HolderSet::Ids(ids)) => ids.contains(&entity_type),
             Some(crate::consumable::HolderSet::Tag(tag)) => crate::player::play::game_data()
                 .is_some_and(|d| {
-                    d.entity_tags
-                        .get(tag.as_str())
-                        .is_some_and(|v| v.contains(&entity_type))
+                    d.tags
+                        .entity_named(soulshale_data::entity::EntityTypeId(entity_type), tag)
                 }),
         }
     }
@@ -498,8 +497,8 @@ impl ResolvedRule {
 #[derive(Debug, Clone, Default)]
 pub struct ToolTable {
     tools: Vec<Vec<ResolvedRule>>,
-    /// Block tags by id (sorted block ids), for patched tool rules.
-    tags: std::sync::Arc<std::collections::HashMap<String, Vec<u16>>>,
+    /// The block tags, for patched tool rules.
+    tags: std::sync::Arc<crate::tags::TagIndex>,
 }
 
 /// A `minecraft:tool` component set by a stack's patch (`Tool.STREAM_CODEC`).
@@ -583,11 +582,8 @@ impl ToolTable {
         }
     }
 
-    /// Sets the block tags (sorted block ids by tag id) patched tool rules are resolved with.
-    pub fn set_block_tags(
-        &mut self,
-        tags: std::sync::Arc<std::collections::HashMap<String, Vec<u16>>>,
-    ) {
+    /// Sets the block tags patched tool rules are resolved with.
+    pub fn set_block_tags(&mut self, tags: std::sync::Arc<crate::tags::TagIndex>) {
         self.tags = tags;
     }
 
@@ -611,10 +607,7 @@ impl ToolTable {
     fn patched_contains(&self, blocks: &crate::consumable::HolderSet, state: BlockState) -> bool {
         let block = state.block().0;
         match blocks {
-            crate::consumable::HolderSet::Tag(t) => self
-                .tags
-                .get(t.as_str())
-                .is_some_and(|v| v.binary_search(&block).is_ok()),
+            crate::consumable::HolderSet::Tag(t) => self.tags.block_named(block, t),
             crate::consumable::HolderSet::Ids(ids) => ids.contains(&block),
         }
     }

@@ -338,7 +338,8 @@ impl Kind {
 
     /// `#burn_in_daylight` (the built-in lists without data packs).
     pub fn burns_in_daylight(self) -> bool {
-        use crate::entity_tags::{bit, has};
+        use crate::tags::entity_known as has;
+        use soulshale_data::tags::entity_type as bit;
         if let Some(b) = has(self.type_id(), bit::BURN_IN_DAYLIGHT) {
             return b;
         }
@@ -353,7 +354,8 @@ impl Kind {
 
     /// `#can_breathe_under_water` (the built-in lists without data packs).
     pub fn breathes_underwater(self) -> bool {
-        use crate::entity_tags::{bit, has};
+        use crate::tags::entity_known as has;
+        use soulshale_data::tags::entity_type as bit;
         if let Some(b) = has(self.type_id(), bit::CAN_BREATHE_UNDER_WATER) {
             return b;
         }
@@ -373,7 +375,8 @@ impl Kind {
 
     /// `#fall_damage_immune` (the built-in lists without data packs).
     pub fn fall_damage_immune(self) -> bool {
-        use crate::entity_tags::{bit, has};
+        use crate::tags::entity_known as has;
+        use soulshale_data::tags::entity_type as bit;
         if let Some(b) = has(self.type_id(), bit::FALL_DAMAGE_IMMUNE) {
             return b;
         }

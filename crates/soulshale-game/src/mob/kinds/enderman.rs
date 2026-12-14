@@ -39,7 +39,7 @@ fn stared_at_by(t: &Tick<'_, '_>, player: EntityId) -> bool {
         !head.is_empty()
             && crate::mob::fam::wildlife::item_in_tag(
                 head.item,
-                "minecraft:gaze_disguise_equipment",
+                soulshale_data::tags::item::GAZE_DISGUISE_EQUIPMENT,
             )
     });
     if disguised {
@@ -250,20 +250,19 @@ fn teleport_to(
 
 /// `#entities_can_teleport_to` (`#blocks_motion`).
 fn can_teleport_onto(state: BlockState) -> bool {
-    match crate::player::play::game_data() {
-        Some(d)
-            if d.block_tags
-                .contains_key("minecraft:entities_can_teleport_to") =>
-        {
-            d.block_in_tag(state.block().0, "minecraft:entities_can_teleport_to")
-        }
-        _ => blocks_motion(state),
-    }
+    crate::tags::block_known(
+        state.block().0,
+        soulshale_data::tags::block::ENTITIES_CAN_TELEPORT_TO,
+    )
+    .unwrap_or_else(|| blocks_motion(state))
 }
 
 /// `#enderman_does_not_teleport_to`: `#dangerous_for_teleportation` and bedrock.
 fn enderman_avoids(state: BlockState) -> bool {
-    super::super::spawn::in_block_tag(state, "minecraft:enderman_does_not_teleport_to")
+    super::super::spawn::in_block_tag(
+        state,
+        soulshale_data::tags::block::ENDERMAN_DOES_NOT_TELEPORT_TO,
+    )
 }
 
 /// `BlockState.blocksMotion`: solid and not cobweb or bamboo sapling.
@@ -355,8 +354,12 @@ pub fn enderman_take_block(t: &mut Tick<'_, '_>) {
     let z = soulshale_base::math::floor(p.z - 2.0 + m.random.next_double() * 4.0);
     let pos = BlockPos::new(x, y, z);
     let state = t.level.block(pos);
-    let holdable = crate::player::play::game_data()
-        .is_some_and(|d| d.enderman_holdable.contains(&state.block().0));
+    let holdable = crate::player::play::game_data().is_some_and(|d| {
+        d.tags.block(
+            state.block().0,
+            soulshale_data::tags::block::ENDERMAN_HOLDABLE,
+        )
+    });
     if !holdable {
         return;
     }

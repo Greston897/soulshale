@@ -1092,8 +1092,12 @@ pub fn interact(
             // `MinecartFurnace.interact`: coal or charcoal adds 3600 ticks of fuel and pushes
             // the minecart away from the player.
             let stack = crate::mob::animal::held(ents, player, hand);
-            let fuel = crate::player::play::game_data()
-                .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:furnace_minecart_fuel"));
+            let fuel = crate::player::play::game_data().is_some_and(|d| {
+                d.tags.item(
+                    stack.item,
+                    soulshale_data::tags::item::FURNACE_MINECART_FUEL,
+                )
+            });
             let ppos = ents.store.get(player).map(|e| e.pos());
             let mpos = ents.store.get(target).map(|e| e.pos());
             if let (Some(ppos), Some(mpos)) = (ppos, mpos)

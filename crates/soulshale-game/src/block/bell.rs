@@ -261,8 +261,11 @@ fn is_raider_near(level: &Level, pos: BlockPos, id: EntityId, dist: f64) -> bool
     level.entities.mob(id).is_some_and(|m| {
         m.is_alive()
             && !m.removed
-            && crate::entity_tags::has(m.kind.type_id(), crate::entity_tags::bit::RAIDERS)
-                .unwrap_or_else(|| m.kind.is_raider())
+            && crate::tags::entity_known(
+                m.kind.type_id(),
+                soulshale_data::tags::entity_type::RAIDERS,
+            )
+            .unwrap_or_else(|| m.kind.is_raider())
     }) && closer_to_center(level, pos, id, dist)
 }
 

@@ -269,9 +269,8 @@ pub fn enchant(
         .clone();
     let game = env.global.world.game();
     let Some((id, info)) = game
-        .enchantments
-        .get(&name)
-        .and_then(|&id| Some((id, game.enchanting.get(id)?)))
+        .enchantment_id(&name)
+        .and_then(|id| Some((id, game.enchanting.get(id)?)))
     else {
         return Err(error(
             "argument.resource.not_found",

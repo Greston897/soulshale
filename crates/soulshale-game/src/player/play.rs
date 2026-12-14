@@ -48,18 +48,10 @@ pub struct GameData {
     pub tools: ToolTable,
     /// Block loot tables.
     pub loot: std::sync::Arc<LootTables>,
-    /// `minecraft:enchantment` ids by name.
-    pub enchantments: HashMap<String, u32>,
-    /// Item tags: tag id → item ids.
-    pub item_tags: std::sync::Arc<HashMap<String, Vec<u16>>>,
-    /// Entity type tags: tag id → entity type ids.
-    pub entity_tags: HashMap<String, Vec<u16>>,
+    /// The item, block and entity type tags as bits ([`crate::tags`]).
+    pub tags: crate::tags::GameTags,
     /// The combat effects of the enchantments, by registry id.
     pub enchants: crate::enchant::Enchantments,
-    /// `#minecraft:enderman_holdable` block ids.
-    pub enderman_holdable: Vec<u16>,
-    /// Block tags: tag id → sorted block ids.
-    pub block_tags: std::sync::Arc<HashMap<String, Vec<u16>>>,
     /// Recipes.
     pub recipes: std::sync::Arc<crate::recipe::Recipes>,
     /// Enchantment data.
@@ -84,11 +76,6 @@ pub struct GameData {
     pub jukebox_songs: Vec<crate::block::jukebox::JukeboxSong>,
     /// The mob variant and sound variant registries.
     pub variants: std::sync::Arc<crate::mob::variants::Variants>,
-    /// The entity type tags ticking code tests, as bits per entity type.
-    pub entity_tag_bits: crate::entity_tags::EntityTagBits,
-    /// The block tags of placement and shape updates, as bit sets by
-    /// [`crate::block::place::tags::Tag`] index (empty without data packs).
-    pub place_tags: crate::block::place::tags::PlaceTags,
     /// The float environment attributes of the dimension types, biomes and timelines.
     pub environment: std::sync::Arc<crate::environment::EnvironmentAttributes>,
     /// The `minecraft:sulfur_cube_archetype` registry.
@@ -97,9 +84,7 @@ pub struct GameData {
 
 impl crate::predicate::EntityTags for GameData {
     fn entity_in_tag(&self, kind: soulshale_data::entity::EntityTypeId, tag: &str) -> bool {
-        self.entity_tags
-            .get(tag)
-            .is_some_and(|v| v.contains(&kind.0))
+        self.tags.entity_named(kind, tag)
     }
 }
 
@@ -127,7 +112,7 @@ impl GameData {
 
     /// Level of the enchantment `name` on `stack`.
     pub fn enchantment_level(&self, stack: &ItemStack, name: &str) -> i32 {
-        let Some(&id) = self.enchantments.get(name) else {
+        let Some(id) = self.enchantment_id(name) else {
             return 0;
         };
         item::enchantments(stack)
@@ -145,9 +130,8 @@ impl GameData {
         name: &str,
     ) -> i32 {
         let Some(info) = self
-            .enchantments
-            .get(name)
-            .and_then(|&id| self.enchanting.get(id))
+            .enchantment_id(name)
+            .and_then(|id| self.enchanting.get(id))
         else {
             return 0;
         };
@@ -171,16 +155,33 @@ impl GameData {
             .any(|(e, _)| e.prevent_equipment_drop)
     }
 
-    /// Whether a block (by block id) is in a block tag.
-    pub fn block_in_tag(&self, block: u16, tag: &str) -> bool {
-        self.block_tags
-            .get(tag)
-            .is_some_and(|v| v.binary_search(&block).is_ok())
+    /// The `minecraft:enchantment` id of the enchantment `name` (qualified).
+    pub fn enchantment_id(&self, name: &str) -> Option<u32> {
+        self.enchanting.id(name)
     }
 
-    /// Whether an item is in an item tag.
+    /// Whether a block (by block id) is in the block tag `tag` (qualified, without `#`), a tag
+    /// named by data; code tests built-in tags by handle ([`crate::tags::GameTags::block`]).
+    pub fn block_in_tag(&self, block: u16, tag: &str) -> bool {
+        self.tags.block_named(block, tag)
+    }
+
+    /// Whether an item is in the item tag `tag` (qualified, without `#`), a tag named by data;
+    /// code tests built-in tags by handle ([`crate::tags::GameTags::item`]).
     pub fn item_in_tag(&self, item: u16, tag: &str) -> bool {
-        self.item_tags.get(tag).is_some_and(|v| v.contains(&item))
+        self.tags.item_named(item, tag)
+    }
+
+    /// The entries of the tag `tag` (qualified, without `#`) of `registry` that fit a `u16`, in
+    /// tag order; `None` for an unknown tag.
+    pub fn tag_entries(&self, registry: &str, tag: &str) -> Option<Vec<u16>> {
+        let entries = self.registry_tags.get(registry)?.get(tag)?;
+        Some(
+            entries
+                .iter()
+                .filter_map(|&e| u16::try_from(e).ok())
+                .collect(),
+        )
     }
 
     /// One holder set entry of `registry` (`"ns:id"` or `"#ns:tag"`) as entry ids, in tag
@@ -199,12 +200,7 @@ impl GameData {
             soulshale_data::registry::HolderSetRef::Id(id) => id,
         };
         if registry == "minecraft:enchantment" {
-            return self
-                .enchantments
-                .get(&*entry)
-                .copied()
-                .into_iter()
-                .collect();
+            return self.enchantment_id(&entry).into_iter().collect();
         }
         if let Some(r) = soulshale_data::registry::Registry::by_name(registry) {
             return r.id(&entry).map(u32::from).into_iter().collect();

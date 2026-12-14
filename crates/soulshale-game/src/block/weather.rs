@@ -333,11 +333,14 @@ pub fn brittle_ice_step_on(
     if kind.info().attributes.is_empty() {
         return;
     }
-    let immune = crate::entity_tags::has(kind, crate::entity_tags::bit::DOES_NOT_BREAK_BRITTLE_ICE)
-        .unwrap_or(
-            kind == soulshale_data::entity::ids::STRAY
-                || kind == soulshale_data::entity::ids::FROSTBITE,
-        );
+    let immune = crate::tags::entity_known(
+        kind,
+        soulshale_data::tags::entity_type::DOES_NOT_BREAK_BRITTLE_ICE,
+    )
+    .unwrap_or(
+        kind == soulshale_data::entity::ids::STRAY
+            || kind == soulshale_data::entity::ids::FROSTBITE,
+    );
     if immune {
         return;
     }

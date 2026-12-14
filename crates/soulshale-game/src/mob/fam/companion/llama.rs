@@ -101,7 +101,10 @@ pub fn register_goals(m: &mut MobData) {
     g.add(4, G::breed(1.0));
     g.add(
         5,
-        G::tempt(1.25, TemptItems::Tag("minecraft:llama_tempt_items")),
+        G::tempt(
+            1.25,
+            TemptItems::Tag(soulshale_data::tags::item::LLAMA_TEMPT_ITEMS),
+        ),
     );
     g.add(
         6,

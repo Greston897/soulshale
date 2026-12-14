@@ -706,7 +706,7 @@ fn attack_hit(
         let max = f64::from(speed) * 2.5;
         known.x * known.x + known.z * known.z < max * max
             && crate::player::play::game_data()
-                .is_some_and(|d| d.item_in_tag(weapon.item, "minecraft:swords"))
+                .is_some_and(|d| d.tags.item(weapon.item, soulshale_data::tags::item::SWORDS))
     };
     let old_movement = ents.store.get(target).map(|e| e.velocity());
     let old_health = living_health(ents, target);

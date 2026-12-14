@@ -497,7 +497,7 @@ fn statue_use_item_on(
     stack: &mut ItemStack,
 ) -> ItemInteraction {
     let is_axe = crate::player::play::game_data()
-        .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:axes"));
+        .is_some_and(|d| d.tags.item(stack.item, soulshale_data::tags::item::AXES));
     let weathering = state.block().info().kind == BlockKind::WeatheringCopperGolemStatueBlock;
     if weathering && !is_axe && item::item_id(stack) == items::HONEYCOMB {
         return ItemInteraction::Pass;

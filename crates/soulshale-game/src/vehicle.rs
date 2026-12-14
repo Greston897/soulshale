@@ -839,7 +839,7 @@ fn board_nearby(
             && fits
             && !crate::effect::entity_in_tag(
                 m.kind.type_id(),
-                "minecraft:cannot_be_pushed_onto_boats",
+                soulshale_data::tags::entity_type::CANNOT_BE_PUSHED_ONTO_BOATS,
             );
         if boards {
             // Bukkit's `VehicleEntityCollisionEvent` before it.

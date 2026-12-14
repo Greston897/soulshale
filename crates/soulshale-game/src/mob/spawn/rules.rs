@@ -114,7 +114,8 @@ pub fn check_spawn_obstruction(level: &Level, env: &Environment, mob: &MobData, 
                 return false;
             }
             let below = level.block(BlockPos::new(block.x, block.y - 1, block.z));
-            below.block() == ids::GRASS_BLOCK || in_block_tag(below, "minecraft:leaves")
+            below.block() == ids::GRASS_BLOCK
+                || in_block_tag(below, soulshale_data::tags::block::LEAVES)
         }
         Kind::IronGolem => {
             let block = BlockPos::containing(pos.x, pos.y, pos.z);
@@ -486,16 +487,16 @@ pub fn check_animal_spawn_rules(
         let (sky, block) = level.light(pos);
         sky.max(block) > 8
     };
-    in_block_tag(below, "minecraft:animals_spawnable_on") && bright
+    in_block_tag(below, soulshale_data::tags::block::ANIMALS_SPAWNABLE_ON) && bright
 }
 
 /// Whether a block is in a block tag of the data packs (`false` without data packs, except
 /// the grass block for `#animals_spawnable_on`).
-pub fn in_block_tag(state: BlockState, tag: &str) -> bool {
-    match crate::player::play::game_data() {
-        Some(d) if d.block_tags.contains_key(tag) => d.block_in_tag(state.block().0, tag),
-        _ => tag == "minecraft:animals_spawnable_on" && state.block() == ids::GRASS_BLOCK,
-    }
+pub fn in_block_tag(state: BlockState, tag: soulshale_data::tags::BlockTag) -> bool {
+    crate::tags::block_known(state.block().0, tag).unwrap_or_else(|| {
+        tag == soulshale_data::tags::block::ANIMALS_SPAWNABLE_ON
+            && state.block() == ids::GRASS_BLOCK
+    })
 }
 
 /// `Monster.isDarkEnoughToSpawn`.

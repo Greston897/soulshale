@@ -78,7 +78,13 @@ pub fn register_goals(m: &mut MobData) {
     g.add(1, fam(FamGoal::ClimbPowderSnow));
     g.add(1, fam(FamGoal::Rabbit(Goal::Panic { pos: Vec3::ZERO })));
     g.add(2, G::breed(0.8));
-    g.add(3, G::tempt(1.0, TemptItems::Tag("minecraft:rabbit_food")));
+    g.add(
+        3,
+        G::tempt(
+            1.0,
+            TemptItems::Tag(soulshale_data::tags::item::RABBIT_FOOD),
+        ),
+    );
     let players: TargetFilter = player;
     let wolves: TargetFilter = wolf;
     let monsters: TargetFilter = crate::mob::common::enemy;

@@ -542,7 +542,7 @@ fn block_traversal_possible(
     if !careful {
         return no_collisions;
     }
-    if crate::mob::spawn::in_block_tag(state, "minecraft:happy_ghast_avoids") {
+    if crate::mob::spawn::in_block_tag(state, soulshale_data::tags::block::HAPPY_GHAST_AVOIDS) {
         return false;
     }
     let fluid = state.fluid_state();
@@ -719,11 +719,11 @@ pub fn goal_every_tick(g: &GhastGoal) -> bool {
 /// harness, else the food.
 fn tempts(m: &MobData, item: u16) -> bool {
     let tag = if !harnessed(m) && !m.baby {
-        "minecraft:happy_ghast_tempt_items"
+        soulshale_data::tags::item::HAPPY_GHAST_TEMPT_ITEMS
     } else {
-        "minecraft:happy_ghast_food"
+        soulshale_data::tags::item::HAPPY_GHAST_FOOD
     };
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// The nearest player within the tempt range (16) holding a tempting item.

@@ -319,8 +319,10 @@ fn free_at(level: &Level, pos: BlockPos) -> bool {
     let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);
     !(full
         && !crate::survival::blocks::never_suffocating(block)
-        && crate::player::play::game_data()
-            .is_none_or(|d| d.block_in_tag(block.0, "minecraft:causes_suffocation")))
+        && crate::player::play::game_data().is_none_or(|d| {
+            d.tags
+                .block(block.0, soulshale_data::tags::block::CAUSES_SUFFOCATION)
+        }))
 }
 
 /// A plugin's `startSleepInBed(pos, force)` (Bukkit's `HumanEntity.sleep`) on the bed at `pos`

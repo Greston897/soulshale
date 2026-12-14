@@ -235,9 +235,9 @@ pub fn item_name(stack: &ItemStack) -> &'static str {
 }
 
 /// `stack.is(tag)` for an item tag.
-pub fn in_tag(stack: &ItemStack, tag: &str) -> bool {
+pub fn in_tag(stack: &ItemStack, tag: soulshale_data::tags::ItemTag) -> bool {
     !stack.is_empty()
-        && crate::player::play::game_data().is_some_and(|d| d.item_in_tag(stack.item, tag))
+        && crate::player::play::game_data().is_some_and(|d| d.tags.item(stack.item, tag))
 }
 
 /// The `DyeColor` id of a stack's `dye` component (`DataComponents.DYE`, patched or the
@@ -674,20 +674,21 @@ impl FamilyHooks for Hooks {
 
     fn is_food(kind: Kind, item: u16) -> bool {
         let tag = match kind {
-            Kind::Horse | Kind::Donkey | Kind::Mule | Kind::SkeletonHorse => "minecraft:horse_food",
-            Kind::ZombieHorse => "minecraft:zombie_horse_food",
-            Kind::Llama | Kind::TraderLlama => "minecraft:llama_food",
-            Kind::Wolf => "minecraft:wolf_food",
-            Kind::Cat => "minecraft:cat_food",
-            Kind::Ocelot => "minecraft:ocelot_food",
-            Kind::Parrot => "minecraft:parrot_food",
-            Kind::Fox => "minecraft:fox_food",
-            Kind::Panda => "minecraft:panda_food",
-            Kind::PolarBear => "minecraft:polar_bear_food",
-            Kind::Rabbit => "minecraft:rabbit_food",
+            Kind::Horse | Kind::Donkey | Kind::Mule | Kind::SkeletonHorse => {
+                soulshale_data::tags::item::HORSE_FOOD
+            }
+            Kind::ZombieHorse => soulshale_data::tags::item::ZOMBIE_HORSE_FOOD,
+            Kind::Llama | Kind::TraderLlama => soulshale_data::tags::item::LLAMA_FOOD,
+            Kind::Wolf => soulshale_data::tags::item::WOLF_FOOD,
+            Kind::Cat => soulshale_data::tags::item::CAT_FOOD,
+            Kind::Ocelot => soulshale_data::tags::item::OCELOT_FOOD,
+            Kind::Parrot => soulshale_data::tags::item::PARROT_FOOD,
+            Kind::Fox => soulshale_data::tags::item::FOX_FOOD,
+            Kind::Panda => soulshale_data::tags::item::PANDA_FOOD,
+            Kind::Rabbit => soulshale_data::tags::item::RABBIT_FOOD,
             _ => return false,
         };
-        crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+        crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
     }
 
     fn anger_range(_kind: Kind) -> (i32, i32) {
@@ -1201,7 +1202,10 @@ impl FamilyHooks for Hooks {
 fn climb_powder_snow_can_use(t: &Tick<'_, '_>) -> bool {
     let m = t.mob_ref();
     if !(m.was_in_powder_snow || m.in_powder_snow)
-        || !crate::effect::entity_in_tag(m.kind.type_id(), "minecraft:powder_snow_walkable_mobs")
+        || !crate::effect::entity_in_tag(
+            m.kind.type_id(),
+            soulshale_data::tags::entity_type::POWDER_SNOW_WALKABLE_MOBS,
+        )
     {
         return false;
     }

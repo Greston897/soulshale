@@ -278,9 +278,16 @@ pub fn attackables_sensor(t: &mut Tick<'_, '_>) {
         |t, id| {
             bh::dist_sqr(t, id) <= 64.0
                 && t.ents.mob(id).is_some_and(|m| m.fluids.in_water())
-                && (brain::sensor::in_entity_tag(t, id, "minecraft:axolotl_always_hostiles")
-                    || (!hunting_cooldown
-                        && brain::sensor::in_entity_tag(t, id, "minecraft:axolotl_hunt_targets")))
+                && (brain::sensor::in_entity_tag(
+                    t,
+                    id,
+                    soulshale_data::tags::entity_type::AXOLOTL_ALWAYS_HOSTILES,
+                ) || (!hunting_cooldown
+                    && brain::sensor::in_entity_tag(
+                        t,
+                        id,
+                        soulshale_data::tags::entity_type::AXOLOTL_HUNT_TARGETS,
+                    )))
         },
         &mut candidates,
     );
@@ -441,7 +448,8 @@ pub fn bucket_or_feed(ix: &mut Interact<'_, '_>) -> Interaction {
     let Some(kind) = ix.ents.mob(ix.target).map(|m| m.kind) else {
         return Interaction::Pass;
     };
-    if kind == crate::mob::Kind::Tadpole && super::item_in_tag(ix.stack.item, "minecraft:frog_food")
+    if kind == crate::mob::Kind::Tadpole
+        && super::item_in_tag(ix.stack.item, soulshale_data::tags::item::FROG_FOOD)
     {
         let fed = super::frog::feed_tadpole(ix);
         if fed != Interaction::Pass {

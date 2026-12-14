@@ -21,7 +21,7 @@ pub fn random_teleport(
     ents: &mut Entities,
     id: EntityId,
     to: Vec3,
-    avoid: &str,
+    avoid: soulshale_data::tags::BlockTag,
 ) -> bool {
     let to = level.border.clamp_vec(to.x, to.y, to.z);
     let mut pos = BlockPos::containing(to.x, to.y, to.z);
@@ -32,7 +32,8 @@ pub fn random_teleport(
     while pos.y > level.min_y() {
         pos = BlockPos::new(pos.x, pos.y - 1, pos.z);
         let state = level.block(pos);
-        if super::spawn::in_block_tag(state, "minecraft:entities_can_teleport_to") {
+        if super::spawn::in_block_tag(state, soulshale_data::tags::block::ENTITIES_CAN_TELEPORT_TO)
+        {
             if super::spawn::in_block_tag(state, avoid) {
                 return false;
             }
@@ -111,7 +112,7 @@ pub fn consume_teleport(
             ents,
             id,
             Vec3::new(x, y, z),
-            "minecraft:consumable_does_not_teleport_to",
+            soulshale_data::tags::block::CONSUMABLE_DOES_NOT_TELEPORT_TO,
         ) {
             continue;
         }

@@ -1134,7 +1134,10 @@ fn angers(
     let id = types.get(source.kind).id.as_str();
     !(id == "minecraft:wind_charge"
         && ents.store.get(target).is_some_and(|e| {
-            crate::effect::entity_in_tag(e.kind(), "minecraft:no_anger_from_wind_charge")
+            crate::effect::entity_in_tag(
+                e.kind(),
+                soulshale_data::tags::entity_type::NO_ANGER_FROM_WIND_CHARGE,
+            )
         }))
 }
 

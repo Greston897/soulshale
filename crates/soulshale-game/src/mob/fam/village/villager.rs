@@ -402,8 +402,8 @@ pub fn villager_food(item: u16) -> Option<i32> {
     }
 }
 
-fn item_in_tag(item: u16, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+fn item_in_tag(item: u16, tag: soulshale_data::tags::ItemTag) -> bool {
+    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// `countFoodPointsInInventory`.
@@ -428,11 +428,9 @@ pub fn wants_more_food(m: &MobData) -> bool {
 
 /// `hasFarmSeeds`.
 pub fn has_farm_seeds(m: &MobData) -> bool {
-    state(m)
-        .merchant
-        .inventory
-        .iter()
-        .any(|s| !s.is_empty() && item_in_tag(s.item, "minecraft:villager_plantable_seeds"))
+    state(m).merchant.inventory.iter().any(|s| {
+        !s.is_empty() && item_in_tag(s.item, soulshale_data::tags::item::VILLAGER_PLANTABLE_SEEDS)
+    })
 }
 
 /// `canBreed`: enough food, awake and an adult without breeding cooldown.
@@ -468,7 +466,7 @@ pub fn eat_and_digest(m: &mut MobData) {
 /// `wantsToPickUp`.
 pub fn wants_to_pick_up(m: &MobData, stack: &ItemStack) -> bool {
     let item = stack.item;
-    (item_in_tag(item, "minecraft:villager_picks_up")
+    (item_in_tag(item, soulshale_data::tags::item::VILLAGER_PICKS_UP)
         || stack_villager_food(stack).is_some()
         || requested_items(vs(m).profession).contains(&item))
         && can_add_item(&state(m).merchant.inventory, stack)

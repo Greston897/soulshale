@@ -112,7 +112,9 @@ pub fn is_wither_friend(kind: soulshale_data::entity::EntityTypeId) -> bool {
         "minecraft:wither",
         "minecraft:phantom",
     ];
-    if let Some(b) = crate::entity_tags::has(kind, crate::entity_tags::bit::WITHER_FRIENDS) {
+    if let Some(b) =
+        crate::tags::entity_known(kind, soulshale_data::tags::entity_type::WITHER_FRIENDS)
+    {
         return b;
     }
     IDS.get_or_init(|| {

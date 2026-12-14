@@ -85,12 +85,9 @@ pub fn crafting_enchantments(stack: &ItemStack) -> Vec<(u32, i32)> {
 
 /// `state.is(BlockTags.ANVIL)` (the anvil class without data packs).
 pub(crate) fn is_anvil_block(state: soulshale_data::block::BlockState) -> bool {
-    match crate::player::play::game_data() {
-        Some(d) if d.block_tags.contains_key("minecraft:anvil") => {
-            d.block_in_tag(state.block().0, "minecraft:anvil")
-        }
-        _ => state.block().info().kind == soulshale_data::block::BlockKind::AnvilBlock,
-    }
+    crate::tags::block_known(state.block().0, soulshale_data::tags::block::ANVIL).unwrap_or_else(
+        || state.block().info().kind == soulshale_data::block::BlockKind::AnvilBlock,
+    )
 }
 
 /// `EnchantmentHelper.canStoreEnchantments`: the stack has its enchantment component (every

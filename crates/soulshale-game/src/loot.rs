@@ -678,7 +678,7 @@ pub struct LootTables {
     unsupported: Vec<String>,
     /// The block tags of the same packs (sorted block ids by tag id), for block predicates
     /// with a tag; `None`: the installed game data's.
-    block_tags: Option<std::sync::Arc<HashMap<String, Vec<u16>>>>,
+    block_tags: Option<std::sync::Arc<crate::tags::TagIndex>>,
     /// The tags of predicates, item modifiers and loot tables.
     tags: LootTags,
     /// The slot sources (`data/<ns>/slot_source/`) as JSON, parsed where they are used
@@ -890,13 +890,11 @@ enum BlockSet {
 }
 
 impl BlockSet {
-    fn contains(&self, block: BlockId, tags: Option<&HashMap<String, Vec<u16>>>) -> bool {
+    fn contains(&self, block: BlockId, tags: Option<&crate::tags::TagIndex>) -> bool {
         match self {
             BlockSet::Ids(ids) => ids.contains(&block),
             BlockSet::Tag(tag) => match tags {
-                Some(tags) => tags
-                    .get(&**tag)
-                    .is_some_and(|v| v.binary_search(&block.0).is_ok()),
+                Some(tags) => tags.block_named(block.0, tag),
                 None => {
                     crate::player::play::game_data().is_some_and(|d| d.block_in_tag(block.0, tag))
                 }

@@ -204,7 +204,10 @@ pub fn register_goals(m: &mut MobData) {
             g.add(0, G::Float);
             g.add(
                 3,
-                G::tempt(1.25, TemptItems::Tag("minecraft:zombie_horse_food")),
+                G::tempt(
+                    1.25,
+                    TemptItems::Tag(soulshale_data::tags::item::ZOMBIE_HORSE_FOOD),
+                ),
             );
         }
         _ => {
@@ -212,7 +215,10 @@ pub fn register_goals(m: &mut MobData) {
             g.add(1, G::panic(1.2));
             g.add(
                 3,
-                G::tempt(1.25, TemptItems::Tag("minecraft:horse_tempt_items")),
+                G::tempt(
+                    1.25,
+                    TemptItems::Tag(soulshale_data::tags::item::HORSE_TEMPT_ITEMS),
+                ),
             );
         }
     }

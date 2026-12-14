@@ -233,8 +233,12 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 pub fn is_in_playlist_mode(level: &Level, pos: BlockPos) -> bool {
     let above = pos.above();
     let state = level.block(above);
-    let in_tag = crate::player::play::game_data()
-        .is_some_and(|d| d.block_in_tag(state.block().0, "minecraft:jukebox_containers"));
+    let in_tag = crate::player::play::game_data().is_some_and(|d| {
+        d.tags.block(
+            state.block().0,
+            soulshale_data::tags::block::JUKEBOX_CONTAINERS,
+        )
+    });
     in_tag
         && super::container::items(level, above).is_some()
         && (!is_chest(state) || matches!(state.get(CHEST_TYPE), None | Some(ChestType::Single)))

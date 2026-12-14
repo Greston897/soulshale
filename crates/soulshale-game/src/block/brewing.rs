@@ -81,7 +81,10 @@ impl Default for BrewingStand {
 pub fn is_potion_input(stack: &ItemStack) -> bool {
     crate::player::play::game_data().is_some_and(|d| {
         d.recipes.brewing.iter().any(|r| r.input.test(stack))
-            || d.item_in_tag(stack.item, "minecraft:brewing_potion_inputs")
+            || d.tags.item(
+                stack.item,
+                soulshale_data::tags::item::BREWING_POTION_INPUTS,
+            )
     })
 }
 

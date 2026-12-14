@@ -542,9 +542,12 @@ pub fn deflects(ents: &Entities, target: EntityId, projectile: EntityTypeId) -> 
     if projectile == ids::WIND_CHARGE || projectile == ids::BREEZE_WIND_CHARGE {
         return false;
     }
-    ents.store
-        .get(target)
-        .is_some_and(|e| crate::effect::entity_in_tag(e.kind(), "minecraft:deflects_projectiles"))
+    ents.store.get(target).is_some_and(|e| {
+        crate::effect::entity_in_tag(
+            e.kind(),
+            soulshale_data::tags::entity_type::DEFLECTS_PROJECTILES,
+        )
+    })
 }
 
 /// `Breeze.PROJECTILE_DEFLECTION`: the deflect sound at the breeze, then

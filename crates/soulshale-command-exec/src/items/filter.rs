@@ -148,7 +148,7 @@ fn component_type(name: &str) -> Result<u16, CommandError> {
 /// The enchantment ids of a holder set (an id, `#tag` or a list).
 fn enchantment_set(tag: &Tag, env: &Env<'_>) -> Option<Vec<u32>> {
     let data = soulshale_game::player::play::game_data()?;
-    let id = |name: &str| data.enchantments.get(&*qualify(name)).copied();
+    let id = |name: &str| data.enchantment_id(&qualify(name));
     match tag {
         Tag::String(s) => match HolderSetRef::parse(s) {
             HolderSetRef::Tag(t) => Some(

@@ -708,18 +708,18 @@ pub fn sulfur_persistent(m: &MobData) -> bool {
     has_body_item(m) || cs(m).is_some_and(|c| c.from_bucket)
 }
 
-fn in_tag(item: u16, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+fn in_tag(item: u16, tag: soulshale_data::tags::ItemTag) -> bool {
+    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// `#sulfur_cube_food` (what babies eat).
 pub fn sulfur_is_food(item: u16) -> bool {
-    in_tag(item, "minecraft:sulfur_cube_food")
+    in_tag(item, soulshale_data::tags::item::SULFUR_CUBE_FOOD)
 }
 
 /// `isSwallowableItem`.
 pub(crate) fn swallowable(s: &ItemStack) -> bool {
-    !s.is_empty() && in_tag(s.item, "minecraft:sulfur_cube_swallowable")
+    !s.is_empty() && in_tag(s.item, soulshale_data::tags::item::SULFUR_CUBE_SWALLOWABLE)
 }
 
 /// `getEntityBounciness` of a sulfur cube (its archetypes' `bounciness`).

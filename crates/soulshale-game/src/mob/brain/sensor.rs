@@ -33,7 +33,7 @@ pub enum SensorKind {
     /// `IS_IN_WATER`.
     IsInWater,
     /// `TemptingSensor`: an item tag, or the animal's food (`None`).
-    Tempting(Option<&'static str>),
+    Tempting(Option<soulshale_data::tags::ItemTag>),
     /// `MobSensor(scanRate, mobTest, readyTest, memory, ttl)`.
     Mob {
         scan_rate: i32,
@@ -342,12 +342,15 @@ fn hurt_by(t: &mut Tick<'_, '_>) {
 }
 
 /// Whether an entity's type is in an entity type tag of the data packs.
-pub fn in_entity_tag(t: &Tick<'_, '_>, id: EntityId, tag: &str) -> bool {
-    use crate::predicate::EntityTags;
+pub fn in_entity_tag(
+    t: &Tick<'_, '_>,
+    id: EntityId,
+    tag: soulshale_data::tags::EntityTypeTag,
+) -> bool {
     let Some(kind) = t.ents.store.get(id).map(|e| e.kind()) else {
         return false;
     };
-    crate::player::play::game_data().is_some_and(|d| d.entity_in_tag(kind, tag))
+    crate::player::play::game_data().is_some_and(|d| d.tags.entity(kind, tag))
 }
 
 /// Whether an entity is a baby (players never are).
@@ -366,7 +369,11 @@ fn nearest_adult(t: &mut Tick<'_, '_>, any_type: bool) {
             return false;
         };
         let matches = if any_type {
-            in_entity_tag(t, id, "minecraft:followable_friendly_mobs")
+            in_entity_tag(
+                t,
+                id,
+                soulshale_data::tags::entity_type::FOLLOWABLE_FRIENDLY_MOBS,
+            )
         } else {
             m.kind == own
         };
@@ -376,7 +383,7 @@ fn nearest_adult(t: &mut Tick<'_, '_>, any_type: bool) {
 }
 
 /// `TemptingSensor`: the nearest player in the tempt range holding a temptation in a hand.
-fn tempting(t: &mut Tick<'_, '_>, tag: Option<&'static str>) {
+fn tempting(t: &mut Tick<'_, '_>, tag: Option<soulshale_data::tags::ItemTag>) {
     // `range((float) getAttributeValue(TEMPT_RANGE))`, at least 2 blocks.
     let range = f64::from(crate::mob::mob_tempt_range(t.mob_ref()) as f32);
     let reach = range.max(2.0);
@@ -401,7 +408,7 @@ fn tempting(t: &mut Tick<'_, '_>, tag: Option<&'static str>) {
                 !stack.is_empty()
                     && match tag {
                         Some(tag) => crate::player::play::game_data()
-                            .is_some_and(|d| d.item_in_tag(stack.item, tag)),
+                            .is_some_and(|d| d.tags.item(stack.item, tag)),
                         None => crate::mob::animal::is_food(kind, stack.item),
                     }
             });

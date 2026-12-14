@@ -308,11 +308,11 @@ pub fn handle_start_jump(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, s
 /// `isFood`: taming items for wild adults, the food else.
 fn is_food(m: &MobData, item: u16) -> bool {
     let tag = if !m.tame && !m.baby {
-        "minecraft:nautilus_taming_items"
+        soulshale_data::tags::item::NAUTILUS_TAMING_ITEMS
     } else {
-        "minecraft:nautilus_food"
+        soulshale_data::tags::item::NAUTILUS_FOOD
     };
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// `AbstractNautilus.mobInteract`.
@@ -366,8 +366,12 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 
 /// `usePlayerItem`: bucket food leaves a water bucket.
 fn use_food(ix: &mut Interact<'_, '_>) {
-    let bucket = crate::player::play::game_data()
-        .is_some_and(|d| d.item_in_tag(ix.stack.item, "minecraft:nautilus_bucket_food"));
+    let bucket = crate::player::play::game_data().is_some_and(|d| {
+        d.tags.item(
+            ix.stack.item,
+            soulshale_data::tags::item::NAUTILUS_BUCKET_FOOD,
+        )
+    });
     if bucket {
         if let Some(water) = soulshale_data::registry::ITEM.id("minecraft:water_bucket") {
             animal::fill_held(

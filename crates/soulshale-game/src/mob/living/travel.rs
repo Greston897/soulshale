@@ -98,9 +98,9 @@ pub fn base_travel(t: &mut Tick<'_, '_>, input: Vec3) {
 fn float_in_liquid_while_ridden(t: &mut Tick<'_, '_>) {
     use super::super::Kind;
     let kind = t.mob_ref().kind;
-    let floats = crate::entity_tags::has(
+    let floats = crate::tags::entity_known(
         kind.type_id(),
-        crate::entity_tags::bit::CAN_FLOAT_WHILE_RIDDEN,
+        soulshale_data::tags::entity_type::CAN_FLOAT_WHILE_RIDDEN,
     )
     .unwrap_or(matches!(
         kind,
@@ -179,9 +179,11 @@ fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
     // `onClimbable() || wasInPowderSnow && PowderSnowBlock.canEntityWalkOnPowderSnow(this)`.
     let snow_climb = t.mob_ref().was_in_powder_snow && {
         let m = t.mob_ref();
-        crate::effect::entity_in_tag(m.kind.type_id(), "minecraft:powder_snow_walkable_mobs")
-            || m.equipment.get(crate::item::EquipmentSlot::Feet).item
-                == soulshale_data::item::ids::LEATHER_BOOTS.0
+        crate::effect::entity_in_tag(
+            m.kind.type_id(),
+            soulshale_data::tags::entity_type::POWDER_SNOW_WALKABLE_MOBS,
+        ) || m.equipment.get(crate::item::EquipmentSlot::Feet).item
+            == soulshale_data::item::ids::LEATHER_BOOTS.0
     };
     if (t.mob_ref().horizontal_collision || t.mob_ref().jumping) && (climbable || snow_climb) {
         movement.y = 0.2;
@@ -539,9 +541,9 @@ fn snow_collision(m: &super::super::MobData, aabb: Aabb) -> physics::SnowCollisi
     use super::super::Kind;
     if m.fall_distance > 2.5 {
         physics::SnowCollision::Falling
-    } else if crate::entity_tags::has(
+    } else if crate::tags::entity_known(
         m.kind.type_id(),
-        crate::entity_tags::bit::POWDER_SNOW_WALKABLE_MOBS,
+        soulshale_data::tags::entity_type::POWDER_SNOW_WALKABLE_MOBS,
     )
     .unwrap_or(matches!(
         m.kind,

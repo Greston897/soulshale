@@ -283,7 +283,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
         let is_arrow = |s: &crate::item::ItemStack| {
             !s.is_empty()
                 && crate::player::play::game_data()
-                    .is_some_and(|d| d.item_in_tag(s.item, "minecraft:arrows"))
+                    .is_some_and(|d| d.tags.item(s.item, soulshale_data::tags::item::ARROWS))
         };
         let ammo = if is_arrow(off) {
             Some(off.clone())

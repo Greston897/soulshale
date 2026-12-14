@@ -1052,20 +1052,20 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     let rules = match (t.mob_ref().kind, riding_baby) {
         (Kind::Giant, _) => return,
         (Kind::Drowned, false) => PickupRules {
-            wants: |_, s| zombie_wants(false, s) && !in_tag(s, "minecraft:spears"),
-            preferred_weapon: Some("minecraft:drowned_preferred_weapons"),
+            wants: |_, s| zombie_wants(false, s) && !in_tag(s, soulshale_data::tags::item::SPEARS),
+            preferred_weapon: Some(soulshale_data::tags::item::DROWNED_PREFERRED_WEAPONS),
         },
         (Kind::Drowned, true) => PickupRules {
-            wants: |_, s| zombie_wants(true, s) && !in_tag(s, "minecraft:spears"),
-            preferred_weapon: Some("minecraft:drowned_preferred_weapons"),
+            wants: |_, s| zombie_wants(true, s) && !in_tag(s, soulshale_data::tags::item::SPEARS),
+            preferred_weapon: Some(soulshale_data::tags::item::DROWNED_PREFERRED_WEAPONS),
         },
         (Kind::Frostbite, false) => PickupRules {
             wants: |_, s| zombie_wants(false, s),
-            preferred_weapon: Some("minecraft:frostbite_preferred_weapons"),
+            preferred_weapon: Some(soulshale_data::tags::item::FROSTBITE_PREFERRED_WEAPONS),
         },
         (Kind::Frostbite, true) => PickupRules {
             wants: |_, s| zombie_wants(true, s),
-            preferred_weapon: Some("minecraft:frostbite_preferred_weapons"),
+            preferred_weapon: Some(soulshale_data::tags::item::FROSTBITE_PREFERRED_WEAPONS),
         },
         (Kind::ZombifiedPiglin, false) => PickupRules {
             wants: |_, s| zombie_can_hold(false, s),
@@ -1087,13 +1087,13 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
 }
 
-fn in_tag(s: &ItemStack, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(s.item, tag))
+fn in_tag(s: &ItemStack, tag: soulshale_data::tags::ItemTag) -> bool {
+    crate::player::play::game_data().is_some_and(|d| d.tags.item(s.item, tag))
 }
 
 /// `Zombie.canHoldItem`: babies riding something do not take eggs.
 fn zombie_can_hold(riding_baby: bool, s: &ItemStack) -> bool {
-    !(riding_baby && in_tag(s, "minecraft:eggs"))
+    !(riding_baby && in_tag(s, soulshale_data::tags::item::EGGS))
 }
 
 /// `Zombie.wantsToPickUp`: never glow ink sacs.

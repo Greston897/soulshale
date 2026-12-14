@@ -1098,8 +1098,10 @@ fn retrieve(
                 ya * 0.1 + (xa * xa + ya * ya + za * za).sqrt().sqrt() * 0.08,
                 za * 0.1,
             );
-            let fish = crate::player::play::game_data()
-                .is_some_and(|data| data.item_in_tag(stack.item, "minecraft:fishes"));
+            let fish = crate::player::play::game_data().is_some_and(|data| {
+                data.tags
+                    .item(stack.item, soulshale_data::tags::item::FISHES)
+            });
             env.out.push(crate::survival::Effect::DropItem {
                 dropper: None,
                 random: item_random,

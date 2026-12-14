@@ -1,7 +1,7 @@
 //! `cargo xtask place-tags`: rewrites the built-in block tag lists of
 //! `crates/soulshale-game/src/block/place/tags.rs` from Vanilla's data pack.
 //!
-//! Each `Tag::new(<slot>, "<tag>", &[<block ids>])` there holds the tag's resolved block ids
+//! Each `Tag::new(<handle>, "<tag>", &[<block ids>])` there holds the tag's resolved block ids
 //! (protocol ids of `minecraft:block`), which move whenever a version inserts blocks. The lists
 //! are resolved from `data/minecraft/tags/block/*.json` of the server jar (nested `#tags`
 //! included, optional entries of unknown blocks skipped) and the file is formatted afterwards.

@@ -26,15 +26,15 @@ impl physics::Blocks for EnvBlocks<'_> {
 /// `#entities_can_teleport_to` (without loaded tags: `blocksMotion`, solid and not cobweb or
 /// bamboo sapling).
 fn can_teleport_onto(state: BlockState) -> bool {
-    const TAG: &str = "minecraft:entities_can_teleport_to";
-    match crate::player::play::game_data() {
-        Some(d) if d.block_tags.contains_key(TAG) => d.block_in_tag(state.block().0, TAG),
-        _ => {
-            state.block() != ids::COBWEB
-                && state.block() != ids::BAMBOO_SAPLING
-                && crate::mob::nav::is_solid(state)
-        }
-    }
+    crate::tags::block_known(
+        state.block().0,
+        soulshale_data::tags::block::ENTITIES_CAN_TELEPORT_TO,
+    )
+    .unwrap_or_else(|| {
+        state.block() != ids::COBWEB
+            && state.block() != ids::BAMBOO_SAPLING
+            && crate::mob::nav::is_solid(state)
+    })
 }
 
 /// `TeleportRandomlyConsumeEffect.apply` of a player. The tries draw from the player's own

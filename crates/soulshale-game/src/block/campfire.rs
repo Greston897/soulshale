@@ -218,8 +218,10 @@ fn use_item_on(
         }
         return ItemInteraction::Done(Interaction::Consume);
     }
-    let douses = crate::player::play::game_data()
-        .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:douses_campfires"));
+    let douses = crate::player::play::game_data().is_some_and(|d| {
+        d.tags
+            .item(stack.item, soulshale_data::tags::item::DOUSES_CAMPFIRES)
+    });
     if douses && state.flag(LIT) {
         level.level_event(None, 1009, pos, 0);
         level.game_event_block(

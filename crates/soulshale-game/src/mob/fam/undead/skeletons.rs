@@ -512,21 +512,26 @@ pub(crate) fn shear(
 pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     let rules = if t.mob_ref().kind == Kind::WitherSkeleton {
         PickupRules {
-            wants: |_, s| !in_tag(s, "minecraft:wither_skeleton_disliked_weapons"),
+            wants: |_, s| {
+                !in_tag(
+                    s,
+                    soulshale_data::tags::item::WITHER_SKELETON_DISLIKED_WEAPONS,
+                )
+            },
             preferred_weapon: None,
         }
     } else {
         PickupRules {
-            wants: |_, s| !in_tag(s, "minecraft:spears"),
-            preferred_weapon: Some("minecraft:skeleton_preferred_weapons"),
+            wants: |_, s| !in_tag(s, soulshale_data::tags::item::SPEARS),
+            preferred_weapon: Some(soulshale_data::tags::item::SKELETON_PREFERRED_WEAPONS),
         }
     };
     // `onEquipItem` reassesses the weapon goal (`crate::equip::mob_on_equip`).
     equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
 }
 
-fn in_tag(s: &ItemStack, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(s.item, tag))
+fn in_tag(s: &ItemStack, tag: soulshale_data::tags::ItemTag) -> bool {
+    crate::player::play::game_data().is_some_and(|d| d.tags.item(s.item, tag))
 }
 
 // --- Client data and storage ------------------------------------------------------------

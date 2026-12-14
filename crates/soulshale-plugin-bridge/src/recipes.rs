@@ -261,8 +261,7 @@ pub(super) fn add(global: &dyn PluginFrame, id: String, json: Value) -> Result<b
     if plugin.contains(&id) || game.recipes.contains(&id) && !plugin.ever_added(&id) {
         return Ok(false);
     }
-    let tags = std::sync::Arc::clone(&game.item_tags);
-    Recipes::check(&id, &json, &|tag| tags.get(tag).cloned())
+    Recipes::check(&id, &json, &|tag| game.tag_entries("minecraft:item", tag))
         .map_err(|e| Error::invalid(format!("the recipe manager rejects the recipe: {e}")))?;
     if !global.parts().systems.packs.plugin_recipes.insert(id, json) {
         return Ok(false);

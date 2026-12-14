@@ -269,7 +269,7 @@ pub fn can_replace_current_item(
     new: &ItemStack,
     current: &ItemStack,
     slot: EquipmentSlot,
-    preferred_weapon: Option<&str>,
+    preferred_weapon: Option<soulshale_data::tags::ItemTag>,
 ) -> bool {
     if current.is_empty() {
         return true;
@@ -306,7 +306,7 @@ pub fn can_replace_current_item(
     }
     if let Some(tag) = preferred_weapon {
         let in_tag = |s: &ItemStack| {
-            crate::player::play::game_data().is_some_and(|d| d.item_in_tag(s.item, tag))
+            crate::player::play::game_data().is_some_and(|d| d.tags.item(s.item, tag))
         };
         let (n, c) = (in_tag(new), in_tag(current));
         if c && !n {
@@ -331,7 +331,7 @@ pub struct PickupRules {
     /// `canHoldItem` / `wantsToPickUp` of the stack.
     pub wants: fn(&MobData, &ItemStack) -> bool,
     /// `getPreferredWeaponType`.
-    pub preferred_weapon: Option<&'static str>,
+    pub preferred_weapon: Option<soulshale_data::tags::ItemTag>,
 }
 
 impl Default for PickupRules {

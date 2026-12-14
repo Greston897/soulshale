@@ -271,7 +271,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         return Interaction::Pass;
     };
     let tame = m.tame;
-    if !tame && in_tag(ix.stack, "minecraft:parrot_food") {
+    if !tame && in_tag(ix.stack, soulshale_data::tags::item::PARROT_FOOD) {
         consume(ix);
         let pitch = ix.ents.mob_mut(ix.target).map_or(1.0, |m| {
             1.0 + (m.random.next_float() - m.random.next_float()) * 0.2
@@ -296,7 +296,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         dirty(ix);
         return Interaction::Success;
     }
-    if in_tag(ix.stack, "minecraft:parrot_poisonous_food") {
+    if in_tag(ix.stack, soulshale_data::tags::item::PARROT_POISONOUS_FOOD) {
         consume(ix);
         if let Some(m) = ix.ents.mob_mut(ix.target) {
             crate::effect::living::add_to_mob(

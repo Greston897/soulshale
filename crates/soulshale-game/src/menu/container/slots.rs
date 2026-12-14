@@ -219,8 +219,10 @@ impl MenuSlots for ContainerView<'_> {
             // `MerchantResultSlot.mayPlace`.
             MenuKind::Merchant => i != 2,
             // `BeaconMenu.PaymentSlot`.
-            MenuKind::Beacon => crate::player::play::game_data()
-                .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:beacon_payment_items")),
+            MenuKind::Beacon => crate::player::play::game_data().is_some_and(|d| {
+                d.tags
+                    .item(stack.item, soulshale_data::tags::item::BEACON_PAYMENT_ITEMS)
+            }),
             MenuKind::Mount { .. } => match self.menu.storage {
                 Storage::Mount(id) => self.mount_may_place(id, i, stack),
                 _ => false,

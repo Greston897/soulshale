@@ -38,7 +38,11 @@ pub(crate) fn map_invisible(inventory: &crate::inventory::PlayerInventory) -> bo
     };
     ARMOR.iter().any(|&slot| {
         let s = inventory.equipment(slot);
-        !s.is_empty() && data.item_in_tag(s.item, "minecraft:map_invisibility_equipment")
+        !s.is_empty()
+            && data.tags.item(
+                s.item,
+                soulshale_data::tags::item::MAP_INVISIBILITY_EQUIPMENT,
+            )
     })
 }
 

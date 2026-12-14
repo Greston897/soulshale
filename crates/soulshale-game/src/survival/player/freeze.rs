@@ -33,7 +33,7 @@ pub(super) fn player_can_freeze(player: &PlayerData) -> bool {
     .into_iter()
     .any(|slot| {
         let id = crate::item::item_id(player.inventory.equipment(slot));
-        crate::entity_tags::item_in_tag(id.0, "minecraft:freeze_immune_wearables")
+        crate::tags::item_known(id.0, soulshale_data::tags::item::FREEZE_IMMUNE_WEARABLES)
             .unwrap_or_else(|| leather.contains(&id))
     })
 }

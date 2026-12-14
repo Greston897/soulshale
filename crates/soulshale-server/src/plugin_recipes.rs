@@ -25,8 +25,12 @@ pub(crate) fn changed(global: &Global, frame: &std::sync::Arc<crate::frame::Fram
             // Reloads and rebuilds load one at a time, so they are applied in order.
             let _serial = global.systems.packs.serial();
             let roots = global.systems.packs.roots();
-            let tags = Arc::clone(&global.world.game().item_tags);
-            let recipes = Recipes::load_with(&roots, &|tag| tags.get(tag).cloned(), &extra);
+            let game = global.world.game();
+            let recipes = Recipes::load_with(
+                &roots,
+                &|tag| game.tag_entries("minecraft:item", tag),
+                &extra,
+            );
             let recipes = Arc::new(recipes);
             match frame.handle.get() {
                 Some(handle) => {

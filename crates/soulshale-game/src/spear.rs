@@ -685,7 +685,10 @@ pub fn stab_attack(
         cause_extra_knockback(ents, env, a, target, amount, old_movement, (damage, true));
     }
     let dismountable = ents.store.get(target).is_some_and(|e| {
-        !crate::effect::entity_in_tag(e.kind(), "minecraft:cannot_be_dismounted_by_item_usage")
+        !crate::effect::entity_in_tag(
+            e.kind(),
+            soulshale_data::tags::entity_type::CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE,
+        )
     });
     if dismounts && ents.vehicle_of(target).is_some() && dismountable {
         affected = true;
@@ -776,7 +779,10 @@ fn player_stab_attack(
         cause_extra_knockback(ents, env, a, target, amount, old_movement, (total, true));
     }
     let dismountable = ents.store.get(target).is_some_and(|e| {
-        !crate::effect::entity_in_tag(e.kind(), "minecraft:cannot_be_dismounted_by_item_usage")
+        !crate::effect::entity_in_tag(
+            e.kind(),
+            soulshale_data::tags::entity_type::CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE,
+        )
     });
     let mut dismounted = false;
     if stab.dismounts && ents.vehicle_of(target).is_some() && dismountable {

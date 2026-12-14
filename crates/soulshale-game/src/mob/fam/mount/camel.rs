@@ -120,7 +120,8 @@ pub fn init(m: &mut MobData) {
 pub fn check_spawn_rules(level: &Level, pos: BlockPos) -> bool {
     let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
     let (sky, block) = level.light(pos);
-    crate::mob::spawn::in_block_tag(below, "minecraft:camels_spawnable_on") && sky.max(block) > 8
+    crate::mob::spawn::in_block_tag(below, soulshale_data::tags::block::CAMELS_SPAWNABLE_ON)
+        && sky.max(block) > 8
 }
 
 /// `finalizeSpawn`: the camel stands fully.

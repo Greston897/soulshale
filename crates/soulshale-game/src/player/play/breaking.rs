@@ -513,7 +513,8 @@ fn player_will_destroy(
     let state = if state.block() == soulshale_data::block::ids::DECORATED_POT
         && ctx
             .data
-            .item_in_tag(tool.item, "minecraft:breaks_decorated_pots")
+            .tags
+            .item(tool.item, soulshale_data::tags::item::BREAKS_DECORATED_POTS)
         && !crate::block::break_hooks::has_enchantment_tag(
             tool,
             "minecraft:prevents_decorated_pot_shattering",

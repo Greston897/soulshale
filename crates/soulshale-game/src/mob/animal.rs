@@ -52,12 +52,12 @@ impl Interaction {
 }
 
 /// The breeding food item tag of an animal kind (`isFood`).
-pub fn food_tag(kind: Kind) -> Option<&'static str> {
+pub fn food_tag(kind: Kind) -> Option<soulshale_data::tags::ItemTag> {
     Some(match kind {
-        Kind::Cow => "minecraft:cow_food",
-        Kind::Pig => "minecraft:pig_food",
-        Kind::Sheep => "minecraft:sheep_food",
-        Kind::Chicken => "minecraft:chicken_food",
+        Kind::Cow => soulshale_data::tags::item::COW_FOOD,
+        Kind::Pig => soulshale_data::tags::item::PIG_FOOD,
+        Kind::Sheep => soulshale_data::tags::item::SHEEP_FOOD,
+        Kind::Chicken => soulshale_data::tags::item::CHICKEN_FOOD,
         _ => return None,
     })
 }
@@ -67,9 +67,8 @@ pub fn is_food(kind: Kind, item: u16) -> bool {
     if kind.family() != super::Family::Classic {
         return super::fam::is_food(kind, item);
     }
-    food_tag(kind).is_some_and(|tag| {
-        crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
-    })
+    food_tag(kind)
+        .is_some_and(|tag| crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag)))
 }
 
 /// `isPanicking`: a panic goal runs.
@@ -771,7 +770,12 @@ fn own_interact(
         return super::fam::interact(&mut ix, kind);
     }
     match kind {
-        Kind::Creeper if super::fam::companion::in_tag(stack, "minecraft:creeper_igniters") => {
+        Kind::Creeper
+            if super::fam::companion::in_tag(
+                stack,
+                soulshale_data::tags::item::CREEPER_IGNITERS,
+            ) =>
+        {
             // `Creeper.mobInteract`: the igniter's sound (not for the player), then `ignite`.
             let sound = if name == "minecraft:fire_charge" {
                 "minecraft:item.firecharge.use"

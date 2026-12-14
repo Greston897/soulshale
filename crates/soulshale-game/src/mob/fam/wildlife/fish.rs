@@ -365,9 +365,9 @@ fn scary(t: &Tick<'_, '_>, id: EntityId) -> bool {
         return false;
     };
     m.is_alive()
-        && !crate::entity_tags::has(
+        && !crate::tags::entity_known(
             m.kind.type_id(),
-            crate::entity_tags::bit::NOT_SCARY_FOR_PUFFERFISH,
+            soulshale_data::tags::entity_type::NOT_SCARY_FOR_PUFFERFISH,
         )
         .unwrap_or(matches!(
             m.kind,

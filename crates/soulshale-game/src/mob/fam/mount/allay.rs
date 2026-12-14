@@ -528,8 +528,10 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     };
     let a = allay(m);
     let held = m.equipment.get(EquipmentSlot::MainHand).clone();
-    let duplicates = crate::player::play::game_data()
-        .is_some_and(|d| d.item_in_tag(ix.stack.item, "minecraft:duplicates_allays"));
+    let duplicates = crate::player::play::game_data().is_some_and(|d| {
+        d.tags
+            .item(ix.stack.item, soulshale_data::tags::item::DUPLICATES_ALLAYS)
+    });
     if a.dancing && duplicates && a.duplication_cooldown == 0 {
         duplicate(ix);
         animal::entity_event(ix.ents, ix.env, ix.target, 18);

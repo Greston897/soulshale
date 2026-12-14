@@ -268,6 +268,8 @@ fn slot_bits(json: &Value) -> u8 {
 pub struct Enchanting {
     /// By `minecraft:enchantment` id.
     pub list: Vec<Info>,
+    /// The ids of `list` in name order (looking up an id by name).
+    by_name: Vec<u32>,
     /// `#minecraft:in_enchanting_table` in tag order.
     pub table: Vec<u32>,
     /// `#minecraft:on_mob_spawn_equipment` in tag order.
@@ -425,8 +427,16 @@ impl Enchanting {
                 Some((named(n)?, set))
             })
             .collect();
+        let mut by_name: Vec<(&str, u32)> = entries
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .zip(0u32..)
+            .collect();
+        by_name.sort_unstable();
+        let by_name = by_name.into_iter().map(|(_, i)| i).collect();
         Enchanting {
             list,
+            by_name,
             table,
             mob_spawn,
             enchantable,
@@ -597,6 +607,16 @@ impl Enchanting {
     /// The enchantment with id `id`.
     pub fn get(&self, id: u32) -> Option<&Info> {
         self.list.get(usize::try_from(id).ok()?)
+    }
+
+    /// The id of the enchantment `name` (qualified).
+    pub fn id(&self, name: &str) -> Option<u32> {
+        let name_of = |&i: &u32| self.get(i).map_or("", |e| e.name.as_str());
+        let at = self
+            .by_name
+            .binary_search_by(|i| name_of(i).cmp(name))
+            .ok()?;
+        self.by_name.get(at).copied()
     }
 
     /// `Enchantment.canEnchant(stack)`: the item is supported.

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 impl LootTables {
     /// Sets the block tags of the packs these tables came from ([`BlockSet::Tag`]).
-    pub fn set_block_tags(&mut self, tags: std::sync::Arc<HashMap<String, Vec<u16>>>) {
+    pub fn set_block_tags(&mut self, tags: std::sync::Arc<crate::tags::TagIndex>) {
         self.block_tags = Some(tags);
     }
 

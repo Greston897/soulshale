@@ -139,7 +139,7 @@ pub fn player_holding_loved(t: &Tick<'_, '_>, id: EntityId) -> bool {
 
 /// `PiglinAi.isLovedItem`.
 pub fn is_loved(stack: &ItemStack) -> bool {
-    !stack.is_empty() && super::item_in_tag(stack.item, "minecraft:piglin_loved")
+    !stack.is_empty() && super::item_in_tag(stack.item, soulshale_data::tags::item::PIGLIN_LOVED)
 }
 
 /// [`is_loved`] with the piglin's own interest items (Paper's `interestItems`).
@@ -374,7 +374,8 @@ fn wears_safe_armor(t: &Tick<'_, '_>, id: EntityId) -> bool {
         .iter()
         .any(|&s| {
             let st = p.inventory.equipment(s);
-            !st.is_empty() && super::item_in_tag(st.item, "minecraft:piglin_safe_armor")
+            !st.is_empty()
+                && super::item_in_tag(st.item, soulshale_data::tags::item::PIGLIN_SAFE_ARMOR)
         })
     })
 }
@@ -915,10 +916,15 @@ pub fn wants_to_pick_up(t: &Tick<'_, '_>, stack: &ItemStack) -> bool {
 }
 
 fn wants_item(m: &MobData, stack: &ItemStack) -> bool {
-    if m.baby && super::item_in_tag(stack.item, "minecraft:ignored_by_piglin_babies") {
+    if m.baby
+        && super::item_in_tag(
+            stack.item,
+            soulshale_data::tags::item::IGNORED_BY_PIGLIN_BABIES,
+        )
+    {
         return false;
     }
-    if super::item_in_tag(stack.item, "minecraft:piglin_repellents") {
+    if super::item_in_tag(stack.item, soulshale_data::tags::item::PIGLIN_REPELLENTS) {
         return false;
     }
     let b = m.brain.as_deref();
@@ -934,7 +940,7 @@ fn wants_item(m: &MobData, stack: &ItemStack) -> bool {
     if super::is_item(stack, "minecraft:gold_nugget") {
         return space;
     }
-    if super::item_in_tag(stack.item, "minecraft:piglin_food") {
+    if super::item_in_tag(stack.item, soulshale_data::tags::item::PIGLIN_FOOD) {
         return !b.is_some_and(|b| b.has(M::AteRecently)) && space;
     }
     if !loved_by(m, stack) {
@@ -946,7 +952,7 @@ fn wants_item(m: &MobData, stack: &ItemStack) -> bool {
 
 /// `Piglin.canReplaceCurrentItem`: loved items and the preferred weapons first.
 fn can_replace(m: &MobData, new: &ItemStack, current: &ItemStack, slot: EquipmentSlot) -> bool {
-    let preferred = (!m.baby).then_some("minecraft:piglin_preferred_weapons");
+    let preferred = (!m.baby).then_some(soulshale_data::tags::item::PIGLIN_PREFERRED_WEAPONS);
     let wanted = |s: &ItemStack| {
         loved_by(m, s)
             || preferred.is_some_and(|tag| !s.is_empty() && super::item_in_tag(s.item, tag))
@@ -992,7 +998,7 @@ fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
         brain::brain(t).erase(M::TimeTryingToReachAdmireItem);
         hold_in_off_hand(t, taken);
         admire(t);
-    } else if super::item_in_tag(taken.item, "minecraft:piglin_food")
+    } else if super::item_in_tag(taken.item, soulshale_data::tags::item::PIGLIN_FOOD)
         && !brain_ref(t).has(M::AteRecently)
     {
         brain::brain(t).set_with_expiry(M::AteRecently, MemValue::Bool(true), 200);

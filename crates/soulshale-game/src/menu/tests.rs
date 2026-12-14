@@ -72,11 +72,6 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
             &names("minecraft:trim_material"),
             &names("minecraft:trim_pattern"),
         );
-        let enchantments = entries
-            .iter()
-            .zip(0u32..)
-            .map(|((n, _), i)| (n.clone(), i))
-            .collect();
         let banner_patterns = crate::menu::BannerPatterns {
             names: names("minecraft:banner_pattern"),
             tags: packs
@@ -93,14 +88,6 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
                 })
                 .unwrap_or_default(),
         };
-        let item_tags = packs
-            .tags("minecraft:item")
-            .map(|tags| {
-                tags.keys()
-                    .map(|t| (t.clone(), tag(t).unwrap_or_default()))
-                    .collect()
-            })
-            .unwrap_or_default();
         let registry_tags = packs
             .tagged_registries()
             .map(|registry| {
@@ -131,7 +118,6 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
             },
             None,
         );
-        let item_tags: std::collections::HashMap<String, Vec<u16>> = item_tags;
         let registry_tags: std::collections::HashMap<
             String,
             std::collections::HashMap<String, Vec<u32>>,
@@ -141,9 +127,8 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
             loot: Arc::new(crate::loot::LootTables::empty()),
             recipes: Arc::new(recipes),
             enchanting: Arc::new(enchanting),
-            enchantments,
             banner_patterns,
-            item_tags: Arc::new(item_tags),
+            tags: crate::tags::GameTags::build(&registry_tags),
             registry_tags: Arc::new(registry_tags),
             ..GameData::default()
         }));
@@ -787,7 +772,13 @@ fn with_enchantments(name: &str, list: &[(&str, i32)]) -> ItemStack {
     let mut s = stack(name, 1);
     let ids: Vec<(u32, i32)> = list
         .iter()
-        .map(|(e, l)| (data.enchantments[&format!("minecraft:{e}")], *l))
+        .map(|(e, l)| {
+            (
+                data.enchantment_id(&format!("minecraft:{e}"))
+                    .expect("enchantment"),
+                *l,
+            )
+        })
         .collect();
     super::workstation::set_crafting_enchantments(&mut s, &ids);
     s
@@ -918,7 +909,9 @@ fn anvil_repairs_renames_and_combines() {
             view.menu.state.carried = book;
             super::click(view, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
             let result = super::workstation::crafting_enchantments(view.item(2));
-            let sharpness = install_data().enchantments["minecraft:sharpness"];
+            let sharpness = install_data()
+                .enchantment_id("minecraft:sharpness")
+                .expect("sharpness");
             assert_eq!(result, vec![(sharpness, 5)]);
             // Book fee: max(1, 1 / 2) * 5.
             assert_eq!(view.menu.data[0], 5);
@@ -935,7 +928,9 @@ fn grindstone_removes_enchantments_but_curses() {
         view.menu.state.carried = sword;
         super::click(view, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
         let result = super::workstation::crafting_enchantments(view.item(2));
-        let curse = install_data().enchantments["minecraft:vanishing_curse"];
+        let curse = install_data()
+            .enchantment_id("minecraft:vanishing_curse")
+            .expect("curse");
         assert_eq!(result, vec![(curse, 1)]);
         super::click(view, 2, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
         assert!(view.item(0).is_empty());

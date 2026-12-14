@@ -373,8 +373,8 @@ pub(crate) fn block_tags() -> &'static soulshale_worldgen::behaviour::BlockTags 
 }
 
 /// An item of an item tag.
-pub(crate) fn item_in_tag(item: u16, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+pub(crate) fn item_in_tag(item: u16, tag: soulshale_data::tags::ItemTag) -> bool {
+    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// `AgeableMob` / `Animal` save data.
@@ -731,10 +731,10 @@ impl FamilyHooks for Hooks {
 
     fn is_food(kind: Kind, item: u16) -> bool {
         let tag = match kind {
-            Kind::Bee => "minecraft:bee_food",
-            Kind::Turtle => "minecraft:turtle_food",
-            Kind::Mooshroom => "minecraft:cow_food",
-            Kind::Strider => "minecraft:strider_food",
+            Kind::Bee => soulshale_data::tags::item::BEE_FOOD,
+            Kind::Turtle => soulshale_data::tags::item::TURTLE_FOOD,
+            Kind::Mooshroom => soulshale_data::tags::item::COW_FOOD,
+            Kind::Strider => soulshale_data::tags::item::STRIDER_FOOD,
             _ => return false,
         };
         item_in_tag(item, tag)
