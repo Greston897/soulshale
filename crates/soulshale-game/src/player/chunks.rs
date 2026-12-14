@@ -53,6 +53,12 @@ pub trait ChunkSource {
     /// is not ready.
     fn chunk_packet(&self, pos: ChunkPos) -> Option<Arc<SharedPacket>>;
 
+    /// [`ChunkSource::chunk_packet`] for the player behind `sink`: a source that treats a
+    /// packet another player asks for differently tells the players apart by it.
+    fn chunk_packet_for(&self, pos: ChunkPos, _sink: &dyn PacketSink) -> Option<Arc<SharedPacket>> {
+        self.chunk_packet(pos)
+    }
+
     /// Whether [`ChunkSource::chunk_packet`] would return a packet; sources override it when
     /// they can tell without encoding.
     fn is_ready(&self, pos: ChunkPos) -> bool {
@@ -631,7 +637,7 @@ impl PlayerChunks {
         let mut chosen = std::mem::take(&mut self.scratch);
         let mut packets = Vec::with_capacity(chosen.len());
         for &pos in &chosen {
-            if let Some(packet) = source.chunk_packet(pos) {
+            if let Some(packet) = source.chunk_packet_for(pos, sink) {
                 self.pending.remove(&pos);
                 if !self.unchecked.is_empty() {
                     self.unchecked.remove(&pos);

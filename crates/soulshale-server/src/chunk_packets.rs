@@ -29,7 +29,7 @@ mod preencode;
 /// player that receives it. Entries are dropped when a chunk's blocks or light change, and at
 /// the next sweep ([`COMPACT_INTERVAL`]) once it unloaded. Once a writer built an entry's
 /// compressed frame, the entry keeps only that ([`SharedPacket::compacted`]): at the next
-/// request for it, or at the latest at the next sweep. An entry a further player asks for is compressed again at
+/// request for it, or at the latest at the next sweep. An entry another player asks for is compressed again at
 /// `performance.chunks.packet-recompression` by a background job and replaced by the smaller
 /// copy if the chunk did not change meanwhile ([`ChunkPackets::recompress`]): the writers keep
 /// their fast level, the players that load the chunk later get fewer bytes.
@@ -38,8 +38,8 @@ pub(crate) struct ChunkPackets {
     cache: RefCell<FxHashMap<ChunkPos, Arc<SharedPacket>>>,
     /// `performance.chunks.packet-recompression`: the libdeflate level, 0 = off.
     recompress_level: u8,
-    /// Cached packets asked for again, to compress again (at most [`MAX_REUSED`]).
-    reused: RefCell<FxHashSet<ChunkPos>>,
+    /// Cached packets another player asked for, to compress again.
+    reused: RefCell<Reused>,
     /// The result of the running recompression job.
     recompressing: Option<std::sync::mpsc::Receiver<Recompressed>>,
     /// Calls of [`ChunkPackets::invalidate`] (once per tick) until the next sweep.
@@ -65,7 +65,7 @@ impl ChunkPackets {
     /// Drops the encoded chunk packets; they are encoded again when a player needs them.
     pub(crate) fn release_memory(&mut self) {
         *self.cache.get_mut() = FxHashMap::default();
-        *self.reused.get_mut() = FxHashSet::default();
+        *self.reused.get_mut() = Reused::default();
         *self.stamps.get_mut() = FxHashMap::default();
         self.recompressing = None;
         self.changes.shrink_to_fit();
@@ -99,20 +99,18 @@ impl ChunkPackets {
         let level = rules.packet_recompression;
         self.recompress_level = level;
         if level == 0 {
-            *self.reused.get_mut() = FxHashSet::default();
+            *self.reused.get_mut() = Reused::default();
             self.recompressing = None;
         }
     }
 
     /// Once per tick: takes the result of the finished recompression job (the copies of
     /// packets that are still cached replace them) and starts the next job for up to
-    /// [`RECOMPRESS_BATCH`] packets asked for again, one job per world at a time, at the
-    /// lowest background priority: a worker takes it only after every waiting background job
-    /// (chunk generation, light, saving), and it compresses its whole batch. It must not wait for
-    /// an empty queue or give way half-way: under steady chunk generation it then never got
-    /// through, the packets stayed at the writers' fast level and every slow connection
-    /// compressed its own smaller copy on the network threads, beside the tick instead of on
-    /// the low-priority workers.
+    /// [`RECOMPRESS_BATCH`] packets another player asked for, one job per world at a time, at
+    /// the lowest background priority. Only spare capacity compresses again: while background
+    /// jobs wait for a worker (chunk generation, loading, light, saving) or for the CPU budget
+    /// ([`Compute::background_waits`]), the packets asked for meanwhile stay at the writers'
+    /// fast level.
     pub(crate) fn recompress(&mut self, compute: &Compute) {
         let cache = self.cache.get_mut();
         if let Some(rx) = &self.recompressing {
@@ -131,8 +129,12 @@ impl ChunkPackets {
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => self.recompressing = None,
             }
         }
-        let reused = self.reused.get_mut();
+        let reused = &mut self.reused.get_mut().chunks;
         if self.recompress_level == 0 || reused.is_empty() {
+            return;
+        }
+        if compute.background_waits() {
+            reused.clear();
             return;
         }
         let mut batch = Vec::new();
@@ -261,6 +263,7 @@ impl ChunkPackets {
             if cache.capacity() > 4 * cache.len().max(256) {
                 cache.shrink_to_fit();
             }
+            self.reused.get_mut().retain_cached(cache);
         }
         pre.retain_cached(cache);
         self.until_compact -= 1;
@@ -415,13 +418,17 @@ impl ChunkPackets {
         // What the players' requests do to the cache, one after the other: the first request
         // of a fresh packet encoded it, every other request is a hit.
         let mut reused = (self.recompress_level > 0).then(|| self.reused.get_mut());
-        for (player, _) in players.iter() {
+        for (player, sink) in players.iter() {
+            let receiver = receiver(*sink);
             for pos in player.chosen_chunks() {
                 if fresh.remove(pos) {
+                    if let Some(reused) = reused.as_deref_mut() {
+                        reused.sent(*pos, receiver);
+                    }
                     continue;
                 }
                 if let Some(packet) = cache.get_mut(pos) {
-                    hit(*pos, packet, reused.as_deref_mut());
+                    hit(*pos, packet, reused.as_deref_mut(), receiver);
                 }
             }
         }
@@ -454,6 +461,58 @@ const COMPACT_INTERVAL: u32 = 100;
 /// Most cached chunk packets waiting to be compressed again.
 const MAX_REUSED: usize = 4096;
 
+/// The cached packets to compress again: those a second player asked for. A player whose view
+/// left a chunk and came back to it asks for its packet again (a flying player does so for
+/// about a tenth of its chunks at the edge of its view); that alone is no reason.
+#[derive(Debug, Default)]
+struct Reused {
+    /// Packets another player asked for, to compress again (at most [`MAX_REUSED`]).
+    chunks: FxHashSet<ChunkPos>,
+    /// The [`receiver`] of each cached packet that only it asked for so far.
+    first: FxHashMap<ChunkPos, usize>,
+}
+
+impl Reused {
+    /// A fresh packet (encoded for the request, or encoded ahead and asked for the first
+    /// time) went to `receiver`.
+    fn sent(&mut self, pos: ChunkPos, receiver: usize) {
+        if receiver == UNKNOWN_RECEIVER {
+            self.first.remove(&pos);
+        } else {
+            self.first.insert(pos, receiver);
+        }
+    }
+
+    /// `receiver` asked for a cached packet again: to compress again unless the packet went
+    /// only to it so far.
+    fn asked_again(&mut self, pos: ChunkPos, receiver: usize) {
+        if receiver != UNKNOWN_RECEIVER && self.first.get(&pos) == Some(&receiver) {
+            return;
+        }
+        self.first.remove(&pos);
+        if self.chunks.len() < MAX_REUSED {
+            self.chunks.insert(pos);
+        }
+    }
+
+    /// Forgets the packets no longer in `cache`.
+    fn retain_cached(&mut self, cache: &FxHashMap<ChunkPos, Arc<SharedPacket>>) {
+        self.first.retain(|pos, _| cache.contains_key(pos));
+        if self.first.capacity() > 4 * self.first.len().max(256) {
+            self.first.shrink_to_fit();
+        }
+    }
+}
+
+/// [`Reused::first`] of a request whose player is not known: it counts as another player.
+const UNKNOWN_RECEIVER: usize = 0;
+
+/// Tells the players apart in [`Reused`]: the address of their connection's sink, which stays
+/// put while the player is online.
+fn receiver(sink: &dyn PacketSink) -> usize {
+    std::ptr::from_ref(sink).cast::<()>().addr()
+}
+
 /// Most chunk packets one recompression job compresses.
 const RECOMPRESS_BATCH: usize = 64;
 
@@ -473,17 +532,22 @@ fn recompress_batch(batch: Vec<(ChunkPos, Arc<SharedPacket>)>, level: i32) -> Re
     done
 }
 
-/// A request for a cached packet: once a writer built its compressed frame the entry keeps
-/// only that, and a packet asked for again is compressed again later ([`ChunkPackets::reused`]).
-fn hit(pos: ChunkPos, packet: &mut Arc<SharedPacket>, reused: Option<&mut FxHashSet<ChunkPos>>) {
+/// A request of `receiver` for a cached packet: once a writer built its compressed frame the
+/// entry keeps only that, and a packet another player asks for is compressed again later
+/// ([`ChunkPackets::reused`]).
+fn hit(
+    pos: ChunkPos,
+    packet: &mut Arc<SharedPacket>,
+    reused: Option<&mut Reused>,
+    receiver: usize,
+) {
     if let Some(compacted) = packet.compacted() {
         *packet = Arc::new(compacted);
     }
     if let Some(reused) = reused
         && !packet.is_recompressed()
-        && reused.len() < MAX_REUSED
     {
-        reused.insert(pos);
+        reused.asked_again(pos, receiver);
     }
 }
 
@@ -637,7 +701,7 @@ pub(crate) struct WorldChunkSource<'a> {
     /// [`ChunkPackets::encoded`].
     encoded: &'a RefCell<Vec<ChunkPos>>,
     /// [`ChunkPackets::reused`], `None` without recompression.
-    reused: Option<&'a RefCell<FxHashSet<ChunkPos>>>,
+    reused: Option<&'a RefCell<Reused>>,
     /// [`ChunkPackets::pre`].
     pre: &'a RefCell<preencode::Preencoder>,
 }
@@ -652,6 +716,17 @@ impl ChunkSource for WorldChunkSource<'_> {
     }
 
     fn chunk_packet(&self, pos: ChunkPos) -> Option<Arc<SharedPacket>> {
+        self.packet(pos, UNKNOWN_RECEIVER)
+    }
+
+    fn chunk_packet_for(&self, pos: ChunkPos, sink: &dyn PacketSink) -> Option<Arc<SharedPacket>> {
+        self.packet(pos, receiver(sink))
+    }
+}
+
+impl WorldChunkSource<'_> {
+    /// [`ChunkSource::chunk_packet`] for `receiver` ([`Reused`]).
+    fn packet(&self, pos: ChunkPos, receiver: usize) -> Option<Arc<SharedPacket>> {
         if !self.is_ready(pos) {
             return None;
         }
@@ -659,17 +734,23 @@ impl ChunkSource for WorldChunkSource<'_> {
             // An encoded-ahead packet's first request is the one that encoded it.
             if self.pre.borrow_mut().asked(pos) {
                 self.encoded.borrow_mut().push(pos);
+                if let Some(reused) = self.reused {
+                    reused.borrow_mut().sent(pos, receiver);
+                }
                 return Some(Arc::clone(packet));
             }
             match self.reused {
-                Some(reused) => hit(pos, packet, Some(&mut reused.borrow_mut())),
-                None => hit(pos, packet, None),
+                Some(reused) => hit(pos, packet, Some(&mut reused.borrow_mut()), receiver),
+                None => hit(pos, packet, None, receiver),
             }
             return Some(Arc::clone(packet));
         }
         let packet = self.encoder.encode(pos)?;
         self.cache.borrow_mut().insert(pos, Arc::clone(&packet));
         self.encoded.borrow_mut().push(pos);
+        if let Some(reused) = self.reused {
+            reused.borrow_mut().sent(pos, receiver);
+        }
         let stamp = self.encoder.chunks.light_stamp(pos);
         if stamp != 0 {
             self.stamps.borrow_mut().insert(pos, stamp);
@@ -785,10 +866,11 @@ mod tests {
             .collect()
     }
 
-    /// The recompression waits behind the background jobs queued before it (chunk generation,
-    /// light) but never for an empty queue: under steady generation it still gets through.
+    /// Only spare capacity compresses packets again: while a background job waits for the
+    /// only worker, the packets asked for meanwhile stay as they are; once nothing waits, the
+    /// packets another player asks for are compressed again.
     #[test]
-    fn recompression_runs_after_queued_jobs_and_never_starves() {
+    fn recompression_skips_while_background_jobs_wait() {
         let compute =
             Compute::new(Arc::new(ComputePool::new(1).expect("pool"))).with_phase_threads(1);
         let chunks = crate::anti_xray::tests::flat_chunks();
@@ -798,7 +880,7 @@ mod tests {
             soulshale_config::WorldRules::for_profile(soulshale_config::Profile::Balanced).chunks;
         rules.packet_recompression = 4;
         packets.set_rules(&rules);
-        let sinks: Vec<Recorder> = (0..2).map(|_| Recorder::default()).collect();
+        let sinks: Vec<Recorder> = (0..3).map(|_| Recorder::default()).collect();
         let mut players: Vec<PlayerChunks> = sinks
             .iter()
             .map(|sink| {
@@ -807,20 +889,21 @@ mod tests {
                 player
             })
             .collect();
-        let mut rows: Vec<(&mut PlayerChunks, &dyn PacketSink)> = players
-            .iter_mut()
-            .zip(&sinks)
-            .map(|(player, sink)| (player, sink as &dyn PacketSink))
-            .collect();
-        packets.send(
-            &mut rows,
-            &ReadyChanges::default(),
-            &chunks,
-            &block_entities,
-            &compute,
-        );
+        let send = |player: &mut PlayerChunks, sink: &Recorder, packets: &mut ChunkPackets| {
+            let mut rows: Vec<(&mut PlayerChunks, &dyn PacketSink)> = vec![(player, sink)];
+            packets.send(
+                &mut rows,
+                &ReadyChanges::default(),
+                &chunks,
+                &block_entities,
+                &compute,
+            );
+        };
+        let (first, rest) = players.split_first_mut().expect("players");
+        send(first, &sinks[0], &mut packets);
+        send(&mut rest[0], &sinks[1], &mut packets);
         assert!(
-            !packets.reused.borrow().is_empty(),
+            !packets.reused.get_mut().chunks.is_empty(),
             "the second player reused packets"
         );
 
@@ -832,19 +915,27 @@ mod tests {
             let _ = release_rx.recv();
         });
         started_rx.recv().expect("worker started");
-        let waited = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let ran = Arc::clone(&waited);
-        compute.spawn_background(0, move || {
-            ran.store(true, std::sync::atomic::Ordering::SeqCst);
-        });
+        compute.spawn_background(0, || {});
+        assert!(compute.background_waits());
         packets.recompress(&compute);
         assert!(
-            packets.recompressing.is_some(),
-            "a waiting job held the recompression back"
+            packets.recompressing.is_none(),
+            "compressed while a job waited"
         );
+        assert!(packets.reused.get_mut().chunks.is_empty());
 
         release_tx.send(()).expect("release");
         let start = std::time::Instant::now();
+        while compute.background_waits() {
+            assert!(start.elapsed().as_secs() < 10, "the jobs never ran");
+            std::thread::yield_now();
+        }
+        send(&mut rest[1], &sinks[2], &mut packets);
+        packets.recompress(&compute);
+        assert!(
+            packets.recompressing.is_some(),
+            "a free pool compresses again"
+        );
         while packets.recompressing.is_some() {
             assert!(
                 start.elapsed().as_secs() < 10,
@@ -853,11 +944,69 @@ mod tests {
             std::thread::yield_now();
             packets.recompress(&compute);
         }
+    }
+
+    /// Only another player's request compresses a cached packet again: neither the first
+    /// request of a packet encoded ahead nor the same player asking again after its view left
+    /// the chunk and came back.
+    #[test]
+    fn only_another_player_compresses_a_packet_again() {
+        let compute =
+            Compute::new(Arc::new(ComputePool::new(2).expect("pool"))).with_phase_threads(4);
+        let chunks = crate::anti_xray::tests::flat_chunks();
+        let block_entities = soulshale_game::level::BlockEntities::default();
+        let mut packets = ChunkPackets::default();
+        let mut rules =
+            soulshale_config::WorldRules::for_profile(soulshale_config::Profile::Balanced).chunks;
+        rules.packet_recompression = 4;
+        packets.set_rules(&rules);
+        let sinks: Vec<Recorder> = (0..2).map(|_| Recorder::default()).collect();
+        let send = |player: &mut PlayerChunks, sink: &Recorder, packets: &mut ChunkPackets| {
+            for _ in 0..4 {
+                let mut rows: Vec<(&mut PlayerChunks, &dyn PacketSink)> =
+                    vec![(&mut *player, sink)];
+                packets.send(
+                    &mut rows,
+                    &ReadyChanges::default(),
+                    &chunks,
+                    &block_entities,
+                    &compute,
+                );
+                player.batch_received(64.0);
+            }
+        };
+
+        let mut first = PlayerChunks::new(false);
+        first.update_view(ChunkPos::new(0, 0), 2, &sinks[0]);
+        packets.preencode(std::iter::once(&first), &chunks, &block_entities, &compute);
         assert!(
-            waited.load(std::sync::atomic::Ordering::SeqCst),
-            "the recompression ran before the job that waited"
+            !packets.pre.get_mut().wait().is_empty(),
+            "packets encoded ahead"
+        );
+        send(&mut first, &sinks[0], &mut packets);
+        first.update_view(ChunkPos::new(2, 0), 2, &sinks[0]);
+        send(&mut first, &sinks[0], &mut packets);
+        first.update_view(ChunkPos::new(0, 0), 2, &sinks[0]);
+        send(&mut first, &sinks[0], &mut packets);
+        let mut sent = std::collections::HashMap::<ChunkPos, u32>::new();
+        for (pos, _) in first.take_reported().into_iter().filter(|(_, sent)| *sent) {
+            *sent.entry(pos).or_default() += 1;
+        }
+        assert!(sent.values().any(|&n| n > 1), "the player got chunks again");
+        assert!(
+            packets.reused.get_mut().chunks.is_empty(),
+            "one player alone compressed packets again"
+        );
+
+        let mut second = PlayerChunks::new(false);
+        second.update_view(ChunkPos::new(0, 0), 2, &sinks[1]);
+        send(&mut second, &sinks[1], &mut packets);
+        assert!(
+            !packets.reused.get_mut().chunks.is_empty(),
+            "the second player's packets are compressed again"
         );
     }
+
     /// What `players` players at the origin get from one chunk sending after a block of the
     /// origin chunk changed; with `preencode`, the packets were encoded ahead before the change.
     /// Also the packets encoded ahead and the cache after the sending.

@@ -3,6 +3,11 @@
 //! carvers; the difference of the two terrain benchmarks is the carver step. Every iteration
 //! takes a chunk no earlier iteration touched, so no shared corner cache makes it cheaper.
 //!
+//! `packet_level/<level>`: libdeflate at `<level>` on the chunk packet bodies of eight generated
+//! chunks (terrain with carvers, no features and no light), as the network writers (4, the
+//! default) and the background recompression (`performance.chunks.packet-recompression`) use
+//! it; the compressed bytes of every level go to stderr once.
+//!
 //! Needs the Vanilla data pack (`$SOULSHALE_CACHE`, default `<workspace>/target/vanilla-cache`,
 //! extracted from the pinned server jar on first use).
 
@@ -67,6 +72,23 @@ fn packs() -> LoadedPacks {
     packs
 }
 
+/// The overworld's terrain generator, seed 1.
+fn overworld(packs: &LoadedPacks) -> TerrainGenerator {
+    let source = json!({"type": "minecraft:multi_noise", "preset": "minecraft:overworld"});
+    TerrainGenerator::new(
+        packs,
+        DimensionSpec {
+            noise_settings: "minecraft:overworld",
+            biome_source: &source,
+            min_y: -64,
+            height: 384,
+            has_sky_light: true,
+        },
+        1,
+    )
+    .unwrap()
+}
+
 /// The 3 × 3 chunks around `center`, fresh.
 fn area(generator: &TerrainGenerator, center: ChunkPos) -> Vec<ProtoChunk> {
     (0..9)
@@ -90,20 +112,7 @@ fn job(generator: &TerrainGenerator, center: ChunkPos) -> TerrainJob {
 
 fn worldgen(c: &mut Bench) {
     let mut group = c.benchmark_group("worldgen");
-    let packs = packs();
-    let source = json!({"type": "minecraft:multi_noise", "preset": "minecraft:overworld"});
-    let generator = TerrainGenerator::new(
-        &packs,
-        DimensionSpec {
-            noise_settings: "minecraft:overworld",
-            biome_source: &source,
-            min_y: -64,
-            height: 384,
-            has_sky_light: true,
-        },
-        1,
-    )
-    .unwrap();
+    let generator = overworld(&packs());
     // Chunks three apart share no border; every iteration takes the next one.
     let mut next = 0;
     let mut fresh = || {
@@ -136,5 +145,49 @@ fn worldgen(c: &mut Bench) {
     group.finish();
 }
 
-bench_group!(benches, worldgen);
+/// The chunk packet bodies of eight generated chunks.
+fn packet_bodies(packs: &LoadedPacks) -> Vec<Vec<u8>> {
+    let generator = overworld(packs);
+    (0..8)
+        .map(|i| {
+            let pos = ChunkPos::new(3 * i, -11);
+            let mut jobs = [job(&generator, pos)];
+            generator.generate_terrain_steps(&mut jobs, TerrainSteps::ALL, &mut |_, _| {});
+            let [job] = jobs;
+            let chunk = job.chunk.into_chunk();
+            let mut body = Vec::new();
+            soulshale_chunk::packet::encode_chunk_with_light(&mut body, pos.x, pos.z, &chunk, &[]);
+            body
+        })
+        .collect()
+}
+
+fn packet_levels(c: &mut Bench) {
+    let mut group = c.benchmark_group("packet_level");
+    let bodies = packet_bodies(&packs());
+    let raw: usize = bodies.iter().map(Vec::len).sum();
+    let mut out = Vec::with_capacity(raw);
+    for level in [4, 6, 9, 10, 11] {
+        let mut codec = soulshale_protocol::compress::Codec::owned(level);
+        let mut bytes = 0;
+        for body in &bodies {
+            out.clear();
+            codec.compress(body, &mut out).unwrap();
+            bytes += out.len();
+        }
+        eprintln!("packet_level/{level}: {bytes} bytes of {raw}");
+        group.bench_function(level.to_string(), |b| {
+            b.iter(|| {
+                for body in &bodies {
+                    out.clear();
+                    codec.compress(body, &mut out).unwrap();
+                }
+                out.len()
+            });
+        });
+    }
+    group.finish();
+}
+
+bench_group!(benches, worldgen, packet_levels);
 bench_main!(benches);

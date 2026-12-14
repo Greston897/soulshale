@@ -307,6 +307,7 @@ impl LevelTicks {
         // the room (several MiB around one player, #313).
         container.queue.reserve_exact(pending.len());
         let first = -i64::try_from(pending.len()).unwrap_or(i64::MAX);
+        let before = container.queue.peek().map(|Reverse(queued)| *queued);
         for (sub_tick, tick) in (first..).zip(&pending) {
             let tick = ScheduledTick {
                 kind: tick.kind,
@@ -320,9 +321,14 @@ impl LevelTicks {
                 continue;
             };
             container.queue.push(Reverse(queued));
-            if container.peek() == Some(tick) {
-                self.next_tick.put(chunk.as_long(), tick.trigger);
-            }
+        }
+        // Every unpacked tick that became the container's next one moved its next tick; once
+        // one did, the next tick stays an unpacked one (none equals an older tick: the unique
+        // set kept their positions apart), so the last move is the one to the next tick now.
+        if let Some(Reverse(next)) = container.queue.peek()
+            && before != Some(*next)
+        {
+            self.next_tick.put(chunk.as_long(), next.trigger);
         }
         true
     }

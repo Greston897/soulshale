@@ -58,6 +58,12 @@ pub trait Scheduler: Send + Sync + 'static {
         self.spawn_background(priority, job);
     }
 
+    /// Whether background jobs wait for a worker: every worker is busy, or the CPU budget
+    /// holds them back. Work that only pays off with spare capacity skips meanwhile.
+    fn background_waits(&self) -> bool {
+        false
+    }
+
     /// Runs one queued urgent job on the calling thread. Returns `false` if there was none.
     /// Threads that wait for a fork-join scope call this instead of idling.
     fn help(&self) -> bool;
@@ -206,6 +212,11 @@ impl Compute {
     /// See [`Scheduler::release_memory`].
     pub fn release_memory(&self) {
         self.scheduler.release_memory();
+    }
+
+    /// See [`Scheduler::background_waits`].
+    pub fn background_waits(&self) -> bool {
+        self.scheduler.background_waits()
     }
 
     /// Queues a background job; see [`Scheduler::spawn_background`].

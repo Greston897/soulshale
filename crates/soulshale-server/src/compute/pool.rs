@@ -18,7 +18,7 @@ use std::collections::{BinaryHeap, VecDeque};
 use std::fmt;
 use std::io;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -152,6 +152,8 @@ struct Queue {
     sorted: Mutex<BinaryHeap<BackgroundJob>>,
     /// Signalled for every queued job.
     ready: Event,
+    /// Jobs queued and not taken yet.
+    waiting: AtomicUsize,
 }
 
 /// What a consumer of a [`Queue`] gets.
@@ -164,6 +166,7 @@ enum Next {
 
 impl Queue {
     fn push(&self, job: BackgroundJob) {
+        self.waiting.fetch_add(1, Ordering::Relaxed);
         self.inbox.push(job);
         self.ready.notify_one();
     }
@@ -177,7 +180,10 @@ impl Queue {
         if let Some(wait) = budget.and_then(Budget::background_wait) {
             return Next::Wait(wait);
         }
-        sorted.pop().map_or(Next::Empty, |job| Next::Job(job.job))
+        sorted.pop().map_or(Next::Empty, |job| {
+            self.waiting.fetch_sub(1, Ordering::Relaxed);
+            Next::Job(job.job)
+        })
     }
 }
 
@@ -554,6 +560,10 @@ impl Scheduler for ComputePool {
     fn spawn_background(&self, priority: u32, job: Job) {
         let job = self.shared.background_job(priority, job);
         self.shared.background.push(job);
+    }
+
+    fn background_waits(&self) -> bool {
+        self.shared.background.waiting.load(Ordering::Relaxed) > 0
     }
 
     fn spawn_plugin(&self, priority: u32, job: Job) {
