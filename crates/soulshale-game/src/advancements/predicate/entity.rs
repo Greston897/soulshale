@@ -3,7 +3,7 @@
 use super::{
     Bounds, DistancePredicate, EntityPart, EntityView, IdSet, ItemPredicate, LocationPredicate,
     MobEffectsPredicate, PlayerFacts, Res, SubPredicate, World, lenient_nbt, normalized_component,
-    object, string, want_entity_nbt,
+    object, string,
 };
 use crate::stats::{Stat, StatType};
 use serde_json::{Map, Value};
@@ -223,7 +223,6 @@ impl EntityPredicate {
                 "minecraft:effects" => EntityPart::Effects(MobEffectsPredicate::parse(value)?),
                 "minecraft:components" => Self::components(value)?,
                 "minecraft:predicates" => {
-                    want_entity_nbt();
                     let mut out = Vec::new();
                     for (k, v) in object(value)? {
                         out.push(SubPredicate::parse(&qualify(k), v)?);
@@ -231,7 +230,6 @@ impl EntityPredicate {
                     EntityPart::Predicates(out)
                 }
                 "minecraft:nbt" => {
-                    want_entity_nbt();
                     EntityPart::Nbt(lenient_nbt(value)?)
                 }
                 "minecraft:entity_tags" => {
@@ -309,7 +307,6 @@ impl EntityPredicate {
 
     /// The `minecraft:components` sub-predicate.
     fn components(value: &Value) -> Res<EntityPart> {
-        want_entity_nbt();
         let mut out = Vec::new();
         for (k, v) in object(value)? {
             let name = qualify(k).into_owned();

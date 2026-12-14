@@ -172,26 +172,12 @@ pub struct EntityView<'a> {
     pub target: Option<Box<EntityView<'a>>>,
     /// The player's inventory slots 0-35 (`inventory.*`, `hotbar.*`), where known.
     pub inventory: Option<Cow<'a, [ItemStack]>>,
-    /// `NbtPredicate.getEntityTagToCompare`: kept only while a loaded predicate reads entity
-    /// data ([`entity_nbt_wanted`]).
+    /// `NbtPredicate.getEntityTagToCompare`.
     pub nbt: Option<Box<soulshale_nbt::Compound>>,
     /// `entityTags()`.
     pub tags: Vec<String>,
     /// `LightningBolt.getHitEntities` of a lightning bolt: the alive entities a flash struck.
     pub struck: Vec<EntityView<'a>>,
-}
-
-/// Whether a parsed entity predicate reads entity data (`nbt`, data components): only then
-/// views keep [`EntityView::nbt`]. It only ever turns on.
-static ENTITY_NBT_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Whether entity views must carry [`EntityView::nbt`].
-pub fn entity_nbt_wanted() -> bool {
-    ENTITY_NBT_WANTED.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-fn want_entity_nbt() {
-    ENTITY_NBT_WANTED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 impl EntityView<'_> {

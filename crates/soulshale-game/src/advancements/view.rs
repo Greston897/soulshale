@@ -160,9 +160,7 @@ fn base_inner(
         }
     }
     v.tags = ents.tags_of(id).to_vec();
-    let nbt = super::predicate::entity_nbt_wanted()
-        .then(|| crate::mob::entity_nbt::save_full(data, ents, id))
-        .flatten();
+    let nbt = crate::mob::entity_nbt::save_full(data, ents, id);
     if let Some(villager) = nbt
         .as_ref()
         .and_then(|n| n.get("VillagerData"))

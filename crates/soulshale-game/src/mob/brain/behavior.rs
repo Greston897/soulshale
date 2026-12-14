@@ -561,24 +561,21 @@ fn away_requirements(m: MemoryType) -> &'static [(MemoryType, MemoryStatus)] {
     &t[m as usize]
 }
 
-/// The requirements of a `CopyMemoryWithExpiry` pair, made once per pair.
+/// The requirements of a `CopyMemoryWithExpiry` pair: immutable rows, one row of targets
+/// per source, built the first time a brain uses that source.
 type Requirements = &'static [(MemoryType, MemoryStatus)];
-type CopyTable = Vec<(MemoryType, MemoryType, Requirements)>;
 
 fn copy_requirements(source: MemoryType, target: MemoryType) -> Requirements {
-    static TABLE: std::sync::Mutex<CopyTable> = std::sync::Mutex::new(Vec::new());
-    let mut t = TABLE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(e) = t.iter().find(|e| e.0 == source && e.1 == target) {
-        return e.2;
-    }
-    let r: Requirements = Box::leak(Box::new([
-        (source, S::ValuePresent),
-        (target, S::ValueAbsent),
-    ]));
-    t.push((source, target, r));
-    r
+    type Row = Vec<[(MemoryType, MemoryStatus); 2]>;
+    static TABLE: [std::sync::OnceLock<Row>; super::memory::MEMORY_COUNT] =
+        [const { std::sync::OnceLock::new() }; super::memory::MEMORY_COUNT];
+    let row = TABLE[source as usize].get_or_init(|| {
+        MemoryType::ALL
+            .iter()
+            .map(|&d| [(source, S::ValuePresent), (d, S::ValueAbsent)])
+            .collect()
+    });
+    &row[target as usize]
 }
 
 // --- The protocol ------------------------------------------------------------------------

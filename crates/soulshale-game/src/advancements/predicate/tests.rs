@@ -122,7 +122,7 @@ fn entity_data_and_collection_sub_predicates() {
         "components": {"minecraft:custom_data": {"quest": 1}}
     }))
     .unwrap();
-    assert!(p.is_supported() && entity_nbt_wanted());
+    assert!(p.is_supported());
     let mut v = EntityView::new("minecraft:pig", Vec3::ZERO);
     let mut data = Compound::new();
     // JSON `1` in an NBT pass-through is a byte (`JsonOps.convertTo`), and NBT matches by type.

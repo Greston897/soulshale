@@ -1085,14 +1085,12 @@ impl LootLevel<'_> {
                 team,
             );
             v.tags = self.entities.tags_of(id).to_vec();
-            if soulshale_game::advancements::predicate::entity_nbt_wanted() {
-                v.nbt = soulshale_game::mob::entity_nbt::save_full(
-                    self.world.level.game_data(),
-                    self.entities,
-                    id,
-                )
-                .map(Box::new);
-            }
+            v.nbt = soulshale_game::mob::entity_nbt::save_full(
+                self.world.level.game_data(),
+                self.entities,
+                id,
+            )
+            .map(Box::new);
             if v.vehicle.is_none()
                 && let Some(vehicle) = self.entities.vehicle_of(id)
             {
