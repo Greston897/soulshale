@@ -373,7 +373,7 @@ fn bundle_changed_in_the_grid_recomputes_the_result() {
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
     let mut bundle = stack("bundle", 1);
-    crate::bundle::set_items(&mut bundle, &[stack("diamond", 8)]);
+    soulshale_item::bundle::set_items(&mut bundle, &[stack("diamond", 8)]);
     inv.menu.carried = bundle;
     inv.click(data, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     inv.menu.carried = stack("red_dye", 1);
@@ -382,7 +382,7 @@ fn bundle_changed_in_the_grid_recomputes_the_result() {
     // A right click with an empty cursor takes the diamonds out of the bundle in the grid.
     inv.click(data, 1, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(inv.menu.carried.item, item("diamond"));
-    let inside = crate::bundle::items(&inv.craft_result).unwrap_or_default();
+    let inside = soulshale_item::bundle::items(&inv.craft_result).unwrap_or_default();
     assert!(inside.is_empty(), "result still holds {inside:?}");
 }
 

@@ -142,7 +142,7 @@ fn set_repair_cost(stack: &mut ItemStack, cost: i32) {
 
 /// `getHoverName().getString()` with the server's language.
 fn hover_name(stack: &ItemStack) -> String {
-    crate::item_name::hover_name(stack).to_string_in(&crate::player::language::translate)
+    soulshale_item::item_name::hover_name(stack).to_string_in(&crate::player::language::translate)
 }
 
 fn set_custom_name(stack: &mut ItemStack, name: Option<&str>) {

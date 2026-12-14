@@ -42,7 +42,7 @@ pub fn throw(t: &mut Tick<'_, '_>, start: Vec3, dir: Vec3, item: ItemStack, unce
 /// `ItemStack.hasFoil`: the glint override, else whether it is enchanted.
 pub fn has_foil(item: &ItemStack) -> bool {
     use soulshale_protocol::components::ids::ENCHANTMENT_GLINT_OVERRIDE;
-    match crate::item_nbt::effective_component(item, ENCHANTMENT_GLINT_OVERRIDE) {
+    match soulshale_item::item_nbt::effective_component(item, ENCHANTMENT_GLINT_OVERRIDE) {
         Some(v) => v.first().is_some_and(|&b| b != 0),
         None => !crate::item::enchantments(item).is_empty(),
     }

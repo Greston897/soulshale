@@ -277,7 +277,7 @@ pub fn use_item(
         use_instrument(ents, env, network_ids, player, hand, &stack, creative, pos);
         return true;
     }
-    if crate::bundle::has_contents(&stack) {
+    if soulshale_item::bundle::has_contents(&stack) {
         super::using::start(ents, env, network_ids, player, hand);
         return true;
     }
@@ -483,7 +483,7 @@ pub fn bundle_use_tick(
     let Some(bundle) = p.inventory.get_mut(i) else {
         return;
     };
-    let Some(mut contents) = crate::bundle::Contents::of(bundle, selection) else {
+    let Some(mut contents) = soulshale_item::bundle::Contents::of(bundle, selection) else {
         return;
     };
     let Some(removed) = contents.remove_one() else {

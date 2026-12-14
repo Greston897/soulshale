@@ -1,6 +1,6 @@
 //! The effect side of consuming an item (`Consumable.onConsume`): the consumable listeners of
 //! the stack (`PotionContents`, `SuspiciousStewEffects`, `OminousBottleAmplifier`), then the
-//! status effects of the stack's `on_consume_effects` ([`crate::consumable`]).
+//! status effects of the stack's `on_consume_effects` ([`soulshale_item::consumable`]).
 
 use soulshale_data::entity::EntityTypeId;
 
@@ -8,7 +8,7 @@ use super::potion::{self, PotionContents};
 use super::{EffectHost, EffectInstance, HurtKind, MobEffect, active};
 use crate::item::ItemStack;
 
-pub use crate::consumable::ConsumeEffect;
+pub use soulshale_item::consumable::ConsumeEffect;
 
 /// `addEffect` with `canBeAffected` for the entity type `kind`.
 pub fn add_effect(
@@ -84,8 +84,9 @@ pub fn listeners(
         add_effect_by(data, kind, e, host, active::effect_cause::FOOD);
     }
     // `OminousBottleAmplifier`: the stack's component, else the item's default.
-    let amplifier = crate::item_nbt::effective_component(stack, ids::OMINOUS_BOTTLE_AMPLIFIER)
-        .and_then(|b| soulshale_protocol::codec::Reader::new(&b).varint().ok());
+    let amplifier =
+        soulshale_item::item_nbt::effective_component(stack, ids::OMINOUS_BOTTLE_AMPLIFIER)
+            .and_then(|b| soulshale_protocol::codec::Reader::new(&b).varint().ok());
     if let Some(amplifier) = amplifier {
         add_effect_by(
             data,
@@ -155,7 +156,9 @@ pub fn on_consume(
     drinker: Option<soulshale_world::entity::EntityId>,
 ) {
     listeners(data, stack, kind, host, drinker);
-    for effect in crate::consumable::consumable(data, stack).map_or_else(Vec::new, |c| c.effects) {
+    for effect in
+        soulshale_item::consumable::consumable(data, stack).map_or_else(Vec::new, |c| c.effects)
+    {
         apply_status(data, &effect, kind, host, random);
     }
 }

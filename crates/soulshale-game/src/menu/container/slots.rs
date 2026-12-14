@@ -325,7 +325,7 @@ impl MenuSlots for ContainerView<'_> {
                 // `PotionSlot.onTake`: `BREWED_POTION` with the potion contents (also the
                 // item's default ones).
                 let contents = soulshale_protocol::components::ids::POTION_CONTENTS;
-                if crate::item_nbt::effective_component(taken, contents).is_some() {
+                if soulshale_item::item_nbt::effective_component(taken, contents).is_some() {
                     let potion = crate::recipe::potion_of(taken)
                         .and_then(|p| soulshale_data::registry::POTION.name(p))
                         .map(str::to_owned);

@@ -39,6 +39,7 @@ soulshale-datafix = { path = "crates/soulshale-datafix", version = "0.1.0-beta.3
 soulshale-datagen = { path = "crates/soulshale-datagen", version = "0.1.0-beta.33" }
 soulshale-datapack = { path = "crates/soulshale-datapack", version = "0.1.0-beta.33" }
 soulshale-game = { path = "crates/soulshale-game", version = "0.1.0-beta.33" }
+soulshale-item = { path = "crates/soulshale-item", version = "0.1.0-beta.33" }
 soulshale-light = { path = "crates/soulshale-light", version = "0.1.0-beta.33" }
 soulshale-macros = { path = "crates/soulshale-macros", version = "0.1.0-beta.33" }
 soulshale-multiversion = { path = "crates/soulshale-multiversion", version = "0.1.0-beta.33" }

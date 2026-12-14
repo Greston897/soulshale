@@ -776,9 +776,9 @@ pub fn save_arrow(
     }
     out.insert("HasBeenShot", a.has_been_shot);
     out.insert("LeftOwner", a.left_owner);
-    out.insert("item", crate::item_nbt::stack_to_nbt(&a.item));
+    out.insert("item", soulshale_item::item_nbt::stack_to_nbt(&a.item));
     if let Some(w) = a.weapon.as_ref().filter(|w| !w.is_empty()) {
-        out.insert("weapon", crate::item_nbt::stack_to_nbt(w));
+        out.insert("weapon", soulshale_item::item_nbt::stack_to_nbt(w));
     }
     if core.kind() == ids::SPECTRAL_ARROW {
         out.insert("Duration", a.spectral_duration);
@@ -840,7 +840,7 @@ pub fn load_arrow(
                 Some(Tag::String(s)) if s.as_str() == "minecraft:item.crossbow.hit"
             ),
             weapon: match tag.get("weapon") {
-                Some(Tag::Compound(c)) => Some(crate::item_nbt::stack_from_nbt(c)),
+                Some(Tag::Compound(c)) => Some(soulshale_item::item_nbt::stack_from_nbt(c)),
                 _ => None,
             },
             last_deflected: None,
@@ -851,7 +851,7 @@ pub fn load_arrow(
 /// The pickup item of an arrow's NBT; a missing one is the kind's default item.
 fn arrow_item(kind: EntityTypeId, tag: &Compound) -> crate::item::ItemStack {
     let item = match tag.get("item") {
-        Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
+        Some(Tag::Compound(c)) => soulshale_item::item_nbt::stack_from_nbt(c),
         _ => crate::item::ItemStack::default(),
     };
     if !item.is_empty() {
@@ -891,7 +891,7 @@ pub fn apply_arrow(a: &mut super::projectile::ArrowData, kind: EntityTypeId, tag
         Some(Tag::String(s)) if s.as_str() == "minecraft:item.crossbow.hit"
     );
     a.weapon = match tag.get("weapon") {
-        Some(Tag::Compound(c)) => Some(crate::item_nbt::stack_from_nbt(c)),
+        Some(Tag::Compound(c)) => Some(soulshale_item::item_nbt::stack_from_nbt(c)),
         _ => None,
     };
 }

@@ -109,13 +109,13 @@ pub fn sync_inventory(entities: &mut Entities, id: EntityId) {
 // --- Item stacks ------------------------------------------------------------------------------
 
 /// The translation key of an item's default name (`Item.getDescriptionId`).
-pub use soulshale_game::item_name::description_id as item_name_key;
-pub use soulshale_game::item_name::hover_name;
+pub use soulshale_item::item_name::description_id as item_name_key;
+pub use soulshale_item::item_name::hover_name;
 
 /// `ItemStack.getDisplayName`: the name in brackets in the rarity colour, showing the item on
 /// hover; `components` is the component patch as NBT when known.
 pub fn item_display(stack: &ItemStack, components: Option<&Compound>) -> Component {
-    soulshale_game::item_name::display_name(
+    soulshale_item::item_name::display_name(
         stack,
         components.map(|c| OpaqueNbt(Tag::Compound(c.clone()))),
     )

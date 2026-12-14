@@ -443,7 +443,7 @@ fn bone_meal(ctx: &mut PlayContext<'_>, click: Click) -> Used {
         return Used::Pass;
     };
     // `causeUseVibration`: the stack's `use_effects` (an emptied stack has none).
-    if !stack.is_empty() && crate::consumable::use_vibrations(&stack) {
+    if !stack.is_empty() && soulshale_item::consumable::use_vibrations(&stack) {
         level.game_event(
             events().item_interact_finish,
             at,

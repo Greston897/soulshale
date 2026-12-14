@@ -770,7 +770,7 @@ impl FamilyHooks for Hooks {
                     .iter()
                     .flat_map(|i| i.iter())
                     .filter(|i| !i.is_empty())
-                    .map(|i| Tag::Compound(crate::item_nbt::stack_to_nbt(i)))
+                    .map(|i| Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(i)))
                     .collect();
                 out.insert("Inventory", soulshale_nbt::List(items));
             }
@@ -814,7 +814,7 @@ impl FamilyHooks for Hooks {
                 if let Some(Tag::List(list)) = tag.get("Inventory") {
                     let mut inv: [ItemStack; 5] = Default::default();
                     for c in list.0.iter().filter_map(Tag::as_compound) {
-                        let stack = crate::item_nbt::stack_from_nbt(c);
+                        let stack = soulshale_item::item_nbt::stack_from_nbt(c);
                         let _ = crate::mob::fam::village::merchant::container_add(&mut inv, stack);
                     }
                     s.inventory = inv.iter().any(|i| !i.is_empty()).then(|| Box::new(inv));

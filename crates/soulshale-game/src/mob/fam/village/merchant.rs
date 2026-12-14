@@ -44,7 +44,7 @@ pub fn save(m: &Merchant, out: &mut Compound) {
         .inventory
         .iter()
         .filter(|s| !s.is_empty())
-        .map(|s| Tag::Compound(crate::item_nbt::stack_to_nbt(s)))
+        .map(|s| Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(s)))
         .collect();
     out.insert("Inventory", List(items));
 }
@@ -59,7 +59,7 @@ pub fn load(m: &mut Merchant, tag: &Compound) {
         // `fromItemList`: cleared, then each stack added.
         m.inventory = Default::default();
         for c in list.0.iter().filter_map(Tag::as_compound) {
-            let stack = crate::item_nbt::stack_from_nbt(c);
+            let stack = soulshale_item::item_nbt::stack_from_nbt(c);
             add_item(m, stack);
         }
     }

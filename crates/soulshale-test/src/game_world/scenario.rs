@@ -404,7 +404,7 @@ impl ScenarioWorld for GameWorld {
                     soulshale_nbt::snbt::parse_compound(snbt).map_err(|e| e.to_string())?;
                 c.insert("components", soulshale_nbt::Tag::Compound(components));
             }
-            let stack = soulshale_game::item_nbt::stack_from_nbt(&c);
+            let stack = soulshale_item::item_nbt::stack_from_nbt(&c);
             if stack.is_empty() {
                 return Err(format!("unknown item {item}"));
             }

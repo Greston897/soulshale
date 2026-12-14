@@ -38,7 +38,7 @@ fn exact_ingredient(list: &Value) -> Result<Ingredient, String> {
         let snbt = e.as_str().ok_or("bad exact stack")?;
         let c = soulshale_nbt::snbt::parse_compound(snbt)
             .map_err(|e| format!("exact stack SNBT: {e}"))?;
-        let stack = crate::item_nbt::stack_from_nbt(&c);
+        let stack = soulshale_item::item_nbt::stack_from_nbt(&c);
         if stack.is_empty() {
             return Err("empty or unknown exact stack".to_owned());
         }
@@ -166,9 +166,11 @@ fn patch_entry(key: &str, value: &Value) -> Result<PatchEntry, String> {
         return Ok((conv::type_by_name(name).ok_or_else(unknown)?, None));
     }
     let t = conv::type_by_name(key).ok_or_else(unknown)?;
-    let wire =
-        crate::item_nbt::component_from_nbt(t, &crate::item_nbt::component_json_to_nbt(t, value))
-            .ok_or_else(|| format!("unsupported result component {key}"))?;
+    let wire = soulshale_item::item_nbt::component_from_nbt(
+        t,
+        &soulshale_item::item_nbt::component_json_to_nbt(t, value),
+    )
+    .ok_or_else(|| format!("unsupported result component {key}"))?;
     Ok((t, Some(wire)))
 }
 
@@ -380,7 +382,7 @@ mod tests {
         let exact = serde_json::json!({ "soulshale:stacks": [named] });
         let ingredient = ingredient(&exact, &|_| None).unwrap();
         let compound = soulshale_nbt::snbt::parse_compound(named).unwrap();
-        let mut stack = crate::item_nbt::stack_from_nbt(&compound);
+        let mut stack = soulshale_item::item_nbt::stack_from_nbt(&compound);
         stack.count = 5;
         assert!(ingredient.test(&stack));
         assert!(!ingredient.test(&ItemStack::new(stack.item, 1)));

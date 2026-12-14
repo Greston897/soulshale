@@ -1406,7 +1406,7 @@ fn chat_validation_failed() -> Kick {
 
 /// The bundle sounds of a click (`Entity.playSound` of the player: everyone around but the
 /// player, who predicted them).
-fn play_bundle_sounds(play: &mut PlayContext<'_>, sounds: Vec<crate::bundle::Sound>) {
+fn play_bundle_sounds(play: &mut PlayContext<'_>, sounds: Vec<soulshale_item::bundle::Sound>) {
     for sound in sounds {
         let (name, volume, random_pitch) = sound.params();
         let pitch = if random_pitch {

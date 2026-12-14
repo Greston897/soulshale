@@ -21,6 +21,7 @@
 
 use serde_json::Value;
 use soulshale_base::random::RandomSource;
+pub use soulshale_item::item::slot_group_matches;
 
 use crate::item::EquipmentSlot;
 
@@ -713,25 +714,6 @@ const SLOT_GROUPS: [&str; 11] = [
     "any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body",
     "saddle",
 ];
-
-/// `EquipmentSlotGroup.test(slot)`.
-pub fn slot_group_matches(group: u8, slot: EquipmentSlot) -> bool {
-    use EquipmentSlot as S;
-    match group {
-        0 => true,
-        1 => slot == S::MainHand,
-        2 => slot == S::OffHand,
-        3 => matches!(slot, S::MainHand | S::OffHand),
-        4 => slot == S::Feet,
-        5 => slot == S::Legs,
-        6 => slot == S::Chest,
-        7 => slot == S::Head,
-        8 => slot.is_armor(),
-        9 => slot == S::Body,
-        10 => slot == S::Saddle,
-        _ => false,
-    }
-}
 
 fn conditionals<T>(v: Option<&Value>, parse: impl Fn(&Value) -> Option<T>) -> Vec<Conditional<T>> {
     v.and_then(Value::as_array)

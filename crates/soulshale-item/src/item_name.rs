@@ -11,6 +11,26 @@ use soulshale_protocol::text::{Arg, Color, Component, HoverEvent, NamedColor, Op
 use crate::item::ItemStack;
 use crate::item_nbt::effective_component;
 
+/// The 16 dye colours in `DyeColor` order.
+pub const DYE_COLORS: [&str; 16] = [
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
+];
+
 /// `Item.descriptionId`: `block.minecraft.<path>` for items named after their block,
 /// else `item.minecraft.<path>`.
 pub fn description_id(item: u16) -> String {
@@ -66,9 +86,7 @@ pub fn item_name(stack: &ItemStack) -> Component {
     if item == items::SHIELD
         && let Some(bytes) = effective_component(stack, ids::BASE_COLOR)
         && let Ok(color) = Reader::new(&bytes).varint()
-        && let Some(color) = usize::try_from(color)
-            .ok()
-            .and_then(|c| crate::block::sign::DYE_COLORS.get(c))
+        && let Some(color) = usize::try_from(color).ok().and_then(|c| DYE_COLORS.get(c))
     {
         return Component::translatable(format!("item.minecraft.shield.{color}"), vec![]);
     }

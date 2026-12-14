@@ -257,8 +257,8 @@ impl Parser<'_> {
                     };
                     let id = soulshale_protocol::components_nbt::type_by_name(name)
                         .ok_or_else(|| format!("unknown component {name}"))?;
-                    let value =
-                        (!removed).then(|| crate::item_nbt::component_json_to_nbt(id, value));
+                    let value = (!removed)
+                        .then(|| soulshale_item::item_nbt::component_json_to_nbt(id, value));
                     components.push((id, value));
                 }
                 FuncKind::SetComponents(components.into())
@@ -280,7 +280,7 @@ impl Parser<'_> {
                     .as_array()
                     .ok_or("`lore` is not a list")?
                     .iter()
-                    .map(crate::item_nbt::json_to_nbt)
+                    .map(soulshale_item::item_nbt::json_to_nbt)
                     .collect();
                 let entity = o
                     .get("entity")
@@ -359,7 +359,7 @@ impl Parser<'_> {
                 let mut fields = soulshale_nbt::Compound::new();
                 for key in ["title", "author", "generation"] {
                     if let Some(v) = o.get(key) {
-                        fields.insert(key, crate::item_nbt::json_to_nbt(v));
+                        fields.insert(key, soulshale_item::item_nbt::json_to_nbt(v));
                     }
                 }
                 component_edit(
@@ -892,13 +892,13 @@ fn list(v: &Value) -> Res<&Vec<Value>> {
 
 /// The persistent form of the stack's component `id` (its own or its item's).
 pub(super) fn component_nbt(stack: &ItemStack, id: u16) -> Option<soulshale_nbt::Tag> {
-    crate::item_nbt::effective_component(stack, id)
-        .and_then(|w| crate::item_nbt::component_to_nbt(id, &w))
+    soulshale_item::item_nbt::effective_component(stack, id)
+        .and_then(|w| soulshale_item::item_nbt::component_to_nbt(id, &w))
 }
 
 /// Sets the component `id` from its persistent form; a value its codec rejects is dropped.
 pub(super) fn set_component_nbt(stack: &mut ItemStack, id: u16, value: &soulshale_nbt::Tag) {
-    match crate::item_nbt::component_from_nbt(id, value) {
+    match soulshale_item::item_nbt::component_from_nbt(id, value) {
         Some(wire) => stack.set_component(id, wire),
         None => log::debug!("loot: invalid value of component {id}: {value:?}"),
     }
@@ -908,10 +908,10 @@ pub(super) fn set_component_nbt(stack: &mut ItemStack, id: u16, value: &soulshal
 /// slots of a container); `None` without the component.
 pub fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemStack>> {
     if component == ids::BUNDLE_CONTENTS {
-        return crate::bundle::items(stack);
+        return soulshale_item::bundle::items(stack);
     }
     if component == ids::CHARGED_PROJECTILES {
-        crate::item_nbt::effective_component(stack, component)?;
+        soulshale_item::item_nbt::effective_component(stack, component)?;
         return Some(crate::crossbow::charged(stack));
     }
     let soulshale_nbt::Tag::List(slots) = component_nbt(stack, component)? else {
@@ -935,7 +935,7 @@ pub fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemS
             items.resize(i + 1, ItemStack::EMPTY);
         }
         if let Some(s) = items.get_mut(i) {
-            *s = crate::item_nbt::stack_from_nbt(item);
+            *s = soulshale_item::item_nbt::stack_from_nbt(item);
         }
     }
     Some(items)
@@ -945,7 +945,7 @@ pub fn container_contents(stack: &ItemStack, component: u16) -> Option<Vec<ItemS
 pub fn set_container_contents(stack: &mut ItemStack, component: u16, contents: Vec<ItemStack>) {
     if component == ids::BUNDLE_CONTENTS {
         // `BundleContents.Mutable.tryInsert` of each stack.
-        let mut bundle = crate::bundle::Contents::empty();
+        let mut bundle = soulshale_item::bundle::Contents::empty();
         for mut s in contents {
             bundle.try_insert(&mut s);
         }
@@ -967,7 +967,7 @@ pub fn set_container_contents(stack: &mut ItemStack, component: u16, contents: V
             soulshale_nbt::Tag::Compound(
                 soulshale_nbt::Compound::new()
                     .with("slot", i32::try_from(i).unwrap_or(0))
-                    .with("item", crate::item_nbt::stack_to_nbt(s)),
+                    .with("item", soulshale_item::item_nbt::stack_to_nbt(s)),
             )
         })
         .collect();
@@ -1036,7 +1036,10 @@ pub fn container_component(v: &Value) -> Res<u16> {
 
 /// A JSON list as tags.
 fn nbt_list(v: &Value) -> Res<Box<[soulshale_nbt::Tag]>> {
-    Ok(list(v)?.iter().map(crate::item_nbt::json_to_nbt).collect())
+    Ok(list(v)?
+        .iter()
+        .map(soulshale_item::item_nbt::json_to_nbt)
+        .collect())
 }
 
 /// [`FuncKind::Edit`] of the component `name` with its default value (`ItemStack.update`'s

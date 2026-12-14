@@ -447,7 +447,7 @@ pub fn item_snbt(stack: &crate::item::ItemStack) -> String {
         return "{}".to_owned();
     }
     soulshale_nbt::snbt::to_string(&soulshale_nbt::Tag::Compound(
-        crate::item_nbt::stack_to_nbt(stack),
+        soulshale_item::item_nbt::stack_to_nbt(stack),
     ))
 }
 
@@ -456,7 +456,7 @@ pub fn items_snbt<'a>(stacks: impl IntoIterator<Item = &'a crate::item::ItemStac
     let list = stacks
         .into_iter()
         .filter(|s| !s.is_empty())
-        .map(|s| soulshale_nbt::Tag::Compound(crate::item_nbt::stack_to_nbt(s)))
+        .map(|s| soulshale_nbt::Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(s)))
         .collect();
     soulshale_nbt::snbt::to_string(&soulshale_nbt::Tag::List(soulshale_nbt::List(list)))
 }
@@ -470,7 +470,7 @@ pub fn parse_item(snbt: &str) -> Option<crate::item::ItemStack> {
     if c.is_empty() {
         return Some(crate::item::ItemStack::EMPTY);
     }
-    Some(crate::item_nbt::stack_from_nbt(&c))
+    Some(soulshale_item::item_nbt::stack_from_nbt(&c))
 }
 
 /// Item stacks from an SNBT list (empty stacks dropped); `None` for bad SNBT.
@@ -483,7 +483,9 @@ pub fn parse_items(snbt: &str) -> Option<Vec<crate::item::ItemStack>> {
             list.0
                 .iter()
                 .filter_map(|t| match t {
-                    soulshale_nbt::Tag::Compound(c) => Some(crate::item_nbt::stack_from_nbt(c)),
+                    soulshale_nbt::Tag::Compound(c) => {
+                        Some(soulshale_item::item_nbt::stack_from_nbt(c))
+                    }
                     _ => None,
                 })
                 .filter(|s| !s.is_empty())

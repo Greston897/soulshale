@@ -29,7 +29,7 @@ pub struct BannerPatterns {
 
 /// The `dye` component of a stack (patched or the item's default), as a `DyeColor` id.
 pub fn dye_color(stack: &ItemStack) -> Option<i32> {
-    let v = crate::item_nbt::effective_component(stack, components::DYE)?;
+    let v = soulshale_item::item_nbt::effective_component(stack, components::DYE)?;
     Reader::new(&v).varint().ok()
 }
 
@@ -38,7 +38,8 @@ fn provided_patterns(
     data: Option<&crate::player::play::GameData>,
     stack: &ItemStack,
 ) -> Option<Vec<u32>> {
-    let v = crate::item_nbt::effective_component(stack, components::PROVIDES_BANNER_PATTERNS)?;
+    let v =
+        soulshale_item::item_nbt::effective_component(stack, components::PROVIDES_BANNER_PATTERNS)?;
     let patterns = &data?.banner_patterns;
     let mut r = Reader::new(&v);
     let n = r.varint().ok()?;

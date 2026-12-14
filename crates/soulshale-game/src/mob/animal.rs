@@ -967,7 +967,7 @@ fn use_item_with_remainder(ents: &mut Entities, env: &mut Env<'_>, player: Entit
     if let Some(p) = ents.player_mut(player)
         && let Some(s) = p.inventory.get_mut(i)
     {
-        let remainder = crate::consumable::use_remainder(s);
+        let remainder = soulshale_item::consumable::use_remainder(s);
         let before = s.count;
         s.shrink(1);
         if let Some(rest) = remainder.filter(|_| s.count < before) {

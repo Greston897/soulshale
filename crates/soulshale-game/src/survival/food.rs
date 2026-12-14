@@ -10,6 +10,7 @@ use crate::gameplay_events::exhaustion_reason;
 use soulshale_nbt::{Compound, Tag};
 
 use super::rules::Difficulty;
+pub use soulshale_item::consumable::FoodProperties;
 
 /// `FoodConstants.MAX_FOOD`.
 pub const MAX_FOOD: i32 = 20;
@@ -25,14 +26,6 @@ pub mod exhaustion {
     pub const JUMP: f32 = 0.05;
     pub const SPRINT_JUMP: f32 = 0.2;
     pub const HEAL: f32 = 6.0;
-}
-
-/// The `minecraft:food` component of an item.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FoodProperties {
-    pub nutrition: i32,
-    pub saturation: f32,
-    pub can_always_eat: bool,
 }
 
 /// What [`FoodData::tick`] asks the player to do.

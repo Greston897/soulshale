@@ -205,7 +205,7 @@ impl EntityView<'_> {
 /// A component value in the form a stack's wire value converts to (`None`: it does not
 /// convert); types without a codec keep their value.
 fn normalized_component(name: &str, tag: &soulshale_nbt::Tag) -> Option<soulshale_nbt::Tag> {
-    use crate::item_nbt::{component_from_nbt, component_to_nbt};
+    use soulshale_item::item_nbt::{component_from_nbt, component_to_nbt};
     match soulshale_protocol::components_nbt::type_by_name(name) {
         Some(t) if !name.contains('/') => {
             component_from_nbt(t, tag).and_then(|w| component_to_nbt(t, &w))
@@ -442,7 +442,9 @@ pub struct ItemPredicate {
 impl ItemPredicate {
     /// Parses an item predicate.
     pub fn parse(v: &Value) -> Res<ItemPredicate> {
-        use crate::item_nbt::{component_from_nbt, component_json_to_nbt, component_to_nbt};
+        use soulshale_item::item_nbt::{
+            component_from_nbt, component_json_to_nbt, component_to_nbt,
+        };
         let o = object(v)?;
         let items = match o.get("items").map(IdSet::parse).transpose()? {
             None => None,
@@ -520,8 +522,8 @@ impl ItemPredicate {
             && self.count.matches(f64::from(count))
             && self.exact.iter().all(|(t, expected)| {
                 expected.as_ref().is_some_and(|expected| {
-                    crate::item_nbt::effective_component(stack, *t)
-                        .and_then(|v| crate::item_nbt::component_to_nbt(*t, &v))
+                    soulshale_item::item_nbt::effective_component(stack, *t)
+                        .and_then(|v| soulshale_item::item_nbt::component_to_nbt(*t, &v))
                         .is_some_and(|actual| actual == *expected)
                 })
             })

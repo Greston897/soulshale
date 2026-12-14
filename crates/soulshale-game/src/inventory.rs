@@ -124,7 +124,7 @@ pub struct PlayerInventory {
     /// A shift-click on the crafting result counted its statistic already
     /// (`ResultSlot.onQuickCraft`), so its `onTake` does not.
     pub(crate) quick_crafted: bool,
-    /// The selected item of a bundle: its contents key and index ([`crate::bundle`]).
+    /// The selected item of a bundle: its contents key and index ([`soulshale_item::bundle`]).
     pub bundle_selection: Option<(u64, i32)>,
     /// Statistics and triggers menus awarded since the server last took them.
     pub awards: Vec<crate::advancements::award::Award>,
@@ -1055,7 +1055,7 @@ const EQUIPMENT_KEYS: [(&str, usize); 7] = [
     ("saddle", SADDLE),
 ];
 
-pub use crate::item_nbt::{stack_from_nbt, stack_to_nbt};
+pub use soulshale_item::item_nbt::{stack_from_nbt, stack_to_nbt};
 
 impl PlayerInventory {
     /// Writes Vanilla's `Inventory`, `SelectedItemSlot` and `equipment` into `out`.

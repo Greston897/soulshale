@@ -10,7 +10,7 @@ use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::packets::play::clientbound::{TradeCost, TradeOffer};
 
 use super::{ItemCost, MerchantOffer, MerchantOffers};
-use crate::item_nbt;
+use soulshale_item::item_nbt;
 
 /// `ItemCost.CODEC`: `id`, `count` (always written), `components`.
 fn cost_to_nbt(cost: &ItemCost) -> Compound {

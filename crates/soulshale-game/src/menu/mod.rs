@@ -141,7 +141,7 @@ pub struct MenuState {
     /// Whether the player has infinite materials (creative), as of the last click.
     pub creative: bool,
     /// Bundle sounds of the last clicks, for the players around.
-    pub sounds: Vec<crate::bundle::Sound>,
+    pub sounds: Vec<soulshale_item::bundle::Sound>,
     hashes: ComponentHashes,
 }
 
@@ -1037,7 +1037,7 @@ fn bundle_override<S: MenuSlots + ?Sized>(
     ctx: ClickContext,
     drops: &mut Vec<Drop>,
 ) -> bool {
-    use crate::bundle::{self, Contents, Sound};
+    use soulshale_item::bundle::{self, Contents, Sound};
     let carried = s.state_ref().carried.clone();
     let clicked = s.item(index).clone();
     let selection = s.inventory().bundle_selection;

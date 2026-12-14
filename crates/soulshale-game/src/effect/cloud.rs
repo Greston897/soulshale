@@ -520,7 +520,7 @@ pub fn spawn_lingering(
         contents: PotionContents::of_stack(stack),
         duration_scale: potion::duration_scale(stack),
         // `applyComponentsFromItemStack`: the name and the custom data of the potion.
-        custom_name: crate::item_nbt::effective_component(
+        custom_name: soulshale_item::item_nbt::effective_component(
             stack,
             soulshale_protocol::components::ids::CUSTOM_NAME,
         )
@@ -528,12 +528,15 @@ pub fn spawn_lingering(
         ..CloudData::default()
     };
     let id = spawn_cloud(seeds, ents, level, network_ids, pos, data);
-    let custom_data = crate::item_nbt::effective_component(
+    let custom_data = soulshale_item::item_nbt::effective_component(
         stack,
         soulshale_protocol::components::ids::CUSTOM_DATA,
     )
     .and_then(|v| {
-        crate::item_nbt::component_to_nbt(soulshale_protocol::components::ids::CUSTOM_DATA, &v)
+        soulshale_item::item_nbt::component_to_nbt(
+            soulshale_protocol::components::ids::CUSTOM_DATA,
+            &v,
+        )
     })
     .and_then(|t| match t {
         Tag::Compound(c) => Some(c),

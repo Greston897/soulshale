@@ -62,7 +62,7 @@ pub(super) fn select_bundle_item(slot: i32, index: i32, play: &mut PlayContext<'
         return;
     };
     let selection = play.inventory.bundle_selection;
-    if let Some(mut contents) = crate::bundle::Contents::of(&stack, selection) {
+    if let Some(mut contents) = soulshale_item::bundle::Contents::of(&stack, selection) {
         let index = crate::inventory_events::bundle_select(
             play.hooks,
             play.actor.uuid,
@@ -72,7 +72,7 @@ pub(super) fn select_bundle_item(slot: i32, index: i32, play: &mut PlayContext<'
             index,
         );
         contents.toggle_selected(index);
-        play.inventory.bundle_selection =
-            (contents.selected >= 0).then(|| (crate::bundle::key(&stack), contents.selected));
+        play.inventory.bundle_selection = (contents.selected >= 0)
+            .then(|| (soulshale_item::bundle::key(&stack), contents.selected));
     }
 }

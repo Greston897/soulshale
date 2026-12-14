@@ -92,7 +92,7 @@ pub fn is_potion_input(data: Option<&crate::player::play::GameData>, stack: &Ite
 /// the item's default: blaze powder).
 pub fn is_fuel(stack: &ItemStack) -> bool {
     use soulshale_protocol::components::ids::BREWING_FUEL;
-    crate::item_nbt::effective_component(stack, BREWING_FUEL).is_some()
+    soulshale_item::item_nbt::effective_component(stack, BREWING_FUEL).is_some()
         || default_fuel_unknown(stack)
 }
 
@@ -109,7 +109,7 @@ fn default_fuel_unknown(stack: &ItemStack) -> bool {
 /// (`brewing/uses_default`: 20, `brewing/speed_default`: 1).
 fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32) {
     use soulshale_protocol::components::ids::BREWING_FUEL;
-    let Some(v) = crate::item_nbt::effective_component(stack, BREWING_FUEL) else {
+    let Some(v) = soulshale_item::item_nbt::effective_component(stack, BREWING_FUEL) else {
         return if default_fuel_unknown(stack) {
             (FUEL_USES, 1.0)
         } else {
@@ -256,7 +256,7 @@ fn brew_event(
             Tag::Compound(if s.is_empty() {
                 soulshale_nbt::Compound::new()
             } else {
-                crate::item_nbt::stack_to_nbt(s)
+                soulshale_item::item_nbt::stack_to_nbt(s)
             })
         })
         .collect();
@@ -276,7 +276,7 @@ fn brew_event(
     // A bottle slot holds one item.
     Some(Some(std::array::from_fn(|slot| match list.0.get(slot) {
         Some(Tag::Compound(c)) => {
-            let stack = crate::item_nbt::stack_from_nbt(c);
+            let stack = soulshale_item::item_nbt::stack_from_nbt(c);
             if stack.is_empty() {
                 stack
             } else {

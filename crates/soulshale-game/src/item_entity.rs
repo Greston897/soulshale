@@ -602,8 +602,8 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) 
 /// `Item.onDestroyed` of a destroyed item entity's stack: a bundle (`BundleItem`) or a block
 /// item with a `container` (`BlockItem`) is emptied; the stacks to drop.
 pub fn take_destroyed_contents(stack: &mut ItemStack) -> Vec<ItemStack> {
-    if let Some(items) = crate::bundle::items(stack) {
-        crate::bundle::set_items(stack, &[]);
+    if let Some(items) = soulshale_item::bundle::items(stack) {
+        soulshale_item::bundle::set_items(stack, &[]);
         return items;
     }
     if item::item_id(stack).block().is_none() {

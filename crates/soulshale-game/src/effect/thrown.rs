@@ -502,7 +502,7 @@ pub fn save(p: &ThrownPotion, out: &mut Compound) {
     out.insert("HasBeenShot", p.has_been_shot);
     out.insert(
         "Item",
-        Tag::Compound(crate::item_nbt::stack_to_nbt(&p.stack)),
+        Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(&p.stack)),
     );
 }
 
@@ -510,7 +510,7 @@ pub fn save(p: &ThrownPotion, out: &mut Compound) {
 pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
     let owner_uuid = tag.get_uuid("Owner");
     let stack = match tag.get("Item") {
-        Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
+        Some(Tag::Compound(c)) => soulshale_item::item_nbt::stack_from_nbt(c),
         _ => ItemStack::default(),
     };
     let stack = if stack.is_empty() {

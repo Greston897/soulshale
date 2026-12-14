@@ -112,7 +112,7 @@ impl SubPredicate {
                         .get("pages")
                         .map(|p| {
                             CollectionPredicate::parse(p, |e| {
-                                Ok(text_nbt(&crate::item_nbt::json_to_nbt(
+                                Ok(text_nbt(&soulshale_item::item_nbt::json_to_nbt(
                                     object(e)?.get("contents").ok_or("no contents")?,
                                 )))
                             })
@@ -142,7 +142,7 @@ impl SubPredicate {
         match self {
             SubPredicate::CustomData(expected) => e
                 .component("minecraft:custom_data")
-                .is_some_and(|actual| crate::item_nbt::compare_nbt(expected, &actual)),
+                .is_some_and(|actual| soulshale_item::item_nbt::compare_nbt(expected, &actual)),
             SubPredicate::VillagerVariant(types) => {
                 holder_name(e.component("minecraft:villager/variant").as_ref())
                     .is_some_and(|n| types.contains("minecraft:villager_type", n, world))
@@ -161,7 +161,7 @@ impl SubPredicate {
         stack: &ItemStack,
         world: &dyn World,
     ) -> bool {
-        use crate::item_nbt::{component_to_nbt, effective_component};
+        use soulshale_item::item_nbt::{component_to_nbt, effective_component};
         use soulshale_protocol::components::ids;
         let nbt = |t: u16| effective_component(stack, t).and_then(|v| component_to_nbt(t, &v));
         match self {
@@ -212,7 +212,7 @@ impl SubPredicate {
                     .unwrap_or_else(
                         || soulshale_nbt::Tag::Compound(soulshale_nbt::Compound::new()),
                     );
-                crate::item_nbt::compare_nbt(expected, &actual)
+                soulshale_item::item_nbt::compare_nbt(expected, &actual)
             }
             SubPredicate::JukeboxPlayable(songs) => {
                 if !crate::block::jukebox::is_playable(stack) {
@@ -261,7 +261,7 @@ impl SubPredicate {
         stack: &ItemStack,
         world: &dyn World,
     ) -> bool {
-        use crate::item_nbt::{component_to_nbt, effective_component};
+        use soulshale_item::item_nbt::{component_to_nbt, effective_component};
         use soulshale_protocol::components::ids;
         let nbt = |t: u16| effective_component(stack, t).and_then(|v| component_to_nbt(t, &v));
         match self {
@@ -378,7 +378,7 @@ impl SubPredicate {
                     if effective_component(stack, ids::BUNDLE_CONTENTS).is_none() {
                         return false;
                     }
-                    crate::bundle::items(stack).unwrap_or_default()
+                    soulshale_item::bundle::items(stack).unwrap_or_default()
                 } else {
                     let Some(v) = effective_component(stack, ids::CONTAINER) else {
                         return false;

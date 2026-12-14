@@ -6,6 +6,7 @@ use soulshale_protocol::components::ids;
 
 use super::{EffectInstance, MobEffect};
 use crate::item::ItemStack;
+use crate::tags::TagSource;
 
 /// `PotionContents.BASE_POTION_COLOR`.
 pub const BASE_COLOR: i32 = -13_083_194;
@@ -262,11 +263,11 @@ impl PotionContents {
 
     /// `is(TagKey<Potion>)`: a potion without custom effects in the potion tag `tag` of the
     /// data packs; without data packs Vanilla's water tags (all but `tradeable` hold water).
-    pub fn is_in(&self, data: Option<&crate::player::play::GameData>, tag: &str) -> bool {
+    pub fn is_in<D: TagSource + ?Sized>(&self, data: Option<&D>, tag: &str) -> bool {
         let Some(potion) = self.potion.filter(|_| self.custom_effects.is_empty()) else {
             return false;
         };
-        match data.and_then(|d| d.registry_tags.get("minecraft:potion")) {
+        match data.and_then(|d| d.registry_tags().get("minecraft:potion")) {
             Some(tags) => tags
                 .get(tag)
                 .is_some_and(|ids| ids.contains(&u32::from(potion))),

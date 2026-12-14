@@ -80,6 +80,18 @@ pub struct GameData {
     pub sulfur_archetypes: std::sync::Arc<crate::mob::SulfurArchetypes>,
 }
 
+impl soulshale_item::TagSource for GameData {
+    #[inline]
+    fn tags(&self) -> &crate::tags::GameTags {
+        &self.tags
+    }
+
+    #[inline]
+    fn registry_tags(&self) -> &soulshale_item::RegistryTags {
+        &self.registry_tags
+    }
+}
+
 impl crate::predicate::EntityTags for GameData {
     fn entity_in_tag(&self, kind: soulshale_data::entity::EntityTypeId, tag: &str) -> bool {
         self.tags.entity_named(kind, tag)
@@ -868,7 +880,7 @@ fn after_item_use(
     sink: &dyn PacketSink,
 ) {
     if !ctx.actor.creative()
-        && let Some(remainder) = crate::consumable::use_remainder(before)
+        && let Some(remainder) = soulshale_item::consumable::use_remainder(before)
     {
         let slot = match hand {
             Hand::MainHand => ctx.inventory.selected_item_mut(),

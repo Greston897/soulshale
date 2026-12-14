@@ -295,7 +295,7 @@ pub fn save_item_spawner(s: &OminousItemSpawner, out: &mut Compound) {
     if !s.item.is_empty() {
         out.insert(
             "item",
-            Tag::Compound(crate::item_nbt::stack_to_nbt(&s.item)),
+            Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(&s.item)),
         );
     }
     out.insert(
@@ -310,7 +310,7 @@ pub fn load_item_spawner(tag: &Compound) -> OminousItemSpawner {
         item: tag
             .get("item")
             .and_then(Tag::as_compound)
-            .map_or(ItemStack::EMPTY, crate::item_nbt::stack_from_nbt),
+            .map_or(ItemStack::EMPTY, soulshale_item::item_nbt::stack_from_nbt),
         spawn_item_after_ticks: match tag.get("spawn_item_after_ticks") {
             Some(Tag::Long(v)) => *v,
             _ => 0,

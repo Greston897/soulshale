@@ -40,7 +40,7 @@ impl ItemCost {
         stack.item == self.item
             && !stack.is_empty()
             && self.components.iter().all(|(t, v)| {
-                crate::item_nbt::effective_component(stack, *t)
+                soulshale_item::item_nbt::effective_component(stack, *t)
                     .is_some_and(|a| soulshale_protocol::item_defaults::values_equal(*t, &a, v))
             })
     }

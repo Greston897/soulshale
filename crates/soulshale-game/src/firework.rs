@@ -682,7 +682,7 @@ pub fn save(d: &MissileData, out: &mut Compound) {
     out.insert("LifeTime", d.ints[LIFETIME]);
     out.insert(
         "FireworksItem",
-        Tag::Compound(crate::item_nbt::stack_to_nbt(&d.item)),
+        Tag::Compound(soulshale_item::item_nbt::stack_to_nbt(&d.item)),
     );
     out.insert("ShotAtAngle", d.ints[SHOT_AT_ANGLE] != 0);
 }
@@ -696,7 +696,7 @@ pub fn load(d: &mut MissileData, tag: &Compound) {
     d.life = int("Life");
     d.ints[LIFETIME] = int("LifeTime");
     d.item = match tag.get("FireworksItem") {
-        Some(Tag::Compound(c)) => crate::item_nbt::stack_from_nbt(c),
+        Some(Tag::Compound(c)) => soulshale_item::item_nbt::stack_from_nbt(c),
         _ => crate::mob::equipment::stack("minecraft:firework_rocket"),
     };
     d.ints[SHOT_AT_ANGLE] = i32::from(tag.get_bool_or("ShotAtAngle", false));

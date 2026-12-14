@@ -197,7 +197,7 @@ fn riptide(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Result<V
     let item = c
         .get("item")
         .and_then(Tag::as_compound)
-        .map(soulshale_game::item_nbt::stack_from_nbt)
+        .map(soulshale_item::item_nbt::stack_from_nbt)
         .unwrap_or_default();
     let ticks = i32::try_from(spec.arg).map_err(|_| status::INVALID_ARGUMENT)?;
     super::entity_gap_acts::in_world(w, entity, |_, ents, env, _, id| {

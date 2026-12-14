@@ -216,8 +216,10 @@ fn block_component_matchers() {
             use soulshale_protocol::components::ids::CUSTOM_DATA;
             let mut c = soulshale_nbt::Compound::new();
             c.insert("k", soulshale_nbt::Tag::Byte(2));
-            let v =
-                crate::item_nbt::component_from_nbt(CUSTOM_DATA, &soulshale_nbt::Tag::Compound(c))?;
+            let v = soulshale_item::item_nbt::component_from_nbt(
+                CUSTOM_DATA,
+                &soulshale_nbt::Tag::Compound(c),
+            )?;
             (pos.y == -1).then(|| vec![(CUSTOM_DATA, v)])
         }
     }
@@ -273,7 +275,10 @@ fn firework_book_and_modifier_sub_predicates() {
     let with = |item: &str, t: u16, snbt: &str| {
         let mut stack = ItemStack::new(registry::ITEM.id(item).unwrap(), 1);
         let tag = soulshale_nbt::snbt::parse(snbt).unwrap();
-        stack.set_component(t, crate::item_nbt::component_from_nbt(t, &tag).unwrap());
+        stack.set_component(
+            t,
+            soulshale_item::item_nbt::component_from_nbt(t, &tag).unwrap(),
+        );
         stack
     };
     let rocket = with(

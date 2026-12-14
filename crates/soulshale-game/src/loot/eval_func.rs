@@ -631,7 +631,7 @@ impl<'t> Eval<'t, '_> {
             },
             CopySource::Tool => match self.ctx.tool {
                 Some(tool) => Box::new(|t| {
-                    crate::item_nbt::effective_component(tool, t)
+                    soulshale_item::item_nbt::effective_component(tool, t)
                         .map(|c| c.into_owned().into_boxed_slice())
                 }),
                 None => return,

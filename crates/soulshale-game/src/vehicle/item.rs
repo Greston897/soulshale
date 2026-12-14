@@ -130,7 +130,7 @@ pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemSt
     use soulshale_nbt::{Compound, Tag};
     use soulshale_protocol::components::ids;
     if let Some(data) = stack.component(ids::CUSTOM_DATA).and_then(|w| {
-        crate::item_nbt::component_to_nbt(ids::CUSTOM_DATA, w).and_then(|t| match t {
+        soulshale_item::item_nbt::component_to_nbt(ids::CUSTOM_DATA, w).and_then(|t| match t {
             Tag::Compound(c) => Some(c),
             _ => None,
         })

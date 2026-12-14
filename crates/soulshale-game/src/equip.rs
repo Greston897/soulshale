@@ -9,11 +9,11 @@ use soulshale_base::random::RandomSource;
 use soulshale_protocol::packets::play::clientbound::{SoundEvent, SoundSource};
 use soulshale_world::entity::EntityId;
 
-use crate::consumable::Sound;
 use crate::item::{self, EquipmentSlot, Equippable, ItemStack};
 use crate::level::Level;
 use crate::level::game_event::{GameEventContext, events};
 use crate::mob::{Kind, MobData};
+use soulshale_item::consumable::Sound;
 
 #[cfg(test)]
 mod tests;

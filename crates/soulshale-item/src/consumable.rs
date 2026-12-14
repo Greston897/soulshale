@@ -2,7 +2,7 @@
 //! (`FoodProperties`) and `use_remainder` (`UseRemainder`), read from the stack's patch or,
 //! without one, from the item's default components in the generated item data.
 //!
-//! What consuming does is [`crate::player::using`] for players and
+//! What consuming does is `soulshale_game::player::using` for players and
 //! [`crate::effect::consume`] for the status effects.
 
 #![allow(
@@ -19,7 +19,7 @@ use soulshale_protocol::components::ids;
 
 use crate::effect::{EffectInstance, MobEffect};
 use crate::item::{self, ItemStack};
-use crate::survival::food::FoodProperties;
+use crate::tags::TagSource;
 
 /// A sound event of a component: a registered name or an inline one.
 pub type Sound = Cow<'static, str>;
@@ -65,7 +65,8 @@ impl Consumable {
 }
 
 /// The value of a component in the stack's patch.
-pub(crate) enum Patched<'a> {
+#[derive(Debug)]
+pub enum Patched<'a> {
     Value(&'a [u8]),
     /// The patch removes the item's default.
     Removed,
@@ -74,7 +75,7 @@ pub(crate) enum Patched<'a> {
 }
 
 /// The patched value of the component `id`.
-pub(crate) fn patched(stack: &ItemStack, id: u16) -> Patched<'_> {
+pub fn patched(stack: &ItemStack, id: u16) -> Patched<'_> {
     match stack.patch() {
         Some(p) => match p.get(id) {
             Some(v) => Patched::Value(v),
@@ -85,12 +86,12 @@ pub(crate) fn patched(stack: &ItemStack, id: u16) -> Patched<'_> {
     }
 }
 
-pub(crate) fn read_bool(r: &mut Reader<'_>) -> Option<bool> {
+pub fn read_bool(r: &mut Reader<'_>) -> Option<bool> {
     r.u8().ok().map(|b| b != 0)
 }
 
 /// `SoundEvent.STREAM_CODEC` (a holder: registry id + 1, or 0 and the inline event).
-pub(crate) fn read_sound(r: &mut Reader<'_>) -> Option<Sound> {
+pub fn read_sound(r: &mut Reader<'_>) -> Option<Sound> {
     let id = r.varint().ok()?;
     if id == 0 {
         let name = r.string(32767).ok()?.to_owned();
@@ -109,7 +110,7 @@ pub(crate) fn read_sound(r: &mut Reader<'_>) -> Option<Sound> {
     clippy::option_option,
     reason = "None: absent; Some(None): present but empty, like Vanilla's optional of an optional"
 )]
-pub(crate) fn read_optional_sound(r: &mut Reader<'_>) -> Option<Option<Sound>> {
+pub fn read_optional_sound(r: &mut Reader<'_>) -> Option<Option<Sound>> {
     if read_bool(r)? {
         read_sound(r).map(Some)
     } else {
@@ -127,7 +128,7 @@ pub enum HolderSet {
 }
 
 /// `ByteBufCodecs.holderSet`: 0 and a tag id, or the count + 1 and the ids.
-pub(crate) fn read_holder_set(r: &mut Reader<'_>) -> Option<HolderSet> {
+pub fn read_holder_set(r: &mut Reader<'_>) -> Option<HolderSet> {
     let n = r.varint().ok()?;
     if n == 0 {
         return Some(HolderSet::Tag(r.string(32767).ok()?.to_owned()));
@@ -141,8 +142,8 @@ pub(crate) fn read_holder_set(r: &mut Reader<'_>) -> Option<HolderSet> {
 }
 
 /// `ConsumeEffect.STREAM_CODEC` as a list; `None` when the bytes do not parse.
-pub fn read_effects(
-    game_data: Option<&crate::player::play::GameData>,
+pub fn read_effects<D: TagSource + ?Sized>(
+    game_data: Option<&D>,
     r: &mut Reader<'_>,
 ) -> Option<Vec<ConsumeEffect>> {
     let count = usize::try_from(r.varint().ok()?).ok()?;
@@ -167,7 +168,7 @@ pub fn read_effects(
                 // A `#minecraft:mob_effect` tag of the loaded data packs.
                 HolderSet::Tag(tag) => game_data
                     .and_then(|d| {
-                        d.registry_tags
+                        d.registry_tags()
                             .get("minecraft:mob_effect")
                             .and_then(|t| t.get(&tag))
                             .map(|ids| {
@@ -188,7 +189,7 @@ pub fn read_effects(
 }
 
 /// The consume effects of an item's default component.
-pub(crate) fn default_effects(effects: &[ConsumeEffectInfo]) -> Vec<ConsumeEffect> {
+pub fn default_effects(effects: &[ConsumeEffectInfo]) -> Vec<ConsumeEffect> {
     effects
         .iter()
         .map(|e| match *e {
@@ -226,7 +227,7 @@ pub(crate) fn default_effects(effects: &[ConsumeEffectInfo]) -> Vec<ConsumeEffec
 }
 
 /// `Consumable.STREAM_CODEC`.
-fn decode_consumable(data: Option<&crate::player::play::GameData>, v: &[u8]) -> Option<Consumable> {
+fn decode_consumable<D: TagSource + ?Sized>(data: Option<&D>, v: &[u8]) -> Option<Consumable> {
     let mut r = Reader::new(v);
     Some(Consumable {
         consume_seconds: r.f32().ok()?,
@@ -240,8 +241,8 @@ fn decode_consumable(data: Option<&crate::player::play::GameData>, v: &[u8]) -> 
 }
 
 /// The stack's `consumable` component.
-pub fn consumable(
-    data: Option<&crate::player::play::GameData>,
+pub fn consumable<D: TagSource + ?Sized>(
+    data: Option<&D>,
     stack: &ItemStack,
 ) -> Option<Consumable> {
     if stack.is_empty() {
@@ -328,6 +329,14 @@ pub fn use_vibrations(stack: &ItemStack) -> bool {
     }
 }
 
+/// The `minecraft:food` component of an item.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FoodProperties {
+    pub nutrition: i32,
+    pub saturation: f32,
+    pub can_always_eat: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,7 +347,7 @@ mod tests {
 
     #[test]
     fn defaults_come_from_the_item_data() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&crate::tags::GameTags> = None;
         let apple = consumable(game_data, &stack("minecraft:apple")).expect("apple");
         assert_eq!(apple.consume_ticks(), 32);
         assert!(!apple.drink && apple.has_consume_particles);
@@ -373,7 +382,7 @@ mod tests {
 
     #[test]
     fn the_patch_wins() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&crate::tags::GameTags> = None;
         let mut s = stack("minecraft:stick");
         // 0.5 s, drink, a (present) registered sound, no particles, one `clear_all_effects`.
         let mut v = 0.5_f32.to_be_bytes().to_vec();
@@ -390,7 +399,7 @@ mod tests {
 
     #[test]
     fn teleport_randomly_reads_its_particles_flag() {
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&crate::tags::GameTags> = None;
         let reg = &soulshale_data::registry::CONSUME_EFFECT_TYPE;
         let id = |n: &str| u8::try_from(reg.id(n).unwrap_or(0)).unwrap_or(0);
         // `teleport_randomly` (8.0, no particles) followed by `clear_all_effects`.

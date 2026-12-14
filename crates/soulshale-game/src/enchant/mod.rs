@@ -779,8 +779,10 @@ impl Enchanting {
             return false;
         }
         match crate::item::patched_repairable(stack) {
-            Some(Some(crate::consumable::HolderSet::Ids(ids))) => ids.contains(&addition.item),
-            Some(Some(crate::consumable::HolderSet::Tag(tag))) => {
+            Some(Some(soulshale_item::consumable::HolderSet::Ids(ids))) => {
+                ids.contains(&addition.item)
+            }
+            Some(Some(soulshale_item::consumable::HolderSet::Tag(tag))) => {
                 data.is_some_and(|d| d.item_in_tag(addition.item, &tag))
             }
             Some(None) => false,

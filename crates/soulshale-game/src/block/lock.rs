@@ -31,14 +31,14 @@ pub fn save(lock: &Option<Tag>, out: &mut Compound) {
 
 /// The `minecraft:lock` component value of a lock (`collectImplicitComponents`).
 pub fn component(lock: &Tag) -> Option<Box<[u8]>> {
-    crate::item_nbt::component_from_nbt(ids::LOCK, lock)
+    soulshale_item::item_nbt::component_from_nbt(ids::LOCK, lock)
 }
 
 /// The lock a stack gives the block it places (`applyImplicitComponents`).
 pub fn from_stack(stack: &ItemStack) -> Option<Tag> {
     stack
         .component(ids::LOCK)
-        .and_then(|wire| crate::item_nbt::component_to_nbt(ids::LOCK, wire))
+        .and_then(|wire| soulshale_item::item_nbt::component_to_nbt(ids::LOCK, wire))
         .filter(|t| !matches!(t, Tag::Compound(c) if c.is_empty()))
 }
 
@@ -212,19 +212,19 @@ fn component_matches(stack: &ItemStack, key: &str, expected: &Tag) -> bool {
     let Some(id) = soulshale_protocol::components_nbt::type_by_name(key) else {
         return false;
     };
-    let Some(actual) = crate::item_nbt::effective_component(stack, id) else {
+    let Some(actual) = soulshale_item::item_nbt::effective_component(stack, id) else {
         return false;
     };
     if id == ids::CUSTOM_NAME || id == ids::ITEM_NAME {
         // Text components compare as components (`"Key"` equals `{text: "Key"}`).
-        let actual = crate::item_nbt::component_to_nbt(id, &actual);
+        let actual = soulshale_item::item_nbt::component_to_nbt(id, &actual);
         let text = soulshale_protocol::text::Component::try_from_nbt;
         return match (actual.as_ref().map(text), text(expected)) {
             (Some(Ok(a)), Ok(b)) => a == b,
             _ => false,
         };
     }
-    crate::item_nbt::component_from_nbt(id, expected).is_some_and(|wire| *wire == *actual)
+    soulshale_item::item_nbt::component_from_nbt(id, expected).is_some_and(|wire| *wire == *actual)
 }
 
 #[cfg(test)]
@@ -248,7 +248,8 @@ mod tests {
         let t = soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
             .expect("type");
         let data = soulshale_nbt::snbt::parse_compound("{key:1b,other:2}").expect("data");
-        let wire = crate::item_nbt::component_from_nbt(t, &Tag::Compound(data)).expect("wire");
+        let wire =
+            soulshale_item::item_nbt::component_from_nbt(t, &Tag::Compound(data)).expect("wire");
         keyed.set_component(t, wire);
         assert!(unlocks_with(game_data, &lock, &keyed));
     }

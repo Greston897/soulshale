@@ -191,7 +191,9 @@ impl BlockPredicate {
     ) -> bool {
         self.matches_state_only(state, world)
             && self.nbt.as_ref().is_none_or(|expected| {
-                nbt.is_some_and(|actual| crate::item_nbt::compare_compounds(expected, actual))
+                nbt.is_some_and(|actual| {
+                    soulshale_item::item_nbt::compare_compounds(expected, actual)
+                })
             })
             && self.components.as_ref().is_none_or(|p| {
                 components.is_some_and(|c| p.test(game_data, &component_carrier(c), world))
@@ -208,9 +210,9 @@ impl BlockPredicate {
         world.block(pos).is_some_and(|state| {
             self.matches_state_only(state, world)
                 && self.nbt.as_ref().is_none_or(|nbt| {
-                    world
-                        .block_entity_nbt(pos)
-                        .is_some_and(|actual| crate::item_nbt::compare_compounds(nbt, &actual))
+                    world.block_entity_nbt(pos).is_some_and(|actual| {
+                        soulshale_item::item_nbt::compare_compounds(nbt, &actual)
+                    })
                 })
                 && self.components.as_ref().is_none_or(|p| {
                     world

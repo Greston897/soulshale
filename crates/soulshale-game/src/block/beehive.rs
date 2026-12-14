@@ -893,7 +893,7 @@ pub fn creative_drop(level: &mut Level, pos: BlockPos, state: BlockState) {
     let bees = encode_bees(&h.stored);
     // `applyComponents(collectComponents())`: the kept components, then the bees.
     if let Some(kept) = level.block_entities.kept_components(pos) {
-        for (id, v) in crate::item_nbt::patch_from_nbt(kept).added {
+        for (id, v) in soulshale_item::item_nbt::patch_from_nbt(kept).added {
             stack.set_component(id, v);
         }
     }

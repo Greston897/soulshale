@@ -35,7 +35,7 @@ pub fn death_protection(
     item::item_id(stack)
         .info()
         .death_protection
-        .map(crate::consumable::default_effects)
+        .map(soulshale_item::consumable::default_effects)
 }
 
 /// `DeathProtection.STREAM_CODEC`: the list of consume effects.
@@ -43,7 +43,7 @@ fn decode_effects(
     data: Option<&crate::player::play::GameData>,
     bytes: &[u8],
 ) -> Vec<ConsumeEffect> {
-    crate::consumable::read_effects(data, &mut Reader::new(bytes)).unwrap_or_default()
+    soulshale_item::consumable::read_effects(data, &mut Reader::new(bytes)).unwrap_or_default()
 }
 
 /// Whether damage of `kind` may be survived with a totem.

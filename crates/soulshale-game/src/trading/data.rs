@@ -361,10 +361,10 @@ fn component_patch(v: Option<&Value>) -> Result<soulshale_protocol::item::Compon
     let Some(v) = v else {
         return Ok(soulshale_protocol::item::ComponentPatch::default());
     };
-    let Some(c) = crate::item_nbt::components_json_to_nbt(v) else {
+    let Some(c) = soulshale_item::item_nbt::components_json_to_nbt(v) else {
         return Err("components are not an object".into());
     };
-    Ok(crate::item_nbt::patch_from_nbt(&c))
+    Ok(soulshale_item::item_nbt::patch_from_nbt(&c))
 }
 
 /// The type id of `minecraft:additional_trade_cost`.

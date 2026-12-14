@@ -10,7 +10,7 @@ pub(super) fn use_totem(
     player: &mut PlayerData,
     env: &mut Env<'_>,
     slot: crate::item::EquipmentSlot,
-    effects: &[crate::consumable::ConsumeEffect],
+    effects: &[soulshale_item::consumable::ConsumeEffect],
 ) {
     let env_data = env.data;
     let index = match slot {
@@ -32,7 +32,7 @@ pub(super) fn use_totem(
             used.clone(),
         ));
     // `causeUseVibration(ITEM_INTERACT_FINISH)`.
-    if crate::consumable::use_vibrations(&used) {
+    if soulshale_item::consumable::use_vibrations(&used) {
         let e = entity.as_ref();
         crate::survival::game_event(
             env.out,
@@ -45,7 +45,7 @@ pub(super) fn use_totem(
     // `ApplyStatusEffectsConsumeEffect`: one roll of the player's random per entry.
     let rolls: Vec<f32> = effects
         .iter()
-        .filter(|e| matches!(e, crate::consumable::ConsumeEffect::Apply(..)))
+        .filter(|e| matches!(e, soulshale_item::consumable::ConsumeEffect::Apply(..)))
         .map(|_| player.survival.random.next_float())
         .collect();
     let mut sounds = Vec::new();
@@ -90,7 +90,7 @@ pub(super) fn use_totem(
 /// The death protection item in a hand with its effects.
 pub(super) type Hand = Option<(
     crate::item::EquipmentSlot,
-    Vec<crate::consumable::ConsumeEffect>,
+    Vec<soulshale_item::consumable::ConsumeEffect>,
 )>;
 
 /// `checkTotemDeathProtection`: the hand that saves from damage of `kind`, and whether such

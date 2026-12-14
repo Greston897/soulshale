@@ -258,9 +258,9 @@ pub(super) fn component_of(stack: &ItemStack, name: &str) -> Result<Option<Tag>>
     }
     let wire = match stack.component(type_id) {
         Some(wire) => Some(std::borrow::Cow::Borrowed(wire)),
-        None => soulshale_game::item_nbt::default_component(stack.item, type_id),
+        None => soulshale_item::item_nbt::default_component(stack.item, type_id),
     };
-    Ok(wire.and_then(|w| soulshale_game::item_nbt::component_to_nbt(type_id, &w)))
+    Ok(wire.and_then(|w| soulshale_item::item_nbt::component_to_nbt(type_id, &w)))
 }
 
 /// `ItemStack.set(type, value)` (the value read by the component's codec; a value equal to
@@ -273,7 +273,7 @@ pub(super) fn set_component_of(
     let type_id = component_type(name)?;
     match value {
         Some(tag) => {
-            let wire = soulshale_game::item_nbt::component_from_nbt(type_id, tag)
+            let wire = soulshale_item::item_nbt::component_from_nbt(type_id, tag)
                 .ok_or_else(|| Error::invalid(format!("not a valid {name}")))?;
             stack.set_component(type_id, wire);
         }
@@ -547,7 +547,7 @@ impl ItemsGlobal for Services {
     fn components(&self, _caller: &Caller<'_>, stack: Handle) -> Result<Vec<u8>> {
         let components = self.stacks.with(stack, |s| {
             s.patch()
-                .map(|p| soulshale_game::item_nbt::patch_to_nbt(p).0)
+                .map(|p| soulshale_item::item_nbt::patch_to_nbt(p).0)
                 .unwrap_or_default()
         })?;
         named_nbt(&components)
@@ -612,10 +612,10 @@ fn strict_patch(components: &Compound) -> Result<soulshale_protocol::item::Compo
         let name = key.strip_prefix('!').unwrap_or(key);
         let type_id = component_type(name)?;
         if !key.starts_with('!')
-            && soulshale_game::item_nbt::component_from_nbt(type_id, value).is_none()
+            && soulshale_item::item_nbt::component_from_nbt(type_id, value).is_none()
         {
             return Err(Error::invalid(format!("not a valid {name}")));
         }
     }
-    Ok(soulshale_game::item_nbt::patch_from_nbt(components))
+    Ok(soulshale_item::item_nbt::patch_from_nbt(components))
 }

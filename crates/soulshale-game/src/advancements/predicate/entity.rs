@@ -315,8 +315,8 @@ impl EntityPredicate {
                 }
                 other => {
                     let tag = match soulshale_protocol::components_nbt::type_by_name(&name) {
-                        Some(t) => crate::item_nbt::component_json_to_nbt(t, other),
-                        None => crate::item_nbt::json_to_nbt(other),
+                        Some(t) => soulshale_item::item_nbt::component_json_to_nbt(t, other),
+                        None => soulshale_item::item_nbt::json_to_nbt(other),
                     };
                     normalized_component(&name, &tag)
                 }
@@ -543,7 +543,10 @@ impl EntityPredicate {
                 predicates.iter().all(|p| p.matches_entity(e, world))
             }
             EntityPart::Nbt(expected) => e.nbt.as_ref().is_some_and(|n| {
-                crate::item_nbt::compare_nbt(expected, &soulshale_nbt::Tag::Compound((**n).clone()))
+                soulshale_item::item_nbt::compare_nbt(
+                    expected,
+                    &soulshale_nbt::Tag::Compound((**n).clone()),
+                )
             }),
             EntityPart::Tags([any, all, none]) => {
                 let has = |t: &String| e.tags.contains(t);

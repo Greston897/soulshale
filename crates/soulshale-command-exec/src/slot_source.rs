@@ -502,7 +502,7 @@ fn replace_component(
     }
     let can_insert = |contents: &[ItemStack]| match component {
         ids::CHARGED_PROJECTILES => contents.len() < 1024,
-        ids::BUNDLE_CONTENTS => soulshale_game::bundle::fits_more(contents),
+        ids::BUNDLE_CONTENTS => soulshale_item::bundle::fits_more(contents),
         _ => contents.len() < 256,
     };
     while items.has_next() && can_insert(&contents) && sel.try_select(env, &ItemStack::EMPTY) {
