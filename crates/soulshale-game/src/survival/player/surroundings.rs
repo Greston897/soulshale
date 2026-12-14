@@ -158,7 +158,13 @@ pub(super) fn enter_portals(
 ) -> bool {
     use crate::portal::PortalKind;
     let now = entity.as_ref().aabb();
-    let swept = blocks::swept_box(now, player.survival.last_box);
+    // The way of the server's own step counts too, like in [`apply_block_effects`]: a player
+    // that steps into a portal enters it in this tick.
+    let step = player.survival.server_step;
+    let swept = blocks::swept_box(
+        now.offset(step.x, step.y, step.z),
+        Some(blocks::swept_box(now, player.survival.last_box)),
+    );
     // `canUsePortal(false)` of the portal blocks' `entityInside`: riders stay out.
     if entity.as_ref().flags().contains(EntityFlags::PASSENGER) {
         return false;

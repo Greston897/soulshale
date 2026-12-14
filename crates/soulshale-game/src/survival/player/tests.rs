@@ -171,3 +171,41 @@ fn fixed_player_time_counts_from_the_start_of_the_day() {
     };
     assert_eq!(relative.ticks(-100), -90);
 }
+
+/// `applyEffectsFromBlocks` walks the way of the server's own step too: a player that it
+/// takes into the slab of an End portal is inside the portal in that tick and teleports with
+/// the next `handlePortal`, not a tick later.
+#[test]
+fn the_server_step_enters_an_end_portal() {
+    use crate::portal::PortalKind;
+    let portal = soulshale_base::BlockPos::new(0, -61, 0);
+    let entered = |step: Vec3| {
+        let mut level = crate::level::tests::flat_level();
+        let at = Vec3::new(0.5, -60.0, 0.5);
+        let id = crate::block::spawner_tests::add_player(&mut level, at, GameMode::Survival);
+        let state = soulshale_data::block::ids::END_PORTAL.default_state();
+        assert!(level.set_block(portal, state, crate::level::update::KNOWN_SHAPE));
+        crate::level::mob_env::with_mob_env(&mut level, |level, ents, env, _cx| {
+            lend::lend_player(
+                Some(level),
+                ents,
+                env,
+                &mut None,
+                id,
+                |entity, data, env| {
+                    data.survival.last_box = None;
+                    data.survival.server_step = step;
+                    surroundings::enter_portals(entity, data, env);
+                    data.survival.portal.handle(true, |_| 0, false)
+                },
+            )
+        })
+        .flatten()
+    };
+    // Without the step the box stands on the portal's top (12 pixels high).
+    assert_eq!(entered(Vec3::ZERO), None);
+    assert_eq!(
+        entered(Vec3::new(0.0, -0.3, 0.0)),
+        Some((PortalKind::End, portal))
+    );
+}

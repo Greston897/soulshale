@@ -1310,3 +1310,16 @@ fn spawn_protection_denies_non_operators() {
     assert!(level.may_interact(player, outside));
     assert!(level.may_interact(op, inside));
 }
+
+/// `ClientboundBlockDestructionPacket` writes the progress with `writeByte`: a dig that goes on
+/// long past its end (361 tenths) sends its low byte, not 255 (which removes the overlay).
+#[test]
+fn destroy_progress_sends_the_low_byte() {
+    let mut level = flat_level();
+    let pos = BlockPos::new(0, -61, 0);
+    for (progress, byte) in [(361, 0x69), (5, 5), (-1, 0xff)] {
+        level.destroy_block_progress(1, None, pos, progress);
+        let (_, _, packet, _) = level.output.nearby_packets.last().expect("a packet");
+        assert_eq!(packet.body().last(), Some(&byte), "progress {progress}");
+    }
+}

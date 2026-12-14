@@ -1311,7 +1311,7 @@ impl Level {
 
     /// `destroyBlockProgress(id, pos, progress)`: the crack overlay of `breaker` (a network
     /// id) for the players closer than 32 blocks to the block's corner, except `except` (the
-    /// breaker's entity). A value outside 0–9 removes it.
+    /// breaker's entity). A value outside 0–9 removes it; the packet carries its low byte.
     pub fn destroy_block_progress(
         &mut self,
         breaker: i32,
@@ -1327,7 +1327,9 @@ impl Level {
                 y: pos.y,
                 z: pos.z,
             },
-            progress: u8::try_from(progress).unwrap_or(u8::MAX),
+            // `writeByte`: the low eight bits (a dig that goes on long past its end counts
+            // beyond 255).
+            progress: u8::try_from(progress & 0xff).unwrap_or(u8::MAX),
         });
         let at = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
         if self.sends_live() {
