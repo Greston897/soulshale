@@ -78,8 +78,11 @@ impl<A: std::fmt::Display> std::fmt::Display for LoggedAddr<A> {
 pub fn logged_addr<A: std::fmt::Display>(addr: A, show: bool) -> LoggedAddr<A> {
     LoggedAddr { addr, show }
 }
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use tokio::sync::{Semaphore, mpsc};
+
+/// Transfers to the new tunnel relay let in at once at most.
+const MAX_RELAY_TRANSFERS: usize = 4096;
 
 /// State shared by all connections.
 pub(crate) struct Shared {
@@ -110,9 +113,28 @@ pub(crate) struct Shared {
     pub(crate) adopting: std::sync::atomic::AtomicUsize,
     /// Connections in play (their [`Conn`](conn::Conn) has not ended yet).
     pub(crate) in_play: std::sync::atomic::AtomicUsize,
+    /// Addresses of players the server transferred to its new tunnel relay, until when their
+    /// transfer is let in ([`StreamAcceptor::expect_transfer`]).
+    relay_transfers: std::sync::Mutex<Vec<(std::net::IpAddr, soulshale_platform::time::Instant)>>,
 }
 
 impl Shared {
+    /// Whether a transfer from `ip` may log in: `accepts-transfers`, or a player the server
+    /// itself sent to its new tunnel relay that came back through the tunnel.
+    pub(crate) fn takes_transfer(&self, details: &ClientDetails, ip: std::net::IpAddr) -> bool {
+        if self.config.accepts_transfers {
+            return true;
+        }
+        let now = soulshale_platform::time::now();
+        details.tunnel() != 0
+            && self
+                .relay_transfers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .any(|(at, until)| *at == ip && now < *until)
+    }
+
     /// Tells the server thread that [`Arrivals`] has something new.
     pub(crate) fn wake_server(&self) {
         if let Some(wake) = self.arrival_waker.get() {
@@ -240,8 +262,37 @@ impl std::fmt::Debug for StreamAcceptor {
 impl StreamAcceptor {
     /// Serves `socket` as a connection of the player at `addr`.
     pub fn accept(&self, socket: soulshale_platform::net::TcpStream, addr: SocketAddr) {
+        self.accept_tunnel(socket, addr, 0);
+    }
+
+    /// [`StreamAcceptor::accept`] for a stream of the tunnel's relay connection `connection`
+    /// ([`ClientDetails::tunnel`]).
+    pub fn accept_tunnel(
+        &self,
+        socket: soulshale_platform::net::TcpStream,
+        addr: SocketAddr,
+        connection: u32,
+    ) {
         let _runtime = self.runtime.enter();
-        serve(socket, addr, &self.shared);
+        serve(socket, addr, &self.shared, connection);
+    }
+
+    /// Lets a transfer from `ip` through the tunnel log in for the next three minutes, also
+    /// without `accepts-transfers`: the server sent that player to its new tunnel relay.
+    pub fn expect_transfer(&self, ip: std::net::IpAddr) {
+        let now = soulshale_platform::time::now();
+        let mut list = self
+            .shared
+            .relay_transfers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        list.retain(|(at, until)| *at != ip && now < *until);
+        if list.len() < MAX_RELAY_TRANSFERS {
+            let until = now
+                .checked_add(std::time::Duration::from_secs(180))
+                .unwrap_or(now);
+            list.push((ip, until));
+        }
     }
 
     /// The network's runtime (the tunnel runs its tasks there).
@@ -430,6 +481,7 @@ impl Network {
             handed: std::sync::Mutex::new(Vec::new()),
             adopting: std::sync::atomic::AtomicUsize::new(0),
             in_play: std::sync::atomic::AtomicUsize::new(0),
+            relay_transfers: std::sync::Mutex::default(),
             config,
         });
         let (listener, first) = match inherited {
@@ -460,7 +512,7 @@ impl Network {
                     .set_nonblocking(true)
                     .and_then(|()| soulshale_platform::net::TcpStream::from_std(connection));
                 match socket.and_then(|socket| Ok((socket.peer_addr()?, socket))) {
-                    Ok((addr, socket)) => serve(socket, addr, &shared),
+                    Ok((addr, socket)) => serve(socket, addr, &shared, 0),
                     Err(e) => log::warn!("The connection that woke the server is lost: {e}"),
                 }
             });
@@ -733,12 +785,17 @@ async fn accept_loop(listener: soulshale_platform::net::TcpListener, shared: Arc
             }
         };
         retry.succeeded();
-        serve(socket, addr, &shared);
+        serve(socket, addr, &shared, 0);
     }
 }
 
 /// Starts the tasks of an accepted connection. Runs on the network runtime.
-fn serve(socket: soulshale_platform::net::TcpStream, addr: SocketAddr, shared: &Arc<Shared>) {
+fn serve(
+    socket: soulshale_platform::net::TcpStream,
+    addr: SocketAddr,
+    shared: &Arc<Shared>,
+    tunnel: u32,
+) {
     let guard = match shared.limiter.admit_or_wait(addr.ip()) {
         limits::Admission::Admitted(guard) => guard,
         // The pending pool is full for its address group (a burst of logins): wait for room
@@ -750,7 +807,7 @@ fn serve(socket: soulshale_platform::net::TcpStream, addr: SocketAddr, shared: &
                 if let Ok(Ok(guard)) =
                     tokio::time::timeout(shared.config.status_timeout, wait).await
                 {
-                    start(socket, addr, &shared, guard);
+                    start(socket, addr, &shared, guard, tunnel);
                 }
             });
             return;
@@ -758,7 +815,7 @@ fn serve(socket: soulshale_platform::net::TcpStream, addr: SocketAddr, shared: &
         // Over the total, throttle or waiting limit (SEC-18): close without reading anything.
         limits::Admission::Refused => return,
     };
-    start(socket, addr, shared, guard);
+    start(socket, addr, shared, guard, tunnel);
 }
 
 /// Starts the tasks of an admitted connection.
@@ -767,10 +824,13 @@ fn start(
     addr: SocketAddr,
     shared: &Arc<Shared>,
     guard: ConnectionGuard,
+    tunnel: u32,
 ) {
     let Some(http) = shared.config.http.clone() else {
         let (read, out) = open_tcp(shared, socket, addr, guard.slot());
-        tokio::spawn(conn::Conn::tcp(Arc::clone(shared), addr, read, out, guard).run());
+        let conn = conn::Conn::tcp(Arc::clone(shared), addr, read, out, guard);
+        conn.details.set_tunnel(tunnel);
+        tokio::spawn(conn.run());
         return;
     };
     let shared = Arc::clone(shared);
@@ -784,9 +844,9 @@ fn start(
             return;
         }
         let (read, out) = open_tcp(&shared, socket, addr, guard.slot());
-        conn::Conn::tcp(Arc::clone(&shared), addr, read, out, guard)
-            .run()
-            .await;
+        let conn = conn::Conn::tcp(Arc::clone(&shared), addr, read, out, guard);
+        conn.details.set_tunnel(tunnel);
+        conn.run().await;
     });
 }
 

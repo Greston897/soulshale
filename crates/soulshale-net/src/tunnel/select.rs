@@ -30,6 +30,8 @@ pub(super) struct Candidate {
     pub load: u16,
     /// It takes new tunnels.
     pub accepting: bool,
+    /// The other relays of its cluster that take new tunnels (certificate name, tunnel port).
+    pub others: Vec<(String, u16)>,
 }
 
 impl Candidate {
@@ -109,6 +111,10 @@ async fn probe(addr: SocketAddr, host: &str) -> Option<Candidate> {
     let accepting = r.u8()? & 1 == 1;
     let id = r.str()?;
     let reported = r.str()?;
+    // Relays since 0.2.4 name the others of the cluster.
+    let others = (0..r.u8().unwrap_or(0))
+        .map_while(|_| Some((r.str()?, u16::from_be_bytes(r.bytes(2)?.try_into().ok()?))))
+        .collect();
     Some(Candidate {
         addr,
         id,
@@ -116,6 +122,7 @@ async fn probe(addr: SocketAddr, host: &str) -> Option<Candidate> {
         rtt: Some(rtt),
         load: load.min(1000),
         accepting,
+        others,
     })
 }
 
@@ -143,6 +150,7 @@ pub(super) async fn candidates(
         rtt: None,
         load: 0,
         accepting: true,
+        others: Vec::new(),
     };
     if addrs.is_empty() {
         return Err(format!("{relay} has no address"));
@@ -177,6 +185,59 @@ pub(super) async fn candidates(
     Ok(answered)
 }
 
+/// The relays a moving tunnel may go to, best first: those of [`candidates`] and the other
+/// relays of the cluster they name (probed too, also when the relay host has one address, as
+/// in a browser). `leave`: the id of a relay not to go back to (empty: any).
+pub(super) async fn for_move(
+    relay: &str,
+    pin: &str,
+    leave: &str,
+) -> Result<Vec<Candidate>, String> {
+    let mut list = candidates(relay, pin, "").await?;
+    let host = host_of(relay);
+    if pin.is_empty() {
+        if let [only] = list.as_slice()
+            && only.rtt.is_none()
+            && let Some(c) = probe(only.addr, host).await
+        {
+            list = vec![c];
+        }
+        let mut named: Vec<String> = Vec::new();
+        let mut probes = tokio::task::JoinSet::new();
+        for (name, port) in list.iter().flat_map(|c| c.others.iter()) {
+            let name = tls_name(host, name);
+            // Only names under the relay host's domain, each once.
+            if name == host || named.contains(&name) || list.iter().any(|c| c.tls_name == name) {
+                continue;
+            }
+            if named.len() >= MAX_ADDRESSES {
+                break;
+            }
+            named.push(name.clone());
+            let (target, host) = (format!("{name}:{port}"), host.to_owned());
+            probes.spawn(async move {
+                let found =
+                    tokio::time::timeout(PROBE_TIMEOUT, soulshale_platform::net::lookup(&target))
+                        .await;
+                let addr = found.ok()?.ok()?.into_iter().next()?;
+                probe(addr, &host).await
+            });
+        }
+        while let Some(done) = probes.join_next().await {
+            if let Ok(Some(c)) = done
+                && !list.iter().any(|k| k.addr == c.addr)
+            {
+                list.push(c);
+            }
+        }
+    }
+    if !leave.is_empty() {
+        list.retain(|c| c.id != leave);
+    }
+    list.sort_by_key(|c| (!c.accepting, c.score("")));
+    Ok(list)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,6 +250,7 @@ mod tests {
             rtt: Some(Duration::from_millis(rtt_ms)),
             load,
             accepting,
+            others: Vec::new(),
         }
     }
 

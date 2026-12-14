@@ -156,7 +156,7 @@ pub(crate) struct Conn {
     /// The profile an identity plugin gives the login (Floodgate).
     login_profile: Arc<LoginProfile>,
     /// Protocol, brand and packet counts for `/soulshale debug`.
-    details: Arc<crate::player::ClientDetails>,
+    pub(crate) details: Arc<crate::player::ClientDetails>,
     /// [`crate::Shared::detach`].
     detach: tokio::sync::watch::Receiver<Option<Component>>,
     /// The profile and client information it joined with (for a handover).
@@ -859,7 +859,9 @@ impl Conn {
                         vec![Component::text(soulshale_protocol::VERSION_ID)],
                     )));
                 }
-                if hs.intent == Intent::Transfer && !self.shared.config.accepts_transfers {
+                if hs.intent == Intent::Transfer
+                    && !self.shared.takes_transfer(&self.details, self.addr.ip())
+                {
                     return Err(kick(Component::translatable(
                         "multiplayer.disconnect.transfers_disabled",
                         vec![],

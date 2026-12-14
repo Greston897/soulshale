@@ -172,6 +172,8 @@ pub struct ClientDetails {
     sent: Arc<crate::sent_log::SentLog>,
     /// [`ClientDetails::set_rate_exempt`].
     rate_exempt: AtomicBool,
+    /// The tunnel connection the client came through ([`ClientDetails::tunnel`]).
+    tunnel: AtomicU32,
 }
 
 impl ClientDetails {
@@ -184,7 +186,18 @@ impl ClientDetails {
             received: AtomicU64::new(0),
             sent,
             rate_exempt: AtomicBool::new(false),
+            tunnel: AtomicU32::new(0),
         }
+    }
+
+    pub(crate) fn set_tunnel(&self, connection: u32) {
+        self.tunnel.store(connection, Ordering::Relaxed);
+    }
+
+    /// The relay connection of the tunnel the client came through (0 = not through the
+    /// tunnel): a move to another relay transfers the players of the old one.
+    pub fn tunnel(&self) -> u32 {
+        self.tunnel.load(Ordering::Relaxed)
     }
 
     /// The game marks an operator (Vanilla's spam throttle exempts them too): chat, command

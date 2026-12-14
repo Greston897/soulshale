@@ -1048,6 +1048,11 @@ impl Server {
         if self.events.on() && self.tick_count.is_multiple_of(20) {
             self.tell_status();
         }
+        if self.tick_count.is_multiple_of(20)
+            && let Some(tunnel) = self.tunnel()
+        {
+            crate::tunnel::hand_off(tunnel, &self.global.roster.players);
+        }
         // Player list maintenance (latency updates, idle kicks) comes with players.
         self.ticks_until_autosave -= 1;
         if self.ticks_until_autosave <= 0 {
