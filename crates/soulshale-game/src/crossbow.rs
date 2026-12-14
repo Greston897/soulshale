@@ -16,7 +16,6 @@
 
 use soulshale_base::Vec3;
 use soulshale_base::random::LegacyRandom;
-use soulshale_protocol::codec::{Reader, write_varint};
 use soulshale_protocol::components::ids;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityId, NetworkIds};
@@ -25,6 +24,7 @@ use crate::enchant::FloatRandom;
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
 use crate::survival::Effect;
+pub use soulshale_item::components::{charged, set_charged};
 
 pub const CROSSBOW: &str = "minecraft:crossbow";
 const FIREWORK_ROCKET: &str = "minecraft:firework_rocket";
@@ -60,49 +60,11 @@ pub fn is_held_projectile(data: Option<&crate::player::play::GameData>, stack: &
     is_arrow(data, stack) || (!stack.is_empty() && is_firework(stack))
 }
 
-/// The loaded projectiles (`charged_projectiles`).
-pub fn charged(stack: &ItemStack) -> Vec<ItemStack> {
-    let Some(value) = stack.component(ids::CHARGED_PROJECTILES) else {
-        return Vec::new();
-    };
-    let mut r = Reader::new(value);
-    let Ok(n) = r.varint() else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for _ in 0..n.clamp(0, 1024) {
-        match ItemStack::decode_template(&mut r) {
-            Ok(s) => out.push(s),
-            Err(_) => break,
-        }
-    }
-    out
-}
-
 /// `CrossbowItem.isCharged`.
 pub fn is_charged(stack: &ItemStack) -> bool {
     stack
         .component(ids::CHARGED_PROJECTILES)
         .is_some_and(|v| v.first().is_some_and(|&n| n != 0))
-}
-
-/// Sets `charged_projectiles`; no projectiles is the crossbow's default (empty) value.
-pub fn set_charged(stack: &mut ItemStack, projectiles: &[ItemStack]) {
-    if projectiles.is_empty() {
-        if let Some(p) = stack.patch.as_deref_mut() {
-            p.unset(ids::CHARGED_PROJECTILES);
-            if p.is_empty() {
-                stack.patch = None;
-            }
-        }
-        return;
-    }
-    let mut out = Vec::new();
-    write_varint(&mut out, i32::try_from(projectiles.len()).unwrap_or(0));
-    for s in projectiles {
-        s.encode_template(&mut out);
-    }
-    stack.set_component(ids::CHARGED_PROJECTILES, out.into_boxed_slice());
 }
 
 /// `CrossbowItem.getChargeDuration`: 25 ticks, shortened by Quick Charge.

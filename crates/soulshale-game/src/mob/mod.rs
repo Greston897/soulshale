@@ -753,45 +753,6 @@ impl Environment {
     }
 }
 
-/// `EasingType.CubicBezier.apply(x)`: Newton–Raphson, then bisection.
-pub fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
-    let curve = |v1: f32, v2: f32| (3.0 * v1 - 3.0 * v2 + 1.0, -6.0 * v1 + 3.0 * v2, 3.0 * v1);
-    let sample = |(a, b, c): (f32, f32, f32), t: f32| ((a * t + b) * t + c) * t;
-    let gradient = |(a, b, c): (f32, f32, f32), t: f32| (3.0 * a * t + 2.0 * b) * t + c;
-    let (xc, yc) = (curve(x1, x2), curve(y1, y2));
-    let mut t = x;
-    let mut solved = false;
-    for _ in 0..4 {
-        let error = sample(xc, t) - x;
-        if error.abs() < 1.0e-5 {
-            solved = true;
-            break;
-        }
-        let g = gradient(xc, t);
-        if g < 1.0e-5 {
-            break;
-        }
-        t -= (error / g).clamp(-0.25, 0.25);
-    }
-    if !solved {
-        // `solveTBisect`.
-        let (mut t0, mut t1) = (0.0f32, 1.0f32);
-        while t0 < t1 {
-            let error = sample(xc, t) - x;
-            if error.abs() < 1.0e-5 {
-                break;
-            }
-            if error < 0.0 {
-                t0 = t;
-            } else {
-                t1 = t;
-            }
-            t = (t1 + t0) / 2.0;
-        }
-    }
-    sample(yc, t)
-}
-
 /// Performance knobs of the entity tick (rules of `performance.*`). The default is Vanilla.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MobSettings {

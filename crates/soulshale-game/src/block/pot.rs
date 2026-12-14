@@ -12,6 +12,7 @@ use crate::item::{self, ItemStack};
 use crate::level::block_entity::{load_component, save_component};
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
+pub use soulshale_item::components::sherds_of;
 
 /// `DecoratedPotBlockEntity.EVENT_POT_WOBBLES`.
 const EVENT_WOBBLE: i32 = 1;
@@ -98,27 +99,6 @@ impl DecoratedPot {
     /// front, right); sides without one are skipped.
     pub fn sherd_items(&self) -> Vec<ItemStack> {
         self.sherds.as_deref().map(sherds_of).unwrap_or_default()
-    }
-}
-
-/// The sherd items of a `minecraft:pot_decorations` value in the order a cracked pot drops
-/// them (left, back, front, right); sides without one are skipped.
-pub fn sherds_of(value: &[u8]) -> Vec<ItemStack> {
-    {
-        let mut r = soulshale_protocol::codec::Reader::new(value);
-        // back, left, right, front
-        let mut sides: [ItemStack; 4] = Default::default();
-        for side in &mut sides {
-            match ItemStack::decode_template_optional(&mut r) {
-                Ok(stack) => *side = stack,
-                Err(_) => return Vec::new(),
-            }
-        }
-        let [back, left, right, front] = sides;
-        [left, back, front, right]
-            .into_iter()
-            .filter(|s| !s.is_empty())
-            .collect()
     }
 }
 

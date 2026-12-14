@@ -706,7 +706,9 @@ impl Easing {
     fn apply(self, x: f32) -> f32 {
         match self {
             Easing::Named(f) => f(x),
-            Easing::CubicBezier([x1, y1, x2, y2]) => crate::mob::cubic_bezier(x1, y1, x2, y2, x),
+            Easing::CubicBezier([x1, y1, x2, y2]) => {
+                soulshale_base::math::cubic_bezier(x1, y1, x2, y2, x)
+            }
         }
     }
 }

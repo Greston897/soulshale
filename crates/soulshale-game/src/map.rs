@@ -19,7 +19,7 @@ use soulshale_base::BlockPos;
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_protocol::codec::{Reader, write_varint};
+use soulshale_protocol::codec::Reader;
 use soulshale_protocol::components::ids as components;
 
 mod data;
@@ -28,9 +28,11 @@ use soulshale_protocol::text::Component;
 
 use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level};
+pub use soulshale_item::components::{
+    MAX_SCALE, PostProcessing, add_target_decoration, decorations_nbt, map_id, set_map_id,
+    set_post_processing, take_exploration_map,
+};
 
-/// `MapItemSavedData.MAX_SCALE`.
-pub const MAX_SCALE: i8 = 4;
 /// `TRACKED_DECORATION_LIMIT`.
 const TRACKED_DECORATION_LIMIT: i32 = 256;
 
@@ -459,38 +461,6 @@ impl Maps {
     }
 }
 
-/// `MapPostProcessing`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PostProcessing {
-    /// `LOCK`.
-    Lock,
-    /// `SCALE`.
-    Scale,
-}
-
-/// The `map_id` of a stack.
-pub fn map_id(stack: &ItemStack) -> Option<i32> {
-    stack
-        .component(components::MAP_ID)
-        .and_then(|v| Reader::new(v).varint().ok())
-}
-
-/// Sets the `map_id` of a stack.
-pub fn set_map_id(stack: &mut ItemStack, id: i32) {
-    let mut out = Vec::with_capacity(5);
-    write_varint(&mut out, id);
-    stack.set_component(components::MAP_ID, out.into_boxed_slice());
-}
-
-/// Sets `map_post_processing`.
-pub fn set_post_processing(stack: &mut ItemStack, value: PostProcessing) {
-    let id = match value {
-        PostProcessing::Lock => 0,
-        PostProcessing::Scale => 1,
-    };
-    stack.set_component(components::MAP_POST_PROCESSING, Box::new([id]));
-}
-
 /// Whether the item is a `MapItem`: `filled_map` and the explorer map items
 /// (`buried_treasure_map`, `woodland_mansion_map`, ...), not the empty `map`.
 pub fn is_map_item(item: u16) -> bool {
@@ -569,57 +539,6 @@ pub fn static_decorations(stack: &ItemStack) -> Vec<(String, u16, f64, f64, f32)
             ))
         })
         .collect()
-}
-
-/// The stack's `map_decorations` as a compound (empty without).
-fn decorations_nbt(stack: &ItemStack) -> Compound {
-    use soulshale_protocol::codec::DecodeLimited;
-    stack
-        .component(components::MAP_DECORATIONS)
-        .and_then(|v| {
-            soulshale_protocol::types::Nbt::decode_limited(&mut Reader::new(v), 1 << 21).ok()
-        })
-        .and_then(|n| match n.0 {
-            Some(Tag::Compound(c)) => Some(c),
-            _ => None,
-        })
-        .unwrap_or_default()
-}
-
-/// Copies the `map_id` of `from` onto `stack` and adds `from`'s decorations to the stack's
-/// (`ExplorationMapFunction.run` on a stack that is not empty: its item stays).
-pub fn take_exploration_map(stack: &mut ItemStack, from: &ItemStack) {
-    use soulshale_protocol::codec::Encode;
-    if let Some(id) = from.component(components::MAP_ID) {
-        stack.set_component(components::MAP_ID, id.into());
-    }
-    let added = decorations_nbt(from);
-    if added.is_empty() {
-        return;
-    }
-    let mut c = decorations_nbt(stack);
-    for (k, v) in added.iter() {
-        c.insert(k, v.clone());
-    }
-    let mut out = Vec::new();
-    soulshale_protocol::types::Nbt(Some(Tag::Compound(c))).encode(&mut out);
-    stack.set_component(components::MAP_DECORATIONS, out.into_boxed_slice());
-}
-
-/// `MapItemSavedData.addTargetDecoration`: a decoration at `pos` in the stack's
-/// `map_decorations`.
-pub fn add_target_decoration(stack: &mut ItemStack, pos: BlockPos, key: &str, kind: &str) {
-    use soulshale_protocol::codec::Encode;
-    let mut c = decorations_nbt(stack);
-    let mut entry = Compound::new();
-    entry.insert("type", Tag::String(kind.to_owned()));
-    entry.insert("x", Tag::Double(f64::from(pos.x)));
-    entry.insert("z", Tag::Double(f64::from(pos.z)));
-    entry.insert("rotation", Tag::Float(180.0));
-    c.insert(key, Tag::Compound(entry));
-    let mut out = Vec::new();
-    soulshale_protocol::types::Nbt(Some(Tag::Compound(c))).encode(&mut out);
-    stack.set_component(components::MAP_DECORATIONS, out.into_boxed_slice());
 }
 
 /// Scale and lock state of a map (what the cartography table reads).

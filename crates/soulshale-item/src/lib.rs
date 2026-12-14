@@ -6,6 +6,7 @@
 //! `soulshale_game`'s.
 
 pub mod bundle;
+pub mod components;
 pub mod consumable;
 pub mod damage;
 pub mod effect;
