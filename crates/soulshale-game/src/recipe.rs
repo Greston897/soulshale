@@ -1,6 +1,4 @@
-//! Recipes: the definitions and matching ([`soulshale_gamedata::recipe`]) and what the game adds
-//! to them (placing a recipe into a menu, the recipes of a running server).
+//! Recipes: the definitions and matching ([`soulshale_gamedata::recipe`]); placing a recipe
+//! into a menu is [`crate::menu::recipe_place`].
 
 pub use soulshale_gamedata::recipe::*;
-
-pub mod place;

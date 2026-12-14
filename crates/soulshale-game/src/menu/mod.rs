@@ -9,6 +9,7 @@
 pub mod container;
 pub mod merchant;
 pub mod mount;
+pub mod recipe_place;
 pub(crate) mod station;
 pub(crate) mod workstation;
 

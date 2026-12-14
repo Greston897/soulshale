@@ -9,11 +9,10 @@
 
 use soulshale_protocol::components::ids as components;
 
-use super::Ingredient;
-use super::Placement;
 use crate::inventory::{Drop, PlayerInventory};
 use crate::item::{self, ItemStack};
 use crate::menu::MenuSlots;
+use crate::recipe::{Ingredient, Placement};
 
 /// `Inventory.isUsableForCrafting`.
 pub fn usable_for_crafting(stack: &ItemStack) -> bool {
