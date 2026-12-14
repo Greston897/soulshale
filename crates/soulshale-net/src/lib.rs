@@ -44,7 +44,8 @@ pub use configuration::{ConfigurationData, json_to_nbt, network_tags};
 pub use conn::rand_bytes;
 pub use connections::{ConnectionError, Connections, NetMemory};
 pub use limits::{
-    AddressMap, ConnectionGuard, ConnectionLimiter, ConnectionLimits, IpNet, Slot, ip_key,
+    AddressMap, Admission, ConnectionGuard, ConnectionLimiter, ConnectionLimits, IpNet, Slot,
+    ip_key,
 };
 pub use outbound::{Outbound, TickGate};
 pub use player::{ClientDetails, Injector, Joined, Latency, LoginCheck};
@@ -738,11 +739,35 @@ async fn accept_loop(listener: soulshale_platform::net::TcpListener, shared: Arc
 
 /// Starts the tasks of an accepted connection. Runs on the network runtime.
 fn serve(socket: soulshale_platform::net::TcpStream, addr: SocketAddr, shared: &Arc<Shared>) {
-    let Some(guard) = shared.limiter.admit(addr.ip()) else {
-        // Over the total, pending, per-IP or throttle limit (SEC-18): close without
-        // reading anything.
-        return;
+    let guard = match shared.limiter.admit_or_wait(addr.ip()) {
+        limits::Admission::Admitted(guard) => guard,
+        // The pending pool is full for its address group (a burst of logins): wait for room
+        // with the socket unread instead of closing it, at most as long as a handshake may
+        // take.
+        limits::Admission::Wait(wait) => {
+            let shared = Arc::clone(shared);
+            tokio::spawn(async move {
+                if let Ok(Ok(guard)) =
+                    tokio::time::timeout(shared.config.status_timeout, wait).await
+                {
+                    start(socket, addr, &shared, guard);
+                }
+            });
+            return;
+        }
+        // Over the total, throttle or waiting limit (SEC-18): close without reading anything.
+        limits::Admission::Refused => return,
     };
+    start(socket, addr, shared, guard);
+}
+
+/// Starts the tasks of an admitted connection.
+fn start(
+    socket: soulshale_platform::net::TcpStream,
+    addr: SocketAddr,
+    shared: &Arc<Shared>,
+    guard: ConnectionGuard,
+) {
     let Some(http) = shared.config.http.clone() else {
         let (read, out) = open_tcp(shared, socket, addr, guard.slot());
         tokio::spawn(conn::Conn::tcp(Arc::clone(shared), addr, read, out, guard).run());

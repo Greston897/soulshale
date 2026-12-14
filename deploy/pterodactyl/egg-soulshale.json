@@ -2185,7 +2185,7 @@
     },
     {
       "name": "Security: Max Pending Connections",
-      "description": "Connections that have not finished logging in, in total (Vanilla: no limit). More are closed at once, so connections that never finish their login cannot take the room of players. At most 8 of them per IP address (IPv6: per /64). Range: 16 to 100000. Empty: soulshale.toml decides, else the profile (balanced profile: 256). soulshale.toml: security.max-pending-connections.",
+      "description": "Connections that have not finished logging in, in total (Vanilla: no limit), so connections that never finish their login cannot take the room of players. At most 8 of them per IP address (IPv6: per /64). More wait unread for room (as many as this limit, 8 per IP address) for up to 10 seconds; the rest are closed at once. Range: 16 to 100000. Empty: soulshale.toml decides, else the profile (balanced profile: 256). soulshale.toml: security.max-pending-connections.",
       "env_variable": "SOULSHALE_SECURITY__MAX_PENDING_CONNECTIONS",
       "default_value": "",
       "user_viewable": true,
