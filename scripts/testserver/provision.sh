@@ -1096,7 +1096,7 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #   limit <target> <profile>       fixed hardware limits for its next start, the same for every
 #                                  server: 4c8g (4 CPUs, 8 GiB), 10c8g (10 CPUs, 8 GiB; with
 #                                  fewer than 10 physical cores both threads of each core,
-#                                  shared with the bots) or 1c1g (1 CPU, 1 GiB) pins
+#                                  shared with the bots), 3c6g, 2c4g or 1c1g (1 CPU, 1 GiB) pins
 #                                  CPUs of this machine (AllowedCPUs; with SMT one thread per
 #                                  physical core, siblings idle) with a CPUQuota of
 #                                  100 % per CPU, MemoryMax and no swap; prints them as JSON.
@@ -1380,8 +1380,9 @@ hw_profile() {
         4c8g) n=4 mib=8192 ;;
         10c8g) n=10 mib=8192 ;;
         3c6g) n=3 mib=6144 ;;
+        2c4g) n=2 mib=4096 ;;
         1c1g) n=1 mib=1024 ;;
-        *) echo "unknown hardware profile $1 (4c8g, 10c8g, 3c6g, 1c1g)" >&2; exit 2 ;;
+        *) echo "unknown hardware profile $1 (4c8g, 10c8g, 3c6g, 2c4g, 1c1g)" >&2; exit 2 ;;
     esac
     cpus=$(cpu_layout server "$n")
     quota=$((n * 100))
