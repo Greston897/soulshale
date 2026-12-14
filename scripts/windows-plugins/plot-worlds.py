@@ -6,9 +6,12 @@ stop does not end the process cleanly.
 
 Usage: plot-worlds.py <exe> <server folder> <run name>
        plot-worlds.py <exe> <server folder> --warm   (first start: runtime and class cache)"""
+import os
 import pathlib
+import re
 import subprocess
 import sys
+import threading
 import time
 
 exe, srv, name = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
@@ -17,6 +20,9 @@ console_file = srv / ("warm.txt" if warm else f"console-{name}.txt")
 out = open(console_file, "wb")
 server = subprocess.Popen([exe], cwd=srv, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
 problems = []
+# The Windows debugger: the native stacks of a hanging server (the watchdog samples no stacks on
+# Windows, and a hang that holds the loader lock keeps the hang report's thread from starting).
+CDB = pathlib.Path(r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe")
 
 
 def console():
@@ -77,6 +83,33 @@ def chunks_ready(world):
             return True
     return False
 
+
+def stacks_on_hang():
+    """Once the watchdog reports a hang of 20 s, writes the server's locks and the native
+    stacks of all its threads to stacks-<run>.txt (with the debugger, without stopping the
+    process) and prints its start."""
+    while server.poll() is None:
+        if re.search(r"has not responded for [2-9]\d\.", console()):
+            break
+        time.sleep(1)
+    else:
+        return
+    target = srv / f"stacks-{name}.txt"
+    symbols = f"{srv};srv*{os.environ.get('TEMP', srv)}\\sym*https://msdl.microsoft.com/download/symbols"
+    command = [str(CDB), "-pv", "-p", str(server.pid), "-y", symbols, "-lines",
+               "-c", "!locks; ~*kn 60; q"]
+    try:
+        with open(target, "wb") as f:
+            subprocess.run(command, stdout=f, stderr=subprocess.STDOUT, timeout=300)
+        lines = target.read_text("utf-8", "replace").splitlines()
+        print(f"hang: the native stacks are in {target.name}; its start:", flush=True)
+        print("\n".join(lines[:200]), flush=True)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"hang: no native stacks ({e})", flush=True)
+
+
+if CDB.exists() and not warm:
+    threading.Thread(target=stacks_on_hang, daemon=True).start()
 
 if not wait("Done (", 900):
     problems.append("the server did not start")

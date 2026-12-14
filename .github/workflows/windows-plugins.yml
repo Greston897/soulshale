@@ -6,7 +6,7 @@ name: Windows plugins
 # (a parallel generator that calls back into the server from its chunk steps, its populators
 # and WorldInitEvent inside a synchronized method) created from the console. A JVM call on a Windows thread that ends the
 # process (a stack the JVM cannot grow, a fault in its handler) fails the run, which keeps the
-# console, the logs and the analysed crash dump. Runs when a push to dev changes the JVM's
+# console, the logs and the analysed crash dump; a hang keeps the native stacks of all threads. Runs when a push to dev changes the JVM's
 # host, the server's threads or the pinned Open Bukkit Layer, every night and on demand (also
 # against a published release).
 on:
