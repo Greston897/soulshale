@@ -110,12 +110,15 @@ impl Args {
         ]
     }
 
-    /// The build on the build box: prints the bench binary's path as its last line.
+    /// The build on the build box: prints the bench binary's path as its last line. Only the
+    /// artifact of the bench target counts: `cargo bench` also builds the package's binaries.
     pub(super) fn remote_script(&self) -> String {
         format!(
-            "set -o pipefail; cargo {} | sed -n 's/.*\"executable\":\"\\([^\"]*\\)\".*/\\1/p' \
-             | tail -n 1",
-            self.cargo_args().join(" ")
+            "set -o pipefail; cargo {} | grep -F '\"kind\":[\"bench\"]' \
+             | grep -F '\"name\":\"{}\"' \
+             | sed -n 's/.*\"executable\":\"\\([^\"]*\\)\".*/\\1/p' | tail -n 1",
+            self.cargo_args().join(" "),
+            self.bench
         )
     }
 
@@ -134,6 +137,10 @@ impl Args {
         String::from_utf8_lossy(&out.stdout)
             .lines()
             .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter(|m| {
+                m["target"]["kind"] == json!(["bench"])
+                    && m["target"]["name"] == self.bench.as_str()
+            })
             .filter_map(|m| m["executable"].as_str().map(PathBuf::from))
             .next_back()
             .ok_or_else(|| format!("cargo named no binary of the bench {}", self.bench))
