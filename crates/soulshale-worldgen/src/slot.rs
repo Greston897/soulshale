@@ -668,6 +668,18 @@ impl VanillaChunkGenerator {
 
     /// [`put`] plus the chunk's structure data and generation entities in its stored tags.
     fn put(&self, chunk: &mut slots::ProtoChunk, proto: ProtoChunk) {
+        // References are final after their step and only starts carry pieces that change while
+        // they are placed: without starts and new entities the tags an earlier step of this
+        // generation stored stay as they are.
+        if chunk.status >= ChunkStatus::StructureReferences
+            && chunk.extra.is_some()
+            && state(chunk).is_some()
+            && proto.structure_starts().is_empty()
+            && proto.entities().is_empty()
+        {
+            put(chunk, proto);
+            return;
+        }
         let mut tags = extra(chunk);
         tags.insert(
             "structures",

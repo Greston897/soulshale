@@ -49,6 +49,10 @@ pub(super) struct MaterialRuleContext<'a> {
     pub(super) surface_gradient_x: i32,
     pub(super) surface_gradient_z: i32,
     pub(super) surface_depth: i32,
+    /// The surface noise of the 16 × 16 columns of the chunk at `surface_noise_at`
+    /// (index `x + z * 16`), sampled in one batch.
+    surface_noise: Box<[f32; 256]>,
+    surface_noise_at: Option<(i32, i32)>,
     surface_secondary_update: u64,
     surface_secondary: f64,
     min_surface_level_update: u64,
@@ -239,6 +243,8 @@ impl<'a> MaterialRuleContext<'a> {
             surface_gradient_x: 0,
             surface_gradient_z: 0,
             surface_depth: 0,
+            surface_noise: Box::new([0.0; 256]),
+            surface_noise_at: None,
             surface_secondary_update: 0,
             surface_secondary: 0.0,
             min_surface_level_update: 0,
@@ -267,7 +273,16 @@ impl<'a> MaterialRuleContext<'a> {
         self.block_z = block_z;
         self.surface_gradient_x = surface_gradient_x;
         self.surface_gradient_z = surface_gradient_z;
-        self.surface_depth = self.system.surface_depth(block_x, block_z);
+        let chunk_at = (block_x & !15, block_z & !15);
+        if self.surface_noise_at != Some(chunk_at) {
+            self.system
+                .surface_noise_chunk(chunk_at.0, chunk_at.1, &mut self.surface_noise);
+            self.surface_noise_at = Some(chunk_at);
+        }
+        let noise = self.surface_noise[jcast::index((block_x & 15) + (block_z & 15) * 16)];
+        self.surface_depth = self
+            .system
+            .surface_depth_of(f64::from(noise), block_x, block_z);
         let volume = &self.expected_volume;
         let (column_x, column_z) = (block_x - volume.min_x, block_z - volume.min_z);
         self.column = ((0..volume.size_x).contains(&column_x)

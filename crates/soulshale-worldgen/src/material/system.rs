@@ -765,6 +765,20 @@ impl MaterialSystem {
             0.0,
             f64::from(block_z),
         ));
+        self.surface_depth_of(noise_value, block_x, block_z)
+    }
+
+    /// The surface noise of the 16 × 16 columns from `min_x`, `min_z` in one batch (index
+    /// `x + z * 16`): the values [`Self::surface_depth`] samples one by one.
+    pub fn surface_noise_chunk(&self, min_x: i32, min_z: i32, out: &mut [f32; 256]) {
+        out.fill(0.0);
+        let volume = DensityVolume::new(16, 1, 16, min_x, 0, min_z);
+        self.surface_noise
+            .add_to_volume(out, &volume, 1.0, 1.0, 1.0);
+    }
+
+    /// `getSurfaceDepth` from the surface noise value of the column.
+    pub fn surface_depth_of(&self, noise_value: f64, block_x: i32, block_z: i32) -> i32 {
         jcast::d2i(
             noise_value * 2.75
                 + 3.0
