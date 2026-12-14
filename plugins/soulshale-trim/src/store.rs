@@ -151,16 +151,16 @@ pub(crate) trait Store: Send + Sync {
 pub(crate) struct Server;
 
 impl Server {
-    /// The server's storage; a warning when the server offers none (`/trim` then answers
-    /// with the server's error).
-    pub(crate) fn connect() -> Server {
+    /// Warns when the server offers no storage (`/trim` then answers with the server's error).
+    /// Only from `enable` on: during `load` the server is not connected yet and every
+    /// `[global]` function answers `WRONG_PHASE`.
+    pub(crate) fn check() {
         if let Err(e) = raw::busy() {
             soulshale_plugin::warn!(
                 "This server offers no world storage for trims (soulshale.trim 1.0: {e}); /trim \
                  cannot change anything here"
             );
         }
-        Server
     }
 }
 
