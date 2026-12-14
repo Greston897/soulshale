@@ -13,7 +13,7 @@
 use soulshale_platform::time::{Duration, Instant};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use soulshale_base::ChunkPos;
@@ -32,8 +32,8 @@ pub(crate) use run::{Run, admit, collect};
 /// The file of the unfinished pregenerations, in the server folder.
 pub(crate) const STATE_FILE: &str = "soulshale-pregen.json";
 
-/// The order its `resume_at` counts in ([`Order`]); entries without it count in the spiral
-/// of chunks older versions walked ([`Order::resume_from_spiral`]).
+/// The order its `resume_at` counts in with the `spiral` part ([`Order`]); entries without
+/// either count in the spiral of chunks (older versions only walked that).
 const ORDER: &str = "tiles";
 
 /// The largest radius in chunks (the world's 30 million blocks).
@@ -236,8 +236,9 @@ impl Area {
 }
 
 /// The order a pregeneration visits its area in. First a square spiral of chunks to `spiral`
-/// chunks from the center: its rings are short enough to finish before the chunks of the ring
-/// before unload. Then the region-sized tiles around it in a spiral of tiles, row after row in a
+/// chunks from the center: as long as its rings finish before the chunks of the ring before
+/// unload, which the run measures ring by ring ([`run`]); on large areas the rings get too
+/// long. Then the region-sized tiles around it in a spiral of tiles, row after row in a
 /// snake inside a tile, so the neighbours of a chunk were generated seconds before and are still
 /// loaded however large the area is. Positions outside the area or inside the spiral part are
 /// skipped.
@@ -254,18 +255,6 @@ impl Order {
             area,
             spiral: spiral.clamp(0, area.radius),
         }
-    }
-
-    /// The spiral part a pregeneration with `workers` compute workers takes: rings it
-    /// finishes within the unload delay (`unload_delay` ticks) at a cautious 48 chunks per
-    /// second and worker; longer rings would find the ring before unloaded.
-    pub(crate) fn spiral_for(workers: usize, unload_delay: u16) -> i32 {
-        let workers = i32::try_from(workers.max(1)).unwrap_or(i32::MAX);
-        // 48 chunks/s × delay / 20 ticks per second / 8 chunks per ring step.
-        workers
-            .saturating_mul(i32::from(unload_delay))
-            .saturating_mul(3)
-            / 10
     }
 
     fn half(&self) -> i64 {
@@ -361,25 +350,6 @@ impl Order {
             i32::try_from(z).ok()?,
         ))
     }
-
-    /// The position of the order to resume at from `index` of the square spiral of chunks
-    /// older versions walked: the same position within the spiral part, else after the
-    /// largest ring of tiles inside the rings of the spiral done. The chunks of the old spiral
-    /// after it exist and are skipped from the region index.
-    pub(crate) fn resume_from_spiral(&self, index: u64) -> u64 {
-        let spiral = self.spiral_len();
-        if index <= spiral {
-            return index;
-        }
-        // Ring k of the old spiral is done once the index reaches (2k + 1)².
-        let rings = index.min(self.area.spiral_len()).isqrt().div_ceil(2);
-        let half = i64::try_from(rings.saturating_sub(1)).unwrap_or(0);
-        if half >= i64::from(self.area.radius) {
-            return self.len();
-        }
-        let tiles = self.area.tiles_inside(half) * TILE_LEN;
-        (spiral + tiles.saturating_sub(self.first_tile())).min(self.len())
-    }
 }
 
 /// A pregeneration of one world, shared by the world that runs it and the commands.
@@ -387,8 +357,9 @@ pub(crate) struct Job {
     pub(crate) world: WorldId,
     pub(crate) dimension: String,
     pub(crate) area: Area,
-    /// The order it visits the area in.
-    pub(crate) order: Order,
+    /// The spiral part of its order ([`Order::spiral`]); negative while the run still
+    /// measures whether the spiral goes on.
+    pub(crate) spiral: AtomicI32,
     /// Chunks of the area.
     pub(crate) total: u64,
     /// Chunks done, those before a restart included.
@@ -606,7 +577,10 @@ impl Jobs {
                 entry["world"] = j.dimension.clone().into();
                 entry["resume_at"] = j.resume_at.load(Ordering::Relaxed).into();
                 entry["order"] = ORDER.into();
-                entry["spiral"] = j.order.spiral.into();
+                let spiral = j.spiral.load(Ordering::Relaxed);
+                if spiral >= 0 {
+                    entry["spiral"] = spiral.into();
+                }
                 entry["done"] = j.done.load(Ordering::Relaxed).into();
                 entry["paused"] = j.paused.load(Ordering::Relaxed).into();
                 entry["idle"] = j.idle.into();
@@ -672,7 +646,7 @@ pub(crate) fn spiral(index: u64) -> (i64, i64) {
 pub(crate) struct Spec {
     pub(crate) world: WorldId,
     pub(crate) area: Area,
-    /// The spiral part of its order ([`Order::spiral`]); `None`: from the compute workers.
+    /// The spiral part of its order ([`Order::spiral`]); `None`: the run decides it.
     pub(crate) spiral: Option<i32>,
     /// The position of the order a resumed one goes on at.
     pub(crate) resume_at: u64,
@@ -718,21 +692,6 @@ pub(crate) enum StartError {
     Cancelled,
 }
 
-/// The spiral part of a new pregeneration of `world`: from the compute workers and the
-/// world's unload delay.
-fn default_spiral(server: &Server, world: WorldId) -> i32 {
-    let dimension = server
-        .global()
-        .world
-        .dimensions
-        .name_or_overworld(world)
-        .to_owned();
-    Order::spiral_for(
-        server.compute().scheduler().workers(),
-        server.config().world_rules(&dimension).chunks.unload_delay,
-    )
-}
-
 /// Starts a pregeneration on the server.
 pub(crate) fn start(
     server: &mut Server,
@@ -745,11 +704,7 @@ pub(crate) fn start(
     if jobs.of(spec.world).is_some() {
         return Err(StartError::Running);
     }
-    let order = Order::new(
-        spec.area,
-        spec.spiral
-            .unwrap_or_else(|| default_spiral(server, spec.world)),
-    );
+    let order = Order::new(spec.area, spec.spiral.unwrap_or(spec.area.radius));
     // Every chunk before `resume_at` is done; those after it are looked at again.
     let done = order.chunks_before(spec.resume_at);
     let job = Arc::new(Job {
@@ -760,7 +715,7 @@ pub(crate) fn start(
             .name_or_overworld(spec.world)
             .to_owned(),
         area: spec.area,
-        order,
+        spiral: AtomicI32::new(spec.spiral.map_or(-1, |_| order.spiral)),
         total: spec.area.total(),
         done: AtomicU64::new(done),
         skipped: AtomicU64::new(0),
@@ -798,7 +753,12 @@ pub(crate) fn start(
         .plugin
         .plugin_chunk_work
         .store(true, Ordering::Relaxed);
-    let run = Run::new(Arc::clone(&job), spec.resume_at);
+    let run = Run::new(
+        Arc::clone(&job),
+        spec.resume_at,
+        order,
+        spec.spiral.is_none(),
+    );
     frame.run_in_world(spec.world, move |w| {
         w.pregen = Some(Box::new(run));
     });
@@ -849,20 +809,16 @@ pub(crate) fn resume(server: &mut Server) {
             *lock(&server.frame().operator.pregen.idle_done) = Some((dimension.to_owned(), area));
             continue;
         }
-        // Older versions walked one spiral of chunks and kept an index of it.
-        let (spiral, resume_at) =
-            if entry.get("order").and_then(serde_json::Value::as_str) == Some(ORDER) {
-                let spiral = i32::try_from(int("spiral").unwrap_or(0)).unwrap_or(0);
-                (spiral, count("resume_at"))
-            } else {
-                let order = Order::new(area, default_spiral(server, world));
-                (order.spiral, order.resume_from_spiral(count("resume_at")))
-            };
+        // Without a spiral part (also from older versions, which only walked the spiral) the
+        // position is one of the spiral, which goes on.
+        let spiral = int("spiral")
+            .filter(|_| entry.get("order").and_then(serde_json::Value::as_str) == Some(ORDER))
+            .and_then(|s| i32::try_from(s).ok());
         let spec = Spec {
             world,
             area,
-            spiral: Some(spiral),
-            resume_at,
+            spiral,
+            resume_at: count("resume_at"),
             paused: flag("paused"),
             idle: flag("idle"),
             disk_before: count("disk_used"),
@@ -1094,34 +1050,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn old_spiral_indices_resume_inside_the_rings_done() {
-        let area = Area {
-            center: (3, -4),
-            radius: 100,
-            shape: Shape::Circle,
-        };
-        let order = Order::new(area, 30);
-        assert_eq!(order.resume_from_spiral(0), 0);
-        assert_eq!(order.resume_from_spiral(500), 500);
-        assert_eq!(order.resume_from_spiral(area.spiral_len()), order.len());
-        for index in [1, 500, 41 * 41, 61 * 61, 81 * 81 + 7, 150 * 150, 199 * 199] {
-            let done: std::collections::HashSet<_> =
-                (0..index).filter_map(|i| area.spiral_chunk(i)).collect();
-            let resume = order.resume_from_spiral(index);
-            for n in 0..resume {
-                if let Some(pos) = order.chunk(n) {
-                    let pos = (i64::from(pos.x), i64::from(pos.z));
-                    assert!(done.contains(&pos), "{index}: {pos:?} not done");
-                }
-            }
-        }
-        // The rings to 74 hold the first ring of tiles: the tiles go on after it.
-        assert_eq!(
-            order.resume_from_spiral(150 * 150),
-            61 * 61 + 9 * TILE_LEN - order.first_tile()
-        );
     }
 }
