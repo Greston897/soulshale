@@ -5,10 +5,14 @@
 //! one varies fastest.
 
 pub use crate::generated::blocks::{
-    BLOCK_COUNT, BLOCKS, BlockKind, COLLISION_GRIDS, INSTRUMENTS, MISC, PROPERTIES, PushReaction,
-    SHAPE_SETS, SHAPES, SOUND_TYPES, STATE_BLOCK, STATE_COUNT, STATE_FLAGS, STATE_FLUID,
-    STATE_LIGHT, STATE_MISC, STATE_SHAPES, flags, ids,
+    BLOCK_COUNT, BLOCKS, BlockKind, COLLISION_GRIDS, HANDLE_NAMES, INSTRUMENTS, MISC, PROPERTIES,
+    PushReaction, SHAPE_SETS, SHAPES, SOUND_TYPES, STATE_BLOCK, STATE_COUNT, STATE_FLAGS,
+    STATE_FLUID, STATE_LIGHT, STATE_MISC, STATE_SHAPES, flags, ids, property, values,
 };
+pub use typed::{Axis, BlockProperty, Property, PropertySlot, PropertyValue};
+pub(crate) use typed::ordinal_value;
+
+mod typed;
 
 use crate::fluid::FluidState;
 
@@ -29,6 +33,8 @@ pub struct BlockInfo {
     pub default_state: u16,
     /// Indices into [`PROPERTIES`], in Vanilla's order.
     pub properties: &'static [u16],
+    /// The typed properties, in the same order.
+    pub slots: &'static [PropertySlot],
     pub hardness: f32,
     pub blast_resistance: f32,
     pub friction: f32,
@@ -72,6 +78,10 @@ pub struct SoundType {
 pub struct PropertyInfo {
     pub name: &'static str,
     pub values: &'static [&'static str],
+    /// The [`PropertyValue`] ordinal of each value.
+    pub ordinals: &'static [u8],
+    /// The index of the value of each ordinal (`u8::MAX`: not a value of this property).
+    pub indices: &'static [u8],
 }
 
 /// Rarely used per-state facts, deduplicated.
@@ -150,105 +160,6 @@ impl BlockId {
     /// Looks a block up by its registry name.
     pub fn by_name(name: &str) -> Option<Self> {
         crate::registry::BLOCK.id(name).map(Self)
-    }
-}
-
-/// A property of one block, resolved once by name: reads and writes of hot code without
-/// looking the property up by name every time ([`BlockState::value_index`] and
-/// [`BlockState::with_index`] for that block).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StateProperty {
-    block: BlockId,
-    first_state: u16,
-    stride: u16,
-    count: u16,
-    property: u16,
-    /// `ceil(2^32 / stride)` and `ceil(2^32 / count)`: the index without a division (exact
-    /// for the 16-bit state ids, see [`div`]).
-    stride_magic: u32,
-    count_magic: u32,
-}
-
-/// `ceil(2^32 / d)` for a divisor `d` of at least 2, 0 for 1 ([`div`] then divides by 1).
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "`d` is at least 2, so the quotient is at most 2^31"
-)]
-const fn magic(d: u16) -> u32 {
-    if d <= 1 {
-        0
-    } else {
-        ((1u64 << 32).div_ceil(d as u64)) as u32
-    }
-}
-
-/// `x / d` for `x` below 2^16 by multiplying with `magic(d)`: with `m = ceil(2^32 / d)` the
-/// error `m * d - 2^32` is below `d`, so `x * m / 2^32` stays below the next multiple of
-/// `1 / d` for every `x` below 2^16.
-#[inline]
-const fn div(x: u32, magic: u32) -> u32 {
-    if magic == 0 {
-        x
-    } else {
-        ((x as u64 * magic as u64) >> 32) as u32
-    }
-}
-
-impl StateProperty {
-    /// The property `name` of `block`.
-    pub fn of(block: BlockId, name: &str) -> Option<Self> {
-        let (info, property, stride, count) = block.default_state().locate(name)?;
-        Some(Self {
-            block,
-            first_state: info.first_state,
-            stride,
-            count,
-            property: u16::try_from(property).ok()?,
-            stride_magic: magic(stride),
-            count_magic: magic(count),
-        })
-    }
-
-    /// `(state - first_state) / stride % count` without a division.
-    #[inline]
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a remainder modulo the `u16` count fits a `u16`"
-    )]
-    fn index_of(self, state: BlockState) -> u16 {
-        let quotient = div(u32::from(state.0 - self.first_state), self.stride_magic);
-        (quotient - div(quotient, self.count_magic) * u32::from(self.count)) as u16
-    }
-
-    /// The block the property belongs to.
-    #[inline]
-    pub fn block(self) -> BlockId {
-        self.block
-    }
-
-    /// The index of the value named `value` (Vanilla's value order).
-    pub fn value_index(self, value: &str) -> Option<u16> {
-        PROPERTIES[usize::from(self.property)]
-            .values
-            .iter()
-            .position(|v| *v == value)
-            .and_then(|i| u16::try_from(i).ok())
-    }
-
-    /// The value index in `state`, a state of [`Self::block`] (as [`BlockState::value_index`]).
-    #[inline]
-    pub fn index(self, state: BlockState) -> u16 {
-        debug_assert_eq!(state.block(), self.block);
-        self.index_of(state)
-    }
-
-    /// `state`, a state of [`Self::block`], with the value at `index` (`index` below the
-    /// value count; as [`BlockState::with_index`]).
-    #[inline]
-    pub fn with_index(self, state: BlockState, index: u16) -> BlockState {
-        debug_assert!(state.block() == self.block && index < self.count);
-        let old = self.index_of(state);
-        BlockState(state.0 - old * self.stride + index * self.stride)
     }
 }
 
@@ -361,9 +272,6 @@ impl BlockState {
     }
 
     /// Position of `property` in this state's block and the stride of its values.
-    /// The stride is the product of the value counts of the properties after it (the state
-    /// count is the product of all of them), computed without dividing.
-    #[inline]
     fn locate(self, property: &str) -> Option<(&'static BlockInfo, usize, u16, u16)> {
         let info = self.block().info();
         let properties = info.properties;
@@ -379,38 +287,21 @@ impl BlockState {
         Some((info, usize::from(p), stride, count(p)?))
     }
 
-    /// Value of `property`, e.g. `facing` → `north`.
-    pub fn value(self, property: &str) -> Option<&'static str> {
+    /// Value of the property named `property`, e.g. `facing` → `north`: for properties named
+    /// by data (commands, NBT, templates); code uses the typed [`Self::get`].
+    pub fn value_by_name(self, property: &str) -> Option<&'static str> {
         let (info, p, stride, count) = self.locate(property)?;
         let index = (self.0 - info.first_state) / stride % count;
         PROPERTIES[p].values.get(usize::from(index)).copied()
     }
 
-    /// This state with `property` set to `value`.
-    pub fn with(self, property: &str, value: &str) -> Option<Self> {
+    /// This state with the property named `property` set to `value` (see
+    /// [`Self::value_by_name`]; code uses the typed [`Self::with`]).
+    pub fn with_by_name(self, property: &str, value: &str) -> Option<Self> {
         let (info, p, stride, count) = self.locate(property)?;
         let new = u16::try_from(PROPERTIES[p].values.iter().position(|v| *v == value)?).ok()?;
         let old = (self.0 - info.first_state) / stride % count;
         Some(Self(self.0 - old * stride + new * stride))
-    }
-
-    /// Index of the value of `property` in Vanilla's value order (an integer property
-    /// `0..=15` reads as its value), without parsing.
-    #[inline]
-    pub fn value_index(self, property: &str) -> Option<u16> {
-        let (info, _, stride, count) = self.locate(property)?;
-        Some((self.0 - info.first_state) / stride % count)
-    }
-
-    /// This state with `property` set to the value at `index` in Vanilla's value order.
-    #[inline]
-    pub fn with_index(self, property: &str, index: u16) -> Option<Self> {
-        let (info, _, stride, count) = self.locate(property)?;
-        if index >= count {
-            return None;
-        }
-        let old = (self.0 - info.first_state) / stride % count;
-        Some(Self(self.0 - old * stride + index * stride))
     }
 
     /// All properties of this state as `(name, value)`.
@@ -425,33 +316,5 @@ impl BlockState {
             let v = prop.values[usize::from(offset / stride % count)];
             (prop.name, v)
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The division-free index matches the division for every property of every state.
-    #[test]
-    fn state_property_index_matches_division() {
-        for info in &BLOCKS {
-            let block = BlockState(info.first_state).block();
-            for &p in info.properties {
-                let property = StateProperty::of(block, PROPERTIES[usize::from(p)].name)
-                    .expect("own property");
-                for id in info.first_state..info.first_state + info.state_count {
-                    let state = BlockState(id);
-                    let expected = (id - info.first_state) / property.stride % property.count;
-                    assert_eq!(property.index(state), expected, "{} {id}", info.name);
-                }
-            }
-        }
-        for d in 1..=u16::MAX {
-            let m = magic(d);
-            for x in [0, 1, d - 1, d, u16::MAX] {
-                assert_eq!(div(u32::from(x), m), u32::from(x / d), "{x} / {d}");
-            }
-        }
     }
 }
