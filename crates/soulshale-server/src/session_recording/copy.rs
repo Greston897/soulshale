@@ -32,6 +32,7 @@ pub(super) fn to_anvil(info: &WorldInfo, own: &Path, target: &Path, upgrades: &A
         anvil_compression: Compression::Deflate,
         level: 3,
         backup: None,
+        light: None,
     };
     match soulshale_storage::format::copy_to_anvil(info, own, upgrades, &settings)
         .and_then(|stats| soulshale_platform::fs::rename(own, target).map(|()| stats))

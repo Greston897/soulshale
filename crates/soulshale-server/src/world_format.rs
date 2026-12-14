@@ -127,6 +127,20 @@ pub(crate) fn plan_in(
             format: found,
             convert_to: Some(wanted),
         },
+        Some(WorldFormat::Anvil) => {
+            // Measured on a 66,000-chunk Paper world (#1360): reading a chunk 0.38 -> 0.22 ms,
+            // saving it 0.51 -> 0.08 ms, 12-31 % less CPU per loaded chunk.
+            log::info!(
+                "World \"{level_name}\" is in the anvil format and stays so. Converting it to \
+                 the own format makes loading chunks 12-31 % cheaper (CPU) and lights chunks of \
+                 Paper worlds once: stop the server and run `soulshale convert`, or set \
+                 storage.convert-world = true"
+            );
+            FormatPlan {
+                format: WorldFormat::Anvil,
+                convert_to: None,
+            }
+        }
         Some(found) => {
             log::info!(
                 "World \"{level_name}\" is in the {} format and stays so; set \
@@ -188,7 +202,21 @@ pub(crate) fn convert_settings(config: &Config, dir: &Path, threads: usize) -> C
         anvil_compression: anvil_compression(config),
         level: i32::from(config.server.storage.compression_level),
         backup,
+        light: Some(offline_light()),
     }
+}
+
+/// The light of chunks a conversion from Anvil lights: the built-in engine's relight of a
+/// chunk from its 3 × 3 area, the light the chunk would get when it first loads.
+fn offline_light() -> format::OfflineLight {
+    format::OfflineLight(std::sync::Arc::new(|info: &WorldInfo| {
+        let engine = soulshale_light::BfsLightEngine::new(info);
+        Box::new(
+            move |center, area: &mut soulshale_chunk::slots::Neighbours<'_>| {
+                engine.relight_chunk(center, area);
+            },
+        )
+    }))
 }
 
 /// Converts the world before it loads; on failure it stays in its format, untouched.

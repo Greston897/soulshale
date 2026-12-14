@@ -46,6 +46,10 @@ use crate::service::OpenFile;
 use crate::upgrade::{Upgrades, id_table_path, id_table_text};
 use crate::{AnvilCodec, files};
 
+mod light;
+
+pub use light::{LightChunk, MakeLight, OfflineLight};
+
 /// The format of a world's chunk, entity and POI files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WorldFormat {
@@ -642,6 +646,9 @@ pub struct ConvertSettings {
     /// Folder the original files are moved into after a verified conversion, keeping their
     /// path below the server folder; `None` deletes them.
     pub backup: Option<PathBuf>,
+    /// Lights chunks whose stored light is not trusted when Anvil is converted to the own
+    /// format ([`light`]); `None` keeps them as they are (lit when they load).
+    pub light: Option<OfflineLight>,
 }
 
 /// What a conversion did.
@@ -651,6 +658,8 @@ pub struct ConvertStats {
     pub files: u64,
     /// Chunks converted.
     pub chunks: u64,
+    /// Chunks lit during the conversion ([`ConvertSettings::light`]).
+    pub lit: u64,
     /// Entity and POI records converted.
     pub records: u64,
     /// Bytes of the source files.
@@ -663,6 +672,7 @@ impl ConvertStats {
     fn add(&mut self, other: ConvertStats) {
         self.files += other.files;
         self.chunks += other.chunks;
+        self.lit += other.lit;
         self.records += other.records;
         self.bytes_in += other.bytes_in;
         self.bytes_out += other.bytes_out;
@@ -682,6 +692,8 @@ struct Job {
 struct Codecs {
     anvil: AnvilCodec,
     own: OwnCodec,
+    /// The light of chunks converted from Anvil to the own format.
+    light: Option<Box<LightChunk>>,
 }
 
 /// Converts the chunk, entity and POI files of a world in place into `to` (offline: the world
@@ -825,9 +837,14 @@ pub fn convert_world(
         settings.backup.as_deref(),
     )?;
     log::info!(
-        "Converted {} chunks and {} entity and POI records in {:.1} s: {:.1} MiB of {} became \
-         {:.1} MiB of {}{}",
+        "Converted {} chunks{} and {} entity and POI records in {:.1} s: {:.1} MiB of {} \
+         became {:.1} MiB of {}{}",
         stats.chunks,
+        if stats.lit > 0 {
+            format!(" ({} of them lit)", stats.lit)
+        } else {
+            String::new()
+        },
         stats.records,
         started.elapsed().as_secs_f64(),
         mib(stats.bytes_in),
@@ -1070,6 +1087,11 @@ fn run_jobs(
         .map(|info| Codecs {
             anvil: AnvilCodec::new(info, settings.anvil_compression),
             own: OwnCodec::new(info, settings.level).with_upgrades(upgrades.clone()),
+            light: settings
+                .light
+                .as_ref()
+                .filter(|_| from == WorldFormat::Anvil && to == WorldFormat::Soulshale)
+                .map(|light| (light.0)(info)),
         })
         .collect();
     let mut order: Vec<(u64, usize)> = jobs
@@ -1130,6 +1152,34 @@ fn run_jobs(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// The slots of the 4 × 4 tile whose first slot is at `tx`, `tz`.
+fn tile_slots(tx: usize, tz: usize) -> impl Iterator<Item = usize> {
+    (0..16).map(move |i| tx + i % 4 + (tz + i / 4) * 32)
+}
+
+/// Writes a chunk into the converted file; `expected`: the digest its record must read back as.
+fn write_chunk(
+    codecs: &Codecs,
+    to: WorldFormat,
+    settings: &ConvertSettings,
+    target: &mut OpenFile,
+    chunk: &ProtoChunk,
+    expected: &mut Option<u64>,
+) -> io::Result<()> {
+    let pos = chunk.pos;
+    let at = |e: io::Error| io::Error::new(e.kind(), format!("chunk {}, {}: {e}", pos.x, pos.z));
+    let (meta, raw) = codecs.own.encode_raw(chunk);
+    *expected = Some(chunk_digest(&codecs.own, chunk));
+    let (meta, stored) = match to {
+        WorldFormat::Soulshale => (meta, zstd_compress(&raw, settings.level)?),
+        WorldFormat::Anvil => {
+            let (meta, stored) = codecs.anvil.encode(chunk).map_err(at)?;
+            (meta, stored.to_vec())
+        }
+    };
+    target.write(pos, meta, &stored).map_err(at)
+}
+
 /// Reads every record of a file, in 4 × 4 tile order.
 fn read_all(
     file: &OpenFile,
@@ -1139,7 +1189,7 @@ fn read_all(
     let mut out = Vec::with_capacity(16);
     for tile in 0..64 {
         let (tx, tz) = ((tile % 8) * 4, (tile / 8) * 4);
-        let slots: Vec<usize> = (0..16).map(|i| tx + i % 4 + (tz + i / 4) * 32).collect();
+        let slots: Vec<usize> = tile_slots(tx, tz).collect();
         out.clear();
         file.read_many(region, &slots, &[], &mut out);
         for read in out.drain(..) {
@@ -1264,48 +1314,72 @@ fn convert_file(
     };
     // Hash of the canonical form of every record written, by slot.
     let mut expected: Vec<Option<u64>> = vec![None; 1024];
-    read_all(&source, job.region, |read| {
-        let pos = pos_of(job.region, read.slot);
-        let Some(record) = read.record? else {
-            return Ok(());
-        };
-        let at =
-            |e: io::Error| io::Error::new(e.kind(), format!("chunk {}, {}: {e}", pos.x, pos.z));
-        if job.stream == Stream::Chunk {
-            let chunk = decode_chunk(codecs, from, pos, &read.meta, &record).map_err(at)?;
-            let (meta, raw) = codecs.own.encode_raw(&chunk);
-            expected[read.slot] = Some(chunk_digest(&codecs.own, &chunk));
-            let (meta, stored) = match to {
-                WorldFormat::Soulshale => (meta, zstd_compress(&raw, settings.level)?),
-                WorldFormat::Anvil => {
-                    let (meta, stored) = codecs.anvil.encode(&chunk).map_err(at)?;
-                    (meta, stored.to_vec())
+    if job.stream == Stream::Chunk
+        && let Some(light) = &codecs.light
+    {
+        let mut band = light::Band::new(codecs, &**light, &source, &job.source, job.region);
+        for row in 0..8 {
+            // A tile row and the rows next to it.
+            let z = job.region.1 * 32 + row * 4;
+            band.load_rows(z - 1, z + 5)?;
+            for slot in (0..8).flat_map(|tile| tile_slots(tile * 4, jcast::index(row) * 4)) {
+                let pos = pos_of(job.region, slot);
+                if let Some(chunk) = band.take(pos) {
+                    write_chunk(
+                        codecs,
+                        to,
+                        settings,
+                        &mut target,
+                        &chunk,
+                        &mut expected[slot],
+                    )?;
+                    stats.chunks += 1;
                 }
-            };
-            target.write(pos, meta, &stored).map_err(at)?;
-            stats.chunks += 1;
-        } else {
-            let nbt = decode_nbt(from, &record).map_err(at)?;
-            expected[read.slot] = Some(hash(&nbt));
-            let (meta, stored) = match to {
-                WorldFormat::Soulshale => (
-                    RecordMeta {
-                        raw_len: u32::try_from(nbt.len()).unwrap_or(u32::MAX),
-                        ..RecordMeta::default()
-                    },
-                    zstd_compress(&nbt, settings.level)?,
-                ),
-                WorldFormat::Anvil => {
-                    let mut stored = vec![settings.anvil_compression.id()];
-                    stored.extend_from_slice(&settings.anvil_compression.compress(&nbt)?);
-                    (RecordMeta::default(), stored)
-                }
-            };
-            target.write(pos, meta, &stored).map_err(at)?;
-            stats.records += 1;
+            }
         }
-        Ok(())
-    })?;
+        stats.lit = band.lit;
+    } else {
+        read_all(&source, job.region, |read| {
+            let pos = pos_of(job.region, read.slot);
+            let Some(record) = read.record? else {
+                return Ok(());
+            };
+            let at =
+                |e: io::Error| io::Error::new(e.kind(), format!("chunk {}, {}: {e}", pos.x, pos.z));
+            if job.stream == Stream::Chunk {
+                let chunk = decode_chunk(codecs, from, pos, &read.meta, &record).map_err(at)?;
+                write_chunk(
+                    codecs,
+                    to,
+                    settings,
+                    &mut target,
+                    &chunk,
+                    &mut expected[read.slot],
+                )?;
+                stats.chunks += 1;
+            } else {
+                let nbt = decode_nbt(from, &record).map_err(at)?;
+                expected[read.slot] = Some(hash(&nbt));
+                let (meta, stored) = match to {
+                    WorldFormat::Soulshale => (
+                        RecordMeta {
+                            raw_len: u32::try_from(nbt.len()).unwrap_or(u32::MAX),
+                            ..RecordMeta::default()
+                        },
+                        zstd_compress(&nbt, settings.level)?,
+                    ),
+                    WorldFormat::Anvil => {
+                        let mut stored = vec![settings.anvil_compression.id()];
+                        stored.extend_from_slice(&settings.anvil_compression.compress(&nbt)?);
+                        (RecordMeta::default(), stored)
+                    }
+                };
+                target.write(pos, meta, &stored).map_err(at)?;
+                stats.records += 1;
+            }
+            Ok(())
+        })?;
+    }
     target.commit(true)?;
     drop(target);
     drop(source);

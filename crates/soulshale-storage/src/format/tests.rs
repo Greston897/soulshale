@@ -51,6 +51,7 @@ fn settings(backup: Option<PathBuf>) -> ConvertSettings {
         anvil_compression: Compression::Deflate,
         level: 3,
         backup,
+        light: None,
     }
 }
 
