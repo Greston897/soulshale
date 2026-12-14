@@ -14,6 +14,10 @@ use super::system::{Adopted, LivePort};
 use super::{Chunks, Holder, LightChange, finished};
 
 impl LivePort for Chunks {
+    fn pregen(&self) -> Option<&super::TicketLevels> {
+        (self.player_tickets == 0 && !self.pregen.is_empty()).then_some(&self.pregen)
+    }
+
     fn tick(&self) -> u64 {
         self.tick
     }

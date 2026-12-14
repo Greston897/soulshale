@@ -13,6 +13,7 @@
 //! it passes is the world itself, so the order of every effect is the one of a single owner.
 mod check;
 mod completion;
+mod group;
 mod light;
 mod order;
 mod step;
@@ -36,11 +37,14 @@ use super::{
 };
 
 pub(super) use completion::{PendingLoad, SystemDone};
+pub use group::GroupStats;
 
 /// What the chunk system reads from and hands to the world that owns the full chunks.
 ///
 /// Implemented by [`super::Chunks`]. A method never calls back into the system.
 pub(super) trait LivePort {
+    /// The active pregeneration area, absent during live play.
+    fn pregen(&self) -> Option<&super::TicketLevels>;
     /// The world's tick.
     fn tick(&self) -> u64;
     /// The level of a chunk: the lower of its ticket and generation level.
@@ -150,6 +154,9 @@ pub(super) struct ProtoHolder {
     /// needs no light update: light from a chunk's blocks reaches no further than the chunks next
     /// to it, and the light steps to come there read the blocks as they are then.
     pub(super) light_read: bool,
+    /// The forming group that reserved this chunk (busy) as a member or as a chunk its
+    /// features write ([`group`]).
+    pub(super) group: Option<u32>,
     /// The stored chunk is too old to upgrade
     /// ([`TooOldRecord`](soulshale_chunk::slots::TooOldRecord)): the holder keeps an empty
     /// placeholder that takes no step and is never saved, so the record stays as it is.
@@ -266,7 +273,13 @@ pub(super) struct ChunkSystem {
     urgent: Vec<(ChunkPos, u8)>,
     /// Chunks parked on a neighbour.
     waiters: FxHashMap<ChunkPos, Vec<ChunkPos>>,
+    /// The job budget in use ([`ChunkSettings::max_jobs`]): one per job, a group of steps
+    /// by the chunks it takes ([`group`]).
     pub(super) in_flight: usize,
+    /// Generation and light step jobs queued or running.
+    step_jobs: usize,
+    /// The groups of generation steps being formed ([`group`]).
+    pub(super) groups: group::Groups,
     done_tx: DoneSender,
     inbox_tx: CompletionTarget,
     tokens: Arc<AtomicU64>,
@@ -325,6 +338,8 @@ impl ChunkSystem {
             urgent: Vec::new(),
             waiters: FxHashMap::default(),
             in_flight: 0,
+            step_jobs: 0,
+            groups: group::Groups::default(),
             done_tx,
             inbox_tx,
             tokens,
@@ -352,12 +367,18 @@ impl ChunkSystem {
 
     /// Whether nothing is queued, in flight or waiting to unload.
     pub(super) fn is_idle(&self) -> bool {
-        self.in_flight == 0 && self.check.is_empty() && self.unload_candidates.is_empty()
+        self.in_flight == 0
+            && self.check.is_empty()
+            && self.unload_candidates.is_empty()
+            && self.groups.is_empty()
     }
 
     /// Whether a check or job may still make progress ([`super::Chunks::run_blocking`]).
     pub(super) fn may_progress(&self) -> bool {
-        self.in_flight > 0 || !self.check.is_empty() || !self.relighting.is_empty()
+        self.in_flight > 0
+            || !self.check.is_empty()
+            || !self.relighting.is_empty()
+            || !self.groups.is_empty()
     }
 
     /// Hands a chunk that became full to the world; `false` if there is none.

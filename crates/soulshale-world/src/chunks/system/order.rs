@@ -81,7 +81,11 @@ impl ChunkSystem {
     /// then z (`scheduleLayer`) once its terrain is done; a chunk is decorated by the first task
     /// that reaches it. Features write into the neighbours, so the order changes the result
     /// (trees, leaf litter). A chunk no full chunk needs decorates on its own.
-    fn decoration_order(&self, pos: ChunkPos, port: &impl LivePort) -> (u8, ChunkPos, u8) {
+    pub(super) fn decoration_order(
+        &self,
+        pos: ChunkPos,
+        port: &impl LivePort,
+    ) -> (u8, ChunkPos, u8) {
         let mut order = (self.holder_level(pos, port).unwrap_or(u8::MAX), pos, 4);
         for (x, dx) in (-1..=1).enumerate() {
             for (z, dz) in (-1..=1).enumerate() {
@@ -99,8 +103,15 @@ impl ChunkSystem {
     }
 
     /// A chunk within 2 (the features of both write into the same chunks) that must still be
-    /// decorated before `pos` in Vanilla's order ([`Self::decoration_order`]).
-    pub(super) fn decorates_before(&self, pos: ChunkPos, port: &impl LivePort) -> Option<ChunkPos> {
+    /// decorated before `pos` in Vanilla's order ([`Self::decoration_order`]); chunks for which
+    /// `decorated_first` holds (the members of the group `pos` joins, decorated before it in
+    /// the same job) do not count.
+    pub(super) fn decorates_before(
+        &self,
+        pos: ChunkPos,
+        port: &impl LivePort,
+        decorated_first: impl Fn(ChunkPos) -> bool,
+    ) -> Option<ChunkPos> {
         let mut order = None;
         for dx in -2..=2 {
             for dz in -2..=2 {
@@ -118,7 +129,7 @@ impl ChunkSystem {
                     continue;
                 }
                 let own = *order.get_or_insert_with(|| self.decoration_order(pos, port));
-                if self.decoration_order(other, port) < own {
+                if self.decoration_order(other, port) < own && !decorated_first(other) {
                     return Some(other);
                 }
             }

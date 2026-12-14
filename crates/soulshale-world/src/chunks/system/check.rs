@@ -31,17 +31,32 @@ enum Neighbour<'a> {
 impl ChunkSystem {
     /// Checks the queued chunks until the queue is empty or the job budget is used up.
     pub(in crate::chunks) fn dispatch(&mut self, port: &mut impl LivePort) -> bool {
+        if port.pregen().is_some()
+            && self.settings.pregen_group_side > 1
+            && self.slots.generator.generates_groups()
+        {
+            self.dispatch_steps::<true>(port)
+        } else {
+            if !self.groups.is_empty() {
+                self.release_groups(port);
+            }
+            self.dispatch_steps::<false>(port)
+        }
+    }
+
+    fn dispatch_steps<const GROUP: bool>(&mut self, port: &mut impl LivePort) -> bool {
         let mut progress = false;
         while let Some(&(job, urgency, level, rank, pos)) = self.check.first() {
             // Spawn and full steps (first in the queue) need no job slot: they must not wait
             // until the generation of the whole area is through, or every chunk of a new area
             // would become full in the same tick.
-            if job && self.in_flight >= self.settings.max_jobs {
+            let forming = if GROUP { self.forming_weight() } else { 0 };
+            if job && self.in_flight + forming >= self.settings.max_jobs {
                 break;
             }
             self.check.remove(&(job, urgency, level, rank, pos));
             self.queued.remove(&pos);
-            match self.check_chunk(pos, port) {
+            match self.check_chunk::<GROUP>(pos, port) {
                 Check::Done => {}
                 Check::Progress => progress = true,
                 Check::Blocked(on) => self.waiters.entry(on).or_default().push(pos),
@@ -51,7 +66,7 @@ impl ChunkSystem {
                 }
             }
         }
-        progress
+        (GROUP && self.start_groups(port)) || progress
     }
 
     fn neighbour<'a>(&'a self, pos: ChunkPos, port: &impl LivePort) -> Neighbour<'a> {
@@ -91,14 +106,21 @@ impl ChunkSystem {
         clippy::cast_possible_truncation,
         reason = "distances and scan positions are bounded by the view distance and the status list"
     )]
-    fn check_chunk(&mut self, pos: ChunkPos, port: &mut impl LivePort) -> Check {
+    fn check_chunk<const GROUP: bool>(&mut self, pos: ChunkPos, port: &mut impl LivePort) -> Check {
         let Some(holder) = self.protos.get(&pos) else {
             return self.check_full(pos, port);
         };
         let Some(required) = required_status(holder.level) else {
             return Check::Done;
         };
-        if holder.busy {
+        // A chunk a forming group only writes may still join it ([`super::group`]).
+        let reserved = holder.busy;
+        if reserved
+            && (!GROUP
+                || holder
+                    .group
+                    .is_none_or(|group| !self.may_join_reserved(pos, group)))
+        {
             return Check::Blocked(pos);
         }
         let Some(status) = holder.status() else {
@@ -108,9 +130,14 @@ impl ChunkSystem {
             return Check::Done;
         }
         let Some(next) = status.next().filter(|_| status < required) else {
-            port.set_generation_ticket(pos, None);
+            if !reserved {
+                port.set_generation_ticket(pos, None);
+            }
             return Check::Done;
         };
+        if reserved && next != ChunkStatus::Features {
+            return Check::Blocked(pos);
+        }
         // The first check of a step adds every missing neighbour it needs, so they load
         // together; later checks stop at the first one not ready.
         let plan = holder.planned != Some(next);
@@ -180,9 +207,21 @@ impl ChunkSystem {
         if let Some(other) = blocked {
             return Check::Blocked(other);
         }
+        // The group of its area this step may join ([`super::group`]).
+        let grouped = GROUP && self.may_group(pos, next, port);
+        let own = if grouped {
+            self.own_group(pos, next)
+        } else {
+            None
+        };
+        if reserved && own.is_none() {
+            return Check::Blocked(pos);
+        }
         if next == ChunkStatus::Features
             && self.settings.vanilla_feature_order
-            && let Some(other) = self.decorates_before(pos, port)
+            && let Some(other) = self.decorates_before(pos, port, |other| {
+                own.is_some_and(|group| self.is_member(group, other))
+            })
         {
             // It may wait on this chunk after a level change swapped their order: it checks
             // again with the current order.
@@ -193,7 +232,12 @@ impl ChunkSystem {
         for dz in -write..=write {
             for dx in -write..=write {
                 let other = ChunkPos::new(pos.x + dx, pos.z + dz);
-                if self.protos.get(&other).is_some_and(|h| h.busy) {
+                // Reserved by the group it joins: written in the same job.
+                if self
+                    .protos
+                    .get(&other)
+                    .is_some_and(|h| h.busy && (own.is_none() || h.group != own))
+                {
                     return Check::Blocked(other);
                 }
             }
@@ -201,7 +245,11 @@ impl ChunkSystem {
         if guard::stopped(&*self.slots.generator, next) {
             return Check::Done;
         }
-        self.run_step(pos, next, radius, write, port);
+        if grouped {
+            self.join_group(pos, next, port);
+        } else {
+            self.run_step(pos, next, radius, write, port);
+        }
         Check::Progress
     }
 

@@ -5,6 +5,9 @@ use std::time::Duration;
 use soulshale_chunk::ColdCodec;
 use soulshale_chunk::slots::DimensionId;
 
+/// The single-worker [`ChunkSettings::pregen_group_side`]: 16 groups per region file.
+pub const PREGEN_GROUP_SIDE: u8 = 8;
+
 /// Tuning of the chunk runtime.
 #[derive(Clone, Copy, Debug)]
 pub struct ChunkSettings {
@@ -37,6 +40,8 @@ pub struct ChunkSettings {
     pub cold_after: u64,
     /// The chunks a player's load ticket keeps full (`performance.chunks.full-ring-shape`).
     pub player_area: PlayerArea,
+    /// Side of a pregeneration group in chunks. Use 1 to run each step alone.
+    pub pregen_group_side: u8,
 }
 
 /// The chunks a player's load ticket keeps full, and with them where chunks may tick.
@@ -105,6 +110,7 @@ impl Default for ChunkSettings {
             cold_chunks: None,
             cold_after: 30 * 20,
             player_area: PlayerArea::Square,
+            pregen_group_side: 1,
         }
     }
 }

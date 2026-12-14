@@ -393,6 +393,10 @@ impl Executor for ComputeExecutor {
         self.queue_slot(priority, slot);
     }
 
+    fn parallelism(&self) -> usize {
+        self.compute.scheduler().workers().max(1)
+    }
+
     fn blocked(&self, blocked: bool) {
         if blocked {
             self.lend.waits.fetch_add(1, AtomicOrdering::SeqCst);

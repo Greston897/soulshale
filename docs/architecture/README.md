@@ -243,7 +243,15 @@ On a machine with fewer than two cores, background work and disk writers run bet
 1. A player's view creates chunk tickets; the chunk scheduler (`soulshale-world`) asks the
    storage slot for the chunk and generates it with the generator slot when it does not exist.
    Records of older versions go through `soulshale-datafix` first.
-2. Generation and light run on the compute pool; the finished chunk joins its world.
+2. Generation and light run on the compute pool. Live play schedules one chunk per step.
+   Only single-worker pregeneration uses groups. With multiple workers the driver uses
+   ordinary deferred tickets to preserve parallel throughput. The world's `Chunks` owns the
+   ticket index, including the reach of each pregeneration ticket and the number of player
+   load tickets. With no player load tickets, the chunk scheduler (`chunks/system/group.rs`)
+   can bundle steps needed by pregeneration in aligned 8×8 areas. A job shares its neighbours
+   and applies features in order. When a player arrives or pregeneration ends, the scheduler
+   releases pending reservations for individual checks. Submitted jobs retain exclusive
+   write access until the world thread applies their results. Light stays per chunk.
 3. The chunk packet is encoded once and sent to every player who sees the chunk; clients of
    older versions and Bedrock clients get it through their translation layer.
 4. Changed chunks are saved in save rounds after the world tick and on unload, and written by

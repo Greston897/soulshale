@@ -8,20 +8,38 @@
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(super) enum Source {
+    Player,
+    Pregen,
+    Other,
+}
+
 impl Chunks {
     /// Adds a ticket: chunks within `33 - level` of `pos` become full, one ring further at
     /// least lit; what is missing is generated (forced chunks: level 31, Vanilla's `ChunkLevel.byStatus(ENTITY_TICKING)`).
     pub fn add_ticket(&mut self, pos: ChunkPos, level: u8) -> TicketId {
-        self.add_shaped_ticket(pos, level, TicketShape::Square)
+        self.add_shaped_ticket(pos, level, TicketShape::Square, Source::Other)
     }
 
     /// Adds a player's load ticket at `pos`: Vanilla's `PLAYER_LOADING` ticket at
     /// [`Chunks::player_ticket_level`], in the shape of [`ChunkSettings::player_area`].
     pub fn add_player_ticket(&mut self, pos: ChunkPos) -> TicketId {
-        self.add_shaped_ticket(pos, self.player_ticket_level(), self.player_shape.clone())
+        self.add_shaped_ticket(
+            pos,
+            self.player_ticket_level(),
+            self.player_shape.clone(),
+            Source::Player,
+        )
     }
 
-    fn add_shaped_ticket(&mut self, pos: ChunkPos, level: u8, shape: TicketShape) -> TicketId {
+    fn add_shaped_ticket(
+        &mut self,
+        pos: ChunkPos,
+        level: u8,
+        shape: TicketShape,
+        source: Source,
+    ) -> TicketId {
         let blocking = self.settings.blocking_tickets && level <= FULL_LEVEL;
         let radius = shape.reach(level, FULL_LEVEL);
         let full: Vec<ChunkPos> = if blocking {
@@ -33,7 +51,7 @@ impl Chunks {
         } else {
             Vec::new()
         };
-        let id = self.insert_ticket(pos, level, shape);
+        let id = self.insert_from(pos, level, shape, source);
         if blocking {
             self.run_blocking(false, |c, _| full.iter().all(|&p| c.is_full_at(p)));
         }
@@ -46,6 +64,15 @@ impl Chunks {
     /// system.
     pub fn add_ticket_deferred(&mut self, pos: ChunkPos, level: u8) -> TicketId {
         self.insert_ticket(pos, level, TicketShape::Square)
+    }
+
+    /// A deferred ticket from the pregeneration driver. Only generation steps within
+    /// its reach can run in groups, and only while this world has no player load tickets.
+    pub fn add_pregen_ticket(&mut self, pos: ChunkPos, level: u8) -> TicketId {
+        if self.settings.pregen_group_side <= 1 {
+            return self.add_ticket_deferred(pos, level);
+        }
+        self.insert_from(pos, level, TicketShape::Square, Source::Pregen)
     }
 
     /// Vanilla's `getChunk(x, z, status, true)` on the server thread for every chunk of
@@ -79,16 +106,36 @@ impl Chunks {
         level: u8,
         shape: TicketShape,
     ) -> TicketId {
+        self.insert_from(pos, level, shape, Source::Other)
+    }
+
+    fn insert_from(
+        &mut self,
+        pos: ChunkPos,
+        level: u8,
+        shape: TicketShape,
+        source: Source,
+    ) -> TicketId {
+        match source {
+            Source::Player => self.player_tickets += 1,
+            Source::Pregen => self.pregen.add(pos, level, &shape, &mut Vec::new()),
+            Source::Other => {}
+        }
         let id = TicketId(self.next_ticket);
         self.next_ticket += 1;
         self.levels.add(pos, level, &shape, &mut self.level_changes);
-        self.tickets.insert(id, (pos, level, shape));
+        self.tickets.insert(id, (pos, level, shape, source));
         id
     }
 
     /// Removes a ticket.
     pub fn remove_ticket(&mut self, id: TicketId) {
-        if let Some((pos, level, shape)) = self.tickets.remove(&id) {
+        if let Some((pos, level, shape, source)) = self.tickets.remove(&id) {
+            match source {
+                Source::Player => self.player_tickets -= 1,
+                Source::Pregen => self.pregen.remove(pos, level, &shape, &mut Vec::new()),
+                Source::Other => {}
+            }
             self.levels
                 .remove(pos, level, &shape, &mut self.level_changes);
         }
@@ -97,7 +144,11 @@ impl Chunks {
     /// Moves a ticket to `pos` (a player changing chunk): only the chunks whose level changes
     /// are touched.
     pub fn move_ticket(&mut self, id: TicketId, pos: ChunkPos) {
-        if let Some((from, level, shape)) = self.tickets.get_mut(&id) {
+        if let Some((from, level, shape, source)) = self.tickets.get_mut(&id) {
+            if matches!(source, Source::Pregen) {
+                self.pregen
+                    .shift(*from, pos, *level, shape, &mut Vec::new());
+            }
             self.levels
                 .shift(*from, pos, *level, shape, &mut self.level_changes);
             *from = pos;

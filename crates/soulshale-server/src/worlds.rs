@@ -505,6 +505,12 @@ impl WorldFactory {
             },
             cold_after: u64::from(rules.chunks.cold_after) * 20,
             player_area: crate::world::player_area(&rules.chunks),
+            // Sharing neighbours saves CPU, but large jobs reduce parallel throughput.
+            pregen_group_side: if self.executor.parallelism() == 1 {
+                soulshale_world::chunks::PREGEN_GROUP_SIDE
+            } else {
+                1
+            },
         }
     }
 

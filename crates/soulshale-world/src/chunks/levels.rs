@@ -292,6 +292,10 @@ impl Default for TicketLevels {
 }
 
 impl TicketLevels {
+    pub(super) fn is_empty(&self) -> bool {
+        self.counts.is_empty()
+    }
+
     /// Gives back the room of chunks that have no ticket any more.
     pub fn shrink_to_fit(&mut self) {
         self.counts.shrink_to_fit();
