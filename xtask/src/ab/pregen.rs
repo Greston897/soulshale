@@ -14,7 +14,7 @@ use crate::Result;
 /// The working directory on the A/B machine: `run/` (both builds and the driver of the pair
 /// being measured, deleted when it ends) and `cache/` (the Vanilla data and the hardware score
 /// both builds share, kept between pairs).
-const REMOTE: &str = "/var/tmp/soulshale-ab";
+pub(super) const REMOTE: &str = "/var/tmp/soulshale-ab";
 /// The driver in the repository.
 pub(super) const DRIVER: &str = "scripts/bench/pregen-ab.py";
 

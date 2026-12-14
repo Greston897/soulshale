@@ -509,6 +509,7 @@ pub const USAGE: &str = "usage:
   cargo xtask ab <A> <B> [--rounds <n>] [--until <pct> [--max-rounds <n>]] [--a-rule <k=v>]...
                  [--b-rule <k=v>]... [--host <host>] -- loadtest <args> | bench <scenario>... <args>
                  | pregen [--workers <n,...>] [--radius <blocks,...>] [--cpus <list>|auto]
+                 | micro -p <package> --bench <name> [<filter>] [--rounds <n>]
       Before/after comparison of two server builds on the first free A/B machine:
       soulshale-bench2, or the benchmark mini-PC outside its nightly series (a pair starts
       there only with an hour left before 03:00 Europe/Berlin and gives it up when its runs say
@@ -548,8 +549,13 @@ pub const USAGE: &str = "usage:
       (default 1024) per --workers count (default 1,4); compares chunks/s, CPU ms per chunk and
       peak RSS; revisions are built with release and the published allocator
       (release-allocator), so a pregen pair compares the published build.
+      `micro` runs one micro bench binary (tools/microbench) of both revisions (release-fast,
+      all features of the package) pinned to one thread of every physical core but the first,
+      500 ms per benchmark, 6 rounds unless --rounds; compares each benchmark's median time per
+      iteration (not the plugin host's dispatch bench: use cargo xtask microbench ab).
       E.g. cargo xtask ab origin/dev HEAD -- loadtest --steps 100,500 --fresh-world
            cargo xtask ab origin/dev HEAD -- pregen --radius 1024,2048
+           cargo xtask ab origin/dev HEAD -- micro -p soulshale-light --bench light
   cargo xtask ab status
       The A/B queue: the pairs measuring (machine, since, expected end) and waiting in order
       with their expected start and machine (estimates from the measuring times of earlier

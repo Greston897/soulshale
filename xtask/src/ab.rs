@@ -1,7 +1,8 @@
 //! `cargo xtask ab`: a before/after (A/B) comparison of two server builds on an A/B machine
 //! (`devenv::AB_HOSTS`: soulshale-bench2, #1105, and the benchmark mini-PC outside its nightly
 //! series). The pair waits for every machine's benchmark lock at once and runs on the first one
-//! free; both builds then run the same `loadtest` or `bench` command in turns (A B, B A, ...)
+//! free; both builds then run the same `loadtest`, `bench`, `pregen` or `micro` (micro
+//! benchmarks, [`micro`]) command in turns (A B, B A, ...)
 //! under that one hold of the lock, so nobody else measures in between and A and B are never
 //! compared across machines. The summary names the machine, its noise (A/A spread), CPU model,
 //! kernel, governor and steal time. Results of different CPU models are not comparable (the
@@ -18,6 +19,7 @@
 //! and itself into a run directory outside any `target` directory ([`RunDir`]), runs only from
 //! there and deletes it when the pair ends.
 
+mod micro;
 mod pregen;
 mod queue;
 
@@ -71,6 +73,8 @@ struct Options<'a> {
     sides: Vec<&'a str>,
     rules: [Vec<String>; 2],
     rounds: usize,
+    /// Whether `--rounds` was given (else `micro` takes its own default).
+    rounds_given: bool,
     /// The stopping rule: go on until every 95 % confidence interval is at most this wide
     /// (± percent of A's mean).
     until: Option<f64>,
@@ -92,7 +96,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
     let split = args.iter().position(|a| *a == "--").ok_or(crate::USAGE)?;
     let (own, inner) = (&args[..split], &args[split + 1..]);
-    let o = parse(own)?;
+    let mut o = parse(own)?;
     let [a, b] = o.sides[..] else {
         return Err(crate::USAGE.to_owned());
     };
@@ -103,26 +107,39 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     let pregen = (kind == "pregen")
         .then(|| pregen::parse(inner))
         .transpose()?;
+    let micro = (kind == "micro").then(|| micro::parse(inner)).transpose()?;
+    if let Some(m) = &micro {
+        o.rounds = m.rounds.unwrap_or(if o.rounds_given {
+            o.rounds
+        } else {
+            micro::ROUNDS
+        });
+    }
     let out_dir = root.join("target/ab").join(command_output(
         Command::new("date").args(["-u", "+%Y%m%dT%H%M%SZ"]),
     )?);
     let [ra, rb] = o.rules.clone();
     // Pre-generation compares the published build (release, its allocator), like the
     // measurements it continues; the others the quick release-fast build.
-    let profile = if pregen.is_some() {
-        "release"
-    } else {
-        "release-fast"
+    let target = match (&pregen, &micro) {
+        (Some(_), _) => Target::Server("release"),
+        (_, Some(m)) => Target::Micro(m),
+        _ => Target::Server("release-fast"),
     };
     let mut sides = [
-        side(root, "A", a, ra, profile)?,
-        side(root, "B", b, rb, profile)?,
+        side(root, "A", a, ra, target)?,
+        side(root, "B", b, rb, target)?,
     ];
     let run_dir = RunDir::create(root)?;
     let exe = std::env::current_exe().map_err(|e| format!("xtask: {e}"))?;
     let xtask = run_dir.stage(&exe, "xtask")?;
     for s in &mut sides {
-        s.binary = run_dir.stage(&s.binary, &format!("{}-soulshale", s.label))?;
+        let file = if micro.is_some() {
+            "bench"
+        } else {
+            "soulshale"
+        };
+        s.binary = run_dir.stage(&s.binary, &format!("{}-{file}", s.label))?;
     }
     let driver = match pregen {
         Some(_) => Some(run_dir.stage(&root.join(pregen::DRIVER), "pregen-ab.py")?),
@@ -135,6 +152,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         sides,
         xtask,
         pregen: pregen.zip(driver),
+        micro,
     };
     let owner = format!("xtask ab {a} vs {b} from {}", root.display());
     // Pairs with the same key take about the same time (the queue's estimate).
@@ -181,8 +199,8 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     println!("{md}\nwrote {}", out_dir.join("summary.md").display());
     if metric_names(kind, &runs).is_empty() {
         return Err(format!(
-            "ab: no run produced a result (none of them wrote a new result directory under {}): \
-             the summary has no values",
+            "ab: no run produced a result (loadtest, bench: none of them wrote a new result \
+             directory under {}): the summary has no values",
             results_dir(root, kind).display()
         ));
     }
@@ -205,6 +223,8 @@ struct Pair<'a> {
     xtask: PathBuf,
     /// `pregen`: what it measures and the copy of its driver in the run directory.
     pregen: Option<(pregen::Args, PathBuf)>,
+    /// `micro`: the bench, filter and rounds.
+    micro: Option<micro::Args>,
 }
 
 /// A pair measured to its end on one machine.
@@ -238,8 +258,13 @@ fn measure_pair(root: &Path, host: &str, pair: &Pair, o: &Options) -> Result<Out
         let [a, b] = &pair.sides;
         pregen::prepare(host, [&a.binary, &b.binary], driver)?;
     }
+    if pair.micro.is_some() {
+        let [a, b] = &pair.sides;
+        micro::prepare(host, [&a.binary, &b.binary])?;
+    }
     let outcome = measure_rounds(root, host, pair, o, until);
-    if pair.pregen.is_some() {
+    // `micro` uses the same run directory on the machine as `pregen`.
+    if pair.pregen.is_some() || pair.micro.is_some() {
         pregen::cleanup(host);
     }
     let (runs, stop) = match outcome? {
@@ -477,6 +502,7 @@ fn parse<'a>(own: &[&'a str]) -> Result<Options<'a>> {
         sides: Vec::new(),
         rules: [Vec::new(), Vec::new()],
         rounds: ROUNDS,
+        rounds_given: false,
         until: None,
         max_rounds: MAX_ROUNDS,
         hosts: AB_HOSTS.iter().map(|(h, _)| (*h).to_owned()).collect(),
@@ -491,7 +517,10 @@ fn parse<'a>(own: &[&'a str]) -> Result<Options<'a>> {
                 .ok_or(format!("{arg} needs a number (1 or more)"))
         };
         match *arg {
-            "--rounds" => o.rounds = count(value()?)?,
+            "--rounds" => {
+                o.rounds = count(value()?)?;
+                o.rounds_given = true;
+            }
             "--max-rounds" => o.max_rounds = count(value()?)?,
             "--until" => {
                 let v = value()?;
@@ -525,9 +554,12 @@ fn check_inner(inner: &[&str]) -> Result<&'static str> {
         Some(&"loadtest") => "loadtest",
         Some(&"bench") => "bench",
         Some(&"pregen") => return Ok("pregen"),
+        Some(&"micro") => return Ok("micro"),
         _ => {
             return Err(
-                "ab runs `loadtest <args>`, `bench <scenario>... <args>` or `pregen <args>`".into(),
+                "ab runs `loadtest <args>`, `bench <scenario>... <args>`, `pregen <args>` \
+                        or `micro -p <package> --bench <name> [<filter>]`"
+                    .into(),
             );
         }
     };
@@ -551,14 +583,21 @@ fn check_inner(inner: &[&str]) -> Result<&'static str> {
     Ok(kind)
 }
 
-/// A side as a server binary: an existing file as it is, else a git revision built with
-/// `profile` in the worktree target/ab/tree (cached per commit and profile in target/ab/bin).
+/// What a side builds from a revision: the server with a profile, or a micro bench binary.
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Server(&'static str),
+    Micro(&'a micro::Args),
+}
+
+/// A side as a binary: an existing file as it is, else a git revision built for `target` in
+/// the worktree target/ab/tree (cached per commit and target in target/ab/bin).
 fn side(
     root: &Path,
     label: &'static str,
     name: &str,
     rules: Vec<String>,
-    profile: &'static str,
+    target: Target,
 ) -> Result<Side> {
     let shown = |name: String| {
         if rules.is_empty() {
@@ -586,13 +625,14 @@ fn side(
         ],
     )
     .map_err(|_| format!("{name}: neither a file nor a git revision"))?;
-    let dir = match profile {
-        "release-fast" => commit.clone(),
-        p => format!("{commit}-{p}"),
+    let (dir, file) = match target {
+        Target::Server("release-fast") => (commit.clone(), "soulshale"),
+        Target::Server(p) => (format!("{commit}-{p}"), "soulshale"),
+        Target::Micro(m) => (m.dir(&commit), "bench"),
     };
-    let binary = root.join("target/ab/bin").join(dir).join("soulshale");
+    let binary = root.join("target/ab/bin").join(dir).join(file);
     if !binary.is_file() {
-        build(root, &commit, &binary, profile)?;
+        build(root, &commit, &binary, target)?;
     }
     Ok(Side {
         label,
@@ -606,7 +646,7 @@ fn side(
 /// build box when `buildbox-run` reaches it (a measurement never waits for a build on the busy
 /// container), else here in the worktree's own target directory (unchanged files keep their
 /// build). Both use the pinned toolchain and the same profile, so the binaries are alike.
-fn build(root: &Path, commit: &str, dest: &Path, profile: &str) -> Result<()> {
+fn build(root: &Path, commit: &str, dest: &Path, target: Target) -> Result<()> {
     let tree = root.join("target/ab/tree");
     let tree_arg = tree.to_string_lossy();
     if tree.join(".git").exists() {
@@ -619,10 +659,29 @@ fn build(root: &Path, commit: &str, dest: &Path, profile: &str) -> Result<()> {
     }
     let dir = dest.parent().ok_or("no binary directory")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    if build_on_box(&tree, commit, dest, profile)? {
+    let (script, what) = match target {
+        // The remote command prints where the binary is, as its last line.
+        Target::Server(profile) => (
+            format!(
+                "cargo {} >&2 && echo \"$(realpath \"${{CARGO_TARGET_DIR:-target}}\")/{profile}/soulshale\"",
+                build_args(profile).join(" ")
+            ),
+            profile.to_owned(),
+        ),
+        Target::Micro(m) => (m.remote_script(), m.shown()),
+    };
+    if build_on_box(&tree, commit, dest, &script, &what)? {
         return Ok(());
     }
-    println!("== building {commit} ({profile}) in {tree_arg}");
+    println!("== building {commit} ({what}) in {tree_arg}");
+    let profile = match target {
+        Target::Server(profile) => profile,
+        Target::Micro(m) => {
+            let built = m.build_local(&tree)?;
+            std::fs::copy(&built, dest).map_err(|e| format!("{}: {e}", built.display()))?;
+            return Ok(());
+        }
+    };
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     crate::devenv::run(
         Command::new(cargo)
@@ -645,19 +704,15 @@ fn build_args(profile: &str) -> Vec<&str> {
     args
 }
 
-/// Builds the checked-out `tree` with `buildbox-run --remote` and fetches the binary into
-/// `dest`. False when there is no build box (no `buildbox-run`, box offline: exit 255), so the
-/// caller builds here; a failing build is an error.
-fn build_on_box(tree: &Path, commit: &str, dest: &Path, profile: &str) -> Result<bool> {
-    // The remote command prints where the binary is, as its last line.
-    let script = format!(
-        "cargo {} >&2 && echo \"$(realpath \"${{CARGO_TARGET_DIR:-target}}\")/{profile}/soulshale\"",
-        build_args(profile).join(" ")
-    );
-    println!("== building {commit} ({profile}) on the build box");
+/// Builds the checked-out `tree` with `buildbox-run --remote` running `script` (which prints
+/// the binary's path as its last line) and fetches the binary into `dest`. False when there is
+/// no build box (no `buildbox-run`, box offline: exit 255), so the caller builds here; a
+/// failing build is an error.
+fn build_on_box(tree: &Path, commit: &str, dest: &Path, script: &str, what: &str) -> Result<bool> {
+    println!("== building {commit} ({what}) on the build box");
     let out = match Command::new("buildbox-run")
         .current_dir(tree)
-        .args(["--remote", "bash", "-c", &script])
+        .args(["--remote", "bash", "-c", script])
         .stdin(Stdio::null())
         .stderr(Stdio::inherit())
         .output()
@@ -724,6 +779,9 @@ fn measure(root: &Path, host: &str, pair: &Pair, side: &Side) -> Result<Value> {
     }
     if let Some((args, _)) = &pair.pregen {
         return pregen::measure(host, args, side.label);
+    }
+    if let Some(args) = &pair.micro {
+        return micro::measure(host, args, side.label);
     }
     let results = results_dir(root, kind);
     let before = newest(&results);
@@ -868,6 +926,9 @@ fn metrics(kind: &str, result: &Value) -> Vec<(String, Option<f64>)> {
     let mut out = Vec::new();
     if kind == "pregen" {
         return pregen::metrics(result);
+    }
+    if kind == "micro" {
+        return micro::metrics(result);
     }
     if kind == "loadtest" {
         for s in result["steps"].as_array().into_iter().flatten() {

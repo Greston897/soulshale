@@ -433,7 +433,7 @@ fn remote_dir(root: &Path) -> String {
 }
 
 /// A result line of the harness: `<name> time: [<min> <median> <max>] (<n> samples)`.
-fn parse_line(line: &str) -> Option<(String, f64)> {
+pub(crate) fn parse_line(line: &str) -> Option<(String, f64)> {
     let (name, rest) = line.split_once(" time: [")?;
     let median = rest.split_whitespace().nth(1)?;
     Some((name.trim().to_owned(), parse_duration(median)?))

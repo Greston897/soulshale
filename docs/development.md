@@ -272,6 +272,15 @@ far larger than the noise column shows (it is often heavily loaded). A **SLOWER*
 is a regression to fix or to explain; noise over 5 % means the benchmark or the machine was
 not quiet: run it again with a filter.
 
+`cargo xtask ab <A> <B> -- micro -p <crate> --bench <name> [<filter>] [--rounds n]` measures
+one bench binary on the A/B machines through the team's A/B queue (the first free of bench2 and
+the mini-PC outside its nightly series, under its benchmark lock): both binaries are built on
+the build box (here when it is offline), run in turns A B, B A, ... (6 rounds) on the same
+machine, pinned to one thread of every physical core but the first, and the summary
+(`target/ab/<time>/summary.md`) shows per benchmark the runs, medians, B against A and its 95 %
+confidence interval. This is the way to time micro benchmarks on a measurement machine;
+instruction counts (`cargo xtask callgrind`) may still run locally.
+
 ## Benchmarks
 
 `cargo xtask bench all|<scenario>...` runs the benchmark suite on the test server against
