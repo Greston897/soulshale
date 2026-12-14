@@ -58,6 +58,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::path::Path;
 
+use soulshale_base::{BlockPos, SectionPos};
 use soulshale_protocol::codec::Reader;
 use soulshale_protocol::ids::play::clientbound as ids;
 
@@ -255,13 +256,12 @@ fn broadcast_chunk(line: &str) -> Option<(i32, i32)> {
     let bytes = crate::trace::unhex(line.split_once(':')?.1)?;
     let (_, at) = id_of(&bytes)?;
     let long = i64::from_be_bytes(bytes.get(at..at + 8)?.try_into().ok()?);
-    // `SectionPos.asLong` or `BlockPos.asLong`.
-    let (x, z) = if line.starts_with("section_blocks_update:") {
-        (long >> 42, (long << 22) >> 42)
+    let chunk = if line.starts_with("section_blocks_update:") {
+        SectionPos::from_long(long).chunk()
     } else {
-        ((long >> 38) >> 4, ((long << 26) >> 38) >> 4)
+        BlockPos::from_long(long).chunk()
     };
-    Some((i32::try_from(x).ok()?, i32::try_from(z).ok()?))
+    Some((chunk.x, chunk.z))
 }
 
 /// Puts the chunks' broadcasts of a tick in chunk order: Vanilla broadcasts the chunks with

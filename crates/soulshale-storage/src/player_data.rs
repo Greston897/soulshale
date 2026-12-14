@@ -639,8 +639,8 @@ impl PlayerData {
         }
         let on_ground = root
             .remove("OnGround")
-            .and_then(|t| t.as_i64())
-            .is_some_and(|v| v != 0);
+            .and_then(|t| t.as_bool())
+            .unwrap_or(false);
         let dimension = root
             .remove("Dimension")
             .and_then(|t| t.as_str().map(str::to_owned))

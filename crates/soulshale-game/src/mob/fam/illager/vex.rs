@@ -251,13 +251,7 @@ pub fn save(s: &State, out: &mut Compound) {
         out.insert("life_ticks", life);
     }
     if let Some(u) = s.owner {
-        let ints = vec![
-            (u >> 96) as i32,
-            (u >> 64) as i32,
-            (u >> 32) as i32,
-            u as i32,
-        ];
-        out.insert("owner", ints);
+        out.insert("owner", Tag::uuid(u));
     }
 }
 
@@ -267,5 +261,5 @@ pub fn load(s: &mut State, tag: &Compound) {
         _ => None,
     };
     s.life_ticks = crate::mob::entity_nbt::get_int(tag, "life_ticks");
-    s.owner = super::super::super::nbt::uuid_key_of(tag, "owner");
+    s.owner = tag.get_uuid("owner");
 }

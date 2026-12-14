@@ -9,9 +9,9 @@ use super::try_set_int;
 use crate::Error;
 use crate::behaviour;
 use crate::blocks::parse_block_state;
-use crate::carver::providers::next_int;
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{BlockPredicate, FeatureContext, FeatureParser, FeatureType, bool_or, field};
+use soulshale_base::random::mth_next_int as next_int;
 
 /// `HugeFungusFeature.HUGE_PROBABILITY`.
 const HUGE_PROBABILITY: f32 = 0.06;

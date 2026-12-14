@@ -183,6 +183,7 @@ impl LongOpenHashSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use soulshale_base::ChunkPos;
 
     #[test]
     fn keeps_every_key_once() {
@@ -209,12 +210,15 @@ mod tests {
         let mut set = LongOpenHashSet::new();
         for x in -2..=2_i32 {
             for z in -2..=2_i32 {
-                set.insert(i64::from(x.cast_unsigned()) | (i64::from(z.cast_unsigned()) << 32));
+                set.insert(ChunkPos::new(x, z).as_long());
             }
         }
         let order: Vec<(i32, i32)> = set
             .iter()
-            .map(|k| (jcast::l2i(k), (k >> 32) as i32))
+            .map(|k| {
+                let pos = ChunkPos::from_long(k);
+                (pos.x, pos.z)
+            })
             .collect();
         assert_eq!(order, FASTUTIL_ORDER);
     }
@@ -225,7 +229,7 @@ mod tests {
         let mut set = LongOpenHashSet::new();
         for x in -20..=20_i32 {
             for z in -3..=3_i32 {
-                set.insert(i64::from(x.cast_unsigned()) | (i64::from(z.cast_unsigned()) << 32));
+                set.insert(ChunkPos::new(x, z).as_long());
             }
         }
         let hash = set

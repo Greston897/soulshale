@@ -388,7 +388,7 @@ pub(crate) fn save_ageable(m: &MobData, out: &mut Compound) {
 pub(crate) fn save_love(m: &MobData, out: &mut Compound) {
     out.insert("InLove", m.in_love);
     if let Some(cause) = m.love_cause {
-        out.insert("LoveCause", uuid_ints(cause));
+        out.insert("LoveCause", Tag::uuid(cause));
     }
 }
 
@@ -397,31 +397,14 @@ pub(crate) fn load_ageable(m: &mut MobData, tag: &Compound) {
     m.age = int(tag, "Age").unwrap_or(0);
     m.baby = m.age < 0;
     m.forced_age = int(tag, "ForcedAge").unwrap_or(0);
-    m.age_locked = crate::mob::entity_nbt::get_bool(tag, "AgeLocked").unwrap_or(false);
+    m.age_locked = tag.get_bool_or("AgeLocked", false);
     m.in_love = int(tag, "InLove").unwrap_or(0);
-    m.love_cause = crate::mob::nbt::uuid_key_of(tag, "LoveCause");
-}
-
-/// A UUID as an int array.
-pub(crate) fn uuid_ints(uuid: u128) -> Vec<i32> {
-    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
-    let v = vec![
-        (uuid >> 96) as i32,
-        (uuid >> 64) as i32,
-        (uuid >> 32) as i32,
-        uuid as i32,
-    ];
-    v
+    m.love_cause = tag.get_uuid("LoveCause");
 }
 
 /// An int (or byte/short) value.
 pub(crate) fn int(tag: &Compound, key: &str) -> Option<i32> {
     crate::mob::entity_nbt::get_int(tag, key)
-}
-
-/// A boolean value.
-pub(crate) fn boolean(tag: &Compound, key: &str, default: bool) -> bool {
-    crate::mob::entity_nbt::get_bool(tag, key).unwrap_or(default)
 }
 
 /// A block position (`BlockPos.CODEC`: an int array of 3).
@@ -1172,7 +1155,7 @@ impl FamilyHooks for Hooks {
             Kind::GlowSquid => st_mut(m).dark_ticks = int(tag, "DarkTicksRemaining").unwrap_or(0),
             Kind::Dolphin => {
                 let s = st_mut(m);
-                s.got_fish = boolean(tag, "GotFish", false);
+                s.got_fish = tag.get_bool_or("GotFish", false);
                 s.moistness = int(tag, "Moistness").unwrap_or(2400);
             }
             Kind::Bee => bee::load(m, tag),
@@ -1182,12 +1165,12 @@ impl FamilyHooks for Hooks {
                 if let Some(h) = home {
                     s.home_pos = h;
                 }
-                s.has_egg = boolean(tag, "has_egg", false);
+                s.has_egg = tag.get_bool_or("has_egg", false);
             }
             Kind::Mooshroom => mooshroom::load(m, tag),
-            Kind::SnowGolem => st_mut(m).pumpkin = boolean(tag, "Pumpkin", true),
+            Kind::SnowGolem => st_mut(m).pumpkin = tag.get_bool_or("Pumpkin", true),
             Kind::IronGolem => {
-                st_mut(m).player_created = boolean(tag, "PlayerCreated", false);
+                st_mut(m).player_created = tag.get_bool_or("PlayerCreated", false);
                 crate::mob::common::load_anger(m, tag, 0);
             }
             Kind::Bat => st_mut(m).resting = int(tag, "BatFlags").unwrap_or(0) & 1 != 0,
@@ -1443,7 +1426,7 @@ impl FamilyHooks for Hooks {
 /// may be babies.
 pub(crate) fn ageable_group_baby(m: &mut MobData, ctx: &SpawnContext<'_>, chance: f32) {
     if ctx.group_index > 0 && m.random.next_float() <= chance {
-        m.age = -24000;
+        m.age = crate::mob::age_lock::baby_start_age(m.kind);
         m.baby = true;
     }
 }

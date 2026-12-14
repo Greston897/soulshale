@@ -114,10 +114,7 @@ impl ChunkStructures {
                 let Tag::LongArray(v) = t else {
                     continue;
                 };
-                let chunks = v
-                    .iter()
-                    .map(|&l| ChunkPos::new(l as i32, (l >> 32) as i32))
-                    .collect();
+                let chunks = v.iter().map(|&l| ChunkPos::from_long(l)).collect();
                 out.references.push((Box::from(name), chunks));
             }
         }

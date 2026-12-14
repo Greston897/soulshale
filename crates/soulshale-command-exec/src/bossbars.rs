@@ -328,7 +328,7 @@ impl CustomBossEvent {
         c.insert("CreateWorldFog", self.flags.create_fog);
         c.insert(
             "Players",
-            Tag::List(List(self.saved.iter().map(|&u| uuid_tag(u)).collect())),
+            Tag::List(List(self.saved.iter().map(|&u| Tag::uuid(u)).collect())),
         );
         c
     }
@@ -336,12 +336,11 @@ impl CustomBossEvent {
     /// `load(randomUUID, id, packed)`.
     fn load(uuid: u128, custom_id: String, c: &Compound) -> Option<CustomBossEvent> {
         let name = Component::try_from_nbt(c.get("Name")?).ok()?;
-        let flag = |k: &str| matches!(c.get(k), Some(Tag::Byte(b)) if *b != 0);
         let int = |k: &str, d: i32| c.get(k).and_then(Tag::as_i64).map_or(d, |v| v as i32);
         let text = |k: &str| c.get(k).and_then(Tag::as_str).unwrap_or("");
         let mut out = Vec::new();
         let mut e = CustomBossEvent::new(uuid, custom_id, name);
-        e.set_visible(flag("Visible"), &mut out);
+        e.set_visible(c.get_bool_or("Visible", false), &mut out);
         e.set_value(int("Value", 0), &mut out);
         e.set_max(int("Max", 100), &mut out);
         e.color = COLORS
@@ -353,36 +352,15 @@ impl CustomBossEvent {
             .find(|x| x.1 == text("Overlay"))
             .map_or(BossBarOverlay::Progress, |x| x.0);
         e.flags = BossBarFlags {
-            darken_screen: flag("DarkenScreen"),
-            play_music: flag("PlayBossMusic"),
-            create_fog: flag("CreateWorldFog"),
+            darken_screen: c.get_bool_or("DarkenScreen", false),
+            play_music: c.get_bool_or("PlayBossMusic", false),
+            create_fog: c.get_bool_or("CreateWorldFog", false),
         };
         if let Some(Tag::List(list)) = c.get("Players") {
-            e.saved = list.0.iter().filter_map(tag_uuid).collect();
+            e.saved = list.0.iter().filter_map(Tag::as_uuid).collect();
         }
         Some(e)
     }
-}
-
-fn uuid_tag(uuid: u128) -> Tag {
-    Tag::IntArray(vec![
-        (uuid >> 96) as i32,
-        (uuid >> 64) as i32,
-        (uuid >> 32) as i32,
-        uuid as i32,
-    ])
-}
-
-fn tag_uuid(tag: &Tag) -> Option<u128> {
-    let Tag::IntArray(v) = tag else {
-        return None;
-    };
-    let [a, b, c, d] = v.as_slice() else {
-        return None;
-    };
-    Some([*a, *b, *c, *d].iter().fold(0u128, |acc, &x| {
-        (acc << 32) | u128::from(u32::from_ne_bytes(x.to_ne_bytes()))
-    }))
 }
 
 /// `CustomBossEvents`.

@@ -1322,11 +1322,7 @@ impl Level {
         use soulshale_protocol::packets::play::clientbound::BlockDestruction;
         let packet = soulshale_protocol::SharedPacket::of(&BlockDestruction {
             id: breaker,
-            pos: soulshale_protocol::types::BlockPos {
-                x: pos.x,
-                y: pos.y,
-                z: pos.z,
-            },
+            pos,
             // `writeByte`: the low eight bits (a dig that goes on long past its end counts
             // beyond 255).
             progress: u8::try_from(progress & 0xff).unwrap_or(u8::MAX),

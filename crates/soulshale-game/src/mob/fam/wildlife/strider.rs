@@ -106,7 +106,7 @@ pub(super) fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
     } else if m.random.next_int_bounded(10) == 0 {
         let seed = crate::mob::new_entity_seed();
         let mut rider = MobData::new(Kind::Strider, seed);
-        rider.age = -24000;
+        rider.age = crate::mob::age_lock::baby_start_age(rider.kind);
         rider.baby = true;
         let mut inner = SpawnContext {
             reason: SpawnReason::Jockey,

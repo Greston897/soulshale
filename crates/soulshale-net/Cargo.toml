@@ -15,7 +15,7 @@ soulshale-protocol.workspace = true
 soulshale-data.workspace = true
 soulshale-datapack.workspace = true
 soulshale-multiversion.workspace = true
-soulshale-nbt.workspace = true
+soulshale-nbt = { workspace = true, features = ["json"] }
 soulshale-platform.workspace = true
 log.workspace = true
 rsa.workspace = true

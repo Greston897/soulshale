@@ -405,7 +405,7 @@ impl FamilyHooks for Hooks {
         // `setAge(max(0, age))`.
         m.age = int("Age").max(0);
         m.forced_age = int("ForcedAge");
-        m.age_locked = crate::mob::entity_nbt::get_bool(tag, "AgeLocked").unwrap_or(false);
+        m.age_locked = tag.get_bool_or("AgeLocked", false);
         m.baby = false;
         let s = state_mut(m);
         merchant::load(&mut s.merchant, tag);

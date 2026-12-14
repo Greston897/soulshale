@@ -260,11 +260,10 @@ fn json_value(tag: &Tag, key: Option<&str>, out: &mut String) {
         Tag::Float(v) => json_number(f64::from(*v), out),
         Tag::Double(v) => json_number(*v, out),
         Tag::String(s) => json_string(s, out),
-        Tag::IntArray(a) if key == Some("id") && a.len() == 4 => {
-            let mut v: u128 = 0;
-            for p in a {
-                v = (v << 32) | u128::from(u32::from_ne_bytes(p.to_ne_bytes()));
-            }
+        Tag::IntArray(a)
+            if key == Some("id")
+                && let Some(v) = soulshale_nbt::uuid::from_ints(a) =>
+        {
             let h = format!("{v:032x}");
             let part = |a: usize, b: usize| h.get(a..b).unwrap_or_default();
             let _ = write!(

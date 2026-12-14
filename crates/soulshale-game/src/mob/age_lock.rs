@@ -103,12 +103,15 @@ pub fn interact(
     Some(Interaction::Success)
 }
 
-/// `getBabyStartAge`: sniffers take twice as long.
+/// `AgeableMob.BABY_START_AGE`.
+pub const BABY_START_AGE: i32 = -24_000;
+
+/// `getBabyStartAge`, what `setBaby(true)` sets: sniffers take twice as long.
 pub fn baby_start_age(kind: super::Kind) -> i32 {
     if kind == super::Kind::Sniffer {
-        -48_000
+        2 * BABY_START_AGE
     } else {
-        -24_000
+        BABY_START_AGE
     }
 }
 

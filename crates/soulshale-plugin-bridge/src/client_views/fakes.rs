@@ -109,10 +109,7 @@ fn owned<'a>(by_id: &'a mut HashMap<i32, Fake>, owner: &str, id: i32) -> Result<
 fn saved_data(kind: EntityTypeId, uuid: u128, place: &Place, mut nbt: Compound) -> Compound {
     nbt.remove("Passengers");
     nbt.insert("id", Tag::String(kind.name().to_owned()));
-    nbt.insert(
-        "UUID",
-        Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec()),
-    );
+    nbt.insert("UUID", Tag::uuid(uuid));
     nbt.insert(
         "Pos",
         Tag::List(List(vec![

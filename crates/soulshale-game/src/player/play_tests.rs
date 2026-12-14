@@ -8,7 +8,6 @@ use soulshale_config::{GameMode, Profile};
 use soulshale_data::block::{BlockState, ids as blocks};
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::serverbound::{DigAction, Hand, UseItemOn};
-use soulshale_protocol::types::BlockPos as WirePos;
 
 use super::{Actor, Digging, GameData, PlayContext};
 use crate::block::place::util::StateExt;
@@ -329,11 +328,7 @@ fn out_of_reach_blocks_are_untouched() {
 fn use_on(pos: BlockPos, cursor_y: f32) -> UseItemOn {
     UseItemOn {
         hand: Hand::MainHand,
-        pos: WirePos {
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-        },
+        pos,
         face: 1,
         cursor_x: 0.5,
         cursor_y,

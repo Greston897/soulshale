@@ -143,7 +143,7 @@ pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u
     );
     nbt.insert("PersistenceRequired", Tag::Byte(1));
     if let Some(uuid) = npc.uuid {
-        nbt.insert("UUID", soulshale_game::mob::nbt::uuid_tag(uuid));
+        nbt.insert("UUID", Tag::uuid(uuid));
     }
     if let Some(profile) = &profile {
         nbt.insert("profile", profile_tag(profile));

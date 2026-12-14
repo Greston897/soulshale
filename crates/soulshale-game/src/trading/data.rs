@@ -5,7 +5,6 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 use soulshale_data::registry::{HolderSetRef, qualify, qualify_entry};
-use soulshale_nbt::{Compound, List, Tag};
 
 use super::{ItemCost, MerchantOffer, MerchantOffers};
 use crate::item::ItemStack;
@@ -352,31 +351,10 @@ fn component_patch(v: Option<&Value>) -> Result<soulshale_protocol::item::Compon
     let Some(v) = v else {
         return Ok(soulshale_protocol::item::ComponentPatch::default());
     };
-    let Tag::Compound(c) = json_to_nbt(v) else {
+    let Some(c) = crate::item_nbt::components_json_to_nbt(v) else {
         return Err("components are not an object".into());
     };
     Ok(crate::item_nbt::patch_from_nbt(&c))
-}
-
-/// JSON as NBT (numbers become ints or doubles), for component codecs.
-pub(crate) fn json_to_nbt(json: &Value) -> Tag {
-    match json {
-        Value::Null => Tag::Byte(0),
-        Value::Bool(b) => Tag::Byte(i8::from(*b)),
-        Value::Number(n) => match n.as_i64().and_then(|v| i32::try_from(v).ok()) {
-            Some(v) => Tag::Int(v),
-            None => Tag::Double(n.as_f64().unwrap_or(0.0)),
-        },
-        Value::String(s) => Tag::String(s.clone()),
-        Value::Array(a) => Tag::List(List(a.iter().map(json_to_nbt).collect())),
-        Value::Object(o) => {
-            let mut c = Compound::new();
-            for (k, v) in o {
-                c.insert(k.as_str(), json_to_nbt(v));
-            }
-            Tag::Compound(c)
-        }
-    }
 }
 
 /// The type id of `minecraft:additional_trade_cost`.

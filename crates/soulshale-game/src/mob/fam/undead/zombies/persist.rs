@@ -101,7 +101,7 @@ pub fn save(m: &MobData, out: &mut Compound) {
             out.insert("VillagerDataFinalized", z.data_finalized);
             out.insert("ConversionTime", if z.curing { z.cure_time } else { -1 });
             if let Some(u) = z.cure_starter {
-                out.insert("ConversionPlayer", uuid_ints(u));
+                out.insert("ConversionPlayer", Tag::uuid(u));
             }
             out.insert("Xp", z.villager_xp);
             if let Some(g) = &z.gossips {
@@ -300,28 +300,17 @@ pub fn load_attributes(m: &mut MobData, tag: &Compound) {
     }
 }
 
-fn uuid_ints(u: u128) -> Vec<i32> {
-    let v = vec![
-        (u >> 96) as i32,
-        (u >> 64) as i32,
-        (u >> 32) as i32,
-        u as i32,
-    ];
-    v
-}
-
 pub fn load(m: &mut MobData, tag: &Compound) {
     if m.kind == Kind::Giant {
         return;
     }
-    let boolean = |k: &str| crate::mob::entity_nbt::get_bool(tag, k).unwrap_or(false);
-    super::super::set_baby(m, boolean("IsBaby"));
-    set_can_break_doors(m, boolean("CanBreakDoors"));
+    super::super::set_baby(m, tag.get_bool_or("IsBaby", false));
+    set_can_break_doors(m, tag.get_bool_or("CanBreakDoors", false));
     load_conversion(m, tag);
     match m.kind {
         Kind::ZombieVillager => {
             let int = |k: &str| crate::mob::entity_nbt::get_int(tag, k);
-            let finalized = boolean("VillagerDataFinalized");
+            let finalized = tag.get_bool_or("VillagerDataFinalized", false);
             let data = match tag.get("VillagerData") {
                 Some(Tag::Compound(c)) => Some(c.clone()),
                 _ => None,
@@ -359,7 +348,7 @@ pub fn load(m: &mut MobData, tag: &Compound) {
                 Some(t) if t != -1 => {
                     z.curing = true;
                     z.cure_time = t;
-                    z.cure_starter = crate::mob::nbt::uuid_key_of(tag, "ConversionPlayer");
+                    z.cure_starter = tag.get_uuid("ConversionPlayer");
                 }
                 _ => {
                     z.curing = false;

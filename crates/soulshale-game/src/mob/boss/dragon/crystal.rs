@@ -516,25 +516,6 @@ pub fn entity_data(out: &mut Vec<u8>, d: &SpecialData, all: bool) {
     }
 }
 
-fn uuid_tag(uuid: u128) -> Tag {
-    Tag::IntArray(vec![
-        (uuid >> 96) as i32,
-        (uuid >> 64) as i32,
-        (uuid >> 32) as i32,
-        uuid as i32,
-    ])
-}
-
-fn uuid_of(tag: Option<&Tag>) -> Option<u128> {
-    match tag {
-        Some(Tag::IntArray(a)) if a.len() == 4 => Some(
-            a.iter()
-                .fold(0_u128, |acc, &v| (acc << 32) | u128::from(v as u32)),
-        ),
-        _ => None,
-    }
-}
-
 /// The entity NBT of the specials' kind data.
 pub fn save(d: &SpecialData, out: &mut Compound) -> Option<()> {
     match d {
@@ -550,7 +531,7 @@ pub fn save(d: &SpecialData, out: &mut Compound) -> Option<()> {
         }
         SpecialData::DragonFireball(f) => {
             if let Some(u) = f.owner_uuid {
-                out.insert("Owner", uuid_tag(u));
+                out.insert("Owner", Tag::uuid(u));
             }
             // `Projectile.addAdditionalSaveData`: `LeftOwner` only when set.
             if f.left_owner {
@@ -573,12 +554,11 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> Option<SpecialData> {
             Some(Tag::IntArray(a)) if a.len() == 3 => Some(BlockPos::new(a[0], a[1], a[2])),
             _ => None,
         };
-        let flag = |k: &str, d: bool| tag.get(k).and_then(Tag::as_i64).map_or(d, |v| v != 0);
         Some(SpecialData::EndCrystal(Box::new(Crystal {
             beam_target,
-            show_bottom: flag("ShowBottom", true),
+            show_bottom: tag.get_bool_or("ShowBottom", true),
             time: 0,
-            invulnerable: flag("Invulnerable", false),
+            invulnerable: tag.get_bool_or("Invulnerable", false),
             removed: false,
         })))
     } else if kind == entity_ids::DRAGON_FIREBALL {
@@ -588,16 +568,10 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> Option<SpecialData> {
         };
         Some(SpecialData::DragonFireball(Box::new(Fireball {
             owner: None,
-            owner_uuid: uuid_of(tag.get("Owner")),
+            owner_uuid: tag.get_uuid("Owner"),
             acceleration_power: power,
-            left_owner: tag
-                .get("LeftOwner")
-                .and_then(Tag::as_i64)
-                .is_some_and(|v| v != 0),
-            has_been_shot: tag
-                .get("HasBeenShot")
-                .and_then(Tag::as_i64)
-                .is_some_and(|v| v != 0),
+            left_owner: tag.get_bool_or("LeftOwner", false),
+            has_been_shot: tag.get_bool_or("HasBeenShot", false),
             tick_count: 0,
         })))
     } else {

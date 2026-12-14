@@ -52,19 +52,9 @@ pub fn int_value(tag: &Tag) -> Option<i32> {
     }
 }
 
-/// `NumericTag.byteValue() != 0` (`getBooleanOr`).
-pub fn bool_value(tag: &Tag) -> Option<bool> {
-    int_value(tag).map(|v| v & 0xFF != 0)
-}
-
 /// The integer under `key`.
 pub fn get_int(tag: &Compound, key: &str) -> Option<i32> {
     tag.get(key).and_then(int_value)
-}
-
-/// The boolean under `key`.
-pub fn get_bool(tag: &Compound, key: &str) -> Option<bool> {
-    tag.get(key).and_then(bool_value)
 }
 
 /// The finite double under `key`.
@@ -172,13 +162,13 @@ pub fn load_base(ents: &mut Entities, id: EntityId, tag: &Compound, complete: bo
             if flag == EntityFlags::INVULNERABLE && kind == ids::END_CRYSTAL {
                 continue;
             }
-            let value = get_bool(tag, key);
+            let value = tag.get_bool(key);
             if complete || value.is_some() {
                 e.set_flags(flag, value.unwrap_or(false));
             }
         }
         let tagged = e.as_ref().flags().contains(EntityFlags::GLOWING_TAG);
-        if complete || get_bool(tag, "Glowing").is_some() {
+        if complete || tag.get_bool("Glowing").is_some() {
             e.set_flags(EntityFlags::GLOWING, tagged || glowing_effect);
         }
         if e.as_ref().flags() != before {
@@ -514,11 +504,6 @@ fn modifier_tag(x: &Modifier) -> Tag {
     Tag::Compound(c)
 }
 
-/// A UUID as Vanilla's int array.
-fn uuid_tag(uuid: u128) -> Tag {
-    Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec())
-}
-
 fn vec3_list(v: Vec3) -> Tag {
     Tag::List(List(vec![
         Tag::Double(v.x),
@@ -539,7 +524,7 @@ pub fn save_full(entities: &Entities, id: EntityId) -> Option<Compound> {
             Tag::IntArray(vec![k.pos.x, k.pos.y, k.pos.z])
         } else {
             let mut c = Compound::new();
-            c.insert("UUID", super::nbt::uuid_tag(holder.uuid()));
+            c.insert("UUID", Tag::uuid(holder.uuid()));
             Tag::Compound(c)
         };
         nbt.insert("leash", leash);
@@ -690,7 +675,7 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         p.survival.shoulders.save(&mut out);
     }
     out.insert("PortalCooldown", Tag::Int(0));
-    out.insert("UUID", uuid_tag(e.uuid()));
+    out.insert("UUID", Tag::uuid(e.uuid()));
     save_base(entities, id, &mut out);
     if let Some(tags) = entities.tags_nbt(id) {
         out.insert("Tags", tags);
@@ -728,7 +713,7 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
         if let Some((attacker, tick)) = p.survival.last_hurt_by_mob
             && let Some(uuid) = last_hurt_by_mob_uuid(p, entities, attacker)
         {
-            out.insert("last_hurt_by_mob", uuid_tag(uuid));
+            out.insert("last_hurt_by_mob", Tag::uuid(uuid));
             out.insert(
                 "ticks_since_last_hurt_by_mob",
                 Tag::Int(p.survival.tick_count.wrapping_sub(tick)),
@@ -773,10 +758,10 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
             out.insert("CustomName", name);
         }
         if let Some(owner) = item.target {
-            out.insert("Owner", uuid_tag(owner));
+            out.insert("Owner", Tag::uuid(owner));
         }
         if let Some(thrower) = item.thrower {
-            out.insert("Thrower", uuid_tag(thrower));
+            out.insert("Thrower", Tag::uuid(thrower));
         }
     } else if let Some(f) = entities.falling_block(id) {
         crate::block::falling::save_data(f, &mut out);
@@ -792,7 +777,7 @@ fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
             out.insert("explosion_power", Tag::Float(tnt.explosion_power));
         }
         if let Some(owner) = tnt.owner.and_then(|o| entities.store.get(o)) {
-            out.insert("owner", uuid_tag(owner.uuid()));
+            out.insert("owner", Tag::uuid(owner.uuid()));
         }
     }
     Some(out)

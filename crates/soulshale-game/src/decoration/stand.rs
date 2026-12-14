@@ -438,7 +438,7 @@ pub fn apply_nbt(ents: &mut Entities, id: EntityId, tag: &Compound) -> bool {
             List(vec![Tag::Double(p.x), Tag::Double(p.y), Tag::Double(p.z)]),
         );
     }
-    full.insert("UUID", crate::mob::nbt::uuid_tag(e.uuid()));
+    full.insert("UUID", Tag::uuid(e.uuid()));
     let Some(mut loaded) = crate::mob::nbt::load_mob(&full, 0) else {
         return false;
     };
@@ -1164,13 +1164,12 @@ fn pose_name(p: Pose) -> &'static str {
 
 /// `readAdditionalSaveData` of an armor stand or mannequin.
 pub fn load(m: &mut MobData, tag: &Compound) {
-    let flag = |k: &str| super::flag(tag, k);
     let kind = m.kind;
     let s = state_mut(m);
-    s.name_visible = flag("CustomNameVisible");
-    s.glowing = flag("Glowing");
-    s.no_gravity = flag("NoGravity");
-    s.invisible = flag("Invisible");
+    s.name_visible = tag.get_bool_or("CustomNameVisible", false);
+    s.glowing = tag.get_bool_or("Glowing", false);
+    s.no_gravity = tag.get_bool_or("NoGravity", false);
+    s.invisible = tag.get_bool_or("Invisible", false);
     if kind == Kind::ArmorStand {
         let mut f = 0;
         for (key, bit) in [
@@ -1179,7 +1178,7 @@ pub fn load(m: &mut MobData, tag: &Compound) {
             ("NoBasePlate", NO_BASEPLATE),
             ("Marker", MARKER),
         ] {
-            if flag(key) {
+            if tag.get_bool_or(key, false) {
                 f |= bit;
             }
         }
@@ -1230,8 +1229,8 @@ pub fn load(m: &mut MobData, tag: &Compound) {
         Some("sleeping") => Pose::Sleeping,
         _ => Pose::Standing,
     };
-    s.immovable = flag("immovable");
-    s.hide_description = flag("hide_description");
+    s.immovable = tag.get_bool_or("immovable", false);
+    s.hide_description = tag.get_bool_or("hide_description", false);
     s.description = tag.get("description").cloned();
 }
 

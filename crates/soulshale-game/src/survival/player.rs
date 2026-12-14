@@ -180,24 +180,20 @@ impl Abilities {
     /// `Abilities.apply` of a saved `abilities` compound, with the flying state.
     pub fn load(tag: &Compound) -> (Abilities, bool) {
         let d = Abilities::default();
-        let flag = |key: &str, default: bool| match tag.get(key) {
-            Some(Tag::Byte(b)) => *b != 0,
-            _ => default,
-        };
         let speed = |key: &str, default: f32| match tag.get(key) {
             Some(Tag::Float(v)) => *v,
             _ => default,
         };
         (
             Abilities {
-                invulnerable: flag("invulnerable", d.invulnerable),
-                mayfly: flag("mayfly", d.mayfly),
-                instabuild: flag("instabuild", d.instabuild),
-                may_build: flag("mayBuild", d.may_build),
+                invulnerable: tag.get_bool_or("invulnerable", d.invulnerable),
+                mayfly: tag.get_bool_or("mayfly", d.mayfly),
+                instabuild: tag.get_bool_or("instabuild", d.instabuild),
+                may_build: tag.get_bool_or("mayBuild", d.may_build),
                 flying_speed: speed("flySpeed", d.flying_speed),
                 walking_speed: speed("walkSpeed", d.walking_speed),
             },
-            flag("flying", false),
+            tag.get_bool_or("flying", false),
         )
     }
 }
@@ -614,7 +610,7 @@ impl RespawnConfig {
             pos: BlockPos::new(*x, *y, *z),
             yaw,
             pitch,
-            forced: matches!(data.get("forced"), Some(Tag::Byte(b)) if *b != 0),
+            forced: data.get_bool_or("forced", false),
         })
     }
 
@@ -867,8 +863,7 @@ impl Survival {
             s.raid_omen.position = Some(BlockPos::new(*x, *y, *z));
         }
         s.tracking = crate::advancements::tracking::Tracking::load(data);
-        s.spawn_extra_particles_on_fall =
-            matches!(data.get("spawn_extra_particles_on_fall"), Some(Tag::Byte(b)) if *b != 0);
+        s.spawn_extra_particles_on_fall = data.get_bool_or("spawn_extra_particles_on_fall", false);
         if let Some(Tag::Compound(loc)) = data.get("LastDeathLocation")
             && let (Some(Tag::String(dim)), Some(Tag::IntArray(pos))) =
                 (loc.get("dimension"), loc.get("pos"))

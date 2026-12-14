@@ -15,11 +15,6 @@ use soulshale_world::chunks::{Chunks, TicketId};
 /// `ChunkLevel.byStatus(FullChunkStatus.ENTITY_TICKING)`.
 pub const FORCED_TICKET_LEVEL: u8 = 31;
 
-/// `ChunkPos.pack`.
-pub fn pack(pos: ChunkPos) -> i64 {
-    (i64::from(pos.x) & 0xFFFF_FFFF) | ((i64::from(pos.z) & 0xFFFF_FFFF) << 32)
-}
-
 /// The forced chunks of a level with their tickets.
 #[derive(Debug, Default)]
 pub struct ForcedChunks {
@@ -47,7 +42,7 @@ impl ForcedChunks {
     /// The forced chunks sorted like Vanilla's `forcedChunks.longStream().sorted()`.
     pub fn sorted(&self) -> Vec<ChunkPos> {
         let mut out: Vec<ChunkPos> = self.tickets.keys().copied().collect();
-        out.sort_by_key(|p| pack(*p));
+        out.sort_by_key(|p| p.as_long());
         out
     }
 
@@ -105,11 +100,6 @@ pub struct SavedTickets {
     pub kept: Vec<Tag>,
 }
 
-/// `ChunkPos.unpack`.
-pub fn unpack(packed: i64) -> ChunkPos {
-    ChunkPos::new(packed as i32, (packed >> 32) as i32)
-}
-
 /// `ChunkPos.CODEC`: an int array `[x, z]`; data older than `ChunkTicketUnpackPosFix` has the
 /// packed long.
 fn chunk_pos(entry: &Compound) -> Option<ChunkPos> {
@@ -118,7 +108,7 @@ fn chunk_pos(entry: &Compound) -> Option<ChunkPos> {
             [x, z] => Some(ChunkPos::new(*x, *z)),
             _ => None,
         },
-        Some(Tag::Long(packed)) => Some(unpack(*packed)),
+        Some(Tag::Long(packed)) => Some(ChunkPos::from_long(*packed)),
         _ => None,
     }
 }
@@ -170,7 +160,7 @@ impl ForcedChunks {
         // packed.
         if let Some(Tag::LongArray(packed)) = data.get("Forced") {
             for &p in packed {
-                self.set(chunks, unpack(p), true);
+                self.set(chunks, ChunkPos::from_long(p), true);
             }
         }
         // Loading is not a change.
@@ -232,7 +222,11 @@ mod tests {
                 "tickets",
                 List(vec![
                     Tag::Compound(ticket(vec![3, -4].into(), FORCED_TYPE, 31)),
-                    Tag::Compound(ticket(pack(ChunkPos::new(-1, 2)).into(), FORCED_TYPE, 31)),
+                    Tag::Compound(ticket(
+                        ChunkPos::new(-1, 2).as_long().into(),
+                        FORCED_TYPE,
+                        31,
+                    )),
                     Tag::Compound(
                         ticket(vec![5, 6].into(), PORTAL_TYPE, 30).with("ticks_left", 120i64),
                     ),
@@ -240,7 +234,7 @@ mod tests {
                     Tag::Compound(ticket(vec![1, 1].into(), FORCED_TYPE, -1)),
                 ]),
             )
-            .with("Forced", vec![pack(ChunkPos::new(9, 9))]);
+            .with("Forced", vec![ChunkPos::new(9, 9).as_long()]);
         let Level { chunks, forced, .. } = &mut level;
         let others = forced.load_tickets(chunks, &data);
         assert!(!forced.take_dirty());

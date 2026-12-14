@@ -40,7 +40,7 @@ pub use config::{
     HttpReceiver, HttpSender, IdleHook, NetConfig, RateLimit, ResourcePackInfo, StatusAnswer,
     StatusHook, StatusRequest,
 };
-pub use configuration::{ConfigurationData, json_to_nbt, network_tags};
+pub use configuration::{ConfigurationData, network_tags};
 pub use conn::rand_bytes;
 pub use connections::{ConnectionError, Connections, NetMemory};
 pub use limits::{

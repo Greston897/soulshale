@@ -1082,7 +1082,7 @@ pub fn egg_offspring(
         v.profession = profession::NONE;
         v.data_finalized = true;
     }
-    child.age = -24000;
+    child.age = crate::mob::age_lock::baby_start_age(child.kind);
     child.baby = true;
     rebuild_brain(&mut child, None);
     child
@@ -1112,7 +1112,7 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
     if let Some(p) = t.ents.mob_mut(partner) {
         p.age = 6000;
     }
-    child.age = -24000;
+    child.age = crate::mob::age_lock::baby_start_age(child.kind);
     child.baby = true;
     rebuild_brain(&mut child, Some((t.game_time(), t.cx.env.day_time)));
     let pos = t.pos();

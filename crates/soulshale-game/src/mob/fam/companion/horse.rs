@@ -1131,20 +1131,20 @@ pub fn save(m: &MobData, out: &mut Compound) {
 
 /// `readAdditionalSaveData` of the horses and llamas.
 pub fn load(m: &mut MobData, tag: &Compound) {
-    m.tame = super::boolean(tag, "Tame");
+    m.tame = tag.get_bool_or("Tame", false);
     if matches!(m.kind, Kind::Llama | Kind::TraderLlama) {
         st_mut(m).strength = int(tag, "Strength").unwrap_or(0).clamp(1, 5);
         m.variant = int(tag, "Variant").unwrap_or(0).clamp(0, 3);
     }
-    let eating = super::boolean(tag, "EatingHaystack");
-    let bred = super::boolean(tag, "Bred");
+    let eating = tag.get_bool_or("EatingHaystack", false);
+    let bred = tag.get_bool_or("Bred", false);
     set_flag(m, EATING, eating);
     set_flag(m, BRED, bred);
     st_mut(m).temper = int(tag, "Temper").unwrap_or(0);
     match m.kind {
         Kind::Horse => m.variant = int(tag, "Variant").unwrap_or(0),
         Kind::SkeletonHorse => {
-            st_mut(m).trap = super::boolean(tag, "SkeletonTrap");
+            st_mut(m).trap = tag.get_bool_or("SkeletonTrap", false);
             st_mut(m).trap_time = int(tag, "SkeletonTrapTime").unwrap_or(0);
         }
         Kind::TraderLlama => {
@@ -1153,7 +1153,7 @@ pub fn load(m: &mut MobData, tag: &Compound) {
         _ => {}
     }
     if is_chested(m.kind) {
-        st_mut(m).chest = super::boolean(tag, "ChestedHorse");
+        st_mut(m).chest = tag.get_bool_or("ChestedHorse", false);
         let size = inventory_size(m);
         let mut inv = vec![ItemStack::default(); size];
         if let Some(Tag::List(items)) = tag.get("Items") {

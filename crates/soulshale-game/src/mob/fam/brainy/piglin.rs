@@ -20,9 +20,7 @@ pub use behaviors::*;
 )]
 pub use brains::*;
 
-use super::{
-    SpawnContext, SpawnReason, convert_to, make_sound, nbt_bool, nbt_int, spec, state, state_mut,
-};
+use super::{SpawnContext, SpawnReason, convert_to, make_sound, nbt_int, spec, state, state_mut};
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Spec, for_manhattan};
@@ -1301,13 +1299,13 @@ pub fn save(m: &MobData, out: &mut Compound) {
 }
 
 pub fn load(m: &mut MobData, tag: &Compound) {
-    m.can_pick_up_loot = nbt_bool(tag, "CanPickUpLoot", true);
-    let baby = nbt_bool(tag, "IsBaby", false);
+    m.can_pick_up_loot = tag.get_bool_or("CanPickUpLoot", true);
+    let baby = tag.get_bool_or("IsBaby", false);
     {
         let s = state_mut(m);
-        s.immune_to_zombification = nbt_bool(tag, "IsImmuneToZombification", false);
+        s.immune_to_zombification = tag.get_bool_or("IsImmuneToZombification", false);
         s.time_in_overworld = nbt_int(tag, "TimeInOverworld", 0);
-        s.cannot_hunt = nbt_bool(tag, "CannotHunt", false);
+        s.cannot_hunt = tag.get_bool_or("CannotHunt", false);
         s.inventory = vec![ItemStack::default(); 8];
     }
     if m.kind == Kind::Piglin {

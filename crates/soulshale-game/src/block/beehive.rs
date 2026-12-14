@@ -80,7 +80,7 @@ pub struct Occupant {
 impl Occupant {
     /// `BeeData.hasNectar`.
     fn has_nectar(&self) -> bool {
-        matches!(self.entity_data.get("HasNectar"), Some(Tag::Byte(b)) if *b != 0)
+        self.entity_data.get_bool_or("HasNectar", false)
     }
 
     fn load(c: &Compound) -> Option<Occupant> {
@@ -605,7 +605,7 @@ pub fn add_occupant(
     for key in IGNORED_BEE_TAGS {
         entity_data.remove(key);
     }
-    let has_nectar = matches!(entity_data.get("HasNectar"), Some(Tag::Byte(b)) if *b != 0);
+    let has_nectar = entity_data.get_bool_or("HasNectar", false);
     let occupant = Occupant {
         entity_data,
         ticks_in_hive: 0,

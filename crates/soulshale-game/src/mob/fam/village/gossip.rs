@@ -281,15 +281,9 @@ impl Gossips {
             .entries()
             .into_iter()
             .map(|e| {
-                let uuid = vec![
-                    (e.target >> 96) as i32,
-                    (e.target >> 64) as i32,
-                    (e.target >> 32) as i32,
-                    e.target as i32,
-                ];
                 Tag::Compound(
                     Compound::new()
-                        .with("Target", Tag::IntArray(uuid))
+                        .with("Target", Tag::uuid(e.target))
                         .with("Type", e.kind.id())
                         .with("Value", e.value),
                 )
@@ -305,8 +299,8 @@ impl Gossips {
             return g;
         };
         for c in list.0.iter().filter_map(Tag::as_compound) {
-            let (Some(Tag::IntArray(u)), Some(kind), Some(Tag::Int(value))) = (
-                c.get("Target"),
+            let (Some(uuid), Some(kind), Some(Tag::Int(value))) = (
+                c.get_uuid("Target"),
                 c.get("Type")
                     .and_then(Tag::as_str)
                     .and_then(GossipType::by_id),
@@ -314,12 +308,9 @@ impl Gossips {
             ) else {
                 continue;
             };
-            if u.len() != 4 || *value <= 0 {
+            if *value <= 0 {
                 continue;
             }
-            let uuid = u
-                .iter()
-                .fold(0u128, |a, &x| (a << 32) | u128::from(x as u32));
             let i = g.get_or_create(uuid);
             g.targets[i].values[kind as usize] = Some(*value);
         }

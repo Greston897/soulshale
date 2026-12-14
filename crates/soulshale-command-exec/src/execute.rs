@@ -674,21 +674,16 @@ fn summon_one(
             uuid
         }
     };
-    let uuid = match nbt.get("UUID") {
-        Some(Tag::IntArray(ints)) => match ints.as_slice() {
-            [a, b, c, d] => {
-                // The entity's constructor still creates its random (and a UUID from it)
-                // before the NBT replaces the UUID.
-                if !own_seed {
-                    let _ = fresh_uuid();
-                }
-                [*a, *b, *c, *d]
-                    .iter()
-                    .fold(0u128, |acc, v| (acc << 32) | u128::from(v.cast_unsigned()))
+    let uuid = match nbt.get_uuid("UUID") {
+        Some(uuid) => {
+            // The entity's constructor still creates its random (and a UUID from it)
+            // before the NBT replaces the UUID.
+            if !own_seed {
+                let _ = fresh_uuid();
             }
-            _ => fresh_uuid(),
-        },
-        _ => fresh_uuid(),
+            uuid
+        }
+        None => fresh_uuid(),
     };
     if select::find_uuid(&env.level.entities, uuid).is_some() {
         return Err(duplicate());
@@ -699,7 +694,7 @@ fn summon_one(
         // Mobs with behaviour: `finalizeSpawn` with the command reason.
         let table = env.global.systems.game.mob_spawns.get().map(Arc::as_ref);
         let difficulty = env.global.world.level.difficulty();
-        let given_uuid = matches!(nbt.get("UUID"), Some(Tag::IntArray(i)) if i.len() == 4);
+        let given_uuid = nbt.get_uuid("UUID").is_some();
         // `EntityType.loadEntityRecursive` before `addFreshEntity`: the spawn event and the
         // pairing see the given data.
         let mut applied = Ok(());
@@ -726,7 +721,7 @@ fn summon_one(
     if soulshale_game::mob::kinds::Kind::by_name(id)
         .is_some_and(|k| k.family() == soulshale_game::mob::Family::Decor)
     {
-        let given_uuid = matches!(nbt.get("UUID"), Some(Tag::IntArray(i)) if i.len() == 4);
+        let given_uuid = nbt.get_uuid("UUID").is_some();
         return summon_decor(env, kind, given_uuid.then_some(uuid), pos, nbt, reason);
     }
     if kind == ids::LIGHTNING_BOLT {
@@ -819,7 +814,7 @@ fn summon_decor(
     // the load replaces a given one.
     let seed = soulshale_game::mob::new_entity_seed();
     let uuid = uuid.unwrap_or_else(soulshale_game::mob::new_uuid);
-    full.insert("UUID", soulshale_game::mob::nbt::uuid_tag(uuid));
+    full.insert("UUID", Tag::uuid(uuid));
     let loaded = soulshale_game::mob::nbt::load_mob(&full, seed).ok_or_else(failed)?;
     let network_ids = Arc::clone(env.level.network_ids_arc());
     let id = soulshale_game::mob::spawn(
@@ -869,7 +864,7 @@ fn summon_with_data(
             Tag::Double(pos.z),
         ]),
     );
-    full.insert("UUID", soulshale_game::mob::nbt::uuid_tag(uuid));
+    full.insert("UUID", Tag::uuid(uuid));
     // An arrow's own random starts from the seed its constructor took.
     let seed = fresh_seed.filter(|_| soulshale_game::mob::projectile::is_arrow_kind(kind));
     if !env.level.load_entity_seeded(full, seed) {
@@ -948,9 +943,7 @@ fn summon_plain(
                 "BlockState",
                 soulshale_data::block::ids::SAND.default_state(),
             ),
-            nbt.get("DropItem")
-                .and_then(Tag::as_i64)
-                .is_none_or(|v| v != 0),
+            nbt.get_bool_or("DropItem", true),
             BlockPos::new(0, 0, 0),
             // The seed the fresh UUID's entity took: one draw of the seed stream per entity.
             fresh_seed.unwrap_or_else(soulshale_game::mob::new_entity_seed),
@@ -960,20 +953,16 @@ fn summon_plain(
             .and_then(Tag::as_i64)
             .and_then(|v| i32::try_from(v).ok())
             .unwrap_or(0);
-        data.hurt_entities = nbt.get("HurtEntities").and_then(Tag::as_i64).map_or_else(
-            || soulshale_game::block::falling::is_anvil(data.state.block()),
-            |v| v != 0,
-        );
+        data.hurt_entities = nbt
+            .get_bool("HurtEntities")
+            .unwrap_or_else(|| soulshale_game::block::falling::is_anvil(data.state.block()));
         if let Some(Tag::Float(v)) = nbt.get("FallHurtAmount") {
             data.fall_hurt_amount = *v;
         }
         if let Some(v) = nbt.get("FallHurtMax").and_then(Tag::as_i64) {
             data.fall_hurt_max = i32::try_from(v).unwrap_or(40);
         }
-        data.cancel_drop = nbt
-            .get("CancelDrop")
-            .and_then(Tag::as_i64)
-            .is_some_and(|v| v != 0);
+        data.cancel_drop = nbt.get_bool_or("CancelDrop", false);
         if let Some(Tag::Compound(c)) = nbt.get("TileEntityData") {
             data.block_data = Some(Box::new(c.clone()));
         }

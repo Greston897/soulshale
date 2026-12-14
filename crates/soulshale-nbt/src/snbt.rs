@@ -635,18 +635,7 @@ fn parse_uuid(s: &str) -> Option<u128> {
     Some(value)
 }
 
-/// Vanilla's UUID layout as four ints, most significant first.
-pub fn uuid_to_ints(u: u128) -> [i32; 4] {
-    let b = u.to_be_bytes();
-    let int = |i: usize| -> i32 {
-        let s = b
-            .get(i..i.saturating_add(4))
-            .and_then(|s| <[u8; 4]>::try_from(s).ok())
-            .unwrap_or_default();
-        i32::from_be_bytes(s)
-    };
-    [int(0), int(4), int(8), int(12)]
-}
+pub use crate::uuid::to_ints as uuid_to_ints;
 
 /// Formats a value as compact SNBT like Vanilla's `Tag.toString()`. Floating values use Rust's
 /// shortest round-trip form, which can differ from Java's in exponent notation.

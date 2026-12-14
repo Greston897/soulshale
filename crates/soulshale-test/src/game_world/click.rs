@@ -93,11 +93,6 @@ impl GameWorld {
                 attributes: None,
             };
             let at = click.pos;
-            let wire = soulshale_protocol::types::BlockPos {
-                x: at.x,
-                y: at.y,
-                z: at.z,
-            };
             if click.air {
                 let hand = click_hand(click);
                 return Ok(player
@@ -117,7 +112,7 @@ impl GameWorld {
                 let [hx, hy, hz] = hit(click, face);
                 let packet = UseItemOn {
                     hand: click_hand(click),
-                    pos: wire,
+                    pos: at,
                     face: i32::from(face),
                     cursor_x: hx as f32,
                     cursor_y: hy as f32,

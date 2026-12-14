@@ -166,8 +166,9 @@ fn patch_entry(key: &str, value: &Value) -> Result<PatchEntry, String> {
         return Ok((conv::type_by_name(name).ok_or_else(unknown)?, None));
     }
     let t = conv::type_by_name(key).ok_or_else(unknown)?;
-    let wire = crate::item_nbt::component_from_nbt(t, &crate::item_nbt::json_to_nbt(value))
-        .ok_or_else(|| format!("unsupported result component {key}"))?;
+    let wire =
+        crate::item_nbt::component_from_nbt(t, &crate::item_nbt::component_json_to_nbt(t, value))
+            .ok_or_else(|| format!("unsupported result component {key}"))?;
     Ok((t, Some(wire)))
 }
 

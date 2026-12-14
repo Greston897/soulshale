@@ -791,29 +791,6 @@ fn int(tag: &Compound, key: &str) -> Option<i32> {
     }
 }
 
-fn uuid_ints(uuid: u128) -> Tag {
-    #[allow(clippy::cast_possible_truncation, reason = "Java's primitive cast")]
-    Tag::IntArray(vec![
-        (uuid >> 96) as i32,
-        (uuid >> 64) as i32,
-        (uuid >> 32) as i32,
-        uuid as i32,
-    ])
-}
-
-fn uuid_of(tag: &Tag) -> Option<u128> {
-    match tag {
-        #[allow(clippy::cast_sign_loss, reason = "Java's primitive cast")]
-        Tag::IntArray(v) if v.len() == 4 => Some(
-            (u128::from(v[0] as u32) << 96)
-                | (u128::from(v[1] as u32) << 64)
-                | (u128::from(v[2] as u32) << 32)
-                | u128::from(v[3] as u32),
-        ),
-        _ => None,
-    }
-}
-
 fn save_raid(id: i32, r: &Raid) -> Compound {
     Compound::new()
         .with("id", id)
@@ -833,20 +810,19 @@ fn save_raid(id: i32, r: &Raid) -> Compound {
         )
         .with(
             "heroes_of_the_village",
-            List(r.heroes.iter().map(|&u| uuid_ints(u)).collect()),
+            List(r.heroes.iter().map(|&u| Tag::uuid(u)).collect()),
         )
 }
 
 fn load_raid(c: &Compound) -> Option<(i32, Raid)> {
     let id = int(c, "id")?;
-    let boolean = |k: &str| matches!(c.get(k), Some(Tag::Byte(b)) if *b != 0);
     let center = match c.get("center") {
         Some(Tag::IntArray(v)) if v.len() == 3 => BlockPos::new(v[0], v[1], v[2]),
         _ => return None,
     };
     let mut raid = Raid::new(center, Difficulty::Normal);
-    raid.started = boolean("started");
-    raid.active = boolean("active");
+    raid.started = c.get_bool_or("started", false);
+    raid.active = c.get_bool_or("active", false);
     raid.ticks_active = match c.get("ticks_active") {
         Some(Tag::Long(v)) => *v,
         Some(Tag::Int(v)) => i64::from(*v),
@@ -864,7 +840,7 @@ fn load_raid(c: &Compound) -> Option<(i32, Raid)> {
     raid.num_groups = int(c, "group_count").unwrap_or(0);
     raid.status = RaidStatus::by_name(c.get("status").and_then(Tag::as_str).unwrap_or(""));
     if let Some(Tag::List(list)) = c.get("heroes_of_the_village") {
-        raid.heroes = list.0.iter().filter_map(uuid_of).collect();
+        raid.heroes = list.0.iter().filter_map(Tag::as_uuid).collect();
     }
     Some((id, raid))
 }

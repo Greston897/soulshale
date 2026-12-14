@@ -142,7 +142,7 @@ impl SignText {
                 .find(|d| d == color)
                 .unwrap_or("black");
         }
-        text.glowing = matches!(c.get("has_glowing_text"), Some(Tag::Byte(v)) if *v != 0);
+        text.glowing = c.get_bool_or("has_glowing_text", false);
         text
     }
 }
@@ -184,15 +184,14 @@ impl Sign {
 
     /// Loads the stored fields.
     pub fn load(&mut self, nbt: &Compound) {
-        self.allow_op_features =
-            matches!(nbt.get("allow_op_features"), Some(Tag::Byte(v)) if *v != 0);
+        self.allow_op_features = nbt.get_bool_or("allow_op_features", false);
         if let Some(Tag::Compound(c)) = nbt.get("front_text") {
             self.front = SignText::load(c);
         }
         if let Some(Tag::Compound(c)) = nbt.get("back_text") {
             self.back = SignText::load(c);
         }
-        self.waxed = matches!(nbt.get("is_waxed"), Some(Tag::Byte(v)) if *v != 0);
+        self.waxed = nbt.get_bool_or("is_waxed", false);
     }
 }
 

@@ -77,11 +77,11 @@ change.
 | Crate | Depends on | Role and boundary |
 |---|---|---|
 | `soulshale-platform` | — | The one place of the core that talks to the operating system: clock, threads, limits, system random, files, sockets, HTTP, environment, the process (its id and program, programs it starts, the descriptors a restart hands over), libraries loaded at run time, fatal fault handlers, stack samples of running threads; the WASI build's allocator. Backends (`native`, `wasi`) chosen at compile time. |
-| `soulshale-base` | `soulshale-platform` | Java-exact maths and random generators, positions, bounding boxes, slot maps, bit sets, the per-tick arena, ordered work (`order`). No Minecraft data. |
+| `soulshale-base` | `soulshale-platform` | Java-exact maths and random generators (`mth_next_int`), positions (`BlockPos`, `ChunkPos`, `SectionPos` with their packed longs; the protocol uses the same types), bounding boxes, slot maps, bit sets, the per-tick arena, ordered work (`order`). No Minecraft data. |
 | `soulshale-macros` | — | `#[derive(Packet)]`, the rule catalogue and behaviour tables. |
 | `soulshale-datagen` | — | Build-time generator: extracts Mojang's data from the server jar pinned in `data/vanilla/version.toml` into a per-machine cache and writes the tables of `soulshale-data`. |
 | `soulshale-data` | — | Generated tables: block states and their facts, shapes, registries, protocol ids, entity and item facts. Owns the identifier rule (`ident`: `qualify`, `qualify_entry`, `HolderSetRef`, like `Identifier.parse`); no other crate adds `minecraft:` by hand (`cargo xtask lints`). |
-| `soulshale-nbt` | — | NBT and SNBT with a budgeted streaming reader and writer. |
+| `soulshale-nbt` | — | NBT and SNBT with a budgeted streaming reader and writer. The one place for NBT conventions: UUIDs as int arrays (`uuid`, `Tag::uuid`), Java's boolean reads (`Tag::as_bool`, `Compound::get_bool`) and JSON → NBT (`json`, feature `json`: `convert` is Vanilla's `JsonOps` conversion for pass-through NBT, `to_nbt` for typed codecs). |
 | `soulshale-config` | `soulshale-data`, `soulshale-platform` | `server.properties`, `soulshale.toml`, profiles and the rule catalogue. |
 | `soulshale-protocol` | `soulshale-base`, `soulshale-data`, `soulshale-macros`, `soulshale-nbt`, `soulshale-platform` | The Java protocol without I/O: primitives, framing, packets, text components, compression. |
 | `soulshale-chunk` | `soulshale-base`, `soulshale-data` | The in-memory chunk: paletted sections, light, heightmaps, chunk packet encoding; the contracts of the chunk storage, chunk generator and light engine slots. |

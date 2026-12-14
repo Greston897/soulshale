@@ -136,16 +136,6 @@ fn float_or(nbt: &Compound, key: &str, default: f32) -> f32 {
     }
 }
 
-/// `ValueInput.getBooleanOr`.
-fn bool_or(nbt: &Compound, key: &str, default: bool) -> bool {
-    match nbt.get(key) {
-        Some(Tag::Float(v)) => *v as i8 != 0,
-        Some(Tag::Double(v)) => *v as i8 != 0,
-        Some(tag) => tag.as_i64().map_or(default, |v| v as i8 != 0),
-        None => default,
-    }
-}
-
 /// `Identifier.tryParse`: `minecraft` for a missing namespace, `None` for invalid text.
 pub(super) fn try_parse_identifier(text: &str) -> Option<String> {
     soulshale_protocol::types::Identifier::new(text)
@@ -255,11 +245,11 @@ impl StructureBlock {
             .into_iter()
             .find(|m| Some(m.legacy_name()) == legacy("mode"))
             .unwrap_or(Mode::Data);
-        self.ignore_entities = bool_or(nbt, "ignoreEntities", true);
-        self.strict = bool_or(nbt, "strict", false);
-        self.powered = bool_or(nbt, "powered", false);
-        self.show_air = bool_or(nbt, "showair", false);
-        self.show_bounding_box = bool_or(nbt, "showboundingbox", true);
+        self.ignore_entities = nbt.get_bool_or("ignoreEntities", true);
+        self.strict = nbt.get_bool_or("strict", false);
+        self.powered = nbt.get_bool_or("powered", false);
+        self.show_air = nbt.get_bool_or("showair", false);
+        self.show_bounding_box = nbt.get_bool_or("showboundingbox", true);
         self.integrity = float_or(nbt, "integrity", 1.0);
         self.seed = long_or(nbt, "seed", 0);
     }
@@ -533,7 +523,7 @@ pub fn handle(level: &mut Level, p: SetStructureBlock, editor: &Editor<'_>) {
     if !editor.allowed {
         return;
     }
-    let pos = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+    let pos = p.pos;
     let mode = Mode::by_id(p.mode);
     let Some(block) = get_mut(level, pos) else {
         return;

@@ -150,6 +150,46 @@ impl Tag {
     }
 }
 
+impl Tag {
+    /// Java's `NumericTag.byteValue()`: integers truncated to their low byte, floating values
+    /// floored to an int first (`(byte) (Mth.floor(v) & 0xFF)`).
+    #[allow(
+        clippy::as_conversions,
+        clippy::cast_possible_truncation,
+        reason = "Java's narrowing casts, as documented"
+    )]
+    pub fn as_byte(&self) -> Option<i8> {
+        Some(match *self {
+            Self::Byte(v) => v,
+            Self::Short(v) => v as i8,
+            Self::Int(v) => v as i8,
+            Self::Long(v) => v as i8,
+            Self::Float(v) => v.floor() as i32 as i8,
+            Self::Double(v) => v.floor() as i32 as i8,
+            _ => return None,
+        })
+    }
+
+    /// Java's `Tag.asBoolean()`: a numeric tag whose [`Self::as_byte`] is not 0; `None` for
+    /// other tags.
+    pub fn as_bool(&self) -> Option<bool> {
+        self.as_byte().map(|b| b != 0)
+    }
+
+    /// `UUIDUtil.CODEC`'s form of a UUID: an int array of four, most significant first.
+    pub fn uuid(uuid: u128) -> Self {
+        Self::IntArray(crate::uuid::to_ints(uuid).to_vec())
+    }
+
+    /// The UUID of an int array of exactly four ints (`UUIDUtil.CODEC`); `None` otherwise.
+    pub fn as_uuid(&self) -> Option<u128> {
+        match self {
+            Self::IntArray(ints) => crate::uuid::from_ints(ints),
+            _ => None,
+        }
+    }
+}
+
 macro_rules! from_impl {
     ($($t:ty => $v:ident),* $(,)?) => {
         $(impl From<$t> for Tag {
@@ -251,6 +291,22 @@ impl Compound {
     }
 
     /// The value of `name`.
+    /// `CompoundTag.getBoolean(name)`: the value as [`Tag::as_bool`]; `None` when missing or
+    /// not numeric.
+    pub fn get_bool(&self, name: &str) -> Option<bool> {
+        self.get(name).and_then(Tag::as_bool)
+    }
+
+    /// `CompoundTag.getBooleanOr(name, default)`.
+    pub fn get_bool_or(&self, name: &str, default: bool) -> bool {
+        self.get_bool(name).unwrap_or(default)
+    }
+
+    /// `UUIDUtil.CODEC` read from `name` ([`Tag::as_uuid`]).
+    pub fn get_uuid(&self, name: &str) -> Option<u128> {
+        self.get(name).and_then(Tag::as_uuid)
+    }
+
     pub fn get(&self, name: &str) -> Option<&Tag> {
         self.0.iter().rev().find(|(n, _)| n == name).map(|(_, v)| v)
     }

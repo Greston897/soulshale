@@ -481,13 +481,7 @@ pub fn forget_and_refresh_universal_anger(m: &mut MobData, game_time: i64, range
 pub fn save_anger(m: &MobData, out: &mut soulshale_nbt::Compound) {
     out.insert("anger_end_time", m.anger_end);
     if let Some(u) = m.anger_target {
-        let ints = vec![
-            (u >> 96) as i32,
-            (u >> 64) as i32,
-            (u >> 32) as i32,
-            u as i32,
-        ];
-        out.insert("angry_at", ints);
+        out.insert("angry_at", soulshale_nbt::Tag::uuid(u));
     }
 }
 
@@ -499,15 +493,7 @@ pub fn load_anger(m: &mut MobData, tag: &soulshale_nbt::Compound, game_time: i64
         (_, Some(Tag::Int(v))) => game_time + i64::from(*v),
         _ => -1,
     };
-    m.anger_target = match tag.get("angry_at") {
-        Some(Tag::IntArray(v)) if v.len() == 4 => {
-            let u = v
-                .iter()
-                .fold(0u128, |acc, &x| (acc << 32) | u128::from(x as u32));
-            Some(u)
-        }
-        _ => None,
-    };
+    m.anger_target = tag.get_uuid("angry_at");
 }
 
 /// The end of `readPersistentAngerSaveData` once a loaded mob `id` is in the level:

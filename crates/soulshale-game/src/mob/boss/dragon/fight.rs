@@ -165,37 +165,13 @@ pub fn gateway_pos(index: i32) -> BlockPos {
     )
 }
 
-fn uuid_tag(uuid: u128) -> Tag {
-    Tag::IntArray(vec![
-        (uuid >> 96) as i32,
-        (uuid >> 64) as i32,
-        (uuid >> 32) as i32,
-        uuid as i32,
-    ])
-}
-
-fn uuid_of(tag: &Tag) -> Option<u128> {
-    match tag {
-        Tag::IntArray(a) if a.len() == 4 => Some(
-            a.iter()
-                .fold(0_u128, |acc, &v| (acc << 32) | u128::from(v as u32)),
-        ),
-        _ => None,
-    }
-}
-
 impl DragonFight {
     /// The saved data id.
     pub const ID: &'static str = "minecraft:ender_dragon_fight";
 
     /// The fight from its saved data (`CODEC`, defaults for a new world) and `init`.
     pub fn new(saved: Option<&Compound>, seed: i64, bar_random: &mut LegacyRandom) -> DragonFight {
-        let flag = |k: &str, d: bool| {
-            saved
-                .and_then(|c| c.get(k))
-                .and_then(Tag::as_i64)
-                .map_or(d, |v| v != 0)
-        };
+        let flag = |k: &str, d: bool| saved.and_then(|c| c.get_bool(k)).unwrap_or(d);
         let get = |k: &str| saved.and_then(|c| c.get(k));
         let pos = |t: Option<&Tag>| match t {
             Some(Tag::IntArray(a)) if a.len() == 3 => Some(BlockPos::new(a[0], a[1], a[2])),
@@ -216,7 +192,7 @@ impl DragonFight {
             dirty = true;
         }
         let respawn_crystals = match get("respawn_crystals") {
-            Some(Tag::List(l)) => l.0.iter().filter_map(uuid_of).collect(),
+            Some(Tag::List(l)) => l.0.iter().filter_map(Tag::as_uuid).collect(),
             _ => Vec::new(),
         };
         let bar_uuid = random_uuid(bar_random);
@@ -243,7 +219,7 @@ impl DragonFight {
                 .and_then(Tag::as_i64)
                 .and_then(|v| i32::try_from(v).ok())
                 .unwrap_or(0),
-            dragon_uuid: get("dragon_uuid").and_then(uuid_of),
+            dragon_uuid: get("dragon_uuid").and_then(Tag::as_uuid),
             exit_portal: pos(get("exit_portal_location")),
             gateways,
             respawn_crystals,
@@ -276,7 +252,7 @@ impl DragonFight {
         }
         c.insert("respawn_time", Tag::Int(self.respawn_time));
         if let Some(u) = self.dragon_uuid {
-            c.insert("dragon_uuid", uuid_tag(u));
+            c.insert("dragon_uuid", Tag::uuid(u));
         }
         if let Some(p) = self.exit_portal {
             c.insert("exit_portal_location", Tag::IntArray(vec![p.x, p.y, p.z]));
@@ -289,7 +265,10 @@ impl DragonFight {
             c.insert(
                 "respawn_crystals",
                 Tag::List(List(
-                    self.respawn_crystals.iter().map(|&u| uuid_tag(u)).collect(),
+                    self.respawn_crystals
+                        .iter()
+                        .map(|&u| Tag::uuid(u))
+                        .collect(),
                 )),
             );
         }

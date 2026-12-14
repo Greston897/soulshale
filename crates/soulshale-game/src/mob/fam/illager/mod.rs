@@ -780,21 +780,20 @@ impl FamilyHooks for Hooks {
         let kind = m.kind;
         let s = st_mut(m);
         let int = |k: &str| crate::mob::entity_nbt::get_int(tag, k);
-        let boolean = |k: &str| crate::mob::entity_nbt::get_bool(tag, k).unwrap_or(false);
         if is_raider(kind) {
             s.patrol_target = match tag.get("patrol_target") {
                 Some(Tag::IntArray(v)) if v.len() == 3 => Some(BlockPos::new(v[0], v[1], v[2])),
                 _ => None,
             };
-            s.patrol_leader = boolean("PatrolLeader");
-            s.patrolling = boolean("Patrolling");
+            s.patrol_leader = tag.get_bool_or("PatrolLeader", false);
+            s.patrolling = tag.get_bool_or("Patrolling", false);
             s.wave = int("Wave").unwrap_or(0);
-            s.can_join_raid = boolean("CanJoinRaid");
+            s.can_join_raid = tag.get_bool_or("CanJoinRaid", false);
             // Rejoined when the chunk is live (`crate::raid::rejoin_loaded`).
             s.raid = int("RaidId");
         }
         match kind {
-            Kind::Vindicator => s.johnny = boolean("Johnny"),
+            Kind::Vindicator => s.johnny = tag.get_bool_or("Johnny", false),
             Kind::Evoker | Kind::Illusioner => s.spell_ticks = int("SpellTicks").unwrap_or(0),
             Kind::Vex => vex::load(s, tag),
             Kind::Ravager => {

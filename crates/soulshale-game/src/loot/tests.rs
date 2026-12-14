@@ -726,6 +726,7 @@ fn json_numbers_keep_long_precision() {
         c.get("big"),
         Some(&soulshale_nbt::Tag::Long(9_007_199_254_740_993))
     );
-    assert_eq!(c.get("small"), Some(&soulshale_nbt::Tag::Int(7)));
+    // `CompoundTag.CODEC` converts JSON like `JsonOps.convertTo`: the smallest type.
+    assert_eq!(c.get("small"), Some(&soulshale_nbt::Tag::Byte(7)));
     assert!(stack.component(ids::REPAIR_COST).is_some());
 }

@@ -548,11 +548,7 @@ impl Connection {
             if let Some(level) = level {
                 sink.send(
                     &soulshale_protocol::packets::play::clientbound::BlockUpdate {
-                        pos: soulshale_protocol::types::BlockPos {
-                            x: pos.x,
-                            y: pos.y,
-                            z: pos.z,
-                        },
+                        pos,
                         state: i32::from(level.block(pos).0),
                     },
                 );
@@ -1018,7 +1014,7 @@ impl Connection {
         match packet {
             ServerboundPlay::SignUpdate(p) => {
                 // `handleSignUpdate`: the editing player sets one side of a loaded sign.
-                let pos = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+                let pos = p.pos;
                 let uuid = play.actor.uuid;
                 if let Some(level) = play.level.level_mut()
                     && level.is_loaded(pos)
@@ -1089,7 +1085,7 @@ impl Connection {
             ServerboundPlay::BlockEntityTagQuery(p) => {
                 self.admin(AdminRequest::BlockEntityTagQuery {
                     transaction_id: p.transaction_id,
-                    pos: BlockPos::new(p.pos.x, p.pos.y, p.pos.z),
+                    pos: p.pos,
                 });
             }
             ServerboundPlay::EntityTagQuery(p) => self.admin(AdminRequest::EntityTagQuery {
@@ -1222,7 +1218,7 @@ impl Connection {
             };
             let name = crate::item::item_id(stack).name();
             let entity_item = crate::player::item_use::uses_entities_on_block(stack);
-            let at = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+            let at = p.pos;
             let placed = at.relative(crate::player::play::direction_wrapped(p.face));
             // Lecterns that held a book before the use: their book is not one the use
             // put there, so it is not resolved for this player.
@@ -1275,7 +1271,7 @@ impl Connection {
                 ));
             }
             if entity_item && self.play.entity_item_use && self.entity_actions.len() < 16 {
-                let pos = soulshale_base::BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+                let pos = p.pos;
                 self.entity_actions.push(EntityAction::UseItemOn {
                     hand: p.hand,
                     pos,

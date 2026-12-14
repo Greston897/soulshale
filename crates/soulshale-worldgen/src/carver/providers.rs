@@ -12,6 +12,7 @@ use serde_json::Value;
 use soulshale_base::jcast;
 use soulshale_base::math::{clamp_f, clamp_i};
 use soulshale_base::random::RandomSource;
+use soulshale_base::random::mth_next_int as next_int;
 
 use crate::Error;
 pub use crate::anchor::{VerticalAnchor, WorldGenerationContext};
@@ -623,17 +624,6 @@ pub fn random_between_inclusive<R: RandomSource>(
 /// `Mth.randomBetween(random, min, maxExclusive)`.
 pub fn random_between<R: RandomSource>(random: &mut R, min: f32, max_exclusive: f32) -> f32 {
     random.next_float() * (max_exclusive - min) + min
-}
-
-/// `Mth.nextInt(random, minInclusive, maxInclusive)`.
-pub fn next_int<R: RandomSource>(random: &mut R, min_inclusive: i32, max_inclusive: i32) -> i32 {
-    if min_inclusive >= max_inclusive {
-        min_inclusive
-    } else {
-        random
-            .next_int_bounded(max_inclusive.wrapping_sub(min_inclusive).wrapping_add(1))
-            .wrapping_add(min_inclusive)
-    }
 }
 
 /// `Mth.normal(random, mean, deviation)`: `mean + (float) random.nextGaussian() * deviation`.

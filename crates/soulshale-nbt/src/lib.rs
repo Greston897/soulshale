@@ -6,16 +6,20 @@
 //!   allocating, and [`read::Cursor`] walks the input value by value without building a tree.
 //! - [`write`] encodes binary NBT (network form with a nameless root, file form with a named root).
 //! - [`snbt`] parses and formats the string form under the same depth limit.
+//! - `json` (feature `json`) converts JSON values to NBT.
 //!
 //! Strings use Java's modified UTF-8 on the wire ([`mutf8`]).
 
 #![forbid(unsafe_code)]
 
 mod error;
+#[cfg(feature = "json")]
+pub mod json;
 pub mod mutf8;
 pub mod read;
 pub mod snbt;
 mod tag;
+pub mod uuid;
 pub mod write;
 
 pub use error::{Error, Result};

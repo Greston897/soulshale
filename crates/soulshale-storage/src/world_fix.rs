@@ -504,10 +504,7 @@ fn extract_saved_data(world: &Path, data: &mut Compound, log: &mut Vec<String>) 
 /// played in singleplayer lets spectators generate chunks again.
 fn hardcore_spectators(world: &Path, data: &Compound) -> io::Result<()> {
     let hardcore = match data.get("difficulty_settings") {
-        Some(Tag::Compound(s)) => s
-            .get("hardcore")
-            .and_then(Tag::as_i64)
-            .is_some_and(|v| v != 0),
+        Some(Tag::Compound(s)) => s.get_bool_or("hardcore", false),
         _ => false,
     };
     if data.get("singleplayer_uuid").is_none() || !hardcore {

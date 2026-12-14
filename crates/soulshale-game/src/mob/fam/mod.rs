@@ -1229,7 +1229,7 @@ pub fn load_bucket_flags(ents: &mut crate::entities::Entities, id: EntityId, sta
         ("Glowing", EntityFlags::GLOWING_TAG),
         ("Invulnerable", EntityFlags::INVULNERABLE),
     ] {
-        if let Some(v) = crate::mob::entity_nbt::get_bool(&tag, key) {
+        if let Some(v) = tag.get_bool(key) {
             e.set_flags(flag, v);
         }
     }
@@ -1254,17 +1254,13 @@ pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
         Some(soulshale_nbt::Tag::Compound(c)) => c,
         _ => &empty,
     };
-    let flag = |key: &str| match tag.get(key) {
-        Some(soulshale_nbt::Tag::Byte(v)) => Some(*v != 0),
-        _ => None,
-    };
-    if let Some(v) = flag("NoAI") {
+    if let Some(v) = tag.get_bool("NoAI") {
         m.no_ai = v;
     }
-    if let Some(v) = flag("Silent") {
+    if let Some(v) = tag.get_bool("Silent") {
         m.silent = v;
     }
-    if flag("PersistenceRequired") == Some(true) {
+    if tag.get_bool_or("PersistenceRequired", false) {
         m.persistent = true;
     }
     if let Some(soulshale_nbt::Tag::Float(h)) = tag.get("Health") {
@@ -1279,7 +1275,7 @@ pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
                 m.age = *age;
                 m.baby = m.age < 0;
             }
-            m.age_locked = flag("AgeLocked").unwrap_or(false);
+            m.age_locked = tag.get_bool_or("AgeLocked", false);
             if let Some(b) = m.brain.as_deref_mut() {
                 let cooldown = super::brain::MemoryType::HasHuntingCooldown;
                 match tag
@@ -1298,14 +1294,14 @@ pub fn load_from_bucket(m: &mut MobData, stack: &crate::item::ItemStack) {
                 s.tadpole_age = *age;
             }
             s.from_bucket = true;
-            m.age_locked = flag("AgeLocked").unwrap_or(false);
+            m.age_locked = tag.get_bool_or("AgeLocked", false);
         }
         Kind::SulfurCube => {
             let age = match tag.get("age") {
                 Some(soulshale_nbt::Tag::Int(age)) => *age,
                 _ => 0,
             };
-            undead::cubes::load_from_bucket(m, age, flag("age_locked").unwrap_or(false));
+            undead::cubes::load_from_bucket(m, age, tag.get_bool_or("age_locked", false));
         }
         _ => {}
     }

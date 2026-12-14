@@ -3,6 +3,7 @@
 
 use crate::Packet;
 use crate::codec::{Decode, Encode, Error, Reader, Result, write_len};
+use soulshale_base::ChunkPos;
 
 /// `initialize_border`.
 #[derive(Debug, Clone, PartialEq, Packet)]
@@ -103,10 +104,7 @@ impl Encode for ChunksBiomes {
     fn encode(&self, out: &mut Vec<u8>) {
         write_len(out, self.chunks.len());
         for chunk in &self.chunks {
-            // `ChunkPos.pack`.
-            let packed =
-                (i64::from(chunk.x) & 0xFFFF_FFFF) | ((i64::from(chunk.z) & 0xFFFF_FFFF) << 32);
-            packed.encode(out);
+            ChunkPos::new(chunk.x, chunk.z).as_long().encode(out);
             write_len(out, chunk.buffer.len());
             out.extend_from_slice(&chunk.buffer);
         }
@@ -121,19 +119,14 @@ impl Decode for ChunksBiomes {
         }
         let mut chunks = Vec::with_capacity(count);
         for _ in 0..count {
-            let packed = r.i64()?;
+            let pos = ChunkPos::from_long(r.i64()?);
             let len = usize::try_from(r.varint()?).map_err(|_| Error::Invalid("biome buffer"))?;
             if len > MAX_BUFFER {
                 return Err(Error::Invalid("biome buffer"));
             }
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::as_conversions,
-                reason = "the packed long holds two ints: the halves are taken apart"
-            )]
             chunks.push(ChunkBiomeData {
-                x: packed as i32,
-                z: (packed >> 32) as i32,
+                x: pos.x,
+                z: pos.z,
                 buffer: r.take(len)?.to_vec(),
             });
         }

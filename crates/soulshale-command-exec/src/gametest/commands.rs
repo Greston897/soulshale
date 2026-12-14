@@ -868,14 +868,9 @@ pub fn pos(env: &mut Env<'_>, source: &CommandSource, var: &str) -> Result<i32, 
     if let Some(uuid) = source.uuid()
         && let Some((sink, _)) = env.global.roster.players.connection(Uuid(uuid))
     {
-        let wire = |p: BlockPos| soulshale_protocol::types::BlockPos {
-            x: p.x,
-            y: p.y,
-            z: p.z,
-        };
         sink.send(&GameTestHighlightPos {
-            absolute: wire(target),
-            relative: wire(rel),
+            absolute: target,
+            relative: rel,
         });
     }
     Ok(1)

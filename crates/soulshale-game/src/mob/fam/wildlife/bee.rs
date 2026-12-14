@@ -959,10 +959,10 @@ pub(super) fn load(m: &mut MobData, tag: &Compound) {
     common::load_anger(m, tag, 0);
     let s = st_mut(m);
     let mut flags = 0;
-    if super::boolean(tag, "HasNectar", false) {
+    if tag.get_bool_or("HasNectar", false) {
         flags |= FLAG_HAS_NECTAR;
     }
-    if super::boolean(tag, "HasStung", false) {
+    if tag.get_bool_or("HasStung", false) {
         flags |= FLAG_HAS_STUNG;
     }
     s.bee_flags = flags;

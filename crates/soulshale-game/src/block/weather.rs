@@ -240,15 +240,6 @@ fn melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
     true
 }
 
-/// `Mth.nextInt(random, min, max)` on the level random.
-fn next_int_between(level: &mut Level, min: i32, max: i32) -> i32 {
-    if min >= max {
-        min
-    } else {
-        level.random().next_int_bounded(max - min + 1) + min
-    }
-}
-
 /// `FrostedIceBlock.onPlace`.
 pub(super) fn frosted_ice_on_place(
     level: &mut Level,
@@ -257,7 +248,7 @@ pub(super) fn frosted_ice_on_place(
     _old: BlockState,
     _moved: bool,
 ) {
-    let delay = next_int_between(level, 60, 120);
+    let delay = soulshale_base::random::mth_next_int(level.random(), 60, 120);
     level.schedule_block_tick(pos, state.block(), delay);
 }
 
@@ -279,7 +270,7 @@ pub(super) fn frosted_ice_tick(level: &mut Level, state: BlockState, pos: BlockP
             return;
         }
     }
-    let delay = next_int_between(level, 20, 40);
+    let delay = soulshale_base::random::mth_next_int(level.random(), 20, 40);
     level.schedule_block_tick(pos, block, delay);
 }
 
@@ -288,7 +279,7 @@ fn cracking_tick_delay(level: &mut Level, block: BlockId) -> i32 {
     if block == ids::BRITTLE_ICE {
         24
     } else {
-        next_int_between(level, 20, 40)
+        soulshale_base::random::mth_next_int(level.random(), 20, 40)
     }
 }
 

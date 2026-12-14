@@ -501,16 +501,11 @@ pub mod clientbound {
         pub distance: i32,
     }
 
-    /// `forget_level_chunk`: chunk position packed with [`chunk_pos`].
+    /// `forget_level_chunk`: chunk position packed with `ChunkPos::as_long`.
     #[derive(Debug, Clone, PartialEq, Eq, Packet)]
     #[packet(state = Play, dir = Clientbound, name = "forget_level_chunk")]
     pub struct ForgetLevelChunk {
         pub pos: i64,
-    }
-
-    /// Vanilla's `ChunkPos.asLong`: x in the low 32 bits, z in the high 32 bits.
-    pub fn chunk_pos(x: i32, z: i32) -> i64 {
-        (i64::from(z) << 32) | (i64::from(x) & 0xFFFF_FFFF)
     }
 
     /// `game_event`.

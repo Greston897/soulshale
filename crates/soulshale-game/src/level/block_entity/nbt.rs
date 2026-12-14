@@ -19,7 +19,6 @@ pub(super) fn load(state: BlockState, nbt: &Compound) -> Option<BlockEntity> {
             .get("blockState")
             .and_then(read_state_codec)
             .unwrap_or(BlockState::AIR);
-        let flag = |name| matches!(nbt.get(name), Some(Tag::Byte(v)) if *v != 0);
         let progress = match nbt.get("progress") {
             Some(Tag::Float(v)) => *v,
             _ => 0.0,
@@ -30,7 +29,12 @@ pub(super) fn load(state: BlockState, nbt: &Compound) -> Option<BlockEntity> {
             _ => int("facing").unwrap_or(0),
         };
         let direction = direction_from_3d(facing);
-        let mut piston = MovingPiston::new(moved, direction, flag("extending"), flag("source"));
+        let mut piston = MovingPiston::new(
+            moved,
+            direction,
+            nbt.get_bool_or("extending", false),
+            nbt.get_bool_or("source", false),
+        );
         piston.progress = progress;
         piston.progress_o = progress;
         return Some(BlockEntity::MovingPiston(Box::new(piston)));

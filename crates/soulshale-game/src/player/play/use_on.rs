@@ -5,7 +5,7 @@ use super::{
     Digging, LevelReader, PlayContext, Swing, after_item_use, any_block_use, block_effects,
     block_update, build_limit_message, can_light, dig_events, direction_wrapped, events_ids,
     hand_index, has_use_action, is_game_master_block, item_use, open_menu, relative, use_ender_eye,
-    was_block_placement_attempt, wear, wire,
+    was_block_placement_attempt, wear,
 };
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::place::{self, PlaceContext};
@@ -36,7 +36,7 @@ impl Digging {
         self.bind_fence = None;
         self.start_using = None;
         self.plugin_denied = false;
-        let pos = BlockPos::new(p.pos.x, p.pos.y, p.pos.z);
+        let pos = p.pos;
         let face = direction_wrapped(p.face);
         if !ctx.actor.within_block_range(pos, 1.0) {
             return;
@@ -846,10 +846,7 @@ impl Digging {
         for (player, pos, front) in editors {
             if Some(player) == ctx.actor.entity {
                 sink.send(
-                    &soulshale_protocol::packets::play::clientbound::OpenSignEditor {
-                        pos: wire(pos),
-                        front,
-                    },
+                    &soulshale_protocol::packets::play::clientbound::OpenSignEditor { pos, front },
                 );
             }
         }

@@ -3,7 +3,6 @@
 //! tags are encoded again when `/reload` changes them.
 
 use soulshale_datapack::LoadedPacks;
-use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::frame::encode_body;
 use soulshale_protocol::packets::common::{RegistryTags, TagEntries};
@@ -100,8 +99,11 @@ impl ConfigurationData {
                         let mut bytes = Vec::new();
                         // Registry contents come from our own packs; a string too long for NBT
                         // degrades to an empty compound.
-                        if soulshale_nbt::write::write_network(&json_to_nbt(&v), &mut bytes)
-                            .is_err()
+                        if soulshale_nbt::write::write_network(
+                            &soulshale_nbt::json::to_nbt(&v),
+                            &mut bytes,
+                        )
+                        .is_err()
                         {
                             bytes = vec![10, 0];
                         }
@@ -121,7 +123,11 @@ impl ConfigurationData {
                     continue;
                 }
                 let mut bytes = Vec::new();
-                if soulshale_nbt::write::write_network(&json_to_nbt(contents), &mut bytes).is_err()
+                if soulshale_nbt::write::write_network(
+                    &soulshale_nbt::json::to_nbt(contents),
+                    &mut bytes,
+                )
+                .is_err()
                 {
                     bytes = vec![10, 0];
                 }
@@ -199,27 +205,4 @@ pub fn network_tags(packs: &LoadedPacks) -> Vec<RegistryTags> {
         });
     }
     tags
-}
-
-/// Converts data pack JSON to NBT the way Vanilla's codecs accept it: integers become ints (or
-/// longs), other numbers doubles, booleans bytes.
-pub fn json_to_nbt(v: &serde_json::Value) -> Tag {
-    use serde_json::Value;
-    match v {
-        Value::Null => Tag::Compound(Compound::new()),
-        Value::Bool(b) => Tag::from(*b),
-        Value::Number(n) => match n.as_i64() {
-            Some(i) => i32::try_from(i).map_or(Tag::Long(i), Tag::Int),
-            None => Tag::Double(n.as_f64().unwrap_or(0.0)),
-        },
-        Value::String(s) => Tag::String(s.clone()),
-        Value::Array(a) => Tag::List(List(a.iter().map(json_to_nbt).collect())),
-        Value::Object(o) => {
-            let mut c = Compound::with_capacity(o.len());
-            for (k, v) in o {
-                c.insert(k.as_str(), json_to_nbt(v));
-            }
-            Tag::Compound(c)
-        }
-    }
 }

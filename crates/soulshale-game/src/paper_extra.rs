@@ -123,13 +123,16 @@ impl HookMods {
 
     /// `Mth.nextInt(random, minLureTime, maxLureTime)` (Vanilla: 20 to 80).
     pub fn bite_time(&self, r: &mut impl RandomSource) -> i32 {
-        next_int(r, self.min_lure_time, self.max_lure_time)
+        soulshale_base::random::mth_next_int(r, self.min_lure_time, self.max_lure_time)
     }
 
     /// The lure countdown: `Mth.nextInt(random, minWaitTime, maxWaitTime)` (Vanilla: 100 to
     /// 600), shortened by the lure as [`HookMods::lured_time`].
     pub fn wait_time(&self, r: &mut impl RandomSource, lure_speed: i32) -> i32 {
-        self.lured_time(next_int(r, self.min_wait, self.max_wait), lure_speed)
+        self.lured_time(
+            soulshale_base::random::mth_next_int(r, self.min_wait, self.max_wait),
+            lure_speed,
+        )
     }
 
     /// The lure countdown of a roll `rolled` within the wait times and the hook's lure speed
@@ -142,15 +145,6 @@ impl HookMods {
         } else {
             rolled - lure_speed
         }
-    }
-}
-
-/// `Mth.nextInt(random, min, max)`: `min` without a roll when the range is empty.
-fn next_int(r: &mut impl RandomSource, min: i32, max: i32) -> i32 {
-    if min >= max {
-        min
-    } else {
-        r.next_int_between_inclusive(min, max)
     }
 }
 

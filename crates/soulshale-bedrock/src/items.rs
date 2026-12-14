@@ -1433,11 +1433,8 @@ pub fn lodestone_target(stack: &ItemStack) -> Option<(i32, [i32; 3])> {
         "minecraft:the_end" => 2,
         _ => 0,
     };
-    let v = r.i64().ok()?;
-    let x = i32::try_from(v >> 38).ok()?;
-    let y = i32::try_from(v.wrapping_shl(52) >> 52).ok()?;
-    let z = i32::try_from(v.wrapping_shl(26) >> 38).ok()?;
-    Some((dim, [x, y, z]))
+    let pos = soulshale_protocol::types::BlockPos::from_long(r.i64().ok()?);
+    Some((dim, [pos.x, pos.y, pos.z]))
 }
 
 /// The Bedrock tracking handle of a lodestone target (the client asks for its position by it).

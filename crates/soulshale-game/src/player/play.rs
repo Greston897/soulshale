@@ -11,7 +11,6 @@ use soulshale_protocol::codec::Reader;
 use soulshale_protocol::components::ids;
 use soulshale_protocol::packets::play::clientbound::BlockUpdate;
 use soulshale_protocol::packets::play::serverbound::Hand;
-use soulshale_protocol::types::BlockPos as WirePos;
 
 use super::sink::PacketSink;
 use crate::advancements::trigger::{Event, TriggerKind};
@@ -550,14 +549,6 @@ fn relative(pos: BlockPos, d: Direction) -> BlockPos {
     )
 }
 
-fn wire(pos: BlockPos) -> WirePos {
-    WirePos {
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-    }
-}
-
 /// `ServerPlayer.sendSpawnProtectionMessage`. A hand as plugins number it (0 main, 1 off).
 fn hand_index(hand: Hand) -> u32 {
     match hand {
@@ -619,7 +610,7 @@ fn build_limit_message(sink: &dyn PacketSink, too_high: bool, limit: i32) {
 
 pub(crate) fn block_update(sink: &dyn PacketSink, level: &dyn PlayLevel, pos: BlockPos) {
     sink.send(&BlockUpdate {
-        pos: wire(pos),
+        pos,
         state: i32::from(level.block(pos).0),
     });
 }

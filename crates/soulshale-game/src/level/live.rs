@@ -134,15 +134,8 @@ pub fn level_event_packet(event: i32, pos: BlockPos, data: i32, global: bool) ->
     let mut body = Vec::with_capacity(20);
     write_varint(&mut body, ids::LEVEL_EVENT);
     body.extend_from_slice(&event.to_be_bytes());
-    body.extend_from_slice(&block_pos_long(pos).to_be_bytes());
+    body.extend_from_slice(&pos.as_long().to_be_bytes());
     body.extend_from_slice(&data.to_be_bytes());
     body.push(u8::from(global));
     SharedPacket::new(body)
-}
-
-/// `BlockPos.asLong`.
-pub fn block_pos_long(pos: BlockPos) -> i64 {
-    ((i64::from(pos.x) & 0x3FF_FFFF) << 38)
-        | ((i64::from(pos.z) & 0x3FF_FFFF) << 12)
-        | (i64::from(pos.y) & 0xFFF)
 }

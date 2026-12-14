@@ -741,12 +741,12 @@ fn read_base(d: &mut Decor, tag: &Compound, flags: &mut EntityFlags) {
     d.name = tag
         .get("CustomName")
         .and_then(crate::mob::nbt::tag_component);
-    d.name_visible = flag(tag, "CustomNameVisible");
-    d.silent = flag(tag, "Silent");
-    d.invulnerable = flag(tag, "Invulnerable");
-    flags.set(EntityFlags::GLOWING, flag(tag, "Glowing"));
-    flags.set(EntityFlags::NO_GRAVITY, flag(tag, "NoGravity"));
-    flags.set(EntityFlags::ON_GROUND, flag(tag, "OnGround"));
+    d.name_visible = tag.get_bool_or("CustomNameVisible", false);
+    d.silent = tag.get_bool_or("Silent", false);
+    d.invulnerable = tag.get_bool_or("Invulnerable", false);
+    flags.set(EntityFlags::GLOWING, tag.get_bool_or("Glowing", false));
+    flags.set(EntityFlags::NO_GRAVITY, tag.get_bool_or("NoGravity", false));
+    flags.set(EntityFlags::ON_GROUND, tag.get_bool_or("OnGround", false));
 }
 
 /// The kind keys `load` reads for `kind` (the others stay in [`Decor::extra`]).
@@ -844,14 +844,6 @@ fn or_default(nbt: &mut Compound, name: &str, value: Tag) {
     if nbt.get(name).is_none() {
         nbt.insert(name, value);
     }
-}
-
-/// `ValueInput.getBooleanOr(name, false)`: `byteValue() != 0` of any number, so `256` is
-/// `false`.
-pub(crate) fn flag(nbt: &Compound, name: &str) -> bool {
-    nbt.get(name)
-        .and_then(crate::mob::entity_nbt::bool_value)
-        .unwrap_or(false)
 }
 
 pub(crate) fn int(nbt: &Compound, name: &str) -> Option<i32> {
@@ -1056,9 +1048,9 @@ mod flag_tests {
         c.insert("Glowing", Tag::Int(256));
         c.insert("Silent", Tag::Int(257));
         c.insert("Fixed", Tag::Double(1.5));
-        assert!(!flag(&c, "Glowing"));
-        assert!(flag(&c, "Silent"));
-        assert!(flag(&c, "Fixed"));
-        assert!(!flag(&c, "Invisible"));
+        assert!(!c.get_bool_or("Glowing", false));
+        assert!(c.get_bool_or("Silent", false));
+        assert!(c.get_bool_or("Fixed", false));
+        assert!(!c.get_bool_or("Invisible", false));
     }
 }

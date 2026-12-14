@@ -26,6 +26,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+use soulshale_base::BlockPos;
 use soulshale_protocol::codec::Reader;
 use soulshale_protocol::ids::play::clientbound as ids;
 
@@ -184,14 +185,8 @@ fn dig_action_pos(body: &[u8]) -> Option<(i32, i32, i32)> {
 
 /// `BlockPos.of(long)`.
 fn block_pos(long: i64) -> (i32, i32, i32) {
-    let x = long >> 38;
-    let y = (long << 52) >> 52;
-    let z = (long << 26) >> 38;
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the packed fields are 26, 12 and 26 bits wide"
-    )]
-    (x as i32, y as i32, z as i32)
+    let BlockPos { x, y, z } = BlockPos::from_long(long);
+    (x, y, z)
 }
 
 /// Each player's runs of consecutive `block_update` lines in chunk order (each chunk's in the

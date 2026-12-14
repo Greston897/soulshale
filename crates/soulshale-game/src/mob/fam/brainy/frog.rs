@@ -13,7 +13,7 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::goat::{Jumper, long_jump_specs};
-use super::{SpawnContext, nbt_bool, nbt_int, sound_at, spec, state, state_mut};
+use super::{SpawnContext, nbt_int, sound_at, spec, state, state_mut};
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Shape, Spec, for_manhattan};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -583,7 +583,7 @@ pub fn load(m: &mut MobData, tag: &Compound) {
     if m.kind == Kind::Tadpole {
         let s = state_mut(m);
         s.tadpole_age = nbt_int(tag, "Age", 0);
-        m.age_locked = nbt_bool(tag, "AgeLocked", false);
+        m.age_locked = tag.get_bool_or("AgeLocked", false);
         return;
     }
     if let Some(Tag::String(v)) = tag.get("variant")

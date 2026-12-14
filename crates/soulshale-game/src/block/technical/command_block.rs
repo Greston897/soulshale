@@ -51,13 +51,6 @@ impl Default for BaseCommandBlock {
     }
 }
 
-/// `ValueInput.getBooleanOr`: `byteValue() != 0` of any number.
-fn flag(nbt: &Compound, key: &str, default: bool) -> bool {
-    nbt.get(key)
-        .and_then(crate::mob::entity_nbt::bool_value)
-        .unwrap_or(default)
-}
-
 /// `BlockEntity.parseCustomNameSafe`.
 fn component(nbt: &Compound, key: &str) -> Option<Component> {
     nbt.get(key).map(Component::from_nbt)
@@ -75,13 +68,13 @@ impl BaseCommandBlock {
             _ => 0,
         };
         self.custom_name = component(nbt, "CustomName");
-        self.track_output = flag(nbt, "TrackOutput", true);
+        self.track_output = nbt.get_bool_or("TrackOutput", true);
         self.last_output = if self.track_output {
             component(nbt, "LastOutput")
         } else {
             None
         };
-        self.update_last_execution = flag(nbt, "UpdateLastExecution", true);
+        self.update_last_execution = nbt.get_bool_or("UpdateLastExecution", true);
         self.last_execution = match nbt.get("LastExecution") {
             Some(Tag::Long(v)) if self.update_last_execution => *v,
             _ => -1,
@@ -149,10 +142,10 @@ impl CommandBlock {
     /// `loadAdditional`.
     pub fn load(&mut self, nbt: &Compound) {
         self.base.load(nbt);
-        self.powered = flag(nbt, "powered", false);
-        self.condition_met = flag(nbt, "conditionMet", false);
+        self.powered = nbt.get_bool_or("powered", false);
+        self.condition_met = nbt.get_bool_or("conditionMet", false);
         // `setAutomatic` before the block entity is in a level schedules nothing.
-        self.auto = flag(nbt, "auto", false);
+        self.auto = nbt.get_bool_or("auto", false);
     }
 
     /// `saveAdditional`.
@@ -665,11 +658,7 @@ pub(super) fn open(level: &mut Level, pos: BlockPos, editor: &Editor<'_>) {
     let kind = level.block(pos).block().info().block_entity;
     editor.sink.send(
         &soulshale_protocol::packets::play::clientbound::BlockEntityData {
-            pos: soulshale_protocol::types::BlockPos {
-                x: pos.x,
-                y: pos.y,
-                z: pos.z,
-            },
+            pos,
             kind: i32::from(kind),
             nbt: bytes,
         },
@@ -695,7 +684,7 @@ pub fn handle(level: &mut Level, packet: SetCommandBlock, editor: &Editor<'_>) {
         editor.message(Component::translatable("advMode.notAllowed", vec![]));
         return;
     }
-    let pos = BlockPos::new(packet.pos.x, packet.pos.y, packet.pos.z);
+    let pos = packet.pos;
     if command_block(level, pos).is_none() {
         return;
     }
@@ -787,11 +776,11 @@ mod tests {
         nbt.insert("auto", Tag::Int(256));
         nbt.insert("TrackOutput", Tag::Short(0));
         nbt.insert("conditionMet", Tag::String("1".into()));
-        assert!(flag(&nbt, "powered", false));
-        assert!(!flag(&nbt, "auto", true));
-        assert!(!flag(&nbt, "TrackOutput", true));
-        assert!(!flag(&nbt, "conditionMet", false));
-        assert!(flag(&nbt, "UpdateLastExecution", true));
+        assert!(nbt.get_bool_or("powered", false));
+        assert!(!nbt.get_bool_or("auto", true));
+        assert!(!nbt.get_bool_or("TrackOutput", true));
+        assert!(!nbt.get_bool_or("conditionMet", false));
+        assert!(nbt.get_bool_or("UpdateLastExecution", true));
     }
 
     #[test]

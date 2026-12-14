@@ -1117,8 +1117,8 @@ fn biome_retrogen(
     let target = target
         .and_then(ChunkStatus::by_name)
         .ok_or_else(|| invalid(format!("chunk {pos:?}: retrogen without a target status")))?;
-    let below_zero = tag.get("has_below_zero_retrogen").and_then(Tag::as_i64) == Some(1)
-        || tag.get("missing_bedrock").is_some();
+    let below_zero =
+        tag.get_bool_or("has_below_zero_retrogen", false) || tag.get("missing_bedrock").is_some();
     let kept = (!rerun.is_empty() || below_zero).then(|| {
         tag.insert("statuses_to_rerun", List(rerun));
         Tag::Compound(tag)

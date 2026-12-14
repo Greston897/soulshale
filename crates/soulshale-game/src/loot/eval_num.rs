@@ -41,14 +41,7 @@ impl<'t> Eval<'t, '_> {
             IntProvider::Uniform(range) => {
                 let min = self.int_unsafe(&range.0)?;
                 let max = self.int_unsafe(&range.1)?;
-                // `Mth.nextInt`.
-                if min >= max {
-                    return Ok(min);
-                }
-                match max.checked_sub(min).and_then(|d| d.checked_add(1)) {
-                    Some(bound) => self.rng.next_int(bound).wrapping_add(min),
-                    None => min,
-                }
+                super::next_int_between(&mut *self.rng, min, max)
             }
             IntProvider::Binomial(np) => {
                 let n = self.int_unsafe(&np.0)?;

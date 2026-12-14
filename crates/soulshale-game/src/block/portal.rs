@@ -350,7 +350,7 @@ impl Gateway {
             },
             cooldown: 0,
             exit,
-            exact: matches!(nbt.get("ExactTeleport"), Some(Tag::Byte(v)) if *v != 0),
+            exact: nbt.get_bool_or("ExactTeleport", false),
         }
     }
 

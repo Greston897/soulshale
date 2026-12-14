@@ -547,7 +547,7 @@ pub fn load(m: &mut MobData, tag: &Compound) {
     let s = ss_mut(m);
     s.reassess = true;
     if m.kind == Kind::Bogged {
-        ss_mut(m).sheared = crate::mob::entity_nbt::get_bool(tag, "sheared").unwrap_or(false);
+        ss_mut(m).sheared = tag.get_bool_or("sheared", false);
     }
 }
 

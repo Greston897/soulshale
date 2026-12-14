@@ -623,10 +623,7 @@ fn particle(v: &Value) -> Option<Particle> {
     let mut options = soulshale_nbt::Compound::new();
     for (k, v) in o {
         if k != "type" {
-            options.insert(
-                k.as_str(),
-                soulshale_protocol::item_defaults::json_to_nbt(v),
-            );
+            options.insert(k.as_str(), soulshale_nbt::json::to_nbt(v));
         }
     }
     crate::level::particle_options::from_options(&id, Some(&options)).ok()
@@ -1141,7 +1138,7 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
     );
     // `EntityType.create`: the constructor takes its seed and UUID like `/summon`'s.
     let (uuid, seed) = level.new_uuid_and_seed();
-    nbt.insert("UUID", crate::mob::nbt::uuid_tag(uuid));
+    nbt.insert("UUID", soulshale_nbt::Tag::uuid(uuid));
     level
         .load_entity_seeded(nbt, Some(seed))
         .then(|| level.entities.store.by_uuid(uuid))

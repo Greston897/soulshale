@@ -314,13 +314,7 @@ pub fn skull_entity_data(out: &mut Vec<u8>, s: &Skull, all: bool) {
 /// The skull's NBT (`Projectile` and `AbstractHurtingProjectile` fields and `dangerous`).
 pub fn save_skull(s: &Skull, out: &mut Compound) {
     if let Some(uuid) = s.owner_uuid {
-        let ints = vec![
-            (uuid >> 96) as u32 as i32,
-            (uuid >> 64) as u32 as i32,
-            (uuid >> 32) as u32 as i32,
-            uuid as u32 as i32,
-        ];
-        out.insert("Owner", Tag::IntArray(ints));
+        out.insert("Owner", Tag::uuid(uuid));
     }
     if s.left_owner {
         out.insert("LeftOwner", true);
@@ -332,32 +326,17 @@ pub fn save_skull(s: &Skull, out: &mut Compound) {
 
 /// Reads a skull's NBT.
 pub fn load_skull(tag: &Compound) -> Skull {
-    let owner_uuid = match tag.get("Owner") {
-        Some(Tag::IntArray(a)) if a.len() == 4 => Some(
-            a.iter()
-                .fold(0u128, |acc, &v| (acc << 32) | u128::from(v as u32)),
-        ),
-        _ => None,
-    };
+    let owner_uuid = tag.get_uuid("Owner");
     Skull {
         owner: None,
         owner_uuid,
-        dangerous: tag
-            .get("dangerous")
-            .and_then(Tag::as_i64)
-            .is_some_and(|v| v != 0),
+        dangerous: tag.get_bool_or("dangerous", false),
         acceleration_power: match tag.get("acceleration_power") {
             Some(Tag::Double(d)) if d.is_finite() => *d,
             _ => 0.1,
         },
-        left_owner: tag
-            .get("LeftOwner")
-            .and_then(Tag::as_i64)
-            .is_some_and(|v| v != 0),
-        has_been_shot: tag
-            .get("HasBeenShot")
-            .and_then(Tag::as_i64)
-            .is_some_and(|v| v != 0),
+        left_owner: tag.get_bool_or("LeftOwner", false),
+        has_been_shot: tag.get_bool_or("HasBeenShot", false),
         tick_count: 0,
     }
 }

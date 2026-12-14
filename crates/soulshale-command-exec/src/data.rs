@@ -302,7 +302,7 @@ pub fn apply_entity_nbt(
             .get("block_state")
             .and_then(soulshale_game::level::block_entity::read_state_codec)
             .unwrap_or_else(|| soulshale_data::block::ids::TNT.default_state());
-        let owner = soulshale_game::mob::nbt::uuid_key_of(data, "owner");
+        let owner = data.get_uuid("owner");
         let owner = owner.and_then(|u| entities.store.by_uuid(u));
         if let Some(tnt) = entities.primed_tnt_mut(id) {
             tnt.owner = owner;
@@ -336,7 +336,7 @@ pub fn apply_entity_nbt(
             rot.y_head_rot = y;
             e.set_rot(rot);
         }
-        if let Some(on_ground) = soulshale_game::mob::entity_nbt::get_bool(data, "OnGround") {
+        if let Some(on_ground) = data.get_bool("OnGround") {
             e.set_flags(soulshale_world::entity::EntityFlags::ON_GROUND, on_ground);
         }
         e.mark_data_dirty();
@@ -361,8 +361,8 @@ pub fn apply_entity_nbt(
             item.stack = soulshale_game::inventory::stack_from_nbt(c);
         }
         // `ItemEntity.readAdditionalSaveData`: who may pick it up and who threw it.
-        item.target = soulshale_game::mob::nbt::uuid_key_of(data, "Owner");
-        item.thrower = soulshale_game::mob::nbt::uuid_key_of(data, "Thrower");
+        item.target = data.get_uuid("Owner");
+        item.thrower = data.get_uuid("Thrower");
         let name = data
             .get("CustomName")
             .and_then(soulshale_game::mob::nbt::tag_component);

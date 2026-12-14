@@ -12,7 +12,7 @@ use soulshale_base::random::RandomSource;
 use soulshale_nbt::Compound;
 use soulshale_world::entity::EntityId;
 
-use super::{SpawnContext, nbt_bool, nbt_int, spec, state, state_mut};
+use super::{SpawnContext, nbt_int, spec, state, state_mut};
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Shape, Spec};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -311,7 +311,7 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         b
     };
     if ctx.group_index >= 2 {
-        m.age = -24000;
+        m.age = crate::mob::age_lock::baby_start_age(m.kind);
         m.baby = true;
     }
 }
@@ -567,7 +567,7 @@ pub fn save(m: &MobData, out: &mut Compound) {
 pub fn load(m: &mut MobData, tag: &Compound) {
     let s = state_mut(m);
     s.variant = nbt_int(tag, "Variant", 0).clamp(0, 4);
-    s.from_bucket = nbt_bool(tag, "FromBucket", false);
+    s.from_bucket = tag.get_bool_or("FromBucket", false);
 }
 
 // --- Behaviours -----------------------------------------------------------------------------

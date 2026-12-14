@@ -134,17 +134,8 @@ pub(super) fn uuid_from_longs(c: &Compound, most: &str, least: &str) -> Option<T
 }
 
 /// `AbstractUUIDFix.createUUIDTag`: four ints, most significant first.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "Java's `(int)` of the halves of a long"
-)]
-fn uuid_tag(most: i64, least: i64) -> Tag {
-    Tag::IntArray(vec![
-        (most >> 32) as i32,
-        most as i32,
-        (least >> 32) as i32,
-        least as i32,
-    ])
+pub(super) fn uuid_tag(most: i64, least: i64) -> Tag {
+    Tag::uuid((u128::from(most.cast_unsigned()) << 64) | u128::from(least.cast_unsigned()))
 }
 
 /// `AbstractUUIDFix.createUUIDFromString`: Java's lenient `UUID.fromString` (five hexadecimal

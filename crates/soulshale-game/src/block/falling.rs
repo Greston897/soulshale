@@ -985,22 +985,17 @@ fn landed_packets(level: &mut Level, id: EntityId, pos: BlockPos) {
         return;
     };
     let state = i32::from(level.block(pos).0);
-    let wire = soulshale_protocol::types::BlockPos {
-        x: pos.x,
-        y: pos.y,
-        z: pos.z,
-    };
     let range = f64::from(tracking_range());
     let out = level.output();
     out.push_nearby((
         at,
         range,
-        soulshale_protocol::SharedPacket::of(&BlockUpdate { pos: wire, state }),
+        soulshale_protocol::SharedPacket::of(&BlockUpdate { pos, state }),
     ));
     out.push_nearby((
         at,
         range,
-        soulshale_protocol::SharedPacket::of(&AddTransientBlock { pos: wire, state }),
+        soulshale_protocol::SharedPacket::of(&AddTransientBlock { pos, state }),
     ));
 }
 
@@ -1035,17 +1030,19 @@ pub fn save_data(d: &FallingBlockData, out: &mut soulshale_nbt::Compound) {
 /// writes, with Vanilla's defaults for missing keys. The start, the random and the movement
 /// state are not saved and stay.
 pub fn load_data(d: &mut FallingBlockData, tag: &soulshale_nbt::Compound) {
-    use crate::mob::entity_nbt::{get_bool, get_double, get_float, get_int};
+    use crate::mob::entity_nbt::{get_double, get_float, get_int};
     d.state = tag
         .get("BlockState")
         .and_then(crate::level::block_entity::read_state_codec)
         .unwrap_or_else(|| ids::SAND.default_state());
     d.time = get_int(tag, "Time").unwrap_or(0);
-    d.drop_item = get_bool(tag, "DropItem").unwrap_or(true);
-    d.hurt_entities = get_bool(tag, "HurtEntities").unwrap_or_else(|| is_anvil(d.state.block()));
+    d.drop_item = tag.get_bool_or("DropItem", true);
+    d.hurt_entities = tag
+        .get_bool("HurtEntities")
+        .unwrap_or_else(|| is_anvil(d.state.block()));
     d.fall_hurt_amount = get_float(tag, "FallHurtAmount").unwrap_or(0.0);
     d.fall_hurt_max = get_int(tag, "FallHurtMax").unwrap_or(40);
-    d.cancel_drop = get_bool(tag, "CancelDrop").unwrap_or(false);
+    d.cancel_drop = tag.get_bool_or("CancelDrop", false);
     d.fall_distance = get_double(tag, "fall_distance").unwrap_or(0.0);
     d.block_data = match tag.get("TileEntityData") {
         Some(soulshale_nbt::Tag::Compound(c)) => Some(Box::new(c.clone())),

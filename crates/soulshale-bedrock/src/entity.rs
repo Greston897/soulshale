@@ -305,7 +305,7 @@ pub fn read_data(raw: &[u8], kind: &str) -> Data {
                 }
                 Ok(_) => r.i64().map(|v| {
                     if index == 14 {
-                        let p = soulshale_protocol::types::BlockPos::unpack(v);
+                        let p = soulshale_protocol::types::BlockPos::from_long(v);
                         d.sleeping_pos = Some(Some([p.x, p.y, p.z]));
                     }
                 }),

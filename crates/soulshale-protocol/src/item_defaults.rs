@@ -20,27 +20,41 @@ use crate::item::InstalledRegistries;
 /// Sorted `(type id, wire value)` of one item.
 type Defaults = Box<[(u16, Box<[u8]>)]>;
 
-/// JSON as NBT for the component codecs (numbers as int, long or double; `null` as an empty
-/// compound).
-pub fn json_to_nbt(v: &serde_json::Value) -> Tag {
-    use serde_json::Value;
-    match v {
-        Value::Null => Tag::Compound(Compound::new()),
-        Value::Bool(b) => Tag::Byte(i8::from(*b)),
-        Value::Number(n) => match n.as_i64() {
-            Some(i) => i32::try_from(i).map_or(Tag::Long(i), Tag::Int),
-            None => Tag::Double(n.as_f64().unwrap_or(0.0)),
-        },
-        Value::String(s) => Tag::String(s.clone()),
-        Value::Array(a) => Tag::List(soulshale_nbt::List(a.iter().map(json_to_nbt).collect())),
-        Value::Object(o) => {
-            let mut c = Compound::new();
-            for (k, v) in o {
-                c.insert(k.clone(), json_to_nbt(v));
-            }
-            Tag::Compound(c)
-        }
+/// A data pack's JSON value of the component `type_id` as NBT: the pass-through NBT components
+/// (`custom_data`, `bucket_entity_data`, `entity_data`, `block_entity_data`: `CompoundTag.CODEC`)
+/// keep Vanilla's number types ([`soulshale_nbt::json::convert`]), the others are read by their
+/// typed codec ([`soulshale_nbt::json::to_nbt`]).
+pub fn component_json_to_nbt(type_id: u16, v: &serde_json::Value) -> Tag {
+    if [
+        ids::CUSTOM_DATA,
+        ids::BUCKET_ENTITY_DATA,
+        ids::ENTITY_DATA,
+        ids::BLOCK_ENTITY_DATA,
+    ]
+    .contains(&type_id)
+    {
+        soulshale_nbt::json::convert(v)
+    } else {
+        soulshale_nbt::json::to_nbt(v)
     }
+}
+
+/// A `components` object of a data pack (`DataComponentPatch` JSON, `!name` removes) as NBT,
+/// each value converted for its type ([`component_json_to_nbt`]).
+pub fn components_json_to_nbt(v: &serde_json::Value) -> Option<Compound> {
+    let object = v.as_object()?;
+    let mut c = Compound::with_capacity(object.len());
+    for (key, value) in object {
+        let t = conv::type_by_name(key.strip_prefix('!').unwrap_or(key));
+        c.insert(
+            key.as_str(),
+            t.map_or_else(
+                || soulshale_nbt::json::to_nbt(value),
+                |t| component_json_to_nbt(t, value),
+            ),
+        );
+    }
+    Some(c)
 }
 
 /// The `items.json` line of each item by name, indexed on first use.
@@ -76,7 +90,8 @@ fn compute(item: u16) -> Defaults {
         .iter()
         .filter_map(|(name, value)| {
             let t = conv::type_by_name(name)?;
-            let wire = conv::from_nbt(t, &json_to_nbt(value), &InstalledRegistries).ok()?;
+            let wire =
+                conv::from_nbt(t, &component_json_to_nbt(t, value), &InstalledRegistries).ok()?;
             Some((t, wire))
         })
         .collect();
@@ -278,5 +293,28 @@ mod tests {
         assert!(values_equal(ids::CUSTOM_DATA, &enc(&a), &enc(&b)));
         b.insert("z", 3);
         assert!(!values_equal(ids::CUSTOM_DATA, &enc(&a), &enc(&b)));
+    }
+
+    /// `custom_data` is `CompoundTag.CODEC`: a data pack's `{"a": 1}` is `{a: 1b}` like
+    /// `JsonOps.convertTo(NbtOps)`; typed components keep ints.
+    #[test]
+    fn pass_through_components_keep_json_ops_number_types() {
+        let json = serde_json::json!({"a": 1, "b": 0.5});
+        let Tag::Compound(custom) = component_json_to_nbt(ids::CUSTOM_DATA, &json) else {
+            panic!("compound");
+        };
+        assert_eq!(custom.get("a"), Some(&Tag::Byte(1)));
+        assert_eq!(custom.get("b"), Some(&Tag::Float(0.5)));
+        let Tag::Compound(typed) = component_json_to_nbt(ids::DAMAGE, &json) else {
+            panic!("compound");
+        };
+        assert_eq!(typed.get("a"), Some(&Tag::Int(1)));
+        let patch = components_json_to_nbt(
+            &serde_json::json!({"!custom_data": {}, "minecraft:custom_data": {"a": 1}}),
+        );
+        assert_eq!(
+            patch.and_then(|c| c.get("minecraft:custom_data").cloned()),
+            Some(Tag::Compound(Compound::new().with("a", 1i8)))
+        );
     }
 }

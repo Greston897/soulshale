@@ -217,10 +217,7 @@ pub fn profile_nbt(global: &crate::Parts<'_>, uuid: u128) -> Option<Tag> {
         .into_iter()
         .find(|p| p.uuid.0 == uuid)?;
     let mut profile = Compound::default();
-    profile.insert(
-        "id",
-        Tag::IntArray(soulshale_nbt::snbt::uuid_to_ints(uuid).to_vec()),
-    );
+    profile.insert("id", Tag::uuid(uuid));
     profile.insert("name", Tag::String(entry.name.clone()));
     let properties: Vec<Tag> = entry
         .info

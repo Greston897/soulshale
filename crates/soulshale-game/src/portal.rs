@@ -185,7 +185,7 @@ impl PortalState {
                 _ => 0,
             },
             process: None,
-            seen_credits: matches!(data.get("seenCredits"), Some(Tag::Byte(v)) if *v != 0),
+            seen_credits: data.get_bool_or("seenCredits", false),
             won_game: false,
         }
     }

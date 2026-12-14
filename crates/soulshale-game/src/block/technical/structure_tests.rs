@@ -8,7 +8,6 @@ use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::serverbound::SetStructureBlock;
-use soulshale_protocol::types::BlockPos as WirePos;
 use soulshale_worldgen::template::StructureTemplateManager;
 use soulshale_worldgen::template::structure::StructureTemplate;
 use soulshale_worldgen::template::transform::{Mirror, Rotation};
@@ -72,11 +71,7 @@ fn packet(
     size: [i32; 3],
 ) -> SetStructureBlock {
     SetStructureBlock {
-        pos: WirePos {
-            x: BLOCK.x,
-            y: BLOCK.y,
-            z: BLOCK.z,
-        },
+        pos: BLOCK,
         update_type,
         mode: match mode {
             Mode::Save => 0,
