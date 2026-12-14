@@ -535,6 +535,10 @@ pub struct Survival {
     /// ([`do_tick_ai`]): Vanilla pushes and touches the entities from there, then
     /// `tickPlayer` puts the player back where its client has it.
     pub server_step: Vec3,
+    /// The player stands where [`Self::server_step`] took it: from its travel in `aiStep` to
+    /// the end of `ServerPlayer.doTick` (`tickPlayer` puts it back only then), so what happens
+    /// to it meanwhile (a death and its drops) happens there.
+    pub at_server_step: bool,
     /// `mainSupportingBlockPos` and `onGroundNoBlocks`: checked by every move that sets the
     /// ground state (the client's moves, the server's own vertical moves), read by
     /// `getOnPos` (step sounds, sprint particles, fall damage, friction).

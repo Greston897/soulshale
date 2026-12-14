@@ -369,6 +369,7 @@ pub fn do_tick_ai(
                 entity.set_velocity(Vec3::ZERO);
             }
             player.survival.server_step = step;
+            player.survival.at_server_step = true;
             // Its way counts for the block effects of the tick like the moves of the packets
             // (a spectator's `noPhysics` move records none).
             if let Some(way) = vertical.way
@@ -576,6 +577,7 @@ pub fn do_tick_end(
         player.survival.synced_ticks_frozen = player.survival.ticks_frozen;
         entity.mark_data_dirty();
     }
+    player.survival.at_server_step = false;
     result
 }
 

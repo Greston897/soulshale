@@ -111,6 +111,7 @@ impl Connection {
                         known_movement: self.movement.known_movement,
                         pos: a.pos,
                         rot: (a.y_rot, a.x_rot),
+                        on_ground: a.on_ground,
                     });
                 }
             }

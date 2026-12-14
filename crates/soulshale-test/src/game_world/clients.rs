@@ -461,15 +461,16 @@ impl GameWorld {
                 continue;
             };
             let (aabb, uuid) = (entity.aabb(), entity.uuid());
-            // `Player.aiStep` → `touch`: item entities in the box grown by (1, 0.5, 1), where
-            // the player's server-side travel took it (like `WorldPlayers::tick_connections`);
-            // a dead player touches nothing.
+            // `Player.aiStep` → `touch`: item entities in the touch area (a passenger's spans
+            // its vehicle), where the player's server-side travel took it (like
+            // `WorldPlayers::tick_connections`); a dead player touches nothing.
             if player.game_mode != soulshale_config::GameMode::Spectator
                 && player.survival.health > 0.0
             {
                 let entities = &mut self.level.entities;
                 let step = player.survival.server_step;
-                let reach = aabb.offset(step.x, step.y, step.z).inflate(1.0, 0.5, 1.0);
+                let own = aabb.offset(step.x, step.y, step.z);
+                let reach = soulshale_game::mob::living::player_touch_area(entities, id, own);
                 let mut near = Vec::new();
                 entities
                     .store

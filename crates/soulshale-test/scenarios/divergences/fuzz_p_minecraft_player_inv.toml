@@ -1,3 +1,0 @@
-tick = 25
-cause = "Random parity scenario seed 20801113 (player digs the dirt below, a minecart next to it): the player picks the dirt drop up at tick 25, Vanilla later (pickup delay or reach of the falling item). No dupe: the item entity is gone and one dirt is in the inventory"
-owner = "gameplay-developer #1367"

@@ -226,6 +226,10 @@ pub fn player_ai_step_end(
     {
         e.set_pos(home + step);
     }
+    // The entity stands at the step itself meanwhile.
+    let at_step = ents
+        .player_mut(player)
+        .map(|p| std::mem::replace(&mut p.survival.at_server_step, false));
     // `autoSpinAttackTicks`: `checkAutoSpinAttack` before `pushEntities`.
     crate::trident::check_spin_attack(level, ents, env, cx, player);
     // `Entity.push` does nothing for a spectator (`noPhysics`).
@@ -233,25 +237,53 @@ pub fn player_ai_step_end(
         player_push_entities(&level.chunks, ents, cx.team_push.as_ref(), player);
     }
     let touches = !spectator && ents.player(player).is_some_and(|p| p.survival.health > 0.0);
-    if touches {
-        super::super::fam::undead::cubes::player_touch(level, ents, env, cx, player);
-        if let Some(reach) = ents
+    if touches
+        && let Some(reach) = ents
             .store
             .get(player)
-            .map(|e| e.aabb().inflate(1.0, 0.5, 1.0))
-        {
-            touch_more(ents, &reach);
-        }
+            .map(|e| player_touch_area(ents, player, e.aabb()))
+    {
+        super::super::fam::undead::cubes::player_touch(level, ents, env, cx, player, &reach);
+        touch_more(ents, &reach);
     }
     if step != Vec3::ZERO
         && let Some(mut e) = ents.store.get_mut(player)
     {
         e.set_pos(home);
     }
+    if let (Some(at), Some(p)) = (at_step, ents.player_mut(player)) {
+        p.survival.at_server_step = at;
+    }
     // `Player.aiStep` ends with `handleShoulderEntities`.
     let mut ids = std::mem::take(&mut cx.ids);
     crate::survival::shoulder::handle(ents, env, player, &mut ids);
     cx.ids = ids;
+}
+
+/// The area `Player.aiStep` touches entities in, for a player whose box is `own`: a
+/// passenger of a vehicle that is not removed touches the box spanning it and its vehicle,
+/// grown by (1, 0, 1); any other player its box grown by (1, 0.5, 1).
+pub fn player_touch_area(
+    ents: &super::super::Entities,
+    player: EntityId,
+    own: soulshale_base::Aabb,
+) -> soulshale_base::Aabb {
+    match ents
+        .vehicle_of(player)
+        .and_then(|v| ents.store.get(v))
+        .map(|v| v.aabb())
+    {
+        Some(b) => soulshale_base::Aabb::new(
+            own.min_x.min(b.min_x),
+            own.min_y.min(b.min_y),
+            own.min_z.min(b.min_z),
+            own.max_x.max(b.max_x),
+            own.max_y.max(b.max_y),
+            own.max_z.max(b.max_z),
+        )
+        .inflate(1.0, 0.0, 1.0),
+        None => own.inflate(1.0, 0.5, 1.0),
+    }
 }
 
 /// `LivingEntity.pushEntities` of a player ([`player_ai_step_end`]): it pushes and is pushed

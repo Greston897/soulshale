@@ -4,25 +4,19 @@
 use super::*;
 
 /// `Player.touch` → `AbstractCubeMob.playerTouch` at the end of the player's `aiStep`
-/// ([`crate::mob::living::player_ai_step_end`]): the cubes in its box grown by (1, 0.5, 1)
-/// that deal damage hurt it.
+/// ([`crate::mob::living::player_ai_step_end`]): the cubes in its touch `area`
+/// ([`crate::mob::living::player_touch_area`]) that deal damage hurt it.
 pub fn player_touch(
     level: &Level,
     ents: &mut crate::entities::Entities,
     env: &mut crate::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
     player: EntityId,
+    area: &soulshale_base::Aabb,
 ) {
-    let Some(area) = ents
-        .store
-        .get(player)
-        .map(|e| e.aabb().inflate(1.0, 0.5, 1.0))
-    else {
-        return;
-    };
     // Only mobs react: the players of a crowd are skipped without a look at their boxes.
     let mut cubes = Vec::new();
-    ents.store.for_each_non_player_in(&area, |id| {
+    ents.store.for_each_non_player_in(area, |id| {
         if ents
             .mob(id)
             .is_some_and(|m| matches!(m.kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube))

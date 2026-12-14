@@ -127,25 +127,7 @@ impl WorldPlayers {
             // dead player touches nothing.
             let step = player.survival.server_step;
             let own = aabb.offset(step.x, step.y, step.z);
-            let reach = match level
-                .entities
-                .vehicle_of(id)
-                .and_then(|v| level.entities.store.get(v))
-            {
-                Some(v) => {
-                    let b = v.aabb();
-                    soulshale_base::Aabb::new(
-                        own.min_x.min(b.min_x),
-                        own.min_y.min(b.min_y),
-                        own.min_z.min(b.min_z),
-                        own.max_x.max(b.max_x),
-                        own.max_y.max(b.max_y),
-                        own.max_z.max(b.max_z),
-                    )
-                    .inflate(1.0, 0.0, 1.0)
-                }
-                None => own.inflate(1.0, 0.5, 1.0),
-            };
+            let reach = soulshale_game::mob::living::player_touch_area(&level.entities, id, own);
             if !player.unseen() && player.survival.health > 0.0 {
                 pick_up_items(&ctx, level, player, &me, &reach, &mut lists);
             }

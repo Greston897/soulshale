@@ -102,10 +102,12 @@ pub enum EntityAction {
         hand: Hand,
         known_movement: Vec3,
         held: HeldAt,
-        /// The player's position and rotation (yaw, pitch) when the packet arrived: Vanilla
-        /// uses the item right then, before later moves of the tick.
+        /// The player's position, rotation (yaw, pitch) and ground contact when the packet
+        /// arrived: Vanilla uses the item right then, before later moves of the tick (a thrown
+        /// projectile takes the vertical known movement only off the ground).
         pos: Vec3,
         rot: (f32, f32),
+        on_ground: bool,
     },
     /// `use_item_on` with an item that acts on entities (spawn eggs, leads on fences).
     UseItemOn {
@@ -124,13 +126,14 @@ pub enum EntityAction {
     /// (`startUsingItem`), with the hands as they were then.
     StartUsing(Hand, HeldAt),
     /// `player_action` `RELEASE_USE_ITEM`: `releaseUsingItem` of the item in use, with the
-    /// hands, the known movement, the position and the rotation (yaw, pitch) of when the
-    /// packet came (a bow shoots from there).
+    /// hands, the known movement, the position, the rotation (yaw, pitch) and the ground
+    /// contact of when the packet came (a bow shoots from there).
     ReleaseUseItem {
         held: HeldAt,
         known_movement: Vec3,
         pos: Vec3,
         rot: (f32, f32),
+        on_ground: bool,
     },
     /// `player_command` `OPEN_INVENTORY` while riding: the vehicle's inventory opens
     /// (`HasCustomInventoryScreen`: chest boats).
@@ -895,6 +898,7 @@ impl Connection {
                             held: HeldAt::new(play.inventory.selected),
                             pos: state.body.pos,
                             rot: (state.body.y_rot, state.body.x_rot),
+                            on_ground: state.body.on_ground,
                         });
                     }
                 }
