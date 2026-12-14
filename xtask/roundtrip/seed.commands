@@ -173,7 +173,9 @@ summon minecraft:piglin 2.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b
 summon minecraft:hoglin 4.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,IsImmuneToZombification:1b}
 summon minecraft:iron_golem 6.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,PlayerCreated:1b}
 summon minecraft:snow_golem 8.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Pumpkin:0b}
-summon minecraft:enderman 10.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,carriedBlockState:{id:"minecraft:grass_block",properties:{snowy:"false"}}}
+# Invulnerable: rain hurts it and every hit teleports it with an unseeded random, so the chunk it
+# ends in and the sculk sensors its teleports reach would differ from run to run.
+summon minecraft:enderman 10.5 200.1 28.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,Silent:1b,carriedBlockState:{id:"minecraft:grass_block",properties:{snowy:"false"}}}
 summon minecraft:creeper 12.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,powered:1b,Fuse:30s,ExplosionRadius:3b}
 summon minecraft:pillager 14.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,PatrolLeader:1b,Patrolling:1b}
 summon minecraft:vex 16.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,life_ticks:1000000}
