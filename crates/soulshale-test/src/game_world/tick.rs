@@ -4,16 +4,13 @@ use super::clients::touch_orb;
 use super::{COMMAND_SERVER, ChunkBlocks, GameWorld, ITEM_LIFETIME, MIN_Y, PACK};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
-use soulshale_game::block::falling;
+use soulshale_game::block;
 use soulshale_game::entities::is_mob_kind;
 use soulshale_game::item_entity::ItemData;
 use soulshale_game::lightning;
 use soulshale_game::minecart::{self, MinecartKind};
-use soulshale_game::mob::{self, MobSettings, WorldAction, combat, projectile};
-use soulshale_game::survival::Effect;
-use soulshale_game::survival::damage::DamageSource;
-use soulshale_game::survival::player::{self as survival_player};
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::mob::{self, MobSettings, WorldAction};
+use soulshale_game::survival::{self, DamageSource, Effect, Rule};
 use soulshale_world::entity::EntityId;
 
 impl GameWorld {
@@ -36,7 +33,7 @@ impl GameWorld {
         if !anger.is_empty() {
             self.with_env(|level, ents, env, cx| {
                 for (player, only_if_seen) in anger {
-                    soulshale_game::mob::fam::brainy::piglin::anger_nearby_piglins(
+                    soulshale_game::mob::anger_nearby_piglins(
                         level,
                         ents,
                         env,
@@ -93,7 +90,7 @@ impl GameWorld {
                 continue;
             }
             if kind == ids::OMINOUS_ITEM_SPAWNER {
-                soulshale_game::block::trial_spawner::tick_item_spawner(&mut self.level, id);
+                soulshale_game::block::tick_item_spawner(&mut self.level, id);
                 self.spawn_drops();
                 continue;
             }
@@ -101,10 +98,10 @@ impl GameWorld {
                 // The entities a landing block hurts take the damage (and drop their loot)
                 // before it lands.
                 let (level, mobs) = (&mut self.level, &mut self.mobs);
-                if let Some(resume) = falling::tick_until_hurt(level, id, false, mobs) {
+                if let Some(resume) = block::tick_until_hurt(level, id, false, mobs) {
                     self.explosion_hurts();
                     self.spawn_drops();
-                    falling::resume_tick(&mut self.level, id, resume, false, &mut self.mobs);
+                    block::resume_tick(&mut self.level, id, resume, false, &mut self.mobs);
                 }
                 self.portal_travel_now();
                 continue;
@@ -120,8 +117,8 @@ impl GameWorld {
                 }
                 self.tick_client_dig(id);
                 if let Some(p) = self.level.entities.player_mut(id) {
-                    soulshale_game::block::sculk_shrieker::tick_player_tracker(p);
-                    survival_player::tick_entity(p);
+                    soulshale_game::block::tick_player_tracker(p);
+                    survival::tick_entity(p);
                 }
                 continue;
             }
@@ -135,7 +132,7 @@ impl GameWorld {
         // Leads after the entities (`WorldMobs` of the server): orphaned leads, gone knots.
         let discarded = self.with_env(|level, ents, env, _| {
             let mut discarded = Vec::new();
-            soulshale_game::mob::tame::tick_leashes(level, ents, env, &mut discarded);
+            soulshale_game::mob::tick_leashes(level, ents, env, &mut discarded);
             discarded
         });
         for d in discarded {
@@ -200,10 +197,10 @@ impl GameWorld {
     #[inline]
     fn tick_other_entity(&mut self, id: EntityId, kind: EntityTypeId, pos: Vec3) {
         let is_mob = is_mob_kind(kind);
-        let is_special = mob::boss::special::is_special_kind(kind);
+        let is_special = mob::is_special_kind(kind);
         let is_minecart = MinecartKind::of(kind).is_some();
         let is_boat = soulshale_game::vehicle::BoatKind::of(kind).is_some();
-        let is_missile = soulshale_game::mob::missile::is_missile_kind(kind);
+        let is_missile = soulshale_game::mob::is_missile_kind(kind);
         let is_decor = soulshale_game::decoration::ticks(kind);
         if !is_mob
             && !is_special
@@ -211,7 +208,7 @@ impl GameWorld {
             && !is_boat
             && !is_missile
             && !is_decor
-            && !projectile::is_arrow_kind(kind)
+            && !mob::is_arrow_kind(kind)
             && kind != ids::EXPERIENCE_ORB
             && kind != ids::AREA_EFFECT_CLOUD
         {
@@ -255,19 +252,19 @@ impl GameWorld {
             if is_mob {
                 mob::tick(level, ents, env, cx, id);
             } else if is_special {
-                mob::boss::special::tick(level, ents, env, cx, id);
+                mob::special_tick(level, ents, env, cx, id);
             } else if is_minecart {
                 minecart::tick(level, ents, env, cx, id);
             } else if is_boat {
                 soulshale_game::vehicle::tick_boat(level, ents, env, cx, id);
-            } else if projectile::is_arrow_kind(kind) {
-                projectile::tick_arrow(level, ents, env, cx, id);
+            } else if mob::is_arrow_kind(kind) {
+                mob::tick_arrow(level, ents, env, cx, id);
             } else if is_missile {
-                soulshale_game::mob::missile::tick(level, ents, env, cx, id);
+                soulshale_game::mob::missile_tick(level, ents, env, cx, id);
             } else if is_decor {
                 soulshale_game::decoration::tick(level, ents, env, cx, id);
             } else {
-                soulshale_game::effect::cloud::tick(level, ents, env, cx, id);
+                soulshale_game::effect::cloud_tick(level, ents, env, cx, id);
             }
         });
         if !self.mobs.actions.is_empty() {
@@ -351,9 +348,7 @@ impl GameWorld {
                 }
                 WorldAction::PearlLanding(pearl) => {
                     self.with_env(|level, ents, env, cx| {
-                        soulshale_game::mob::fam::wildlife::ender_pearl::land_after(
-                            level, ents, env, cx, pearl,
-                        );
+                        soulshale_game::mob::land_after(level, ents, env, cx, pearl);
                     });
                 }
                 other => {
@@ -376,7 +371,7 @@ impl GameWorld {
         let hurts = std::mem::take(&mut self.level.output().explosion_hurts);
         let falling = std::mem::take(&mut self.level.output().falling_hurts);
         self.with_env(|level, ents, env, cx| {
-            soulshale_game::block::falling::apply_falling_hurts(level, ents, env, cx, falling);
+            soulshale_game::block::apply_falling_hurts(level, ents, env, cx, falling);
             for hurt in hurts {
                 hurt.aim(ents);
                 let mut source = match (hurt.source, hurt.indirect) {
@@ -385,12 +380,12 @@ impl GameWorld {
                     _ if hurt.damage.is_some() => {
                         let (kind, by_user) = hurt.damage.unwrap_or((env.types.explosion, false));
                         match hurt.source.filter(|_| by_user) {
-                            Some(user) => combat::entity_source(ents, kind, user, user),
+                            Some(user) => mob::entity_source(ents, kind, user, user),
                             None => DamageSource::of(kind),
                         }
                     }
                     (Some(direct), Some(cause)) => {
-                        combat::entity_source(ents, env.types.player_explosion, cause, direct)
+                        mob::entity_source(ents, env.types.player_explosion, cause, direct)
                     }
                     (direct, _) => {
                         let mut source = DamageSource::of(env.types.explosion);
@@ -408,7 +403,7 @@ impl GameWorld {
                     minecart::hurt(ents, env, cx, hurt.target, source, hurt.amount);
                     continue;
                 }
-                combat::hurt(level, ents, env, cx, hurt.target, source, hurt.amount);
+                mob::combat_hurt(level, ents, env, cx, hurt.target, source, hurt.amount);
             }
         });
         // What the victims dropped (`dropAllDeathLoot`: items and experience orbs) comes
@@ -456,7 +451,7 @@ impl GameWorld {
                 && self.level.entities.player(victim).is_some()
                 && self.rules.bool(Rule::FORGIVE_DEAD_PLAYERS)
             {
-                soulshale_game::mob::common::tell_neutral_mobs_player_died(
+                soulshale_game::mob::tell_neutral_mobs_player_died(
                     &mut self.level.entities,
                     victim,
                 );
@@ -503,21 +498,18 @@ impl GameWorld {
             return;
         }
         // `Player.tick`'s sleep part.
-        soulshale_game::survival::sleep::update_sleeping_player_list(&mut self.level);
-        soulshale_game::survival::sleep::tick_players(
-            &mut self.level,
-            &soulshale_game::hooks::NoHooks,
-        );
+        soulshale_game::survival::update_sleeping_player_list(&mut self.level);
+        soulshale_game::survival::tick_players(&mut self.level, &soulshale_game::hooks::NoHooks);
         self.with_env(|level, ents, env, cx| {
             let mut solids = Vec::new();
             for &id in &players {
-                survival_player::forget_last_hurt_by_mob(ents, id, true);
+                survival::forget_last_hurt_by_mob(ents, id, true);
                 let result = {
                     let Some((mut entity, data)) = ents.player_entity_mut(id) else {
                         continue;
                     };
                     let std::ops::ControlFlow::Continue(result) =
-                        survival_player::do_tick_base(&mut entity, data, env)
+                        survival::do_tick_base(&mut entity, data, env)
                     else {
                         continue;
                     };
@@ -533,7 +525,7 @@ impl GameWorld {
                     let changed = data.equipment_changes(None);
                     if !changed.is_empty() || data.survival.equipment_dirty {
                         let slots: Vec<u8> = changed.iter().map(|(slot, _)| *slot).collect();
-                        let _ = soulshale_game::effect::living::player_equipment_update(
+                        let _ = soulshale_game::effect::player_equipment_update(
                             level.game_data(),
                             network_id,
                             data,
@@ -542,82 +534,68 @@ impl GameWorld {
                         );
                     }
                 }
-                survival_player::client_travel::server_step_solids(ents, id, &mut solids);
+                survival::server_step_solids(ents, id, &mut solids);
                 let result = {
                     let Some((mut entity, data)) = ents.player_entity_mut(id) else {
                         continue;
                     };
-                    survival_player::do_tick_ai(&mut entity, data, env, result, &solids)
+                    survival::do_tick_ai(&mut entity, data, env, result, &solids)
                 };
                 // `pushEntities` and `touch` at the end of the player's `aiStep`.
-                soulshale_game::mob::living::player_ai_step_end(
-                    level,
-                    ents,
-                    env,
-                    cx,
-                    id,
-                    |ents, reach| {
-                        // `touch` → `AbstractArrow.playerTouch`: arrows and tridents it picks
-                        // up.
-                        let mut near = Vec::new();
-                        ents.store.for_each_non_player_in(reach, |e| near.push(e));
-                        let mut players = ents.lend_players();
-                        let row = ents.player_row(id);
-                        let uuid = ents.store.get(id).map(|e| e.uuid());
-                        let mut thrown = Vec::new();
-                        for p in near {
-                            let Some(data) = row.and_then(|r| players.get_mut(r)) else {
-                                continue;
-                            };
-                            // `ItemEntity.playerTouch`, as for the client players.
-                            if let Some(item) = ents.item_mut(p) {
-                                let target_ok = item.target.is_none_or(|t| Some(t) == uuid);
-                                if item.pickup_delay != 0 || !target_ok || item.stack.is_empty() {
-                                    continue;
-                                }
-                                let infinite =
-                                    data.game_mode == soulshale_config::GameMode::Creative;
-                                let before = item.thrower.map(|t| (t, item.stack.clone()));
-                                if data.inventory.add(None, &mut item.stack, infinite) {
-                                    let rest = item.stack.clone();
-                                    if let Some((thrower, stack)) = before {
-                                        thrown.push((
-                                            thrower,
-                                            if rest.is_empty() { stack } else { rest.clone() },
-                                        ));
-                                    }
-                                    if rest.is_empty() {
-                                        ents.despawn(p);
-                                    }
-                                }
+                soulshale_game::mob::player_ai_step_end(level, ents, env, cx, id, |ents, reach| {
+                    // `touch` → `AbstractArrow.playerTouch`: arrows and tridents it picks
+                    // up.
+                    let mut near = Vec::new();
+                    ents.store.for_each_non_player_in(reach, |e| near.push(e));
+                    let mut players = ents.lend_players();
+                    let row = ents.player_row(id);
+                    let uuid = ents.store.get(id).map(|e| e.uuid());
+                    let mut thrown = Vec::new();
+                    for p in near {
+                        let Some(data) = row.and_then(|r| players.get_mut(r)) else {
+                            continue;
+                        };
+                        // `ItemEntity.playerTouch`, as for the client players.
+                        if let Some(item) = ents.item_mut(p) {
+                            let target_ok = item.target.is_none_or(|t| Some(t) == uuid);
+                            if item.pickup_delay != 0 || !target_ok || item.stack.is_empty() {
                                 continue;
                             }
-                            if soulshale_game::mob::projectile::try_pickup(ents, p, data, id) {
-                                ents.despawn(p);
+                            let infinite = data.game_mode == soulshale_config::GameMode::Creative;
+                            let before = item.thrower.map(|t| (t, item.stack.clone()));
+                            if data.inventory.add(None, &mut item.stack, infinite) {
+                                let rest = item.stack.clone();
+                                if let Some((thrower, stack)) = before {
+                                    thrown.push((
+                                        thrower,
+                                        if rest.is_empty() { stack } else { rest.clone() },
+                                    ));
+                                }
+                                if rest.is_empty() {
+                                    ents.despawn(p);
+                                }
                             }
+                            continue;
                         }
-                        // Then one of the touched orbs (`Util.getRandom`):
-                        // `ExperienceOrb.playerTouch`.
-                        if let Some(data) = row.and_then(|r| players.get_mut(r)) {
-                            touch_orb(level.game_data(), ents, data, reach);
+                        if soulshale_game::mob::try_pickup(ents, p, data, id) {
+                            ents.despawn(p);
                         }
-                        ents.restore_players(players);
-                        for (thrower, stack) in thrown {
-                            mob::animal::item_picked_up(
-                                level.game_data(),
-                                ents,
-                                id,
-                                thrower,
-                                &stack,
-                            );
-                        }
-                    },
-                );
+                    }
+                    // Then one of the touched orbs (`Util.getRandom`):
+                    // `ExperienceOrb.playerTouch`.
+                    if let Some(data) = row.and_then(|r| players.get_mut(r)) {
+                        touch_orb(level.game_data(), ents, data, reach);
+                    }
+                    ents.restore_players(players);
+                    for (thrower, stack) in thrown {
+                        mob::item_picked_up(level.game_data(), ents, id, thrower, &stack);
+                    }
+                });
                 let Some((mut entity, data)) = ents.player_entity_mut(id) else {
                     continue;
                 };
-                survival_player::do_tick_end(&mut entity, data, env, result);
-                soulshale_game::player::chorus::apply_pending_teleports(ents, env, id);
+                survival::do_tick_end(&mut entity, data, env, result);
+                soulshale_game::player::apply_pending_teleports(ents, env, id);
             }
             soulshale_game::spear::tick_players(level, ents, env, cx);
         });

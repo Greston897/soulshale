@@ -2,7 +2,7 @@
 //! change (`Boss.getBossBar`).
 
 use soulshale_game::boss_bar::BossBar;
-use soulshale_game::mob::boss::wither;
+use soulshale_game::mob;
 use soulshale_world::entity::EntityId;
 
 use super::WorldMobs;
@@ -63,13 +63,13 @@ impl WorldMobs {
         {
             return Some(fight.bar_mut());
         }
-        seed.map(|seed| wither::plugin_bar(&mut self.cx, id, seed))
+        seed.map(|seed| mob::plugin_bar(&mut self.cx, id, seed))
     }
 }
 
 impl WorldMobs {
     /// The world's dragon fight, for plugins (Bukkit's `DragonBattle`).
-    pub(crate) fn fight(&self) -> Option<&soulshale_game::mob::boss::dragon::fight::DragonFight> {
+    pub(crate) fn fight(&self) -> Option<&soulshale_game::mob::DragonFight> {
         self.fight.as_ref()
     }
 
@@ -77,10 +77,7 @@ impl WorldMobs {
     /// out of the world meanwhile); `None` without a fight.
     pub(crate) fn with_fight<R>(
         world: &mut crate::world::ServerWorld,
-        f: impl FnOnce(
-            &mut soulshale_game::mob::boss::dragon::fight::DragonFight,
-            &mut soulshale_game::level::Level,
-        ) -> R,
+        f: impl FnOnce(&mut soulshale_game::mob::DragonFight, &mut soulshale_game::level::Level) -> R,
     ) -> Option<R> {
         let mut fight = world.mobs.fight.take()?;
         let r = f(&mut fight, world.level_mut());

@@ -8,7 +8,7 @@ use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_data::entity::EntityTypeId;
 use soulshale_data::registry;
-use soulshale_game::level::timings::BlockCost;
+use soulshale_game::level::BlockCost;
 
 use super::{Finished, WorldProfile};
 

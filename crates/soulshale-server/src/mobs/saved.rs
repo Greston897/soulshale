@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicI32, Ordering};
 
-use soulshale_game::mob::boss::dragon::fight::DragonFight;
+use soulshale_game::mob::DragonFight;
 
 /// The dragon fight's saved data: the last state the fight wrote, taken by the next save.
 #[derive(Debug, Default)]

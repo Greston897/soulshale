@@ -252,10 +252,7 @@ pub trait PluginPorts: WorldPorts {
     )>;
 
     /// A plugin's action on the dragon fight; `None` when the world has none.
-    fn dragon_fight_act(
-        &mut self,
-        act: soulshale_game::mob::boss::dragon::fight::PluginAct,
-    ) -> Option<bool>;
+    fn dragon_fight_act(&mut self, act: soulshale_game::mob::PluginAct) -> Option<bool>;
 
     /// The hurts and effects of an explosion a plugin made in the level, as after one of the
     /// tick.
@@ -293,7 +290,7 @@ pub trait MobPorts {
     /// `world_gen_settings.dat`'s `bonus_chest`.
     fn bonus_chest(&self) -> bool;
     /// The dragon fight of the End.
-    fn fight(&self) -> Option<&soulshale_game::mob::boss::dragon::fight::DragonFight>;
+    fn fight(&self) -> Option<&soulshale_game::mob::DragonFight>;
     /// The boss bar of the boss `id` (`uuid`).
     fn boss_bar(&self, id: EntityId, uuid: u128) -> Option<&soulshale_game::boss_bar::BossBar>;
     /// The TNT limit per tick.

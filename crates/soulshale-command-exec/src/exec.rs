@@ -12,8 +12,7 @@ use soulshale_command::values::GameMode as ArgGameMode;
 use soulshale_config::GameMode;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
-use soulshale_game::player::chat::ChatMessage;
-use soulshale_game::player::join::{self, display_name, game_mode_name, set_game_mode};
+use soulshale_game::player::{self, ChatMessage, display_name, game_mode_name, set_game_mode};
 use soulshale_protocol::chat::ChatTypeBound;
 use soulshale_protocol::packets::play::clientbound::{PlayerInfoUpdate, info_action};
 use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
@@ -63,7 +62,7 @@ pub fn broadcast_game_mode(global: &Parts<'_>, uuid: u128, mode: GameMode) {
         global.roster.players.broadcast_info(
             &PlayerInfoUpdate {
                 actions: info_action::UPDATE_GAME_MODE,
-                ..join::player_info_add([&entry])
+                ..player::player_info_add([&entry])
             },
             None,
         );
@@ -83,7 +82,7 @@ fn apply_game_mode(
     let Some(id) = find_player(&level.entities, uuid) else {
         return false;
     };
-    let near_ground = mode != GameMode::Spectator && join::in_range_of_ground(level, id);
+    let near_ground = mode != GameMode::Spectator && player::in_range_of_ground(level, id);
     let Some(player) = level.entities.player_mut(id) else {
         return false;
     };
@@ -197,7 +196,7 @@ pub fn game_mode(
                 .world
                 .level
                 .rules()
-                .bool(soulshale_game::survival::rules::Rule::SEND_COMMAND_FEEDBACK);
+                .bool(soulshale_game::survival::Rule::SEND_COMMAND_FEEDBACK);
             if feedback && let Some((sink, _)) = global.roster.players.connection(Uuid(target.uuid))
             {
                 sink.send(
@@ -277,7 +276,7 @@ pub fn teleport_local(
     {
         let to = soulshale_game::hooks::Place::looking(pos, y_rot, x_rot);
         let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
-        let Some(place) = soulshale_game::player::movement::teleport_event(
+        let Some(place) = soulshale_game::player::teleport_event(
             Some(hooks),
             soulshale_game::hooks::HookWorld::of(level),
             id,
@@ -304,7 +303,7 @@ pub fn teleport_local(
         }
     }
     // `ServerPlayer.teleportTo`: a sleeper leaves its bed first.
-    soulshale_game::survival::sleep::stop_sleep_in_bed(
+    soulshale_game::survival::stop_sleep_in_bed(
         level,
         id,
         true,

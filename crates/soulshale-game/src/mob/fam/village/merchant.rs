@@ -15,7 +15,7 @@
 use soulshale_base::Vec3;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_nbt::{Compound, List, Tag};
-use soulshale_protocol::packets::play::clientbound::{MerchantOffers as OffersPacket, SoundSource};
+use soulshale_protocol::packets::play::clientbound::MerchantOffers as OffersPacket;
 use soulshale_world::entity::{EntityId, Pose};
 
 use super::{Merchant, state, state_mut};
@@ -68,26 +68,6 @@ pub fn load(m: &mut Merchant, tag: &Compound) {
     }
 }
 
-/// The trading fields of `Villager`'s NBT: `Xp`, `LastRestock`, `RestocksToday`.
-pub fn save_villager(m: &Merchant, out: &mut Compound) {
-    out.insert("Xp", m.villager_xp);
-    out.insert("LastRestock", m.last_restock);
-    out.insert("RestocksToday", m.restocks_today);
-}
-
-/// Reads [`save_villager`].
-pub fn load_villager(m: &mut Merchant, tag: &Compound) {
-    let int = |key: &str| {
-        tag.get(key)
-            .and_then(Tag::as_i64)
-            .and_then(|v| i32::try_from(v).ok())
-            .unwrap_or(0)
-    };
-    m.villager_xp = int("Xp");
-    m.restocks_today = int("RestocksToday");
-    m.last_restock = tag.get("LastRestock").and_then(Tag::as_i64).unwrap_or(0);
-}
-
 // --- Inventory (`SimpleContainer(8)`) -----------------------------------------------------------
 
 /// `getMaxStackSize(stack)` of a `SimpleContainer`.
@@ -126,6 +106,7 @@ pub fn container_add(slots: &mut [ItemStack], stack: ItemStack) -> ItemStack {
 }
 
 /// `SimpleContainer.canAddItem`.
+#[cfg(test)]
 pub fn can_add_item(m: &Merchant, stack: &ItemStack) -> bool {
     m.inventory.iter().any(|s| {
         s.is_empty()
@@ -1009,15 +990,6 @@ pub fn open_for_plugin(
     Ok(())
 }
 
-/// `customServerAiStep` of a merchant: it stops trading without offers
-/// (`(offers == null || offers.isEmpty()) && isTrading()`).
-pub fn check_trading(t: &mut Tick<'_, '_>) {
-    let s = &state(t.mob_ref()).merchant;
-    if s.trading_player.is_some() && s.offers.as_ref().is_none_or(|o| o.0.is_empty()) {
-        stop_trading(t);
-    }
-}
-
 /// The sound of the merchant's ambient sound while trading (`getAmbientSound`).
 pub fn ambient_sound(m: &MobData) -> &'static str {
     let trading = state(m).merchant.trading_player.is_some();
@@ -1028,9 +1000,6 @@ pub fn ambient_sound(m: &MobData) -> &'static str {
         (_, false) => "minecraft:entity.villager.ambient",
     }
 }
-
-/// `SoundSource` of merchant sounds.
-pub const SOURCE: SoundSource = SoundSource::Neutral;
 
 /// Writes merchant offers as the `Offers` tag (`MerchantOffers.CODEC`); zombie villagers keep
 /// the offers of the villager they were.

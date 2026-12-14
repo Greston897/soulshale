@@ -14,7 +14,7 @@ use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, BlockPredicateArg, BlockStateArg, GameValue};
 use soulshale_data::block::{BlockState, ids};
 use soulshale_game::level::{Level, update};
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::survival::Rule;
 use soulshale_protocol::packets::play::clientbound::{ChunkBiomeData, ChunksBiomes};
 use soulshale_protocol::text::{Arg, Component};
 

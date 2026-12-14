@@ -8,7 +8,7 @@ use soulshale_command::reader::StringReader;
 use soulshale_config::GameMode;
 use soulshale_game::level::Level;
 use soulshale_game::player::AdminRequest;
-use soulshale_game::survival::rules::{RULES, Rule, RuleType};
+use soulshale_game::survival::{RULES, Rule, RuleType};
 use soulshale_nbt::Tag;
 use soulshale_protocol::packets::play::clientbound::{GameRuleValues, SystemChat, TagQuery};
 use soulshale_protocol::packets::play::serverbound::GameRuleEntry;
@@ -47,8 +47,7 @@ pub(crate) fn handle(
     match request {
         AdminRequest::ChangeDifficulty(raw) => {
             // `Difficulty.STREAM_CODEC`: out-of-range ids wrap.
-            let difficulty =
-                soulshale_game::survival::rules::Difficulty::from_id(raw.rem_euclid(4));
+            let difficulty = soulshale_game::survival::Difficulty::from_id(raw.rem_euclid(4));
             if !gamemaster {
                 log::warn!(
                     "Player {name} tried to change difficulty to {} without required permissions",
@@ -185,7 +184,7 @@ pub(crate) fn handle(
                 return;
             }
             // `teleportTo(..., resetCamera = true)`.
-            crate::spectator::set_camera(&mut level.entities, id, None, true);
+            soulshale_game::player::set_camera(&mut level.entities, id, None, true);
             teleport_to_entity(level, global, frame, id, world, to);
         }
     }
@@ -334,8 +333,8 @@ fn broadcast_to_operators(global: &Global, rule: Rule, value: i32) {
 }
 
 /// `Difficulty.getDisplayName` in English, for the log.
-fn difficulty_display(d: soulshale_game::survival::rules::Difficulty) -> &'static str {
-    use soulshale_game::survival::rules::Difficulty;
+fn difficulty_display(d: soulshale_game::survival::Difficulty) -> &'static str {
+    use soulshale_game::survival::Difficulty;
     match d {
         Difficulty::Peaceful => "Peaceful",
         Difficulty::Easy => "Easy",

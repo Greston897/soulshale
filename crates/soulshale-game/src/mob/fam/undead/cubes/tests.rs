@@ -1,3 +1,4 @@
+use super::spawn::is_slime_chunk;
 use super::*;
 use crate::mob::fam::SpawnReason;
 use crate::survival::rules::Difficulty;

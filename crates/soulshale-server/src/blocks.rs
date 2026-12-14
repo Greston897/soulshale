@@ -15,7 +15,7 @@ use soulshale_game::item::{ItemStack, ToolTable};
 use soulshale_game::item_entity;
 use soulshale_game::level::Level;
 use soulshale_game::loot::LootTables;
-use soulshale_game::player::world::{PlayLevel, SoundSource};
+use soulshale_game::player::{PlayLevel, SoundSource};
 use soulshale_gamedata::GameData;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityStore};
 
@@ -97,16 +97,14 @@ fn game_data_of<'scope, 'env>(
                 .unwrap_or_default()
         },
     );
-    let variants = soulshale_game::mob::variants::Variants::load(
-        &|registry| json_entries(packs, registry),
-        &|tag| {
+    let variants =
+        soulshale_game::mob::Variants::load(&|registry| json_entries(packs, registry), &|tag| {
             packs
                 .tags("minecraft:worldgen/structure")
                 .and_then(|t| t.get(tag))
                 .cloned()
                 .unwrap_or_default()
-        },
-    );
+        });
     let environment = environment(packs);
     let mut loot = loot.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
     log::info!("Loaded {} loot tables", loot.len());
@@ -131,7 +129,7 @@ fn game_data_of<'scope, 'env>(
         registry_tags: std::sync::Arc::new(registry_tags),
         instruments,
         painting_variants,
-        compostables: soulshale_game::block::composter::load_providers(packs.roots()),
+        compostables: soulshale_game::block::load_providers(packs.roots()),
         jukebox_songs,
         variants: std::sync::Arc::new(variants),
         environment: std::sync::Arc::new(environment),
@@ -222,9 +220,7 @@ fn block_transformers(
 }
 
 /// The trial spawner configurations by id.
-fn trial_spawner_configs(
-    packs: &LoadedPacks,
-) -> soulshale_game::block::trial_spawner::TrialConfigs {
+fn trial_spawner_configs(packs: &LoadedPacks) -> soulshale_game::block::TrialConfigs {
     packs
         .registry("minecraft:trial_spawner")
         .map(|r| {
@@ -234,7 +230,7 @@ fn trial_spawner_configs(
                     let json = serde_json::from_str::<serde_json::Value>(e.json.get()).ok()?;
                     Some((
                         e.id.clone(),
-                        soulshale_game::block::trial_spawner::TrialConfig::from_json(&json),
+                        soulshale_game::block::TrialConfig::from_json(&json),
                     ))
                 })
                 .collect()
@@ -243,7 +239,7 @@ fn trial_spawner_configs(
 }
 
 /// The instruments in registry order.
-fn instruments(packs: &LoadedPacks) -> Vec<soulshale_game::player::items::Instrument> {
+fn instruments(packs: &LoadedPacks) -> Vec<soulshale_game::player::Instrument> {
     packs
         .registry("minecraft:instrument")
         .map(|r| {
@@ -252,10 +248,8 @@ fn instruments(packs: &LoadedPacks) -> Vec<soulshale_game::player::items::Instru
                 .map(|e| {
                     serde_json::from_str::<serde_json::Value>(e.json.get())
                         .ok()
-                        .and_then(|json| {
-                            soulshale_game::player::items::Instrument::from_json(&json)
-                        })
-                        .unwrap_or(soulshale_game::player::items::Instrument {
+                        .and_then(|json| soulshale_game::player::Instrument::from_json(&json))
+                        .unwrap_or(soulshale_game::player::Instrument {
                             sound: String::new(),
                             use_duration: 0.0,
                             range: 0.0,
@@ -299,7 +293,7 @@ fn registry_names(packs: &LoadedPacks, registry: &str) -> Vec<String> {
 }
 
 /// The jukebox songs in registry order.
-fn jukebox_songs(packs: &LoadedPacks) -> Vec<soulshale_game::block::jukebox::JukeboxSong> {
+fn jukebox_songs(packs: &LoadedPacks) -> Vec<soulshale_game::block::JukeboxSong> {
     packs
         .registry("minecraft:jukebox_song")
         .map(|r| {
@@ -308,7 +302,7 @@ fn jukebox_songs(packs: &LoadedPacks) -> Vec<soulshale_game::block::jukebox::Juk
                 .map(|e| {
                     let json =
                         serde_json::from_str::<serde_json::Value>(e.json.get()).unwrap_or_default();
-                    soulshale_game::block::jukebox::JukeboxSong::from_json(&e.id, &json)
+                    soulshale_game::block::JukeboxSong::from_json(&e.id, &json)
                 })
                 .collect()
         })
@@ -460,16 +454,16 @@ impl PlayLevel for WorldLevel<'_> {
     }
 
     fn lights_portal(&self, pos: BlockPos, forward: soulshale_base::Direction) -> bool {
-        soulshale_game::block::portal::lights_portal(self.level, pos, forward)
+        soulshale_game::block::lights_portal(self.level, pos, forward)
     }
 
     fn end_portal_frame_filled(&mut self, pos: BlockPos) {
-        use soulshale_game::block::portal;
+        use soulshale_game::block;
         self.level
             .update_neighbour_for_output_signal(pos, soulshale_data::block::ids::END_PORTAL_FRAME);
         self.level.level_event(None, 1503, pos, 0);
-        if let Some(corner) = portal::find_end_portal(self.level, pos) {
-            portal::open_end_portal(self.level, corner);
+        if let Some(corner) = block::find_end_portal(self.level, pos) {
+            block::open_end_portal(self.level, corner);
         }
     }
 
@@ -537,18 +531,11 @@ impl PlayLevel for WorldLevel<'_> {
         pickup_delay: i16,
         thrower: Option<u128>,
     ) {
-        soulshale_game::block::drops::spawn_item(
-            self.level,
-            pos,
-            stack,
-            velocity,
-            pickup_delay,
-            thrower,
-        );
+        soulshale_game::block::spawn_item(self.level, pos, stack, velocity, pickup_delay, thrower);
     }
 
     fn placed_by(&mut self, pos: BlockPos, state: BlockState) {
-        if soulshale_game::mob::boss::wither::is_wither_skull(state) {
+        if soulshale_game::mob::is_wither_skull(state) {
             self.level.output().summon_checks.push(pos);
         }
     }
@@ -560,7 +547,7 @@ impl PlayLevel for WorldLevel<'_> {
         source: Option<soulshale_world::entity::EntityId>,
         affected: Option<BlockState>,
     ) {
-        let context = soulshale_game::level::game_event::GameEventContext {
+        let context = soulshale_game::level::GameEventContext {
             source,
             affected,
             owner: None,
@@ -575,7 +562,7 @@ impl PlayLevel for WorldLevel<'_> {
     ) -> bool {
         // `new EndCrystal(...)`: the UUID comes from the new entity's own random, not the level's.
         let uuid = soulshale_game::seeds::new_entity_uuid(&self.level.seeds);
-        soulshale_game::mob::boss::dragon::fight::use_end_crystal(self.level, uuid, on, placing)
+        soulshale_game::mob::use_end_crystal(self.level, uuid, on, placing)
     }
 
     fn actor_moved(&mut self, pos: Vec3) {
@@ -615,7 +602,7 @@ impl PlayLevel for WorldLevel<'_> {
                 let is_actor = self.actor.is_some_and(|(a, _)| a == id);
                 if !is_actor
                     && !self.spectators.contains(&id)
-                    && soulshale_game::block::dispenser::blocks_building(self.level, id)
+                    && soulshale_game::block::blocks_building(self.level, id)
                 {
                     blocked = true;
                 }
@@ -703,7 +690,7 @@ pub fn tick_item(
             aabb.min_y + f64::from(0.2125_f32),
             (aabb.min_z + aabb.max_z) / 2.0,
         );
-        soulshale_game::mob::living::fluid_currents(level, fire.facts, aabb, eye)
+        soulshale_game::mob::fluid_currents(level, fire.facts, aabb, eye)
     };
     scratch.gone.clear();
     item_entity::solid_boxes(entities, id, &mut scratch.solid);

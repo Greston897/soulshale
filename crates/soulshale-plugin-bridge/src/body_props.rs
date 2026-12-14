@@ -2,15 +2,14 @@
 //! entity's body and their countdowns, Paper's freeze tick lock, the air drag, a pig's or
 //! strider's boost, a mob's despawning in peaceful and burning in the sun, the movement input
 //! of a living entity and whether a player counts for spawning. The game keeps them where
-//! Vanilla or Paper does ([`soulshale_game::mob::projectile::StuckArrows`],
-//! [`soulshale_game::plugin_state::entity::PaperState`]).
+//! Vanilla or Paper does ([`soulshale_game::mob::StuckArrows`],
+//! `soulshale_game::plugin_state::entity::PaperState`).
 
 use soulshale_abi::Value;
 use soulshale_abi::entities::prop;
 use soulshale_abi::status;
 use soulshale_game::entities::Entities;
-use soulshale_game::mob::projectile::StuckArrows;
-use soulshale_game::mob::{Family, Kind, MobData};
+use soulshale_game::mob::{Family, Kind, MobData, StuckArrows};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::entity_gaps::{boolean, flag, float, int, whole};
@@ -89,9 +88,7 @@ fn read(w: &impl ReadWorld, entity: u128, p: u32) -> Result<Value> {
         }
         prop::DESPAWNS_IN_PEACEFUL => {
             let kind = mob(ents, id)?.kind;
-            flag(soulshale_game::mob::living::despawns_in_peaceful(
-                ents, id, kind,
-            ))
+            flag(soulshale_game::mob::despawns_in_peaceful(ents, id, kind))
         }
         prop::BURNS_IN_DAY => {
             mob(ents, id)?;
@@ -116,7 +113,7 @@ fn air_drag(w: &impl ReadWorld, ents: &Entities, id: EntityId, entity: u128) -> 
             reason = "Vanilla reads the attribute as a float"
         )]
         let modifier = m.attrs.air_drag_modifier as f32;
-        return Ok(soulshale_game::plugin_state::extra::living_air_drag(
+        return Ok(soulshale_game::plugin_state::living_air_drag(
             Some(m),
             modifier,
         ));
@@ -129,12 +126,12 @@ fn air_drag(w: &impl ReadWorld, ents: &Entities, id: EntityId, entity: u128) -> 
             reason = "Vanilla reads the attribute as a float"
         )]
         let modifier = modifier as f32;
-        return Ok(soulshale_game::plugin_state::extra::living_air_drag(
+        return Ok(soulshale_game::plugin_state::living_air_drag(
             None, modifier,
         ));
     }
     let kind = ents.store.get(id).ok_or(status::NOT_FOUND)?.kind();
-    Ok(soulshale_game::plugin_state::extra::default_air_drag(kind))
+    Ok(soulshale_game::plugin_state::default_air_drag(kind))
 }
 
 /// `xxa`, `yya`, `zza` of a living entity: a mob's own; a player's are 0, as the server takes

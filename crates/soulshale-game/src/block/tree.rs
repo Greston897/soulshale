@@ -7,8 +7,6 @@
 //! every block the level changes (`WorldGenRegion` in live mode). The level random is the
 //! feature's random.
 
-use std::sync::Arc;
-
 use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
@@ -711,6 +709,3 @@ impl LiveLevel for LiveWorld<'_> {
         self.mark = chunks.block_change_count();
     }
 }
-
-/// Keeps [`TreeFeatures`] shareable between the worlds of a server.
-pub type SharedTreeFeatures = Arc<TreeFeatures>;

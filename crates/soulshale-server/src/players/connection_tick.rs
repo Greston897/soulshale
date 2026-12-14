@@ -1,10 +1,10 @@
 //! The connection tick of a world's players (`ServerGamePacketListenerImpl.tick`).
 
 use soulshale_game::level::Level;
-use soulshale_game::player::movement::Body;
+use soulshale_game::player::{self, Body};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
-use super::{LATENCY_UPDATE_TICKS, WorldBlocks, WorldPlayers, join};
+use super::{LATENCY_UPDATE_TICKS, WorldBlocks, WorldPlayers};
 use crate::compute::Compute;
 use crate::global::Global;
 use crate::player_list::Uuid;
@@ -34,7 +34,7 @@ impl WorldPlayers {
                 global
                     .roster
                     .players
-                    .broadcast(&join::player_info_remove(uuid), None);
+                    .broadcast(&player::player_info_remove(uuid), None);
                 if !reconfigured {
                     crate::plugins::connection_close(&**frame, &entry);
                 }
@@ -87,7 +87,7 @@ impl WorldPlayers {
                 let update = soulshale_protocol::packets::play::clientbound::PlayerInfoUpdate {
                     actions:
                         soulshale_protocol::packets::play::clientbound::info_action::UPDATE_LATENCY,
-                    ..join::player_info_add(&entries)
+                    ..player::player_info_add(&entries)
                 };
                 global.roster.players.broadcast_info(&update, None);
             }
@@ -121,7 +121,7 @@ impl WorldPlayers {
     }
 
     /// The floating part of the connection tick for the players that float
-    /// ([`soulshale_game::player::floating`]): those that floated too long are kicked.
+    /// (`soulshale_game::player::floating`): those that floated too long are kicked.
     fn kick_floating(
         &mut self,
         level: &mut Level,
@@ -130,7 +130,7 @@ impl WorldPlayers {
         world: crate::world::WorldId,
         floating: Vec<EntityId>,
     ) {
-        use soulshale_game::player::{floating::float_tick, movement::Kick};
+        use soulshale_game::player::{Kick, float_tick};
         for id in floating {
             let tick = float_tick(&level.entities, id);
             let Some(player) = level.entities.player_mut(id) else {

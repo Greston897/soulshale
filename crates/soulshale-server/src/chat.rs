@@ -1,8 +1,7 @@
 //! Chat and command requests of players, handled on their world thread after their packets
 //! (Vanilla's `ServerGamePacketListenerImpl.handleChat` and friends, `PlayerList.broadcastChatMessage`).
 
-use soulshale_game::player::ChatRequest;
-use soulshale_game::player::chat::{ChatMessage, MessageBody, now_millis};
+use soulshale_game::player::{ChatMessage, ChatRequest, MessageBody, now_millis};
 use soulshale_protocol::chat::{ChatSessionData, ChatTypeBound};
 use soulshale_protocol::packets::play::clientbound::{PlayerInfoUpdate, info_action};
 use soulshale_protocol::text::Component;
@@ -285,7 +284,7 @@ fn session(global: &Global, uuid: u128, data: ChatSessionData) {
     {
         let update = PlayerInfoUpdate {
             actions: info_action::INITIALIZE_CHAT,
-            ..soulshale_game::player::join::player_info_add([&entry])
+            ..soulshale_game::player::player_info_add([&entry])
         };
         global.roster.players.broadcast_info(&update, None);
     }

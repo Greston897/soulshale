@@ -14,10 +14,10 @@ use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos, SectionPos};
 use soulshale_data::block::BlockState;
 use soulshale_game::entities::Entities;
-use soulshale_game::level::live::{
-    EVENT_RANGE, level_event_packet, particles_reach, sound_packet, sound_range,
+use soulshale_game::level::{
+    EVENT_RANGE, EventKind, Level, LevelOutput, SectionChanges, level_event_packet,
+    particles_reach, sound_packet, sound_range,
 };
-use soulshale_game::level::{EventKind, Level, LevelOutput, SectionChanges};
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::codec::{write_varint, write_varlong};
 use soulshale_protocol::ids::play::clientbound as ids;
@@ -388,7 +388,7 @@ fn vanilla_order(section: SectionPos, positions: &[BlockPos]) -> Vec<BlockPos> {
 /// a block entity without client data (a command block); the packet needs a compound, the
 /// client disconnects on anything else.
 fn block_entity_data(level: &Level, pos: BlockPos) -> Option<Arc<SharedPacket>> {
-    soulshale_game::level::block_entity::update_packet(level, pos)
+    soulshale_game::level::block_entity_update_packet(level, pos)
         .map(|packet| SharedPacket::of(&packet))
 }
 
@@ -475,10 +475,7 @@ fn global_level_event(
 
 /// `ServerLevel.sendParticles`: to the players whose block centre is closer than 32 blocks
 /// (512 when the packet overrides the client's limiter).
-fn send_particles(
-    entities: &Entities,
-    particles: &soulshale_game::level::particles::LevelParticles,
-) {
+fn send_particles(entities: &Entities, particles: &soulshale_game::level::LevelParticles) {
     let packet = SharedPacket::of(particles);
     for (id, player) in entities.all_players() {
         if entities
@@ -502,7 +499,7 @@ fn send_within(
     for (id, player) in entities.all_players() {
         if Some(id) != except
             && let Some(entity) = entities.store.get(id)
-            && soulshale_game::level::live::within(entity.pos(), (x, y, z), range)
+            && soulshale_game::level::live_within(entity.pos(), (x, y, z), range)
         {
             player.connection.sink.send_shared(packet);
         }
@@ -563,10 +560,7 @@ fn block_event(pos: BlockPos, block: u16, a: i32, b: i32) -> Arc<SharedPacket> {
 /// `ServerLevel.explode`: `add_entity_motion` to each player that controls something the
 /// explosion pushed (`ServerExplosion.hurtEntities`, sent while the explosion runs), then the
 /// explosion packet to every player within 64 blocks of the centre.
-fn send_explosion(
-    entities: &Entities,
-    explosion: &soulshale_game::level::explosion::ExplosionEvent,
-) {
+fn send_explosion(entities: &Entities, explosion: &soulshale_game::level::ExplosionEvent) {
     for &(controller, pushed, k) in &explosion.hit_players {
         let Some(player) = entities.all_players().find(|(id, _)| *id == controller) else {
             continue;
@@ -601,9 +595,7 @@ fn send_explosion(
 }
 
 /// `explode` (`ClientboundExplodePacket`) with Vanilla's default particles and sound.
-fn explode_packet(
-    explosion: &soulshale_game::level::explosion::ExplosionEvent,
-) -> Arc<SharedPacket> {
+fn explode_packet(explosion: &soulshale_game::level::ExplosionEvent) -> Arc<SharedPacket> {
     use soulshale_data::registry::{PARTICLE_TYPE, SOUND_EVENT};
     let particle = |name: &str| i32::from(PARTICLE_TYPE.id(name).unwrap_or(0));
     let mut body = Vec::with_capacity(96);
@@ -718,7 +710,7 @@ impl<'a> EventTargets<'a> {
             .world
             .level
             .rules()
-            .bool(soulshale_game::survival::rules::Rule::GLOBAL_SOUND_EVENTS);
+            .bool(soulshale_game::survival::Rule::GLOBAL_SOUND_EVENTS);
         EventTargets {
             entities,
             global,

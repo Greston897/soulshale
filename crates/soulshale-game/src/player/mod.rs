@@ -10,28 +10,55 @@
     clippy::as_conversions
 )]
 
-pub mod actor;
+pub(crate) mod actor;
 mod admin;
-pub mod chat;
-pub mod chorus;
-pub mod chunks;
-pub mod connection;
-pub mod cooldowns;
-pub mod data_sync;
-pub mod edge;
-pub mod encode;
-pub mod floating;
-pub mod item_use;
-pub mod items;
-pub mod join;
-pub mod language;
-pub mod mining;
-pub mod movement;
-pub mod play;
-pub mod sink;
-pub mod spectator;
+pub(crate) mod chat;
+pub(crate) mod chorus;
+pub(crate) mod chunks;
+pub(crate) mod connection;
+pub(crate) mod cooldowns;
+pub(crate) mod data_sync;
+pub(crate) mod edge;
+pub(crate) mod encode;
+pub(crate) mod floating;
+pub(crate) mod item_use;
+pub(crate) mod items;
+pub(crate) mod join;
+pub(crate) mod language;
+pub(crate) mod mining;
+pub(crate) mod movement;
+pub(crate) mod play;
+pub(crate) mod sink;
+pub(crate) mod spectator;
 pub mod using;
-pub mod world;
+pub(crate) mod world;
+
+pub use actor::player_actor;
+pub use chat::{
+    ChainError, ChatInbox, ChatMessage, ChatSettings, MessageBody, MessageChain, ServicesKeys,
+    is_chat_message_illegal, now_millis,
+};
+pub use chorus::apply_pending_teleports;
+pub use connection::RESUME_ROUNDS;
+pub use data_sync::{DataSync, SentData};
+pub use encode::{EQUIPMENT_SLOTS, all_entity_data, encode_update, encode_update_with, pose_id};
+pub use floating::{float_tick, may_fly};
+pub use item_use::{attack_entity, hurt_vehicle, use_item, use_item_on, uses_entities_on_block};
+pub use items::Instrument;
+pub use join::{
+    InfoEntry, LevelInfo, LevelPackets, display_name, game_mode_name, in_range_of_ground,
+    joined_message, left_message, player_info_add, player_info_remove, send_abilities,
+    send_level_info, send_login, send_spawn_position, set_game_mode, spawn_info, team_display_name,
+};
+pub use language::install_language;
+pub use mining::destroy_progress;
+pub use movement::{MovesAhead, rotate_delta, teleport_event, teleport_within_world};
+pub use play::{
+    Actor, PlayContext, Swing, block_pos_of, direction_wrapped, interaction_ranges, own_mining,
+    throw_item, throw_item_event, throw_motion,
+};
+pub use spectator::{set_camera, spectate, tick as spectator_tick};
+pub use world::{PlayLevel, SoundSource};
 
 pub use chunks::{ChunkSource, PlayerChunks};
 pub use connection::{

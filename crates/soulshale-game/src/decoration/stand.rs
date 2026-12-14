@@ -165,11 +165,6 @@ pub fn attackable(m: &MobData) -> bool {
     m.kind != Kind::ArmorStand
 }
 
-/// `isPushable`: armor stands are not pushed.
-pub fn pushable(m: &MobData) -> bool {
-    m.kind != Kind::ArmorStand
-}
-
 /// The dimensions of an armor stand (marker, small) or of a mannequin's pose.
 pub fn dimensions(m: &MobData) -> Option<Dimensions> {
     let d = |width, height| Some(Dimensions { width, height });
@@ -1238,11 +1233,6 @@ pub fn load(m: &mut MobData, tag: &Compound) {
 pub fn tick_head_turn(m: &mut MobData, y_rot: f32) -> f32 {
     m.y_body_rot = y_rot;
     y_rot
-}
-
-/// The fall sounds of an armor stand.
-pub fn fall_sound(m: &MobData) -> Option<&'static str> {
-    (m.kind == Kind::ArmorStand).then_some("minecraft:entity.armor_stand.fall")
 }
 
 /// `ArmorStand.pushEntities`: only rideable minecarts close to its centre are pushed.

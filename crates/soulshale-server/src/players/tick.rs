@@ -15,13 +15,11 @@ use soulshale_base::{Aabb, BlockPos};
 use soulshale_config::GameMode;
 use soulshale_game::entities::{Entities, PERSISTENT_DATA};
 use soulshale_game::gameplay_actions::remove_cause::PICKUP as PICKED_UP;
-use soulshale_game::hooks::GameHooks;
-use soulshale_game::hooks::stat_events::StatEventsExt as _;
+use soulshale_game::hooks::{GameHooks, StatEventsExt as _};
 use soulshale_game::item::ItemStack;
 use soulshale_game::item_obfuscation::ItemObfuscation;
 use soulshale_game::level::Level;
-use soulshale_game::player::play::{Actor, PlayContext, throw_item};
-use soulshale_game::player::{PlayerData, join};
+use soulshale_game::player::{self, Actor, PlayContext, PlayerData, throw_item};
 use soulshale_game::stats::{Stat, StatType, custom};
 use soulshale_nbt::{List, Tag};
 use soulshale_protocol::SharedPacket;
@@ -118,8 +116,7 @@ impl WorldPlayers {
                 .inventory
                 .craft_prepare_event(level.game_data(), &hooks, uuid);
             equipment_updates(level.game_data(), &ctx, player, &me, network_id, &mut lists);
-            if let Some(update) =
-                soulshale_game::effect::living::player_speed_instance(network_id, player)
+            if let Some(update) = soulshale_game::effect::player_speed_instance(network_id, player)
             {
                 lists.attributes.push((id, update));
             }
@@ -130,7 +127,7 @@ impl WorldPlayers {
             // dead player touches nothing.
             let step = player.survival.server_step;
             let own = aabb.offset(step.x, step.y, step.z);
-            let reach = soulshale_game::mob::living::player_touch_area(&level.entities, id, own);
+            let reach = soulshale_game::mob::player_touch_area(&level.entities, id, own);
             if !player.unseen() && player.survival.health > 0.0 {
                 pick_up_items(&ctx, level, player, &me, &reach, &mut lists);
             }
@@ -200,7 +197,7 @@ impl WorldPlayers {
         takers.extend(taken.iter().map(|&(_, p, _)| p));
         let entities = &mut level.entities;
         for (picker, thrower, stack) in thrown {
-            soulshale_game::mob::animal::item_picked_up(
+            soulshale_game::mob::item_picked_up(
                 level_data.as_deref(),
                 entities,
                 picker,
@@ -303,10 +300,11 @@ impl WorldPlayers {
                 let Some(uuid) = level.entities.store.get(picker).map(|e| e.uuid()) else {
                     continue;
                 };
-                let Some(mut events) = level.entities.player_mut(picker).and_then(|p| {
-                    p.stats
-                        .prepare_new(soulshale_game::hooks::stat_events::listened(&hooks))
-                }) else {
+                let Some(mut events) = level
+                    .entities
+                    .player_mut(picker)
+                    .and_then(|p| p.stats.prepare_new(soulshale_game::hooks::listened(&hooks)))
+                else {
                     continue;
                 };
                 events.fire(&hooks, soulshale_game::hooks::HookWorld::of(level), uuid);
@@ -360,7 +358,7 @@ impl WorldPlayers {
     ) {
         // `ServerPlayer.disconnect`: out of bed before the player is saved.
         let hooks = crate::plugins::hooks(global, self.level.dimension.as_str());
-        soulshale_game::survival::sleep::stop_sleep_in_bed(level, id, true, false, &hooks);
+        soulshale_game::survival::stop_sleep_in_bed(level, id, true, false, &hooks);
         let Some(uuid) = level.entities.store.get(id).map(|e| e.uuid()) else {
             return;
         };
@@ -369,10 +367,10 @@ impl WorldPlayers {
         };
         player.stats.award(custom::LEAVE_GAME, 1);
         let mut changes = player.stats.take_score_changes();
-        if let Some(mut events) = player.stats.prepare_increases(
-            &mut changes,
-            soulshale_game::hooks::stat_events::listened(&hooks),
-        ) {
+        if let Some(mut events) = player
+            .stats
+            .prepare_increases(&mut changes, soulshale_game::hooks::listened(&hooks))
+        {
             events.fire(&hooks, soulshale_game::hooks::HookWorld::of(level), uuid);
             if let Some(player) = level.entities.player_mut(id) {
                 changes.append(&mut player.stats.apply(events));
@@ -400,7 +398,7 @@ impl WorldPlayers {
         // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
         // it is saved and removed, as Paper's `PlayerList.remove` fires it.
         let hooks = crate::plugins::hooks(global, self.level.dimension.as_str());
-        let message = join::left_message(crate::scoreboard::display_name(
+        let message = player::left_message(crate::scoreboard::display_name(
             &global.parts(),
             &name,
             uuid,
@@ -535,7 +533,7 @@ impl WorldPlayers {
         live.insert("spawn_extra_particles_on_fall", Tag::Byte(0));
         if let Some((attacker, tick)) = player.survival.last_hurt_by_mob
             && let Some(uuid) =
-                soulshale_game::mob::entity_nbt::last_hurt_by_mob_uuid(player, entities, attacker)
+                soulshale_game::mob::last_hurt_by_mob_uuid(player, entities, attacker)
         {
             live.insert("last_hurt_by_mob", Tag::uuid(uuid));
             live.insert(
@@ -660,14 +658,14 @@ impl PlayerWalk<'_> {
         let Some(player) = ents.player_mut(id) else {
             return;
         };
-        soulshale_game::block::sculk_shrieker::tick_player_tracker(player);
-        soulshale_game::survival::player::tick_entity(player);
+        soulshale_game::block::tick_player_tracker(player);
+        soulshale_game::survival::tick_entity(player);
         if player.inventory.container.is_some() {
             std::mem::swap(&mut level.entities, ents);
-            soulshale_game::menu::container::broadcast_container_slots(level, id);
+            soulshale_game::menu::broadcast_container_slots(level, id);
             std::mem::swap(&mut level.entities, ents);
         }
-        soulshale_game::player::spectator::tick(ents, id);
+        soulshale_game::player::spectator_tick(ents, id);
     }
 
     /// `ServerPlayerGameMode.tick` of a digging player: the dig progress and delayed breaks,
@@ -794,9 +792,8 @@ fn equipment_updates(
     // `collectEquipmentChanges`: the attribute modifiers of the new equipment (and of
     // Frost Walker / Soul Speed) to the client and its trackers.
     if (!changed.is_empty() || player.survival.equipment_dirty)
-        && let Some(update) = soulshale_game::effect::living::player_equipment_update(
-            data, network_id, player, false, &slots,
-        )
+        && let Some(update) =
+            soulshale_game::effect::player_equipment_update(data, network_id, player, false, &slots)
     {
         lists.attributes.push((id, update));
     }
@@ -846,7 +843,7 @@ fn pick_up_items(
         .filter(|h| h.wants(soulshale_game::hooks::EventKind::InventorySlotChange));
     // `AbstractArrow.playerTouch`: arrows and tridents in the ground.
     let taken_arrows = &mut lists.taken_projectiles;
-    soulshale_game::mob::arrow_pickup::take(level, reach, player, id, taken_arrows);
+    soulshale_game::mob::arrow_pickup_take(level, reach, player, id, taken_arrows);
     for item_id in near {
         let Some(item) = level.entities.item(item_id) else {
             continue;
@@ -952,23 +949,23 @@ fn tick_inventory(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerDa
     if player.inventory.container.is_some() {
         // `doTick`'s `stillValid` (`broadcastChanges` runs in `ServerPlayer.tick`,
         // [`broadcast_inventories`]).
-        use soulshale_game::menu::container as menus;
+        use soulshale_game::menu;
         let in_range = |pos| actor.within_block_range(pos, 4.0);
         let in_entity_range = |b: &soulshale_base::Aabb| actor.within_entity_range(b, 4.0);
-        if !menus::still_valid(
+        if !menu::still_valid(
             &player.inventory,
             level,
             actor.entity,
             &in_range,
             &in_entity_range,
         ) {
-            let who = menus::Opener {
+            let who = menu::Opener {
                 spectator: player.game_mode == GameMode::Spectator,
                 infinite: player.game_mode == GameMode::Creative,
                 disconnected: false,
             };
             let mut drops = Vec::new();
-            menus::close(
+            menu::close(
                 &mut player.inventory,
                 level,
                 who,
@@ -999,12 +996,12 @@ pub(crate) fn broadcast_inventories(level: &mut Level, only: Option<&[EntityId]>
 
 /// The rest of `containerMenu.broadcastChanges` of every player in `ServerPlayer.tick`, after
 /// the inventory triggers: the open container's slots went out at the player's place in the
-/// entity walk ([`soulshale_game::menu::container::broadcast_container_slots`]), its other
+/// entity walk ([`soulshale_game::menu::broadcast_container_slots`]), its other
 /// slots, the carried stack and the data slots (or the inventory menu) go out here.
 pub(crate) fn broadcast_inventories_rest(level: &mut Level) {
     broadcast_menus(level, None, |view, sink| {
         view.flush_result_updates(sink);
-        soulshale_game::menu::container::broadcast_rest(view, sink);
+        soulshale_game::menu::broadcast_rest(view, sink);
     });
 }
 
@@ -1014,8 +1011,8 @@ fn broadcast_menus(
     level: &mut Level,
     only: Option<&[EntityId]>,
     container: impl Fn(
-        &mut soulshale_game::menu::container::ContainerView<'_>,
-        &dyn soulshale_game::player::sink::PacketSink,
+        &mut soulshale_game::menu::ContainerView<'_>,
+        &dyn soulshale_game::player::PacketSink,
     ),
 ) {
     let mut players = level.entities.lend_players();
@@ -1028,7 +1025,7 @@ fn broadcast_menus(
         };
         let sink = &player.connection.sink;
         if player.inventory.container.is_some() {
-            soulshale_game::menu::container::with_view(
+            soulshale_game::menu::with_view(
                 &mut player.inventory,
                 level,
                 pos,

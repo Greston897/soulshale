@@ -6,7 +6,7 @@
 
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::menu::container::SharedItems;
+use soulshale_game::menu::SharedItems;
 use soulshale_plugin_host::api::{Error, Result};
 use soulshale_world::entity::EntityId;
 

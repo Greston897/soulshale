@@ -160,7 +160,7 @@ fn save_visitors(dir: &Path, visitors: &HashMap<u128, GameMode>) {
         .map(|(uuid, mode)| {
             (
                 crate::player_list::Uuid(*uuid).to_string(),
-                serde_json::Value::from(soulshale_game::player::join::game_mode_name(*mode)),
+                serde_json::Value::from(soulshale_game::player::game_mode_name(*mode)),
             )
         })
         .collect();

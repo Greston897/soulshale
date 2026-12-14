@@ -15,6 +15,10 @@ pub const THUNDER_DELAY: (i32, i32) = (12_000, 180_000);
 pub const THUNDER_DURATION: (i32, i32) = (3_600, 15_600);
 
 /// Game event ids of `ClientboundGameEventPacket`.
+#[allow(
+    dead_code,
+    reason = "the complete id table of the registry, also ids no code names yet"
+)]
 pub mod event {
     pub const NO_RESPAWN_BLOCK_AVAILABLE: u8 = 0;
     pub const START_RAINING: u8 = 1;

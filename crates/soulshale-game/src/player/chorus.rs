@@ -11,9 +11,6 @@ use crate::entities::Entities;
 use crate::mob::physics::{self, Blocks as _};
 use crate::survival::player::Env;
 
-/// The default diameter of `teleport_randomly`.
-pub const DIAMETER: f64 = 16.0;
-
 /// The world's blocks for the collision checks (air where nothing is loaded).
 struct EnvBlocks<'a>(&'a dyn crate::survival::blocks::BlockAccess);
 

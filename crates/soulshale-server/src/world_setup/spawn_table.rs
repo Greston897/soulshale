@@ -8,7 +8,7 @@
 use soulshale_datapack::LoadedPacks;
 
 /// A `SpawnerData` (`type`, `weight`, `count`) of biome or structure spawns.
-fn spawn_entry(e: &serde_json::Value) -> Option<soulshale_game::mob::spawn::SpawnEntry> {
+fn spawn_entry(e: &serde_json::Value) -> Option<soulshale_game::mob::SpawnEntry> {
     let type_id = e
         .get("type")
         .and_then(serde_json::Value::as_str)
@@ -36,7 +36,7 @@ fn spawn_entry(e: &serde_json::Value) -> Option<soulshale_game::mob::spawn::Spaw
             (n, n, true)
         }
     };
-    Some(soulshale_game::mob::spawn::SpawnEntry {
+    Some(soulshale_game::mob::SpawnEntry {
         type_id,
         weight,
         min,
@@ -54,9 +54,8 @@ fn attribute<'a>(attrs: &'a serde_json::Value, key: &str) -> Option<&'a serde_js
 /// The spawn settings of every biome from the data packs: `gameplay/natural_mob_spawns`,
 /// `gameplay/creature_world_gen_spawn_probability` and the farm animal climate tags. `None`
 /// without data packs.
-pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::spawn::SpawnTable> {
-    use soulshale_game::mob::kinds::FarmClimate;
-    use soulshale_game::mob::spawn::{BiomeSpawns, Category, SpawnTable};
+pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::SpawnTable> {
+    use soulshale_game::mob::{BiomeSpawns, Category, FarmClimate, SpawnTable};
     let packs = packs?;
     let registry = packs.registry("minecraft:worldgen/biome")?;
     let tag = |name: &str| {
@@ -164,7 +163,7 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::s
             else {
                 continue;
             };
-            let mut by_category: [Option<soulshale_game::mob::spawn::StructureOverride>; 7] =
+            let mut by_category: [Option<soulshale_game::mob::StructureOverride>; 7] =
                 Default::default();
             for (category, o) in overrides {
                 let Some(c) = Category::by_name(category) else {
@@ -178,7 +177,7 @@ pub fn spawn_table(packs: Option<&LoadedPacks>) -> Option<soulshale_game::mob::s
                     .map(|l| l.iter().filter_map(spawn_entry).collect())
                     .unwrap_or_default();
                 by_category[c as usize] =
-                    Some(soulshale_game::mob::spawn::StructureOverride { piece, spawns });
+                    Some(soulshale_game::mob::StructureOverride { piece, spawns });
             }
             structures.insert(entry.id.as_str().into(), by_category);
         }

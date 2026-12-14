@@ -85,20 +85,6 @@ impl SleepStatus {
     }
 }
 
-/// Whether the player sleeps (`isSleeping`).
-pub fn is_sleeping(level: &Level, player: EntityId) -> bool {
-    level
-        .entities
-        .player(player)
-        .is_some_and(|p| p.survival.sleeping_pos.is_some())
-}
-
-/// `getSleepTimer` of a sleeping player (cats wait for 100 before their morning gift).
-pub fn sleep_timer(level: &Level, player: EntityId) -> Option<i32> {
-    let s = &level.entities.player(player)?.survival;
-    s.sleeping_pos.map(|_| s.sleep_timer)
-}
-
 fn send_overlay(level: &Level, player: EntityId, message: Component) {
     if let Some(p) = level.entities.player(player) {
         p.connection.sink.send(&SystemChat {

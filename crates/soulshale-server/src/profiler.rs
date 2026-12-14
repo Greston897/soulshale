@@ -23,8 +23,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_data::entity::EntityTypeId;
-use soulshale_game::level::timings::{BlockCost, BlockTimings};
-use soulshale_game::mob::spawn::Category;
+use soulshale_game::level::{BlockCost, BlockTimings};
+use soulshale_game::mob::Category;
 use soulshale_plugin_host::PluginTime;
 use soulshale_world::chunks::{ChunkWaste, Relights};
 

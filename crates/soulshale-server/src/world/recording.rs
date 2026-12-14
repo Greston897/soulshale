@@ -81,10 +81,10 @@ impl ServerWorld {
                 "clear"
             },
             difficulty: match global.world.level.difficulty() {
-                soulshale_game::survival::rules::Difficulty::Peaceful => "peaceful",
-                soulshale_game::survival::rules::Difficulty::Easy => "easy",
-                soulshale_game::survival::rules::Difficulty::Normal => "normal",
-                soulshale_game::survival::rules::Difficulty::Hard => "hard",
+                soulshale_game::survival::Difficulty::Peaceful => "peaceful",
+                soulshale_game::survival::Difficulty::Easy => "easy",
+                soulshale_game::survival::Difficulty::Normal => "normal",
+                soulshale_game::survival::Difficulty::Hard => "hard",
             },
             settings: self.session_settings(global),
             packs: global.systems.packs.selected_sources(),
@@ -96,7 +96,7 @@ impl ServerWorld {
     /// not at their default, the enabled data packs and feature flags, and whether the server
     /// has operators (spawn protection only applies then).
     fn session_settings(&self, global: &Global) -> String {
-        use soulshale_game::survival::rules::{RULES, Rule};
+        use soulshale_game::survival::{RULES, Rule};
         let (view, simulation) = global
             .world
             .dimensions

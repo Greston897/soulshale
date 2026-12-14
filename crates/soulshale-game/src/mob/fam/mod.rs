@@ -759,6 +759,10 @@ pub fn sensitive_to_water(kind: Kind) -> bool {
 pub fn fall_damage_immune(kind: Kind) -> bool {
     by_family!(kind, false, fall_damage_immune(kind))
 }
+#[allow(
+    dead_code,
+    reason = "the families keep Vanilla's peaceful rule; no spawn path asks for it yet"
+)]
 pub fn allowed_in_peaceful(kind: Kind) -> bool {
     by_family!(kind, true, allowed_in_peaceful(kind))
 }

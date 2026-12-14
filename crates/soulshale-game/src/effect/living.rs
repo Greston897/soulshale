@@ -18,7 +18,6 @@ use soulshale_protocol::packets::play::clientbound::{
 use soulshale_world::entity::{EntityFlags, EntityId, EntityMut};
 
 use super::attribute::{self, Attribute};
-use super::potion::PotionContents;
 use super::{ActiveEffects, EffectEvent, EffectHost, EffectInstance, HurtKind, MobEffect, active};
 use crate::entities::Entities;
 use crate::level::Level;
@@ -32,13 +31,11 @@ mod add;
 mod equipment;
 pub use add::add_detached;
 pub use add::add_detached_by;
-pub use add::add_detached_from;
 pub use add::add_queued;
 pub use add::add_queued_by_plugin;
 pub use add::add_queued_from;
 pub use add::add_to_entity;
 pub use add::add_to_entity_by;
-pub use add::add_to_entity_from;
 pub use add::add_to_player;
 pub use add::remove_queued;
 pub use equipment::{player_equipment_modifiers, player_equipment_update};
@@ -1197,30 +1194,6 @@ pub fn with_host_from<R>(
             r
         },
     )
-}
-
-/// `PotionContents.applyToLivingEntity` on any living entity (the potion was drunk).
-pub fn apply_potion_to_entity(
-    level: &Level,
-    ents: &mut Entities,
-    env: &mut Env<'_>,
-    cx: &mut MobContext,
-    target: EntityId,
-    contents: &PotionContents,
-    scale: f32,
-) {
-    let env_data = env.data;
-    let Some(kind) = ents.store.get(target).map(|e| e.kind()) else {
-        return;
-    };
-    let drinker = (kind == ids::PLAYER).then_some(target);
-    let source = HurtKind::IndirectMagic {
-        direct: drinker,
-        owner: drinker,
-    };
-    with_host_from(level, ents, env, cx, target, source, |host| {
-        super::consume::apply_potion(env_data, kind, contents, scale, host, source);
-    });
 }
 
 /// `LivingEntity.remove(KILLED)` → `triggerOnDeathMobEffects`: Oozing spawns slimes, Weaving

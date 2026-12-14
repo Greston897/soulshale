@@ -16,8 +16,7 @@ use soulshale_abi::entities::{attribute_op, item_use_end};
 use soulshale_abi::{hand, status};
 use soulshale_data::entity::ATTRIBUTES;
 use soulshale_data::registry::qualify;
-use soulshale_game::effect::Operation;
-use soulshale_game::effect::attribute::Attribute;
+use soulshale_game::effect::{Operation, attribute::Attribute};
 use soulshale_game::entities::Entities;
 use soulshale_game::player::using;
 use soulshale_plugin_host::Text;
@@ -42,7 +41,7 @@ fn decor_like(entities: &Entities, id: EntityId) -> bool {
     entities.decor(id).is_some()
         || entities
             .mob(id)
-            .is_some_and(|m| soulshale_game::decoration::stand::is_stand(m.kind))
+            .is_some_and(|m| soulshale_game::decoration::is_stand(m.kind))
 }
 
 /// The shared flag (synched data 0) of a settable flag property: crouching, sprinting, fall
@@ -208,7 +207,7 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
             p::NO_AI => flag(m.no_ai),
             p::PERSISTENT => flag(m.persistent),
             p::AGE if m.kind.ageable() => f64::from(m.age),
-            p::READY_TO_SHEAR => flag(soulshale_game::mob::fam::shear::ready(
+            p::READY_TO_SHEAR => flag(soulshale_game::mob::shear_ready(
                 crate::game_data_of(w).as_deref(),
                 m,
             )),
@@ -486,7 +485,7 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
             return Ok(());
         }
         // CraftBukkit: `setHealth(0)`, then `die(generic)` at once (no damage, as Paper).
-        let source = soulshale_game::survival::damage::DamageSource::of(
+        let source = soulshale_game::survival::DamageSource::of(
             w.1.parts().world.level.damage_types.generic,
         );
         let (w_level, w_frame) = w.0.level_and_frame();
@@ -495,7 +494,7 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
                 Some(m) if !m.is_dead_or_dying() => m.health = 0.0,
                 _ => return,
             }
-            soulshale_game::mob::combat::blame_and_die(level, ents, e, cx, id, source);
+            soulshale_game::mob::blame_and_die(level, ents, e, cx, id, source);
         });
         return Ok(());
     }
@@ -592,7 +591,7 @@ pub(super) fn entity_name(w: &impl ReadWorld, entity: u128) -> Result<Option<Str
     let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     Ok(name_of(entities, id)
-        .and_then(soulshale_game::mob::nbt::component_tag)
+        .and_then(soulshale_game::mob::component_tag)
         .map(|tag| Component::from_nbt(&tag).to_json_string()))
 }
 
@@ -605,8 +604,7 @@ pub(super) fn set_entity_name(
     let encoded = match name {
         Some(text) => {
             let tag = super::component(text).to_nbt();
-            let bytes =
-                soulshale_game::mob::nbt::tag_component(&tag).ok_or(status::INVALID_ARGUMENT)?;
+            let bytes = soulshale_game::mob::tag_component(&tag).ok_or(status::INVALID_ARGUMENT)?;
             if bytes.len() > MAX_NAME_BYTES {
                 return Err(status::INVALID_ARGUMENT);
             }

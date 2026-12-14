@@ -15,13 +15,11 @@ use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::BlockState;
-use soulshale_game::block::weather::Climate;
+use soulshale_game::block::Climate;
 use soulshale_game::entities::Entities;
-use soulshale_game::survival::Effect;
-use soulshale_game::survival::blocks::BlockAccess;
-use soulshale_game::survival::player::{self, Env};
-use soulshale_game::survival::rules::{Difficulty, GameRules, Rule};
-use soulshale_game::survival::weather::{LevelWeather, WeatherPacket};
+use soulshale_game::survival::{
+    self, BlockAccess, Difficulty, Effect, Env, GameRules, LevelWeather, Rule, WeatherPacket,
+};
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::compress::Codec;
 use soulshale_protocol::frame::encode_frame;
@@ -105,7 +103,7 @@ pub(crate) struct WorldSurvival {
     ticking: Vec<EntityId>,
     /// What the players' ticks ask of the blocks, worked out ahead on the tick phase threads
     /// (by player row; empty with one thread).
-    ahead: Vec<soulshale_game::survival::player::PlayerAhead>,
+    ahead: Vec<soulshale_game::survival::PlayerAhead>,
     /// The delivered packets per receiver.
     outgoing: Outgoing,
     /// Tracking effects of entities the tracker has not paired yet (added since it ran):
@@ -115,7 +113,7 @@ pub(crate) struct WorldSurvival {
     pub(crate) compute: Option<Compute>,
     /// What holds a player's place while plugins see the world from its tick (kept while
     /// plugins listen to damage events).
-    lend_spares: Option<player::LendSpares>,
+    lend_spares: Option<survival::LendSpares>,
 }
 
 /// Receivers from which effects are delivered in parallel parts (fewer: on the tick thread).
@@ -527,7 +525,7 @@ impl WorldSurvival {
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut spares = self.lend_spares.take();
-            let mut lend = player::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
+            let mut lend = survival::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
             {
                 let mut env = self.env(
                     world.game_data(),
@@ -548,7 +546,7 @@ impl WorldSurvival {
                 // `TickContext::packet_time`).
                 env.game_time = world.game_time();
                 for &id in &ids {
-                    gone |= player::with_player(&mut env, id, player::apply_moves).is_none();
+                    gone |= survival::with_player(&mut env, id, survival::apply_moves).is_none();
                 }
             }
             self.lend_spares = spares;
@@ -596,15 +594,15 @@ impl WorldSurvival {
             events,
             // `/kill`: `hurtServer(genericKill, Float.MAX_VALUE)`.
             |uuid| {
-                let source = soulshale_game::survival::damage::DamageSource::of(
+                let source = soulshale_game::survival::DamageSource::of(
                     global.world.level.damage_types.generic_kill,
                 );
-                player::PlayerHurt::new(
+                survival::PlayerHurt::new(
                     uuid,
                     source,
                     f32::MAX,
                     (None, None),
-                    soulshale_game::survival::combat::SourceNames::default(),
+                    soulshale_game::survival::SourceNames::default(),
                 )
             },
         )
@@ -627,7 +625,7 @@ impl WorldSurvival {
         events: &mut Vec<PendingGameEvent>,
     ) -> bool {
         let generic = global.world.level.damage_types.generic;
-        let source = soulshale_game::survival::damage::DamageSource::of(generic);
+        let source = soulshale_game::survival::DamageSource::of(generic);
         if let Some(p) = entities.player_mut(id) {
             if p.survival.is_dead_or_dying() {
                 return false;
@@ -644,7 +642,7 @@ impl WorldSurvival {
             dimension,
             id,
             events,
-            |uuid| player::PlayerHurt::die(uuid, source),
+            |uuid| survival::PlayerHurt::die(uuid, source),
         )
     }
 
@@ -659,16 +657,16 @@ impl WorldSurvival {
         frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
-        source: soulshale_game::survival::damage::DamageSource,
+        source: soulshale_game::survival::DamageSource,
         amount: f32,
         events: &mut Vec<PendingGameEvent>,
     ) -> bool {
         let uuid_of =
             |id: Option<EntityId>| id.and_then(|i| entities.store.get(i)).map(|e| e.uuid());
         // The causing entity's UUID: the player remembers it (`last_hurt_by_mob`).
-        let names = soulshale_game::survival::combat::SourceNames {
+        let names = soulshale_game::survival::SourceNames {
             cause_uuid: uuid_of(source.cause),
-            ..soulshale_game::survival::combat::SourceNames::default()
+            ..soulshale_game::survival::SourceNames::default()
         };
         // The causing and direct entities for the plugins' damage and death events.
         let attackers = if global
@@ -694,7 +692,7 @@ impl WorldSurvival {
             dimension,
             id,
             events,
-            |uuid| player::PlayerHurt::new(uuid, source, amount, attackers, names),
+            |uuid| survival::PlayerHurt::new(uuid, source, amount, attackers, names),
         )
     }
 
@@ -835,7 +833,7 @@ impl WorldSurvival {
         dimension: &str,
         id: EntityId,
         events: &mut Vec<PendingGameEvent>,
-        hurt: impl FnOnce(u128) -> player::PlayerHurt,
+        hurt: impl FnOnce(u128) -> survival::PlayerHurt,
     ) -> bool {
         struct NoBlocks;
         impl BlockAccess for NoBlocks {
@@ -889,15 +887,16 @@ impl WorldSurvival {
         };
         let mut hurt = hurt(uuid);
         // The plugins' events of the hurt see the entities with the player in them.
-        let done = player::lend_player(None, entities, &mut env, &mut None, id, |e, data, env| {
-            loop {
-                if let Some(done) = hurt.step(e, data, env, None) {
-                    break done;
+        let done =
+            survival::lend_player(None, entities, &mut env, &mut None, id, |e, data, env| {
+                loop {
+                    if let Some(done) = hurt.step(e, data, env, None) {
+                        break done;
+                    }
+                    let (hooks, types) = (env.hooks, env.types);
+                    survival::event_world(env, e, data, |_, world| hurt.ask(hooks, types, world));
                 }
-                let (hooks, types) = (env.hooks, env.types);
-                player::event_world(env, e, data, |_, world| hurt.ask(hooks, types, world));
-            }
-        });
+            });
         let Some(done) = done else {
             return false;
         };
@@ -917,11 +916,7 @@ impl WorldSurvival {
 }
 
 /// A game event for the world to post: the event, its position and context.
-pub(crate) type PendingGameEvent = (
-    u16,
-    Vec3,
-    soulshale_game::level::game_event::GameEventContext,
-);
+pub(crate) type PendingGameEvent = (u16, Vec3, soulshale_game::level::GameEventContext);
 
 /// The [`Effect::GameEvent`]s of `effects`, for the world to post.
 fn collect_game_events(effects: &[Effect], out: &mut Vec<PendingGameEvent>) {
@@ -984,16 +979,18 @@ pub(crate) fn weather_for(global: &Global, uuid: u128, world: Vec<GameEvent>) ->
 /// The weather a player with its own weather sees (CraftBukkit's `setPlayerWeather`, without
 /// the fade): rain or clear at once, no thunder.
 pub(crate) fn own_weather_packets(downfall: bool) -> Vec<GameEvent> {
-    use soulshale_game::survival::weather::event;
     let ev = |event, param| GameEvent { event, param };
     vec![
         if downfall {
-            ev(event::START_RAINING, 0.0)
+            ev(survival::START_RAINING, 0.0)
         } else {
-            ev(event::STOP_RAINING, 0.0)
+            ev(survival::STOP_RAINING, 0.0)
         },
-        ev(event::RAIN_LEVEL_CHANGE, if downfall { 1.0 } else { 0.0 }),
-        ev(event::THUNDER_LEVEL_CHANGE, 0.0),
+        ev(
+            survival::RAIN_LEVEL_CHANGE,
+            if downfall { 1.0 } else { 0.0 },
+        ),
+        ev(survival::THUNDER_LEVEL_CHANGE, 0.0),
     ]
 }
 

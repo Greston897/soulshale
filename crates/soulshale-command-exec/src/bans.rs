@@ -155,7 +155,7 @@ fn ban_ip(
     if !players.is_empty() {
         let names = players
             .iter()
-            .map(|p| soulshale_game::player::join::display_name(&p.name, p.uuid.0))
+            .map(|p| soulshale_game::player::display_name(&p.name, p.uuid.0))
             .collect();
         source.send_success(
             global,

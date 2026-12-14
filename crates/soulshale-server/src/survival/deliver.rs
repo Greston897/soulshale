@@ -13,8 +13,7 @@ use soulshale_base::{ChunkPos, Vec3};
 use soulshale_data::entity::ids;
 use soulshale_game::entities::Entities;
 use soulshale_game::player::PacketSink;
-use soulshale_game::survival::Effect;
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::survival::{Effect, Rule};
 use soulshale_protocol::tap::BatchMark;
 use soulshale_world::entity::{EntityFlags, EntityId};
 use std::sync::Arc;
@@ -73,7 +72,7 @@ impl WorldSurvival {
                 if let Effect::Died { victim, .. } = effect
                     && entities.player(*victim).is_some()
                 {
-                    soulshale_game::mob::common::tell_neutral_mobs_player_died(entities, *victim);
+                    soulshale_game::mob::tell_neutral_mobs_player_died(entities, *victim);
                 }
             }
         }
@@ -616,7 +615,7 @@ pub(super) fn deliver_simple(
                 if entities.player(*victim).is_some()
                     && global.world.level.rules().bool(Rule::FORGIVE_DEAD_PLAYERS)
                 {
-                    soulshale_game::mob::common::tell_neutral_mobs_player_died(entities, *victim);
+                    soulshale_game::mob::tell_neutral_mobs_player_died(entities, *victim);
                 }
                 crate::scoreboard::died(
                     &global.parts(),

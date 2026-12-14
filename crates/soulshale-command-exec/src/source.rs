@@ -4,9 +4,8 @@
 use std::sync::Arc;
 
 use soulshale_base::Vec3;
-use soulshale_game::player::PacketSink;
-use soulshale_game::player::join::display_name;
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::player::{PacketSink, display_name};
+use soulshale_game::survival::Rule;
 use soulshale_protocol::packets::play::clientbound::SystemChat;
 use soulshale_protocol::text::{Color, Component, NamedColor};
 

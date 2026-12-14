@@ -11,9 +11,9 @@ use crate::player_list::Uuid;
 use landing::Landing;
 use placement::{containing, size, valid_destination};
 use soulshale_base::{BlockPos, Vec3};
-use soulshale_game::mob::fam::wildlife::ender_pearl;
+use soulshale_game::mob;
 use soulshale_game::portal::{self, PortalKind, TravelRequest};
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::survival::Rule;
 use soulshale_protocol::packets::play::clientbound::{RemoveEntities, relative};
 use soulshale_world::chunks::FULL_LEVEL;
 use soulshale_world::entity::EntityId;
@@ -162,8 +162,8 @@ impl ServerWorld {
                 // arrive in the middle of the exit portal's depth
                 // (`resetForwardDirectionOfRelativePortalPosition`).
                 let kind = entity.kind();
-                if soulshale_game::block::plate::is_living(kind)
-                    || soulshale_game::block::rail::is_minecart(kind)
+                if soulshale_game::block::is_living(kind)
+                    || soulshale_game::block::is_minecart(kind)
                     || soulshale_game::vehicle::BoatKind::of(kind).is_some()
                 {
                     entry.offset.z = 0.0;
@@ -225,8 +225,8 @@ impl ServerWorld {
         if self.id == END && target == OVERWORLD {
             let entities = &self.level.entities;
             if entities.missile(id).is_some_and(|d| {
-                d.kind == soulshale_game::mob::missile::MissileKind::EnderPearl
-                    && soulshale_game::mob::missile::resolve_owner(entities, d.owner, d.owner_uuid)
+                d.kind == soulshale_game::mob::MissileKind::EnderPearl
+                    && soulshale_game::mob::resolve_owner(entities, d.owner, d.owner_uuid)
                         .and_then(|o| entities.player(o))
                         .is_some_and(|p| !p.survival.portal.seen_credits)
             }) {
@@ -274,7 +274,7 @@ impl ServerWorld {
             }
             if self.level.entities.player(p).is_some() {
                 if let Some(mut rider) = self.take_player(p, Route::Back) {
-                    rider.mount = soulshale_game::mob::nbt::uuid_of(&nbt);
+                    rider.mount = soulshale_game::mob::uuid_of(&nbt);
                     ctx.global
                         .roster
                         .players
@@ -361,7 +361,7 @@ impl ServerWorld {
             old_pos.get(1).copied().unwrap_or(0.0),
             old_pos.get(2).copied().unwrap_or(0.0),
         );
-        let vehicle_uuid = soulshale_game::mob::nbt::uuid_of(&nbt);
+        let vehicle_uuid = soulshale_game::mob::uuid_of(&nbt);
         // `teleportCrossDimension`: the passengers arrive first, each by its own transition
         // (`calculatePassengerTransition`), then the vehicle.
         let mut arrived = Vec::new();
@@ -404,7 +404,7 @@ impl ServerWorld {
                 tnt.used_portal = true;
             }
         }
-        ender_pearl::arrived(&mut self.level.entities, id, |uuid| {
+        mob::ender_pearl_arrived(&mut self.level.entities, id, |uuid| {
             global.roster.players.contains(Uuid(uuid))
         });
         if cooldown > 0
@@ -465,7 +465,7 @@ impl ServerWorld {
                 entry,
                 ..
             } => {
-                let uuid = soulshale_game::mob::nbt::uuid_of(nbt).unwrap_or(0);
+                let uuid = soulshale_game::mob::uuid_of(nbt).unwrap_or(0);
                 self.nether_landing(
                     global, *approx, *to_nether, entry, width, height, false, uuid,
                 )
@@ -580,7 +580,7 @@ impl ServerWorld {
                 .level
                 .rules()
                 .get(Rule::MAX_ENTITY_CRAMMING);
-            soulshale_game::effect::living::player_death_effects(&mut self.level, id, cramming);
+            soulshale_game::effect::player_death_effects(&mut self.level, id, cramming);
         }
         // `Player.remove(KILLED)`: the open menu closes; the carried stack and the crafting grid
         // of the dead player drop (also with keepInventory), after `setRemoved` took it out of
@@ -655,7 +655,7 @@ impl ServerWorld {
                     ..soulshale_game::hooks::Place::looking(pos, y_rot, x_rot)
                 };
                 let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
-                let Some(place) = soulshale_game::player::movement::teleport_event(
+                let Some(place) = soulshale_game::player::teleport_event(
                     Some(hooks),
                     soulshale_game::hooks::HookWorld::of(&self.level),
                     id,
@@ -790,9 +790,9 @@ impl ServerWorld {
     pub(super) fn take_player(&mut self, id: EntityId, route: Route) -> Option<Traveller> {
         // `Player.remove`: the open menu closes (`doCloseContainer`) before the player leaves,
         // so it is never checked against the other world.
-        soulshale_game::menu::container::close_for(&mut self.level, id);
+        soulshale_game::menu::close_for(&mut self.level, id);
         // Out of bed before leaving the world.
-        soulshale_game::survival::sleep::stop_sleep_in_bed(
+        soulshale_game::survival::stop_sleep_in_bed(
             &mut self.level,
             id,
             true,
@@ -1069,8 +1069,7 @@ fn teleport_set_position(nbt: &mut soulshale_nbt::Compound, landing: &Landing) -
         motion.get(2).copied().unwrap_or(0.0),
     );
     if landing.relatives & relative::ROTATE_DELTA != 0 {
-        current =
-            soulshale_game::player::movement::rotate_delta(current, old(0) - y_rot, old(1) - x_rot);
+        current = soulshale_game::player::rotate_delta(current, old(0) - y_rot, old(1) - x_rot);
     }
     let keep = |flag: i32, value: f64| {
         if landing.relatives & flag != 0 {

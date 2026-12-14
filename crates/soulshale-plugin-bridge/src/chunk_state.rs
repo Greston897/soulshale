@@ -9,8 +9,7 @@ use super::ReadWorld;
 use soulshale_abi::{chunks::chunk_state, status};
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
-use soulshale_game::level::Level;
-use soulshale_game::level::forced::FORCED_TICKET_LEVEL;
+use soulshale_game::level::{FORCED_TICKET_LEVEL, Level};
 use soulshale_world::chunks::{
     BLOCK_TICKING_LEVEL, Chunks, ENTITY_TICKING_LEVEL, TicketId, Visibility,
 };

@@ -1,7 +1,7 @@
 //! The tick of falling blocks and primed TNT in a world's entity tick.
 
 use soulshale_data::entity::ids;
-use soulshale_game::block::falling;
+use soulshale_game::block;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
 use soulshale_game::portal;
@@ -40,9 +40,9 @@ impl WorldMobs {
         std::mem::swap(&mut level.entities, ents);
         if falling {
             // The entities a landing block hurts take the damage before it lands.
-            if let Some(resume) = falling::tick_until_hurt(level, id, in_end, &mut self.cx) {
+            if let Some(resume) = block::tick_until_hurt(level, id, in_end, &mut self.cx) {
                 self.apply_explosion_hurts(level, survival, global, frame, dimension);
-                falling::resume_tick(level, id, resume, in_end, &mut self.cx);
+                block::resume_tick(level, id, resume, in_end, &mut self.cx);
             }
         } else {
             soulshale_game::entities::tick_entity(level, id, ids::TNT);

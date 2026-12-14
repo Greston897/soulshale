@@ -12,14 +12,18 @@
     clippy::as_conversions
 )]
 
-pub mod award;
+pub(crate) mod award;
 pub use soulshale_gamedata::advancements::predicate;
 mod progress;
-pub mod tracking;
-pub mod trigger;
+pub(crate) mod tracking;
+pub(crate) mod trigger;
 #[cfg(test)]
 mod vanilla_tests;
-pub mod view;
+pub(crate) mod view;
+
+pub use tracking::tick as tracking_tick;
+pub use trigger::{Event, Snapshot, TriggerContext, TriggerKind, WithProgress};
+pub use view::{fire, listens, looked_at, resolve_combat, snapshot};
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -31,7 +35,7 @@ use soulshale_protocol::types::Identifier;
 
 use predicate::{Res, object, string};
 use soulshale_data::registry::qualify;
-use trigger::{Conditions, TriggerKind};
+use trigger::Conditions;
 
 /// `AdvancementType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -757,7 +757,7 @@ pub(crate) fn level_settings(
         .and_then(|entry| serde_json::from_str::<serde_json::Value>(entry.json.get()).ok())
         .and_then(|json| Some(json.get("infiniburn")?.as_str()?.to_owned()))
         .map_or_else(Default::default, |tag| {
-            soulshale_game::block::fire::Infiniburn::from_tag(&tag)
+            soulshale_game::block::Infiniburn::from_tag(&tag)
         });
     let attribute_value = |name: &str| {
         packs
@@ -766,19 +766,19 @@ pub(crate) fn level_settings(
             .and_then(|entry| serde_json::from_str::<serde_json::Value>(entry.json.get()).ok())
             .and_then(|json| json.get("attributes")?.get(name).cloned())
     };
-    let bed_rule = |name: &str, default: soulshale_game::block::bed::BedRule| {
+    let bed_rule = |name: &str, default: soulshale_game::block::BedRule| {
         attribute_value(name)
-            .and_then(|v| soulshale_game::block::bed::BedRule::from_json(&v))
+            .and_then(|v| soulshale_game::block::BedRule::from_json(&v))
             .unwrap_or(default)
     };
     let mut settings = soulshale_game::level::LevelSettings {
         bed_rule: bed_rule(
             "minecraft:gameplay/bed_rule",
-            soulshale_game::block::bed::BedRule::can_sleep_when_dark(),
+            soulshale_game::block::BedRule::can_sleep_when_dark(),
         ),
         straw_bed_rule: bed_rule(
             "minecraft:gameplay/straw_bed_rule",
-            soulshale_game::block::bed::BedRule::destroy_on_leave(),
+            soulshale_game::block::BedRule::destroy_on_leave(),
         ),
         respawn_anchor_works: attribute("minecraft:gameplay/respawn_anchor_works"),
         dimension: info.dimension.clone(),
@@ -877,11 +877,11 @@ pub(crate) fn climate(
     biomes: Option<&Arc<soulshale_worldgen::biome::BiomeRegistry>>,
     world_gen: &WorldGen,
     dimension: &str,
-) -> Option<soulshale_game::block::weather::Climate> {
+) -> Option<soulshale_game::block::Climate> {
     let packs = packs?;
     let biomes = Arc::clone(biomes?);
     let sea_level = world_gen.sea_level_of(Some(packs), dimension);
-    Some(soulshale_game::block::weather::Climate {
+    Some(soulshale_game::block::Climate {
         biomes,
         manager: soulshale_worldgen::biome::BiomeManager::for_world_seed(
             world_gen.seed_of(dimension),
@@ -895,8 +895,8 @@ pub(crate) fn tree_features(
     packs: Option<&LoadedPacks>,
     biomes: Option<&soulshale_worldgen::biome::BiomeRegistry>,
     seed: i64,
-) -> Option<Arc<soulshale_game::block::tree::TreeFeatures>> {
-    match soulshale_game::block::tree::TreeFeatures::load(packs?, biomes?, seed, -64, 384, 63) {
+) -> Option<Arc<soulshale_game::block::TreeFeatures>> {
+    match soulshale_game::block::TreeFeatures::load(packs?, biomes?, seed, -64, 384, 63) {
         Ok(trees) => Some(Arc::new(trees)),
         Err(e) => {
             log::warn!("tree features: {e}");

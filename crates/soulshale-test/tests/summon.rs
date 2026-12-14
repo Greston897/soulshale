@@ -10,9 +10,7 @@
 use std::collections::BTreeSet;
 
 use soulshale_data::entity::{EntityTypeId, ids};
-use soulshale_game::mob::boss::special::is_special_kind;
-use soulshale_game::mob::missile::is_missile_kind;
-use soulshale_game::mob::projectile::is_arrow_kind;
+use soulshale_game::mob::{is_arrow_kind, is_missile_kind, is_special_kind};
 use soulshale_test::game_world::GameWorld;
 use soulshale_test::scenario::Scenario;
 use soulshale_test::world::ScenarioWorld;

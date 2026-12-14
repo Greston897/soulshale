@@ -32,7 +32,7 @@ impl ServerWorld {
             return;
         };
         let mut ev = soulshale_game::hooks::Event {
-            entity: soulshale_game::mob::nbt::uuid_of(nbt).unwrap_or(0),
+            entity: soulshale_game::mob::uuid_of(nbt).unwrap_or(0),
             to: soulshale_game::hooks::Place::looking(landing.pos, landing.y_rot, landing.x_rot),
             ..soulshale_game::hooks::Event::new(slot)
         };

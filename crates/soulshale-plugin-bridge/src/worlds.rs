@@ -16,7 +16,7 @@ use soulshale_abi::{
     Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Value, Vec3, WorldHandle, status,
 };
 use soulshale_data::registry::qualify;
-use soulshale_game::survival::rules::{Rule, RuleType};
+use soulshale_game::survival::{Rule, RuleType};
 use soulshale_plugin_host::WorldCreator;
 use soulshale_plugin_host::api::{
     Caller, Error, Owned, Result, WorldsGlobal, WorldsRead, WorldsWrite, keys,
@@ -864,7 +864,7 @@ impl WorldsWrite for PluginWorld<'_> {
         let seed = (spec.flags & feature_flag::SEEDED != 0).then_some(spec.seed);
         let capture = spec.flags & feature_flag::CAPTURE != 0;
         let origin = soulshale_base::BlockPos::new(o.x, o.y, o.z);
-        let placed = soulshale_game::block::tree::place_feature(level, name, origin, seed, capture)
+        let placed = soulshale_game::block::place_feature(level, name, origin, seed, capture)
             .ok_or_else(|| Error::not_found("no such tree-like feature"))?;
         for (pos, state) in placed {
             out(&FeatureBlock {

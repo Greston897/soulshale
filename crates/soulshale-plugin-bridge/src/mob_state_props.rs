@@ -10,10 +10,7 @@ use soulshale_abi::entities::{ActionSpec, entity_action as action, prop};
 use soulshale_abi::status;
 use soulshale_abi::{Value, value_tag};
 use soulshale_game::entities::Entities;
-use soulshale_game::mob::boss::guardian;
-use soulshale_game::mob::fam::mount::copper_golem::{self, GolemState};
-use soulshale_game::mob::fam::{brainy, classic, companion, illager, mount, wildlife};
-use soulshale_game::mob::{Kind, MobData};
+use soulshale_game::mob::{self, GolemState, Kind, MobData};
 use soulshale_world::entity::EntityId;
 
 use super::entity_gaps::{block, block_of, boolean, flag, int, uuid, uuid_of, value, whole};
@@ -53,7 +50,7 @@ fn kind_has(p: u32, k: Kind) -> bool {
         }
         prop::WITCH_DRINKING | prop::WITCH_POTION_TICKS => k == Kind::Witch,
         prop::WOLOLO_TARGET => k == Kind::Evoker,
-        prop::RAIDER_CELEBRATING | prop::RAIDER_TICKS_OUTSIDE_RAID => illager::is_raider(k),
+        prop::RAIDER_CELEBRATING | prop::RAIDER_TICKS_OUTSIDE_RAID => mob::is_raider(k),
         prop::CHARGING_CROSSBOW => k == Kind::Piglin,
         prop::BEE_ROLLING | prop::BEE_TIME_SINCE_STING => k == Kind::Bee,
         prop::DOLPHIN_TREASURE => k == Kind::Dolphin,
@@ -62,7 +59,7 @@ fn kind_has(p: u32, k: Kind) -> bool {
         prop::SNIFFER_STATE => k == Kind::Sniffer,
         prop::FROG_TONGUE_TARGET => k == Kind::Frog,
         prop::CREEPER_SWELL => k == Kind::Creeper,
-        prop::GUARDIAN_MOVING | prop::GUARDIAN_BEAM_TARGET => guardian::is_guardian(k),
+        prop::GUARDIAN_MOVING | prop::GUARDIAN_BEAM_TARGET => mob::is_guardian(k),
         prop::WITHER_TARGET_CENTER..=prop::WITHER_TARGET_RIGHT => k == Kind::Wither,
         prop::HORSE_EATING | prop::HORSE_REARING => k.is_abstract_horse(),
         prop::COPPER_GOLEM_STATE => k == Kind::CopperGolem,
@@ -99,9 +96,9 @@ fn optional_block(pos: Option<soulshale_base::BlockPos>) -> Value {
 fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
     let id = mob_of(ents, entity, p)?;
     let m = ents.mob(id).ok_or(status::NOT_FOUND)?;
-    let comp = companion::st(m);
-    let ill = illager::st(m);
-    let wl = wildlife::st(m);
+    let comp = mob::companion_st(m);
+    let ill = mob::illager_st(m);
+    let wl = mob::wildlife_st(m);
     Ok(match p {
         prop::FOX_INTERESTED..=prop::FOX_DEFENDING => flag(comp.fox_flags & fox_bit(p) != 0),
         prop::PANDA_UNHAPPY_TICKS => int(i64::from(comp.unhappy)),
@@ -119,16 +116,16 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
         prop::WOLOLO_TARGET => uuid_of(ents, ill.wololo_target),
         prop::RAIDER_CELEBRATING => flag(ill.celebrating),
         prop::RAIDER_TICKS_OUTSIDE_RAID => int(i64::from(ill.ticks_outside_raid)),
-        prop::CHARGING_CROSSBOW => flag(brainy::state(m).charging_crossbow),
+        prop::CHARGING_CROSSBOW => flag(mob::brainy_state(m).charging_crossbow),
         prop::BEE_ROLLING => flag(wl.bee_flags & BEE_ROLL != 0),
         prop::BEE_TIME_SINCE_STING => int(i64::from(wl.time_since_sting)),
         prop::DOLPHIN_TREASURE => optional_block(wl.treasure_pos),
         prop::TURTLE_GOING_HOME => flag(wl.going_home),
         prop::TURTLE_LAYING_EGG => flag(wl.laying_egg),
         prop::BAT_TARGET => optional_block(wl.bat_target),
-        prop::SNIFFER_STATE => int(i64::from(brainy::state(m).sniffer_state)),
-        prop::FROG_TONGUE_TARGET => uuid_of(ents, brainy::state(m).tongue_target),
-        prop::CREEPER_SWELL => int(i64::from(classic::creeper(m).swell)),
+        prop::SNIFFER_STATE => int(i64::from(mob::brainy_state(m).sniffer_state)),
+        prop::FROG_TONGUE_TARGET => uuid_of(ents, mob::brainy_state(m).tongue_target),
+        prop::CREEPER_SWELL => int(i64::from(mob::creeper(m).swell)),
         prop::GUARDIAN_MOVING => flag(m.boss.guardian().is_some_and(|g| g.moving)),
         prop::GUARDIAN_BEAM_TARGET => {
             let net = m.boss.guardian().map_or(0, |g| g.attack_target);
@@ -144,11 +141,11 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
         }
         prop::HORSE_EATING => flag(comp.horse_flags & HORSE_EATING != 0),
         prop::HORSE_REARING => flag(comp.horse_flags & HORSE_STANDING != 0),
-        prop::COPPER_GOLEM_STATE => int(golem_state_id(copper_golem::golem(m).state)),
-        prop::CREAKING_ACTIVE => flag(mount::creaking::creaking(m).active),
+        prop::COPPER_GOLEM_STATE => int(golem_state_id(mob::golem(m).state)),
+        prop::CREAKING_ACTIVE => flag(mob::creaking(m).active),
         prop::FISH_SCHOOL_LEADER => uuid_of(ents, wl.leader),
         prop::FISH_SCHOOL_SIZE => int(i64::from(wl.school_size)),
-        prop::FISH_MAX_SCHOOL_SIZE => int(i64::from(wildlife::fish::max_school_size(m.kind))),
+        prop::FISH_MAX_SCHOOL_SIZE => int(i64::from(mob::max_school_size(m.kind))),
         prop::DRAGON_DEATH_TICKS => int(i64::from(m.boss.dragon().map_or(0, |d| d.death_time))),
         _ => match ill.owner_id {
             Some(owner) => uuid_of(ents, Some(owner)),
@@ -231,7 +228,7 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
             .filter(|s| i32::from(*s) <= SNIFFER_LAST_STATE)
             .ok_or(status::INVALID_ARGUMENT)?;
         return super::goals::with_mob(w, entity, |t| {
-            brainy::sniffer::transition_to(t, s);
+            mob::transition_to(t, s);
             Ok(())
         });
     }
@@ -245,7 +242,7 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
                 return Err(status::INVALID_ARGUMENT);
             }
             let owner_uuid = owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
-            let s = illager::st_mut(mob_mut(ents, id)?);
+            let s = mob::illager_st_mut(mob_mut(ents, id)?);
             s.owner = owner_uuid;
             s.owner_id = owner;
             return Ok(());
@@ -255,7 +252,7 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
             if target.is_some_and(|t| ents.mob(t).is_none_or(|m| m.kind != Kind::Sheep)) {
                 return Err(status::INVALID_ARGUMENT);
             }
-            illager::st_mut(mob_mut(ents, id)?).wololo_target = target;
+            mob::illager_st_mut(mob_mut(ents, id)?).wololo_target = target;
             return Ok(());
         }
         prop::FROG_TONGUE_TARGET | prop::GUARDIAN_BEAM_TARGET => {
@@ -265,7 +262,7 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
                 .map_or(0, |e| e.network_id().0);
             let mob = mob_mut(ents, id)?;
             if p == prop::FROG_TONGUE_TARGET {
-                let state = brainy::state_mut(mob);
+                let state = mob::brainy_state_mut(mob);
                 state.tongue_target = target;
                 state.tongue_net_id = if target.is_some() { net + 1 } else { 0 };
             } else {
@@ -292,7 +289,7 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
         }
         prop::DOLPHIN_TREASURE | prop::BAT_TARGET => {
             let pos = block_of(v)?;
-            let s = wildlife::st_mut(mob_mut(ents, id)?);
+            let s = mob::wildlife_st_mut(mob_mut(ents, id)?);
             if p == prop::DOLPHIN_TREASURE {
                 s.treasure_pos = pos;
             } else {
@@ -312,22 +309,22 @@ fn write_simple(m: &mut MobData, p: u32, v: &Value) -> Result<()> {
     match p {
         prop::FOX_INTERESTED..=prop::FOX_DEFENDING => {
             let on = boolean(v)?;
-            set_bit(&mut companion::st_mut(m).fox_flags, fox_bit(p), on);
+            set_bit(&mut mob::companion_st_mut(m).fox_flags, fox_bit(p), on);
         }
-        prop::PANDA_UNHAPPY_TICKS => companion::st_mut(m).unhappy = whole(v)?,
-        prop::PANDA_SNEEZE_TICKS => companion::st_mut(m).sneeze = whole(v)?,
-        prop::PANDA_EAT_TICKS => companion::st_mut(m).eat = whole(v)?,
-        prop::CAT_LYING => companion::st_mut(m).lying = boolean(v)?,
-        prop::CAT_HEAD_UP => companion::st_mut(m).relax_one = boolean(v)?,
-        prop::WOLF_INTERESTED => companion::st_mut(m).interested = boolean(v)?,
-        prop::POLAR_BEAR_STANDING => companion::st_mut(m).standing = boolean(v)?,
-        prop::WITCH_POTION_TICKS => illager::st_mut(m).using_time = whole(v)?,
-        prop::RAIDER_CELEBRATING => illager::st_mut(m).celebrating = boolean(v)?,
-        prop::RAIDER_TICKS_OUTSIDE_RAID => illager::st_mut(m).ticks_outside_raid = whole(v)?,
-        prop::CHARGING_CROSSBOW => brainy::state_mut(m).charging_crossbow = boolean(v)?,
-        prop::BEE_TIME_SINCE_STING => wildlife::st_mut(m).time_since_sting = whole(v)?,
+        prop::PANDA_UNHAPPY_TICKS => mob::companion_st_mut(m).unhappy = whole(v)?,
+        prop::PANDA_SNEEZE_TICKS => mob::companion_st_mut(m).sneeze = whole(v)?,
+        prop::PANDA_EAT_TICKS => mob::companion_st_mut(m).eat = whole(v)?,
+        prop::CAT_LYING => mob::companion_st_mut(m).lying = boolean(v)?,
+        prop::CAT_HEAD_UP => mob::companion_st_mut(m).relax_one = boolean(v)?,
+        prop::WOLF_INTERESTED => mob::companion_st_mut(m).interested = boolean(v)?,
+        prop::POLAR_BEAR_STANDING => mob::companion_st_mut(m).standing = boolean(v)?,
+        prop::WITCH_POTION_TICKS => mob::illager_st_mut(m).using_time = whole(v)?,
+        prop::RAIDER_CELEBRATING => mob::illager_st_mut(m).celebrating = boolean(v)?,
+        prop::RAIDER_TICKS_OUTSIDE_RAID => mob::illager_st_mut(m).ticks_outside_raid = whole(v)?,
+        prop::CHARGING_CROSSBOW => mob::brainy_state_mut(m).charging_crossbow = boolean(v)?,
+        prop::BEE_TIME_SINCE_STING => mob::wildlife_st_mut(m).time_since_sting = whole(v)?,
         prop::CREEPER_SWELL => {
-            let c = classic::creeper_mut(m);
+            let c = mob::creeper_mut(m);
             let swell = whole(v)?;
             if !(0..=c.max_swell).contains(&swell) {
                 return Err(status::INVALID_ARGUMENT);
@@ -336,7 +333,7 @@ fn write_simple(m: &mut MobData, p: u32, v: &Value) -> Result<()> {
         }
         prop::HORSE_EATING | prop::HORSE_REARING => {
             let on = boolean(v)?;
-            let s = companion::st_mut(m);
+            let s = mob::companion_st_mut(m);
             if p == prop::HORSE_EATING {
                 set_bit(&mut s.horse_flags, HORSE_EATING, on);
             } else {
@@ -347,7 +344,7 @@ fn write_simple(m: &mut MobData, p: u32, v: &Value) -> Result<()> {
                 set_bit(&mut s.horse_flags, HORSE_STANDING, on);
             }
         }
-        prop::COPPER_GOLEM_STATE => copper_golem::golem_mut(m).state = golem_state(whole(v)?)?,
+        prop::COPPER_GOLEM_STATE => mob::golem_mut(m).state = golem_state(whole(v)?)?,
         // Read only: wet wolves, drinking witches, rolling bees, turtles, guardians' moving,
         // active creakings.
         _ => return Err(status::INVALID_ARGUMENT),
@@ -376,10 +373,10 @@ fn caravan(ents: &mut Entities, id: EntityId, v: &Value) -> Result<()> {
     {
         return Err(status::INVALID_ARGUMENT);
     }
-    companion::llama::leave_caravan(ents, id);
+    mob::leave_caravan(ents, id);
     if let Some(h) = head {
-        companion::st_mut(mob_mut(ents, id)?).caravan_head = Some(h);
-        companion::st_mut(mob_mut(ents, h)?).caravan_tail = Some(id);
+        mob::companion_st_mut(mob_mut(ents, id)?).caravan_head = Some(h);
+        mob::companion_st_mut(mob_mut(ents, h)?).caravan_tail = Some(id);
     }
     Ok(())
 }
@@ -395,15 +392,15 @@ fn follow(ents: &mut Entities, id: EntityId, v: &Value) -> Result<()> {
     {
         return Err(status::INVALID_ARGUMENT);
     }
-    let old = wildlife::st_mut(mob_mut(ents, id)?).leader.take();
+    let old = mob::wildlife_st_mut(mob_mut(ents, id)?).leader.take();
     if let Some(o) = old
         && let Some(m) = ents.mob_mut(o)
     {
-        wildlife::st_mut(m).school_size -= 1;
+        mob::wildlife_st_mut(m).school_size -= 1;
     }
     if let Some(l) = leader {
-        wildlife::st_mut(mob_mut(ents, id)?).leader = Some(l);
-        wildlife::st_mut(mob_mut(ents, l)?).school_size += 1;
+        mob::wildlife_st_mut(mob_mut(ents, id)?).leader = Some(l);
+        mob::wildlife_st_mut(mob_mut(ents, l)?).school_size += 1;
     }
     Ok(())
 }
@@ -428,13 +425,13 @@ pub(super) fn act(
         Ok(match what {
             action::ARMADILLO_ROLL_UP | action::ARMADILLO_ROLL_OUT => {
                 let up = what == action::ARMADILLO_ROLL_UP;
-                let before = brainy::armadillo::is_scared(t.mob_ref());
+                let before = mob::armadillo_is_scared(t.mob_ref());
                 if up {
-                    brainy::armadillo::roll_up(t);
+                    mob::roll_up(t);
                 } else {
-                    brainy::armadillo::roll_out(t);
+                    mob::roll_out(t);
                 }
-                flag(before != brainy::armadillo::is_scared(t.mob_ref()))
+                flag(before != mob::armadillo_is_scared(t.mob_ref()))
             }
             action::CREAKING_ACTIVATE => {
                 let player = t
@@ -443,11 +440,11 @@ pub(super) fn act(
                     .by_uuid(target)
                     .filter(|p| t.ents.player(*p).is_some())
                     .ok_or(status::INVALID_ARGUMENT)?;
-                mount::creaking::activate(t, player);
+                mob::creaking_activate(t, player);
                 flag(true)
             }
             _ => {
-                mount::creaking::deactivate(t);
+                mob::creaking_deactivate(t);
                 flag(true)
             }
         })

@@ -1346,7 +1346,7 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
 mod hooked;
 mod moving;
 mod pushable;
-pub use hooked::{heal, heal_entity, heal_for, ignite_by, ignite_self, regain};
+pub use hooked::{heal_entity, heal_for, ignite_by, ignite_self, regain};
 pub use moving::{move_by_piston, move_self};
 pub mod sun_burn;
 #[cfg(test)]

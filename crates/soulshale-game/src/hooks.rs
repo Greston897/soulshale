@@ -12,7 +12,9 @@ use soulshale_base::BlockPos;
 
 pub mod codes;
 mod kinds;
-pub mod stat_events;
+pub(crate) mod stat_events;
+
+pub use stat_events::{StatEventsExt, listened};
 
 pub use kinds::EventKind;
 

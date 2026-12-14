@@ -34,6 +34,7 @@ impl DifficultyInstance {
     }
 
     /// `isHard`.
+    #[cfg(test)]
     pub fn is_hard(&self) -> bool {
         self.effective >= 3.0
     }

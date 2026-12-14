@@ -683,7 +683,7 @@ impl Server {
         if self.global.ticking.tick_rate().runs_normally() {
             let advance = level
                 .rules()
-                .bool(soulshale_game::survival::rules::Rule::ADVANCE_TIME);
+                .bool(soulshale_game::survival::Rule::ADVANCE_TIME);
             level.clocks().tick(advance);
         }
         let interval = u64::from(self.config.server.survival.time_sync_interval.max(1));

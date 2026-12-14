@@ -15,7 +15,6 @@ use soulshale_world::entity::EntityId;
 
 use super::kinds::Kind;
 use super::living::has_line_of_sight;
-use super::path::{PathType, path_type_static};
 use super::{MobData, Tick, kinds};
 use crate::survival::rules::Difficulty;
 
@@ -1158,9 +1157,4 @@ pub fn bow_power(ticks: i32) -> f32 {
     let mut pow = ticks as f32 / 20.0;
     pow = (pow * pow + pow * 2.0) / 3.0;
     pow.min(1.0)
-}
-
-/// Whether the mob's path type at `pos` is walkable (`MoveControl.isWalkable`).
-pub fn walkable(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
-    path_type_static(t.level, t.level.min_y(), pos.x, pos.y, pos.z) == PathType::Walkable
 }

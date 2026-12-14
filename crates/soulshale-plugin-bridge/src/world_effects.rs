@@ -11,9 +11,9 @@ use soulshale_abi::worlds::{BorderInfo, RayHit, explode_flag, ray_hit};
 use soulshale_abi::{self as abi, status};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
-use soulshale_game::level::Level;
-use soulshale_game::level::border::{MAX_CENTER_COORDINATE, MAX_SIZE};
-use soulshale_game::level::explosion::{BlockInteraction, ExplosionStyle};
+use soulshale_game::level::{
+    BlockInteraction, ExplosionStyle, Level, MAX_CENTER_COORDINATE, MAX_SIZE,
+};
 use soulshale_protocol::packets::play::clientbound::{
     SetBorderCenter, SetBorderLerpSize, SetBorderSize, SetBorderWarningDelay,
     SetBorderWarningDistance,
@@ -287,7 +287,7 @@ fn block_hit(level: &Level, pos: BlockPos, from: Vec3, to: Vec3, flags: u32) -> 
         None
     } else {
         // Bamboo, flowers and the speleothems: the shape moved by the random offset.
-        use soulshale_game::mob::physics::{collision_offset, moved_shape, shape_offset};
+        use soulshale_game::mob::{collision_offset, moved_shape, shape_offset};
         let mut moved = Vec::new();
         let (shape, offset) = if flags & raytrace_flag::OUTLINE != 0 {
             (
@@ -312,7 +312,7 @@ fn block_hit(level: &Level, pos: BlockPos, from: Vec3, to: Vec3, flags: u32) -> 
         && !fluid.is_empty()
         && (flags & raytrace_flag::SOURCE_FLUIDS == 0 || fluid.info().source)
     {
-        let height = soulshale_game::mob::physics::fluid_shape_height(level, fluid, pos);
+        let height = soulshale_game::mob::fluid_shape_height(level, fluid, pos);
         shape_clip(&[[0.0, 0.0, 0.0, 1.0, height, 1.0]], pos, from, to)
     } else {
         None
@@ -423,8 +423,7 @@ fn trace_entities(
         let hit = if b.contains(from.x, from.y, from.z) {
             Some((0.0, from))
         } else {
-            soulshale_game::mob::projectile::aabb_clip(&b, from, to)
-                .map(|p| (p.distance_to_sqr(from), p))
+            soulshale_game::mob::aabb_clip(&b, from, to).map(|p| (p.distance_to_sqr(from), p))
         };
         if let Some((distance, pos)) = hit
             && best.as_ref().is_none_or(|(_, d, _)| distance < *d)

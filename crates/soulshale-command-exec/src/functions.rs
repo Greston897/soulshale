@@ -740,7 +740,7 @@ pub fn run_function(function: &Function, sender: &CommandSource, env: &mut Env<'
 /// An execution with the limits of the game rules (`Commands.executeCommandInContext`): at
 /// least one command runs even with `max_command_sequence_length` 0.
 pub fn new_engine(global: &Parts<'_>) -> Engine {
-    use soulshale_game::survival::rules::Rule;
+    use soulshale_game::survival::Rule;
     let rules = global.world.level.rules();
     let get = |name: &str| Rule::by_name(name).map_or(65536, |r| rules.get(r));
     Engine::new(

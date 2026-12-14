@@ -269,8 +269,7 @@ fn every_entity_type_sends_vanilla_entity_data() {
             continue;
         };
         checked.insert(kind);
-        let Some(data) = soulshale_game::player::encode::all_entity_data(&level.entities, id)
-        else {
+        let Some(data) = soulshale_game::player::all_entity_data(&level.entities, id) else {
             problems.push(format!("{kind}: no entity data"));
             continue;
         };

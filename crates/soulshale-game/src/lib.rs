@@ -10,6 +10,18 @@
 //! - [`mob`]: mobs and animals: physics, path finding, goals, combat and spawning.
 
 #![forbid(unsafe_code)]
+#![allow(
+    clippy::unnecessary_wraps,
+    clippy::trivially_copy_pass_by_ref,
+    clippy::ref_option,
+    clippy::unnecessary_box_returns,
+    clippy::struct_field_names,
+    clippy::enum_variant_names,
+    clippy::option_option,
+    clippy::unused_self,
+    reason = "clippy spares exported API from these lints, and every module was public until the \
+              facade; the kinds' and behaviours' functions keep the signatures their dispatch shares"
+)]
 
 pub mod advancements;
 pub mod block;

@@ -9,7 +9,7 @@ use soulshale_abi::{Str, Uuid, Value, Vec3, key, value_tag};
 use soulshale_base::{BlockPos, Vec3 as GameVec3};
 use soulshale_game::entities::Entities;
 use soulshale_game::fishing::{Bobber, HookState};
-use soulshale_game::mob::missile::{MissileData, MissileKind};
+use soulshale_game::mob::{MissileData, MissileKind};
 use soulshale_game::vehicle::Status;
 use soulshale_world::entity::EntityId;
 
@@ -204,7 +204,7 @@ fn write(ents: &mut Entities, entity: u128, p: u32, v: &Value) -> Result<()> {
         prop::EYE_SIGNAL_TO => {
             let to = point(v)?;
             eye(ents, id)?;
-            soulshale_game::mob::fam::wildlife::eye_of_ender::signal_to(ents, id, to);
+            soulshale_game::mob::signal_to(ents, id, to);
         }
         prop::EYE_LIFE => {
             let life = whole(v)?;
@@ -270,16 +270,16 @@ fn leash(w: &mut PluginWorld<'_>, entity: u128, holder: u128) -> Result<Value> {
         }
         Some(h)
     };
-    let leashed = soulshale_game::mob::tame::leash_holder(ents, id).is_some();
+    let leashed = soulshale_game::mob::leash_holder(ents, id).is_some();
     if holder.is_none() && !leashed {
         return Ok(flag(false));
     }
     let dimension = w.0.dimension().to_owned();
     let (w_level, w_frame) = w.0.level_and_frame();
     w_frame.with_entities(w_level, &dimension, |_, ents, env, _| {
-        soulshale_game::mob::tame::drop_leash(ents, env, id, false);
+        soulshale_game::mob::drop_leash(ents, env, id, false);
         if let Some(h) = holder {
-            soulshale_game::mob::tame::set_leashed_to(ents, env, id, h);
+            soulshale_game::mob::set_leashed_to(ents, env, id, h);
         }
     });
     Ok(flag(true))
@@ -299,7 +299,7 @@ fn sleep(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Result<Val
             .entities
             .player(id)
             .is_some_and(|p| p.survival.sleeping_pos.is_some());
-        soulshale_game::survival::sleep::stop_sleep_in_bed(level, id, true, spec.arg == 1, &hooks);
+        soulshale_game::survival::stop_sleep_in_bed(level, id, true, spec.arg == 1, &hooks);
         return Ok(flag(slept));
     }
     let bed = BlockPos::new(spec.pos.x, spec.pos.y, spec.pos.z);
@@ -307,7 +307,7 @@ fn sleep(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Result<Val
         return Ok(flag(false));
     }
     let force = spec.arg == 1;
-    Ok(flag(soulshale_game::survival::sleep::plugin_sleep(
+    Ok(flag(soulshale_game::survival::plugin_sleep(
         level, id, bed, force, &hooks,
     )))
 }

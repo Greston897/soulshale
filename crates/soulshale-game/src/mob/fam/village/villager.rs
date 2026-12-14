@@ -33,6 +33,10 @@ pub struct Hooks;
 // --- Professions and types -------------------------------------------------------------
 
 /// `VillagerProfession` registry ids (registration order).
+#[allow(
+    dead_code,
+    reason = "the complete id table of the registry, also ids no code names yet"
+)]
 pub mod profession {
     pub const NONE: u16 = 0;
     pub const ARMORER: u16 = 1;
@@ -127,31 +131,6 @@ pub fn work_sound(p: u16) -> Option<&'static str> {
         "weaponsmith" => "minecraft:entity.villager.work_weaponsmith",
         _ => return None,
     })
-}
-
-/// `VillagerData.canLevelUp`.
-pub fn can_level_up(level: i32) -> bool {
-    (1..5).contains(&level)
-}
-
-/// `VillagerData.getMinXpPerLevel`.
-pub fn min_xp_per_level(level: i32) -> i32 {
-    const NEXT: [i32; 5] = [0, 10, 70, 150, 250];
-    if can_level_up(level) {
-        NEXT[usize::try_from(level - 1).unwrap_or(0)]
-    } else {
-        0
-    }
-}
-
-/// `VillagerData.getMaxXpPerLevel`.
-pub fn max_xp_per_level(level: i32) -> i32 {
-    const NEXT: [i32; 5] = [0, 10, 70, 150, 250];
-    if can_level_up(level) {
-        NEXT[usize::try_from(level).unwrap_or(0)]
-    } else {
-        0
-    }
 }
 
 fn type_id(name: &str) -> u16 {
@@ -655,6 +634,7 @@ pub fn play_work_sound(t: &mut Tick<'_, '_>) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReputationEvent {
     ZombieVillagerCured,
+    #[allow(dead_code, reason = "Vanilla's event; golem kills are not tracked yet")]
     GolemKilled,
     VillagerHurt,
     VillagerKilled,

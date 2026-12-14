@@ -142,7 +142,7 @@ impl CommandStorage {
 /// The game systems of the server.
 pub struct GameSystems {
     /// The mob spawn table of the data packs, for `/summon`'s biome variants.
-    pub mob_spawns: std::sync::OnceLock<Arc<soulshale_game::mob::spawn::SpawnTable>>,
+    pub mob_spawns: std::sync::OnceLock<Arc<soulshale_game::mob::SpawnTable>>,
     scoreboard: CheckedMutex<Scoreboard>,
     /// What the clients know of the scoreboard; locked before the scoreboard.
     scoreboard_sync: CheckedMutex<crate::scoreboard::ScoreboardSync>,

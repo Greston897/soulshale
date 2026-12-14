@@ -1,12 +1,12 @@
 //! Physics queries for plugins (anti-cheat): block collision boxes, box checks and movement
 //! collision with the physics the server's own movement check uses
-//! ([`soulshale_game::mob::physics`]), and a player's movement state. Reads only: they work on
+//! (`soulshale_game::mob::physics`), and a player's movement state. Reads only: they work on
 //! a world's owner and inside hooks that lend the level.
 
 use super::ReadWorld;
 use soulshale_abi::{worlds::box_hit, worlds::move_flag};
 use soulshale_base::{Aabb, Vec3};
-use soulshale_game::mob::physics::{self, Blocks, Collider};
+use soulshale_game::mob::{self, Blocks, Collider};
 
 type Result<T> = std::result::Result<T, i32>;
 
@@ -20,7 +20,7 @@ fn border_boxes(blocks: &dyn Blocks, area: &Aabb, out: &mut Vec<[f64; 6]>) {
         return;
     };
     let mut colliders = Vec::new();
-    physics::border_boxes(border, area, area, &mut colliders);
+    mob::border_boxes(border, area, area, &mut colliders);
     for c in colliders {
         if let Collider::Box(b) = c
             && b.intersects(area)
@@ -47,7 +47,7 @@ pub(super) fn collision_boxes(
     let level = w.level()?;
     let area = to_aabb(area);
     let mut boxes = Vec::new();
-    physics::block_boxes(level, &area, &mut boxes);
+    mob::block_boxes(level, &area, &mut boxes);
     out.extend(
         boxes
             .iter()
@@ -75,10 +75,10 @@ pub(super) fn box_check(w: &impl ReadWorld, area: [f64; 6], border: bool) -> Res
             && b[5] - 1.0e-7 > area.min_z
             && b[2] + 1.0e-7 < area.max_z
     });
-    if border_overlaps || !physics::no_collision(level, &area, &mut Vec::new()) {
+    if border_overlaps || !mob::no_collision(level, &area, &mut Vec::new()) {
         hit |= box_hit::COLLISION;
     }
-    if physics::contains_any_liquid(level, &area) {
+    if mob::contains_any_liquid(level, &area) {
         hit |= box_hit::LIQUID;
     }
     Ok(hit)
@@ -94,7 +94,7 @@ pub(super) fn collide_move(
 ) -> Result<([f64; 3], u32)> {
     let level = w.level()?;
     let wanted = Vec3::new(x, y, z);
-    let moved = physics::collide(
+    let moved = mob::collide(
         level,
         to_aabb(bounds),
         wanted,

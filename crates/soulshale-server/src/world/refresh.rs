@@ -4,7 +4,7 @@
 
 use super::ServerWorld;
 use crate::global::Global;
-use soulshale_game::player::{Body, join};
+use soulshale_game::player::{self, Body};
 use soulshale_protocol::packets::play::clientbound::{Respawn, SetExperience, SetHeldSlot};
 use soulshale_world::entity::EntityFlags;
 use std::sync::Arc;
@@ -48,7 +48,7 @@ impl ServerWorld {
         let info = &self.players.level;
         if respawn {
             sink.send(&Respawn {
-                spawn: join::spawn_info(info, data),
+                spawn: player::spawn_info(info, data),
                 data_to_keep: KEEP_ALL_DATA,
             });
             // `internalTeleport` to where the player is: the client leaves its loading screen.
@@ -68,9 +68,9 @@ impl ServerWorld {
             data.survival.teleported();
         }
         // `sendLevelInfo`: after a respawn (ours or a plugin's) the client needs its world again.
-        join::send_spawn_position(sink.as_ref(), info);
+        player::send_spawn_position(sink.as_ref(), info);
         sink.send(&crate::survival::change_difficulty(&global.world.level));
-        join::send_level_info(
+        player::send_level_info(
             sink.as_ref(),
             info,
             &crate::border::level_packets(&self.level.border, global),
@@ -85,13 +85,13 @@ impl ServerWorld {
         });
         // `resetSentInfo`: health and food (and experience) again with the next tick.
         data.survival.reset_sent();
-        join::send_abilities(sink.as_ref(), &data.survival);
+        player::send_abilities(sink.as_ref(), &data.survival);
         data.inventory.send_all(sink.as_ref());
         sink.send(&SetHeldSlot {
             slot: i32::try_from(data.inventory.selected).unwrap_or(0),
         });
         for e in &effects {
-            sink.send(&soulshale_game::effect::living::update_packet(
+            sink.send(&soulshale_game::effect::living_update_packet(
                 network_id, e, false,
             ));
         }

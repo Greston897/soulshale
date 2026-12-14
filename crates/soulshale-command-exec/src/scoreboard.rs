@@ -13,8 +13,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use soulshale_game::entities::Entities;
-use soulshale_game::player::PacketSink;
-use soulshale_game::player::join::team_display_name;
+use soulshale_game::player::{PacketSink, team_display_name};
 use soulshale_game::scoreboard::{
     CriteriaKind, DISPLAY_SLOTS, Objective, Score, ScoreEvent, Scoreboard, Visibility,
 };
@@ -360,7 +359,7 @@ pub fn update_criteria(
     let mut changed = Vec::new();
     for (id, data) in entities.all_players_mut() {
         let fresh = (data.equipment_changed() || data.survival.equipment_dirty)
-            .then(|| soulshale_game::effect::living::player_equipment_modifiers(game_data, data));
+            .then(|| soulshale_game::effect::player_equipment_modifiers(game_data, data));
         let criteria = data.survival.changed_criteria(fresh.as_ref());
         if !criteria.is_empty() {
             changed.push((id, criteria));

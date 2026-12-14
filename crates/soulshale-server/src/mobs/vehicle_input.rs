@@ -15,7 +15,7 @@ use crate::survival::{WorldBlocks, WorldSurvival};
 pub fn player_vehicle_input(
     level: &Level,
     ents: &mut Entities,
-    env: &mut soulshale_game::survival::player::Env<'_>,
+    env: &mut soulshale_game::survival::Env<'_>,
     cx: &mut MobContext,
     player: EntityId,
     input: VehicleInput,
@@ -42,7 +42,7 @@ pub(super) fn stop_riding_in_walk(
     survival: &mut WorldSurvival,
     global: &Global,
     dimension: &str,
-    rules: &soulshale_game::survival::rules::GameRules,
+    rules: &soulshale_game::survival::GameRules,
     hooks: &crate::plugins::Hooks<'_>,
     ents: &mut Entities,
     id: EntityId,

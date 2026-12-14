@@ -411,8 +411,8 @@ fn spawn_drop(level: &mut Level, id: EntityId, stack: ItemStack) -> Option<Entit
         .player_mut(id)
         .map(|p| &mut p.survival.random)?;
     let (at, velocity) =
-        soulshale_game::player::play::throw_motion(pos, eye, rot.y_rot, rot.x_rot, random);
-    soulshale_game::block::drops::spawn_item(level, at, stack, velocity, 0, None)
+        soulshale_game::player::throw_motion(pos, eye, rot.y_rot, rot.x_rot, random);
+    soulshale_game::block::spawn_item(level, at, stack, velocity, 0, None)
 }
 
 /// `GiveCommand.giveItem` for one player: stacks into the inventory, the rest dropped.

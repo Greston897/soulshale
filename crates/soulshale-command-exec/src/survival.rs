@@ -2,9 +2,10 @@
 
 use soulshale_command::error::{Arg as ErrArg, CommandError};
 use soulshale_data::registry::qualify;
-use soulshale_game::survival::clock::MoveResult;
-use soulshale_game::survival::rules::{Rule, RuleType};
-use soulshale_game::survival::weather::{RAIN_DELAY, RAIN_DURATION, THUNDER_DURATION, sample};
+use soulshale_game::survival::{
+    MoveResult, RAIN_DELAY, RAIN_DURATION, Rule, RuleType, THUNDER_DURATION,
+    weather_sample as sample,
+};
 use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;
@@ -378,7 +379,7 @@ pub fn weather(
 fn weather_command_event(
     source: &CommandSource,
     global: &Parts<'_>,
-    before: &soulshale_game::survival::weather::WeatherData,
+    before: &soulshale_game::survival::WeatherData,
 ) {
     if !source
         .frame
@@ -537,9 +538,9 @@ pub fn on_game_rule_changed(
         }
     } else if rule == Rule::LIMITED_CRAFTING || rule == Rule::IMMEDIATE_RESPAWN {
         let event = if rule == Rule::LIMITED_CRAFTING {
-            soulshale_game::survival::weather::event::LIMITED_CRAFTING
+            soulshale_game::survival::LIMITED_CRAFTING
         } else {
-            soulshale_game::survival::weather::event::IMMEDIATE_RESPAWN
+            soulshale_game::survival::IMMEDIATE_RESPAWN
         };
         broadcast_all(
             global,

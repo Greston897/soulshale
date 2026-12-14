@@ -700,6 +700,7 @@ pub fn visible(m: &MobData) -> Vec<(u8, ItemStack)> {
 }
 
 /// Writes `equipment` and `drop_chances`.
+#[cfg(test)]
 pub fn save(m: &MobData, out: &mut Compound) {
     save_equipment(&m.equipment, out);
 }

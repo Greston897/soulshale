@@ -5,7 +5,7 @@
 use soulshale_abi::entities::prop;
 use soulshale_abi::status;
 use soulshale_game::entities::Entities;
-use soulshale_game::mob::fam::plugin_state::{self, Flag};
+use soulshale_game::mob::plugin_state::{self, Flag};
 use soulshale_world::entity::EntityId;
 
 use super::PluginWorld;

@@ -19,7 +19,7 @@ use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, GameValue, ResourceOrTag};
 use soulshale_data::registry::HolderSetRef;
 use soulshale_game::hooks::HookWorld;
-use soulshale_game::level::locate::{
+use soulshale_game::level::{
     MAX_STRUCTURE_SEARCH_RADIUS, Search, claim_structure_at, search_with_event,
 };
 use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
@@ -411,7 +411,7 @@ fn place_in(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
-    use soulshale_game::level::place::PlaceArea;
+    use soulshale_game::level::PlaceArea;
     use soulshale_worldgen::place as wgp;
     this_world(source, env)?;
     let pos_arg = match op {
@@ -596,7 +596,7 @@ pub fn plugin_locate_biome(
 /// The structure search and biome tags of exploration maps
 /// ([`soulshale_game::map::Explorer`]), with the registry tags of the loaded data packs.
 /// Starts are found from the terrain generator; the references maps add are kept in the
-/// world's [`StructureReferences`](soulshale_game::level::structure_refs::StructureReferences).
+/// world's [`StructureReferences`](soulshale_game::level::StructureReferences).
 #[derive(Debug)]
 pub struct MapExplorer {
     pub tags: std::sync::Arc<crate::systems::RegistryTags>,
@@ -729,7 +729,7 @@ fn place_template(
     pos: BlockPos,
     strict: bool,
 ) -> Result<i32, CommandError> {
-    use soulshale_game::level::place::PlaceArea;
+    use soulshale_game::level::PlaceArea;
     use soulshale_worldgen::template::{
         Mirror, Rotation, StructurePlaceSettings, StructureProcessor,
     };

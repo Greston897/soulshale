@@ -11,12 +11,10 @@ use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::entity::ids;
-use soulshale_game::level::forced::SavedTickets;
-use soulshale_game::level::{Level, LevelOutput, update};
+use soulshale_game::level::{Level, LevelOutput, SavedTickets, update};
 use soulshale_game::lightning;
-use soulshale_game::mob::{self, MobContext, combat};
-use soulshale_game::survival::damage::DamageSource;
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::mob::{self, MobContext};
+use soulshale_game::survival::{DamageSource, Rule};
 use soulshale_world::entity::EntityId;
 use soulshale_world::ticks::LevelTicks;
 use std::sync::Arc;
@@ -108,7 +106,7 @@ impl ScenarioWorld for GameWorld {
         let bone_meal = soulshale_data::item::ItemId::by_name("minecraft:bone_meal")
             .ok_or("no bone meal item")?;
         let mut stack = soulshale_game::item::ItemStack::new(bone_meal.0, 1);
-        soulshale_game::block::bonemeal::grow_crop(&mut self.level, pos, &mut stack);
+        soulshale_game::block::grow_crop(&mut self.level, pos, &mut stack);
         Ok(())
     }
 
@@ -149,10 +147,8 @@ impl ScenarioWorld for GameWorld {
         );
         self.level.set_weather(weather);
         // The night skip; rain stops with `advance_weather` (`resetWeatherCycle`).
-        if soulshale_game::survival::sleep::skip_night(
-            &mut self.level,
-            &soulshale_game::hooks::NoHooks,
-        ) && advance_weather
+        if soulshale_game::survival::skip_night(&mut self.level, &soulshale_game::hooks::NoHooks)
+            && advance_weather
             && weather.is_raining()
         {
             self.weather.reset_cycle();
@@ -170,7 +166,7 @@ impl ScenarioWorld for GameWorld {
         level.tick_chunk_runtime();
         level.post_process();
         let mut scratch = Vec::new();
-        level.tick_chunks(&mut scratch, &soulshale_game::level::tiles::Phases::INLINE);
+        level.tick_chunks(&mut scratch, &soulshale_game::level::Phases::INLINE);
         level.run_block_events();
         self.tick_entities();
         let level = &mut self.level;
@@ -348,11 +344,11 @@ impl ScenarioWorld for GameWorld {
         let is_player = by.is_some_and(|b| self.level.entities.player(b).is_some());
         self.with_env(|level, ents, env, cx| {
             let source = match by {
-                Some(b) if is_player => combat::entity_source(ents, env.types.player_attack, b, b),
-                Some(b) => combat::entity_source(ents, env.types.mob_attack, b, b),
+                Some(b) if is_player => mob::entity_source(ents, env.types.player_attack, b, b),
+                Some(b) => mob::entity_source(ents, env.types.mob_attack, b, b),
                 None => DamageSource::of(env.types.generic),
             };
-            combat::hurt(level, ents, env, cx, target, source, hurt.amount);
+            mob::combat_hurt(level, ents, env, cx, target, source, hurt.amount);
         });
         // What the hurt queued (the death's game event reaches a sculk catalyst at once, like
         // Vanilla's `gameEvent`).
@@ -432,16 +428,7 @@ impl ScenarioWorld for GameWorld {
             // `Player.interactOn` with the stack in the main hand.
             let target = self.named(target)?;
             self.with_env(|level, ents, env, cx| {
-                mob::animal::interact_on(
-                    level,
-                    ents,
-                    env,
-                    cx,
-                    player,
-                    target,
-                    Hand::MainHand,
-                    false,
-                );
+                mob::interact_on(level, ents, env, cx, player, target, Hand::MainHand, false);
             });
             self.spawn_drops();
             return Ok(());
@@ -478,7 +465,7 @@ impl ScenarioWorld for GameWorld {
         };
         let network_ids = Arc::clone(&self.network_ids);
         self.with_env(|level, ents, env, cx| match (&op.mode, target) {
-            (UseMode::Use, _) => soulshale_game::player::item_use::use_item(
+            (UseMode::Use, _) => soulshale_game::player::use_item(
                 level,
                 ents,
                 env,
@@ -491,9 +478,7 @@ impl ScenarioWorld for GameWorld {
                 soulshale_game::player::using::release(ents, env, &network_ids, player);
             }
             (UseMode::Attack(_), Some(target)) => {
-                soulshale_game::player::item_use::attack_entity(
-                    level, ents, env, cx, player, target,
-                );
+                soulshale_game::player::attack_entity(level, ents, env, cx, player, target);
             }
             (UseMode::Attack(_), None) => {}
             (UseMode::Stab, _) => {
@@ -587,8 +572,7 @@ impl ScenarioWorld for GameWorld {
     }
 
     fn throw_potion(&mut self, op: &crate::scenario::ThrowPotionOp) -> Result<(), String> {
-        use soulshale_game::effect::potion::PotionContents;
-        use soulshale_game::effect::thrown::{self, ThrownPotion};
+        use soulshale_game::effect::{self, ThrownPotion, potion::PotionContents};
         let by = op.by.as_deref().map(|b| self.named(b)).transpose()?;
         let item = soulshale_data::registry::ITEM
             .id(&op.item)
@@ -601,7 +585,7 @@ impl ScenarioWorld for GameWorld {
             soulshale_protocol::components::ids::POTION_CONTENTS,
             PotionContents::of(potion).encode(),
         );
-        let kind = thrown::kind_of(&stack).ok_or("throw_potion needs a throwable potion")?;
+        let kind = effect::thrown_kind_of(&stack).ok_or("throw_potion needs a throwable potion")?;
         let ents = &mut self.level.entities;
         let owner_uuid = by.and_then(|b| ents.store.get(b)).map(|e| e.uuid());
         let uuid = 0x7072_6f6a_0000_0000_0000_0000_0000_0000_u128 | u128::from(potion);
@@ -616,7 +600,7 @@ impl ScenarioWorld for GameWorld {
         new.velocity = Vec3::new(dx, dy, dz);
         self.level.entities.spawn_special(
             new,
-            soulshale_game::mob::boss::special::SpecialData::ThrownPotion(Box::new(ThrownPotion {
+            soulshale_game::mob::SpecialData::ThrownPotion(Box::new(ThrownPotion {
                 owner: by,
                 owner_uuid,
                 stack,
@@ -635,7 +619,7 @@ impl ScenarioWorld for GameWorld {
         let instance =
             soulshale_game::effect::EffectInstance::new(kind, effect.duration, effect.amplifier);
         self.with_env(|level, ents, env, cx| {
-            soulshale_game::effect::living::add_to_entity(level, ents, env, cx, target, instance);
+            soulshale_game::effect::add_to_entity(level, ents, env, cx, target, instance);
         });
         self.finish_removals();
         self.spawn_drops();

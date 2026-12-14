@@ -49,13 +49,6 @@ impl std::fmt::Debug for SpecialTick<'_, '_> {
     }
 }
 
-impl SpecialTick<'_, '_> {
-    /// The ticking entity's data.
-    pub fn data(&mut self) -> Option<&mut SpecialData> {
-        self.ents.special_mut(self.id)
-    }
-}
-
 /// One tick of a special entity; it is despawned by the caller when it queued itself in
 /// [`MobContext::discarded`].
 pub fn tick(

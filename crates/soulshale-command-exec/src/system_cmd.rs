@@ -471,12 +471,7 @@ fn spectate(
     // `ServerPlayer.setCamera`: the spectator moves along with its camera.
     if let Some(id) = player.entity {
         let camera = target.as_ref().and_then(|t| t.entity);
-        soulshale_game::player::spectator::set_camera(
-            &mut env.level.entities,
-            id,
-            camera,
-            camera.is_some(),
-        );
+        soulshale_game::player::set_camera(&mut env.level.entities, id, camera, camera.is_some());
     } else {
         let camera = target.as_ref().map_or(player.entity, |t| t.entity);
         let network_id = camera

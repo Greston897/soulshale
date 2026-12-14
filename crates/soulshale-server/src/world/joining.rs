@@ -254,8 +254,8 @@ impl ServerWorld {
                 .world
                 .level
                 .rules()
-                .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
-            soulshale_game::survival::respawn::find_spawn(
+                .get(soulshale_game::survival::Rule::RESPAWN_RADIUS);
+            soulshale_game::survival::find_spawn(
                 &mut self.level,
                 soulshale_base::BlockPos::containing(spawn.x, spawn.y, spawn.z),
                 radius,

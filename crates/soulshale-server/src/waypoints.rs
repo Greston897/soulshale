@@ -18,12 +18,10 @@ use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_config::GameMode;
 use soulshale_data::entity::ids::PLAYER;
-use soulshale_game::effect::attribute::Attribute;
-use soulshale_game::effect::attribute_map;
+use soulshale_game::effect::{attribute::Attribute, attribute_map};
 use soulshale_game::entities::Entities;
 use soulshale_game::item::EquipmentSlot;
-use soulshale_game::player::ChunkView;
-use soulshale_game::player::sink::PacketSink;
+use soulshale_game::player::{ChunkView, PacketSink};
 use soulshale_protocol::packets::play::clientbound::{Waypoint, WaypointOperation, WaypointTarget};
 use soulshale_protocol::types::{Identifier, Uuid};
 use soulshale_world::entity::{EntityId, Pose};
@@ -609,7 +607,7 @@ impl Waypoints {
             .world
             .level
             .rules()
-            .bool(soulshale_game::survival::rules::Rule::LOCATOR_BAR);
+            .bool(soulshale_game::survival::Rule::LOCATOR_BAR);
         if !enabled {
             // `breakAllConnections`.
             for (receiver, row) in self.players.iter().zip(&self.kinds) {
@@ -1111,7 +1109,7 @@ fn snapshots(entities: &Entities, global: &Global) -> Vec<(EntityId, Snapshot)> 
             continue;
         };
         let pos = entity.pos();
-        let block = soulshale_game::player::play::block_pos_of(pos);
+        let block = soulshale_game::player::block_pos_of(pos);
         let mut vehicles = Vec::new();
         let mut at = id;
         while let Some(v) = entities.vehicle_of(at) {
@@ -1213,7 +1211,7 @@ fn mob_snapshots(
             continue;
         };
         let pos = entity.pos();
-        let block = soulshale_game::player::play::block_pos_of(pos);
+        let block = soulshale_game::player::block_pos_of(pos);
         let uuid = entity.uuid();
         let own = icons.get(&uuid);
         // `cloneAndAssignStyle`: the icon's colour, else the team's (by the mob's UUID).

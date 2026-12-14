@@ -14,12 +14,21 @@
 //!   components.
 //! - [`consume`]: what consuming an item does to the effects (food, potions, milk, honey).
 
-pub mod active;
+pub(crate) mod active;
 pub mod attribute_map;
-pub mod cloud;
-pub mod consume;
-pub mod living;
-pub mod thrown;
+pub(crate) mod cloud;
+pub(crate) mod consume;
+pub(crate) mod living;
+pub(crate) mod thrown;
+
+pub use cloud::{dims_of, tick as cloud_tick};
+pub use living::{
+    add_queued, add_queued_by_plugin, add_queued_from, add_to_entity, mob_attributes_update,
+    mob_pairing_attributes, player_death_effects, player_equipment_modifiers,
+    player_equipment_update, player_range_update, player_speed_instance, player_sprint_update,
+    remove_queued, sync_player_attributes, update_packet as living_update_packet,
+};
+pub use thrown::{ThrownPotion, kind_of as thrown_kind_of};
 
 pub use active::{ActiveEffects, EffectEvent, EffectHost, HurtKind};
 pub use soulshale_item::effect::*;

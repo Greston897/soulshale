@@ -11,7 +11,7 @@ use select::Target;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, ArgValue, Args, GameValue, SlotSourceArg};
 use soulshale_data::entity::ids as entity_ids;
-use soulshale_game::block::container::ContainerRef;
+use soulshale_game::block::ContainerRef;
 use soulshale_game::entities::Entities;
 use soulshale_game::equip::MobEquipped;
 use soulshale_game::inventory::{BODY, OFFHAND, PlayerInventory, SADDLE};
@@ -44,7 +44,7 @@ pub fn entity_slot(entities: &Entities, id: EntityId, index: i32) -> Option<Enti
     if kind == entity_ids::ITEM {
         return (index == 0).then_some(EntitySlot::ItemEntity);
     }
-    if soulshale_game::decoration::hanging::held_item(entities, id).is_some() {
+    if soulshale_game::decoration::held_item(entities, id).is_some() {
         return (index == 0).then_some(EntitySlot::Frame);
     }
     if let Some(m) = entities.mob(id) {
@@ -101,7 +101,7 @@ pub fn slot_get(entities: &Entities, id: EntityId, slot: EntitySlot) -> ItemStac
                 .unwrap_or_default();
         }
         EntitySlot::Equipment(e) => entities.mob(id).map(|m| m.equipment.get(e)),
-        EntitySlot::Frame => soulshale_game::decoration::hanging::held_item(entities, id),
+        EntitySlot::Frame => soulshale_game::decoration::held_item(entities, id),
         EntitySlot::MobInventory(i) => entities
             .mob(id)
             .and_then(|m| soulshale_game::mob::inventory(m)?.get(i)),
@@ -170,7 +170,7 @@ pub fn slot_write(
         }));
     }
     if let EntitySlot::Frame = slot {
-        return written(soulshale_game::decoration::hanging::set_frame_item(
+        return written(soulshale_game::decoration::set_frame_item(
             level_data.as_deref(),
             entities,
             id,
@@ -196,10 +196,10 @@ pub fn slot_write(
             EquipmentSlot::Head | EquipmentSlot::MainHand | EquipmentSlot::OffHand
         );
         let usable = entities.mob(id).is_none_or(|m| {
-            if soulshale_game::decoration::stand::is_stand(m.kind) {
-                soulshale_game::decoration::stand::can_use_slot(m, e)
+            if soulshale_game::decoration::is_stand(m.kind) {
+                soulshale_game::decoration::can_use_slot(m, e)
             } else {
-                soulshale_game::mob::animal::can_use_slot(m, e)
+                soulshale_game::mob::can_use_slot(m, e)
             }
         });
         let fits = || usable && item::equippable_slot(&stack) == Some(e);
@@ -617,16 +617,15 @@ pub fn selected_stacks(
         if !env.level.is_loaded(pos) {
             return Err(error("argument.pos.unloaded", vec![]));
         }
-        let Some(container) = soulshale_game::block::container::ContainerRef::at(env.level, pos)
-        else {
+        let Some(container) = soulshale_game::block::ContainerRef::at(env.level, pos) else {
             return Err(error(
                 "commands.item.source.not_a_container",
                 vec![ErrArg::Int(pos.x), ErrArg::Int(pos.y), ErrArg::Int(pos.z)],
             ));
         };
         let container = match container {
-            soulshale_game::block::container::ContainerRef::Double(..) => {
-                soulshale_game::block::container::ContainerRef::Block(pos)
+            soulshale_game::block::ContainerRef::Double(..) => {
+                soulshale_game::block::ContainerRef::Block(pos)
             }
             other => other,
         };

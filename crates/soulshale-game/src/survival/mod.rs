@@ -7,18 +7,46 @@
 //!
 //! [`PlayerData`]: crate::player::PlayerData
 
-pub mod blocks;
-pub mod clock;
-pub mod combat;
-pub mod damage;
-pub mod food;
-pub mod inside;
-pub mod player;
-pub mod respawn;
-pub mod rules;
-pub mod shoulder;
-pub mod sleep;
-pub mod weather;
+pub(crate) mod blocks;
+pub(crate) mod clock;
+pub(crate) mod combat;
+pub(crate) mod damage;
+pub(crate) mod food;
+pub(crate) mod inside;
+pub(crate) mod player;
+pub(crate) mod respawn;
+pub(crate) mod rules;
+pub(crate) mod shoulder;
+pub(crate) mod sleep;
+pub(crate) mod weather;
+
+pub use blocks::{BlockAccess, BlockFacts};
+pub use clock::{Clock, Clocks, MoveResult, TimeMarker, TimelineInfo};
+pub use combat::{CombatEntry, CombatTracker, FallLocation, SourceNames, fall_location};
+pub use damage::{DamageSource, DamageType, DamageTypes, DeathMessageType, Effects, Scaling, tag};
+pub use food::MAX_FOOD;
+pub use player::client_travel::server_step_solids;
+pub use player::velocity::dying_velocity;
+pub use player::{
+    AheadWorld, Env, LendSpares, MAX_AIR, PlayerAhead, PlayerHurt, PlayerLend, PlayerTime,
+    RespawnConfig, Survival, TickResult, apply_moves, base_tick_after_portal, do_tick_ai,
+    do_tick_base, do_tick_end, event_world, forget_last_hurt_by_mob, kill_credit, lend_player,
+    start_swing, tick_entity, with_player,
+};
+pub use respawn::{find_respawn_and_use_spawn_block, find_spawn, spawn_pos_in_chunk};
+pub use rules::{Difficulty, GameRules, RULES, Rule, RuleType};
+pub use sleep::{
+    plugin_sleep, run_block_uses, skip_night, stop_sleep_in_bed, tick_players,
+    update_sleeping_player_list,
+};
+pub use weather::event::{
+    IMMEDIATE_RESPAWN, LIMITED_CRAFTING, RAIN_LEVEL_CHANGE, START_RAINING, STOP_RAINING,
+    THUNDER_LEVEL_CHANGE,
+};
+pub use weather::{
+    LevelWeather, RAIN_DELAY, RAIN_DURATION, THUNDER_DURATION, WeatherData, WeatherPacket,
+    sample as weather_sample,
+};
 
 use std::sync::Arc;
 

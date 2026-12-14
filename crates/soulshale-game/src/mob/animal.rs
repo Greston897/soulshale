@@ -928,11 +928,6 @@ pub fn hurt_held_pub(ix: &mut super::fam::Interact<'_, '_>, amount: i32) {
     hurt_held(ix.ents, ix.env, ix.player, ix.hand, amount);
 }
 
-/// Whether the interacting player keeps its items (creative).
-pub fn infinite_pub(ents: &Entities, player: EntityId) -> bool {
-    infinite(ents, player)
-}
-
 /// `Animal.usePlayerItem`; `Axolotl.usePlayerItem` turns a bucket of tropical fish into a
 /// water bucket.
 fn use_player_item(

@@ -31,8 +31,8 @@ use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS, UPDATE_LIMIT, update};
 pub use moving::{
-    MovingPiston, collision_boxes, collision_boxes_at, final_tick, move_entity_by_shulker_box,
-    move_other, moving_piston_tick,
+    MovingPiston, collision_boxes_at, final_tick, move_entity_by_shulker_box, move_other,
+    moving_piston_tick,
 };
 pub(crate) use moving::{collide_with_entities, entity_collisions, solid_entity_boxes};
 use resolver::{Resolver, Structure, offset};
@@ -189,11 +189,6 @@ fn check_if_extend(level: &mut Level, pos: BlockPos, state: BlockState) {
         }
         level.block_event(pos, state.block(), event, data);
     }
-}
-
-/// `PistonBaseBlock.setPlacedBy`: a placed piston checks its power (called by block placing).
-pub fn base_placed(level: &mut Level, pos: BlockPos, state: BlockState) {
-    check_if_extend(level, pos, state);
 }
 
 fn base_on_place(level: &mut Level, state: BlockState, pos: BlockPos, old: BlockState, _: bool) {

@@ -11,8 +11,10 @@ use crate::Parts;
 use crate::WorldId;
 use soulshale_base::Aabb;
 use soulshale_data::block::ids;
-use soulshale_game::block::technical::test_block;
-use soulshale_game::block::technical::test_instance::{self, Data, Status, TestInstance};
+use soulshale_game::block::{
+    self,
+    test_instance::{self, Data, Status, TestInstance},
+};
 use soulshale_game::level::{Level, update};
 use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
 use soulshale_worldgen::template::transform::Rotation;
@@ -510,7 +512,7 @@ fn tick_info(tests: &mut GameTests, step: &mut Step<'_, '_>, registry: &Registry
 }
 
 /// The block based test of a test (`GameTestHelper` over its structure).
-fn block_based(level: &Level, info: &Info) -> Option<test_block::BlockBasedTest> {
+fn block_based(level: &Level, info: &Info) -> Option<block::BlockBasedTest> {
     let pos = info.pos?;
     let block = test_instance::get(level, pos)?;
     let shape = info.test.shape();
@@ -526,7 +528,7 @@ fn block_based(level: &Level, info: &Info) -> Option<test_block::BlockBasedTest>
     ) {
         size.swap(0, 2);
     }
-    Some(test_block::BlockBasedTest {
+    Some(block::BlockBasedTest {
         origin: block.start_corner(pos, shape),
         rotation: info.rotation(),
         size,
@@ -534,7 +536,7 @@ fn block_based(level: &Level, info: &Info) -> Option<test_block::BlockBasedTest>
 }
 
 /// The exception of a failed assertion at `tick`.
-fn assertion(failure: test_block::Failure, tick: i32) -> TestError {
+fn assertion(failure: block::Failure, tick: i32) -> TestError {
     match failure.at {
         Some((absolute, relative)) => TestError::Pos {
             message: *failure.message,

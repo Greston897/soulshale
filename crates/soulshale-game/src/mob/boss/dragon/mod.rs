@@ -902,6 +902,7 @@ pub fn part_damage(part: usize, damage: f32) -> f32 {
 }
 
 /// The experience the dying dragon drops at `death_time` (`first_kill`: the fight's first).
+#[cfg(test)]
 pub fn death_xp(first_kill: bool, death_time: i32) -> i32 {
     let xp: f32 = if first_kill { 12_000.0 } else { 500.0 };
     let mut out = 0;

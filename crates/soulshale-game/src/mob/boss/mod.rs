@@ -101,14 +101,6 @@ impl Ext {
     }
 }
 
-/// Whether `kind` is one of this module's kinds.
-pub fn is_boss_kind(kind: Kind) -> bool {
-    matches!(
-        kind,
-        Kind::Guardian | Kind::ElderGuardian | Kind::Wither | Kind::EnderDragon | Kind::Warden
-    )
-}
-
 /// `registerGoals`.
 pub fn register_goals(m: &mut MobData) {
     match m.kind {
@@ -339,6 +331,10 @@ pub fn load(m: &mut MobData, tag: &Compound) {
 }
 
 /// Entity data helpers for the kinds' synched values (`EntityDataSerializers` ids of 26.3).
+#[allow(
+    dead_code,
+    reason = "the complete serializer id table and its writers, also those no kind uses yet"
+)]
 pub mod data {
     use soulshale_protocol::codec::write_varint;
 

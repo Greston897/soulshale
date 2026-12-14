@@ -514,7 +514,7 @@ pub struct LevelView<'a> {
     /// What plugins may change through `level_mut`.
     writes: LentWrites,
     /// The server's weather, when the hook site has it.
-    weather: Option<&'a std::sync::Mutex<soulshale_game::survival::weather::WeatherData>>,
+    weather: Option<&'a std::sync::Mutex<soulshale_game::survival::WeatherData>>,
 }
 
 impl<'a> LevelView<'a> {
@@ -534,9 +534,7 @@ impl<'a> LevelView<'a> {
     }
 
     /// The server's weather, set through this view.
-    pub fn weather(
-        &self,
-    ) -> Option<&'a std::sync::Mutex<soulshale_game::survival::weather::WeatherData>> {
+    pub fn weather(&self) -> Option<&'a std::sync::Mutex<soulshale_game::survival::WeatherData>> {
         self.weather
     }
 
@@ -662,7 +660,7 @@ pub struct Hooks<'a> {
     /// The item stacks plugins hold.
     pub stacks: &'a Stacks,
     /// The server's weather.
-    pub weather: &'a std::sync::Mutex<soulshale_game::survival::weather::WeatherData>,
+    pub weather: &'a std::sync::Mutex<soulshale_game::survival::WeatherData>,
 }
 
 impl<'a> Hooks<'a> {
@@ -735,7 +733,7 @@ pub struct WorldHooks {
     world: u32,
     generation: u32,
     stacks: Arc<Stacks>,
-    weather: Arc<std::sync::Mutex<soulshale_game::survival::weather::WeatherData>>,
+    weather: Arc<std::sync::Mutex<soulshale_game::survival::WeatherData>>,
 }
 
 impl WorldHooks {
@@ -906,7 +904,7 @@ impl GameHooks for WorldHooks {
     fn structures_locate(
         &self,
         world: HookWorld<'_>,
-        locate: &mut soulshale_game::level::locate::StructuresLocate,
+        locate: &mut soulshale_game::level::StructuresLocate,
     ) {
         self.hooks().structures_locate(world, locate);
     }
@@ -1269,7 +1267,7 @@ impl GameHooks for Hooks<'_> {
     fn structures_locate(
         &self,
         world: HookWorld<'_>,
-        locate: &mut soulshale_game::level::locate::StructuresLocate,
+        locate: &mut soulshale_game::level::StructuresLocate,
     ) {
         let mut ev = soulshale_game::hooks::Event {
             pos: locate.origin,

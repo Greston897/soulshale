@@ -8,10 +8,9 @@ use super::tags;
 use super::{BlockReader, PlaceContext};
 
 pub use soulshale_block::{
-    Axis, BY_2D, DirExt, HORIZONTAL, StateExt, SupportType as Support, UPDATE_SHAPE_ORDER,
-    dir_from_name, direction_property, face_covers, face_full, from_2d, from_axis, from_y_rot,
-    is_shape_full_block, rotation_segment, rotation_segment_dir, round_f, shape_is_empty,
-    wall_side_property, wire_side_property,
+    Axis, DirExt, HORIZONTAL, StateExt, SupportType as Support, UPDATE_SHAPE_ORDER,
+    direction_property, face_covers, face_full, from_axis, from_y_rot, rotation_segment,
+    rotation_segment_dir, wall_side_property, wire_side_property,
 };
 
 /// `level.getBlockState(pos).isFaceSturdy(level, pos, direction, support)`.
@@ -139,12 +138,6 @@ pub fn holds_item_of(ctx: &PlaceContext, block: BlockId) -> bool {
 #[inline]
 pub fn in_build_height(level: &dyn BlockReader, pos: BlockPos) -> bool {
     pos.y >= level.min_y() && pos.y < level.max_y()
-}
-
-/// Neighbour position.
-#[inline]
-pub fn rel(pos: BlockPos, direction: Direction) -> BlockPos {
-    pos.relative(direction)
 }
 
 #[inline]

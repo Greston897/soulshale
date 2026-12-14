@@ -15,9 +15,7 @@ use crate::item::{self, ItemStack};
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{Level, SOUND_BLOCKS};
 use crate::stats::{Stat, StatType};
-pub use soulshale_gamedata::int_provider::{
-    BlockCondition, IntProvider, ProviderSite, load_providers,
-};
+pub use soulshale_gamedata::int_provider::{IntProvider, ProviderSite, load_providers};
 
 /// Fills the composter behaviours (its `onPlace` and `tick` are in [`super::redstone`]).
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
@@ -91,24 +89,6 @@ fn use_without_item(
         Interaction::Success
     } else {
         Interaction::Pass
-    }
-}
-
-/// `ComposterBlock.insertItem` (hoppers and farmers): a layer for one compostable item.
-pub fn insert_item(
-    level: &mut Level,
-    source: Option<EntityId>,
-    state: BlockState,
-    pos: BlockPos,
-    stack: &mut ItemStack,
-) -> BlockState {
-    match compostable(level.game_data(), stack) {
-        Some(provider) if state.get(LEVEL).unwrap_or(0) < 7 => {
-            let new_state = add_layer(level, source, state, pos, &provider);
-            stack.shrink(1);
-            new_state
-        }
-        _ => state,
     }
 }
 

@@ -3,5 +3,11 @@
 
 pub use soulshale_gamedata::enchant::*;
 
-pub mod location;
-pub mod world;
+pub(crate) mod location;
+#[allow(
+    hidden_glob_reexports,
+    reason = "extends the data crate's `world` module; callers use the re-exports below"
+)]
+pub(crate) mod world;
+
+pub use world::apply as world_apply;

@@ -7,11 +7,15 @@
 //! block-attached entities check their support every 100 ticks, framed maps reach the players
 //! every 10 ticks. Hits, interactions, drops and sounds use the same [`Env`] as the mobs.
 
-pub mod cushion;
-pub mod display;
-pub mod hanging;
-pub mod matrix;
-pub mod stand;
+pub(crate) mod cushion;
+pub(crate) mod display;
+pub(crate) mod hanging;
+pub(crate) mod matrix;
+pub(crate) mod stand;
+
+pub use display::{last_attacker, target as display_target};
+pub use hanging::{held_item, set_frame_item};
+pub use stand::{can_use_slot, interact as stand_interact, is_stand, state_mut as stand_state_mut};
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction, Vec3};

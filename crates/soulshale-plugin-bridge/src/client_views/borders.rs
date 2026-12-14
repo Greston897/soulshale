@@ -102,9 +102,7 @@ fn world_border_again(
             return;
         }
         if let Some(sink) = super::sink_of(&*global_arc, player) {
-            sink.send(&soulshale_game::level::border::initialize_packet(
-                &w.level().border,
-            ));
+            sink.send(&soulshale_game::level::initialize_packet(&w.level().border));
         }
     });
 }

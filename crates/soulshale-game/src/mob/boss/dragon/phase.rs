@@ -12,7 +12,7 @@ use soulshale_chunk::HeightmapKind;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::path::{Node, Path};
-use super::{BODY, HEAD, PARTS, State, alive_crystals, fight, podium, st, st_ref, y_rot};
+use super::{HEAD, PARTS, State, alive_crystals, fight, podium, st, st_ref, y_rot};
 use crate::entities::Entities;
 use crate::mob::Tick;
 use crate::survival::player::Env;
@@ -981,9 +981,6 @@ fn dying_tick(t: &mut Tick<'_, '_>) {
         t.core_mut().mark_data_dirty();
     }
 }
-
-/// The body part index of the main hitbox.
-pub const MAIN_PART: usize = BODY;
 
 #[cfg(test)]
 mod tests {

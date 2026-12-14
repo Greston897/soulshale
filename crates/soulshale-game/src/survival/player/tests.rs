@@ -1,5 +1,6 @@
 //! Unit tests of the player survival state.
 
+use super::moves::fall_damage;
 use super::*;
 
 /// `SwingState.startIfAble`: a new swing starts unless the current one is in its first

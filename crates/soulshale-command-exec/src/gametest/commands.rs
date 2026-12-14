@@ -13,9 +13,7 @@ use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_command::Arg as ErrArg;
 use soulshale_command::error::CommandError;
 use soulshale_data::block::ids;
-use soulshale_game::block::technical::test_instance::{
-    self, Data, Status, TestInstance, TestShape,
-};
+use soulshale_game::block::test_instance::{self, Data, Status, TestInstance, TestShape};
 use soulshale_game::level::{BlockEntity, Level, update};
 use soulshale_protocol::packets::play::clientbound::GameTestHighlightPos;
 use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, HoverEvent, NamedColor};
@@ -807,7 +805,7 @@ pub fn create(
 pub fn pos(env: &mut Env<'_>, source: &CommandSource, var: &str) -> Result<i32, CommandError> {
     let (start, end) = eye_ray(env, source, 10.0)
         .ok_or_else(|| CommandError::new("permissions.requires.player", vec![]))?;
-    let target = soulshale_game::mob::physics::clip(&*env.level, start, end)
+    let target = soulshale_game::mob::clip(&*env.level, start, end)
         .map_or_else(|| BlockPos::containing(end.x, end.y, end.z), |(p, _)| p);
     let registry = with_tests(env, |tests, step| tests.registry(step.env.global));
     let containing = |radius: i32| {

@@ -299,11 +299,11 @@ pub(crate) struct WorldFactory {
     pub(crate) random_sequences:
         Arc<std::sync::Mutex<soulshale_game::random_sequences::RandomSequences>>,
     /// The server's fluid shapes for clips, shared by its worlds when they tick one after
-    /// another ([`soulshale_game::level::fluid_shapes`]).
-    pub(crate) fluid_shapes: Arc<soulshale_game::level::fluid_shapes::FluidShapes>,
-    pub(crate) spawn_table: Option<Arc<soulshale_game::mob::spawn::SpawnTable>>,
+    /// another (`soulshale_game::level::fluid_shapes`).
+    pub(crate) fluid_shapes: Arc<soulshale_game::level::FluidShapes>,
+    pub(crate) spawn_table: Option<Arc<soulshale_game::mob::SpawnTable>>,
     /// The tree features of the default world's seed.
-    pub(crate) trees: Option<Arc<soulshale_game::block::tree::TreeFeatures>>,
+    pub(crate) trees: Option<Arc<soulshale_game::block::TreeFeatures>>,
     pub(crate) seed: i64,
     /// The format of the default world.
     pub(crate) format: WorldFormat,
@@ -425,14 +425,14 @@ impl WorldFactory {
             climate,
         );
         let saved_tickets = crate::chunk_tickets::load(&data, &mut level);
-        match data.read(soulshale_game::level::structure_refs::SAVED_DATA) {
-            Ok(Some(tag)) => level.set_structure_refs(
-                soulshale_game::level::structure_refs::StructureReferences::load(&tag),
-            ),
+        match data.read(soulshale_game::level::STRUCTURE_REFS_SAVED_DATA) {
+            Ok(Some(tag)) => {
+                level.set_structure_refs(soulshale_game::level::StructureReferences::load(&tag));
+            }
             Ok(None) => {}
             Err(e) => log::error!(
                 "Cannot read {}: {e}",
-                soulshale_game::level::structure_refs::SAVED_DATA
+                soulshale_game::level::STRUCTURE_REFS_SAVED_DATA
             ),
         }
         let mut mobs = crate::mobs::WorldMobs::new(self.spawn_table.clone(), seed, &rules);

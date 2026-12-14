@@ -52,7 +52,7 @@ pub(super) fn set_profile(
         let remove = PlayerInfoRemove {
             ids: vec![WireUuid(player)],
         };
-        let add = soulshale_game::player::join::player_info_add([&entry]);
+        let add = soulshale_game::player::player_info_add([&entry]);
         for other in global.parts().roster.players.snapshot() {
             other.sink.send(&remove);
             other.sink.send(&add);
@@ -85,7 +85,7 @@ fn respawn_for_viewers(w: &mut PluginWorld<'_>, id: soulshale_world::entity::Ent
         },
     );
     let remove = Message::unaddressed(id, e.network_id(), EntityUpdate::Remove);
-    let encode = soulshale_game::player::encode::encode_update;
+    let encode = soulshale_game::player::encode_update;
     let packets: Vec<_> = [remove, spawn]
         .iter()
         .filter_map(|m| encode(m, entities))

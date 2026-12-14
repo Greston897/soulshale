@@ -2,7 +2,7 @@
 //! `setTicksPerSpawns` and `setSpawnFlags`, not saved) and the world's bonus chest setting
 //! (`hasBonusChest`). Without a change the configured caps and intervals apply unchanged.
 
-use soulshale_game::mob::spawn::{self, SpawnLimits};
+use soulshale_game::mob::{self, SpawnLimits};
 
 use super::WorldMobs;
 
@@ -48,14 +48,14 @@ impl PluginSpawns {
     /// The categories whose spawn round is at `game_time` ([`spawn::due_categories`]) with
     /// the plugins' intervals and spawn flags.
     pub(super) fn due(&self, intervals: [u16; 7], game_time: i64) -> [bool; 7] {
-        let mut due = spawn::due_categories(intervals, game_time);
+        let mut due = mob::due_categories(intervals, game_time);
         for (i, d) in due.iter_mut().enumerate() {
             match self.intervals[i] {
                 Some(0) => *d = false,
                 Some(n) => *d = n <= 1 || game_time.rem_euclid(i64::from(n)) == 0,
                 None => {}
             }
-            let flag = if i == spawn::Category::Monster.index() {
+            let flag = if i == mob::Category::Monster.index() {
                 soulshale_abi::worlds::spawn_flag::MONSTERS
             } else {
                 soulshale_abi::worlds::spawn_flag::ANIMALS
@@ -128,7 +128,7 @@ mod tests {
     fn plugin_intervals_and_flags_pick_the_due_categories() {
         let mut p = PluginSpawns::default();
         let vanilla = [1, 400, 1, 1, 1, 1, 1];
-        assert_eq!(p.due(vanilla, 7), spawn::due_categories(vanilla, 7));
+        assert_eq!(p.due(vanilla, 7), mob::due_categories(vanilla, 7));
         p.intervals[2] = Some(0);
         p.intervals[1] = Some(7);
         let due = p.due(vanilla, 7);

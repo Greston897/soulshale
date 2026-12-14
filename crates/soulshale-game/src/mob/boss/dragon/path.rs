@@ -13,8 +13,6 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use soulshale_base::BlockPos;
-
 /// `nodeAdjacency`: bit `j` of entry `i` links node `i` to node `j`.
 const ADJACENCY: [u32; 24] = [
     6146, 8197, 8202, 16404, 32808, 32848, 65696, 131_392, 131_712, 263_424, 526_848, 525_313,
@@ -349,11 +347,6 @@ impl Heap {
         self.heap[idx] = node;
         s[node].heap_idx = idx as i32;
     }
-}
-
-/// A block position as a node.
-pub fn node_of(pos: BlockPos) -> Node {
-    Node::new(pos.x, pos.y, pos.z)
 }
 
 #[cfg(test)]

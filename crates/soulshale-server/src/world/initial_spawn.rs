@@ -57,7 +57,7 @@ impl ServerWorld {
             if (-5..=5).contains(&dx) && (-5..=5).contains(&dz) {
                 let chunk = soulshale_base::ChunkPos::new(origin.x + dx, origin.z + dz);
                 if let Some(pos) =
-                    soulshale_game::survival::respawn::spawn_pos_in_chunk(level, chunk, height)
+                    soulshale_game::survival::spawn_pos_in_chunk(level, chunk, height)
                 {
                     spawn = pos;
                     break;

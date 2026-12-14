@@ -13,7 +13,7 @@ use std::rc::Rc;
 use serde_json::{Map, Value};
 use soulshale_data::registry::{HolderSetRef, qualify};
 use soulshale_game::advancements::predicate::ItemPredicate;
-use soulshale_game::block::container::ContainerRef;
+use soulshale_game::block::ContainerRef;
 use soulshale_game::item::ItemStack;
 use soulshale_protocol::components::ids;
 use soulshale_world::entity::EntityId;

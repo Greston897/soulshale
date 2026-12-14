@@ -1,7 +1,6 @@
 //! The tick's environment of a world's mobs.
 
-use soulshale_game::level::Level;
-use soulshale_game::level::attributes::LevelEnvironment;
+use soulshale_game::level::{Level, LevelEnvironment};
 use soulshale_game::mob::Environment;
 
 use super::dimension_facts;
