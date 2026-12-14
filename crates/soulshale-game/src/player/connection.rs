@@ -617,7 +617,7 @@ impl Connection {
                 ClientCommandAction::PerformRespawn => state.respawn = true,
                 // `sendStats`.
                 ClientCommandAction::RequestStats => {
-                    if let Some(stats) = play.stats.as_deref_mut() {
+                    if let Some(stats) = play.stats.as_mut().map(|s| &mut **s.get_mut()) {
                         sink.send(&stats.award_packet());
                     }
                 }

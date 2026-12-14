@@ -174,6 +174,34 @@ pub struct LentAttributes<'a> {
     /// Its fall distance as its last handled moves left it (`getFallDistance` in its move
     /// events: Paper's handler runs before the move's own `doCheckFallDamage`).
     pub fall_distance: f64,
+    /// The acting player's live statistics while handling its packets.
+    pub stats: Option<&'a dyn LentStats>,
+}
+
+impl<'a> LentAttributes<'a> {
+    pub(crate) fn with_stats(
+        mut self,
+        stats: Option<&'a std::cell::RefCell<&mut crate::stats::StatsCounter>>,
+    ) -> Self {
+        self.stats = stats.map(|s| s as &dyn LentStats);
+        self
+    }
+}
+
+/// Access to the statistics held by a play handler during a synchronous plugin call.
+pub trait LentStats: std::fmt::Debug {
+    fn get(&self, stat: crate::stats::Stat) -> i32;
+    fn set(&self, stat: crate::stats::Stat, value: i32);
+}
+
+impl LentStats for std::cell::RefCell<&mut crate::stats::StatsCounter> {
+    fn get(&self, stat: crate::stats::Stat) -> i32 {
+        self.borrow().get(stat)
+    }
+
+    fn set(&self, stat: crate::stats::Stat, value: i32) {
+        self.borrow_mut().set_by_plugin(stat, value);
+    }
 }
 
 impl<'a> HookWorld<'a> {
