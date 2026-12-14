@@ -131,6 +131,8 @@ never split between owning threads.
 | Entities, players included | The world's owner | `Level::entities` (`soulshale_game::entities::Entities` over `soulshale_world::entity`) | Through the level. An entity changing worlds is handed over after the world phase, in world order. |
 | Stored files | The storage service | `soulshale-storage` (`IoPool`, `RegionStore`) | Asynchronous requests from any thread; one owner per region file at a time. |
 | Sockets and connection state | The network runtime | `soulshale-net` | Decoded packets are queued for the player's world; the world writes encoded packets to the connection's sink. |
+| Game data: typed tags, loot tables, enchantments, recipes, trades, mob variants | The server; replaced as a whole on a data pack reload | `GameSlot` in `WorldState::game_data` (`soulshale-server-state`), an `Arc<GameData>` | Each world's owner copies the current `Arc` into its level before it handles a world message (`Level::game_data`); code outside a level gets `&GameData` as an argument or in its context (`Env`, `PlayContext`). Tags are resolved once at load into typed handles and bit sets (`GameData::tags`). |
+| Entity, sound and parity seeds | The world's owner | `Level::seeds` (`soulshale_game::mob::Seeds`) | Through the level and the contexts. Unique seeds come from a lock-free counter; the parity stream of recorded runs is one shared instance the harness hands to all levels of a world. |
 | Configuration | The server | `Config` (`soulshale-config`) | World rules are an `Arc` swapped between ticks on a reload. |
 | Plugin state | Each plugin | `soulshale-plugin-host` | Callbacks run on the owner of their subject with a context ([plugin concepts](../plugins-concepts.md)). |
 
@@ -150,8 +152,10 @@ on the server or on another world, or drives an operator tool, takes a `Frame` p
 instead of reaching it through `Global`. New server-side tools go into `Frame`, new shared game
 state into the part of its owner.
 
-Process-wide `static`s hold only immutable tables, caches, registries the C ABI needs, and
-per-thread scratch buffers.
+Process-wide `static`s hold only immutable tables, caches (such as the mounted data pack bundles,
+keyed by their file path), registries the C ABI needs, the process salt of unique seeds and
+per-thread scratch buffers. Game data and seeds are never bound to a thread: they travel with the
+level and the contexts.
 
 ## One tick, step by step
 
