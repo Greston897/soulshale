@@ -33,7 +33,7 @@ mod test_support;
 pub use chunk::Chunk;
 pub use cold::{ColdCodec, ColdPacking};
 pub use container::{Biomes, BlockBiomes, BlockStates, ContainerData, PalettedContainer, Strategy};
-pub use dense::{DenseBlocks, DensePool, SectionBlocks};
+pub use dense::{DenseBlocks, DensePool, DenseSectionMut, SectionBlocks};
 pub use facts::{BiomeId, BlockStateId};
 pub use heightmap::{Heightmap, HeightmapKind, Heightmaps};
 pub use light::{ChunkLight, LightNibbles};

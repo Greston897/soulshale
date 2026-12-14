@@ -1109,6 +1109,84 @@ impl ProtoChunk {
         self.note_unmapped_change(old, state.0);
     }
 
+    /// [`Self::set_section_block`] for the blocks of column `x`, `z` from `y_min` to `y_max`
+    /// (inside the build height), bottom up: `replace` gets each block and returns its
+    /// replacement, if any. Dense sections are made their own once per section (at their first
+    /// change) instead of on every write. Returns the replacements.
+    pub(crate) fn replace_in_column(
+        &mut self,
+        (x, z): (i32, i32),
+        (y_min, y_max): (i32, i32),
+        mut replace: impl FnMut(BlockState) -> Option<BlockState>,
+    ) -> i32 {
+        let min_y = self.min_y;
+        let check = self.terrain_done && self.final_heightmaps_exact;
+        let Some(dense) = &mut self.dense else {
+            let mut placed = 0;
+            for y in y_min..=y_max {
+                let section = jcast::index(y - min_y) >> 4;
+                if let Some(state) = replace(self.section_block(section, x, y, z)) {
+                    self.set_section_block(section, x, y, z, state);
+                    placed += 1;
+                }
+            }
+            return placed;
+        };
+        let flags = facts::block_flag_table();
+        let flag = |state: u16| flags.get(usize::from(state)).copied().unwrap_or(0);
+        // `note_unmapped_change` for all writes: whether one changes a final heightmap.
+        let mut exact = true;
+        let mut placed = 0;
+        let (mut row, last) = (jcast::index(y_min - min_y), jcast::index(y_max - min_y));
+        while row <= last {
+            let section = row >> 4;
+            let end = last.min((section << 4) | 15);
+            let first = dense.index(x, row, z);
+            let count = end - row + 1;
+            // Read until the first change: a section nothing changes in stays shared.
+            let states = dense.section_states(section);
+            let mut change = None;
+            for i in 0..count {
+                let old = states[(first + i) & 4095];
+                if let Some(state) = replace(BlockState(old)) {
+                    placed += 1;
+                    if state.0 != old {
+                        change = Some((i, state.0));
+                        break;
+                    }
+                }
+            }
+            if let Some((at, state)) = change {
+                let mut writer = dense.section_writer(section);
+                let mut next = Some(state);
+                for i in at..count {
+                    let state = match next.take() {
+                        Some(state) => state,
+                        None => match replace(BlockState(writer.get(first + i))) {
+                            Some(state) => {
+                                placed += 1;
+                                state.0
+                            }
+                            None => continue,
+                        },
+                    };
+                    let old = writer.set(first + i, state);
+                    if check && exact && old != state {
+                        let (old, new) = (flag(old), flag(state));
+                        exact = FINAL
+                            .iter()
+                            .all(|kind| kind.matches(old) == kind.matches(new));
+                    }
+                }
+            }
+            row = end + 1;
+        }
+        if !exact {
+            self.final_heightmaps_exact = false;
+        }
+        placed
+    }
+
     /// Sets a block in its section only, as `BulkSectionAccess` writes (no heightmap updates).
     #[inline]
     pub fn set_block_in_section(

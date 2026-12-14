@@ -274,14 +274,19 @@ impl DenseBlocks {
         if old == state {
             return old;
         }
+        self.section_writer(section).set(index, state)
+    }
+
+    /// A writer of `section` for many writes: the array is made its own (copied first if
+    /// shared) once here instead of on every write.
+    #[inline]
+    pub fn section_writer(&mut self, section: usize) -> DenseSectionMut<'_> {
         let (states, non_air) = self.section_mut(section);
-        states[index & (ENTRIES - 1)] = state;
-        let was = facts::block_flags(old) & facts::AIR == 0;
-        let is = facts::block_flags(state) & facts::AIR == 0;
-        *non_air = non_air
-            .wrapping_add(u16::from(is))
-            .wrapping_sub(u16::from(was));
-        old
+        DenseSectionMut {
+            states,
+            non_air,
+            flags: facts::block_flag_table(),
+        }
     }
 
     /// Whether `state` counts as non-air ([`Self::non_air`]).
@@ -368,6 +373,40 @@ impl DenseSection<'_> {
     #[inline(always)]
     fn block(&self, x: u32, y: u32, z: u32) -> BlockStateId {
         self.blocks.sections[self.section][((z as usize) << 8) | ((x as usize) << 4) | y as usize]
+    }
+}
+
+/// One section of [`DenseBlocks`] borrowed for writing ([`DenseBlocks::section_writer`]): its
+/// own array, its non-air count, which the writes keep right, and the block flag table.
+#[derive(Debug)]
+pub struct DenseSectionMut<'a> {
+    states: &'a mut SectionArray,
+    non_air: &'a mut u16,
+    flags: &'static [u8],
+}
+
+impl DenseSectionMut<'_> {
+    /// The state at flat `index` (of this section; the low twelve bits count).
+    #[inline(always)]
+    pub fn get(&self, index: usize) -> BlockStateId {
+        self.states[index & (ENTRIES - 1)]
+    }
+
+    /// Sets the state at flat `index` (of this section; the low twelve bits count) and
+    /// returns the previous one.
+    #[inline(always)]
+    pub fn set(&mut self, index: usize, state: BlockStateId) -> BlockStateId {
+        let old = std::mem::replace(&mut self.states[index & (ENTRIES - 1)], state);
+        if old != state {
+            let non_air = |s: u16| {
+                u16::from(self.flags.get(usize::from(s)).copied().unwrap_or(0) & facts::AIR == 0)
+            };
+            *self.non_air = self
+                .non_air
+                .wrapping_add(non_air(state))
+                .wrapping_sub(non_air(old));
+        }
+        old
     }
 }
 
