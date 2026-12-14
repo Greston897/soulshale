@@ -24,6 +24,7 @@ use crate::devenv::AB_HOSTS;
 fn default_estimate(kind: &str) -> Duration {
     Duration::from_mins(match kind {
         "pregen" => 25,
+        "micro" => 10,
         "bench" => 45,
         _ => 30,
     })
