@@ -54,7 +54,7 @@ use soulshale_chunk::slots::{LightEngine, LightEngineProvider, Neighbours, World
 use soulshale_chunk::{Chunk, ProtoChunk};
 
 use crate::facts::LightFacts;
-use crate::grid::{Grid, GridBuffers};
+use crate::grid::{Grid, GridBuffers, Kept};
 
 /// The built-in light engine of one world.
 #[derive(Debug)]
@@ -151,18 +151,25 @@ impl LightEngine for BfsLightEngine {
             let added = kept::kept_layers([&target.chunk]);
             let result = {
                 let mut chunks = [None; 9];
+                // The chunks being generated keep their sky light sources for the light steps
+                // of the chunks around them.
+                let mut kept = [Kept::Use; 9];
                 for (i, slot) in chunks.iter_mut().enumerate() {
                     let pos = grid_pos(origin, 3, i);
-                    *slot = if pos == center {
-                        Some(&target.chunk)
+                    let proto = if pos == center {
+                        Some(&*target)
                     } else {
-                        neighbours.get(pos).map(|c| &c.chunk)
+                        neighbours.get(pos)
                     };
+                    if proto.is_some_and(|c| c.status < soulshale_chunk::ChunkStatus::Full) {
+                        kept[i] = Kept::Keep;
+                    }
+                    *slot = proto.map(|c| &c.chunk);
                 }
                 self.note_lowest(chunks.iter().flatten().copied(), false);
                 let buffers = self.buffers.take_or(GridBuffers::default);
                 let mut grid = Grid::new(3, &chunks, buffers);
-                grid.fill_sky_sources(self.has_sky, |i| i == 4);
+                grid.fill_sky_sources(self.has_sky, |i| i == 4, |i| kept[i]);
                 grid.seed_block_sources(|i| i == 4);
                 grid.run();
                 let light = grid.light();
@@ -229,7 +236,7 @@ impl BfsLightEngine {
             }
             let buffers = self.buffers.take_or(GridBuffers::default);
             let mut grid = Grid::new(5, &chunks, buffers);
-            grid.fill_sky_sources(self.has_sky, |_| true);
+            grid.fill_sky_sources(self.has_sky, |_| true, |_| Kept::Fresh);
             grid.seed_block_sources(|_| true);
             grid.run();
             let store = grid.store.clone();

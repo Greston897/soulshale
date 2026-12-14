@@ -252,6 +252,7 @@ impl ChunkSystem {
         holder.busy = false;
         holder.saved.entities_stored = entities_stored;
         holder.relit_from = relit_from;
+        holder.light_read = lit || relit_from.is_some();
         holder.retrogen = retrogen;
         if dirty {
             holder.touch(pos, port);
@@ -351,17 +352,20 @@ impl ChunkSystem {
                     }
                     self.wake(pos, port);
                 }
-                let queue = port.relight_queue();
                 for (pos, blocks) in relight {
-                    queue.entry(pos).or_default().extend(blocks);
+                    // Without light computed from its blocks yet, the light steps to come take
+                    // the blocks as they are.
+                    if self.protos.get(&pos).is_none_or(|holder| holder.light_read) {
+                        port.relight_queue().entry(pos).or_default().extend(blocks);
+                    }
                 }
             }
             SystemDone::Lit {
-                targets,
+                mut targets,
                 neighbours,
             } => {
                 self.in_flight -= 1;
-                for target in &targets {
+                for target in &mut targets {
                     let pos = target.pos;
                     self.count_unneeded(pos);
                     if let Some(holder) = self.protos.get_mut(&pos)
@@ -374,6 +378,7 @@ impl ChunkSystem {
                         // around it.
                         light.adopt_layers(target.chunk.light(), true);
                         current.chunk.adopt_packed_blocks(&target.chunk);
+                        current.chunk.adopt_sky_sources(&mut target.chunk);
                         current.light_on = true;
                         if current.biome_retrogen && !target.biome_retrogen {
                             for (index, section) in target.chunk.biome_sections().iter().enumerate()
@@ -391,6 +396,9 @@ impl ChunkSystem {
                 }
                 for neighbour in &neighbours {
                     self.merge_light(neighbour, port);
+                }
+                for target in &targets {
+                    self.forget_kept_sources(target.pos, port);
                 }
                 self.dead.other.push(Box::new(targets));
                 for neighbour in neighbours {

@@ -23,6 +23,7 @@ pub mod layout;
 pub mod light;
 pub mod packet;
 pub mod section;
+pub mod sky_sources;
 pub mod slots;
 pub mod store;
 pub mod wire;

@@ -51,6 +51,50 @@ impl ChunkSystem {
         }
     }
 
+    /// Marks the chunks of the 3 × 3 area around `center` whose blocks a light step or light
+    /// update reads ([`super::ProtoHolder::light_read`]).
+    pub(super) fn mark_light_read(&mut self, center: ChunkPos) {
+        for pos in around(center) {
+            if let Some(holder) = self.protos.get_mut(&pos) {
+                holder.light_read = true;
+            }
+        }
+    }
+
+    /// Whether the light step of the chunk at `pos` ran: lit below full here, or full.
+    fn light_done(&self, pos: ChunkPos, port: &impl LivePort) -> bool {
+        match self.protos.get(&pos) {
+            Some(holder) => holder.chunk.as_ref().is_some_and(|c| c.light_on),
+            None => port.full(pos).is_some(),
+        }
+    }
+
+    /// Gives back the sky light sources the chunks around `center`, whose light step was just
+    /// applied, keep for the light steps around them ([`soulshale_chunk::Chunk::sky_sources`]):
+    /// those whose neighbours are all lit need them no more.
+    pub(super) fn forget_kept_sources(&mut self, center: ChunkPos, port: &mut impl LivePort) {
+        for pos in around(center) {
+            let keeps = match self.protos.get(&pos) {
+                Some(holder) => holder
+                    .chunk
+                    .as_ref()
+                    .is_some_and(|c| c.chunk.sky_sources().get().is_some()),
+                None => true,
+            };
+            if !keeps || !around(pos).all(|at| self.light_done(at, port)) {
+                continue;
+            }
+            match self.protos.get_mut(&pos) {
+                Some(holder) => {
+                    if let Some(chunk) = holder.chunk.as_mut().and_then(Arc::get_mut) {
+                        chunk.chunk.forget_sky_sources();
+                    }
+                }
+                None => port.forget_sky_sources(pos),
+            }
+        }
+    }
+
     /// Starts the light update for the blocks changed since the last one, as one job: at most
     /// `max_relights` chunks, the rest follows when it is applied. A chunk waits while a job
     /// writes one of the chunks its light can reach.
@@ -102,6 +146,7 @@ impl ChunkSystem {
             }
             if let Some(blocks) = port.relight_queue().remove(&center) {
                 changes.push((center, blocks));
+                self.mark_light_read(center);
             }
         }
         if changes.is_empty() {
