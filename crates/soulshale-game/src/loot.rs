@@ -123,17 +123,13 @@ impl LootWorld for LevelLootWorld<'_> {
         self.with(|w| w.storage(id))
     }
 
-    fn nbt_get(
-        &self,
-        path: &soulshale_command::nbt_path::NbtPath,
-        root: &soulshale_nbt::Tag,
-    ) -> Vec<soulshale_nbt::Tag> {
+    fn nbt_get(&self, path: &NbtPath, root: &soulshale_nbt::Tag) -> Vec<soulshale_nbt::Tag> {
         self.with(|w| w.nbt_get(path, root))
     }
 
     fn nbt_merge(
         &self,
-        path: &soulshale_command::nbt_path::NbtPath,
+        path: &NbtPath,
         op: NbtMerge,
         sources: &[soulshale_nbt::Tag],
         target: &mut soulshale_nbt::Tag,

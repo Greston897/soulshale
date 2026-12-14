@@ -20,7 +20,6 @@ soulshale-config.workspace = true
 soulshale-data.workspace = true
 soulshale-world.workspace = true
 soulshale-worldgen.workspace = true
-soulshale-command.workspace = true
 soulshale-protocol.workspace = true
 soulshale-nbt = { workspace = true, features = ["json"] }
 log.workspace = true

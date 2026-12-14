@@ -68,6 +68,8 @@ mod validate;
 
 pub use parse::*;
 pub use parse_func::*;
+/// The NBT path of the `copy_custom_data` function and the `storage` number provider.
+pub use soulshale_command::nbt_path::NbtPath;
 pub use tables::*;
 pub use validate::{ParamSet, Validated};
 
