@@ -412,7 +412,11 @@ fn trim_plugin_trims_through_the_server() {
         assert_eq!(storage.removed, [(1, 0), (2, 0), (3, 0)]);
         assert_eq!(storage.chunks.keys().copied().collect::<Vec<_>>(), [(0, 0)]);
     }
-    wait_for("the trim to let the server sleep", || {}, || !host.holds_awake());
+    wait_for(
+        "the trim to let the server sleep",
+        || {},
+        || !host.holds_awake(),
+    );
     host.disable_all(&mut NoWorlds);
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -130,7 +130,10 @@ fn assert_sleep_safe(host: &PluginHost) {
         Vec::<String>::new(),
         "the plugin is sleep-safe"
     );
-    assert!(!host.holds_awake(), "the idle plugin holds the server awake");
+    assert!(
+        !host.holds_awake(),
+        "the idle plugin holds the server awake"
+    );
 }
 
 #[test]
@@ -208,7 +211,9 @@ fn examples_and_conformance_load_through_the_abi() {
     host.enable_all(&mut NoWorlds);
     // Plugins that do not declare `sleep-safe` keep an empty server awake (`performance.sleep`).
     assert!(
-        host.plugins_keeping_awake().iter().any(|p| p == "conformance"),
+        host.plugins_keeping_awake()
+            .iter()
+            .any(|p| p == "conformance"),
         "the conformance plugin keeps the server awake"
     );
 

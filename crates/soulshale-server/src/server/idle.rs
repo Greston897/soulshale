@@ -213,9 +213,7 @@ fn blocker(config: &soulshale_config::Config, plugins: &[String]) -> Option<Stri
         Some("(it needs Linux or another Unix system)".to_owned())
     } else if p.pause_when_empty_seconds <= 0 {
         // An unpaused empty server ticks on (Vanilla): sleeping would stop its game time.
-        Some(
-            "because pause-when-empty-seconds is 0 (the empty server keeps ticking)".to_owned(),
-        )
+        Some("because pause-when-empty-seconds is 0 (the empty server keeps ticking)".to_owned())
     } else if p.enable_rcon || p.enable_query {
         Some("while RCON or Query is on".to_owned())
     } else if config.server.bedrock.enabled {
