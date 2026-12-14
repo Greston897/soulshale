@@ -2494,6 +2494,16 @@
       "field_type": "text"
     },
     {
+      "name": "Movement: Too Fast Exempt",
+      "description": "Players (names or UUIDs) the \"moved too quickly\" and \"vehicle moved too quickly\" checks skip, like Vanilla skips them for the owner of a singleplayer world: a player on a slow computer hosting a server for themselves is not teleported back. Names match regardless of case; the environment variable takes a comma-separated list. Example: `too-fast-exempt = [\"Alex\", \"0f6d4b52-3b1e-4c7a-9a52-3d8c1e5f7a21\"]`. Empty checks every player. Applies to every world. Empty: soulshale.toml decides, else the profile (balanced profile: []). soulshale.toml: movement.too-fast-exempt.",
+      "env_variable": "SOULSHALE_MOVEMENT__TOO_FAST_EXEMPT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string",
+      "field_type": "text"
+    },
+    {
       "name": "Movement: Wrong Movement Check",
       "description": "Players whose movement does not match the server's collision result (\"moved wrongly\") or that move into a block are teleported back, like Vanilla's `handleMovePlayer`. Off accepts every move that passes the other checks. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: movement.wrong-movement-check.",
       "env_variable": "SOULSHALE_MOVEMENT__WRONG_MOVEMENT_CHECK",

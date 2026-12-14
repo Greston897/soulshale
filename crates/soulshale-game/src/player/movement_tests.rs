@@ -84,6 +84,7 @@ fn ctx<'a>(rules: &'a MovementRules, blocks: &'a World) -> MoveContext<'a> {
         },
         blocks: Some(blocks),
         movement_check: true,
+        too_fast_exempt: false,
         fall_distance: 0.0,
         staying_on_surface: false,
         elytra_movement_check: true,
@@ -290,6 +291,50 @@ fn lagging_tick_counts_fast_flight_in_real_time() {
             sent.is_empty(),
             arrives,
             "{profile:?} after {elapsed_ms} ms"
+        );
+    }
+}
+
+/// `movement.too-fast-exempt`: a listed player (by name or UUID) moving 20 blocks in one packet
+/// is not teleported back, like Vanilla's singleplayer owner; any other player is.
+#[test]
+fn too_fast_exempt_players_are_not_lagged_back() {
+    let mut rules = rules();
+    rules.too_fast_exempt = vec![
+        "Owner".to_owned(),
+        "00000000-0000-0000-0000-00000000002a".to_owned(),
+    ];
+    let world = World::default();
+    for (name, uuid, exempt) in [
+        ("owner", 1, true),
+        ("Someone", 42, true),
+        ("Someone", 1, false),
+    ] {
+        let (mut movement, mut body) = start();
+        body.on_ground = false;
+        let sink = Sink::default();
+        movement.tick(&body);
+        movement.client_tick_end();
+        let target = Vec3::new(20.5, 64.0, 0.5);
+        let request = MoveRequest {
+            pos: Some(target),
+            rot: None,
+            on_ground: false,
+            horizontal_collision: false,
+        };
+        let ctx = MoveContext {
+            blocks: None,
+            too_fast_exempt: rules.too_fast_exempts(name, uuid),
+            ..ctx(&rules, &world)
+        };
+        movement
+            .handle_move(request, &mut body, ctx, &sink)
+            .unwrap();
+        assert_eq!(body.pos == target, exempt, "{name} {uuid}");
+        assert_eq!(
+            sink.0.into_inner().unwrap().is_empty(),
+            exempt,
+            "{name} {uuid}"
         );
     }
 }

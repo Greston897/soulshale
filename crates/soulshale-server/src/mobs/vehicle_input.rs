@@ -21,7 +21,8 @@ pub fn player_vehicle_input(
     input: VehicleInput,
 ) {
     if let Some((pos, y_rot, x_rot, on_ground)) = input.moved {
-        riding::move_vehicle(level, ents, env, cx, player, pos, y_rot, x_rot, on_ground);
+        let target = (pos, y_rot, x_rot, on_ground, !input.too_fast_exempt);
+        riding::move_vehicle(level, ents, env, cx, player, target);
     }
     riding::paddle_boat(ents, player, input.paddles.0, input.paddles.1);
     if let Some(strength) = input.jump {
