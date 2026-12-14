@@ -1,4 +1,4 @@
-abi 1.0
+abi 1.1
 struct PluginEntry size=40 align=8
   size: u32 @0
   id: Str @8
@@ -7,9 +7,10 @@ struct ServiceInfo size=16 align=8
   size: u32 @0
   version: u32 @4
   table: Ptr @8
-struct Lifecycle size=48 align=8
+struct Lifecycle size=56 align=8
   data_dir(plugin:PluginId)->Str [host] @8
   plugins(plugin:PluginId)->Each<PluginEntry> [host] @16
   provide_service(plugin:PluginId,name:Str,version:u32,table:Ptr) [host] @24
   withdraw_service(plugin:PluginId,name:Str) [host] @32
   find_service(plugin:PluginId,name:Str)->ServiceInfo [host] @40
+  keep_awake(plugin:PluginId,awake:Bool) [host] @48

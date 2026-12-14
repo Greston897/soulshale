@@ -268,6 +268,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "provide_service",
             "withdraw_service",
             "find_service",
+            "keep_awake",
         ],
     ),
     ("Maps", &["info", "holders"]),

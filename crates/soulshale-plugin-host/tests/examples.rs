@@ -122,6 +122,17 @@ fn build_c(out: &Path) -> Option<PathBuf> {
     status.success().then_some(library)
 }
 
+/// A bundled plugin lets an empty server sleep (`performance.sleep`): it declares `sleep-safe`
+/// and holds nothing awake while it idles.
+fn assert_sleep_safe(host: &PluginHost) {
+    assert_eq!(
+        host.plugins_keeping_awake(),
+        Vec::<String>::new(),
+        "the plugin is sleep-safe"
+    );
+    assert!(!host.holds_awake(), "the idle plugin holds the server awake");
+}
+
 #[test]
 fn examples_and_conformance_load_through_the_abi() {
     let mut packages: Vec<String> = EXAMPLES
@@ -195,6 +206,11 @@ fn examples_and_conformance_load_through_the_abi() {
         );
     }
     host.enable_all(&mut NoWorlds);
+    // Plugins that do not declare `sleep-safe` keep an empty server awake (`performance.sleep`).
+    assert!(
+        host.plugins_keeping_awake().iter().any(|p| p == "conformance"),
+        "the conformance plugin keeps the server awake"
+    );
 
     // A handler the conformance plugin added in `enable` (events 1.14) gets the event.
     host.player_chat(None, 1, "Alex", "hi");
@@ -284,6 +300,7 @@ fn voice_plugin_runs_without_interventions() {
     assert_eq!(host.plugins(), [id]);
     assert!(host.command_trees().iter().any(|t| t.root.name == "voice"));
     host.enable_all(&mut NoWorlds);
+    assert_sleep_safe(&host);
     assert!(host.wants_channel("voicechat:request_secret"));
     host.plugin_message(1, "voicechat:request_secret", &20i32.to_be_bytes());
     host.plugin_message(1, "voicechat:update_state", &[1]);
@@ -317,6 +334,7 @@ fn tablist_plugin_runs_without_interventions() {
     );
     assert_eq!(host.plugins(), [id]);
     host.enable_all(&mut NoWorlds);
+    assert_sleep_safe(&host);
     host.disable_all(&mut NoWorlds);
     assert_eq!(host.interventions(), 0, "the tab-list plugin intervened");
     let _ = std::fs::remove_dir_all(&dir);
@@ -348,6 +366,7 @@ fn distant_plugin_runs_without_interventions() {
     );
     assert_eq!(host.plugins(), [id]);
     host.enable_all(&mut NoWorlds);
+    assert_sleep_safe(&host);
     let channel = "distant_horizons:msg";
     assert!(host.wants_channel(channel));
     let message = |id: u16, body: &[u8]| {

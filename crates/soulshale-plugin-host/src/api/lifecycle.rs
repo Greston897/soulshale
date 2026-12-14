@@ -124,4 +124,9 @@ impl LifecycleHost for HostCall<'_> {
             table,
         })
     }
+
+    fn keep_awake(&self, awake: bool) -> Result<()> {
+        self.plugin.keeps_awake.store(awake, Ordering::Relaxed);
+        Ok(())
+    }
 }

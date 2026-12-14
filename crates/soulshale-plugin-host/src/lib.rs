@@ -300,6 +300,8 @@ pub(crate) struct Plugin {
     pub(crate) removed: AtomicBool,
     /// Its calls that may change what a session replay compares ([`PluginHost::interventions`]).
     pub(crate) writes: AtomicU64,
+    /// It holds an empty server awake (`lifecycle.keep_awake`), counted while it is enabled.
+    pub(crate) keeps_awake: AtomicBool,
 }
 
 impl std::fmt::Debug for Plugin {
@@ -885,6 +887,7 @@ impl PluginHost {
                 child_loading: AtomicBool::new(false),
                 removed: AtomicBool::new(false),
                 writes: AtomicU64::new(0),
+                keeps_awake: AtomicBool::new(false),
             }));
             local
         };
@@ -922,8 +925,20 @@ impl PluginHost {
             .collect()
     }
 
+    /// Whether an enabled plugin holds an empty server awake right now
+    /// (`lifecycle.keep_awake`, work in progress that a sleep would interrupt).
+    pub fn holds_awake(&self) -> bool {
+        self.inner
+            .plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|p| p.enabled.load(Ordering::Acquire) && p.keeps_awake.load(Ordering::Relaxed))
+    }
+
     /// Ids of the enabled plugins that keep a server awake (`performance.sleep`): all but the
-    /// ones whose `plugin.toml` says `sleep-safe = true`.
+    /// ones whose `plugin.toml` says `sleep-safe = true`. Plugins a native plugin hosts (the
+    /// Paper/Spigot layer's) never say so: their schedulers expect ticks.
     pub fn plugins_keeping_awake(&self) -> Vec<String> {
         self.inner
             .plugins
@@ -1167,6 +1182,7 @@ impl PluginHost {
             child_loading: AtomicBool::new(false),
             removed: AtomicBool::new(false),
             writes: AtomicU64::new(0),
+            keeps_awake: AtomicBool::new(false),
         });
         if let Some(slot) = self
             .inner

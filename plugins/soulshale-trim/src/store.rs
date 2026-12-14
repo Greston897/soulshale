@@ -144,6 +144,8 @@ pub(crate) trait Store: Send + Sync {
     fn backup(&self, label: &str) -> Result<()>;
     /// Whether the last ticks used most of their time.
     fn busy(&self) -> bool;
+    /// Holds the empty server awake while a job runs (`performance.sleep`).
+    fn keep_awake(&self, _awake: bool) {}
 }
 
 /// The server's `soulshale.trim`.
@@ -326,6 +328,12 @@ impl Store for Server {
 
     fn busy(&self) -> bool {
         raw::busy().unwrap_or(false)
+    }
+
+    fn keep_awake(&self, awake: bool) {
+        // A server older than `lifecycle.keep_awake` may sleep during a trim: the trim goes
+        // on from its `run.json` after the wake.
+        let _ = soulshale_plugin::keep_awake(awake);
     }
 }
 

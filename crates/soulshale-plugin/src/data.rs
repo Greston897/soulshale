@@ -139,6 +139,14 @@ pub fn withdraw_service(name: &str) -> Result<()> {
     raw::lifecycle::withdraw_service(name)
 }
 
+/// Holds an empty server awake (`performance.sleep`) while `awake` is true: for work in
+/// progress that a sleep would interrupt, such as a running job of a `sleep-safe` plugin.
+/// Ends when the plugin is disabled. A server older than `soulshale.lifecycle` 1.1 answers
+/// [`ErrorCode::Unsupported`](crate::ErrorCode).
+pub fn keep_awake(awake: bool) -> Result<()> {
+    raw::lifecycle::keep_awake(awake)
+}
+
 /// The table of a service another plugin offers, with its version; `None` without one.
 ///
 /// # Safety

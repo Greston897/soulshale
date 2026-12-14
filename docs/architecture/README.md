@@ -159,7 +159,10 @@ and "Can't keep up!", sprinting, and between ticks it handles messages until the
 One server tick (`Server::tick_game` in `soulshale-server/src/server.rs`):
 
 1. **Hold or pause.** An empty server pauses after `pause-when-empty-seconds`; a running plugin
-   reload holds the tick.
+   reload holds the tick. A paused server sleeps after `performance.sleep.after`
+   (`server/idle.rs`: it stops, the process becomes a small listener, a login starts it again)
+   unless a loaded plugin does not declare `sleep-safe` in its `plugin.toml` or one holds it
+   awake for running work (`lifecycle.keep_awake`, read through the plugin host).
 2. **Global pre-phase** (server thread, `&mut Server`): console commands, global tasks, the
    plugins' global tasks.
 3. **Clocks and joins**: game time advances; logins that finished configuration join their

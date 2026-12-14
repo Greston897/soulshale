@@ -32,7 +32,7 @@ output_by_pointer!(ServiceInfo);
 
 interface! {
     /// The plugin's folder, the other plugins and services.
-    pub interface Lifecycle = "soulshale.lifecycle" (1, 0), export soulshale_lifecycle {
+    pub interface Lifecycle = "soulshale.lifecycle" (1, 1), export soulshale_lifecycle {
         /// The plugin's data folder (`plugins/<id>/`), created by the host.
         fn data_dir(plugin: PluginId) -> Str [host];
         /// The enabled plugins in load order.
@@ -45,6 +45,10 @@ interface! {
         fn withdraw_service(plugin: PluginId, name: Str) [host];
         /// The newest table offered under a name; [`status::NOT_FOUND`] when nobody offers it.
         fn find_service(plugin: PluginId, name: Str) -> ServiceInfo [host];
+        /// Since 1.1. Holds an empty server awake (`performance.sleep`) while `awake` is true:
+        /// for work of a plugin that a sleep would interrupt (a running job), also of a plugin
+        /// that is otherwise `sleep-safe`. A disabled plugin holds nothing.
+        fn keep_awake(plugin: PluginId, awake: Bool) [host];
     }
 }
 
