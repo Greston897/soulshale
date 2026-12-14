@@ -66,6 +66,10 @@ public final class ChunkGoldens {
         new int[][] {{0, 0}, {-3, 8}, {64, 64}, {-500, 250}}),
     new Dimension("minecraft:nether", NoiseGeneratorSettings.NETHER, 42L, 0, 256,
         new int[][] {{0, 0}, {3, -5}, {-20, 11}}),
+    // Floor lava of the material rules in carved blocks below the lava level, which the
+    // disabled aquifer replaces without marking it for post-processing.
+    new Dimension("minecraft:nether", NoiseGeneratorSettings.NETHER, 5410797401500170203L, 0, 256,
+        new int[][] {{-1, -7}, {-1, -6}}),
     new Dimension("minecraft:end", NoiseGeneratorSettings.END, 1L, 0, 256,
         new int[][] {{0, 0}, {100, 0}, {-70, 64}}),
   };

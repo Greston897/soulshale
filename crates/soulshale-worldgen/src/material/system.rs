@@ -536,13 +536,13 @@ impl MaterialSystem {
                                 && y <= max_y
                                 && let Some(state) = context.try_apply(block_x, y, block_z)
                             {
-                                set_column_block(chunk, block_x, y, block_z, state);
+                                set_rule_block(chunk, terrain, block_x, y, block_z, state);
                             }
                         }
                     }
                 }
 
-                Self::finish_column(&mut context, chunk, terrain, block_x, block_z);
+                Self::finish_column(&mut context, chunk, terrain, &kinds, block_x, block_z);
                 if Some(surface_biome) == self.frozen_ocean
                     || Some(surface_biome) == self.deep_frozen_ocean
                 {
@@ -569,6 +569,7 @@ impl MaterialSystem {
         context: &mut MaterialRuleContext<'_>,
         chunk: &mut ProtoChunk,
         terrain: &mut ColumnTerrain<'_>,
+        noise_kinds: &[u8],
         block_x: i32,
         block_z: i32,
     ) {
@@ -599,6 +600,8 @@ impl MaterialSystem {
         column.clear();
         chunk.column_states(block_x, block_z, min_y, top, &mut column);
         let state_at = |y: i32| column[jcast::index(y - min_y)];
+        // The kinds of the noise's blocks (before the rules), which the walk goes by.
+        let noise_kind = |y: i32| noise_kinds[jcast::index(y - (min_y - 1))];
         let is_fluid = |state: BlockState| !state.is_air() && !state.fluid_state().is_empty();
         let carved_at = mask.column(lx, lz);
         // The marked noise fluids from `to_y` down to `from_y`, as the walk meets them.
@@ -634,7 +637,7 @@ impl MaterialSystem {
             }
             let state = state_at(y);
             let carved = carved_at(y);
-            if state.is_air() || is_fluid(state) {
+            if noise_kind(y) != STONE {
                 if !state.is_air() && terrain.fluid_marked(lx, y, lz, min_y, height) {
                     chunk.mark_post_processing(block_x, y, block_z);
                 }
@@ -650,9 +653,9 @@ impl MaterialSystem {
                 if let Some(substance) = substance {
                     // The first solid block below air (fluids between do not count).
                     let first_solid = (y + 1..=top)
-                        .map(state_at)
-                        .find(|&above| !is_fluid(above))
-                        .is_none_or(BlockState::is_air);
+                        .map(noise_kind)
+                        .find(|&above| above != FLUID)
+                        .is_none_or(|above| above == AIR);
                     carved_top |= first_solid;
                     chunk.set_block(block_x, y, block_z, substance);
                     if !substance.fluid_state().is_empty()
@@ -663,6 +666,10 @@ impl MaterialSystem {
                     y -= 1;
                     continue;
                 }
+                if is_fluid(state) {
+                    // A fluid of the rules that the aquifer left (see `set_rule_block`).
+                    chunk.mark_post_processing(block_x, y, block_z);
+                }
             }
             if carved_top {
                 if state.block() == terrain.dirt {
@@ -670,11 +677,11 @@ impl MaterialSystem {
                     // air, from the blocks around, which the walk has not changed.
                     let next_ceiling = (min_y..y)
                         .rev()
-                        .find(|&below| kind_of(state_at(below)) != STONE)
+                        .find(|&below| noise_kind(below) != STONE)
                         .map_or(WAY_BELOW_MIN_Y, |below| below + 1);
                     let fluid_height = (y + 1..=top)
-                        .take_while(|&above| !state_at(above).is_air())
-                        .filter(|&above| is_fluid(state_at(above)))
+                        .take_while(|&above| noise_kind(above) != AIR)
+                        .filter(|&above| noise_kind(above) == FLUID)
                         .last()
                         .map_or(i32::MIN, |above| above + 1);
                     context.update_y(1, y - next_ceiling + 1, fluid_height, y);
@@ -1255,6 +1262,29 @@ fn kind_of(state: BlockState) -> u8 {
         FLUID
     } else {
         STONE
+    }
+}
+
+/// Places the rules' `state` like [`set_column_block`], except a fluid in a carved block that is
+/// not uncarvable: `fillColumn` gives that block the aquifer's block instead, so it is placed
+/// unmarked and `MaterialSystem::finish_column` replaces it or marks it.
+fn set_rule_block(
+    chunk: &mut ProtoChunk,
+    terrain: &ColumnTerrain<'_>,
+    x: i32,
+    y: i32,
+    z: i32,
+    state: BlockState,
+) {
+    if !state.fluid_state().is_empty()
+        && terrain
+            .mask
+            .is_some_and(|mask| mask.column(x & 15, z & 15)(y))
+        && !terrain.uncarvable.contains(state)
+    {
+        chunk.set_block(x, y, z, state);
+    } else {
+        set_column_block(chunk, x, y, z, state);
     }
 }
 
