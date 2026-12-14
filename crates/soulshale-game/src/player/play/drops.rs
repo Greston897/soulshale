@@ -203,7 +203,7 @@ pub fn throw_item_event(
         actor.x_rot,
         random,
     );
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(&level.seeds);
     let network_id = level.network_ids().next();
     let id = level.entities.spawn_item(
         network_id,

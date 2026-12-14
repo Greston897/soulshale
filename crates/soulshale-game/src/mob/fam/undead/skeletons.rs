@@ -487,6 +487,7 @@ pub(crate) fn shear(
     let pos = e.pos();
     let height = f64::from(e.dims().height);
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,

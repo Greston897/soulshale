@@ -654,7 +654,7 @@ fn output(
             for drop in drops {
                 if drop.is_empty() {
                     // An empty item entity takes its seed and is gone on its first tick.
-                    soulshale_game::mob::new_entity_uuid();
+                    soulshale_game::mob::new_entity_uuid(&env.level.seeds);
                     used.track(drop, 1);
                     continue;
                 }

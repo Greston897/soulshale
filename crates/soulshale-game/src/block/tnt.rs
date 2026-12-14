@@ -10,11 +10,9 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use std::cell::RefCell;
-
 use crate::hooks::codes::tnt_cause;
 use soulshale_base::math::{floor, lerp};
-use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
@@ -60,7 +58,7 @@ fn use_item_on(
     let allowed = ctx.may_build
         || level.game_data().is_some_and(|data| {
             crate::player::play::adventure_allows(
-                &data,
+                data,
                 Some(level),
                 stack.component(soulshale_protocol::components::ids::CAN_BREAK),
                 pos,
@@ -223,7 +221,7 @@ pub(crate) fn spawn_primed(
     );
     let fuse = fuse.map_or(DEFAULT_FUSE, |f| f(level));
     let network_id = level.network_ids().next();
-    let mut new = NewEntity::new(entity_ids::TNT, network_id, insecure_uuid(), at);
+    let mut new = NewEntity::new(entity_ids::TNT, network_id, insecure_uuid(&level.seeds), at);
     new.velocity = velocity;
     let id = level.entities.spawn_primed_tnt(
         new,
@@ -247,38 +245,9 @@ pub(crate) fn spawn_primed(
 }
 
 /// `Mth.createInsecureUUID(entity.random)`: entities draw their UUID from their own random,
-/// not the level's, so spawning one does not shift the level random.
-pub fn insecure_uuid() -> u128 {
-    if let Some(uuid) = crate::mob::parity_uuid() {
-        return uuid;
-    }
-    thread_local! {
-        static RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
-    }
-    /// `RandomSupport.generateUniqueSeed`: a process-wide uniquifier mixed with the time, so
-    /// two threads never share a sequence.
-    fn seed() -> i64 {
-        static UNIQUIFIER: std::sync::atomic::AtomicI64 =
-            std::sync::atomic::AtomicI64::new(8_682_522_807_148_012);
-        let unique = UNIQUIFIER
-            .update(
-                std::sync::atomic::Ordering::Relaxed,
-                std::sync::atomic::Ordering::Relaxed,
-                |u| u.wrapping_mul(1_181_783_497_276_652_981),
-            )
-            .wrapping_mul(1_181_783_497_276_652_981);
-        let nanos = soulshale_platform::time::wall()
-            .duration_since(soulshale_platform::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        unique ^ nanos as i64 ^ 0x5DEE_CE66
-    }
-    RANDOM.with_borrow_mut(|random| {
-        let most = random.next_long() as u64;
-        let least = random.next_long() as u64;
-        let most = (most & !0xF000) | 0x4000;
-        let least = (least & !0xC000_0000_0000_0000) | 0x8000_0000_0000_0000;
-        (u128::from(most) << 64) | u128::from(least)
-    })
+/// not the level's, so spawning one does not shift the level random ([`crate::mob::Seeds::uuid`]).
+pub fn insecure_uuid(seeds: &crate::mob::Seeds) -> u128 {
+    seeds.uuid()
 }
 
 /// The state a piston moves for a pushed block (`PistonBaseBlock.moveBlocks` puts the state it

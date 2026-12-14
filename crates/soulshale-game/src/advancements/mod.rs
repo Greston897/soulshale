@@ -884,7 +884,6 @@ mod tests {
     /// `story/root` through `inventory_changed`.
     #[test]
     fn vanilla_advancements() {
-        let game_data: Option<&crate::player::play::GameData> = None;
         impl World for Nowhere {
             fn dimension(&self) -> &'static str {
                 "minecraft:overworld"
@@ -908,6 +907,7 @@ mod tests {
         use crate::inventory::PlayerInventory;
         use crate::item::ItemStack;
 
+        let game_data: Option<&crate::player::play::GameData> = None;
         let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))

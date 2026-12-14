@@ -83,7 +83,8 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     }
     // `spawnGhastling`.
     level.remove_block(pos, false);
-    let ghastling = crate::mob::fam::mount::ghast::new_ghastling(crate::mob::new_entity_seed());
+    let ghastling =
+        crate::mob::fam::mount::ghast::new_ghastling(crate::mob::new_entity_seed(&level.seeds));
     let facing = state
         .get(FACING)
         .unwrap_or(soulshale_base::Direction::North);
@@ -99,7 +100,7 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         y_head_rot: y_rot,
     };
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, at, rot, ghastling);
     if !level.spawned(id, crate::hooks::codes::spawn_reason::BREEDING, 0) {
         return;
@@ -140,7 +141,7 @@ fn add_hatchling(level: &mut Level, mob: MobData, pos: Vec3, y_rot: f32) -> Enti
         y_head_rot: mob.constructor_y_rot,
     };
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, pos, rot, mob);
     level.spawned(id, crate::hooks::codes::spawn_reason::BREEDING, 0);
     id
@@ -195,7 +196,7 @@ fn turtle_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let eggs = state.get(EGGS).unwrap_or(1);
     for i in 0..eggs {
         level.level_event(None, BREAK_PARTICLES, pos, i32::from(state.0));
-        let mut turtle = MobData::new(Kind::Turtle, crate::mob::new_entity_seed());
+        let mut turtle = MobData::new(Kind::Turtle, crate::mob::new_entity_seed(&level.seeds));
         turtle.age = crate::mob::age_lock::baby_start_age(turtle.kind);
         turtle.baby = true;
         crate::mob::fam::wildlife::st_mut(&mut turtle).home_pos = pos;
@@ -281,7 +282,7 @@ fn sniffer_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let sound = sound_id("block.sniffer_egg.hatch");
     level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 0.7, pitch);
     level.destroy_block(pos, false, None);
-    let mut sniffer = MobData::new(Kind::Sniffer, crate::mob::new_entity_seed());
+    let mut sniffer = MobData::new(Kind::Sniffer, crate::mob::new_entity_seed(&level.seeds));
     sniffer.age = crate::mob::age_lock::baby_start_age(sniffer.kind);
     sniffer.baby = true;
     let at = Vec3::new(
@@ -318,7 +319,7 @@ fn frogspawn_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 1.0, 1.0);
     let count = level.random().next_int_between(2, 6);
     for _ in 0..count {
-        let mut tadpole = MobData::new(Kind::Tadpole, crate::mob::new_entity_seed());
+        let mut tadpole = MobData::new(Kind::Tadpole, crate::mob::new_entity_seed(&level.seeds));
         let x = f64::from(pos.x) + tadpole_offset(level);
         let z = f64::from(pos.z) + tadpole_offset(level);
         let y_rot = level.random().next_int_between(1, 361) as f32;

@@ -448,7 +448,7 @@ fn bounced(player: &mut PlayerData, env: &mut Env<'_>, (to, effect): (Vec3, Bloc
         .block_state(effect)
         .is_some_and(|s| s.block() == soulshale_data::block::ids::SHELF_MUSHROOM)
     {
-        super::shelf_mushroom_bounce(env.out, to);
+        super::shelf_mushroom_bounce(env.seeds, env.out, to);
     }
     player
         .survival

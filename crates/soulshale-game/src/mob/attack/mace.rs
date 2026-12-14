@@ -39,7 +39,7 @@ pub(super) fn mace_bonus(
         22.0 + f - 8.0
     };
     let combat = combat_data(env.data);
-    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
+    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
     let ecx = damage_context(env.data, ents, env.types, tags, target, source);
     let per_block =
         enchants.modify_fall_based_damage(env.data, weapon, &ecx, env.random, 0.0) * f as f32;

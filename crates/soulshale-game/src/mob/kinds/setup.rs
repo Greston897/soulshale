@@ -330,9 +330,10 @@ fn spider_finalize(
 ) {
     use crate::effect::{EffectInstance, MobEffect};
     if m.random.next_int_bounded(100) == 0 {
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&ctx.seeds);
         let mut rider = MobData::new(Kind::Skeleton, seed);
         let mut inner = fam::SpawnContext {
+            seeds: ctx.seeds.clone(),
             group: fam::GroupData::None,
             group_index: 0,
             extra: Vec::new(),
@@ -407,9 +408,10 @@ pub fn zombie_chicken_jockey(
             }
         }
     } else if m.random.next_float() < 0.05 {
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&ctx.seeds);
         let mut chicken = MobData::new(Kind::Chicken, seed);
         let mut inner = fam::SpawnContext {
+            seeds: ctx.seeds.clone(),
             reason: fam::SpawnReason::Jockey,
             extra: Vec::new(),
             ride: None,

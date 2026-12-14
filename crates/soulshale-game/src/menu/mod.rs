@@ -546,6 +546,7 @@ pub enum Taken {
 }
 
 /// [`finish_quick_move`] whose `onTake` gets `taken`.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn finish_quick_move_taking<S: MenuSlots + ?Sized>(
     data: Option<&crate::player::play::GameData>,
     s: &mut S,

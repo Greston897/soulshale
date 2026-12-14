@@ -52,9 +52,6 @@ pub fn stream(
     execution: Execution,
     sink: &mut dyn FnMut(&Trace, Frame) -> Result<bool, String>,
 ) -> Result<Trace, String> {
-    // The entity seeds of this thread as on a fresh one: nothing of the scenario that ran
-    // here before (its seed stream, a seed no UUID took yet) reaches this run.
-    soulshale_game::mob::set_entity_seed_stream(None);
     let mut world = factory(&scenario.world, execution);
     for op in &scenario.setup {
         apply_in(world.as_mut(), scenario, op, false, &mut Vec::new())?;

@@ -30,7 +30,7 @@ use soulshale_world::chunks::Visibility;
 use soulshale_world::entity::EntityId;
 
 use crate::game_world::{
-    FLAT_SEA_LEVEL, PARITY_SHUFFLE_SEED, entity_detail, inside, install, observe_ticks, spawn_mob,
+    FLAT_SEA_LEVEL, entity_detail, inside, install, observe_ticks, parity_seeds, spawn_mob,
 };
 use crate::scenario::{EntitySpec, OVERWORLD, WorldSpec};
 use crate::trace::{EntityObs, TickObs};
@@ -194,7 +194,6 @@ impl ServerWorld {
     ) -> Result<Self, String> {
         crate::assert_vanilla_environment();
         install();
-        soulshale_game::mob::set_parity_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
         if spec.observe_light {
             return Err("scenarios across dimensions observe no light".to_owned());
         }
@@ -212,7 +211,8 @@ impl ServerWorld {
         builder
             .vanilla_pack(soulshale_server::VanillaPack::Download)
             .network(false)
-            .harness();
+            .harness()
+            .parity_seeds(parity_seeds());
         builder
             .scheduler(scheduler)
             .and_then(|b| b.chunk_storage(Box::new(MemoryStores::of(spec))))

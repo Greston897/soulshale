@@ -746,7 +746,7 @@ impl Round for WorldRound<'_> {
 
     #[inline]
     fn entity_seed(&mut self) -> i64 {
-        crate::mob::new_entity_seed()
+        self.level.seeds.entity_seed()
     }
 
     #[inline]
@@ -985,7 +985,7 @@ pub fn spawn_for_chunk_generation(
                         let kind = Kind::of(entry.type_id);
                         let y_rot = random.next_float() * 360.0;
                         if let Some(kind) = kind {
-                            let seed = crate::mob::new_entity_seed();
+                            let seed = crate::mob::new_entity_seed(&level.seeds);
                             let mut mob = MobData::new(kind, seed);
                             if mob_check_spawn_rules(level, env, &mob, block)
                                 && check_spawn_obstruction(level, env, &mob, at)
@@ -1075,9 +1075,9 @@ pub fn summon_seeded(
     seed: Option<i64>,
     loaded: impl FnOnce(&mut Level, EntityId),
 ) -> EntityId {
-    let seed = seed.unwrap_or_else(crate::mob::new_entity_seed);
+    let seed = seed.unwrap_or_else(|| level.seeds.entity_seed());
     if kind == Kind::EnderDragon {
-        crate::mob::boss::dragon::part_seeds();
+        crate::mob::boss::dragon::part_seeds(&level.seeds);
     }
     let mut mob = MobData::new(kind, seed);
     let block = BlockPos::containing(pos.x, pos.y, pos.z);
@@ -1222,7 +1222,7 @@ fn spawn_cat(
     pos: BlockPos,
     in_hut: bool,
 ) {
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let mut cat = MobData::new(Kind::Cat, seed);
     let extra = with_level_random(level, |level, random| {
         finalize(

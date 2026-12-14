@@ -634,7 +634,7 @@ impl LootTables {
         match self.random_sequence(table) {
             Some(key) => {
                 level.with_random_sequence(key, |r| {
-                    self.table_drops(level.game_data(), table, ctx, r, out)
+                    self.table_drops(level.game_data(), table, ctx, r, out);
                 });
             }
             None => self.table_drops(level.game_data(), table, ctx, fallback, out),

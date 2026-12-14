@@ -224,7 +224,15 @@ pub fn potion_hit(
             let at = hit_entity
                 .and_then(|e| ents.store.get(e).map(|e| e.pos()))
                 .unwrap_or(center);
-            let cloud = spawn_lingering(ents, Some(level), level.network_ids(), at, owner, stack);
+            let cloud = spawn_lingering(
+                env.seeds,
+                ents,
+                Some(level),
+                level.network_ids(),
+                at,
+                owner,
+                stack,
+            );
             // Bukkit's `LingeringPotionSplashEvent`: cancelled, the cloud goes again.
             if let Some(potion) = projectile {
                 let hit = hit_entity
@@ -327,7 +335,7 @@ fn affect_entities_around(
                 source,
                 0.7,
                 1.6 + d * 0.4,
-                crate::survival::sound_seed(),
+                crate::survival::sound_seed(env.seeds),
             );
         }
     }
@@ -492,6 +500,7 @@ fn is_affected_by_potions(ents: &Entities, id: EntityId) -> bool {
 /// `ThrownLingeringPotion.onHitAsPotion`: a cloud of radius 3 that shrinks to nothing in 600
 /// ticks and by 0.5 per use, after a wait of 10 ticks.
 pub fn spawn_lingering(
+    seeds: &crate::mob::Seeds,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -518,7 +527,7 @@ pub fn spawn_lingering(
         .map(|v| v.into_owned().into_boxed_slice()),
         ..CloudData::default()
     };
-    let id = spawn_cloud(ents, level, network_ids, pos, data);
+    let id = spawn_cloud(seeds, ents, level, network_ids, pos, data);
     let custom_data = crate::item_nbt::effective_component(
         stack,
         soulshale_protocol::components::ids::CUSTOM_DATA,
@@ -552,13 +561,14 @@ pub fn owner(ents: &mut Entities, id: EntityId) -> Option<EntityId> {
 
 /// Adds an area effect cloud.
 pub fn spawn_cloud(
+    seeds: &crate::mob::Seeds,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
     pos: Vec3,
     data: CloudData,
 ) -> EntityId {
-    let uuid = crate::experience_orb::with_entity_random(crate::mob::random_uuid);
+    let uuid = crate::experience_orb::with_entity_random(seeds, crate::mob::random_uuid);
     let mut data = data;
     data.owner_uuid = data.owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
     let radius = data.radius;

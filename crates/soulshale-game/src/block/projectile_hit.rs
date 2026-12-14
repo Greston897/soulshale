@@ -207,7 +207,7 @@ fn can_break_in_adventure_mode(level: &Level, projectile: EntityId, pos: BlockPo
         return false;
     };
     level.game_data().is_some_and(|data| {
-        crate::player::play::adventure_allows(&data, Some(level), Some(component), pos)
+        crate::player::play::adventure_allows(data, Some(level), Some(component), pos)
     })
 }
 
@@ -266,7 +266,7 @@ fn tnt(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) {
             .unwrap_or_default();
         let allowed = level.game_data().is_some_and(|data| {
             crate::player::play::adventure_allows(
-                &data,
+                data,
                 Some(level),
                 arrow.component(soulshale_protocol::components::ids::CAN_BREAK),
                 pos,

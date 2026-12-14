@@ -28,6 +28,7 @@ impl ServerWorld {
             _ => constant,
         };
         soulshale_game::raid::start_pending_raids(
+            &self.level.seeds,
             &mut ents,
             global
                 .world

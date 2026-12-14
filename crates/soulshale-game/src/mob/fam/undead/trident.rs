@@ -29,10 +29,10 @@ pub(crate) const RETURNING: i32 = 2;
 
 /// Throws a trident from `start` along `dir` (`spawnProjectileUsingShoot` with power 1.6).
 pub fn throw(t: &mut Tick<'_, '_>, start: Vec3, dir: Vec3, item: ItemStack, uncertainty: f32) {
-    let mut own = crate::mob::missile::new_projectile_random();
+    let mut own = crate::mob::missile::new_projectile_random(&t.level.seeds);
     let (velocity, rot) = shoot(&mut own, dir, 1.6, uncertainty);
     let mut d = MissileData::new(MissileKind::Trident);
-    d.ints[3] = loyalty(t.level.game_data(), &item);
+    d.ints[3] = loyalty(&t.level.seeds, t.level.game_data(), &item);
     d.foil = has_foil(&item);
     d.item = item;
     d.random_state = own.state();
@@ -49,10 +49,14 @@ pub fn has_foil(item: &ItemStack) -> bool {
 }
 
 /// The return acceleration of a trident (`getTridentReturnToOwnerAcceleration`: Loyalty).
-pub fn loyalty(data: Option<&crate::player::play::GameData>, item: &ItemStack) -> i32 {
+pub fn loyalty(
+    seeds: &crate::mob::Seeds,
+    data: Option<&crate::player::play::GameData>,
+    item: &ItemStack,
+) -> i32 {
     let combat = crate::mob::attack::combat_data(data);
     let enchants = &combat.enchants;
-    crate::experience_orb::with_entity_random(|r| {
+    crate::experience_orb::with_entity_random(seeds, |r| {
         enchants.trident_return_acceleration(data, item, r)
     })
     .clamp(0, 127)
@@ -67,7 +71,7 @@ fn set_in_ground_time(d: &mut MissileData, v: i32) {
 }
 
 fn sound(t: &mut MissileTick<'_, '_>, pos: Vec3, s: &str, volume: f32, pitch: f32) {
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     play_sound(
         t.env.out,
         None,
@@ -108,7 +112,7 @@ fn returns_to(
 
 /// `spawnAtLocation(getPickupItem(), 0.1)` of a trident whose owner is gone.
 fn drop_pickup_item(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -483,7 +487,7 @@ fn hit_entity(
         let (enchants, tags): (
             &crate::enchant::Enchantments,
             &dyn crate::predicate::EntityTags,
-        ) = (&combat.enchants, &*combat);
+        ) = (&combat.enchants, combat);
         let cx = crate::enchant::EnchantContext {
             types: t.env.types,
             tags,
@@ -649,7 +653,12 @@ pub fn save(d: &MissileData, out: &mut Compound) {
 }
 
 /// Reads `ThrownTrident` NBT.
-pub fn load(data: Option<&crate::player::play::GameData>, d: &mut MissileData, tag: &Compound) {
+pub fn load(
+    seeds: &crate::mob::Seeds,
+    data: Option<&crate::player::play::GameData>,
+    d: &mut MissileData,
+    tag: &Compound,
+) {
     if d.kind != MissileKind::Trident {
         return;
     }
@@ -679,7 +688,7 @@ pub fn load(data: Option<&crate::player::play::GameData>, d: &mut MissileData, t
             _ => crate::mob::equipment::stack("minecraft:trident"),
         };
     }
-    d.ints[3] = loyalty(data, &d.item);
+    d.ints[3] = loyalty(seeds, data, &d.item);
 }
 
 /// `AbstractArrow` (flags, pierce level, in ground) and `ThrownTrident` (loyalty, foil) data.
@@ -754,6 +763,7 @@ mod tests {
     /// (#272, I3-28).
     #[test]
     fn trident_nbt_keeps_arrow_state() {
+        let seeds = &crate::mob::Seeds::default();
         let data: Option<&crate::player::play::GameData> = None;
         let mut d = MissileData::new(MissileKind::Trident);
         d.shake = 5;
@@ -769,7 +779,7 @@ mod tests {
             Some("minecraft:entity.arrow.hit")
         );
         let mut back = MissileData::new(MissileKind::Trident);
-        load(data, &mut back, &out);
+        load(seeds, data, &mut back, &out);
         assert_eq!(back.shake, 5);
         assert!(back.arrow_hit_sound);
         assert_eq!(back.ints[1], d.ints[1]);

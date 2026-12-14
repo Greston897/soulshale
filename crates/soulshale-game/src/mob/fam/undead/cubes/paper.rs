@@ -67,7 +67,7 @@ pub fn swallow(t: &mut Tick<'_, '_>, stack: &ItemStack) -> bool {
     let m = t.mob();
     m.equipment.set(EquipmentSlot::Body, stack.with_count(1));
     m.equipment.set_guaranteed_drop(EquipmentSlot::Body);
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound(
         t.env.out,
         None,

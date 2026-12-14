@@ -163,6 +163,7 @@ impl PluginFrame for Frame {
         let mut events = Vec::new();
         let mut random = level.lend_random();
         let died = WorldSurvival::die(
+            &level.seeds,
             &mut level.entities,
             Some(&level.chunks),
             &mut random,

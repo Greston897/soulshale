@@ -640,6 +640,8 @@ impl RespawnConfig {
 pub struct Env<'a> {
     /// The server's game data (loot tables, recipes, tags); `None` without data packs.
     pub data: Option<&'a crate::player::play::GameData>,
+    /// The level's seeds of new entities and sounds.
+    pub seeds: &'a crate::mob::Seeds,
     pub types: &'a DamageTypes,
     pub facts: &'a BlockFacts,
     pub blocks: &'a dyn BlockAccess,
@@ -686,6 +688,7 @@ impl Env<'_> {
         Env {
             types: self.types,
             data: self.data,
+            seeds: self.seeds,
             facts: self.facts,
             blocks: self.blocks,
             rules: self.rules,

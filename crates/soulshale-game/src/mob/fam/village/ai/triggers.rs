@@ -266,7 +266,9 @@ fn trigger_stroll_and_village(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) 
                 }
             }
             // `Collections.shuffle(list)`: a random of its own, not the mob's.
-            let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed());
+            let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed(
+                &t.level.seeds,
+            ));
             crate::poi::shuffle(&mut list, &mut own);
             let dims = t.core().dims();
             let mut scratch = Vec::new();

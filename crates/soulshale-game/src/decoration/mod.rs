@@ -66,7 +66,7 @@ pub struct Decor {
 
 impl Decor {
     /// A decoration with the `Entity` defaults (`new Entity`: a fresh random).
-    pub fn new(data: DecorData) -> Decor {
+    pub fn new(seeds: &crate::mob::Seeds, data: DecorData) -> Decor {
         Decor {
             data,
             name: None,
@@ -75,7 +75,7 @@ impl Decor {
             invulnerable: false,
             tick_count: 0,
             extra: Compound::new(),
-            random: soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed()),
+            random: soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(seeds)),
         }
     }
 }
@@ -108,7 +108,7 @@ pub(crate) fn spawn_item(
     if stack.is_empty() {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(crate::survival::Effect::DropItem {
         dropper,
         random: item_random,
@@ -143,6 +143,7 @@ pub fn ticks(kind: EntityTypeId) -> bool {
 }
 
 /// Adds a decoration entity with its bounding box (`setPos` of the kind).
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn(
     data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
@@ -581,7 +582,7 @@ pub(crate) fn play_sound(
         SoundSource::Neutral,
         volume,
         pitch,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
 }
 
@@ -694,6 +695,7 @@ pub fn save(ents: &Entities, id: EntityId) -> Option<Compound> {
 
 /// `EntityType.create` + `load` of stored decoration data; `None` for other kinds.
 pub fn load(
+    seeds: &crate::mob::Seeds,
     tag: &Compound,
 ) -> Option<(
     EntityTypeId,
@@ -708,7 +710,7 @@ pub fn load(
     let base = crate::mob::nbt::load_entity_base(tag)?;
     let mut flags = EntityFlags::EMPTY;
     let data = read_data(kind, tag, base.pos, &mut flags)?;
-    let mut d = Decor::new(data);
+    let mut d = Decor::new(seeds, data);
     read_base(&mut d, tag, &mut flags);
     d.extra = tag.clone();
     for k in BASE_KEYS.iter().chain(kind_keys(kind)) {

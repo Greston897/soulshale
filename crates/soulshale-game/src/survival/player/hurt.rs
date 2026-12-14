@@ -481,7 +481,7 @@ fn hurt_apply(
         // the damage event (an item that broke has no component left: the damage event).
         if let Some(sound) = block_sound {
             let pitch = 0.8 + env.random.next_float() * 0.4;
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(env.seeds);
             crate::survival::play_sound(
                 env.out,
                 None,
@@ -558,6 +558,7 @@ fn hurt_tail(
         let height = e.dims().height;
         let s = &mut player.survival;
         crate::effect::living::on_hurt(
+            env.seeds,
             &s.effects,
             &mut s.random,
             env.random,
@@ -813,7 +814,7 @@ fn apply_item_blocking(
             }
             entity.mark_data_dirty();
             if let Some(sound) = &blocks.disabled_sound {
-                let seed = crate::survival::sound_seed();
+                let seed = crate::survival::sound_seed(env.seeds);
                 crate::survival::play_sound(
                     env.out,
                     None,

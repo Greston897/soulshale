@@ -53,7 +53,7 @@ pub fn drop_resources_by(
         state,
         &tool,
         breaker,
-        &data,
+        data,
         &mut random,
         &mut stacks,
     );
@@ -193,7 +193,7 @@ pub fn break_naturally(
             loot,
             tool,
             breaker,
-            &data,
+            data,
             &mut random,
             &mut stacks,
         );
@@ -377,7 +377,7 @@ pub fn spawn_item_moving(
     }
     // The `ItemEntity` constructor draws `bobOffs`, the yaw and the motion from the item's own
     // random (seeded from the entity seed stream).
-    let (uuid, y_rot, motion, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, motion, item_random) = crate::mob::new_item_entity(&level.seeds);
     let velocity = velocity.unwrap_or(motion);
     add_item(
         level,
@@ -402,7 +402,7 @@ pub fn spawn_item_with_motion(
     if stack.is_empty() {
         return None;
     }
-    let new = crate::mob::new_item_entity_with_motion();
+    let new = crate::mob::new_item_entity_with_motion(&level.seeds);
     add_item(level, new, pos, stack, velocity, pickup_delay, None)
 }
 

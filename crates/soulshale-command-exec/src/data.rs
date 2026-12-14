@@ -203,7 +203,13 @@ pub fn write(target: &DataTarget, env: &mut Env<'_>, data: Compound) -> Result<(
             let level = env
                 .level_of(*world)
                 .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
-            apply_entity_nbt(level_data.as_deref(), &mut level.entities, *id, &data)?;
+            apply_entity_nbt(
+                &level.seeds,
+                level_data.as_deref(),
+                &mut level.entities,
+                *id,
+                &data,
+            )?;
             join_team(env.global, *uuid, &data);
             Ok(())
         }
@@ -256,6 +262,7 @@ pub fn entity_nbt(
 /// keys ([`soulshale_game::mob::entity_nbt::load_base`]) and the kind's data. Players
 /// cannot be changed (`commands.data.entity.invalid`).
 pub fn apply_entity_nbt(
+    seeds: &soulshale_game::mob::Seeds,
     game_data: Option<&soulshale_game::player::play::GameData>,
     entities: &mut Entities,
     id: EntityId,
@@ -314,7 +321,7 @@ pub fn apply_entity_nbt(
             tnt.owner = owner;
         }
     } else {
-        apply_object_nbt(game_data, entities, id, data);
+        apply_object_nbt(seeds, game_data, entities, id, data);
     }
     if data.get("angry_at").is_some() {
         soulshale_game::mob::common::target_anger_on_load(entities, id);
@@ -385,6 +392,7 @@ pub fn apply_entity_nbt(
 /// orbs, arrows, area effect clouds (a new radius resizes it), falling blocks, projectiles
 /// and special entities.
 fn apply_object_nbt(
+    seeds: &soulshale_game::mob::Seeds,
     game_data: Option<&soulshale_game::player::play::GameData>,
     entities: &mut Entities,
     id: EntityId,
@@ -406,7 +414,7 @@ fn apply_object_nbt(
     } else if let Some(f) = entities.falling_block_mut(id) {
         soulshale_game::block::falling::load_data(game_data, f, data);
     } else if let Some(m) = entities.missile_mut(id) {
-        soulshale_game::mob::missile::apply(game_data, m, data);
+        soulshale_game::mob::missile::apply(seeds, game_data, m, data);
     } else if let Some(s) = entities.special_mut(id) {
         soulshale_game::mob::boss::special::apply(s, kind, data);
     }

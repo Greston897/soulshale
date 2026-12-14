@@ -910,7 +910,8 @@ fn with_entity_random<T>(
             .map(|p| std::mem::replace(&mut p.survival.random, LegacyRandom::new(0)))
     };
     let Some(mut random) = taken else {
-        return crate::experience_orb::with_entity_random(|r| f(level, r));
+        let seeds = level.seeds.clone();
+        return crate::experience_orb::with_entity_random(&seeds, |r| f(level, r));
     };
     let out = f(level, &mut random);
     if let Some(m) = level.entities.mob_mut(id) {
@@ -1226,6 +1227,7 @@ fn apply_explode(level: &mut Level, a: &EnchantAction, e: &Explode) {
 /// Runs `f` with the random of an entity (`Entity.getRandom`) while the entities are out of
 /// the level: a mob's or player's own, else the shared entity random.
 pub fn with_ents_random<T>(
+    seeds: &crate::mob::Seeds,
     ents: &mut crate::entities::Entities,
     id: EntityId,
     f: impl FnOnce(&mut LegacyRandom) -> T,
@@ -1236,12 +1238,13 @@ pub fn with_ents_random<T>(
     if let Some(p) = ents.player_mut(id) {
         return f(&mut p.survival.random);
     }
-    crate::experience_orb::with_entity_random(f)
+    crate::experience_orb::with_entity_random(seeds, f)
 }
 
 /// `SpawnParticlesEffect.apply` on `entity` at `pos`: the packet, its coordinates drawn from
 /// the entity's random now.
 pub fn spawn_particles(
+    seeds: &crate::mob::Seeds,
     ents: &mut crate::entities::Entities,
     effect: &ParticleSpawn,
     entity: EntityId,
@@ -1249,7 +1252,7 @@ pub fn spawn_particles(
 ) -> Option<crate::level::particles::LevelParticles> {
     let dims = ents.store.get(entity)?.dims();
     let movement = crate::spear::known_movement(ents, entity);
-    Some(with_ents_random(ents, entity, |r| {
+    Some(with_ents_random(seeds, ents, entity, |r| {
         effect.packet(pos, movement, (dims.width, dims.height), r)
     }))
 }
@@ -1257,6 +1260,7 @@ pub fn spawn_particles(
 /// `PlaySoundEffect.apply` on `entity` at `pos` (nothing for a silent entity): the sound,
 /// its source, volume and pitch (drawn from the entity's random now).
 pub fn sound(
+    seeds: &crate::mob::Seeds,
     ents: &mut crate::entities::Entities,
     sounds: &[String],
     volume: &FloatProvider,
@@ -1282,7 +1286,7 @@ pub fn sound(
             super::super::mob::MobData::sound_source,
         )
     };
-    let (v, p) = with_ents_random(ents, entity, |r| (volume.sample(r), pitch.sample(r)));
+    let (v, p) = with_ents_random(seeds, ents, entity, |r| (volume.sample(r), pitch.sample(r)));
     Some((sound, source, v, p))
 }
 

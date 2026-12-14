@@ -643,12 +643,22 @@ fn shuffle(t: &mut Tick<'_, '_>, node: u16) {
     if !alive(t) {
         return;
     }
+    let level = t.level;
     let Some(n) = brain(t).nodes.get_mut(usize::from(node)) else {
         return;
     };
-    let Some(random) = n.random.as_deref_mut() else {
+    let shuffled = matches!(
+        n.behavior,
+        Behavior::Gate { shuffled: true, .. } | Behavior::TriggerGate { shuffled: true, .. }
+    );
+    if !shuffled {
         return;
-    };
+    }
+    let random = n.random.get_or_insert_with(|| {
+        Box::new(soulshale_base::random::LegacyRandom::new(
+            level.seeds.shuffle_seed(),
+        ))
+    });
     for c in &mut n.children {
         let r = random.next_float();
         let w = c.weight as f32;

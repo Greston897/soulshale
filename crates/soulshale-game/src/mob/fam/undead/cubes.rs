@@ -530,7 +530,7 @@ fn split(t: &mut Tick<'_, '_>) {
     for i in 0..count {
         let xd = ((i % 2) as f32 - 0.5) * offset;
         let zd = ((i / 2) as f32 - 0.5) * offset;
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&t.level.seeds);
         let old = t.mob_ref();
         let mut new = MobData::new(kind, seed);
         for e in old.effects.iter() {
@@ -552,7 +552,7 @@ fn split(t: &mut Tick<'_, '_>) {
         new.y_body_rot = if half == 1 { 0.0 } else { head };
         let y_rot = t.mob().random.next_float() * 360.0;
         let at = Vec3::new(pos.x + f64::from(xd), pos.y + 0.5, pos.z + f64::from(zd));
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(
             t.ents,
             t.level.network_ids(),

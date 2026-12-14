@@ -352,11 +352,9 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     let reagent = stand.items[3].clone();
     let brewable = !reagent.is_empty()
         && recipes.is_brewing_reagent(&reagent)
-        && stand.items[..3].iter().any(|b| {
-            recipes
-                .brewing_for(level_data.as_deref(), b, &reagent)
-                .is_some()
-        });
+        && stand.items[..3]
+            .iter()
+            .any(|b| recipes.brewing_for(Some(data), b, &reagent).is_some());
     let mut finished = false;
     let mut remainder = None;
     if stand.brew_time > 0 {

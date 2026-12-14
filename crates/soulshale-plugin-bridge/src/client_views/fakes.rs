@@ -127,6 +127,7 @@ fn saved_data(kind: EntityTypeId, uuid: u128, place: &Place, mut nbt: Compound) 
 
 /// Makes the fake's entity in the stage under `network_id`; none for a fake player.
 fn make(
+    seeds: &soulshale_game::mob::Seeds,
     game_data: Option<&soulshale_game::player::play::GameData>,
     stage: &mut Entities,
     kind: EntityTypeId,
@@ -137,6 +138,7 @@ fn make(
         return Ok(None);
     }
     soulshale_game::level::load_detached(
+        seeds,
         game_data,
         stage,
         &NetworkIds::starting_at(network_id),
@@ -163,6 +165,7 @@ fn unmake(stage: &mut Entities, entity: Option<EntityId>) {
 
 /// `fake_spawn`.
 pub(super) fn spawn(
+    seeds: &soulshale_game::mob::Seeds,
     state: &mut Locked<'_>,
     global: &dyn PluginFrame,
     owner: &str,
@@ -175,7 +178,14 @@ pub(super) fn spawn(
     let uuid = spec.uuid.unwrap_or_else(super::new_uuid);
     let nbt = saved_data(spec.kind, uuid, &spec.place, spec.nbt);
     let network_id = global.parts().roster.network_ids.next().0;
-    let entity = make(data, &mut fakes.stage, spec.kind, network_id, nbt.clone())?;
+    let entity = make(
+        seeds,
+        data,
+        &mut fakes.stage,
+        spec.kind,
+        network_id,
+        nbt.clone(),
+    )?;
     let range = if spec.range > 0.0 {
         spec.range
     } else {
@@ -416,6 +426,7 @@ fn merge(into: &mut Compound, from: &Compound) {
 /// `fake_data`: the fake is made again of its merged data under its id; its viewers get all
 /// its data.
 pub(super) fn merge_data(
+    seeds: &soulshale_game::mob::Seeds,
     state: &mut Locked<'_>,
     global: &dyn PluginFrame,
     owner: &str,
@@ -437,6 +448,7 @@ pub(super) fn merge_data(
     let merged = saved_data(fake.kind, fake.uuid, &fake.place, merged);
     unmake(&mut fakes.stage, fake.entity);
     let entity = match make(
+        seeds,
         game_data,
         &mut fakes.stage,
         fake.kind,
@@ -447,6 +459,7 @@ pub(super) fn merge_data(
         Err(e) => {
             // The old data made an entity before: it does again.
             fake.entity = make(
+                seeds,
                 game_data,
                 &mut fakes.stage,
                 fake.kind,

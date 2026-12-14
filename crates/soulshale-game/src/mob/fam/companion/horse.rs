@@ -164,7 +164,7 @@ pub fn handle_start_jump(
         e.mark_data_dirty();
     }
     if !silent {
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(env.seeds);
         crate::survival::play_sound(env.out, None, pos, sound, source, 0.4, 1.0, seed);
     }
 }
@@ -299,9 +299,10 @@ pub fn finalize_spawn(
         Kind::ZombieHorse => {
             if ctx.reason == SpawnReason::Natural {
                 // A zombie with an iron spear rides it.
-                let seed = crate::mob::new_entity_seed();
+                let seed = crate::mob::new_entity_seed(&ctx.seeds);
                 let mut zombie = MobData::new(Kind::Zombie, seed);
                 let mut inner = SpawnContext {
+                    seeds: ctx.seeds.clone(),
                     reason: SpawnReason::Natural,
                     extra: Vec::new(),
                     ride: None,
@@ -552,7 +553,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
 
 /// An item entity at `pos` with the default random motion (`spawnAtLocation`).
 pub fn drop_item(env: &mut crate::survival::player::Env<'_>, pos: Vec3, stack: ItemStack) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -1368,7 +1369,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
     let block = t.block_pos();
     let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
     let spawn_skeleton = |t: &mut Tick<'_, '_>, horse: EntityId| {
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&t.level.seeds);
         let mut sk = MobData::new(Kind::Skeleton, seed);
         let mut ctx = SpawnContext::at(t.level, block, SpawnReason::Triggered);
         crate::mob::kinds::finalize_spawn(t.level.game_data(), &mut sk, &mut ctx, t.env.random);
@@ -1392,18 +1393,18 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
             sk.equipment.set(slot, s);
         }
         let hp = t.ents.store.get(horse).map_or(pos, |e| e.pos());
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(t.ents, &network_ids, uuid, hp, constructor_rot(seed), sk);
         // `startRiding(horse)`: `AbstractHorse.addPassenger` turns it the horse's old way.
         crate::riding::start_riding(t.ents, t.env, id, horse, false);
         t.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
     };
     // The visual-only bolt comes first (its random takes the next entity seed).
-    crate::lightning::spawn_in(t.ents, &network_ids, pos, true);
+    crate::lightning::spawn_in(&t.level.seeds, t.ents, &network_ids, pos, true);
     let me = t.id;
     spawn_skeleton(t, me);
     for _ in 0..3 {
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&t.level.seeds);
         let mut horse = MobData::new(Kind::SkeletonHorse, seed);
         let mut ctx = SpawnContext::at(t.level, block, SpawnReason::Triggered);
         crate::mob::kinds::finalize_spawn(t.level.game_data(), &mut horse, &mut ctx, t.env.random);
@@ -1414,7 +1415,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         horse.baby = false;
         let dx = t.mob().random.triangle(0.0, 1.1485);
         let dz = t.mob().random.triangle(0.0, 1.1485);
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(
             t.ents,
             &network_ids,

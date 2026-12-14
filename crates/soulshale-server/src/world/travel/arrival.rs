@@ -79,6 +79,7 @@ impl ServerWorld {
         let level_data = self.level.game_data_arc().cloned();
         let network_ids = Arc::clone(self.level.network_ids_arc());
         match ender_pearl::spawn_saved(
+            &self.level.seeds,
             level_data.as_deref(),
             &mut self.level.entities,
             &network_ids,

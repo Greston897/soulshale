@@ -635,9 +635,9 @@ mod tests {
     /// jukebox keeps its length and comparator output; its level event id is -1.
     #[test]
     fn inline_song_plays() {
+        use soulshale_protocol::components::ids::JUKEBOX_PLAYABLE;
         let game_data: Option<&crate::player::play::GameData> = None;
         let data: Option<&crate::player::play::GameData> = None;
-        use soulshale_protocol::components::ids::JUKEBOX_PLAYABLE;
         let mut v = vec![0, 1, 8, 0, 1, b'x'];
         v.extend_from_slice(&10.0f32.to_be_bytes());
         v.push(7);

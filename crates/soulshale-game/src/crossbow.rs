@@ -428,6 +428,7 @@ pub struct Target {
 /// which reports whether the weapon broke. `random` is the shooter's.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot(
+    seeds: &crate::mob::Seeds,
     data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
@@ -479,6 +480,7 @@ pub fn shoot(
         if rocket {
             // `new FireworkRocketEntity(level, projectile, shooter, x, eyeY - 0.15, z, true)`.
             let id = crate::firework::crossbow_rocket(
+                seeds,
                 ents,
                 network_ids,
                 shooter.id,
@@ -502,6 +504,7 @@ pub fn shoot(
                 d.enchants.piercing_count(data, weapon, projectile, random)
             });
             let Some(arrow) = crate::mob::projectile::shoot_arrow(
+                seeds,
                 data,
                 ents,
                 level,
@@ -524,7 +527,7 @@ pub fn shoot(
             }
         }
         let pitch = shot_pitch(random, i);
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(seeds);
         crate::survival::play_sound(
             out,
             None,
@@ -583,7 +586,7 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, flags: &mut UseFlags, used
         (stage.mid_sound, sounds.mid.as_deref()),
     ] {
         if on && let Some(sound) = sound {
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(&t.level.seeds);
             crate::survival::play_sound(
                 t.env.out,
                 None,
@@ -605,7 +608,7 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, flags: &mut UseFlags, used
         let pitch = 1.0
             / (soulshale_base::random::RandomSource::next_float(&mut *t.env.random) * 0.5 + 1.0)
             + 0.2;
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(&t.level.seeds);
         let source = t.mob_ref().sound_source();
         crate::survival::play_sound(t.env.out, None, pos, sound, source, 1.0, pitch, seed);
     }
@@ -689,6 +692,7 @@ pub fn mob_shoot(t: &mut crate::mob::Tick<'_, '_>, target: Option<EntityId>, pow
         .cloned();
     let level_random = &mut *t.env.random;
     shoot(
+        &t.level.seeds,
         t.level.game_data(),
         t.ents,
         Some(t.level),

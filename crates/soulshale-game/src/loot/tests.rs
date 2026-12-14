@@ -18,7 +18,6 @@ fn state(name: &str, props: &[(&str, &str)]) -> BlockState {
 
 /// Drops of `state` with `tool` and the given enchantment levels; counts summed per item.
 fn drops(
-    data: Option<&crate::player::play::GameData>,
     tables: &LootTables,
     state: BlockState,
     tool: &ItemStack,
@@ -49,7 +48,7 @@ fn drops(
     };
     let mut rng = XoroshiroRandom::new(seed);
     let mut out = Vec::new();
-    tables.block_drops(data, &ctx, &mut rng, &mut out);
+    tables.block_drops(None, &ctx, &mut rng, &mut out);
     out
 }
 
@@ -232,7 +231,6 @@ fn extract_vanilla(dir: &Path) -> bool {
 
 #[test]
 fn loot_vanilla_block_tables() {
-    let data: Option<&crate::player::play::GameData> = None;
     let scratch = Scratch::new("vanilla");
     if !extract_vanilla(&scratch.0) {
         eprintln!("Vanilla server jar not found; skipped");
@@ -254,16 +252,15 @@ fn loot_vanilla_block_tables() {
     let stone = state("minecraft:stone", &[]);
 
     assert_eq!(
-        summary(&drops(data, &tables, stone, &wooden_pickaxe, &[], None, 1)),
+        summary(&drops(&tables, stone, &wooden_pickaxe, &[], None, 1)),
         [("minecraft:cobblestone", 1)]
     );
     assert_eq!(
-        summary(&drops(data, &tables, stone, &empty, &[], None, 1)),
+        summary(&drops(&tables, stone, &empty, &[], None, 1)),
         [("minecraft:cobblestone", 1)]
     );
     assert_eq!(
         summary(&drops(
-            data,
             &tables,
             stone,
             &diamond_pickaxe,
@@ -275,21 +272,12 @@ fn loot_vanilla_block_tables() {
     );
     let diamond_ore = state("minecraft:diamond_ore", &[]);
     assert_eq!(
-        summary(&drops(
-            data,
-            &tables,
-            diamond_ore,
-            &wooden_pickaxe,
-            &[],
-            None,
-            1
-        )),
+        summary(&drops(&tables, diamond_ore, &wooden_pickaxe, &[], None, 1)),
         [("minecraft:diamond", 1)]
     );
     // Fortune III: 1 to 4 diamonds.
     for seed in 0..50 {
         let d = drops(
-            data,
             &tables,
             diamond_ore,
             &diamond_pickaxe,
@@ -302,7 +290,6 @@ fn loot_vanilla_block_tables() {
     }
     assert_eq!(
         summary(&drops(
-            data,
             &tables,
             state("minecraft:grass_block", &[]),
             &empty,
@@ -314,7 +301,6 @@ fn loot_vanilla_block_tables() {
     );
     assert_eq!(
         summary(&drops(
-            data,
             &tables,
             state("minecraft:oak_slab", &[("type", "double")]),
             &empty,
@@ -326,7 +312,6 @@ fn loot_vanilla_block_tables() {
     );
     assert_eq!(
         summary(&drops(
-            data,
             &tables,
             state("minecraft:oak_slab", &[("type", "bottom")]),
             &empty,
@@ -339,7 +324,6 @@ fn loot_vanilla_block_tables() {
     // Snow layers by layer count (match_block plus entity_properties).
     assert_eq!(
         summary(&drops(
-            data,
             &tables,
             state("minecraft:snow", &[("layers", "5")]),
             &ItemStack::new(items::WOODEN_SHOVEL.0, 1),
@@ -353,7 +337,6 @@ fn loot_vanilla_block_tables() {
     // copy_state: a silk-touched beehive keeps its honey level.
     let beehive = state("minecraft:beehive", &[("honey_level", "3")]);
     let d = drops(
-        data,
         &tables,
         beehive,
         &diamond_pickaxe,
@@ -367,7 +350,7 @@ fn loot_vanilla_block_tables() {
     write_str(&mut expected, "honey_level");
     write_str(&mut expected, "3");
     assert_eq!(d[0].component(ids::BLOCK_STATE), Some(expected.as_slice()));
-    let d = drops(data, &tables, beehive, &empty, &[], None, 1);
+    let d = drops(&tables, beehive, &empty, &[], None, 1);
     assert_eq!(summary(&d), [("minecraft:beehive", 1)]);
     assert_eq!(d[0].component(ids::BLOCK_STATE), None);
 
@@ -376,7 +359,6 @@ fn loot_vanilla_block_tables() {
     for half in ["lower", "upper"] {
         assert_eq!(
             summary(&drops(
-                data,
                 &tables,
                 state("minecraft:tall_grass", &[("half", half)]),
                 &shears,
@@ -392,26 +374,26 @@ fn loot_vanilla_block_tables() {
     let mut with_drops = 0;
     for id in 0..soulshale_data::block::STATE_COUNT {
         let s = BlockState(u16::try_from(id).expect("state id"));
-        if !drops(data, &tables, s, &wooden_pickaxe, &[], None, 7).is_empty() {
+        if !drops(&tables, s, &wooden_pickaxe, &[], None, 7).is_empty() {
             with_drops += 1;
         }
-        drops(data, &tables, s, &empty, &[], Some(4.0), 7);
+        drops(&tables, s, &empty, &[], Some(4.0), 7);
     }
     assert!(with_drops > 10_000, "{with_drops}");
 
     // Explosions: survives_explosion with radius 1 always keeps the drop.
     assert_eq!(
-        summary(&drops(data, &tables, stone, &empty, &[], Some(1.0), 1)),
+        summary(&drops(&tables, stone, &empty, &[], Some(1.0), 1)),
         [("minecraft:cobblestone", 1)]
     );
     // With a huge radius almost nothing survives.
     let survived: usize = (0..100)
-        .map(|seed| drops(data, &tables, stone, &empty, &[], Some(1.0e6), seed).len())
+        .map(|seed| drops(&tables, stone, &empty, &[], Some(1.0e6), seed).len())
         .sum();
     assert!(survived < 5, "{survived}");
 
     // Blocks without a table drop nothing.
-    let got = &drops(data, &tables, BlockState::AIR, &empty, &[], None, 1);
+    let got = &drops(&tables, BlockState::AIR, &empty, &[], None, 1);
     assert!(got.is_empty(), "{got:?}");
 }
 
@@ -528,11 +510,9 @@ fn loot_fill_splits_stacks_over_free_slots() {
 
 #[test]
 fn loot_empty_set_drops_nothing() {
-    let data: Option<&crate::player::play::GameData> = None;
     let tables = LootTables::empty();
     assert!(tables.is_empty());
     let d = drops(
-        data,
         &tables,
         state("minecraft:stone", &[]),
         &ItemStack::EMPTY,
@@ -545,7 +525,6 @@ fn loot_empty_set_drops_nothing() {
 
 #[test]
 fn loot_custom_tables() {
-    let game_data: Option<&crate::player::play::GameData> = None;
     let pack = Scratch::new("custom");
     // Larger than a stack: split like Vanilla.
     pack.write(
@@ -592,12 +571,11 @@ fn loot_custom_tables() {
     let empty = ItemStack::EMPTY;
     let stone = state("minecraft:stone", &[]);
     assert_eq!(
-        summary(&drops(game_data, &tables, stone, &empty, &[], None, 1)),
+        summary(&drops(&tables, stone, &empty, &[], None, 1)),
         [("minecraft:cobblestone", 64), ("minecraft:cobblestone", 36)]
     );
     assert_eq!(
         summary(&drops(
-            game_data,
             &tables,
             state("minecraft:sand", &[]),
             &empty,
@@ -608,7 +586,6 @@ fn loot_custom_tables() {
         [("minecraft:cobblestone", 64), ("minecraft:cobblestone", 36)]
     );
     let got = drops(
-        game_data,
         &tables,
         state("minecraft:gravel", &[]),
         &empty,
@@ -621,7 +598,6 @@ fn loot_custom_tables() {
     let mut diamonds = 0;
     for seed in 0..200 {
         for s in drops(
-            game_data,
             &tables,
             state("minecraft:dirt", &[]),
             &empty,
@@ -646,7 +622,7 @@ fn loot_custom_tables() {
     );
     let tables = LootTables::load(&[pack.0.clone(), other.0.clone()]);
     assert_eq!(
-        summary(&drops(game_data, &tables, stone, &empty, &[], None, 1)),
+        summary(&drops(&tables, stone, &empty, &[], None, 1)),
         [("minecraft:stone", 1)]
     );
 }

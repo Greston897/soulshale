@@ -95,13 +95,13 @@ pub(super) fn spawn_ominous_item_spawner(level: &mut Level, pos: BlockPos) {
         return;
     };
     // `new OminousItemSpawner`: the entity's random takes the next seed of the stream.
-    let _ = crate::mob::new_entity_seed();
+    let _ = crate::mob::new_entity_seed(&level.seeds);
     let after = i64::from(level.random().next_int_between_inclusive(60, 120));
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let new = soulshale_world::entity::NewEntity::new(
         soulshale_data::entity::ids::OMINOUS_ITEM_SPAWNER,
         network_ids.next(),
-        crate::mob::new_uuid(),
+        crate::mob::new_uuid(&level.seeds),
         at,
     );
     let id = level.entities.spawn_special(

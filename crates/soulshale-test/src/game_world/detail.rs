@@ -132,6 +132,7 @@ pub(crate) fn spawn_mob(
 
 /// The trace detail of the entity `id` (see [`crate::trace`]); `name_of` gives the
 /// scenario names, `is_client` tells the packet-level players.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(crate) fn entity_detail(
     data: Option<&soulshale_game::player::play::GameData>,
     ents: &Entities,

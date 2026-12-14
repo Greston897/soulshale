@@ -447,6 +447,10 @@ impl PlayLevel for WorldLevel<'_> {
         Some(self.level)
     }
 
+    fn seeds(&self) -> &soulshale_game::mob::Seeds {
+        &self.level.seeds
+    }
+
     fn dimension(&self) -> &str {
         self.dimension
     }
@@ -515,7 +519,7 @@ impl PlayLevel for WorldLevel<'_> {
             return;
         }
         // `Level.playSound` seeds from `threadSafeRandom`, never from the level random.
-        let seed = soulshale_game::survival::sound_seed();
+        let seed = soulshale_game::survival::sound_seed(&self.level.seeds);
         // The handlers only ever exclude the acting player.
         let except = except.and(self.actor.map(|(id, _)| id));
         #[allow(clippy::as_conversions, reason = "the enum's wire ordinal")]
@@ -570,7 +574,7 @@ impl PlayLevel for WorldLevel<'_> {
         placing: &soulshale_game::gameplay_actions::Placing<'_>,
     ) -> bool {
         // `new EndCrystal(...)`: the UUID comes from the new entity's own random, not the level's.
-        let uuid = soulshale_game::mob::new_entity_uuid();
+        let uuid = soulshale_game::mob::new_entity_uuid(&self.level.seeds);
         soulshale_game::mob::boss::dragon::fight::use_end_crystal(self.level, uuid, on, placing)
     }
 

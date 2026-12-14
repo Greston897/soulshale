@@ -57,7 +57,7 @@ pub fn run_projectile_spawned(
         let effects = {
             let ecx = crate::enchant::EnchantContext {
                 types: env.types,
-                tags: &*combat,
+                tags: combat,
                 this,
                 attacker: None,
                 direct_attacker: None,

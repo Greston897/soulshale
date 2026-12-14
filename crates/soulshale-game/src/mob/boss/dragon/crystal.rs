@@ -103,8 +103,8 @@ fn breath_cloud(
 }
 
 /// The UUID of a new non-living entity (its seed from the entity seed stream).
-fn new_uuid(_env: &mut Env<'_>) -> u128 {
-    crate::mob::new_entity_uuid()
+fn new_uuid(env: &mut Env<'_>) -> u128 {
+    crate::mob::new_entity_uuid(env.seeds)
 }
 
 /// Adds an end crystal at `pos` (`new EndCrystal(level, x, y, z)`; its yaw is random).
@@ -173,7 +173,14 @@ pub fn spawn_fireball(
 
 /// Adds an area effect cloud at `pos`.
 pub fn spawn_cloud(level: &Level, ents: &mut Entities, pos: Vec3, cloud: CloudData) -> EntityId {
-    crate::effect::cloud::spawn_cloud(ents, Some(level), level.network_ids(), pos, cloud)
+    crate::effect::cloud::spawn_cloud(
+        &level.seeds,
+        ents,
+        Some(level),
+        level.network_ids(),
+        pos,
+        cloud,
+    )
 }
 
 fn crystal_mut(ents: &mut Entities, id: EntityId) -> Option<&mut Crystal> {

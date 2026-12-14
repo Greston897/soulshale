@@ -76,6 +76,7 @@ pub(super) fn use_totem(
     let at = entity.as_ref().pos();
     for s in sounds {
         crate::totem::play_consume_sound(
+            env.seeds,
             env.out,
             at,
             &s,

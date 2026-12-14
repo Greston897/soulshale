@@ -369,9 +369,9 @@ fn kind_properties() {
 /// wrong byte and drops the connection on `set_equipment`).
 #[test]
 fn ominous_banner_goes_out_decodable() {
-    let data: Option<&crate::player::play::GameData> = None;
     use soulshale_protocol::codec::Encode;
     use soulshale_protocol::packets::play::clientbound::SetEquipment;
+    let data: Option<&crate::player::play::GameData> = None;
     let banner = super::raider::ominous_banner(data);
     let reg = &soulshale_data::registry::DATA_COMPONENT_TYPE;
     let display = reg

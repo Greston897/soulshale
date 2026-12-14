@@ -1236,7 +1236,7 @@ fn enchanting_table_enchants_with_lapis_and_levels() {
             );
             // `slotsChanged` (I4-09 of #272): each clue is the next draw of the menu random
             // after `getEnchantmentList` reseeded it with seed + slot and selected from it.
-            let d = game_data.expect("game data");
+            let d = &*installed;
             let seed = view.menu.data[3];
             let item = view.item(0).clone();
             for slot in 0..3usize {

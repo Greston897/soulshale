@@ -330,7 +330,7 @@ impl ServerWorld {
         mobs.init_raids(&data, &mut level);
         // `MinecraftServer.customSpawners`: the wandering trader spawner of the overworld.
         if dimension == "minecraft:overworld" {
-            mobs.init_trader_spawner(&data);
+            mobs.init_trader_spawner(&data, &level.seeds);
         }
         if let Some(climate) = survival.climate() {
             level.set_climate(Arc::clone(climate));

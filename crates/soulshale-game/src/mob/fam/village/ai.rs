@@ -1185,7 +1185,7 @@ fn play_block_sound(t: &mut Tick<'_, '_>, pos: BlockPos, sound: &str, corner: bo
     } else {
         randompos::bottom_center(pos) + Vec3::new(0.0, 0.5, 0.0)
     };
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound(
         t.env.out,
         None,

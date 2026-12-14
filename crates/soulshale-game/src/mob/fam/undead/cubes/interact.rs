@@ -36,7 +36,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
                 crate::mob::animal::age_up(m, secs, true);
             }
             let pos = ix.ents.store.get(ix.target).map_or(Vec3::ZERO, |e| e.pos());
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(&ix.level.seeds);
             crate::survival::play_sound(
                 ix.env.out,
                 None,
@@ -82,7 +82,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             let source = soulshale_protocol::packets::play::clientbound::SoundSource::Blocks;
             ("minecraft:item.firecharge.use", source, (a - b) * 0.2 + 1.0)
         };
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(&ix.level.seeds);
         crate::survival::play_sound(ix.env.out, None, at, sound, source, 1.0, pitch, seed);
         if name == "minecraft:flint_and_steel" {
             crate::mob::animal::hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
@@ -199,7 +199,7 @@ pub fn dispense_swallow(level: &mut Level, pos: BlockPos, stack: &mut ItemStack)
                 m.equipment.set(EquipmentSlot::Body, stack.with_count(1));
                 m.equipment.set_guaranteed_drop(EquipmentSlot::Body);
             }
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(env.seeds);
             crate::survival::play_sound(
                 env.out,
                 None,
@@ -257,7 +257,7 @@ pub(crate) fn shear(
     let block = std::mem::take(&mut m.equipment.items[usize::from(EquipmentSlot::Body.ordinal())]);
     cs_mut(m).pickup_timer = 100;
     super::super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), block, dropper);
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     crate::survival::play_sound(
         env.out,
         None,
@@ -271,7 +271,7 @@ pub(crate) fn shear(
 }
 
 fn play(ix: &mut Interact<'_, '_>, pos: Vec3, s: &str) {
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&ix.level.seeds);
     crate::survival::play_sound(
         ix.env.out,
         None,
@@ -397,7 +397,7 @@ fn apply_archetypes(
     let (mut kb, mut ekb, mut bounce, mut friction, mut drag) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     if let Some(data) = game_data {
-        for i in archetypes_of(&data, body) {
+        for i in archetypes_of(data, body) {
             let Some(a) = data.sulfur_archetypes.get(i) else {
                 continue;
             };

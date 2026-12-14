@@ -19,6 +19,16 @@ impl ServerBuilder {
         self
     }
 
+    /// Every level shares the seed streams `seeds` (parity scenarios: new entities, shuffled
+    /// behaviour lists and the wandering trader spawner take Vanilla's recorded seeds).
+    pub fn parity_seeds(
+        &mut self,
+        seeds: Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>>,
+    ) -> &mut Self {
+        self.parity_seeds = Some(seeds);
+        self
+    }
+
     /// Wraps the provider that fills the `chunk-generator` slot (the built-in one unless a
     /// plugin fills it), e.g. to serve some dimensions from it and others from a test
     /// generator.

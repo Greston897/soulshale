@@ -450,6 +450,7 @@ fn celebrate_tick(t: &mut Tick<'_, '_>) {
         let at = soulshale_base::Vec3::new(p.x, t.eye_y(), p.z);
         let me = t.id;
         crate::firework::spawn_rocket(
+            &t.level.seeds,
             t.ents,
             t.level.network_ids(),
             Some(me),

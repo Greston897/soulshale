@@ -399,7 +399,7 @@ pub fn swap_with_equipment(
             SoundSource::Players,
             1.0,
             1.0,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(env.seeds),
         );
     }
     Used::Success

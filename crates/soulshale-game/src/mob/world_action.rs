@@ -252,9 +252,19 @@ impl WorldAction {
                     crate::block::contact::step_on(level, pos, id);
                 }
             }
-            WorldAction::SpawnCloud(pos, ref data) => level.with_spawn_world(|ents, level, ids| {
-                crate::effect::cloud::spawn_cloud(ents, level, ids, pos, (**data).clone());
-            }),
+            WorldAction::SpawnCloud(pos, ref data) => {
+                let seeds = level.seeds.clone();
+                level.with_spawn_world(|ents, level, ids| {
+                    crate::effect::cloud::spawn_cloud(
+                        &seeds,
+                        ents,
+                        level,
+                        ids,
+                        pos,
+                        (**data).clone(),
+                    );
+                });
+            }
             WorldAction::PlayerDeathEffects(player, cramming) => {
                 crate::effect::living::player_death_effects(level, player, cramming);
             }

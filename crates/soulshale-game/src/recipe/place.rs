@@ -397,6 +397,7 @@ fn walk(grid: &Grid, recipe: &Placement, mut out: impl FnMut(Option<usize>, usiz
 /// `ServerPlaceRecipe.placeRecipe`: whether the client gets a ghost recipe
 /// (`PostPlaceAction.PLACE_GHOST_RECIPE`). `matches_placed` is `recipeMatches` (the grid
 /// already holds this recipe).
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn place<S: MenuSlots + ?Sized>(
     data: Option<&crate::player::play::GameData>,
     s: &mut S,
@@ -425,6 +426,7 @@ pub fn place<S: MenuSlots + ?Sized>(
     ghost
 }
 
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn place_inner<S: MenuSlots + ?Sized>(
     data: Option<&crate::player::play::GameData>,
     s: &mut S,

@@ -509,7 +509,7 @@ pub(super) fn tick_freezing(t: &mut Tick<'_, '_>) {
     }
     if changed {
         let id = t.id;
-        crate::effect::living::sync_mob(t.ents, t.env.out, id);
+        crate::effect::living::sync_mob(&t.level.seeds, t.ents, t.env.out, id);
     }
     if t.mob_ref().tick_count % 40 == 0
         && frozen >= TICKS_TO_FREEZE

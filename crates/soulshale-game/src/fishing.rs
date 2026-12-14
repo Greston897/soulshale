@@ -136,7 +136,7 @@ pub fn use_rod(
             SoundSource::Neutral,
             1.0,
             pitch,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(env.seeds),
         );
         return Used::Success;
     }
@@ -161,18 +161,18 @@ pub fn use_rod(
         SoundSource::Neutral,
         0.5,
         pitch,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
     let combat = crate::mob::attack::combat_data(env.data);
     let enchants = &combat.enchants;
-    let (lure, luck) = crate::experience_orb::with_entity_random(|r| {
+    let (lure, luck) = crate::experience_orb::with_entity_random(env.seeds, |r| {
         (
             enchants.fishing_time_reduction(env.data, stack, r),
             enchants.fishing_luck_bonus(env.data, stack, r),
         )
     });
     let lure_speed = (lure * 20.0) as i32;
-    cast(ents, network_ids, player, luck, lure_speed);
+    cast(env.seeds, ents, network_ids, player, luck, lure_speed);
     if let Some(p) = ents.player_mut(player) {
         p.stats.award(
             crate::stats::Stat::of(crate::stats::StatType::Used, stack.item),
@@ -183,14 +183,21 @@ pub fn use_rod(
 }
 
 /// `new FishingHook(player, level, luck, lureSpeed)` and `addFreshEntity`.
-fn cast(ents: &mut Entities, network_ids: &NetworkIds, player: EntityId, luck: i32, lure: i32) {
+fn cast(
+    seeds: &crate::mob::Seeds,
+    ents: &mut Entities,
+    network_ids: &NetworkIds,
+    player: EntityId,
+    luck: i32,
+    lure: i32,
+) {
     let Some(e) = ents.store.get(player) else {
         return;
     };
     let (pos, rot, uuid) = (e.pos(), e.rot(), e.uuid());
     let eye = missile::eye_height(ents, player);
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed());
-    let hook_uuid = crate::mob::new_uuid();
+    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
+    let hook_uuid = crate::mob::new_uuid(seeds);
     let rad = crate::mob::DEG_TO_RAD;
     let pi = std::f32::consts::PI;
     let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
@@ -844,7 +851,7 @@ fn catching_fish(
                 SoundSource::Neutral,
                 0.25,
                 pitch,
-                crate::survival::sound_seed(),
+                crate::survival::sound_seed(&t.level.seeds),
             );
             let y = pos.y + 0.5;
             let count = (1.0 + width * 20.0) as i32;
@@ -971,7 +978,15 @@ fn catch_orb(
     let reason = crate::hooks::codes::xp_orb_reason::FISHING;
     let cause = crate::paper_more::orb_cause(reason, 0, owner_uuid);
     ents.with_orb_cause(cause, |ents| {
-        crate::experience_orb::spawn(ents, Some(level), network_ids, pos, Vec3::ZERO, amount);
+        crate::experience_orb::spawn(
+            &level.seeds,
+            ents,
+            Some(level),
+            network_ids,
+            pos,
+            Vec3::ZERO,
+            amount,
+        );
     });
 }
 
@@ -1081,7 +1096,7 @@ fn retrieve(
         }
         let mut own = LegacyRandom::from_state(d.random_state);
         for stack in items {
-            let (item_uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+            let (item_uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
             let amount = own.next_int_bounded(6) + 1;
             let world = crate::hooks::HookWorld::split(level, ents);
             let Some(amount) = catch_event(env, world, uuid, &mut catch, item_uuid, &stack, amount)
@@ -1173,7 +1188,7 @@ fn fishing_loot(
         last_damage_player: None,
         source: None,
         types,
-        tags: &*data,
+        tags: data,
         attacker_enchantment_level: &none_level,
         ids: crate::loot::LootEntities::default(),
     };
@@ -1196,7 +1211,7 @@ fn fishing_loot(
     let mut out = Vec::new();
     match data.loot.random_sequence(table) {
         Some(key) => level.with_random_sequence(key, |r| {
-            data.loot.roll(level.game_data(), table, &ctx, r, &mut out)
+            data.loot.roll(level.game_data(), table, &ctx, r, &mut out);
         }),
         None => data.loot.roll(
             level.game_data(),

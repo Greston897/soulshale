@@ -315,7 +315,7 @@ impl GameWorld {
             .collect();
         for _ in 0..=passengers.len() {
             self.network_ids.next();
-            mob::new_entity_seed();
+            mob::new_entity_seed(&self.level.seeds);
         }
         for p in passengers {
             ents.despawn(p);

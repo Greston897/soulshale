@@ -587,7 +587,7 @@ fn knockback_amount(
     let (enchants, tags): (
         &crate::enchant::Enchantments,
         &dyn crate::predicate::EntityTags,
-    ) = (&combat.enchants, &*combat);
+    ) = (&combat.enchants, combat);
     let ecx = damage_context(env.data, ents, env.types, tags, target, source);
     enchants.modify_knockback(env.data, weapon, &ecx, env.random, base) / 2.0
 }
@@ -671,7 +671,7 @@ pub fn stab_attack(
     let (enchants, tags): (
         &crate::enchant::Enchantments,
         &dyn crate::predicate::EntityTags,
-    ) = (&combat.enchants, &*combat);
+    ) = (&combat.enchants, combat);
     let damage = {
         let ecx = damage_context(env.data, ents, env.types, tags, target, &source);
         enchants.modify_damage(env.data, weapon, &ecx, env.random, base_damage)
@@ -752,7 +752,7 @@ fn player_stab_attack(
     let (enchants, tags): (
         &crate::enchant::Enchantments,
         &dyn crate::predicate::EntityTags,
-    ) = (&combat.enchants, &*combat);
+    ) = (&combat.enchants, combat);
     let mut magic_boost = {
         let ecx = damage_context(env.data, ents, env.types, tags, target, &source);
         enchants.modify_damage(env.data, &main, &ecx, env.random, base_damage) - base_damage
@@ -967,7 +967,7 @@ pub fn make_sound(ents: &Entities, env: &mut Env<'_>, causer: EntityId, sound: O
     let (Some(sound), Some(pos)) = (sound, ents.store.get(causer).map(|e| e.pos())) else {
         return;
     };
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     let source = sound_source(ents, causer);
     play_sound(env.out, Some(causer), pos, sound, source, 1.0, 1.0, seed);
 }
@@ -977,7 +977,7 @@ fn make_hit_sound(ents: &Entities, env: &mut Env<'_>, causer: EntityId, sound: O
     let (Some(sound), Some(pos)) = (sound, ents.store.get(causer).map(|e| e.pos())) else {
         return;
     };
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     let source = sound_source(ents, causer);
     play_sound(env.out, None, pos, sound, source, 1.0, 1.0, seed);
 }

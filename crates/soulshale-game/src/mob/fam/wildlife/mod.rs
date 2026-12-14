@@ -324,12 +324,14 @@ pub enum Goal {
     },
 }
 
+use crate::mob::Seeds;
 /// `Goal.Flag` bits.
 use crate::mob::goals::flag;
+use crate::player::play::GameData;
 
 /// Adds a status effect to a mob or player, applied by `source`.
 pub(crate) fn add_effect(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&GameData>,
     ents: &mut crate::entities::Entities,
     target: EntityId,
     effect: crate::effect::MobEffect,
@@ -376,7 +378,7 @@ pub(crate) fn block_tags() -> &'static soulshale_worldgen::behaviour::BlockTags 
 
 /// An item of an item tag.
 pub(crate) fn item_in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&GameData>,
     item: u16,
     tag: soulshale_data::tags::ItemTag,
 ) -> bool {
@@ -576,10 +578,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
-        m: &mut MobData,
-    ) -> Option<&'static str> {
+    fn ambient_sound(_data: Option<&GameData>, m: &mut MobData) -> Option<&'static str> {
         let s = st(m);
         match m.kind {
             Kind::Pufferfish | Kind::IronGolem | Kind::Bee => None,
@@ -603,7 +602,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Pufferfish => "minecraft:entity.puffer_fish.hurt",
             Kind::Mooshroom => "minecraft:entity.cow.hurt",
@@ -612,7 +611,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Pufferfish => "minecraft:entity.puffer_fish.death",
             Kind::Mooshroom => "minecraft:entity.cow.death",
@@ -738,7 +737,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&GameData>, kind: Kind, item: u16) -> bool {
         let tag = match kind {
             Kind::Bee => soulshale_data::tags::item::BEE_FOOD,
             Kind::Turtle => soulshale_data::tags::item::TURTLE_FOOD,
@@ -827,11 +826,7 @@ impl FamilyHooks for Hooks {
         fish::finalize_spawn_own(m);
     }
 
-    fn finalize_spawn(
-        _data: Option<&crate::player::play::GameData>,
-        m: &mut MobData,
-        ctx: &mut SpawnContext<'_>,
-    ) {
+    fn finalize_spawn(data: Option<&GameData>, m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         match m.kind {
             k if is_fish(k) => fish::finalize_spawn(m, ctx),
             Kind::Squid | Kind::GlowSquid => ageable_group_baby(m, ctx, 0.05),
@@ -843,7 +838,7 @@ impl FamilyHooks for Hooks {
                 st_mut(m).home_pos = ctx.pos;
                 ageable_group_baby(m, ctx, 0.05);
             }
-            Kind::Strider => strider::finalize_spawn(_data, m, ctx),
+            Kind::Strider => strider::finalize_spawn(data, m, ctx),
             Kind::Bee | Kind::Mooshroom => ageable_group_baby(m, ctx, 0.05),
             _ => {}
         }
@@ -1074,7 +1069,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn breed_offspring(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&GameData>,
         parent: &MobData,
         partner: &MobData,
         child: &mut MobData,
@@ -1129,7 +1124,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&GameData>, m: &MobData, out: &mut Compound) {
         if Self::ageable(m.kind) {
             save_ageable(m, out);
             if !matches!(m.kind, Kind::Squid | Kind::GlowSquid | Kind::Dolphin) {
@@ -1212,11 +1207,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn missile_load(
-        _data: Option<&crate::player::play::GameData>,
-        d: &mut MissileData,
-        tag: &Compound,
-    ) {
+    fn missile_load(_seeds: &Seeds, _data: Option<&GameData>, d: &mut MissileData, tag: &Compound) {
         match d.kind {
             MissileKind::FireworkRocket => crate::firework::load(d, tag),
             MissileKind::FishingBobber => crate::fishing::load(d, tag),

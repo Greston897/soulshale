@@ -164,7 +164,7 @@ pub fn frostbite_throw(t: &mut Tick<'_, '_>, target: EntityId) {
     let correction = crate::paper_extra::default_gravity(MissileKind::IceBall.type_id()) * 4.0;
     // `RangedAttackMob.rangedAttackUncertainty`.
     let uncertainty = (14 - t.env.difficulty as i32 * 4) as f32;
-    let mut own = crate::mob::missile::new_projectile_random();
+    let mut own = crate::mob::missile::new_projectile_random(&t.level.seeds);
     let (velocity, rot) = crate::mob::projectile::shoot(
         &mut own,
         Vec3::new(xd, yd + dist * correction, zd),

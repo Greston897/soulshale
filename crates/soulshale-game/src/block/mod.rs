@@ -554,10 +554,10 @@ pub fn hurt_used_item(
     slot: crate::item::EquipmentSlot,
     creative: bool,
 ) {
-    let level_data = level.game_data_arc().cloned();
     use crate::item;
     // `hurtAndBreak`: players with infinite materials (creative) take no damage and draw no
     // random.
+    let level_data = level.game_data_arc().cloned();
     let taken = crate::durability::change(
         level_data.as_deref(),
         stack,

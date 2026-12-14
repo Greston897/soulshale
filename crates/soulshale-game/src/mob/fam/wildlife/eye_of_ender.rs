@@ -61,8 +61,8 @@ pub fn use_item(
     let Some(target) = nearest_stronghold(level, ents, pos) else {
         return Used::Started;
     };
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed());
-    let uuid = crate::mob::new_uuid();
+    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(env.seeds));
+    let uuid = crate::mob::new_uuid(env.seeds);
     let start = Vec3::new(pos.x, pos.y + f64::from(height) * 0.5, pos.z);
     let mut data = MissileData::new(MissileKind::EyeOfEnder);
     data.item = stack.with_count(1);
@@ -94,7 +94,7 @@ pub fn use_item(
         SoundSource::Neutral,
         1.0,
         pitch,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
     let creative = ents.player_mut(player).is_some_and(|p| {
         let distance_sqr = {
@@ -202,14 +202,14 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
         SoundSource::Neutral,
         1.0,
         1.0,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(&t.level.seeds),
     );
     if let Some(d) = t.data() {
         d.removed = true;
     }
     if d.ints[1] != 0 {
         // `new ItemEntity(level, x, y, z, item)`: its own random motion, no pickup delay.
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
         t.env.out.push(crate::survival::Effect::DropItem {
             dropper: None,
             random: item_random,

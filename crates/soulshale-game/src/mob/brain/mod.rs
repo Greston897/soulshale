@@ -129,7 +129,8 @@ pub struct Node {
     pub max_duration: i32,
     /// Children of gates and sequences: node index, weight and the shuffle key.
     pub children: Vec<Child>,
-    /// The own random of a shuffled gate (`ShufflingList.random`).
+    /// The own random of a shuffled gate (`ShufflingList.random`), seeded at its first
+    /// shuffle ([`crate::mob::Seeds::shuffle_seed`]): nothing draws from it before.
     pub random: Option<Box<LegacyRandom>>,
 }
 
@@ -327,11 +328,6 @@ impl Brain {
     fn add_spec(&mut self, s: Spec) -> u16 {
         let (behavior, min, max, children) = s.into_parts();
         let idx = u16::try_from(self.nodes.len()).unwrap_or(u16::MAX);
-        let random = matches!(
-            behavior,
-            Behavior::Gate { shuffled: true, .. } | Behavior::TriggerGate { shuffled: true, .. }
-        )
-        .then(|| Box::new(LegacyRandom::new(crate::mob::new_shuffle_seed())));
         self.status.push(Status::Stopped);
         self.nodes.push(Node {
             behavior,
@@ -339,7 +335,7 @@ impl Brain {
             min_duration: min,
             max_duration: max,
             children: Vec::new(),
-            random,
+            random: None,
         });
         assert!(
             children.len() <= MAX_CHILDREN,

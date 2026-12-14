@@ -81,6 +81,8 @@ impl ScenarioWorld for GameWorld {
         let game_time = self.level.game_time();
         let (mut level, network_ids) = open_level(&self.spec, Arc::clone(&self.store))?;
         level.spawner_env.env = self.env;
+        // The recorder's seed streams belong to the process and go on across the restart.
+        level.seeds = self.level.seeds.clone();
         level.set_random_sequences(Arc::new(std::sync::Mutex::new(
             soulshale_game::random_sequences::RandomSequences::load(self.spec.seed, &saved),
         )));
@@ -310,7 +312,10 @@ impl ScenarioWorld for GameWorld {
                 self.network_names.push((name.clone(), e.network_id().0));
             }
         }
-        soulshale_game::experience_orb::seed_entity_random(entity_seed);
+        self.level
+            .seeds
+            .parity_mut()
+            .seed_entity_random(entity_seed);
         Ok(())
     }
 

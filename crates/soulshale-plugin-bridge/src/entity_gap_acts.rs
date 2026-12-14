@@ -247,7 +247,10 @@ fn release_shoulder(
         let e = w.0.entities().store.get(id).ok_or(status::NOT_FOUND)?;
         (e.uuid(), e.pos())
     };
-    let seed = soulshale_game::experience_orb::with_entity_random(RandomSource::next_long);
+    let seed = soulshale_game::experience_orb::with_entity_random(
+        &crate::seeds_of(&*w),
+        RandomSource::next_long,
+    );
     let mut loaded =
         soulshale_game::mob::nbt::load_mob(tag, seed).ok_or(status::INVALID_ARGUMENT)?;
     loaded.data.owner = Some(owner);

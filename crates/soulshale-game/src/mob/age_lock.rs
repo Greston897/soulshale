@@ -73,7 +73,7 @@ pub fn toggle(
     } else {
         "minecraft:item.golden_dandelion.unuse"
     };
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     crate::survival::play_sound(
         env.out,
         None,

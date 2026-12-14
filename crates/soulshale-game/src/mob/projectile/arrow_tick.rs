@@ -430,7 +430,7 @@ fn arrow_hit_block(
         );
     }
     let pitch = 1.2 / (random.next_float() * 0.2 + 0.9);
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,
@@ -723,7 +723,7 @@ fn hit_entity(
 /// The arrow's hit sound where it is.
 fn play_hit_sound(env: &mut Env<'_>, h: &mut ArrowHit<'_>) {
     let pitch = 1.2 / (h.random.next_float() * 0.2 + 0.9);
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,

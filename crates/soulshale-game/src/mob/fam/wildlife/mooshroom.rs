@@ -172,7 +172,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     // `AbstractCow.mobInteract`: milk.
     if name == "minecraft:bucket" && !baby {
         if let Some(pos) = ix.ents.store.get(ix.player).map(|e| e.pos()) {
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(&ix.level.seeds);
             crate::survival::play_sound(
                 ix.env.out,
                 None,
@@ -207,6 +207,7 @@ pub(crate) fn shear(
     tool: &ItemStack,
 ) {
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,
@@ -221,12 +222,12 @@ pub(crate) fn shear(
     };
     let (pos, rot, height) = (e.pos(), e.rot(), f64::from(e.dims().height));
     // `convertTo(COW, ConversionParams.single(this, false, false))`.
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(env.seeds);
     let mut cow = MobData::new(Kind::Cow, seed);
     crate::mob::conversion::copy_data(env.data, m, &mut cow, false, false);
     let flags = crate::mob::conversion::copied_flags(e.flags(), m);
     let velocity = e.velocity();
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(env.seeds);
     if !ents.transforming(
         target,
         Kind::Cow.type_id(),
@@ -280,7 +281,7 @@ pub(crate) fn shear(
     let dropper = ents.dropper(target);
     for drop in drops {
         for _ in 0..drop.count {
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
             env.out.push(Effect::DropItem {
                 dropper,
                 random: item_random,
@@ -317,7 +318,7 @@ pub(super) fn thunder_hit(h: &mut Hurt<'_, '_>) {
     let s = st_mut(m);
     s.variant = i32::from(s.variant != 1);
     let silent = m.silent;
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&h.level.seeds);
     let pos = h.ents.store.get(h.target).map(|e| e.pos());
     if let Some(mut e) = h.ents.store.get_mut(h.target) {
         e.mark_data_dirty();

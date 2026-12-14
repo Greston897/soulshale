@@ -178,7 +178,7 @@ pub fn sound_at(
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
         return;
     };
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     play_sound(env.out, None, pos, sound, source, 1.0, pitch, seed);
 }
 
@@ -200,7 +200,7 @@ pub fn breed(
     let Some(pos) = ents.store.get(parent).map(|e| e.pos()) else {
         return;
     };
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(env.seeds);
     let child_kind = match (ents.mob(parent), ents.mob(partner)) {
         (Some(a), Some(b)) if kind.family() != super::Family::Classic => {
             super::fam::offspring_kind(a, b)
@@ -237,7 +237,7 @@ pub fn breed(
     }
     child.age = crate::mob::age_lock::baby_start_age(child.kind);
     child.baby = true;
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(env.seeds);
     // The breed event (`crate::hooks::EventKind::EntityBreed`): the experience is drawn from
     // the parent's random first, which nothing else draws from in between.
     let mut experience = None;
@@ -308,6 +308,7 @@ pub fn breed(
         );
         ents.with_orb_cause(cause, |ents| {
             crate::experience_orb::spawn(
+                env.seeds,
                 ents,
                 Some(level),
                 level.network_ids(),
@@ -584,7 +585,7 @@ fn fill_held_with(
         *s = filled;
     } else if !p.inventory.add(None, &mut filled, false) {
         // `drop(filled, false)`: it falls in front of the player.
-        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
         env.out.push(Effect::DropItem {
             dropper: None,
             random: item_random,
@@ -803,7 +804,7 @@ fn own_interact(
             let pitch = ents
                 .mob_mut(target)
                 .map_or(1.0, |m| m.random.next_float() * 0.4 + 0.8);
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(env.seeds);
             play_sound(
                 env.out,
                 Some(player),
@@ -843,7 +844,7 @@ fn own_interact(
             // `AbstractCow.mobInteract`: the milk sound is the player's own (`player.playSound`:
             // its client plays it, the others hear it).
             if let Some(pos) = ents.store.get(player).map(|e| e.pos()) {
-                let seed = crate::survival::sound_seed();
+                let seed = crate::survival::sound_seed(env.seeds);
                 play_sound(
                     env.out,
                     Some(player),
@@ -1083,6 +1084,7 @@ pub fn eating_sound(ents: &mut Entities, env: &mut Env<'_>, target: EntityId) {
         // `Frog.playEatingSound`: follows the frog, no voice pitch.
         Some(m) if m.kind == Kind::Frog => {
             crate::survival::play_entity_sound(
+                env.seeds,
                 env.out,
                 ents,
                 None,
@@ -1112,6 +1114,7 @@ pub(crate) fn shear_sheep(
     tool: &ItemStack,
 ) {
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,
@@ -1137,7 +1140,7 @@ pub(crate) fn shear_sheep(
                 return;
             };
             // `spawnAtLocation(stack, 1.0F)`: an item one block up with the default motion.
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
             let r = &mut m.random;
             let extra = Vec3::new(
                 f64::from((r.next_float() - r.next_float()) * 0.1),

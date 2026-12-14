@@ -529,7 +529,7 @@ fn restitute_after_collisions(
                 soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
                 1.0,
                 1.0,
-                crate::survival::sound_seed(),
+                crate::survival::sound_seed(&t.level.seeds),
             );
         }
         let pos = t.pos();

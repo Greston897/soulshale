@@ -440,8 +440,14 @@ impl ClientViews {
 
     // --- Fake entities --------------------------------------------------------------------
 
-    pub fn fake_spawn(&self, global: &dyn PluginFrame, owner: &str, spec: FakeSpec) -> Result<i32> {
-        fakes::spawn(&mut self.lock(), global, owner, spec)
+    pub fn fake_spawn(
+        &self,
+        level_seeds: &soulshale_game::mob::Seeds,
+        global: &dyn PluginFrame,
+        owner: &str,
+        spec: FakeSpec,
+    ) -> Result<i32> {
+        fakes::spawn(level_seeds, &mut self.lock(), global, owner, spec)
     }
 
     pub fn fake_move(
@@ -456,12 +462,13 @@ impl ClientViews {
 
     pub fn fake_data(
         &self,
+        seeds: &soulshale_game::mob::Seeds,
         global: &dyn PluginFrame,
         owner: &str,
         id: i32,
         nbt: &soulshale_nbt::Compound,
     ) -> Result<()> {
-        fakes::merge_data(&mut self.lock(), global, owner, id, nbt)
+        fakes::merge_data(seeds, &mut self.lock(), global, owner, id, nbt)
     }
 
     pub fn fake_equipment(

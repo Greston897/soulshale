@@ -624,7 +624,7 @@ fn bullet_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
             let pos = t.ents.store.get(me).map_or(Vec3::ZERO, |e| e.pos());
             let explosion = crate::level::particles::simple("minecraft:explosion");
             t.cx.send_particles(explosion, pos, 2, Vec3::new(0.2, 0.2, 0.2), 0.0);
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(&t.level.seeds);
             crate::survival::play_sound(
                 t.env.out,
                 None,
@@ -661,7 +661,7 @@ pub fn hurt_bullet(
         soulshale_protocol::packets::play::clientbound::SoundSource::Hostile,
         1.0,
         1.0,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
     let crit = crate::level::particles::simple("minecraft:crit");
     cx.send_particles(crit, pos, 15, Vec3::new(0.2, 0.2, 0.2), 0.0);
@@ -1073,7 +1073,7 @@ pub fn attacked_by_player(t: &mut MissileTick<'_, '_>, player: EntityId) {
         return;
     };
     let nodamage = |t: &mut MissileTick<'_, '_>| {
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(&t.level.seeds);
         crate::survival::play_sound(
             t.env.out,
             None,
@@ -1108,7 +1108,7 @@ pub fn attacked_by_player(t: &mut MissileTick<'_, '_>, player: EntityId) {
         return;
     }
     let pos = t.ents.store.get(t.id).map_or(Vec3::ZERO, |e| e.pos());
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound(
         t.env.out,
         None,

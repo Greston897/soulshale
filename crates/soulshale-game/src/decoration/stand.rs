@@ -324,7 +324,7 @@ pub fn spawn_stand(
 /// An armor stand made from `stack` in the level's entities, before its spawn event.
 fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> EntityId {
     let level_data = level.game_data_arc().cloned();
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let mut m = MobData::new(Kind::ArmorStand, seed);
     state_mut(&mut m);
     m.y_body_rot = yaw;
@@ -332,7 +332,7 @@ fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> En
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let rot = soulshale_world::entity::Rotation {
         y_rot: yaw,
         x_rot: 0.0,
@@ -939,7 +939,7 @@ fn play_broken_sound(ents: &Entities, env: &mut Env<'_>, id: EntityId) {
             SoundSource::Neutral,
             1.0,
             1.0,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(env.seeds),
         );
     }
 }

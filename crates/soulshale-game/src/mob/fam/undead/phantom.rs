@@ -658,7 +658,7 @@ pub fn phantom_spawner_tick(
         }
         let group = 1 + level.random().next_int_bounded(difficulty as i32 + 1);
         for _ in 0..group {
-            let seed = crate::mob::new_entity_seed();
+            let seed = crate::mob::new_entity_seed(&level.seeds);
             let mut mob = MobData::new(Kind::Phantom, seed);
             let extra = crate::mob::spawn::with_level_random(level, |level, random| {
                 crate::mob::spawn::finalize(

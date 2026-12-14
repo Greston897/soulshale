@@ -337,7 +337,7 @@ pub(super) fn play_sound_event(
     }
     let pos = t.pos();
     let source = t.mob_ref().sound_source();
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound_event(t.env.out, None, pos, sound, source, volume, pitch, seed);
 }
 

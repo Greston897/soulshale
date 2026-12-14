@@ -233,7 +233,7 @@ fn teleport_to(
             .push(super::super::WorldAction::LevelEvent(2018, from, packed));
         // `playSound(xo, yo, zo)` after `snapTo` and `this.playSound`: both at the new spot.
         for at in [dest, dest] {
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(env.seeds);
             crate::survival::play_sound(
                 env.out,
                 None,

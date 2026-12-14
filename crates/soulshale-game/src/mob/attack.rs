@@ -254,7 +254,7 @@ pub fn attack_strength_scale(ents: &Entities, player: EntityId, a: f32) -> f32 {
 /// Plays a player sound at the player's position, heard by everyone
 /// (`playServerSideSound`).
 fn player_sound(env: &mut Env<'_>, pos: Vec3, sound: &str) {
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,
@@ -432,7 +432,7 @@ pub fn player_attack(
             .is_some_and(|s| env.facts.is_climbable(s.block()));
     let blind = p.survival.effects.has(crate::effect::MobEffect::BLINDNESS);
     let combat = combat_data(env.data);
-    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
+    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
 
     let base = player_attribute(ents, attacker, "minecraft:attack_damage", 1.0, 0.0, 2048.0);
     let mut base_damage = spin.as_ref().map_or(base as f32, |s| s.0);
@@ -597,7 +597,7 @@ pub fn post_piercing_attack(
         return;
     }
     let combat = combat_data(env.data);
-    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
+    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
     let effects = {
         let ecx = EnchantContext {
             types: env.types,
@@ -677,7 +677,7 @@ fn attack_hit(
         y_rot,
     } = hit;
     let combat = combat_data(env.data);
-    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
+    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
     let living = is_living_target(ents, target);
     let full = scale > 0.9;
     let sprinting = flags.contains(EntityFlags::SPRINTING);
@@ -983,7 +983,7 @@ fn sweep_attack(
         .map(|p| p.inventory.selected_item().clone())
         .unwrap_or_default();
     let combat = combat_data(env.data);
-    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
+    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
     for id in near {
         if id == attacker || id == target || !is_alive(ents, id) {
             continue;
@@ -1050,7 +1050,7 @@ pub fn post_attack(
     weapon: Option<&ItemStack>,
 ) {
     let combat = combat_data(env.data);
-    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
+    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
     // `runIterationOnEquipment` of the victim (`EquipmentSlot` order).
     for (slot, stack) in equipment(ents, victim) {
         let effects = {
@@ -1203,6 +1203,7 @@ pub(crate) fn inventory_slot(selected: usize, index: usize) -> EquipmentSlot {
 /// (`EnchantmentHelper.modifyArmorEffectiveness`: Breach); `None` when its enchantments do
 /// not change it.
 pub fn armor_effectiveness<'t>(
+    seeds: &'t crate::mob::Seeds,
     data: Option<&'t crate::player::play::GameData>,
     ents: &Entities,
     types: &'t crate::survival::damage::DamageTypes,
@@ -1216,7 +1217,7 @@ pub fn armor_effectiveness<'t>(
         .selected_item()
         .clone();
     let combat = combat_data(data);
-    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
+    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
     if !enchants
         .of(&weapon)
         .any(|(e, _)| !e.armor_effectiveness.is_empty())
@@ -1247,7 +1248,7 @@ pub fn armor_effectiveness<'t>(
             enchantment_active: None,
             block_state: None,
         };
-        crate::experience_orb::with_entity_random(|r| {
+        crate::experience_orb::with_entity_random(seeds, |r| {
             combat
                 .enchants
                 .modify_armor_effectiveness(data, &weapon, &ecx, r, fraction)

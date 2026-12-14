@@ -57,8 +57,10 @@ pub fn spawn_projectile_item(
     let id = item::item_id(stack);
     if [items::ARROW, items::TIPPED_ARROW, items::SPECTRAL_ARROW].contains(&id) {
         // `new Arrow(level, x, y, z, stack, null)` with `pickup = ALLOWED`.
+        let seeds = level.seeds.clone();
         return level.with_spawn_world(|entities, level, network_ids| {
             crate::mob::projectile::shoot_arrow(
+                &seeds,
                 level.and_then(crate::level::Level::game_data),
                 entities,
                 level,
@@ -77,6 +79,7 @@ pub fn spawn_projectile_item(
     if id == items::FIREWORK_ROCKET {
         // `new FireworkRocketEntity(level, stack, x, y, z, true)`, then `shoot`.
         let rocket = crate::firework::spawn_rocket(
+            &level.seeds,
             &mut level.entities,
             &network_ids,
             None,
@@ -90,8 +93,10 @@ pub fn spawn_projectile_item(
     }
     if id == items::SPLASH_POTION || id == items::LINGERING_POTION {
         // `ThrowablePotionItem.createPotion` at the position, then `shoot`.
+        let seeds = level.seeds.clone();
         return level.with_spawn_world(|entities, level, network_ids| {
             crate::effect::thrown::spawn_shot(
+                &seeds,
                 entities,
                 level,
                 network_ids,
@@ -125,14 +130,14 @@ pub fn spawn_projectile_item(
         d.item = stack.with_count(1);
         d
     };
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed());
+    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(&level.seeds));
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, power, uncertainty);
     let mut data = data;
     data.random_state = own.state();
     Some(missile::spawn(
         &mut level.entities,
         &network_ids,
-        crate::mob::new_uuid(),
+        crate::mob::new_uuid(&level.seeds),
         at,
         velocity,
         rot,

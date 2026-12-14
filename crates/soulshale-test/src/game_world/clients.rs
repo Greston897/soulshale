@@ -132,7 +132,6 @@ impl GameWorld {
         use soulshale_game::player::play::PlayContext;
         use soulshale_game::survival::rules::Rule;
         let data = self.level.game_data_arc().cloned().ok_or("no game data")?;
-        let chat = ChatSettings::default();
         // The scenario world runs the `vanilla` profile.
         let ctx = MoveContext {
             runs_normally: true,
@@ -241,7 +240,7 @@ impl GameWorld {
                 let chat = ChatContext {
                     uuid,
                     name: &player.profile.name,
-                    settings: &chat,
+                    settings: &ChatSettings::default(),
                 };
                 let handled = if resume {
                     player

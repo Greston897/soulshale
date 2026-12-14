@@ -97,12 +97,14 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
     if trap {
         // `SkeletonHorse` (`setTrap(true)`, `setAge(0)`) at the block corner, without
         // `finalizeSpawn`: its `SkeletonTrapGoal` springs when a player comes near.
-        let mut horse =
-            crate::mob::MobData::new(Kind::SkeletonHorse, crate::mob::new_entity_seed());
+        let mut horse = crate::mob::MobData::new(
+            Kind::SkeletonHorse,
+            crate::mob::new_entity_seed(&level.seeds),
+        );
         crate::mob::fam::companion::st_mut(&mut horse).trap = true;
         horse.age = 0;
         horse.baby = false;
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&level.seeds);
         let at = Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
         let network_ids = std::sync::Arc::clone(level.network_ids_arc());
         let rot = soulshale_world::entity::Rotation::default();
@@ -136,21 +138,28 @@ pub fn may_strike(level: &Level, pos: Vec3, visual_only: bool, cause: u32) -> bo
 /// flashes from its own random.
 pub fn spawn(level: &mut Level, pos: Vec3, visual_only: bool) -> EntityId {
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    spawn_in(&mut level.entities, &network_ids, pos, visual_only)
+    spawn_in(
+        &level.seeds,
+        &mut level.entities,
+        &network_ids,
+        pos,
+        visual_only,
+    )
 }
 
 /// [`spawn`] into the entities of a level (from inside an entity's tick).
 pub fn spawn_in(
+    seeds: &crate::mob::Seeds,
     ents: &mut Entities,
     network_ids: &soulshale_world::entity::NetworkIds,
     pos: Vec3,
     visual_only: bool,
 ) -> EntityId {
-    let mut random = LegacyRandom::new(crate::mob::new_entity_seed());
+    let mut random = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
     let seed = random.next_long();
     let flashes = random.next_int_bounded(3) + 1;
     // The bolt's random took the entity's seed: the UUID takes none.
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(seeds);
     let network_id = network_ids.next();
     ents.spawn_bolt(
         NewEntity::new(ids::LIGHTNING_BOLT, network_id, uuid, pos),
@@ -617,7 +626,7 @@ pub fn thunder_hit(
         if destroyed {
             // `Item.onDestroyed`: a bundle's or a shulker box's contents drop.
             for stack in contents {
-                let (uuid, y_rot, velocity, random) = crate::mob::new_item_entity();
+                let (uuid, y_rot, velocity, random) = crate::mob::new_item_entity(env.seeds);
                 env.out.push(crate::survival::Effect::DropItem {
                     dropper: None,
                     random,

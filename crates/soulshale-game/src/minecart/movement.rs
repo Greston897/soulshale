@@ -162,6 +162,7 @@ pub(super) fn tick(
     cx: &mut MobContext,
     id: EntityId,
 ) {
+    let seeds = env.seeds;
     if ents.minecart_improvements {
         super::improved::tick(level, ents, env, cx, id);
         return;
@@ -190,12 +191,12 @@ pub(super) fn tick(
     let on_rails = is_rail(state.block());
     c.data_mut().on_rails = on_rails;
     if on_rails {
-        move_along_track(&mut c, rail_pos, state);
+        move_along_track(seeds, &mut c, rail_pos, state);
         if state.is(block_ids::ACTIVATOR_RAIL) && c.exists() {
             super::activate(c.ents, c.env, c.cx, id, powered(state));
         }
     } else {
-        come_off_track(&mut c, None);
+        come_off_track(seeds, &mut c, None);
     }
     if !c.exists() {
         return;
@@ -244,7 +245,12 @@ fn current_block_pos_or_rail_below(level: &Level, pos: Vec3) -> BlockPos {
     clippy::too_many_lines,
     reason = "ports Vanilla's `moveAlongTrack` in one piece for parity review"
 )]
-fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
+fn move_along_track(
+    seeds: &crate::mob::Seeds,
+    c: &mut Cart<'_, '_>,
+    pos: BlockPos,
+    state: BlockState,
+) {
     c.data_mut().fall_distance = 0.0;
     let start = c.pos();
     let old_pos = get_pos(c.level, start);
@@ -334,6 +340,7 @@ fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
     let max = cart_max_speed(c);
     let v = c.velocity();
     move_cart(
+        seeds,
         c,
         Vec3::new(
             (scale * v.x).clamp(-max, max),
@@ -573,7 +580,11 @@ fn push_along(push: Vec3, movement: Vec3) -> Vec3 {
 
 /// `AbstractMinecart.comeOffTrack`; `path` records the moves (`movementThisTick`) with the
 /// experiment.
-pub(super) fn come_off_track(c: &mut Cart<'_, '_>, path: Option<&mut Vec<Movement>>) {
+pub(super) fn come_off_track(
+    seeds: &crate::mob::Seeds,
+    c: &mut Cart<'_, '_>,
+    path: Option<&mut Vec<Movement>>,
+) {
     let max = cart_max_speed(c);
     let v = c.velocity();
     let mut v = Vec3::new(v.x.clamp(-max, max), v.y, v.z.clamp(-max, max));
@@ -592,8 +603,8 @@ pub(super) fn come_off_track(c: &mut Cart<'_, '_>, path: Option<&mut Vec<Movemen
     }
     c.set_velocity(v);
     match path {
-        Some(path) => super::improved::move_cart(c, v, path),
-        None => move_cart(c, v, None),
+        Some(path) => super::improved::move_cart(seeds, c, v, path),
+        None => move_cart(seeds, c, v, None),
     }
     if !c.exists() {
         return;
@@ -748,7 +759,12 @@ pub(super) fn pushable(
 /// `Entity.move(MoverType.SELF, delta)` of a minecart, then `applyEffectsFromBlocks`
 /// (`AbstractMinecart.move` without the experiment). With `path` (the experiment) the move
 /// is recorded there (`addMovementThisTick`) and the blocks do not react yet.
-pub(super) fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3, path: Option<&mut Vec<Movement>>) {
+pub(super) fn move_cart(
+    seeds: &crate::mob::Seeds,
+    c: &mut Cart<'_, '_>,
+    delta: Vec3,
+    path: Option<&mut Vec<Movement>>,
+) {
     let Some(e) = c.ents.store.get(c.id) else {
         return;
     };
@@ -819,7 +835,7 @@ pub(super) fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3, path: Option<&mut Vec
             if restitution > 0.0 {
                 // `bounceOn`, then `gameEvent(BOUNCE)`.
                 if effect_state.block() == block_ids::SHELF_MUSHROOM {
-                    crate::survival::player::shelf_mushroom_bounce(c.env.out, new_pos);
+                    crate::survival::player::shelf_mushroom_bounce(seeds, c.env.out, new_pos);
                 }
                 crate::survival::game_event(
                     c.env.out,

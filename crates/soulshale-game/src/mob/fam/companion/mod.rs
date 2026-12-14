@@ -279,7 +279,7 @@ pub fn sound(ix: &mut Interact<'_, '_>, sound: &str, volume: f32, pitch: f32) {
         return;
     }
     let source = m.sound_source();
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&ix.level.seeds);
     crate::survival::play_sound(ix.env.out, None, pos, sound, source, volume, pitch, seed);
 }
 

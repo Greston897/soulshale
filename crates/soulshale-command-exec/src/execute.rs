@@ -667,7 +667,7 @@ fn summon_one(
     let mut fresh_seed = None;
     let mut fresh_uuid = || {
         if own_seed {
-            soulshale_game::mob::new_uuid()
+            soulshale_game::mob::new_uuid(&env.level.seeds)
         } else {
             let (uuid, seed) = env.level.new_uuid_and_seed();
             fresh_seed = Some(seed);
@@ -701,6 +701,7 @@ fn summon_one(
         let load = |level: &mut soulshale_game::level::Level, id| {
             let data = level.game_data_arc().cloned();
             applied = load_summoned(
+                &level.seeds,
                 data.as_deref(),
                 &mut level.entities,
                 id,
@@ -761,6 +762,7 @@ fn summon_one(
 /// when `finalize`): its `UUID` (`uuid`) replaces the constructor's, the given tags go on top
 /// of what the mob has (like `data merge`).
 fn load_summoned(
+    seeds: &soulshale_game::mob::Seeds,
     game_data: Option<&soulshale_game::player::play::GameData>,
     entities: &mut soulshale_game::entities::Entities,
     id: soulshale_world::entity::EntityId,
@@ -788,7 +790,7 @@ fn load_summoned(
     loaded.remove("BatFlags");
     super::data_cmd::merge_compound(&mut loaded, nbt);
     loaded.remove("Pos");
-    data::apply_entity_nbt(game_data, entities, id, &loaded)
+    data::apply_entity_nbt(seeds, game_data, entities, id, &loaded)
 }
 
 /// [`summon_one`] of an armor stand or mannequin; `uuid` is the given one, else the entity
@@ -815,8 +817,8 @@ fn summon_decor(
     );
     // The constructor takes the entity's seed, then its UUID from it (`createInsecureUUID`);
     // the load replaces a given one.
-    let seed = soulshale_game::mob::new_entity_seed();
-    let uuid = uuid.unwrap_or_else(soulshale_game::mob::new_uuid);
+    let seed = soulshale_game::mob::new_entity_seed(&env.level.seeds);
+    let uuid = uuid.unwrap_or_else(|| env.level.seeds.uuid());
     full.insert("UUID", Tag::uuid(uuid));
     let loaded = soulshale_game::mob::nbt::load_mob(&full, seed).ok_or_else(failed)?;
     let network_ids = Arc::clone(env.level.network_ids_arc());
@@ -895,8 +897,9 @@ fn summon_plain(
     fresh_seed: Option<i64>,
     reason: u32,
 ) -> Result<Target, CommandError> {
-    let level_data = env.level.game_data_arc().cloned();
     use soulshale_game::entities::{FallingBlockData, PrimedTntData};
+    let level_data = env.level.game_data_arc().cloned();
+    let seeds = env.level.seeds.clone();
     let duplicate = || CommandError::new("commands.summon.failed.uuid", vec![]);
     let short = |key: &str, default: i32| {
         nbt.get(key)
@@ -934,7 +937,7 @@ fn summon_plain(
             short("PickupDelay", 0),
             None,
             soulshale_game::item_entity::loaded_random(
-                fresh_seed.unwrap_or_else(soulshale_game::mob::new_entity_seed),
+                fresh_seed.unwrap_or_else(|| seeds.entity_seed()),
             ),
         );
         data.age = short("Age", 0);
@@ -950,7 +953,7 @@ fn summon_plain(
             nbt.get_bool_or("DropItem", true),
             BlockPos::new(0, 0, 0),
             // The seed the fresh UUID's entity took: one draw of the seed stream per entity.
-            fresh_seed.unwrap_or_else(soulshale_game::mob::new_entity_seed),
+            fresh_seed.unwrap_or_else(|| seeds.entity_seed()),
         );
         data.time = nbt
             .get("Time")
@@ -1000,7 +1003,7 @@ fn summon_plain(
     // `snapTo(pos)` after loading: the position is the command's, the rest the NBT's.
     let mut loaded = nbt.clone();
     loaded.remove("Pos");
-    data::apply_entity_nbt(level_data.as_deref(), entities, id, &loaded)?;
+    data::apply_entity_nbt(&seeds, level_data.as_deref(), entities, id, &loaded)?;
     spawned(env, id, reason)
 }
 
@@ -1055,7 +1058,6 @@ fn test(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
-    let level_data = env.level.game_data_arc().cloned();
     let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
     Ok(match condition {
         ExecuteCondition::Block => {
@@ -1156,7 +1158,7 @@ fn test(
             let entities = std::mem::take(&mut level.entities);
             let mut random = level.lend_random();
             let result = super::loot_cmd::test_predicate(
-                level_data.as_deref(),
+                level.game_data(),
                 &entities,
                 Some(&*level),
                 env.global,
@@ -1200,7 +1202,7 @@ fn test(
             let accepted = super::items::accepted_items_of(args, "item_predicate", env)?;
             stacks
                 .iter()
-                .filter(|s| accepted.matches(level_data.as_deref(), s))
+                .filter(|s| accepted.matches(env.level.game_data(), s))
                 .map(|s| s.count)
                 .sum()
         }

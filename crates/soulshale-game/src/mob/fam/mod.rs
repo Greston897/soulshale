@@ -178,6 +178,8 @@ pub enum GroupData {
 /// it adds.
 #[derive(Debug)]
 pub struct SpawnContext<'a> {
+    /// The level's seeds of new entities.
+    pub seeds: crate::mob::Seeds,
     pub difficulty: Difficulty,
     /// `DifficultyInstance.getSpecialMultiplier`.
     pub special_multiplier: f32,
@@ -210,6 +212,7 @@ impl<'a> SpawnContext<'a> {
     pub fn simple(difficulty: Difficulty, reason: SpawnReason) -> SpawnContext<'static> {
         let instance = DifficultyInstance::new(difficulty, 0, 0, 0.0);
         SpawnContext {
+            seeds: crate::mob::Seeds::default(),
             difficulty,
             special_multiplier: instance.special_multiplier(),
             effective_difficulty: instance.effective,
@@ -642,6 +645,7 @@ pub trait FamilyHooks {
     fn missile_save(_d: &super::missile::MissileData, _out: &mut Compound) {}
     /// Reads the projectile's own NBT.
     fn missile_load(
+        _seeds: &crate::mob::Seeds,
         _data: Option<&crate::player::play::GameData>,
         _d: &mut super::missile::MissileData,
         _tag: &Compound,
@@ -720,17 +724,17 @@ macro_rules! by_family {
 
 /// Calls a goal hook of the family the goal belongs to.
 macro_rules! by_goal {
-    ($g:expr, $f:ident($($pre:expr,)* @g $(, $post:expr)*)) => {
+    ($g:expr, $f:ident($($pre:expr,)* @g $($post:expr)*)) => {
         match $g {
-            FamGoal::Undead(g) => <undead::Hooks as FamilyHooks>::$f($($pre,)* g $(, $post)*),
-            FamGoal::Illager(g) => <illager::Hooks as FamilyHooks>::$f($($pre,)* g $(, $post)*),
-            FamGoal::Brainy(g) => <brainy::Hooks as FamilyHooks>::$f($($pre,)* g $(, $post)*),
-            FamGoal::Mount(g) => <mount::Hooks as FamilyHooks>::$f($($pre,)* g $(, $post)*),
+            FamGoal::Undead(g) => <undead::Hooks as FamilyHooks>::$f($($pre,)* g $($post)*),
+            FamGoal::Illager(g) => <illager::Hooks as FamilyHooks>::$f($($pre,)* g $($post)*),
+            FamGoal::Brainy(g) => <brainy::Hooks as FamilyHooks>::$f($($pre,)* g $($post)*),
+            FamGoal::Mount(g) => <mount::Hooks as FamilyHooks>::$f($($pre,)* g $($post)*),
             FamGoal::Companion(g) => {
-                <companion::Hooks as FamilyHooks>::$f($($pre,)* g $(, $post)*)
+                <companion::Hooks as FamilyHooks>::$f($($pre,)* g $($post)*)
             }
-            FamGoal::Wildlife(g) => <wildlife::Hooks as FamilyHooks>::$f($($pre,)* g $(, $post)*),
-            FamGoal::Village(g) => <village::Hooks as FamilyHooks>::$f($($pre,)* g $(, $post)*),
+            FamGoal::Wildlife(g) => <wildlife::Hooks as FamilyHooks>::$f($($pre,)* g $($post)*),
+            FamGoal::Village(g) => <village::Hooks as FamilyHooks>::$f($($pre,)* g $($post)*),
         }
     };
 }
@@ -1121,12 +1125,13 @@ pub fn missile_save(d: &super::missile::MissileData, out: &mut Compound) {
     by_missile!(d.kind, missile_save(d, out));
 }
 pub fn missile_load(
+    seeds: &crate::mob::Seeds,
     data: Option<&crate::player::play::GameData>,
     d: &mut super::missile::MissileData,
     tag: &Compound,
 ) {
     let kind = d.kind;
-    by_missile!(kind, missile_load(data, d, tag));
+    by_missile!(kind, missile_load(seeds, data, d, tag));
 }
 pub fn missile_encode(w: &mut DataWriter<'_>, d: &super::missile::MissileData) {
     by_missile!(d.kind, missile_encode(w, d));

@@ -867,8 +867,8 @@ mod tests {
 
     #[test]
     fn equippable_defaults_and_patches() {
-        let game_data: Option<&crate::player::play::GameData> = None;
         use soulshale_data::item::ids as items;
+        let game_data: Option<&crate::player::play::GameData> = None;
         let helmet = ItemStack::new(items::DIAMOND_HELMET.0, 1);
         let e = equippable(&helmet).expect("helmet equippable");
         assert_eq!(e.slot, EquipmentSlot::Head);
@@ -912,8 +912,8 @@ mod tests {
 
     #[test]
     fn patched_modifiers_weapon_and_damage() {
-        let data: Option<&crate::player::play::GameData> = None;
         use soulshale_data::item::ids as items;
+        let data: Option<&crate::player::play::GameData> = None;
         let mut stick = ItemStack::new(items::STICK.0, 1);
         let attack = attribute_id("minecraft:attack_damage").unwrap();
         // One modifier: attribute, id, amount, add_value, mainhand, default display.

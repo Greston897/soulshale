@@ -350,7 +350,7 @@ pub fn convert_to(
     if t.mob_ref().removed {
         return None;
     }
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&t.level.seeds);
     let mut new = MobData::new(kind, seed);
     let old = t.mob_ref();
     crate::mob::conversion::copy_data(
@@ -372,7 +372,7 @@ pub fn convert_to(
         y_head_rot: crate::mob::constructor_y_rot(seed),
         ..rot
     };
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&t.level.seeds);
     if !t.ents.transforming(t.id, kind.type_id(), uuid, reason) {
         return None;
     }
@@ -412,7 +412,7 @@ pub fn spawn_extras(
             continue;
         }
         let mob = e.mob;
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&level.seeds);
         let rot = rotation(mob.y_body_rot);
         let other = crate::mob::spawn(ents, level.network_ids(), uuid, pos + e.offset, rot, mob);
         spawned.push(other);
@@ -445,7 +445,7 @@ pub fn drop_item(
     if stack.is_empty() || crate::item::is_broken(&stack) {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(crate::survival::Effect::DropItem {
         dropper,
         random: item_random,
@@ -770,11 +770,12 @@ impl FamilyHooks for Hooks {
     }
 
     fn missile_load(
+        seeds: &crate::mob::Seeds,
         data: Option<&crate::player::play::GameData>,
         d: &mut MissileData,
         tag: &Compound,
     ) {
-        trident::load(data, d, tag);
+        trident::load(seeds, data, d, tag);
     }
 
     fn missile_encode(w: &mut DataWriter<'_>, d: &MissileData) {

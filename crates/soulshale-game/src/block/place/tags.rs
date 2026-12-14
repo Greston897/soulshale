@@ -12,15 +12,15 @@ use soulshale_data::tags::{BlockTag, block};
 /// A block tag: its handle, its id and the built-in sorted block ids.
 #[derive(Debug)]
 pub struct Tag {
-    tag: BlockTag,
+    handle: BlockTag,
     name: &'static str,
     built_in: &'static [u16],
 }
 
 impl Tag {
-    const fn new(tag: BlockTag, name: &'static str, built_in: &'static [u16]) -> Tag {
+    const fn new(handle: BlockTag, name: &'static str, built_in: &'static [u16]) -> Tag {
         Tag {
-            tag,
+            handle,
             name,
             built_in,
         }
@@ -35,7 +35,7 @@ impl Tag {
     /// data packs.
     #[inline]
     pub fn contains_in(&self, tags: &crate::tags::GameTags, block: BlockId) -> bool {
-        tags.block_known(block.0, self.tag)
+        tags.block_known(block.0, self.handle)
             .unwrap_or_else(|| self.built_in.binary_search(&block.0).is_ok())
     }
 

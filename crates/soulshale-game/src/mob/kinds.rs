@@ -765,7 +765,7 @@ pub fn play_sound(t: &mut Tick<'_, '_>, sound: &str, volume: f32, pitch: f32) {
     }
     let pos = t.pos();
     let source = t.mob_ref().sound_source();
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound(t.env.out, None, pos, sound, source, volume, pitch, seed);
 }
 

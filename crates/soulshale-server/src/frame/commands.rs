@@ -297,6 +297,7 @@ impl CommandFrame for Frame {
         // The level random, as in the world's tick.
         let mut random = level.lend_random();
         let hurt = WorldSurvival::hurt(
+            &level.seeds,
             &mut level.entities,
             Some(&level.chunks),
             &mut random,
@@ -319,6 +320,7 @@ impl CommandFrame for Frame {
         let mut events = Vec::new();
         let mut random = level.lend_random();
         WorldSurvival::kill(
+            &level.seeds,
             &mut level.entities,
             Some(&level.chunks),
             &mut random,

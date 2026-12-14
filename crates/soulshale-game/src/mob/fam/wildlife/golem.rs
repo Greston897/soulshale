@@ -176,7 +176,7 @@ pub(super) fn snow_ranged_attack(t: &mut Tick<'_, '_>, target: EntityId) {
     let yd = o.eye_y - f64::from(1.1_f32);
     let zd = o.pos.z - p.z;
     let yo = (xd * xd + zd * zd).sqrt() * f64::from(0.2_f32);
-    let mut own = crate::mob::missile::new_projectile_random();
+    let mut own = crate::mob::missile::new_projectile_random(&t.level.seeds);
     let (velocity, rot) =
         super::snowball::shoot(&mut own, Vec3::new(xd, yd + yo - start.y, zd), 1.6, 12.0);
     let mut data = MissileData::new(MissileKind::Snowball);
@@ -231,6 +231,7 @@ pub(crate) fn snow_shear(
     tool: &crate::item::ItemStack,
 ) {
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,

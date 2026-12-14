@@ -325,7 +325,7 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
             let s = sound(t.mob_ref(), "dash_ready");
             let pos = t.pos();
             // `Level.playSound` seeds from `threadSafeRandom`, not the level random.
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(&t.level.seeds);
             crate::survival::play_sound(
                 t.env.out,
                 None,

@@ -188,7 +188,7 @@ pub fn spit(t: &mut Tick<'_, '_>, target: EntityId, _power: f32) {
     let zd = o.pos.z - p.z;
     let yo = (xd * xd + zd * zd).sqrt() * f64::from(0.2_f32);
     let dir = Vec3::new(xd, yd + yo, zd);
-    let mut own = crate::mob::missile::new_projectile_random();
+    let mut own = crate::mob::missile::new_projectile_random(&t.level.seeds);
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, 1.5, 10.0);
     let data = MissileData::new(MissileKind::LlamaSpit);
     crate::mob::missile::spawn_shot(t, start, velocity, rot, data);

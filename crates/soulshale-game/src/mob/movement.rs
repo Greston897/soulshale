@@ -818,7 +818,7 @@ fn block_sound(
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound(t.env.out, None, at, sound, source, volume, pitch, seed);
 }
 

@@ -516,7 +516,7 @@ fn run_player_effect(
                 SoundSource::Players,
                 volume,
                 pitch,
-                crate::survival::sound_seed(),
+                crate::survival::sound_seed(l.env.seeds),
             );
         }
         EntityEffect::SpawnParticles(p) => {

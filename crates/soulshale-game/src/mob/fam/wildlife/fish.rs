@@ -733,7 +733,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             source,
             1.0,
             1.0,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(&ix.level.seeds),
         );
     }
     crate::mob::animal::filled_bucket(ix.ents, ix.player, &bucket);

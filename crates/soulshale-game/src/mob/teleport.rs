@@ -157,7 +157,7 @@ pub fn consume_teleport(
             source,
             1.0,
             1.0,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(env.seeds),
         );
         if directional_particles {
             let origin = BlockPos::containing(old.x, old.y, old.z);

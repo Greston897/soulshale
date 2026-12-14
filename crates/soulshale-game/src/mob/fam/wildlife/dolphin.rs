@@ -266,7 +266,7 @@ fn drop_item(t: &mut Tick<'_, '_>) -> bool {
         f64::from(0.3 * cy * cx + soulshale_base::math::sin(f64::from(dir)) * pow2),
     );
     // `new ItemEntity(level, x, y, z, stack)`: UUID and yaw from the item's own random.
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(&t.level.seeds);
     let pos = Vec3::new(p.x, t.eye_y() - f64::from(0.3_f32), p.z);
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper: None,

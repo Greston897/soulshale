@@ -280,7 +280,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             "minecraft:entity.goat.milk"
         };
         if let Some(pos) = ix.ents.store.get(ix.player).map(|e| e.pos()) {
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(&ix.level.seeds);
             crate::survival::play_sound(
                 ix.env.out,
                 None,
@@ -307,6 +307,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         if ix.ents.store.get(ix.target).is_some() {
             let pitch = 0.8 + ix.env.random.next_float() * 0.4;
             crate::survival::play_entity_sound(
+                &ix.level.seeds,
                 ix.env.out,
                 ix.ents,
                 None,
@@ -877,7 +878,7 @@ fn drop_horn(t: &mut Tick<'_, '_>) -> bool {
     let dy = f64::from(0.3 + r.next_float() * 0.4);
     let dz = f64::from(-0.2 + r.next_float() * 0.4);
     let pos = t.pos();
-    let (uuid, y_rot, item_random) = crate::mob::new_item_entity_with_motion();
+    let (uuid, y_rot, item_random) = crate::mob::new_item_entity_with_motion(&t.level.seeds);
     let stack = create_horn(
         t.level.game_data(),
         t.core().uuid(),
@@ -1012,7 +1013,8 @@ fn pick_candidate(
 /// draws from a random of its own, not from the level's or the mob's.
 fn optimal_jump(t: &mut Tick<'_, '_>, target: Vec3) -> Option<Vec3> {
     let mut angles = [65, 70, 75, 80];
-    let mut random = soulshale_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed());
+    let mut random =
+        soulshale_base::random::LegacyRandom::new(crate::mob::new_shuffle_seed(&t.level.seeds));
     for i in (1..angles.len()).rev() {
         let j = usize::try_from(random.next_int_bounded(i32::try_from(i + 1).unwrap_or(1)))
             .unwrap_or(0);

@@ -1093,7 +1093,7 @@ fn throw_items(t: &mut Tick<'_, '_>, items: Vec<ItemStack>, target: Vec3) {
         let d = Vec3::new(aim.x - p.x, aim.y - p.y, aim.z - p.z).normalize();
         let v = f64::from(0.3_f32);
         let velocity = Vec3::new(d.x * v, d.y * v, d.z * v);
-        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(&t.level.seeds);
         let dropper = Some((t.core().uuid(), t.core().kind()));
         t.env.out.push(Effect::DropItem {
             dropper,
@@ -1137,7 +1137,7 @@ fn barter_items(t: &mut Tick<'_, '_>) -> Vec<ItemStack> {
         last_damage_player: None,
         source: None,
         types: t.env.types,
-        tags: &*data,
+        tags: data,
         attacker_enchantment_level: &none_level,
         ids: crate::loot::LootEntities::default(),
     };

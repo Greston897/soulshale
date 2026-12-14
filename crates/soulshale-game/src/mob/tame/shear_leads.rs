@@ -46,7 +46,7 @@ pub fn shear_off_all_leash_connections(
         f64::from(block.y) + 0.5,
         f64::from(block.z) + 0.5,
     );
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,

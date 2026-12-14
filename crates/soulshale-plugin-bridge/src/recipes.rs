@@ -579,7 +579,7 @@ fn match_grid(
         .collect::<Result<Vec<_>>>()?;
     let input = CraftingInput::of(size, size, &items);
     let level = w.level()?;
-    let data = crate::game_data_of(&*w)
+    let data = crate::game_data_of(w)
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
     let recipe = data.recipes.crafting_for_in(&input, &|m| {
         soulshale_game::map::info(level, m).map(|i| i.scale)
@@ -598,11 +598,11 @@ fn craft(
     let Some((mut items, input, recipe, size)) = match_grid(w, stacks, grid)? else {
         return Ok(());
     };
-    let data = crate::game_data_of(&*w)
+    let data = crate::game_data_of(w)
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
     let result = data
         .recipes
-        .assemble(crate::game_data_of(&*w).as_deref(), recipe, &input);
+        .assemble(crate::game_data_of(w).as_deref(), recipe, &input);
     if result.is_empty() {
         return Ok(());
     }
@@ -643,7 +643,7 @@ fn craft_recipe(
     let Some((_, _, recipe, _)) = match_grid(w, stacks, grid)? else {
         return Ok(String::new());
     };
-    let data = crate::game_data_of(&*w)
+    let data = crate::game_data_of(w)
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
     Ok(data
         .recipes

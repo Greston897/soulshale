@@ -558,6 +558,7 @@ impl PlayerInventory {
     /// (`INVENTORY_CLICK`, `INVENTORY_DRAG`, `CRAFT_ITEM` on the result slot). `false` when
     /// a plugin cancelled it: the caller skips the click and resends the menu. `world` is what
     /// the handlers may read of the player's world.
+    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub fn click_events(
         &mut self,
         game_data: Option<&crate::player::play::GameData>,

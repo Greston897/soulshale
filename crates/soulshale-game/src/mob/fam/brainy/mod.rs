@@ -155,7 +155,7 @@ pub fn sound_at(
         return;
     }
     let pos = t.pos();
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound(t.env.out, None, pos, sound, source, volume, pitch, seed);
 }
 
@@ -167,7 +167,17 @@ pub fn entity_sound_at(
     volume: f32,
     pitch: f32,
 ) {
-    crate::survival::play_entity_sound(t.env.out, t.ents, None, t.id, sound, source, volume, pitch);
+    crate::survival::play_entity_sound(
+        &t.level.seeds,
+        t.env.out,
+        t.ents,
+        None,
+        t.id,
+        sound,
+        source,
+        volume,
+        pitch,
+    );
 }
 
 /// `level.broadcastEntityEvent(body, event)`.
@@ -227,7 +237,7 @@ pub fn convert_to(
         let c = t.core();
         (c.pos(), c.velocity(), c.rot())
     };
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&t.level.seeds);
     if !t.ents.transforming(t.id, kind.type_id(), uuid, reason) {
         return None;
     }
@@ -354,7 +364,7 @@ pub fn interaction_loot(
         last_damage_player: None,
         source: None,
         types,
-        tags: &*data,
+        tags: data,
         attacker_enchantment_level: &none_level,
         ids: crate::loot::LootEntities::default(),
     };
@@ -393,7 +403,7 @@ pub fn interaction_loot(
     };
     match data.loot.random_sequence(table) {
         Some(key) => level.with_random_sequence(key, |r| {
-            data.loot.roll(level.game_data(), table, &ctx, r, &mut out)
+            data.loot.roll(level.game_data(), table, &ctx, r, &mut out);
         }),
         None => data
             .loot
@@ -1085,12 +1095,12 @@ pub fn sensor_tick(t: &mut Tick<'_, '_>, s: Sensor) {
 macro_rules! by_behavior {
     ($b:expr, $f:ident($($arg:expr),*)) => {
         match $b {
-            Behavior::Piglin(b) => piglin::$f(b $(, $arg)*),
-            Behavior::Goat(b) => goat::$f(b $(, $arg)*),
-            Behavior::Axolotl(b) => axolotl::$f(b $(, $arg)*),
-            Behavior::Frog(b) => frog::$f(b $(, $arg)*),
-            Behavior::Armadillo(b) => armadillo::$f(b $(, $arg)*),
-            Behavior::Sniffer(b) => sniffer::$f(b $(, $arg)*),
+            Behavior::Piglin(b) => piglin::$f(b $($arg)*),
+            Behavior::Goat(b) => goat::$f(b $($arg)*),
+            Behavior::Axolotl(b) => axolotl::$f(b $($arg)*),
+            Behavior::Frog(b) => frog::$f(b $($arg)*),
+            Behavior::Armadillo(b) => armadillo::$f(b $($arg)*),
+            Behavior::Sniffer(b) => sniffer::$f(b $($arg)*),
         }
     };
 }

@@ -323,7 +323,7 @@ pub fn set_raw_peek(t: &mut Tick<'_, '_>, amount: u8) {
     }
     if changed {
         let id = t.id;
-        crate::effect::living::sync_mob(t.ents, t.env.out, id);
+        crate::effect::living::sync_mob(&t.level.seeds, t.ents, t.env.out, id);
     }
     if st(t.mob_ref()).peek != amount {
         st_mut(t.mob()).peek = amount;
@@ -376,7 +376,7 @@ fn shoot_bullet(t: &mut Tick<'_, '_>, target: EntityId, avoid_axis: u8) {
         (b.min_z + b.max_z) / 2.0,
     );
     let mut d = MissileData::new(MissileKind::ShulkerBullet);
-    d.random_state = missile::new_projectile_random().state();
+    d.random_state = missile::new_projectile_random(&t.level.seeds).state();
     d.target = Some(target);
     d.target_uuid = t.ents.store.get(target).map(|e| e.uuid());
     // ints: [move direction (6 = none), steps, -, -]; vec: target deltas.
@@ -650,9 +650,9 @@ fn hit_by_bullet(h: &mut Hurt<'_, '_>) {
     if h.env.random.next_float() < failure {
         return;
     }
-    let mut baby = MobData::new(Kind::Shulker, crate::mob::new_entity_seed());
+    let mut baby = MobData::new(Kind::Shulker, crate::mob::new_entity_seed(&h.level.seeds));
     st_mut(&mut baby).color = color;
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&h.level.seeds);
     let id = super::super::super::spawn(
         h.ents,
         h.level.network_ids(),

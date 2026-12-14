@@ -283,10 +283,11 @@ fn husk_finalize(
         EquipmentSlot::MainHand,
         equipment::stack("minecraft:iron_spear"),
     );
-    let mut camel = MobData::new(Kind::CamelHusk, crate::mob::new_entity_seed());
-    let mut parched = MobData::new(Kind::Parched, crate::mob::new_entity_seed());
+    let mut camel = MobData::new(Kind::CamelHusk, crate::mob::new_entity_seed(&ctx.seeds));
+    let mut parched = MobData::new(Kind::Parched, crate::mob::new_entity_seed(&ctx.seeds));
     for mob in [&mut camel, &mut parched] {
         let mut inner = SpawnContext {
+            seeds: ctx.seeds.clone(),
             extra: Vec::new(),
             ride: None,
             ..*ctx
@@ -326,11 +327,15 @@ fn drowned_finalize(
         && !m.baby
         && !ctx.biome_is("minecraft:more_frequent_drowned_spawns")
     {
-        let mut nautilus = MobData::new(Kind::ZombieNautilus, crate::mob::new_entity_seed());
+        let mut nautilus = MobData::new(
+            Kind::ZombieNautilus,
+            crate::mob::new_entity_seed(&ctx.seeds),
+        );
         if ctx.reason == SpawnReason::Structure {
             nautilus.persistent = true;
         }
         let mut inner = SpawnContext {
+            seeds: ctx.seeds.clone(),
             extra: Vec::new(),
             ride: None,
             ..*ctx

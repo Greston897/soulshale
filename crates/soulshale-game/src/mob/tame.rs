@@ -473,7 +473,7 @@ fn spawn_lead(ents: &Entities, env: &mut Env<'_>, mob: EntityId) {
     if let Some(pos) = ents.store.get(mob).map(|e| e.pos())
         && let Some(lead) = soulshale_data::registry::ITEM.id("minecraft:lead")
     {
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
         env.out.push(Effect::DropItem {
             dropper: None,
             random: item_random,
@@ -491,7 +491,7 @@ fn entity_sound(ents: &Entities, env: &mut Env<'_>, id: EntityId, sound: &str) {
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
         return;
     };
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,
@@ -571,7 +571,7 @@ fn shear_equipment(
             let inv = f64::from(1.0_f32 / count as f32);
             sum * inv
         });
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
         env.out.push(crate::survival::Effect::DropItem {
             dropper: None,
             random: item_random,
@@ -604,7 +604,7 @@ fn shear_equipment(
         && let Some(sound) = sound
         && let Some(pos) = ents.store.get(target).map(|e| e.pos())
     {
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(env.seeds);
         play_sound(env.out, None, pos, &sound, m.sound_source(), 1.0, 1.0, seed);
     }
     true
@@ -1007,7 +1007,7 @@ fn restore_holder(level: &Level, ents: &mut Entities, leash: super::LeashRef) ->
             .or_else(|| ents.store.by_uuid(uuid)),
         super::LeashRef::Knot(pos) => {
             if level.is_loaded(pos) && is_knot_block(level.game_data(), level.block(pos)) {
-                let uuid = crate::mob::new_entity_uuid();
+                let uuid = crate::mob::new_entity_uuid(&level.seeds);
                 Some(knot_at(ents, level.network_ids(), pos, uuid))
             } else {
                 None
@@ -1224,7 +1224,7 @@ fn leash_step(
         super::fam::mount::ghast::notify_leash_holder(h);
     }
     let step = if distance > snap {
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(env.seeds);
         play_sound(
             env.out,
             None,

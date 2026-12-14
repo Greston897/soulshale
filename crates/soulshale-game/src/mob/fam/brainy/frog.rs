@@ -839,7 +839,8 @@ fn eat_entity(t: &mut Tick<'_, '_>) {
                 _ => "minecraft:ochre_froglight",
             };
             if let Some(p) = bh::entity_pos(t, target) {
-                let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+                let (uuid, y_rot, velocity, item_random) =
+                    crate::mob::new_item_entity(&t.level.seeds);
                 t.env.out.push(crate::survival::Effect::DropItem {
                     dropper: None,
                     random: item_random,

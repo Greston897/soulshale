@@ -229,9 +229,7 @@ impl EntityPredicate {
                     }
                     EntityPart::Predicates(out)
                 }
-                "minecraft:nbt" => {
-                    EntityPart::Nbt(lenient_nbt(value)?)
-                }
+                "minecraft:nbt" => EntityPart::Nbt(lenient_nbt(value)?),
                 "minecraft:entity_tags" => {
                     let o = object(value)?;
                     let list = |k: &str| -> Res<Option<Vec<String>>> {

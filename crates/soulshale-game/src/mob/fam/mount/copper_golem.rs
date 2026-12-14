@@ -360,6 +360,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     if in_tag(soulshale_data::tags::item::AXES) && g.next_weathering_tick == WAXED {
         crate::survival::play_entity_sound(
+            &ix.level.seeds,
             ix.env.out,
             ix.ents,
             None,
@@ -378,6 +379,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     if in_tag(soulshale_data::tags::item::AXES) && g.weather != Weather::Unaffected {
         crate::survival::play_entity_sound(
+            &ix.level.seeds,
             ix.env.out,
             ix.ents,
             None,
@@ -410,6 +412,7 @@ pub(crate) fn shear(
     source: SoundSource,
 ) {
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,
@@ -457,7 +460,7 @@ fn drop_above(
     if stack.is_empty() {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(crate::survival::Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -475,7 +478,7 @@ fn level_event(ix: &mut Interact<'_, '_>, event: i32, pos: BlockPos) {
 }
 
 fn block_sound(ix: &mut Interact<'_, '_>, pos: BlockPos, sound: &str) {
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&ix.level.seeds);
     crate::survival::play_sound(
         ix.env.out,
         None,

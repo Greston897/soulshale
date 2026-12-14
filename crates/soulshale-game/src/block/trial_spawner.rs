@@ -971,7 +971,7 @@ fn eject_reward(level: &mut Level, pos: BlockPos, table: &str) {
     match data.loot.random_sequence(table) {
         Some(key) => {
             level.with_random_sequence(key, |r| {
-                data.random_items(level_data.as_deref(), table, None, r, &mut items)
+                data.random_items(level_data.as_deref(), table, None, r, &mut items);
             });
         }
         None => data.random_items(
@@ -1082,7 +1082,7 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
                     // `EntityType.loadEntityRecursive` of the display entity: it takes the
                     // next entity id, and its random the next seed of the stream.
                     let _ = level.network_ids().next();
-                    let _ = crate::mob::new_entity_seed();
+                    let _ = crate::mob::new_entity_seed(&level.seeds);
                 }
                 if let Some(s) = spawner_mut(level, pos) {
                     s.display = has;

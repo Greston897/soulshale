@@ -280,7 +280,7 @@ fn drops(
     let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
     let state = level.loaded_block(at).ok_or_else(not_loaded)?;
     let (tool, by) = (stacks.get(tool)?, breaker(w, by)?);
-    let data = crate::game_data_of(&*w)
+    let data = crate::game_data_of(w)
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
     // `RandomSource.create()`: a random of its own (a read changes no level random).
     let seed = soulshale_platform::time::wall()
@@ -388,9 +388,9 @@ fn destroy_progress(w: &impl ReadWorld, pos: BlockPos, player: Uuid) -> Result<f
         return Err(Error::not_found("no such player in this world"));
     };
     let data =
-        crate::game_data_of(&*w).ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
+        crate::game_data_of(w).ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
     let actor = soulshale_game::player::actor::player_actor(
-        crate::game_data_of(&*w).as_deref(),
+        crate::game_data_of(w).as_deref(),
         &entity,
         p.game_mode,
         &p.survival,

@@ -113,8 +113,8 @@ fn item_predicates() {
 /// (codecs of `EntitySubPredicates`, `PotionsPredicate`, `CollectionPredicate`).
 #[test]
 fn entity_data_and_collection_sub_predicates() {
-    let game_data: Option<&crate::player::play::GameData> = None;
     use soulshale_nbt::{Compound, Tag};
+    let game_data: Option<&crate::player::play::GameData> = None;
     let p = EntityPredicate::parse(&json!({
         "nbt": "{data:{quest:1b},Tags:[\"a\"]}",
         "entity_tags": {"all_of": ["a"], "none_of": ["b"]},
@@ -198,7 +198,6 @@ fn entity_data_and_collection_sub_predicates() {
 /// `BlockPredicate` `components` and `predicates` against `collectComponents`.
 #[test]
 fn block_component_matchers() {
-    let data: Option<&crate::player::play::GameData> = None;
     struct Named;
     impl World for Named {
         fn dimension(&self) -> &'static str {
@@ -222,6 +221,7 @@ fn block_component_matchers() {
             (pos.y == -1).then(|| vec![(CUSTOM_DATA, v)])
         }
     }
+    let data: Option<&crate::player::play::GameData> = None;
     let parse = |v: Value| BlockPredicate::parse(object(&v).unwrap()).unwrap();
     let exact = parse(json!({"components": {"minecraft:custom_data": {"k": 2}}}));
     let partial = parse(json!({"predicates": {"minecraft:custom_data": {"k": 2}}}));
@@ -268,8 +268,8 @@ fn flags_equipment_and_stepping_on_by_entity_kind() {
 /// `attribute_modifiers` (the rest of A-05 of #272).
 #[test]
 fn firework_book_and_modifier_sub_predicates() {
-    let data: Option<&crate::player::play::GameData> = None;
     use soulshale_protocol::components::ids;
+    let data: Option<&crate::player::play::GameData> = None;
     let with = |item: &str, t: u16, snbt: &str| {
         let mut stack = ItemStack::new(registry::ITEM.id(item).unwrap(), 1);
         let tag = soulshale_nbt::snbt::parse(snbt).unwrap();

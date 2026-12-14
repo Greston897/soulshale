@@ -36,6 +36,7 @@ impl WorldMobs {
                 let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
                 let mut env = survival.env(
                     level.game_data(),
+                    &level.seeds,
                     &mut random,
                     state,
                     rules,
@@ -111,6 +112,7 @@ pub(super) fn tick_leashes(
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut env = survival.env(
             level.game_data(),
+            &level.seeds,
             &mut random,
             state,
             rules,

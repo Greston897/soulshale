@@ -354,7 +354,10 @@ pub fn use_on(
         return Placed::Fail;
     }
     let mut decor = if frame {
-        Decor::new(DecorData::Frame(Box::new(Frame::new(at, face))))
+        Decor::new(
+            &level.seeds,
+            DecorData::Frame(Box::new(Frame::new(at, face))),
+        )
     } else {
         // The candidate painting is the new entity: its random picked the variant.
         match create_painting(level, at, face) {
@@ -378,7 +381,7 @@ pub fn use_on(
         return Placed::Consume;
     }
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let rot = match &decor.data {
         DecorData::Frame(f) => rotation_of(kind, f.attached.direction),
         DecorData::Painting(p) => rotation_of(kind, p.attached.direction),
@@ -481,7 +484,7 @@ fn create_painting(
     if placeable.is_empty() {
         return None;
     }
-    let mut random = LegacyRandom::new(crate::mob::new_entity_seed());
+    let mut random = LegacyRandom::new(crate::mob::new_entity_seed(&level.seeds));
     let mut fits: Vec<u32> = placeable
         .into_iter()
         .filter(|&v| {

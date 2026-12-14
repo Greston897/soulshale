@@ -252,7 +252,8 @@ pub fn hurt(
     if harmer.is_some_and(|h| !super::attack::can_harm_player(ents, env, target, h)) {
         return false;
     }
-    let armor = super::attack::armor_effectiveness(env.data, ents, env.types, target, &source);
+    let armor =
+        super::attack::armor_effectiveness(env.seeds, env.data, ents, env.types, target, &source);
     let attackers = if player::wants_attackers(env.hooks) {
         let uuid_of = |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map(|e| e.uuid());
         (uuid_of(source.cause), uuid_of(source.direct))
@@ -719,7 +720,16 @@ fn hurt_mob_inner(
     {
         let look = crate::effect::living::view_vector(rot.x_rot, rot.y_head_rot);
         let fx = std::mem::take(&mut m.effects);
-        crate::effect::living::on_hurt(&fx, &mut m.random, env.random, pos, height, look, env.out);
+        crate::effect::living::on_hurt(
+            env.seeds,
+            &fx,
+            &mut m.random,
+            env.random,
+            pos,
+            height,
+            look,
+            env.out,
+        );
         m.effects = fx;
     }
     // What the kinds' `hurtServer` overrides do after `super.hurtServer` (even when it died).
@@ -881,7 +891,7 @@ fn protection_with(
         return 0.0;
     }
     let combat = super::attack::combat_data(data);
-    let tags: &dyn crate::predicate::EntityTags = &*combat;
+    let tags: &dyn crate::predicate::EntityTags = combat;
     let cx = super::attack::damage_context(data, ents, types, tags, target, source);
     combat
         .enchants
@@ -921,7 +931,7 @@ fn mob_experience(
         .filter(|(_, s)| !s.is_empty())
         .map(|(slot, s)| (*slot, s))
         .collect();
-    let tags: &dyn crate::predicate::EntityTags = &*combat;
+    let tags: &dyn crate::predicate::EntityTags = combat;
     // `Enchantment.entityContext`: only the killed mob and its position.
     let cx = crate::enchant::EnchantContext {
         types,
@@ -980,7 +990,7 @@ fn equipment_drop_chances(
         .filter(|(_, s)| !s.is_empty())
         .map(|(slot, s)| (*slot, s))
         .collect();
-    let tags: &dyn crate::predicate::EntityTags = &*combat;
+    let tags: &dyn crate::predicate::EntityTags = combat;
     // `Enchantment.damageContext` with the killer as the entity (as Vanilla passes it).
     let cx = super::attack::damage_context(data, ents, types, tags, killer, source);
     let random: &mut dyn crate::enchant::FloatRandom = if ents.player(killer).is_some() {
@@ -1024,7 +1034,7 @@ fn immune_to_damage(
         return false;
     }
     let combat = super::attack::combat_data(env.data);
-    let tags: &dyn crate::predicate::EntityTags = &*combat;
+    let tags: &dyn crate::predicate::EntityTags = combat;
     let cx = super::attack::damage_context(env.data, ents, env.types, tags, target, source);
     combat
         .enchants
@@ -1040,7 +1050,8 @@ fn actually_hurt(
     damage: f32,
 ) {
     let types = env.types;
-    let effectiveness = super::attack::armor_effectiveness(env.data, ents, types, target, &source);
+    let effectiveness =
+        super::attack::armor_effectiveness(env.seeds, env.data, ents, types, target, &source);
     // `EnchantmentHelper.getDamageProtection` of the mob's equipment.
     let protection = if types.is(source.kind, tag::BYPASSES_EFFECTS)
         || types.is(source.kind, tag::BYPASSES_ENCHANTMENTS)
@@ -1198,7 +1209,7 @@ pub fn mob_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, sound: &s
         return;
     }
     let source = m.sound_source();
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     play_sound(env.out, None, pos, sound, source, volume, pitch, seed);
 }
 
@@ -1260,7 +1271,7 @@ pub fn base_mob_attack(
         .unwrap_or(t.env.types.mob_attack);
     let source = entity_source(t.ents, kind, t.id, t.id);
     let combat = super::attack::combat_data(data);
-    let tags: &dyn EntityTags = &*combat;
+    let tags: &dyn EntityTags = combat;
     // `EnchantmentHelper.modifyDamage` of the weapon.
     let damage = attack_damage(data, t.mob_ref());
     let damage = if weapon.is_empty() {
@@ -1427,7 +1438,7 @@ fn named_table_loot(
             cause: attacker,
         }),
         types: env.types,
-        tags: &*data,
+        tags: data,
         attacker_enchantment_level: &ench_level,
         ids: crate::loot::LootEntities {
             attacker: source.cause,

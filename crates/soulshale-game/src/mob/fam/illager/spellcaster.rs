@@ -273,7 +273,7 @@ fn summon_vexes(t: &mut Tick<'_, '_>) {
         let r = &mut t.mob().random;
         let (dx, dz) = (-2 + r.next_int_bounded(5), -2 + r.next_int_bounded(5));
         let pos = BlockPos::new(here.x + dx, here.y + 1, here.z + dz);
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&t.level.seeds);
         let mut vex = MobData::new(Kind::Vex, seed);
         let mut ctx = SpawnContext::at(t.level, pos, SpawnReason::MobSummoned);
         kinds::finalize_spawn(t.level.game_data(), &mut vex, &mut ctx, t.env.random);
@@ -283,7 +283,7 @@ fn summon_vexes(t: &mut Tick<'_, '_>) {
         s.owner_id = Some(owner_id);
         s.bound_origin = Some(pos);
         s.life_ticks = Some(life);
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&t.level.seeds);
         // `snapTo(pos)`: the bottom centre of the block.
         let at = Vec3::new(
             f64::from(pos.x) + 0.5,

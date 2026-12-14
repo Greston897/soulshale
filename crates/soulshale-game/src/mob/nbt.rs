@@ -609,7 +609,10 @@ pub fn save_orb(core: &EntityRef<'_>, o: &ExperienceOrbData) -> Compound {
 }
 
 /// An experience orb from entity NBT.
-pub fn load_orb(tag: &Compound) -> Option<(Vec3, Vec3, u128, ExperienceOrbData)> {
+pub fn load_orb(
+    seeds: &crate::mob::Seeds,
+    tag: &Compound,
+) -> Option<(Vec3, Vec3, u128, ExperienceOrbData)> {
     if type_of(tag)? != ids::EXPERIENCE_ORB {
         return None;
     }
@@ -629,8 +632,10 @@ pub fn load_orb(tag: &Compound) -> Option<(Vec3, Vec3, u128, ExperienceOrbData)>
             tick_count: 0,
             fire_ticks: 0,
             // A summon replaces it with the seed its constructor took.
-            random_state: soulshale_base::random::LegacyRandom::new(crate::mob::new_unique_seed())
-                .state(),
+            random_state: soulshale_base::random::LegacyRandom::new(crate::mob::new_unique_seed(
+                seeds,
+            ))
+            .state(),
             fall_distance: double(tag, "fall_distance").unwrap_or(0.0),
             fluid_tracked: false,
             fresh: false,
@@ -793,6 +798,7 @@ fn hit_sound(a: &super::projectile::ArrowData) -> &'static str {
 /// An arrow from entity NBT (its owner is not resolved). Its own random starts from `seed`,
 /// the seed its constructor already took, or else from the next entity seed.
 pub fn load_arrow(
+    seeds: &super::Seeds,
     tag: &Compound,
     seed: Option<i64>,
 ) -> Option<(LoadedEntity, super::projectile::ArrowData)> {
@@ -817,8 +823,7 @@ pub fn load_arrow(
             last_state: None,
             tick_count: 0,
             pickup: u8::try_from(int(tag, "pickup").unwrap_or(0).clamp(0, 2)).unwrap_or(0),
-            random_state: LegacyRandom::new(seed.unwrap_or_else(crate::mob::new_entity_seed))
-                .state(),
+            random_state: LegacyRandom::new(seed.unwrap_or_else(|| seeds.entity_seed())).state(),
             knockback: 0.0,
             fire: int(tag, "Fire").unwrap_or(0).max(0),
             touching_water: false,
@@ -1134,7 +1139,8 @@ mod tests {
         );
         tag.insert("Owner", Tag::uuid(owner));
         tag.insert("UUID", Tag::uuid(9));
-        let (_, arrow) = load_arrow(&tag, Some(1)).unwrap_or_else(|| panic!("arrow"));
+        let (_, arrow) = load_arrow(&crate::mob::Seeds::default(), &tag, Some(1))
+            .unwrap_or_else(|| panic!("arrow"));
         assert_eq!(arrow.owner, None);
         assert_eq!(arrow.owner_uuid, Some(owner));
     }

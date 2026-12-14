@@ -199,6 +199,7 @@ pub fn behavior_start(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
             }
             set_pose(t, Pose::Inhaling);
             crate::survival::play_entity_sound(
+                &t.level.seeds,
                 t.env.out,
                 t.ents,
                 None,
@@ -395,6 +396,7 @@ fn throw_to(t: &mut Tick<'_, '_>, target: Vec3) {
         let i = usize::try_from(t.env.random.next_int_bounded(16)).unwrap_or(0);
         let pitch = PITCHES.get(i).copied().unwrap_or(1.0);
         crate::survival::play_entity_sound(
+            &t.level.seeds,
             t.env.out,
             t.ents,
             None,
@@ -536,7 +538,7 @@ fn breeze_shoot_tick(t: &mut Tick<'_, '_>) {
         tp.z - p.z,
     );
     let uncertainty = (5 - t.env.difficulty as i32 * 4) as f32;
-    let mut own = crate::mob::missile::new_projectile_random();
+    let mut own = crate::mob::missile::new_projectile_random(&t.level.seeds);
     let velocity = super::super::wind::movement_to_shoot(&mut own, dir, 0.7, uncertainty);
     let rot = super::super::wind::rotation_of(velocity);
     let data = super::super::wind::new_charge(crate::mob::missile::MissileKind::BreezeWindCharge);

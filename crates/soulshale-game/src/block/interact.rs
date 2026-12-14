@@ -69,7 +69,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
         Direction::East => 270.0,
         _ => 0.0,
     };
-    let mut golem = MobData::new(Kind::CopperGolem, crate::mob::new_entity_seed());
+    let mut golem = MobData::new(Kind::CopperGolem, crate::mob::new_entity_seed(&level.seeds));
     golem.y_body_rot = y_rot;
     // `setCustomName(components().get(CUSTOM_NAME))`.
     golem.custom_name = level.block_entity(pos).and_then(|e| {
@@ -102,7 +102,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
     let id = crate::mob::spawn(
         &mut level.entities,
         &network_ids,
-        crate::mob::new_uuid(),
+        crate::mob::new_uuid(&level.seeds),
         at,
         rot,
         golem,

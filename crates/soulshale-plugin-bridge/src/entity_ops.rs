@@ -232,7 +232,7 @@ pub(super) fn entity_nbt(w: &impl ReadWorld, entity: u128) -> Result<Compound> {
     let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     let mut nbt =
-        soulshale_command_exec::entity_nbt(crate::game_data_of(&*w).as_deref(), entities, id)
+        soulshale_command_exec::entity_nbt(crate::game_data_of(w).as_deref(), entities, id)
             .ok_or(status::NOT_FOUND)?;
     if let Some(global) = w.global() {
         soulshale_command_exec::command_state::WaypointIcon::save_into(
@@ -268,6 +268,7 @@ pub(super) fn merge_entity_nbt(
     entity: u128,
     nbt: &Compound,
 ) -> Result<()> {
+    let seeds = crate::seeds_of(&*w);
     let w_data = crate::game_data_of(&*w);
     let entities = w.0.entities_mut();
     let id = any_entity(entities, entity)?;
@@ -281,7 +282,7 @@ pub(super) fn merge_entity_nbt(
     if merged == old {
         return Ok(());
     }
-    soulshale_command_exec::apply_entity_nbt(w_data.as_deref(), entities, id, &merged)
+    soulshale_command_exec::apply_entity_nbt(&seeds, w_data.as_deref(), entities, id, &merged)
         .map_err(|_| status::INVALID_ARGUMENT)
 }
 
@@ -385,8 +386,8 @@ pub(super) fn add_effect(
     amplifier: i32,
     flags: u32,
 ) -> Result<()> {
-    let w_data = crate::game_data_of(&*w);
     use soulshale_game::effect::instance::INFINITE;
+    let w_data = crate::game_data_of(&*w);
     let known = effect_flag::AMBIENT | effect_flag::HIDE_PARTICLES | effect_flag::HIDE_ICON;
     if (duration <= 0 && duration != INFINITE)
         || !(0..=255).contains(&amplifier)

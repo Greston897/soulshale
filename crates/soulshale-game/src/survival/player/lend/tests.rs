@@ -263,8 +263,8 @@ fn tick_path(
 /// it alone (the world is lent per kind, [`super::lends`]): no event misses the player.
 #[test]
 fn every_tick_path_event_reads_the_ticking_player() {
-    let data: Option<&crate::player::play::GameData> = None;
     use crate::gameplay_actions::{action, kind_of};
+    let data: Option<&crate::player::play::GameData> = None;
     let mut fired: Vec<crate::hooks::EventKind> =
         tick_path(data, None).iter().map(|(k, _)| *k).collect();
     fired.sort_unstable();

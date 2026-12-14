@@ -306,7 +306,7 @@ pub fn check_spawn(
     };
     make_invulnerable(&mut m);
     m.y_body_rot = yaw;
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let id = crate::mob::spawn(
         &mut level.entities,
@@ -908,7 +908,7 @@ fn perform_ranged_attack(t: &mut Tick<'_, '_>, head: usize, at: Vec3, dangerous:
     let direction = (at - from).normalize();
     let rot = t.core().rot();
     let owner = t.id;
-    let uuid = crate::mob::new_entity_uuid();
+    let uuid = crate::mob::new_entity_uuid(&t.level.seeds);
     spawn_skull(
         t.level, t.ents, owner, from, direction, rot, dangerous, uuid,
     );
@@ -1233,7 +1233,7 @@ pub fn on_death(
         return;
     };
     // `spawnAtLocation`: `new ItemEntity(level, x, y, z, stack)` draws from its own random.
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     let mut data = crate::item_entity::ItemData::new(
         crate::item::ItemStack::new(item, 1),
         10,

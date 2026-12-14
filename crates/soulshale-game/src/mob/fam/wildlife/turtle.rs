@@ -463,7 +463,7 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                     f64::from(here.y) + 0.5,
                     f64::from(here.z) + 0.5,
                 );
-                let seed = crate::survival::sound_seed();
+                let seed = crate::survival::sound_seed(&t.level.seeds);
                 crate::survival::play_sound(
                     t.env.out,
                     None,

@@ -377,11 +377,11 @@ fn with_context(
         };
         if seed != 0 {
             let mut rng = LegacyRandom::new(seed);
-            f(&data, &ctx, &mut rng);
+            f(data, &ctx, &mut rng);
         } else if let Some(key) = data.loot.random_sequence(table) {
-            level.with_random_sequence(key, |r| f(&data, &ctx, r));
+            level.with_random_sequence(key, |r| f(data, &ctx, r));
         } else {
-            f(&data, &ctx, &mut random);
+            f(data, &ctx, &mut random);
         }
     }
     level.restore_random(random);

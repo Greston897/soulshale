@@ -503,7 +503,7 @@ pub fn bucket_or_feed(ix: &mut Interact<'_, '_>) -> Interaction {
             return Interaction::Consume;
         }
         if let Some(pos) = ix.ents.store.get(ix.target).map(|e| e.pos()) {
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(&ix.level.seeds);
             crate::survival::play_sound(
                 ix.env.out,
                 None,

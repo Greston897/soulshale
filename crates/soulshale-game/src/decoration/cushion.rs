@@ -315,20 +315,23 @@ pub fn use_on(
     // `EntityType.create(..., SPAWN_ITEM_USE, true, true)` snaps the new cushion to the level
     // random's yaw, which `snapTo` replaces below with the placement's.
     let _ = level.random().next_float();
-    let mut decor = Decor::new(DecorData::Cushion(Cushion {
-        attached: Attached {
-            pos: BlockPos::containing(entity_pos.x, entity_pos.y, entity_pos.z),
-            direction: Direction::South,
-            checks: 0,
-        },
-        color,
-    }));
+    let mut decor = Decor::new(
+        &level.seeds,
+        DecorData::Cushion(Cushion {
+            attached: Attached {
+                pos: BlockPos::containing(entity_pos.x, entity_pos.y, entity_pos.z),
+                direction: Direction::South,
+                checks: 0,
+            },
+            color,
+        }),
+    );
     decor.name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
     let yaw = (super::data_2d(super::from_y_rot(y_rot)) * 90) as f32;
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let id = super::spawn(
         level_data.as_deref(),
         &mut level.entities,

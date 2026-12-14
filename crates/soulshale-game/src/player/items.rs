@@ -187,7 +187,7 @@ pub fn drop_from_player(
         p.stats.award(crate::stats::custom::DROP, 1);
         crate::gameplay_events::fire_player_stats(env.hook_world.level, ents, player);
     }
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -267,7 +267,7 @@ pub fn use_item(
             SoundSource::Players,
             1.0,
             1.0,
-            sound_seed(),
+            sound_seed(env.seeds),
         );
         award_used(ents, player, stack.item);
         super::using::start(ents, env, network_ids, player, hand);
@@ -359,6 +359,7 @@ fn use_empty_map(
         p.inventory.get(i).clone()
     };
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,
@@ -397,6 +398,7 @@ fn use_instrument(
     };
     super::using::start(ents, env, network_ids, player, hand);
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         Some(player),
@@ -501,7 +503,7 @@ pub fn bundle_use_tick(
         SoundSource::Players,
         0.8,
         pitch,
-        sound_seed(),
+        sound_seed(env.seeds),
     );
     drop_from_player(ents, env, player, removed, true);
     // `playDropContentsSound` at the block position, for everyone.
@@ -519,7 +521,7 @@ pub fn bundle_use_tick(
         SoundSource::Players,
         0.8,
         pitch,
-        sound_seed(),
+        sound_seed(env.seeds),
     );
     award_used(ents, player, bundle_item);
 }

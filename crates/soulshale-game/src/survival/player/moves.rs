@@ -295,7 +295,7 @@ fn step_sound_event(
     if sound.0 == i32::from(soulshale_data::block::NO_SOUND) {
         return;
     }
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     crate::survival::play_sound_event(
         env.out,
         Some(id),
@@ -678,7 +678,7 @@ fn clips_block(pos: BlockPos, from: Vec3, to: Vec3) -> bool {
 
 /// `ShelfMushroomBlock.bounceOn`: the bounce sound at the block below that affects the
 /// movement (`getBlockPosBelowThatAffectsMyMovement`) of an entity at `pos`.
-pub fn shelf_mushroom_bounce(out: &mut Vec<Effect>, pos: Vec3) {
+pub fn shelf_mushroom_bounce(seeds: &crate::mob::Seeds, out: &mut Vec<Effect>, pos: Vec3) {
     let below = BlockPos::new(
         soulshale_base::math::floor(pos.x),
         soulshale_base::math::floor(pos.y - 0.500_001),
@@ -696,7 +696,7 @@ pub fn shelf_mushroom_bounce(out: &mut Vec<Effect>, pos: Vec3) {
         soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
         1.0,
         1.0,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(seeds),
     );
 }
 

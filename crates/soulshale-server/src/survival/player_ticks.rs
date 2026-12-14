@@ -201,6 +201,7 @@ impl WorldSurvival {
                 let mut lend = player::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
                 let mut env = self.env(
                     world_mut.game_data(),
+                    &world_mut.seeds,
                     &mut random,
                     level,
                     &rules,

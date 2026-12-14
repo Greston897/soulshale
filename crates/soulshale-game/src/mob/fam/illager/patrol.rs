@@ -137,7 +137,7 @@ fn spawn_member(level: &mut Level, input: &PatrolInput<'_>, pos: BlockPos, leade
     }) {
         return false;
     }
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let mut mob = MobData::new(Kind::Pillager, seed);
     if leader {
         // `setPatrolLeader(true)` and `findPatrolTarget()` before the position is set: the

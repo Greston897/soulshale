@@ -97,8 +97,18 @@ impl WorldSurvival {
         });
         collect_game_events(&fresh, &mut self.game_events);
         let mut random = world.lend_random();
+        let seeds = world.seeds.clone();
         world.with_spawn_world(|entities, level, ids| {
-            spawn_drops(&fresh, entities, level, ids, &mut random, global, frame);
+            spawn_drops(
+                &seeds,
+                &fresh,
+                entities,
+                level,
+                ids,
+                &mut random,
+                global,
+                frame,
+            );
         });
         world.restore_random(random);
         self.effects.append(&mut fresh);
@@ -541,7 +551,9 @@ fn tracking(entities: &Entities, effect: &Effect) -> Option<(EntityId, Vec3, boo
 
 /// Effects of a command, delivered by looking at all players of the world.
 /// `random` is the level random.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(super) fn deliver_simple(
+    seeds: &soulshale_game::mob::Seeds,
     effects: &[Effect],
     entities: &mut Entities,
     level: Option<&soulshale_game::level::Level>,
@@ -634,5 +646,14 @@ pub(super) fn deliver_simple(
             | Effect::DyingVelocity { .. } => {}
         }
     }
-    spawn_drops(effects, entities, level, network_ids, random, global, frame);
+    spawn_drops(
+        seeds,
+        effects,
+        entities,
+        level,
+        network_ids,
+        random,
+        global,
+        frame,
+    );
 }

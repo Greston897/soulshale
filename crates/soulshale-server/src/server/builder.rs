@@ -23,6 +23,8 @@ pub struct ServerBuilder {
     version: String,
     /// The parity harness drives the server (`test-support`).
     pub(super) harness: bool,
+    /// The seed streams the parity harness shares with every level (`test-support`).
+    pub(super) parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>>>,
     /// Wraps whatever fills the `chunk-generator` slot (`test-support`).
     pub(super) wrap_generator: Option<GeneratorWrap>,
     memory_release: Option<fn()>,
@@ -72,6 +74,7 @@ impl ServerBuilder {
             vanilla_pack: VanillaPack::default(),
             network: true,
             harness: false,
+            parity_seeds: None,
             wrap_generator: None,
             memory_release: None,
             thread_memory_release: None,
@@ -341,14 +344,13 @@ impl ServerBuilder {
             light: self.light_engine,
             wrap: self.wrap_generator,
         };
-        let world_gen_settings = prepared.world_gen;
         let (io, templates, slots) = fill_slots(
             env,
             builder_slots,
             world_format,
             &plugins,
             packs.as_ref(),
-            world_gen_settings,
+            prepared.world_gen,
             &mut phases,
         )?;
 
@@ -388,6 +390,7 @@ impl ServerBuilder {
             tracker: tracker_provider,
             slots,
             harness: self.harness,
+            parity_seeds: self.parity_seeds,
             behaviours,
             random_sequences,
             spawn_table,
@@ -1178,6 +1181,7 @@ struct FactoryParts<'a> {
     tracker: Box<dyn EntityTrackerProvider>,
     slots: Slots,
     harness: bool,
+    parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>>>,
     behaviours: Arc<soulshale_game::block::Behaviours>,
     random_sequences: RandomSequences,
     spawn_table: Option<Arc<soulshale_game::mob::spawn::SpawnTable>>,
@@ -1228,6 +1232,7 @@ fn create_worlds(
         memory_limit: budget.limits().memory,
         memory_plan: *budget.memory_plan(),
         harness: parts.harness,
+        parity_seeds: parts.parity_seeds,
         behaviours: parts.behaviours,
         terrains: slots.terrains,
         extra_gens: slots.extra_gens,

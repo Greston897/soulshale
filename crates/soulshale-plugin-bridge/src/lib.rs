@@ -463,6 +463,11 @@ pub(crate) fn game_data_of<W: ReadWorld + ?Sized>(
     w.level().ok().and_then(|l| l.game_data_arc().cloned())
 }
 
+/// The seeds of new entities of `w`'s level (fresh unique ones without a level).
+pub(crate) fn seeds_of<W: ReadWorld + ?Sized>(w: &W) -> soulshale_game::mob::Seeds {
+    w.level().map(|l| l.seeds.clone()).unwrap_or_default()
+}
+
 impl ReadWorld for PluginWorld<'_> {
     fn world_id(&self) -> u32 {
         u32::from(self.0.id().0)

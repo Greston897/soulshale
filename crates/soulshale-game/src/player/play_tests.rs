@@ -21,9 +21,13 @@ use crate::player::world::{PlayLevel, SoundSource};
 struct TestLevel {
     changed: HashMap<BlockPos, BlockState>,
     sounds: Vec<u16>,
+    seeds: crate::mob::Seeds,
 }
 
 impl PlayLevel for TestLevel {
+    fn seeds(&self) -> &crate::mob::Seeds {
+        &self.seeds
+    }
     fn block(&self, pos: BlockPos) -> BlockState {
         self.changed.get(&pos).copied().unwrap_or(if pos.y == -1 {
             blocks::STONE.default_state()
@@ -533,8 +537,8 @@ fn powder_snow_bucket_leaves_an_empty_bucket() {
 /// creative players with permission level 2 (#119).
 #[test]
 fn game_master_blocks_need_creative_and_op() {
-    let data: Option<&crate::player::play::GameData> = None;
     use soulshale_data::item::ids as items;
+    let data: Option<&crate::player::play::GameData> = None;
     let above = BlockPos::new(1, 0, 0);
     for item in [
         items::COMMAND_BLOCK,

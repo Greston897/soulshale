@@ -206,7 +206,9 @@ impl WorldMobs {
         level: &mut Level,
     ) {
         match data.read("minecraft:raids") {
-            Ok(Some(saved)) => level.entities.raids = soulshale_game::raid::Raids::load(&saved),
+            Ok(Some(saved)) => {
+                level.entities.raids = soulshale_game::raid::Raids::load(&level.seeds, &saved);
+            }
             Ok(None) => {}
             Err(e) => log::error!("Could not read the raids: {e}"),
         }
@@ -262,6 +264,7 @@ impl WorldMobs {
     pub(crate) fn init_trader_spawner(
         &mut self,
         data: &soulshale_storage::saved_data::SavedDataStore,
+        seeds: &soulshale_game::mob::Seeds,
     ) {
         use soulshale_game::mob::fam::village::trader::spawner::{TraderData, TraderSpawner};
         let saved = match data.read("minecraft:wandering_trader") {
@@ -275,7 +278,7 @@ impl WorldMobs {
         let store = Arc::new(TraderSavedData::default());
         data.register(Arc::clone(&store) as _);
         // `RandomSource.create()`: seeded from the clock (parity runs: the parity seed).
-        let seed = soulshale_game::mob::parity_shuffle_seed().unwrap_or_else(|| {
+        let seed = seeds.parity_shuffle_seed().unwrap_or_else(|| {
             soulshale_platform::time::wall()
                 .duration_since(soulshale_platform::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos() as i64)
@@ -333,9 +336,11 @@ impl WorldMobs {
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         // The fight has the whole level and draws `level.getRandom()` from it; its `Env`
         // random is the unseeded `RandomSource.create()` of the spikes and gateways.
-        let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed());
+        let level_seeds = level.seeds.clone();
+        let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed(&level_seeds));
         let mut env = survival.env(
             level_data.as_deref(),
+            &level_seeds,
             &mut random,
             state,
             &rules,
@@ -380,9 +385,11 @@ impl WorldMobs {
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         // As in `tick_dragon_fight`: the fight draws the level random from the level.
-        let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed());
+        let level_seeds = level.seeds.clone();
+        let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed(&level_seeds));
         let mut env = survival.env(
             level_data.as_deref(),
+            &level_seeds,
             &mut random,
             state,
             &rules,
@@ -493,6 +500,7 @@ impl WorldMobs {
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
                 level.game_data(),
+                &level.seeds,
                 &mut random,
                 state,
                 &rules,
@@ -798,7 +806,7 @@ impl WorldMobs {
         let rules = state.rules().clone();
         // `WitherSkullBlock.setPlacedBy` of the skulls players placed since the last tick.
         for pos in std::mem::take(&mut level.output().summon_checks) {
-            let seed = soulshale_game::mob::new_entity_seed();
+            let seed = soulshale_game::mob::new_entity_seed(&level.seeds);
             boss::wither::check_spawn(level, pos, state.difficulty(), seed);
         }
         // `getNearestPlayer` skips spectators.
@@ -1072,6 +1080,7 @@ impl WorldMobs {
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
                 level.game_data(),
+                &level.seeds,
                 &mut random,
                 state,
                 &rules,
@@ -1123,6 +1132,7 @@ impl WorldMobs {
         let mut random = level.lend_random();
         let mut env = survival.env(
             level_data.as_deref(),
+            &level.seeds,
             &mut random,
             state,
             &rules,
@@ -1261,6 +1271,7 @@ impl WorldMobs {
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
                 level.game_data(),
+                &level.seeds,
                 &mut random,
                 state,
                 &rules,
@@ -1305,6 +1316,7 @@ impl WorldMobs {
         let mut random = level.lend_random();
         let mut env = survival.env(
             level_data.as_deref(),
+            &level.seeds,
             &mut random,
             state,
             &rules,
@@ -1363,6 +1375,7 @@ impl WorldMobs {
                 let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
                 let mut env = survival.env(
                     level.game_data(),
+                    &level.seeds,
                     &mut random,
                     state,
                     &rules,

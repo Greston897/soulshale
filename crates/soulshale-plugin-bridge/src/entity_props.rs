@@ -86,6 +86,7 @@ fn decor_flag(
 /// Sets a flag of a decoration or armor stand as `/data merge entity` would; `UNSUPPORTED`
 /// when the entity does not keep it.
 fn set_decor_flag(
+    seeds: &soulshale_game::mob::Seeds,
     data: Option<&soulshale_game::player::play::GameData>,
     entities: &mut Entities,
     id: EntityId,
@@ -98,7 +99,7 @@ fn set_decor_flag(
     }
     let mut new = old.clone();
     new.insert(key, on);
-    soulshale_command_exec::apply_entity_nbt(data, entities, id, &new)
+    soulshale_command_exec::apply_entity_nbt(seeds, data, entities, id, &new)
         .map_err(|_| status::INVALID_ARGUMENT)?;
     let now = soulshale_command_exec::entity_nbt(data, entities, id).ok_or(status::NOT_FOUND)?;
     if now.get_bool_or(key, false) == on {
@@ -161,7 +162,7 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     if let Some(key) = decor_key(prop)
         && decor_like(entities, id)
     {
-        return decor_flag(crate::game_data_of(&*w).as_deref(), entities, id, key);
+        return decor_flag(crate::game_data_of(w).as_deref(), entities, id, key);
     }
     match prop {
         p::NO_GRAVITY => return Ok(flag(flags.contains(EntityFlags::NO_GRAVITY))),
@@ -208,7 +209,7 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
             p::PERSISTENT => flag(m.persistent),
             p::AGE if m.kind.ageable() => f64::from(m.age),
             p::READY_TO_SHEAR => flag(soulshale_game::mob::fam::shear::ready(
-                crate::game_data_of(&*w).as_deref(),
+                crate::game_data_of(w).as_deref(),
                 m,
             )),
             p::TICKS_LIVED => f64::from(m.tick_count),
@@ -301,6 +302,7 @@ pub(super) fn entity_set(
         && decor_like(w.0.entities(), id)
     {
         return set_decor_flag(
+            &crate::seeds_of(&*w),
             crate::game_data_of(&*w).as_deref(),
             w.0.entities_mut(),
             id,

@@ -71,7 +71,7 @@ pub fn hit_block_effects(
     let effects = {
         let ecx = EnchantContext {
             types: env.types,
-            tags: &*combat,
+            tags: combat,
             this: facts(env.data, ents, projectile),
             attacker: None,
             direct_attacker: None,
@@ -198,7 +198,10 @@ pub(crate) fn run_entity_effect_at(
             } else if let Some(p) = ents.player_mut(target) {
                 p.survival.random.next_float()
             } else {
-                crate::experience_orb::with_entity_random(soulshale_base::RandomSource::next_float)
+                crate::experience_orb::with_entity_random(
+                    env.seeds,
+                    soulshale_base::RandomSource::next_float,
+                )
             };
             let amount = roll * (max - min) + min;
             let Some(kind) = env.types.kind(damage_type) else {
@@ -244,9 +247,9 @@ pub(crate) fn run_entity_effect_at(
             volume,
             pitch,
         } => {
-            if let Some((sound, source, volume, pitch)) =
-                crate::enchant::world::sound(ents, sounds, volume, pitch, ench_level, target)
-            {
+            if let Some((sound, source, volume, pitch)) = crate::enchant::world::sound(
+                env.seeds, ents, sounds, volume, pitch, ench_level, target,
+            ) {
                 crate::survival::play_sound(
                     env.out,
                     None,
@@ -255,12 +258,14 @@ pub(crate) fn run_entity_effect_at(
                     source,
                     volume,
                     pitch,
-                    crate::survival::sound_seed(),
+                    crate::survival::sound_seed(env.seeds),
                 );
             }
         }
         EntityEffect::SpawnParticles(p) => {
-            if let Some(packet) = crate::enchant::world::spawn_particles(ents, p, target, pos) {
+            if let Some(packet) =
+                crate::enchant::world::spawn_particles(env.seeds, ents, p, target, pos)
+            {
                 cx.actions
                     .push(super::super::WorldAction::Particles(Box::new(packet)));
             }

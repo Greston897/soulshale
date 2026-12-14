@@ -37,6 +37,7 @@ pub(super) fn dye_sheep(
     }
     // `level.playSound(player, sheep, ...)`: the player's own client plays it itself.
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         Some(player),

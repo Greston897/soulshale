@@ -475,6 +475,7 @@ impl ServerWorld {
         let game = global.world.game();
         let mut env = self.survival.env(
             Some(&*game),
+            &self.level.seeds,
             &mut random,
             state,
             &rules,

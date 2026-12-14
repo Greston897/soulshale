@@ -189,7 +189,7 @@ fn add_offers_from_set(
         last_damage_player: None,
         source: None,
         types,
-        tags: &*data,
+        tags: data,
         attacker_enchantment_level: &no_level,
         ids: crate::loot::LootEntities::default(),
     };
@@ -808,9 +808,18 @@ pub fn notify_trade_in_level(
 /// `addFreshEntity(new ExperienceOrb(level, x, y, z, popXp))`: one orb of the whole value, not
 /// split or merged like `ExperienceOrb.award`.
 fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::paper_more::OrbCause) {
+    let seeds = level.seeds.clone();
     level.with_spawn_world(|entities, level, network_ids| {
         entities.with_orb_cause(cause, |entities| {
-            crate::experience_orb::spawn(entities, level, network_ids, pos, Vec3::ZERO, value)
+            crate::experience_orb::spawn(
+                &seeds,
+                entities,
+                level,
+                network_ids,
+                pos,
+                Vec3::ZERO,
+                value,
+            )
         });
     });
 }

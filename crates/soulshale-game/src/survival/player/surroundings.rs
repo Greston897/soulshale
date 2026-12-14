@@ -129,7 +129,7 @@ fn water_splash(entity: &EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'
         let _ = (r.next_double(), r.next_double());
         i += 1;
     }
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     let id = e.id();
     crate::survival::play_sound(
         env.out,
@@ -393,7 +393,7 @@ fn apply_step(
         if hurt(entity, player, env, source, 4.0) {
             // `lavaHurt`: the player's own random.
             let pitch = 2.0 + player.survival.random.next_float() * 0.4;
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(env.seeds);
             play_sound(
                 env.out,
                 None,
@@ -640,7 +640,7 @@ pub(super) fn apply_block_effects(
         // `playEntityOnFireExtinguishedSound`: the player's own random.
         let r = &mut player.survival.random;
         let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(env.seeds);
         play_sound(
             env.out,
             Some(id),
