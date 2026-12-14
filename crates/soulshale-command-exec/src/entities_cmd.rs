@@ -149,7 +149,10 @@ pub fn run(
 
 /// The `effect` argument (`ResourceOrTagArgument` of `minecraft:mob_effect`, 26.4): the effect
 /// or the effects of the tag.
-fn effect_arg(args: &Args) -> Result<Vec<MobEffect>, CommandError> {
+fn effect_arg(
+    data: Option<&soulshale_game::player::play::GameData>,
+    args: &Args,
+) -> Result<Vec<MobEffect>, CommandError> {
     let by_name = |name: &str| {
         soulshale_data::registry::MOB_EFFECT
             .id(name)
@@ -167,20 +170,18 @@ fn effect_arg(args: &Args) -> Result<Vec<MobEffect>, CommandError> {
                 )
             })
         }
-        Some(GameValue::ResourceOrTag(ResourceOrTag::Tag(tag))) => {
-            Ok(soulshale_game::player::play::game_data()
-                .and_then(|d| {
-                    d.registry_tags
-                        .get("minecraft:mob_effect")
-                        .and_then(|t| t.get(tag.as_str()))
-                        .map(|ids| {
-                            ids.iter()
-                                .filter_map(|&id| MobEffect::from_id(i32::try_from(id).ok()?))
-                                .collect()
-                        })
-                })
-                .unwrap_or_default())
-        }
+        Some(GameValue::ResourceOrTag(ResourceOrTag::Tag(tag))) => Ok(data
+            .and_then(|d| {
+                d.registry_tags
+                    .get("minecraft:mob_effect")
+                    .and_then(|t| t.get(tag.as_str()))
+                    .map(|ids| {
+                        ids.iter()
+                            .filter_map(|&id| MobEffect::from_id(i32::try_from(id).ok()?))
+                            .collect()
+                    })
+            })
+            .unwrap_or_default()),
         _ => Err(missing("effect")),
     }
 }
@@ -231,8 +232,9 @@ fn effect_give(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
+    let level_data = env.level.game_data_arc().cloned();
     let targets = select::many(env, source, selector(args, "targets")?)?;
-    let effects = effect_arg(args)?;
+    let effects = effect_arg(level_data.as_deref(), args)?;
     if effects.is_empty() {
         return Err(CommandError::new("commands.effect.no_effects", vec![]));
     }
@@ -267,17 +269,27 @@ fn effect_give(
             let by = by.filter(|_| target.world == home);
             for instance in &instances {
                 let changed = if let Some((level, id)) = env.target_level(target) {
-                    add_queued_from(&mut level.entities, id, instance.clone(), by)
+                    add_queued_from(
+                        level_data.as_deref(),
+                        &mut level.entities,
+                        id,
+                        instance.clone(),
+                        by,
+                    )
                 } else {
                     // An entity of another world: applied on its world's thread; counted as
                     // added when its kind can be affected.
                     let instance = instance.clone();
                     let effect = instance.effect;
+                    let job_data = level_data.clone();
                     on_entity(env, target, move |entities, id, _, _| {
-                        add_queued(entities, id, instance);
+                        add_queued(job_data.as_deref(), entities, id, instance);
                     });
-                    soulshale_game::effect::can_be_affected(target.kind, effect)
-                        && !soulshale_game::effect::refuses_all_effects(target.kind)
+                    soulshale_game::effect::can_be_affected(
+                        level_data.as_deref(),
+                        target.kind,
+                        effect,
+                    ) && !soulshale_game::effect::refuses_all_effects(target.kind)
                 };
                 added += i32::from(changed);
             }
@@ -370,7 +382,7 @@ fn effect_clear(
             },
         );
     }
-    let effects = effect_arg(args)?;
+    let effects = effect_arg(env.level.game_data(), args)?;
     if effects.is_empty() {
         return Err(CommandError::new("commands.effect.no_effects", vec![]));
     }

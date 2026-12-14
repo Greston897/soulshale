@@ -3,7 +3,7 @@
 use super::{
     Bounds, DistancePredicate, EntityPart, EntityView, IdSet, ItemPredicate, LocationPredicate,
     MobEffectsPredicate, PlayerFacts, Res, SubPredicate, World, lenient_nbt, normalized_component,
-    object, string, want_entity_nbt,
+    object, string,
 };
 use crate::stats::{Stat, StatType};
 use serde_json::{Map, Value};
@@ -86,7 +86,13 @@ pub(super) struct PlayerPart {
 
 impl PlayerPart {
     /// `PlayerPredicate.matches(player, level, position)`.
-    fn matches(&self, p: &PlayerFacts<'_>, pos: Vec3, world: &dyn World) -> bool {
+    fn matches(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        p: &PlayerFacts<'_>,
+        pos: Vec3,
+        world: &dyn World,
+    ) -> bool {
         let level_ok = self.level.matches(f64::from(p.level));
         let food_ok = self.food.is_none_or(|(level, saturation)| {
             level.matches(f64::from(p.food.0)) && saturation.matches(f64::from(p.food.1))
@@ -117,7 +123,7 @@ impl PlayerPart {
                 p.own
                     && world
                         .looking_at()
-                        .is_some_and(|target| l.matches(target, world, Some(pos)))
+                        .is_some_and(|target| l.matches(data, target, world, Some(pos)))
             })
             && self.input_matches(p.input)
     }
@@ -217,17 +223,13 @@ impl EntityPredicate {
                 "minecraft:effects" => EntityPart::Effects(MobEffectsPredicate::parse(value)?),
                 "minecraft:components" => Self::components(value)?,
                 "minecraft:predicates" => {
-                    want_entity_nbt();
                     let mut out = Vec::new();
                     for (k, v) in object(value)? {
                         out.push(SubPredicate::parse(&qualify(k), v)?);
                     }
                     EntityPart::Predicates(out)
                 }
-                "minecraft:nbt" => {
-                    want_entity_nbt();
-                    EntityPart::Nbt(lenient_nbt(value)?)
-                }
+                "minecraft:nbt" => EntityPart::Nbt(lenient_nbt(value)?),
                 "minecraft:entity_tags" => {
                     let o = object(value)?;
                     let list = |k: &str| -> Res<Option<Vec<String>>> {
@@ -303,7 +305,6 @@ impl EntityPredicate {
 
     /// The `minecraft:components` sub-predicate.
     fn components(value: &Value) -> Res<EntityPart> {
-        want_entity_nbt();
         let mut out = Vec::new();
         for (k, v) in object(value)? {
             let name = qualify(k).into_owned();
@@ -467,10 +468,16 @@ impl EntityPredicate {
     }
 
     /// `matches(entity, level, position)`; `origin` is the position of the context.
-    pub fn matches(&self, e: &EntityView<'_>, world: &dyn World, origin: Option<Vec3>) -> bool {
+    pub fn matches(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        e: &EntityView<'_>,
+        world: &dyn World,
+        origin: Option<Vec3>,
+    ) -> bool {
         self.0.iter().all(|part| match part {
             EntityPart::Type(types) => types.contains("minecraft:entity_type", e.kind, world),
-            EntityPart::Location(l) => l.matches(world, e.pos),
+            EntityPart::Location(l) => l.matches(data, world, e.pos),
             EntityPart::SteppingOn(l) => {
                 if !e.on_ground {
                     return false;
@@ -482,7 +489,7 @@ impl EntityPredicate {
                     f64::from(below.y) + 0.5,
                     f64::from(below.z) + 0.5,
                 );
-                l.matches(world, center)
+                l.matches(data, world, center)
             }
             EntityPart::Distance(d) => origin.is_some_and(|o| d.matches(o, e.pos)),
             EntityPart::Flags(flags) => flags.iter().all(|(name, want)| {
@@ -509,16 +516,21 @@ impl EntityPredicate {
                     && slots.iter().all(|(slot, p)| {
                         e.equipment
                             .get(*slot)
-                            .is_some_and(|stack| p.test(stack, world))
+                            .is_some_and(|stack| p.test(data, stack, world))
                     })
             }
             EntityPart::Team(team) => e.team.as_deref() == Some(team.as_str()),
-            EntityPart::Player(part) => e.player.is_some_and(|p| part.matches(&p, e.pos, world)),
+            EntityPart::Player(part) => e
+                .player
+                .is_some_and(|p| part.matches(data, &p, e.pos, world)),
             EntityPart::Vehicle(p) => e
                 .vehicle
                 .as_ref()
-                .is_some_and(|v| p.matches(v, world, origin)),
-            EntityPart::Passenger(p) => e.passengers.iter().any(|v| p.matches(v, world, origin)),
+                .is_some_and(|v| p.matches(data, v, world, origin)),
+            EntityPart::Passenger(p) => e
+                .passengers
+                .iter()
+                .any(|v| p.matches(data, v, world, origin)),
             EntityPart::Effects(p) => p.matches(&e.effects),
             EntityPart::Components(expected) => expected.iter().all(|(name, value)| {
                 value.as_ref().is_some_and(|value| {
@@ -544,7 +556,7 @@ impl EntityPredicate {
                     .is_some_and(|n| fires.matches(f64::from(n)))
                     && struck
                         .as_ref()
-                        .is_none_or(|p| e.struck.iter().any(|s| p.matches(s, world, origin)))
+                        .is_none_or(|p| e.struck.iter().any(|s| p.matches(data, s, world, origin)))
             }
             EntityPart::Movement([x, y, z, speed, horizontal, vertical, fall]) => {
                 let m = e.movement;
@@ -565,6 +577,7 @@ impl EntityPredicate {
                     e.pos.z,
                 ));
                 l.matches(
+                    data,
                     world,
                     Vec3::new(
                         f64::from(below.x) + 0.5,
@@ -576,7 +589,7 @@ impl EntityPredicate {
             EntityPart::TargetedEntity(p) => e
                 .target
                 .as_ref()
-                .is_some_and(|t| p.matches(t, world, origin)),
+                .is_some_and(|t| p.matches(data, t, world, origin)),
             EntityPart::Sheep(sheared) => e
                 .sheared
                 .is_some_and(|s| sheared.is_none_or(|want| want == s)),
@@ -589,12 +602,14 @@ impl EntityPredicate {
             }
             EntityPart::Slots(slots) => slots.iter().all(|(refs, p)| {
                 refs.iter().any(|r| match r {
-                    SlotRef::Equipment(i) => e.equipment.get(*i).is_some_and(|s| p.test(s, world)),
+                    SlotRef::Equipment(i) => {
+                        e.equipment.get(*i).is_some_and(|s| p.test(data, s, world))
+                    }
                     SlotRef::Inventory(i) => e
                         .inventory
                         .as_ref()
                         .and_then(|inv| inv.get(*i))
-                        .is_some_and(|s| p.test(s, world)),
+                        .is_some_and(|s| p.test(data, s, world)),
                 })
             }),
             EntityPart::Unsupported => false,

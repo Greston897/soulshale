@@ -187,7 +187,7 @@ pub fn ambient_sound(_m: &MobData) -> Option<&'static str> {
     None
 }
 
-pub fn hurt_sound(m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     match (m.kind, is_tiny(m)) {
         (Kind::Slime, true) => "minecraft:entity.slime.hurt_small",
         (Kind::Slime, false) => "minecraft:entity.slime.hurt",
@@ -198,7 +198,7 @@ pub fn hurt_sound(m: &MobData) -> &'static str {
     }
 }
 
-pub fn death_sound(m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     match (m.kind, is_tiny(m)) {
         (Kind::Slime, true) => "minecraft:entity.slime.death_small",
         (Kind::Slime, false) => "minecraft:entity.slime.death",
@@ -331,7 +331,11 @@ pub fn register_goals(m: &mut MobData) {
 }
 
 /// `AbstractCubeMob.finalizeSpawn`: the babies of sulfur cube groups, then the spawn size.
-pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub fn finalize_spawn(
+    _data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     if m.kind == Kind::SulfurCube {
         // `AgeableMob.finalizeSpawn` (5 % babies after the first of a group).
         if ctx.group_index > 0 && m.random.next_float() <= 0.05 {
@@ -526,11 +530,11 @@ fn split(t: &mut Tick<'_, '_>) {
     for i in 0..count {
         let xd = ((i % 2) as f32 - 0.5) * offset;
         let zd = ((i / 2) as f32 - 0.5) * offset;
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&t.level.seeds);
         let old = t.mob_ref();
         let mut new = MobData::new(kind, seed);
         for e in old.effects.iter() {
-            crate::effect::living::add_to_mob(&mut new, e.clone());
+            crate::effect::living::add_to_mob(t.level.game_data(), &mut new, e.clone());
         }
         new.left_handed = old.left_handed;
         new.no_ai = old.no_ai;
@@ -548,7 +552,7 @@ fn split(t: &mut Tick<'_, '_>) {
         new.y_body_rot = if half == 1 { 0.0 } else { head };
         let y_rot = t.mob().random.next_float() * 360.0;
         let at = Vec3::new(pos.x + f64::from(xd), pos.y + 0.5, pos.z + f64::from(zd));
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(
             t.ents,
             t.level.network_ids(),
@@ -708,18 +712,27 @@ pub fn sulfur_persistent(m: &MobData) -> bool {
     has_body_item(m) || cs(m).is_some_and(|c| c.from_bucket)
 }
 
-fn in_tag(item: u16, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+fn in_tag(
+    data: Option<&crate::player::play::GameData>,
+    item: u16,
+    tag: soulshale_data::tags::ItemTag,
+) -> bool {
+    data.is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// `#sulfur_cube_food` (what babies eat).
-pub fn sulfur_is_food(item: u16) -> bool {
-    in_tag(item, "minecraft:sulfur_cube_food")
+pub fn sulfur_is_food(data: Option<&crate::player::play::GameData>, item: u16) -> bool {
+    in_tag(data, item, soulshale_data::tags::item::SULFUR_CUBE_FOOD)
 }
 
 /// `isSwallowableItem`.
-pub(crate) fn swallowable(s: &ItemStack) -> bool {
-    !s.is_empty() && in_tag(s.item, "minecraft:sulfur_cube_swallowable")
+pub(crate) fn swallowable(data: Option<&crate::player::play::GameData>, s: &ItemStack) -> bool {
+    !s.is_empty()
+        && in_tag(
+            data,
+            s.item,
+            soulshale_data::tags::item::SULFUR_CUBE_SWALLOWABLE,
+        )
 }
 
 /// `getEntityBounciness` of a sulfur cube (its archetypes' `bounciness`).
@@ -793,7 +806,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     }
 }
 
-pub fn save(m: &MobData, out: &mut Compound) {
+pub fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
     let c = cs(m).cloned().unwrap_or_default();
     out.insert("Size", c.size - 1);
     out.insert("wasOnGround", c.was_on_ground);
@@ -877,9 +890,9 @@ fn tempting_player(t: &mut Tick<'_, '_>) -> Option<EntityId> {
             .any(|&s| {
                 let stack = pd.inventory.equipment(s);
                 if baby {
-                    !stack.is_empty() && sulfur_is_food(stack.item)
+                    !stack.is_empty() && sulfur_is_food(t.level.game_data(), stack.item)
                 } else {
-                    swallowable(stack)
+                    swallowable(t.level.game_data(), stack)
                 }
             });
         let Some(e) = t.ents.store.get(id) else {
@@ -955,7 +968,7 @@ pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 let (Some(d), Some(e)) = (t.ents.item(id), t.ents.store.get(id)) else {
                     continue;
                 };
-                if d.pickup_delay > 0 || !swallowable(&d.stack) {
+                if d.pickup_delay > 0 || !swallowable(t.level.game_data(), &d.stack) {
                     continue;
                 }
                 let dist = e.pos().distance_to_sqr(p);

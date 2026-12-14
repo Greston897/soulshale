@@ -16,14 +16,17 @@ use crate::survival::Effect;
 use crate::survival::damage::{DamageKind, DamageTypes, tag};
 
 /// The death effects of a stack's `death_protection` component, `None` without one.
-pub fn death_protection(stack: &ItemStack) -> Option<Vec<ConsumeEffect>> {
+pub fn death_protection(
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+) -> Option<Vec<ConsumeEffect>> {
     if stack.is_empty() {
         return None;
     }
     let id = soulshale_data::registry::DATA_COMPONENT_TYPE.id("minecraft:death_protection")?;
     if let Some(p) = stack.patch() {
         if let Some(v) = p.get(id) {
-            return Some(decode_effects(v));
+            return Some(decode_effects(data, v));
         }
         if p.is_removed(id) {
             return None;
@@ -36,8 +39,11 @@ pub fn death_protection(stack: &ItemStack) -> Option<Vec<ConsumeEffect>> {
 }
 
 /// `DeathProtection.STREAM_CODEC`: the list of consume effects.
-fn decode_effects(bytes: &[u8]) -> Vec<ConsumeEffect> {
-    crate::consumable::read_effects(&mut Reader::new(bytes)).unwrap_or_default()
+fn decode_effects(
+    data: Option<&crate::player::play::GameData>,
+    bytes: &[u8],
+) -> Vec<ConsumeEffect> {
+    crate::consumable::read_effects(data, &mut Reader::new(bytes)).unwrap_or_default()
 }
 
 /// Whether damage of `kind` may be survived with a totem.
@@ -47,12 +53,13 @@ pub fn can_protect(types: &DamageTypes, kind: DamageKind) -> bool {
 
 /// The first hand (main, then off hand) that holds a death protection item, with its effects.
 pub fn protecting_hand(
+    data: Option<&crate::player::play::GameData>,
     main: &ItemStack,
     off: &ItemStack,
 ) -> Option<(EquipmentSlot, Vec<ConsumeEffect>)> {
-    death_protection(main)
+    death_protection(data, main)
         .map(|e| (EquipmentSlot::MainHand, e))
-        .or_else(|| death_protection(off).map(|e| (EquipmentSlot::OffHand, e)))
+        .or_else(|| death_protection(data, off).map(|e| (EquipmentSlot::OffHand, e)))
 }
 
 /// `DeathProtection.applyEffects` on an effect host (`random` rolls the probabilities): the
@@ -60,6 +67,7 @@ pub fn protecting_hand(
 /// (`PlaySoundConsumeEffect`) and `teleport_randomly` (diameter, directional particles)
 /// through `teleport`.
 pub fn apply_effects(
+    data: Option<&crate::player::play::GameData>,
     effects: &[ConsumeEffect],
     kind: soulshale_data::entity::EntityTypeId,
     host: &mut dyn EffectHost,
@@ -72,6 +80,7 @@ pub fn apply_effects(
             ConsumeEffect::PlaySound(name) => sound(name),
             &ConsumeEffect::Teleport(diameter, particles) => teleport(diameter, particles),
             _ => crate::effect::consume::apply_status_by(
+                data,
                 effect,
                 kind,
                 host,
@@ -85,6 +94,7 @@ pub fn apply_effects(
 /// `PlaySoundConsumeEffect.apply`: `playSound(null, entity.blockPosition(), sound,
 /// entity.getSoundSource(), 1, 1)`.
 pub fn play_consume_sound(
+    seeds: &crate::mob::Seeds,
     out: &mut Vec<Effect>,
     pos: soulshale_base::Vec3,
     sound: &str,
@@ -102,7 +112,7 @@ pub fn play_consume_sound(
         source,
         1.0,
         1.0,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(seeds),
     );
 }
 

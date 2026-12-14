@@ -208,5 +208,5 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     let id = t.id;
     living::entity_event(t, id, 4);
     sound(t, "minecraft:entity.ravager.attack", 1.0, 1.0);
-    combat::base_mob_attack(t, target)
+    combat::base_mob_attack(t.level.game_data(), t, target)
 }

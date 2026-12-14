@@ -111,11 +111,16 @@ impl WorldSurvival {
         global: &Global,
         frame: &std::sync::Arc<crate::frame::Frame>,
     ) {
+        let level_data = world.game_data_arc().cloned();
         self.ticking.clear();
         if !self.ahead.is_empty() {
             self.ahead = Vec::new();
         }
-        crate::scoreboard::update_criteria(&global.parts(), &mut world.entities);
+        crate::scoreboard::update_criteria(
+            level_data.as_deref(),
+            &global.parts(),
+            &mut world.entities,
+        );
         self.deliver(world, global, frame);
     }
 
@@ -195,6 +200,8 @@ impl WorldSurvival {
             {
                 let mut lend = player::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
                 let mut env = self.env(
+                    world_mut.game_data(),
+                    &world_mut.seeds,
                     &mut random,
                     level,
                     &rules,
@@ -239,6 +246,7 @@ impl WorldSurvival {
         frame: &std::sync::Arc<crate::frame::Frame>,
         removed: &mut Vec<EntityId>,
     ) {
+        let level_data = world.game_data_arc().cloned();
         let mut seen = Vec::new();
         for id in removed.drain(..) {
             // `ChunkMap.removeEntity` → `TrackedEntity.removePlayer`: everything the player saw
@@ -271,7 +279,11 @@ impl WorldSurvival {
                 player.connection.chunks.reset();
             }
         }
-        crate::scoreboard::update_criteria(&global.parts(), &mut world.entities);
+        crate::scoreboard::update_criteria(
+            level_data.as_deref(),
+            &global.parts(),
+            &mut world.entities,
+        );
         self.deliver(world, global, frame);
     }
 }

@@ -450,8 +450,9 @@ pub fn is_valid_vibration(
             .is_some_and(|e| e.kind() == soulshale_data::entity::ids::WARDEN)
             || level.entities.item(entity).is_some_and(|i| {
                 !i.stack.is_empty()
-                    && crate::player::play::game_data().is_some_and(|d| {
-                        d.item_in_tag(i.stack.item, "minecraft:dampens_vibrations")
+                    && level.game_data().is_some_and(|d| {
+                        d.tags
+                            .item(i.stack.item, soulshale_data::tags::item::DAMPENS_VIBRATIONS)
                     })
             })
         {

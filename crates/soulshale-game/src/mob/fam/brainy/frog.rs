@@ -235,7 +235,7 @@ pub(super) fn frog_brain() -> BrainSpec {
             SensorKind::NearestLivingEntities,
             SensorKind::HurtBy,
             super::sensor(super::Sensor::FrogAttackables),
-            SensorKind::Tempting(Some("minecraft:frog_food")),
+            SensorKind::Tempting(Some(soulshale_data::tags::item::FROG_FOOD)),
             SensorKind::IsInWater,
         ],
         activities: vec![core, idle, swim, lay_spawn, tongue, long_jump],
@@ -286,7 +286,7 @@ pub(super) fn tadpole_brain() -> BrainSpec {
             SensorKind::NearestLivingEntities,
             SensorKind::NearestPlayers,
             SensorKind::HurtBy,
-            SensorKind::Tempting(Some("minecraft:frog_food")),
+            SensorKind::Tempting(Some(soulshale_data::tags::item::FROG_FOOD)),
         ],
         activities: vec![core, idle],
         ..BrainSpec::default()
@@ -328,10 +328,17 @@ fn init_memories(m: &mut MobData, random: &mut impl RandomSource) {
 }
 
 /// `finalizeSpawn`: the variant of the biome, then the jump cooldown.
-pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
-    if let Some(v) =
-        crate::mob::variants::pick(crate::mob::variants::Variant::Frog, ctx, &mut m.random)
-    {
+pub fn finalize_spawn(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
+    if let Some(v) = crate::mob::variants::pick(
+        data,
+        crate::mob::variants::Variant::Frog,
+        ctx,
+        &mut m.random,
+    ) {
         state_mut(m).variant = v;
     }
     let mut r = m.random.clone();
@@ -361,7 +368,7 @@ pub fn can_eat(t: &Tick<'_, '_>, id: EntityId) -> bool {
     }) {
         return false;
     }
-    brain::sensor::in_entity_tag(t, id, "minecraft:frog_food")
+    brain::sensor::in_entity_tag(t, id, soulshale_data::tags::entity_type::FROG_FOOD)
 }
 
 /// The size of a cube mob (its width / 0.52).
@@ -489,7 +496,7 @@ fn set_tadpole_age(t: &mut Tick<'_, '_>, age: i32) {
                 BlockPos::containing(p.x, p.y, p.z)
             });
             let mut ctx = SpawnContext::at(t.level, pos, super::SpawnReason::Conversion);
-            crate::mob::kinds::finalize_spawn(m, &mut ctx, t.env.random);
+            crate::mob::kinds::finalize_spawn(t.level.game_data(), m, &mut ctx, t.env.random);
             m.persistent = true;
             m.baby = false;
             m.age = 0;
@@ -819,7 +826,7 @@ fn eat_entity(t: &mut Tick<'_, '_>) {
         return;
     }
     let target_kind = t.ents.mob(target).map(|m| m.kind);
-    crate::mob::combat::mob_attack(t, target);
+    crate::mob::combat::mob_attack(t.level.game_data(), t, target);
     if !t.exists() {
         return;
     }
@@ -832,7 +839,8 @@ fn eat_entity(t: &mut Tick<'_, '_>) {
                 _ => "minecraft:ochre_froglight",
             };
             if let Some(p) = bh::entity_pos(t, target) {
-                let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+                let (uuid, y_rot, velocity, item_random) =
+                    crate::mob::new_item_entity(&t.level.seeds);
                 t.env.out.push(crate::survival::Effect::DropItem {
                     dropper: None,
                     random: item_random,

@@ -139,6 +139,7 @@ impl Run {
     /// as `advancement#criterion`.
     fn fire(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         pos: Vec3,
         vehicle: Option<Box<EntityView<'static>>>,
         event: Event,
@@ -153,8 +154,11 @@ impl Run {
             event.kind()
         );
         self.progress.trigger(event);
-        self.progress
-            .process([], &TriggerContext::new(&world, &player, &self.inventory));
+        self.progress.process(
+            data,
+            [],
+            &TriggerContext::new(&world, &player, &self.inventory),
+        );
         let mut new: Vec<String> = self.done().difference(&before).cloned().collect();
         new.sort();
         new
@@ -175,6 +179,7 @@ impl Run {
 
 #[test]
 fn vanilla_advancements_through_scripted_events() {
+    let game_data: Option<&crate::player::play::GameData> = None;
     let pack = pack();
     let files = json_files(&pack.join("data/minecraft/advancement"));
     let set = Arc::new(Advancements::load(&files));
@@ -186,19 +191,20 @@ fn vanilla_advancements_through_scripted_events() {
         inventory: PlayerInventory::default(),
     };
     let at = Vec3::new(0.5, 64.0, 0.5);
-    combat_events(&mut run, at);
-    mob_interaction_events(&mut run, at);
-    player_state_events(&mut run, at);
-    block_and_menu_events(&mut run, at);
-    village_events(&mut run, at);
+    combat_events(game_data, &mut run, at);
+    mob_interaction_events(game_data, &mut run, at);
+    player_state_events(game_data, &mut run, at);
+    block_and_menu_events(game_data, &mut run, at);
+    village_events(game_data, &mut run, at);
 }
 
 /// Combat: kills and blocked arrows.
-fn combat_events(run: &mut Run, at: Vec3) {
+fn combat_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
     let player = || Some(entity("minecraft:player", at));
     let zombie = entity("minecraft:zombie", Vec3::new(3.0, 64.0, 0.0));
     let hit = damage("minecraft:player_attack", 0, player());
     let killed = run.fire(
+        data,
         at,
         None,
         Event::Killed(TriggerKind::PLAYER_KILLED_ENTITY, zombie, Box::new(hit)),
@@ -212,6 +218,7 @@ fn combat_events(run: &mut Run, at: Vec3) {
         Some(entity("minecraft:skeleton", at)),
     );
     let blocked = run.fire(
+        data,
         at,
         None,
         Event::EntityHurtPlayer(Box::new(DamageEvent {
@@ -228,27 +235,38 @@ fn combat_events(run: &mut Run, at: Vec3) {
 }
 
 /// Mob interactions: summons, breeding, taming, leads, riding, lightning.
-fn mob_interaction_events(run: &mut Run, at: Vec3) {
+fn mob_interaction_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
     let golem = entity("minecraft:iron_golem", at);
-    let summoned = run.fire(at, None, Event::Entity(TriggerKind::SUMMONED_ENTITY, golem));
+    let summoned = run.fire(
+        data,
+        at,
+        None,
+        Event::Entity(TriggerKind::SUMMONED_ENTITY, golem),
+    );
     assert_eq!(
         summoned,
         ["minecraft:adventure/summon_iron_golem#summoned_golem"]
     );
     let cow = || entity("minecraft:cow", at);
-    let bred = run.fire(at, None, Event::BredAnimals(cow(), cow(), Some(cow())));
+    let bred = run.fire(
+        data,
+        at,
+        None,
+        Event::BredAnimals(cow(), cow(), Some(cow())),
+    );
     assert!(bred.contains(&"minecraft:husbandry/breed_an_animal#bred".to_owned()));
     assert!(bred.contains(&"minecraft:husbandry/bred_all_animals#minecraft:cow".to_owned()));
     let mut cat = entity("minecraft:cat", at);
     cat.components
         .push(("minecraft:cat/variant", "minecraft:black".to_owned()));
-    let tamed = run.fire(at, None, Event::Entity(TriggerKind::TAME_ANIMAL, cat));
+    let tamed = run.fire(data, at, None, Event::Entity(TriggerKind::TAME_ANIMAL, cat));
     assert!(tamed.contains(&"minecraft:husbandry/tame_an_animal#tamed_animal".to_owned()));
     assert!(tamed.contains(&"minecraft:husbandry/complete_catalogue#minecraft:black".to_owned()));
     let mut frog = entity("minecraft:frog", at);
     frog.components
         .push(("minecraft:frog/variant", "minecraft:cold".to_owned()));
     let leashed = run.fire(
+        data,
         at,
         None,
         Event::EntityItem(
@@ -266,7 +284,12 @@ fn mob_interaction_events(run: &mut Run, at: Vec3) {
         EntityView::new("minecraft:player", at),
         EntityView::new("minecraft:goat", at),
     ];
-    let riding = run.fire(at, Some(boat), Event::Player(TriggerKind::STARTED_RIDING));
+    let riding = run.fire(
+        data,
+        at,
+        Some(boat),
+        Event::Player(TriggerKind::STARTED_RIDING),
+    );
     assert_eq!(
         riding,
         ["minecraft:husbandry/ride_a_boat_with_a_goat#ride_a_boat_with_a_goat"]
@@ -274,6 +297,7 @@ fn mob_interaction_events(run: &mut Run, at: Vec3) {
     let mut bolt = entity("minecraft:lightning_bolt", Vec3::new(10.0, 64.0, 0.0));
     bolt.lightning_fires = Some(0);
     let struck = run.fire(
+        data,
         at,
         None,
         Event::LightningStrike(bolt, vec![EntityView::new("minecraft:villager", at)]),
@@ -287,15 +311,21 @@ fn mob_interaction_events(run: &mut Run, at: Vec3) {
 }
 
 /// Player state: travel, levitation, falls, totems, vibrations.
-fn player_state_events(run: &mut Run, at: Vec3) {
+fn player_state_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
     let far = Vec3::new(7000.5, 64.0, 0.5);
-    let travelled = run.fire(far, None, Event::Distance(TriggerKind::NETHER_TRAVEL, at));
+    let travelled = run.fire(
+        data,
+        far,
+        None,
+        Event::Distance(TriggerKind::NETHER_TRAVEL, at),
+    );
     assert_eq!(travelled, ["minecraft:nether/fast_travel#travelled"]);
     let up = Vec3::new(0.5, 115.0, 0.5);
-    let levitated = run.fire(up, None, Event::Levitation(at, 100));
+    let levitated = run.fire(data, up, None, Event::Levitation(at, 100));
     assert_eq!(levitated, ["minecraft:end/levitate#levitated"]);
     let bottom = Vec3::new(0.5, -60.0, 0.5);
     let fell = run.fire(
+        data,
         bottom,
         None,
         Event::Distance(TriggerKind::FALL_FROM_HEIGHT, Vec3::new(0.5, 320.0, 0.5)),
@@ -306,6 +336,7 @@ fn player_state_events(run: &mut Run, at: Vec3) {
     );
     let strider = entity("minecraft:strider", at);
     let lava = run.fire(
+        data,
         Vec3::new(60.5, 64.0, 0.5),
         Some(strider),
         Event::Distance(TriggerKind::RIDE_ENTITY_IN_LAVA, at),
@@ -315,12 +346,13 @@ fn player_state_events(run: &mut Run, at: Vec3) {
         ["minecraft:nether/ride_strider_in_overworld_lava#ride_entity_distance"]
     );
     let totem = run.fire(
+        data,
         at,
         None,
         Event::Item(TriggerKind::USED_TOTEM, stack("minecraft:totem_of_undying")),
     );
     assert_eq!(totem, ["minecraft:adventure/totem_of_undying#used_totem"]);
-    let avoided = run.fire(at, None, Event::Player(TriggerKind::AVOID_VIBRATION));
+    let avoided = run.fire(data, at, None, Event::Player(TriggerKind::AVOID_VIBRATION));
     assert_eq!(
         avoided,
         ["minecraft:adventure/avoid_vibration#avoid_vibration"]
@@ -328,37 +360,40 @@ fn player_state_events(run: &mut Run, at: Vec3) {
 }
 
 /// Blocks and menus: beacons, brewing, enchanting, targets, honey, loot.
-fn block_and_menu_events(run: &mut Run, at: Vec3) {
-    let beacon = run.fire(at, None, Event::ConstructBeacon(4));
+fn block_and_menu_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
+    let beacon = run.fire(data, at, None, Event::ConstructBeacon(4));
     assert!(beacon.contains(&"minecraft:nether/create_beacon#beacon".to_owned()));
     assert!(beacon.contains(&"minecraft:nether/create_full_beacon#beacon".to_owned()));
     let brewed = run.fire(
+        data,
         at,
         None,
         Event::BrewedPotion(Some("minecraft:awkward".to_owned())),
     );
     assert_eq!(brewed, ["minecraft:nether/brew_potion#potion"]);
     let enchanted = run.fire(
+        data,
         at,
         None,
         Event::EnchantedItem(stack("minecraft:iron_sword"), 1),
     );
     assert_eq!(enchanted, ["minecraft:story/enchant_item#enchanted_item"]);
     let near = entity("minecraft:arrow", Vec3::new(5.0, 64.0, 0.0));
-    let got = &run.fire(at, None, Event::TargetHit(near, 15));
+    let got = &run.fire(data, at, None, Event::TargetHit(near, 15));
     assert!(got.is_empty(), "{got:?}");
     let shot = entity("minecraft:arrow", Vec3::new(40.0, 64.0, 0.0));
-    let bullseye = run.fire(at, None, Event::TargetHit(shot, 15));
+    let bullseye = run.fire(data, at, None, Event::TargetHit(shot, 15));
     assert_eq!(bullseye, ["minecraft:adventure/bullseye#bullseye"]);
     let honey = BlockId::by_name("minecraft:honey_block")
         .unwrap()
         .default_state();
-    let slid = run.fire(at, None, Event::SlideDownBlock(honey));
+    let slid = run.fire(data, at, None, Event::SlideDownBlock(honey));
     assert_eq!(
         slid,
         ["minecraft:adventure/honey_block_slide#honey_block_slide"]
     );
     let looted = run.fire(
+        data,
         at,
         None,
         Event::GenerateLoot("minecraft:chests/bastion_bridge".to_owned()),
@@ -370,9 +405,10 @@ fn block_and_menu_events(run: &mut Run, at: Vec3) {
 }
 
 /// Villages, raids and weapons.
-fn village_events(run: &mut Run, at: Vec3) {
+fn village_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
     let villager = || entity("minecraft:villager", at);
     let traded = run.fire(
+        data,
         at,
         None,
         Event::EntityItem(
@@ -383,19 +419,20 @@ fn village_events(run: &mut Run, at: Vec3) {
     );
     assert_eq!(traded, ["minecraft:adventure/trade#traded"]);
     let cured = run.fire(
+        data,
         at,
         None,
         Event::CuredZombieVillager(entity("minecraft:zombie_villager", at), villager()),
     );
     assert_eq!(cured, ["minecraft:story/cure_zombie_villager#cured_zombie"]);
-    let struck = run.fire(at, None, Event::ChanneledLightning(vec![*villager()]));
+    let struck = run.fire(data, at, None, Event::ChanneledLightning(vec![*villager()]));
     assert_eq!(
         struck,
         ["minecraft:adventure/very_very_frightening#struck_villager"]
     );
-    let got = &run.fire(at, None, Event::SpearMobs(4));
+    let got = &run.fire(data, at, None, Event::SpearMobs(4));
     assert!(got.is_empty(), "{got:?}");
-    let speared = run.fire(at, None, Event::SpearMobs(5));
+    let speared = run.fire(data, at, None, Event::SpearMobs(5));
     assert_eq!(
         speared,
         ["minecraft:adventure/spear_many_mobs#spear_many_mobs"]
@@ -404,14 +441,20 @@ fn village_events(run: &mut Run, at: Vec3) {
         .unwrap()
         .default_state();
     let no_silk_touch = Event::BeeNestDestroyed(nest, stack("minecraft:iron_axe"), 3);
-    let got = &run.fire(at, None, no_silk_touch);
+    let got = &run.fire(data, at, None, no_silk_touch);
     assert!(got.is_empty(), "{got:?}");
-    let hero = run.fire(at, None, Event::Player(TriggerKind::HERO_OF_THE_VILLAGE));
+    let hero = run.fire(
+        data,
+        at,
+        None,
+        Event::Player(TriggerKind::HERO_OF_THE_VILLAGE),
+    );
     assert_eq!(
         hero,
         ["minecraft:adventure/hero_of_the_village#hero_of_the_village"]
     );
     let shot = run.fire(
+        data,
         at,
         None,
         Event::Item(TriggerKind::SHOT_CROSSBOW, stack("minecraft:crossbow")),

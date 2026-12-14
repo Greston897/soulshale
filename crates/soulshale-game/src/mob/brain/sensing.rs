@@ -80,7 +80,7 @@ pub fn visibility_percent(t: &Tick<'_, '_>, id: EntityId) -> f64 {
         if stack.is_empty() {
             continue;
         }
-        if let Some(factor) = mob_visibility(stack, viewer)
+        if let Some(factor) = mob_visibility(t.level.game_data(), stack, viewer)
             && crate::item::equippable_slot(stack) == Some(slot)
         {
             v *= f64::from(factor);
@@ -233,6 +233,7 @@ pub fn entity_is_visible(t: &mut Tick<'_, '_>, id: EntityId) -> bool {
 /// The factor of a stack's `mob_visibility` for a targeting entity type (`None` when it does
 /// not apply): the patched component, or the mob heads' own (their mob at 0.5).
 fn mob_visibility(
+    data: Option<&crate::player::play::GameData>,
     stack: &crate::item::ItemStack,
     viewer: soulshale_data::entity::EntityTypeId,
 ) -> Option<f32> {
@@ -244,7 +245,7 @@ fn mob_visibility(
             let n = r.varint().ok()?;
             let targets = if n == 0 {
                 let tag = r.string(32767).ok()?.to_owned();
-                crate::effect::entity_in_tag(viewer, &tag)
+                crate::effect::entity_in_named_tag(data, viewer, &tag)
             } else {
                 let mut found = false;
                 for _ in 1..n {

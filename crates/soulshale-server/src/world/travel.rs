@@ -472,7 +472,10 @@ impl ServerWorld {
         let dimension = self.dimension.clone();
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
+        let game = global.world.game();
         let mut env = self.survival.env(
+            Some(&*game),
+            &self.level.seeds,
             &mut random,
             state,
             &rules,

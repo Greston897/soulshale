@@ -675,9 +675,12 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
             let dx = (x - eye.x).max(eye.x - (x + 1.0)).max(0.0);
             let dy = (y - eye.y).max(eye.y - (y + 1.0)).max(0.0);
             let dz = (z - eye.z).max(eye.z - (z + 1.0)).max(0.0);
-            let range =
-                crate::player::play::interaction_ranges(&player.inventory, player.game_mode).0
-                    + 4.0;
+            let range = crate::player::play::interaction_ranges(
+                level.game_data(),
+                &player.inventory,
+                player.game_mode,
+            )
+            .0 + 4.0;
             dx * dx + dy * dy + dz * dz < range * range
         })
     });

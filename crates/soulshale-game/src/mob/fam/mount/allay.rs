@@ -388,7 +388,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
     let inv = std::mem::take(&mut allay_mut(m).inventory);
     let mut held = m.equipment.get(EquipmentSlot::MainHand).clone();
     // The held item is guaranteed (`dropEquipment`), not by chance, unless it vanishes.
-    if crate::mob::equipment::prevents_drop(&held) {
+    if crate::mob::equipment::prevents_drop(h.level.game_data(), &held) {
         held = ItemStack::default();
     } else {
         m.equipment
@@ -404,7 +404,7 @@ fn drop_at(env: &mut Env<'_>, pos: Vec3, stack: ItemStack) {
     if stack.is_empty() {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -439,7 +439,7 @@ pub fn throw_item(
     // `new ItemEntity(...)`: its random motion is replaced by the throw.
     let dir = (target - pos).normalize();
     let v = Vec3::new(dir.x * velocity.x, dir.y * velocity.y, dir.z * velocity.z);
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: Some((e.uuid(), e.kind())),
         random: item_random,
@@ -528,8 +528,10 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     };
     let a = allay(m);
     let held = m.equipment.get(EquipmentSlot::MainHand).clone();
-    let duplicates = crate::player::play::game_data()
-        .is_some_and(|d| d.item_in_tag(ix.stack.item, "minecraft:duplicates_allays"));
+    let duplicates = ix.level.game_data().is_some_and(|d| {
+        d.tags
+            .item(ix.stack.item, soulshale_data::tags::item::DUPLICATES_ALLAYS)
+    });
     if a.dancing && duplicates && a.duplication_cooldown == 0 {
         duplicate(ix);
         animal::entity_event(ix.ents, ix.env, ix.target, 18);
@@ -598,6 +600,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 /// `level.playSound(player, this, sound, NEUTRAL, 2, 1)`.
 fn sound_for_player(ix: &mut Interact<'_, '_>, sound: &str) {
     crate::survival::play_entity_sound(
+        &ix.level.seeds,
         ix.env.out,
         ix.ents,
         Some(ix.player),
@@ -643,7 +646,7 @@ pub fn duplicate_allay(
     target: EntityId,
 ) -> Option<EntityId> {
     let pos = ents.store.get(target).map(|e| e.pos())?;
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let mut child = MobData::new(Kind::Allay, seed);
     child.persistent = true;
     allay_mut(&mut child).duplication_cooldown = DUPLICATION_COOLDOWN_TICKS;
@@ -653,7 +656,7 @@ pub fn duplicate_allay(
     if let Some(mut e) = ents.store.get_mut(target) {
         e.mark_data_dirty();
     }
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let id = crate::mob::spawn(
         ents,
         level.network_ids(),

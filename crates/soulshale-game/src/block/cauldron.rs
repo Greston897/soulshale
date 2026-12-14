@@ -133,8 +133,12 @@ fn use_item_on(
             return ItemInteraction::Done(Interaction::Success);
         }
     } else if water {
-        let dye_removable = crate::player::play::game_data()
-            .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:cauldron_can_remove_dye"));
+        let dye_removable = level.game_data().is_some_and(|d| {
+            d.tags.item(
+                stack.item,
+                soulshale_data::tags::item::CAULDRON_CAN_REMOVE_DYE,
+            )
+        });
         if dye_removable {
             return dyed_item(level, state, pos, ctx, stack);
         }

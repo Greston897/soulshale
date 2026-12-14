@@ -704,40 +704,41 @@ impl Environment {
     /// attributes the simulation reads, from the installed attribute layers at `inputs`
     /// (unchanged without data): sky darkness, the day timeline's flags and chances, the
     /// weather, and which attributes a biome changes.
-    pub fn set_attributes(&mut self, inputs: &crate::level::attributes::LevelEnvironment) {
+    pub fn set_attributes(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        inputs: &crate::level::attributes::LevelEnvironment,
+    ) {
         use crate::environment::attr;
         let (raining, thundering) = inputs.weather.map_or((false, false), |(rain, thunder)| {
             (f64::from(rain) > 0.2, f64::from(thunder) > 0.9)
         });
         self.raining = raining;
         self.thundering = thundering;
-        crate::player::play::with_game_data(|data| {
-            let Some(data) = data else {
-                return;
-            };
-            let a = &data.environment;
-            inputs.with_sample(None, |at| {
-                // `(int)(15.0F - getDimensionValue(SKY_LIGHT_LEVEL))`.
-                #[allow(
-                    clippy::cast_possible_truncation,
-                    reason = "Java's float to int cast of a value in 0..=15"
-                )]
-                let sky_darken = (15.0 - a.float_value(attr::SKY_LIGHT_LEVEL, at)) as i32;
-                self.sky_darken = sky_darken;
-                self.monsters_burn = a.bool_value(attr::MONSTERS_BURN, at);
-                self.bees_stay_in_hive = a.bool_value(attr::BEES_STAY_IN_HIVE, at);
-                self.creaking_active = a.bool_value(attr::CREAKING_ACTIVE, at);
-                self.eyeblossom_open = a.tri_state_value(attr::EYEBLOSSOM_OPEN, at);
-                self.nether_portal_spawns_piglins =
-                    a.bool_value(attr::NETHER_PORTAL_SPAWNS_PIGLIN, at);
-                self.can_pillager_patrol_spawn = a.bool_value(attr::CAN_PILLAGER_PATROL_SPAWN, at);
-                self.turtle_egg_hatch_chance = a.float_value(attr::TURTLE_EGG_HATCH_CHANCE, at);
-                self.cat_waking_up_gift_chance = a.float_value(attr::CAT_WAKING_UP_GIFT_CHANCE, at);
-                self.sun_angle = a.float_value(attr::SUN_ANGLE, at);
-                self.surface_slime_chance = a.float_value(attr::SURFACE_SLIME_SPAWN_CHANCE, at);
-                self.positional_attributes = a.positional();
-                self.varying_attributes = a.positional() | a.time_based();
-            });
+        let Some(data) = game_data else {
+            return;
+        };
+        let a = &data.environment;
+        inputs.with_sample(None, |at| {
+            // `(int)(15.0F - getDimensionValue(SKY_LIGHT_LEVEL))`.
+            #[allow(
+                clippy::cast_possible_truncation,
+                reason = "Java's float to int cast of a value in 0..=15"
+            )]
+            let sky_darken = (15.0 - a.float_value(attr::SKY_LIGHT_LEVEL, at)) as i32;
+            self.sky_darken = sky_darken;
+            self.monsters_burn = a.bool_value(attr::MONSTERS_BURN, at);
+            self.bees_stay_in_hive = a.bool_value(attr::BEES_STAY_IN_HIVE, at);
+            self.creaking_active = a.bool_value(attr::CREAKING_ACTIVE, at);
+            self.eyeblossom_open = a.tri_state_value(attr::EYEBLOSSOM_OPEN, at);
+            self.nether_portal_spawns_piglins = a.bool_value(attr::NETHER_PORTAL_SPAWNS_PIGLIN, at);
+            self.can_pillager_patrol_spawn = a.bool_value(attr::CAN_PILLAGER_PATROL_SPAWN, at);
+            self.turtle_egg_hatch_chance = a.float_value(attr::TURTLE_EGG_HATCH_CHANCE, at);
+            self.cat_waking_up_gift_chance = a.float_value(attr::CAT_WAKING_UP_GIFT_CHANCE, at);
+            self.sun_angle = a.float_value(attr::SUN_ANGLE, at);
+            self.surface_slime_chance = a.float_value(attr::SURFACE_SLIME_SPAWN_CHANCE, at);
+            self.positional_attributes = a.positional();
+            self.varying_attributes = a.positional() | a.time_based();
         });
     }
 
@@ -1078,15 +1079,20 @@ impl std::fmt::Debug for Tick<'_, '_> {
 /// `Mob.getControllingPassenger` for mob riders: the first passenger of a mob with AI when it
 /// is a mob that can control vehicles (not in `#non_controlling_rider`). Player controllers
 /// (saddled horses, pigs, striders) are not mobs and never steer through the AI.
-pub fn controlling_mob_passenger(ents: &Entities, vehicle: EntityId) -> Option<EntityId> {
+pub fn controlling_mob_passenger(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    vehicle: EntityId,
+) -> Option<EntityId> {
     let &first = ents.passengers_of(vehicle).first()?;
     if ents.mob(vehicle)?.no_ai {
         return None;
     }
     let rider = ents.mob(first)?;
-    let passive = crate::entity_tags::has(
+    let passive = crate::tags::entity_known(
+        data,
         rider.kind.type_id(),
-        crate::entity_tags::bit::NON_CONTROLLING_RIDER,
+        soulshale_data::tags::entity_type::NON_CONTROLLING_RIDER,
     )
     .unwrap_or(matches!(
         rider.kind,
@@ -1096,17 +1102,25 @@ pub fn controlling_mob_passenger(ents: &Entities, vehicle: EntityId) -> Option<E
 }
 
 /// `hasControllingPassenger`: a player steers `vehicle` or a mob rider does.
-pub fn has_controlling_passenger(ents: &Entities, vehicle: EntityId) -> bool {
+pub fn has_controlling_passenger(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    vehicle: EntityId,
+) -> bool {
     ents.passengers_of(vehicle)
         .first()
         .is_some_and(|&p| crate::riding::controls(ents, p, vehicle))
-        || controlling_mob_passenger(ents, vehicle).is_some()
+        || controlling_mob_passenger(data, ents, vehicle).is_some()
 }
 
 /// `getControlledVehicle() instanceof Mob`: the mob vehicle `id` steers.
-pub fn controlled_mob_vehicle(ents: &Entities, id: EntityId) -> Option<EntityId> {
+pub fn controlled_mob_vehicle(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    id: EntityId,
+) -> Option<EntityId> {
     let vehicle = ents.vehicle_of(id)?;
-    (controlling_mob_passenger(ents, vehicle) == Some(id)).then_some(vehicle)
+    (controlling_mob_passenger(data, ents, vehicle) == Some(id)).then_some(vehicle)
 }
 
 /// `getRootVehicle`: the lowest vehicle under `id`, or `id` itself.
@@ -1119,9 +1133,13 @@ pub fn root_vehicle(ents: &Entities, id: EntityId) -> EntityId {
 }
 
 /// The end of the [`controlled_mob_vehicle`] chain from `id` (`getNavigation` recurses).
-pub fn nav_owner(ents: &Entities, id: EntityId) -> EntityId {
+pub fn nav_owner(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    id: EntityId,
+) -> EntityId {
     let mut owner = id;
-    while let Some(v) = controlled_mob_vehicle(ents, owner) {
+    while let Some(v) = controlled_mob_vehicle(data, ents, owner) {
         if v == id {
             break;
         }
@@ -1205,7 +1223,7 @@ pub fn tick(
         let kind = t.mob_ref().kind;
         let skeleton = kind == Kind::Skeleton || fam::undead::skeletons::is_skeleton(kind);
         if skeleton
-            && let Some(body) = controlled_mob_vehicle(t.ents, id)
+            && let Some(body) = controlled_mob_vehicle(t.level.game_data(), t.ents, id)
                 .and_then(|v| t.ents.mob(v))
                 .filter(|v| is_pathfinder_mob(v.kind))
                 .map(|v| v.y_body_rot)

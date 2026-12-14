@@ -6,7 +6,10 @@ use super::*;
 /// `getSoundSet` of pigs, cows and chickens: the ambient, hurt, death and eat sound events of
 /// the mob's sound variant (`entity.<kind>[_<variant>]`; babies of pigs and chickens use
 /// `entity.baby_<kind>`).
-pub(super) fn farm_sound_set(m: &MobData) -> [&'static str; 4] {
+pub(super) fn farm_sound_set(
+    game_data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+) -> [&'static str; 4] {
     macro_rules! sets {
         ($key:expr; $($p:literal)*) => {
             match $key {
@@ -26,9 +29,8 @@ pub(super) fn farm_sound_set(m: &MobData) -> [&'static str; 4] {
         };
     }
     let (_, sound) = farm_variants(m.kind);
-    let data = crate::player::play::game_data();
     let data = ["ambient", "hurt", "death", "eat"].map(|k| {
-        data.as_ref()
+        game_data
             .and_then(|d| d.variants.sound(sound, m.sound_variant, m.baby, k))
             .filter(|s| !s.is_empty())
     });

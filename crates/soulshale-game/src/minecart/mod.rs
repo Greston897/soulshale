@@ -471,7 +471,7 @@ fn update_fluids(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Enti
             SoundSource::Neutral,
             volume,
             pitch,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(env.seeds),
         );
         crate::survival::game_event(
             env.out,
@@ -671,7 +671,7 @@ fn prime_fuse(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, cause: Optio
         SoundSource::Blocks,
         1.0,
         1.0,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
 }
 
@@ -962,7 +962,7 @@ pub(crate) fn spawn_at_location(
     stack: ItemStack,
     dropper: Option<(u128, soulshale_data::entity::EntityTypeId)>,
 ) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper,
         random: item_random,
@@ -1000,7 +1000,7 @@ pub(crate) fn drop_contents(env: &mut Env<'_>, pos: Vec3, items: &[ItemStack]) {
             let velocity = Vec3::new(triangle(0.0), triangle(0.2), triangle(0.0));
             // `new ItemEntity(level, x, y, z, stack)` draws its yaw and first motion from the
             // item's own random.
-            let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+            let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
             env.out.push(Effect::DropItem {
                 dropper: None,
                 random: item_random,
@@ -1092,8 +1092,12 @@ pub fn interact(
             // `MinecartFurnace.interact`: coal or charcoal adds 3600 ticks of fuel and pushes
             // the minecart away from the player.
             let stack = crate::mob::animal::held(ents, player, hand);
-            let fuel = crate::player::play::game_data()
-                .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:furnace_minecart_fuel"));
+            let fuel = env.data.is_some_and(|d| {
+                d.tags.item(
+                    stack.item,
+                    soulshale_data::tags::item::FURNACE_MINECART_FUEL,
+                )
+            });
             let ppos = ents.store.get(player).map(|e| e.pos());
             let mpos = ents.store.get(target).map(|e| e.pos());
             if let (Some(ppos), Some(mpos)) = (ppos, mpos)
@@ -1164,14 +1168,14 @@ pub fn use_item_on(
         f64::from(pos.y) + 0.0625 + offset,
         f64::from(pos.z) + 0.5,
     );
-    let mut data = MinecartData::new(kind, crate::survival::sound_seed());
+    let mut data = MinecartData::new(kind, crate::survival::sound_seed(&level.seeds));
     data.custom_name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
     let id = spawn(
         ents,
         network_ids,
-        crate::block::tnt::insecure_uuid(),
+        crate::block::tnt::insecure_uuid(&level.seeds),
         at,
         Rotation::default(),
         data,
@@ -1236,7 +1240,7 @@ pub fn dispense(
         }
     };
     let at = Vec3::new(x, y + offset, z);
-    let mut data = MinecartData::new(kind, crate::survival::sound_seed());
+    let mut data = MinecartData::new(kind, crate::survival::sound_seed(&level.seeds));
     data.custom_name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
@@ -1244,7 +1248,7 @@ pub fn dispense(
     let id = spawn(
         &mut level.entities,
         &network_ids,
-        crate::block::tnt::insecure_uuid(),
+        crate::block::tnt::insecure_uuid(&level.seeds),
         at,
         Rotation::default(),
         data,

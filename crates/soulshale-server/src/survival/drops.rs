@@ -11,7 +11,9 @@ use crate::global::Global;
 
 /// The item entities of [`Effect::DropItem`]s (`addFreshEntity`) and the experience orbs of
 /// [`Effect::Experience`]s. `random` is the level random.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(super) fn spawn_drops(
+    seeds: &soulshale_game::mob::Seeds,
     effects: &[Effect],
     entities: &mut Entities,
     level: Option<&Level>,
@@ -34,7 +36,7 @@ pub(super) fn spawn_drops(
                 });
             }
         }
-        award_experience(effect, entities, level, network_ids, random);
+        award_experience(seeds, effect, entities, level, network_ids, random);
         if let Effect::SpawnMob {
             kind,
             pos,
@@ -43,7 +45,7 @@ pub(super) fn spawn_drops(
         } = effect
             && let Some(kind) = soulshale_game::mob::Kind::of(*kind)
         {
-            let (uuid, seed) = soulshale_game::experience_orb::with_entity_random(|r| {
+            let (uuid, seed) = soulshale_game::experience_orb::with_entity_random(seeds, |r| {
                 (soulshale_game::mob::random_uuid(r), r.next_long())
             });
             let rot = soulshale_world::entity::Rotation {
@@ -60,7 +62,8 @@ pub(super) fn spawn_drops(
         }
         if let Effect::RespawnShoulder { tag, pos, owner } = effect {
             // `EntityType.create(tag, LOAD)`, `setOwner`, `setPos`, `addWithUUID`.
-            let seed = soulshale_game::experience_orb::with_entity_random(RandomSource::next_long);
+            let seed =
+                soulshale_game::experience_orb::with_entity_random(seeds, RandomSource::next_long);
             if let Some(mut loaded) = soulshale_game::mob::nbt::load_mob(tag, seed) {
                 loaded.data.owner = Some(*owner);
                 let id = soulshale_game::mob::spawn(
@@ -137,6 +140,7 @@ pub(super) fn spawn_drops(
 /// `ExperienceOrb.award` of an [`Effect::Experience`]: the merge group comes from the level
 /// `random`, the new orbs' yaw and motion from the orbs' own random.
 pub(super) fn award_experience(
+    seeds: &soulshale_game::mob::Seeds,
     effect: &Effect,
     entities: &mut Entities,
     level: Option<&Level>,
@@ -146,6 +150,7 @@ pub(super) fn award_experience(
     if let Effect::Experience { pos, amount, cause } = *effect {
         entities.with_orb_cause(cause, |entities| {
             soulshale_game::experience_orb::award_in(
+                seeds,
                 entities,
                 level,
                 network_ids,

@@ -80,11 +80,11 @@ pub fn throw(
         SoundSource::Neutral,
         0.5,
         pitch,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
     // The pearl's own random (its constructor), then `shootFromRotation` draws from it.
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed());
-    let pearl_uuid = crate::mob::new_uuid();
+    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(env.seeds));
+    let pearl_uuid = crate::mob::new_uuid(env.seeds);
     let rad = crate::mob::DEG_TO_RAD;
     let (y, x) = (rot.y_rot * rad, rot.x_rot * rad);
     let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
@@ -470,7 +470,7 @@ fn teleport_sound(t: &mut MissileTick<'_, '_>, pos: Vec3) {
         SoundSource::Players,
         1.0,
         1.0,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(&t.level.seeds),
     );
 }
 
@@ -527,11 +527,13 @@ pub fn arrived(ents: &mut Entities, id: EntityId, is_player: impl FnOnce(u128) -
 /// `loadAndSpawnEnderPearl` when its owner joins: the pearl back in this world. Returns its
 /// chunk for the ender pearl ticket.
 pub fn spawn_saved(
+    seeds: &crate::mob::Seeds,
+    game_data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     tag: &Compound,
 ) -> Option<ChunkPos> {
-    let (e, mut data) = missile::load(tag)?;
+    let (e, mut data) = missile::load(seeds, game_data, tag)?;
     data.ints[1] = 1;
     let id = missile::spawn(ents, network_ids, e.uuid, e.pos, e.velocity, e.rot, data);
     if let Some(Tag::List(tags)) = tag.get("Tags") {

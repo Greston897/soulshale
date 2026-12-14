@@ -53,7 +53,7 @@ pub trait EffectHost {
     /// `setAbsorptionAmount` (clamped to `[0, max_absorption]` by the host).
     fn set_absorption(&mut self, amount: f32);
     /// `isInvertedHealAndHarm` (`#minecraft:inverted_healing_and_harm`: the undead).
-    fn inverted_heal_and_harm(&self) -> bool;
+    fn inverted_heal_and_harm(&self, data: Option<&crate::player::play::GameData>) -> bool;
     /// `tickCount` (infinite effects tick on it).
     fn tick_count(&self) -> i32;
     /// `Player.causeFoodExhaustion`; nothing for mobs.
@@ -61,7 +61,7 @@ pub trait EffectHost {
     /// `FoodData.eat(food, saturation)`; nothing for mobs.
     fn eat(&mut self, _food: i32, _saturation: f32) {}
     /// `Entity.freezeForTicks` (`FreezingMobEffect.applyEffectTick`).
-    fn freeze_for_ticks(&mut self, _ticks: i32) {}
+    fn freeze_for_ticks(&mut self, _data: Option<&crate::player::play::GameData>, _ticks: i32) {}
     /// Plays `sound` at the entity for everyone near (`MobEffect.onEffectAdded`'s sound).
     fn play_sound(&mut self, _sound: &str) {}
     /// `BadOmenMobEffect.applyEffectTick`: whether the effect stays (a player in a village
@@ -574,7 +574,7 @@ pub fn add_from(host: &mut dyn EffectHost, new: EffectInstance, source: Option<E
 /// `tickEffects` on the server: every effect's `tickServer`; run-out effects are removed,
 /// every 600 ticks an effect is resent. An effect tick updating an active effect applies at
 /// once, an effect it adds anew after the whole tick.
-pub fn tick(host: &mut dyn EffectHost) {
+pub fn tick(data: Option<&crate::player::play::GameData>, host: &mut dyn EffectHost) {
     let mut next = 0usize;
     loop {
         let fx = host.effects();
@@ -607,7 +607,7 @@ pub fn tick(host: &mut dyn EffectHost) {
         let (mods, deferred) = (fx.mods.0, fx.deferred.len());
         let keep = !effect.should_apply_tick(tick_count, amplifier)
             || !host.effect_tick(effect, amplifier)
-            || apply_tick(effect, host, amplifier);
+            || apply_tick(data, effect, host, amplifier);
         // `addEffect` of an active effect from inside the tick updates its instance at once
         // (no new key): an effect later in the order ticks with the update (Bad Omen setting
         // Raid Omen back to 600 before Raid Omen ticks down to 599).
@@ -753,7 +753,12 @@ pub fn clear_by(host: &mut dyn EffectHost, cause: u32) -> bool {
 }
 
 /// `MobEffect.applyEffectTick`: whether the effect stays.
-pub fn apply_tick(effect: MobEffect, host: &mut dyn EffectHost, amplifier: i32) -> bool {
+pub fn apply_tick(
+    data: Option<&crate::player::play::GameData>,
+    effect: MobEffect,
+    host: &mut dyn EffectHost,
+    amplifier: i32,
+) -> bool {
     match effect {
         MobEffect::REGENERATION => {
             if host.health() < host.max_health() {
@@ -776,7 +781,7 @@ pub fn apply_tick(effect: MobEffect, host: &mut dyn EffectHost, amplifier: i32) 
             true
         }
         MobEffect::FREEZING => {
-            host.freeze_for_ticks(1);
+            host.freeze_for_ticks(data, 1);
             true
         }
         MobEffect::ABSORPTION => host.absorption() > 0.0,
@@ -785,7 +790,7 @@ pub fn apply_tick(effect: MobEffect, host: &mut dyn EffectHost, amplifier: i32) 
             true
         }
         MobEffect::INSTANT_HEALTH | MobEffect::INSTANT_DAMAGE => {
-            heal_or_harm(effect, host, amplifier, None, HurtKind::Magic);
+            heal_or_harm(data, effect, host, amplifier, None, HurtKind::Magic);
             true
         }
         MobEffect::BAD_OMEN => host.bad_omen_tick(amplifier),
@@ -796,6 +801,7 @@ pub fn apply_tick(effect: MobEffect, host: &mut dyn EffectHost, amplifier: i32) 
 
 /// `HealOrHarmMobEffect.applyEffectTick` (`scale` `None`) and `applyInstantaneousEffect`.
 fn heal_or_harm(
+    data: Option<&crate::player::play::GameData>,
     effect: MobEffect,
     host: &mut dyn EffectHost,
     amplifier: i32,
@@ -806,7 +812,7 @@ fn heal_or_harm(
     let shift = u32::try_from(amplifier).unwrap_or(0);
     let heal_base = 4_i32.wrapping_shl(shift);
     let harm_base = 6_i32.wrapping_shl(shift);
-    if harm == host.inverted_heal_and_harm() {
+    if harm == host.inverted_heal_and_harm(data) {
         let amount = match scale {
             None => heal_base.max(0) as f32,
             Some(s) => (s * f64::from(heal_base) + 0.5) as i32 as f32,
@@ -824,6 +830,7 @@ fn heal_or_harm(
 /// `MobEffect.applyInstantaneousEffect(level, source, owner, mob, amplifier, scale)`: instant
 /// health and damage scale with the distance; other effects tick once.
 pub fn apply_instantaneous(
+    data: Option<&crate::player::play::GameData>,
     effect: MobEffect,
     host: &mut dyn EffectHost,
     amplifier: i32,
@@ -840,10 +847,10 @@ pub fn apply_instantaneous(
                 } => HurtKind::Magic,
                 other => other,
             };
-            heal_or_harm(effect, host, amplifier, Some(scale), source);
+            heal_or_harm(data, effect, host, amplifier, Some(scale), source);
         }
         _ => {
-            apply_tick(effect, host, amplifier);
+            apply_tick(data, effect, host, amplifier);
         }
     }
 }
@@ -895,7 +902,7 @@ mod tests {
         fn set_absorption(&mut self, amount: f32) {
             self.absorption = amount;
         }
-        fn inverted_heal_and_harm(&self) -> bool {
+        fn inverted_heal_and_harm(&self, _data: Option<&crate::player::play::GameData>) -> bool {
             self.undead
         }
         fn tick_count(&self) -> i32 {
@@ -908,13 +915,14 @@ mod tests {
 
     #[test]
     fn poison_hits_every_25_ticks_and_never_kills() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut host = Host {
             health: 3.0,
             ..Host::default()
         };
         add(&mut host, EffectInstance::new(MobEffect::POISON, 100, 0));
         for _ in 0..100 {
-            tick(&mut host);
+            tick(game_data, &mut host);
         }
         // Damage at remaining durations 100, 75 (then health is 1 and stays).
         assert_eq!(host.hurt.len(), 2);
@@ -930,6 +938,7 @@ mod tests {
 
     #[test]
     fn instant_health_harms_the_undead() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut host = Host {
             health: 20.0,
             undead: true,
@@ -939,7 +948,7 @@ mod tests {
             &mut host,
             EffectInstance::new(MobEffect::INSTANT_HEALTH, 1, 1),
         );
-        tick(&mut host);
+        tick(game_data, &mut host);
         assert_eq!(host.hurt, vec![(HurtKind::Magic, 12.0)]);
         assert!(host.fx.is_empty());
     }
@@ -979,10 +988,11 @@ mod tests {
 
     #[test]
     fn hunger_exhausts_every_tick() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut host = Host::default();
         add(&mut host, EffectInstance::new(MobEffect::HUNGER, 20, 2));
         for _ in 0..20 {
-            tick(&mut host);
+            tick(game_data, &mut host);
         }
         assert!((host.exhaustion - 0.3).abs() < 1e-5);
     }
@@ -1014,6 +1024,7 @@ mod tests {
     /// (later in the order) ticks down to 599.
     #[test]
     fn effect_added_by_a_tick_stops_the_tick() {
+        let data: Option<&crate::player::play::GameData> = None;
         let mut host = Host {
             health: 20.0,
             village: true,
@@ -1022,11 +1033,11 @@ mod tests {
         add(&mut host, EffectInstance::new(MobEffect::BAD_OMEN, 100, 0));
         add(&mut host, EffectInstance::new(MobEffect::INFESTED, 100, 0));
         let duration = |h: &Host, e| h.fx.get(e).map(|i| i.duration);
-        tick(&mut host);
+        tick(data, &mut host);
         assert_eq!(duration(&host, MobEffect::BAD_OMEN), Some(100));
         assert_eq!(duration(&host, MobEffect::INFESTED), Some(100));
         assert_eq!(duration(&host, MobEffect::RAID_OMEN), Some(600));
-        tick(&mut host);
+        tick(data, &mut host);
         assert_eq!(duration(&host, MobEffect::BAD_OMEN), None);
         assert_eq!(duration(&host, MobEffect::INFESTED), Some(99));
         assert_eq!(duration(&host, MobEffect::RAID_OMEN), Some(599));

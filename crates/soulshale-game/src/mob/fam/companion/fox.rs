@@ -556,7 +556,7 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
 
 /// `Fox.doHurtTarget` with the bite sound of its melee goal.
 pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
-    let r = crate::mob::combat::base_mob_attack(t, target);
+    let r = crate::mob::combat::base_mob_attack(t.level.game_data(), t, target);
     crate::mob::kinds::play_sound(t, "minecraft:entity.fox.bite", 1.0, 1.0);
     Some(r)
 }
@@ -841,7 +841,9 @@ fn can_fox_move(t: &Tick<'_, '_>) -> bool {
 /// `StrollThroughVillageGoal.canUse`: at night, now and then, a land spot nearer to the village
 /// centre of a village within 6 sections.
 fn stroll_through_village(t: &mut Tick<'_, '_>, interval: i32) -> Option<BlockPos> {
-    if crate::mob::has_controlling_passenger(t.ents, t.id) || t.cx.env.is_bright_outside() {
+    if crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
+        || t.cx.env.is_bright_outside()
+    {
         return None;
     }
     if t.mob().random.next_int_bounded(interval) != 0 {
@@ -1308,7 +1310,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             if let (Some(id), Some(o)) = (target, o)
                 && (o.pos.distance_to_sqr(t.pos()).sqrt() as f32) <= 2.0
             {
-                crate::mob::combat::base_mob_attack(t, id);
+                crate::mob::combat::base_mob_attack(t.level.game_data(), t, id);
             } else if t.core().rot().x_rot > 0.0
                 && t.on_ground()
                 && t.velocity().y != 0.0

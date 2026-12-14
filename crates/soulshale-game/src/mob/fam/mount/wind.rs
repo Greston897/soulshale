@@ -79,6 +79,7 @@ pub fn player_throw(
     };
     let eye = crate::mob::missile::eye_height(ents, player);
     if crate::mob::missile::spawn_from_rotation(
+        env.seeds,
         ents,
         network_ids,
         player,
@@ -102,7 +103,7 @@ pub fn player_throw(
         soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
         0.5,
         pitch,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
     let infinite = ents.player_mut(player).is_some_and(|p| {
         p.stats.award(

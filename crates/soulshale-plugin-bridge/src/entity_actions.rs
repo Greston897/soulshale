@@ -91,7 +91,7 @@ fn shear(t: &mut Tick<'_, '_>, source: i64) -> Result<Value> {
         .ok()
         .filter(|&s| s <= 10)
         .ok_or(status::INVALID_ARGUMENT)?;
-    if !soulshale_game::mob::fam::shear::ready(t.mob_ref()) {
+    if !soulshale_game::mob::fam::shear::ready(t.level.game_data(), t.mob_ref()) {
         return Ok(flag(false));
     }
     let source = soulshale_command_exec::sound::sound_source(source);

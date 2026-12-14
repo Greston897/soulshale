@@ -278,7 +278,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         return;
     };
     let input = c.craft_input();
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = level.game_data() else {
         return;
     };
     let Some(recipe) = data
@@ -288,7 +288,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         level.level_event(None, 1050, pos, 0);
         return;
     };
-    let mut result = data.recipes.assemble(recipe, &input);
+    let mut result = data.recipes.assemble(level.game_data(), recipe, &input);
     let recipe_id = data
         .recipes
         .crafting

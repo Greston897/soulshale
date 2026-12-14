@@ -455,7 +455,7 @@ fn melee_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
     *attack_in = (*attack_in - 1).max(0);
     if *attack_in <= 0 && within_melee_range(t, target) && has_line_of_sight(t, target) {
         *attack_in = *interval;
-        combat::mob_attack(t, target);
+        combat::mob_attack(t.level.game_data(), t, target);
     }
     if !t.exists() {
         return;
@@ -523,7 +523,9 @@ fn bow_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
         let fwd = if *backwards { -0.5 } else { 0.5 };
         let right = if *clockwise { 0.5 } else { -0.5 };
         t.move_ctl().strafe(fwd, right);
-        if let Some(vehicle) = super::super::controlled_mob_vehicle(t.ents, t.id) {
+        if let Some(vehicle) =
+            super::super::controlled_mob_vehicle(t.level.game_data(), t.ents, t.id)
+        {
             kinds::look_at_entity_as(t, vehicle, o, 30.0, 30.0);
         }
         kinds::look_at_entity(t, o, 30.0, 30.0);

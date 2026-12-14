@@ -11,9 +11,14 @@ use crate::mob::{Kind, MobData};
 
 /// `appendDefaultStackConfig` after the mob was created and `finalizeSpawn` ran: its
 /// components, then the `entity_data` of the item.
-pub fn apply_spawn_item(ents: &mut Entities, id: EntityId, stack: &ItemStack) {
+pub fn apply_spawn_item(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    stack: &ItemStack,
+) {
     apply_components(ents, id, stack);
-    crate::decoration::stand::apply_entity_data_component(ents, id, stack);
+    crate::decoration::stand::apply_entity_data_component(data, ents, id, stack);
 }
 
 /// `Entity.applyComponentsFromItemStack` of a mob (the custom name is set by the callers):

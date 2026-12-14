@@ -50,7 +50,7 @@ fn spawned(ticks: usize, run: Option<&TileRun<'_>>) -> (Vec<(EntityTypeId, [i64;
         },
         due: [true; 7],
     };
-    crate::mob::set_entity_seed_stream(Some(7));
+    level.set_entity_seed(7);
     for _ in 0..ticks {
         level.tick_time();
         match run {
@@ -65,7 +65,6 @@ fn spawned(ticks: usize, run: Option<&TileRun<'_>>) -> (Vec<(EntityTypeId, [i64;
             None => tick(&mut level, &table, &mut spawner, &input, &Phases::INLINE),
         }
     }
-    crate::mob::set_entity_seed_stream(None);
     let mobs = level
         .entities
         .all_mobs()

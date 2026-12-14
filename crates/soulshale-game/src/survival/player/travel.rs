@@ -76,7 +76,7 @@ fn travel_fall_flying(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: 
             } else {
                 "minecraft:entity.player.small_fall"
             };
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(env.seeds);
             crate::survival::play_sound(
                 env.out,
                 None,
@@ -480,7 +480,7 @@ pub(super) fn restitute_after_collisions(
     }
     if bounced {
         if effect_state.is_some_and(|s| s.block() == soulshale_data::block::ids::SHELF_MUSHROOM) {
-            shelf_mushroom_bounce(env.out, pos);
+            shelf_mushroom_bounce(env.seeds, env.out, pos);
         }
         player
             .survival

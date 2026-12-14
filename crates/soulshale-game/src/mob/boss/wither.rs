@@ -90,7 +90,10 @@ fn state_mut(m: &mut MobData) -> Option<&mut State> {
 
 /// Whether an entity type is in `#wither_friends` (`#undead`: `#skeletons`, `#zombies`, the
 /// wither and the phantom).
-pub fn is_wither_friend(kind: soulshale_data::entity::EntityTypeId) -> bool {
+pub fn is_wither_friend(
+    game_data: Option<&crate::player::play::GameData>,
+    kind: soulshale_data::entity::EntityTypeId,
+) -> bool {
     static IDS: OnceLock<Vec<u16>> = OnceLock::new();
     // Without data packs: Vanilla's tag.
     const FRIENDS: [&str; 17] = [
@@ -112,7 +115,11 @@ pub fn is_wither_friend(kind: soulshale_data::entity::EntityTypeId) -> bool {
         "minecraft:wither",
         "minecraft:phantom",
     ];
-    if let Some(b) = crate::entity_tags::has(kind, crate::entity_tags::bit::WITHER_FRIENDS) {
+    if let Some(b) = crate::tags::entity_known(
+        game_data,
+        kind,
+        soulshale_data::tags::entity_type::WITHER_FRIENDS,
+    ) {
         return b;
     }
     IDS.get_or_init(|| {
@@ -273,6 +280,7 @@ pub fn check_spawn(
     difficulty: Difficulty,
     seed: i64,
 ) -> Option<EntityId> {
+    let level_data = level.game_data_arc().cloned();
     if !is_wither_skull(level.block(pos))
         || pos.y < level.min_y()
         || difficulty == Difficulty::Peaceful
@@ -298,7 +306,7 @@ pub fn check_spawn(
     };
     make_invulnerable(&mut m);
     m.y_body_rot = yaw;
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let id = crate::mob::spawn(
         &mut level.entities,
@@ -321,7 +329,7 @@ pub fn check_spawn(
     // `SUMMONED_ENTITY` for the players within 50 blocks of the wither's box.
     if let Some(b) = level.entities.store.get(id).map(|e| e.aabb()) {
         let near = crate::mob::animal::players_in(&level.entities, &b.inflate(50.0, 50.0, 50.0));
-        crate::mob::animal::award_summoned(&mut level.entities, &near, id);
+        crate::mob::animal::award_summoned(level_data.as_deref(), &mut level.entities, &near, id);
     }
     // `CarvedPumpkinBlock.updatePatternBlocks`.
     for x in 0..3 {
@@ -449,7 +457,7 @@ fn test_target(t: &mut Tick<'_, '_>, target: EntityId, range: f64) -> bool {
     let Some(e) = t.ents.store.get(target) else {
         return false;
     };
-    if is_wither_friend(e.kind()) {
+    if is_wither_friend(t.level.game_data(), e.kind()) {
         return false;
     }
     if let Some(p) = t.ents.player(target)
@@ -900,7 +908,7 @@ fn perform_ranged_attack(t: &mut Tick<'_, '_>, head: usize, at: Vec3, dangerous:
     let direction = (at - from).normalize();
     let rot = t.core().rot();
     let owner = t.id;
-    let uuid = crate::mob::new_entity_uuid();
+    let uuid = crate::mob::new_entity_uuid(&t.level.seeds);
     spawn_skull(
         t.level, t.ents, owner, from, direction, rot, dangerous, uuid,
     );
@@ -1180,7 +1188,7 @@ pub fn filter_hurt(
         && ents
             .store
             .get(cause)
-            .is_some_and(|e| is_wither_friend(e.kind()))
+            .is_some_and(|e| is_wither_friend(env.data, e.kind()))
     {
         return None;
     }
@@ -1225,7 +1233,7 @@ pub fn on_death(
         return;
     };
     // `spawnAtLocation`: `new ItemEntity(level, x, y, z, stack)` draws from its own random.
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     let mut data = crate::item_entity::ItemData::new(
         crate::item::ItemStack::new(item, 1),
         10,

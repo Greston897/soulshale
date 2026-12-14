@@ -102,13 +102,11 @@ impl Level {
         let climate_name = self.climate().map(|c| c.biomes.get(id).name.as_str());
         let name =
             climate_name.or_else(|| Some(&*crate::mob::spawn::INSTALLED.get()?.biome(id)?.name));
-        crate::player::play::with_game_data(|data| {
-            let data = data?;
-            Some(
-                self.attribute_inputs
-                    .with_sample(name, |sample| f(&data.environment, sample)),
-            )
-        })
+        let data = self.game_data()?;
+        Some(
+            self.attribute_inputs
+                .with_sample(name, |sample| f(&data.environment, sample)),
+        )
     }
 }
 

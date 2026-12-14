@@ -164,7 +164,7 @@ pub fn handle_start_jump(
         e.mark_data_dirty();
     }
     if !silent {
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(env.seeds);
         crate::survival::play_sound(env.out, None, pos, sound, source, 0.4, 1.0, seed);
     }
 }
@@ -204,7 +204,10 @@ pub fn register_goals(m: &mut MobData) {
             g.add(0, G::Float);
             g.add(
                 3,
-                G::tempt(1.25, TemptItems::Tag("minecraft:zombie_horse_food")),
+                G::tempt(
+                    1.25,
+                    TemptItems::Tag(soulshale_data::tags::item::ZOMBIE_HORSE_FOOD),
+                ),
             );
         }
         _ => {
@@ -212,7 +215,10 @@ pub fn register_goals(m: &mut MobData) {
             g.add(1, G::panic(1.2));
             g.add(
                 3,
-                G::tempt(1.25, TemptItems::Tag("minecraft:horse_tempt_items")),
+                G::tempt(
+                    1.25,
+                    TemptItems::Tag(soulshale_data::tags::item::HORSE_TEMPT_ITEMS),
+                ),
             );
         }
     }
@@ -271,7 +277,11 @@ pub fn randomize_attributes(m: &mut MobData) {
 }
 
 /// `finalizeSpawn` of the horses.
-pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub fn finalize_spawn(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     let chance = match m.kind {
         Kind::Horse => {
             // `HorseGroupData(variant)`: the group's coat, own markings.
@@ -289,15 +299,16 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         Kind::ZombieHorse => {
             if ctx.reason == SpawnReason::Natural {
                 // A zombie with an iron spear rides it.
-                let seed = crate::mob::new_entity_seed();
+                let seed = crate::mob::new_entity_seed(&ctx.seeds);
                 let mut zombie = MobData::new(Kind::Zombie, seed);
                 let mut inner = SpawnContext {
+                    seeds: ctx.seeds.clone(),
                     reason: SpawnReason::Natural,
                     extra: Vec::new(),
                     ride: None,
                     ..*ctx
                 };
-                crate::mob::kinds::finalize_spawn(&mut zombie, &mut inner, &mut m.random);
+                crate::mob::kinds::finalize_spawn(data, &mut zombie, &mut inner, &mut m.random);
                 zombie.equipment.set(
                     EquipmentSlot::MainHand,
                     equipment::stack("minecraft:iron_spear"),
@@ -529,7 +540,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
     };
     let mut drops: Vec<ItemStack> = std::mem::take(&mut st_mut(m).inventory)
         .into_iter()
-        .filter(|s| !s.is_empty() && !equipment::prevents_drop(s))
+        .filter(|s| !s.is_empty() && !equipment::prevents_drop(h.level.game_data(), s))
         .collect();
     if st(m).chest {
         st_mut(m).chest = false;
@@ -542,7 +553,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
 
 /// An item entity at `pos` with the default random motion (`spawnAtLocation`).
 pub fn drop_item(env: &mut crate::survival::player::Env<'_>, pos: Vec3, stack: ItemStack) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -856,7 +867,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         && !ix.stack.is_empty()
     {
         {
-            if crate::mob::fam::is_food(kind, ix.stack.item) {
+            if crate::mob::fam::is_food(ix.level.game_data(), kind, ix.stack.item) {
                 return fed_food(ix);
             }
             if !tame {
@@ -1301,7 +1312,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                         m.tame = true;
                         m.owner = Some(o);
                         let id = t.id;
-                        crate::mob::tame::award_tame(t.ents, id, passenger);
+                        crate::mob::tame::award_tame(t.level.game_data(), t.ents, id, passenger);
                     }
                     let id = t.id;
                     crate::mob::living::entity_event(t, id, 7);
@@ -1358,10 +1369,10 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
     let block = t.block_pos();
     let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
     let spawn_skeleton = |t: &mut Tick<'_, '_>, horse: EntityId| {
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&t.level.seeds);
         let mut sk = MobData::new(Kind::Skeleton, seed);
         let mut ctx = SpawnContext::at(t.level, block, SpawnReason::Triggered);
-        crate::mob::kinds::finalize_spawn(&mut sk, &mut ctx, t.env.random);
+        crate::mob::kinds::finalize_spawn(t.level.game_data(), &mut sk, &mut ctx, t.env.random);
         sk.persistent = true;
         sk.invulnerable_time = 60;
         if sk.equipment.get(EquipmentSlot::Head).is_empty() {
@@ -1375,28 +1386,28 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
             let mut s = sk.equipment.get(slot).clone();
             s.patch_mut()
                 .unset(soulshale_protocol::components::ids::ENCHANTMENTS);
-            if let Some(d) = crate::player::play::game_data() {
+            if let Some(d) = t.level.game_data() {
                 d.enchanting
                     .enchant_mob_spawn_equipment(&mut s, special, &mut sk.random);
             }
             sk.equipment.set(slot, s);
         }
         let hp = t.ents.store.get(horse).map_or(pos, |e| e.pos());
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(t.ents, &network_ids, uuid, hp, constructor_rot(seed), sk);
         // `startRiding(horse)`: `AbstractHorse.addPassenger` turns it the horse's old way.
         crate::riding::start_riding(t.ents, t.env, id, horse, false);
         t.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
     };
     // The visual-only bolt comes first (its random takes the next entity seed).
-    crate::lightning::spawn_in(t.ents, &network_ids, pos, true);
+    crate::lightning::spawn_in(&t.level.seeds, t.ents, &network_ids, pos, true);
     let me = t.id;
     spawn_skeleton(t, me);
     for _ in 0..3 {
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&t.level.seeds);
         let mut horse = MobData::new(Kind::SkeletonHorse, seed);
         let mut ctx = SpawnContext::at(t.level, block, SpawnReason::Triggered);
-        crate::mob::kinds::finalize_spawn(&mut horse, &mut ctx, t.env.random);
+        crate::mob::kinds::finalize_spawn(t.level.game_data(), &mut horse, &mut ctx, t.env.random);
         horse.invulnerable_time = 60;
         horse.persistent = true;
         horse.tame = true;
@@ -1404,7 +1415,7 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         horse.baby = false;
         let dx = t.mob().random.triangle(0.0, 1.1485);
         let dz = t.mob().random.triangle(0.0, 1.1485);
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(
             t.ents,
             &network_ids,

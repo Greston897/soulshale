@@ -253,7 +253,10 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
+    fn ambient_sound(
+        _data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+    ) -> Option<&'static str> {
         match m.kind {
             Kind::Camel | Kind::CamelHusk => Some(camel::ambient_sound(m)),
             Kind::HappyGhast => Some(ghast::ambient_sound(m)),
@@ -267,7 +270,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn hurt_sound(m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Camel => "minecraft:entity.camel.hurt",
             Kind::CamelHusk => "minecraft:entity.camel_husk.hurt",
@@ -279,7 +282,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn death_sound(m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Camel => "minecraft:entity.camel.death",
             Kind::CamelHusk => "minecraft:entity.camel_husk.death",
@@ -353,15 +356,15 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn is_food(kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
         let tag = match kind {
-            Kind::Camel => "minecraft:camel_food",
-            Kind::CamelHusk => "minecraft:camel_husk_food",
-            Kind::HappyGhast => "minecraft:happy_ghast_food",
-            Kind::Nautilus | Kind::ZombieNautilus => "minecraft:nautilus_food",
+            Kind::Camel => soulshale_data::tags::item::CAMEL_FOOD,
+            Kind::CamelHusk => soulshale_data::tags::item::CAMEL_HUSK_FOOD,
+            Kind::HappyGhast => soulshale_data::tags::item::HAPPY_GHAST_FOOD,
+            Kind::Nautilus | Kind::ZombieNautilus => soulshale_data::tags::item::NAUTILUS_FOOD,
             _ => return false,
         };
-        crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+        game_data.is_some_and(|d| d.tags.item(item, tag))
     }
 
     fn init(m: &mut MobData) {
@@ -383,7 +386,11 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+    fn finalize_spawn(
+        game_data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+        ctx: &mut SpawnContext<'_>,
+    ) {
         match m.kind {
             Kind::Camel => {
                 camel::finalize(m, ctx);
@@ -392,10 +399,10 @@ impl FamilyHooks for Hooks {
             Kind::CamelHusk => camel::finalize(m, ctx),
             Kind::HappyGhast => finalize_ageable(m, ctx, 0.05),
             Kind::Nautilus => {
-                nautilus::finalize(m, ctx);
+                nautilus::finalize(game_data, m, ctx);
                 finalize_ageable(m, ctx, 0.05);
             }
-            Kind::ZombieNautilus => nautilus::finalize(m, ctx),
+            Kind::ZombieNautilus => nautilus::finalize(game_data, m, ctx),
             Kind::CopperGolem => copper_golem::finalize(m),
             _ => {}
         }
@@ -543,6 +550,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn breed_offspring(
+        _data: Option<&crate::player::play::GameData>,
         parent: &MobData,
         _partner: &MobData,
         child: &mut MobData,
@@ -574,7 +582,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn save(m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
         match m.kind {
             Kind::Camel | Kind::CamelHusk => camel::save(m, out),
             Kind::HappyGhast => ghast::save(m, out),
@@ -606,7 +614,12 @@ impl FamilyHooks for Hooks {
         wind::save(d, out);
     }
 
-    fn missile_load(d: &mut MissileData, tag: &Compound) {
+    fn missile_load(
+        _seeds: &crate::mob::Seeds,
+        _data: Option<&crate::player::play::GameData>,
+        d: &mut MissileData,
+        tag: &Compound,
+    ) {
         wind::load(d, tag);
     }
 

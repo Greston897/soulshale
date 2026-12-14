@@ -172,26 +172,12 @@ pub struct EntityView<'a> {
     pub target: Option<Box<EntityView<'a>>>,
     /// The player's inventory slots 0-35 (`inventory.*`, `hotbar.*`), where known.
     pub inventory: Option<Cow<'a, [ItemStack]>>,
-    /// `NbtPredicate.getEntityTagToCompare`: kept only while a loaded predicate reads entity
-    /// data ([`entity_nbt_wanted`]).
+    /// `NbtPredicate.getEntityTagToCompare`.
     pub nbt: Option<Box<soulshale_nbt::Compound>>,
     /// `entityTags()`.
     pub tags: Vec<String>,
     /// `LightningBolt.getHitEntities` of a lightning bolt: the alive entities a flash struck.
     pub struck: Vec<EntityView<'a>>,
-}
-
-/// Whether a parsed entity predicate reads entity data (`nbt`, data components): only then
-/// views keep [`EntityView::nbt`]. It only ever turns on.
-static ENTITY_NBT_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Whether entity views must carry [`EntityView::nbt`].
-pub fn entity_nbt_wanted() -> bool {
-    ENTITY_NBT_WANTED.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-fn want_entity_nbt() {
-    ENTITY_NBT_WANTED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 impl EntityView<'_> {
@@ -356,17 +342,18 @@ struct EnchantmentMatcher {
 
 impl EnchantmentMatcher {
     /// `containedIn(itemEnchantments)`.
-    fn contained_in(&self, present: &[(u32, i32)], world: &dyn World) -> bool {
+    fn contained_in(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        present: &[(u32, i32)],
+        world: &dyn World,
+    ) -> bool {
         match &self.enchantments {
             Some(set) => {
-                let data = crate::player::play::game_data();
+                let data = game_data;
                 let name = |id: u32| {
-                    data.as_ref().and_then(|d| {
-                        d.enchantments
-                            .iter()
-                            .find(|(_, v)| **v == id)
-                            .map(|(n, _)| n.clone())
-                    })
+                    data.as_ref()
+                        .and_then(|d| d.enchanting.get(id).map(|e| e.name.clone()))
                 };
                 // `matchesEnchantment`: a level of 0 does not count.
                 present.iter().any(|&(id, level)| {
@@ -514,7 +501,12 @@ impl ItemPredicate {
     }
 
     /// `test`.
-    pub fn test(&self, stack: &ItemStack, world: &dyn World) -> bool {
+    pub fn test(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        stack: &ItemStack,
+        world: &dyn World,
+    ) -> bool {
         let item = if stack.is_empty() { 0 } else { stack.item };
         let items_ok = match &self.items {
             None => true,
@@ -533,7 +525,10 @@ impl ItemPredicate {
                         .is_some_and(|actual| actual == *expected)
                 })
             })
-            && self.predicates.iter().all(|p| p.matches(stack, world))
+            && self
+                .predicates
+                .iter()
+                .all(|p| p.matches(data, stack, world))
     }
 }
 
@@ -837,11 +832,17 @@ impl DamageSourcePredicate {
     }
 
     /// `matches(level, position, source)`.
-    pub fn matches(&self, source: &DamageView, world: &dyn World, origin: Vec3) -> bool {
+    pub fn matches(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        source: &DamageView,
+        world: &dyn World,
+        origin: Vec3,
+    ) -> bool {
         let entity = |p: &Option<EntityPredicate>, e: &Option<Box<EntityView<'static>>>| {
             p.as_ref().is_none_or(|p| {
                 e.as_ref()
-                    .is_some_and(|e| p.matches(e, world, Some(origin)))
+                    .is_some_and(|e| p.matches(data, e, world, Some(origin)))
             })
         };
         self.tags.iter().all(|(tag, expected)| {
@@ -899,20 +900,26 @@ impl DamagePredicate {
     }
 
     /// `matches(player, source, originalDamage, actualDamage, blocked)`.
-    pub fn matches(&self, d: &DamageEvent, world: &dyn World, origin: Vec3) -> bool {
+    pub fn matches(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        d: &DamageEvent,
+        world: &dyn World,
+        origin: Vec3,
+    ) -> bool {
         self.dealt.matches(f64::from(d.dealt))
             && self.taken.matches(f64::from(d.taken))
             && self.source_entity.as_ref().is_none_or(|p| {
                 d.source
                     .cause
                     .as_ref()
-                    .is_some_and(|e| p.matches(e, world, Some(origin)))
+                    .is_some_and(|e| p.matches(data, e, world, Some(origin)))
             })
             && self.blocked.is_none_or(|b| b == d.blocked)
             && self
                 .kind
                 .as_ref()
-                .is_none_or(|k| k.matches(&d.source, world, origin))
+                .is_none_or(|k| k.matches(data, &d.source, world, origin))
     }
 }
 
@@ -1066,11 +1073,15 @@ impl Condition {
 
     /// A named predicate: its JSON parsed as a condition (a list is `all_of`) and tested; false
     /// for an unknown one or a cycle.
-    fn test_named(id: &str, ctx: &Context<'_>) -> bool {
+    fn test_named(
+        game_data: Option<&crate::player::play::GameData>,
+        id: &str,
+        ctx: &Context<'_>,
+    ) -> bool {
         thread_local! {
             static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
         }
-        let Some(data) = crate::player::play::game_data() else {
+        let Some(data) = game_data else {
             return false;
         };
         let Some(json) = data.loot.predicate_json(id) else {
@@ -1092,7 +1103,7 @@ impl Condition {
             return false;
         }
         DEPTH.set(depth.saturating_add(1));
-        let r = condition.test(ctx);
+        let r = condition.test(game_data, ctx);
         DEPTH.set(depth);
         r
     }
@@ -1117,11 +1128,11 @@ impl Condition {
     }
 
     /// `test(context)`: conditions that need a missing parameter are false.
-    pub fn test(&self, ctx: &Context<'_>) -> bool {
+    pub fn test(&self, data: Option<&crate::player::play::GameData>, ctx: &Context<'_>) -> bool {
         match self {
             Condition::EntityProperties(p) => ctx.this.is_some_and(|e| {
                 p.as_ref()
-                    .is_none_or(|p| p.matches(e, ctx.world, ctx.origin))
+                    .is_none_or(|p| p.matches(data, e, ctx.world, ctx.origin))
             }),
             Condition::LocationCheck(p, [dx, dy, dz]) => ctx.origin.is_some_and(|o| {
                 p.as_ref().is_none_or(|p| {
@@ -1130,7 +1141,7 @@ impl Condition {
                         o.y + f64::from(*dy),
                         o.z + f64::from(*dz),
                     );
-                    p.matches(ctx.world, at)
+                    p.matches(data, ctx.world, at)
                 })
             }),
             Condition::MatchBlock(p) => ctx
@@ -1138,11 +1149,11 @@ impl Condition {
                 .is_some_and(|s| p.matches_state(s, ctx.world)),
             Condition::MatchTool(p) => ctx
                 .tool
-                .is_some_and(|t| p.as_ref().is_none_or(|p| p.test(t, ctx.world))),
-            Condition::AllOf(terms) => terms.iter().all(|t| t.test(ctx)),
-            Condition::AnyOf(terms) => terms.iter().any(|t| t.test(ctx)),
-            Condition::Inverted(term) => !term.test(ctx),
-            Condition::Named(id) => Self::test_named(id, ctx),
+                .is_some_and(|t| p.as_ref().is_none_or(|p| p.test(data, t, ctx.world))),
+            Condition::AllOf(terms) => terms.iter().all(|t| t.test(data, ctx)),
+            Condition::AnyOf(terms) => terms.iter().any(|t| t.test(data, ctx)),
+            Condition::Inverted(term) => !term.test(data, ctx),
+            Condition::Named(id) => Self::test_named(data, id, ctx),
             Condition::Loot(v) => ctx.world.loot_condition(v, ctx.origin),
             Condition::Unsupported => false,
         }

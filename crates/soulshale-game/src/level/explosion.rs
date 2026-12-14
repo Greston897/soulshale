@@ -837,7 +837,7 @@ impl Level {
                 && self.block(pos).is_air()
                 && soulshale_worldgen::behaviour::is_solid_render(self.block(pos.offset(0, -1, 0)))
             {
-                let fire = crate::block::place::fire_state(&*self, pos);
+                let fire = crate::block::place::fire_state(self.game_data(), &*self, pos);
                 self.set_block_and_update(pos, fire);
             }
         }

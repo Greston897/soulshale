@@ -991,8 +991,8 @@ fn memory_poi(t: &Tick<'_, '_>, memory: M, ty: PoiType) -> bool {
 }
 
 /// `#mob_interactable_doors`: wooden and copper doors.
-fn is_mob_door(state: BlockState) -> bool {
-    crate::block::place::tags::MOB_INTERACTABLE_DOORS.has(state)
+fn is_mob_door(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    crate::block::place::tags::MOB_INTERACTABLE_DOORS.has(data, state)
 }
 
 fn is_open(state: BlockState) -> bool {
@@ -1049,7 +1049,7 @@ pub fn close_doors(t: &mut Tick<'_, '_>, from: Option<BlockPos>, to: Option<Bloc
             continue;
         }
         let state = t.level.block(pos);
-        if !is_mob_door(state) || !is_open(state) {
+        if !is_mob_door(t.level.game_data(), state) || !is_open(state) {
             continue;
         }
         if others_coming_through(t, pos) {
@@ -1185,7 +1185,7 @@ fn play_block_sound(t: &mut Tick<'_, '_>, pos: BlockPos, sound: &str, corner: bo
     } else {
         randompos::bottom_center(pos) + Vec3::new(0.0, 0.5, 0.0)
     };
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound(
         t.env.out,
         None,

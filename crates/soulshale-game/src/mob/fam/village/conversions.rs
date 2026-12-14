@@ -83,7 +83,12 @@ pub fn zombify(t: &mut Tick<'_, '_>) -> Option<EntityId> {
             ctx.env = env;
             ctx.pos = pos;
             ctx.level = Some(level);
-            crate::mob::fam::undead::zombies::finalize_converted(z, &mut ctx, &mut random);
+            crate::mob::fam::undead::zombies::finalize_converted(
+                t.level.game_data(),
+                z,
+                &mut ctx,
+                &mut random,
+            );
             crate::mob::fam::undead::zombies::set_villager_data(
                 z,
                 v.villager_type,

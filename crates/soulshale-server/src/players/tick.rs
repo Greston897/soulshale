@@ -113,8 +113,10 @@ impl WorldPlayers {
                 );
             }
             // Bukkit's `PrepareItemCraftEvent` of a 2 × 2 grid a plugin changed.
-            player.inventory.craft_prepare_event(&hooks, uuid);
-            equipment_updates(&ctx, player, &me, network_id, &mut lists);
+            player
+                .inventory
+                .craft_prepare_event(level.game_data(), &hooks, uuid);
+            equipment_updates(level.game_data(), &ctx, player, &me, network_id, &mut lists);
             if let Some(update) =
                 soulshale_game::effect::living::player_speed_instance(network_id, player)
             {
@@ -182,6 +184,7 @@ impl WorldPlayers {
         blocks: &WorldBlocks<'_>,
         lists: TickLists,
     ) {
+        let level_data = level.game_data_arc().cloned();
         let TickLists {
             taken,
             equipment,
@@ -196,7 +199,13 @@ impl WorldPlayers {
         takers.extend(taken.iter().map(|&(_, p, _)| p));
         let entities = &mut level.entities;
         for (picker, thrower, stack) in thrown {
-            soulshale_game::mob::animal::item_picked_up(entities, picker, thrower, &stack);
+            soulshale_game::mob::animal::item_picked_up(
+                level_data.as_deref(),
+                entities,
+                picker,
+                thrower,
+                &stack,
+            );
         }
         // `detectEquipmentUpdates` changed the attributes in the player's tick; the tracking
         // of the next tick sends them.
@@ -768,6 +777,7 @@ fn tick_play(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, m
 /// events) before `aiStep`, so what the player picks up after it counts next tick.
 #[inline]
 fn equipment_updates(
+    data: Option<&soulshale_game::player::play::GameData>,
     ctx: &TickShared<'_>,
     player: &mut PlayerData,
     me: &Ticking,
@@ -782,7 +792,7 @@ fn equipment_updates(
     // Frost Walker / Soul Speed) to the client and its trackers.
     if (!changed.is_empty() || player.survival.equipment_dirty)
         && let Some(update) = soulshale_game::effect::living::player_equipment_update(
-            network_id, player, false, &slots,
+            data, network_id, player, false, &slots,
         )
     {
         lists.attributes.push((id, update));

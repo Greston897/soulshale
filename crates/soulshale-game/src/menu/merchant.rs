@@ -246,7 +246,11 @@ impl ContainerView<'_> {
 
     /// `MerchantResultSlot.onTake`: the price is paid and the merchant notified. A cancelled
     /// `PLAYER_TRADE` takes the result (`taken`) back.
-    pub(super) fn merchant_take_result(&mut self, taken: &mut ItemStack) {
+    pub(super) fn merchant_take_result(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        taken: &mut ItemStack,
+    ) {
         use crate::advancements::trigger::{Event, TriggerKind};
         // `notifyTrade`: `TRADE` with the merchant and the offer's result, then
         // `TRADED_WITH_VILLAGER`.
@@ -313,7 +317,7 @@ impl ContainerView<'_> {
             if merchant::notify_trade_in_level(self.level, id, active, pos, flags) {
                 self.menu.merchant.send_offers = true;
             }
-            let merchant = crate::advancements::view::snapshot(&self.level.entities, id);
+            let merchant = crate::advancements::view::snapshot(game_data, &self.level.entities, id);
             self.inv.awards.push(Award::Trigger(Event::EntityItem(
                 TriggerKind::VILLAGER_TRADE,
                 merchant,
@@ -330,6 +334,7 @@ impl ContainerView<'_> {
     /// `MerchantMenu.quickMoveStack`.
     pub(super) fn merchant_quick_move(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -348,7 +353,7 @@ impl ContainerView<'_> {
                 };
                 self.menu.merchant.trade = Some(flags);
             }
-            let moved = super::move_to(self, &mut stack, 3, 39, true);
+            let moved = super::move_to(game_data, self, &mut stack, 3, 39, true);
             if moved {
                 // `slot.onQuickCraft(stack, clicked)`; the trade sound is client side.
                 self.menu.merchant.remove_count += original.count - stack.count;
@@ -356,17 +361,17 @@ impl ContainerView<'_> {
             moved
         } else if index != PAYMENT_A && index != PAYMENT_B {
             if (3..30).contains(&index) {
-                super::move_to(self, &mut stack, 30, 39, false)
+                super::move_to(game_data, self, &mut stack, 30, 39, false)
             } else if (30..39).contains(&index) {
-                super::move_to(self, &mut stack, 3, 30, false)
+                super::move_to(game_data, self, &mut stack, 3, 30, false)
             } else {
                 true
             }
         } else {
-            super::move_to(self, &mut stack, 3, 39, false)
+            super::move_to(game_data, self, &mut stack, 3, 39, false)
         };
         let out = if moved {
-            super::finish_quick_move(self, index, stack, &original, ctx, drops)
+            super::finish_quick_move(game_data, self, index, stack, &original, ctx, drops)
         } else {
             ItemStack::EMPTY
         };
@@ -402,7 +407,7 @@ impl ContainerView<'_> {
     }
 
     /// `handleSelectTrade`: `setSelectionHint` and `tryMoveItems`.
-    pub fn merchant_select(&mut self, index: i32) {
+    pub fn merchant_select(&mut self, data: Option<&crate::player::play::GameData>, index: i32) {
         if self.merchant_id().is_none() && self.menu.merchant.own.is_none() {
             return;
         }
@@ -429,7 +434,7 @@ impl ContainerView<'_> {
         for slot in [PAYMENT_A, PAYMENT_B] {
             let mut old = self.m_local(slot);
             if !old.is_empty() {
-                if !super::move_to(self, &mut old, 3, 39, true) {
+                if !super::move_to(data, self, &mut old, 3, 39, true) {
                     return;
                 }
                 self.merchant_set_item(slot, old);

@@ -260,6 +260,7 @@ pub fn fill(
     player: Option<EntityId>,
     items: &mut [ItemStack],
 ) {
+    let level_data = level.game_data_arc().cloned();
     with_context(
         level,
         table,
@@ -269,7 +270,8 @@ pub fn fill(
         player,
         None,
         |data, ctx, rng| {
-            data.loot.fill(table, ctx, rng, items);
+            data.loot
+                .fill(level_data.as_deref(), table, ctx, rng, items);
         },
     );
 }
@@ -285,6 +287,7 @@ pub fn roll(
     player: Option<EntityId>,
     tool: Option<&ItemStack>,
 ) -> Vec<ItemStack> {
+    let level_data = level.game_data_arc().cloned();
     let mut out = Vec::new();
     with_context(
         level,
@@ -295,7 +298,8 @@ pub fn roll(
         player,
         tool,
         |data, ctx, rng| {
-            data.loot.roll(table, ctx, rng, &mut out);
+            data.loot
+                .roll(level_data.as_deref(), table, ctx, rng, &mut out);
         },
     );
     out
@@ -314,7 +318,8 @@ fn with_context(
     tool: Option<&ItemStack>,
     f: impl FnOnce(&crate::player::play::GameData, &LootContext<'_>, &mut dyn LootRandom),
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     // `BlockPos.containing(origin)`.
@@ -372,11 +377,11 @@ fn with_context(
         };
         if seed != 0 {
             let mut rng = LegacyRandom::new(seed);
-            f(&data, &ctx, &mut rng);
+            f(data, &ctx, &mut rng);
         } else if let Some(key) = data.loot.random_sequence(table) {
-            level.with_random_sequence(key, |r| f(&data, &ctx, r));
+            level.with_random_sequence(key, |r| f(data, &ctx, r));
         } else {
-            f(&data, &ctx, &mut random);
+            f(data, &ctx, &mut random);
         }
     }
     level.restore_random(random);

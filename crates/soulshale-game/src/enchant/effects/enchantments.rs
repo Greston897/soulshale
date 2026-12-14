@@ -20,6 +20,7 @@ impl Enchantments {
 
     fn run(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         stack: &ItemStack,
         pick: impl Fn(&Enchantment) -> &[Conditional<ValueEffect>],
         cx: &EnchantContext<'_>,
@@ -31,7 +32,7 @@ impl Enchantments {
             for c in pick(e) {
                 if c.requirements
                     .as_ref()
-                    .is_none_or(|r| r.test(cx, level, random))
+                    .is_none_or(|r| r.test(game_data, cx, level, random))
                 {
                     value = c.effect.process(level, random, value);
                 }
@@ -44,6 +45,7 @@ impl Enchantments {
     /// tool)`): requirements see only `tool`.
     fn run_item(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         stack: &ItemStack,
         pick: impl Fn(&Enchantment) -> &[Conditional<ValueEffect>],
         tool: Option<&ItemStack>,
@@ -58,7 +60,7 @@ impl Enchantments {
             for c in pick(e) {
                 if c.requirements
                     .as_ref()
-                    .is_none_or(|r| r.test_item(tool, level, random))
+                    .is_none_or(|r| r.test_item(game_data, tool, level, random))
                 {
                     value = c.effect.process(level, random, value);
                 }
@@ -118,21 +120,46 @@ impl Enchantments {
     /// an entity context without one (`None` holds only requirement-free effects).
     pub fn trident_return_acceleration(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         stack: &ItemStack,
         random: &mut dyn FloatRandom,
     ) -> i32 {
-        self.run_item(stack, |e| &e.trident_return_acceleration, None, random, 0.0) as i32
+        self.run_item(
+            game_data,
+            stack,
+            |e| &e.trident_return_acceleration,
+            None,
+            random,
+            0.0,
+        ) as i32
     }
 
     /// `EnchantmentHelper.getFishingTimeReduction` (Lure), in seconds.
-    pub fn fishing_time_reduction(&self, rod: &ItemStack, random: &mut dyn FloatRandom) -> f32 {
-        self.run_item(rod, |e| &e.fishing_time_reduction, None, random, 0.0)
-            .max(0.0)
+    pub fn fishing_time_reduction(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        rod: &ItemStack,
+        random: &mut dyn FloatRandom,
+    ) -> f32 {
+        self.run_item(
+            game_data,
+            rod,
+            |e| &e.fishing_time_reduction,
+            None,
+            random,
+            0.0,
+        )
+        .max(0.0)
     }
 
     /// `EnchantmentHelper.getFishingLuckBonus` (Luck of the Sea).
-    pub fn fishing_luck_bonus(&self, rod: &ItemStack, random: &mut dyn FloatRandom) -> i32 {
-        let v = self.run_item(rod, |e| &e.fishing_luck_bonus, None, random, 0.0) as i32;
+    pub fn fishing_luck_bonus(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        rod: &ItemStack,
+        random: &mut dyn FloatRandom,
+    ) -> i32 {
+        let v = self.run_item(game_data, rod, |e| &e.fishing_luck_bonus, None, random, 0.0) as i32;
         v.max(0)
     }
 
@@ -140,6 +167,7 @@ impl Enchantments {
     /// their level.
     pub fn hit_block_effects(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
@@ -149,7 +177,7 @@ impl Enchantments {
             for c in &e.hit_block {
                 if c.requirements
                     .as_ref()
-                    .is_none_or(|r| r.test(cx, level, random))
+                    .is_none_or(|r| r.test(game_data, cx, level, random))
                 {
                     out.push((c.effect.clone(), level));
                 }
@@ -162,6 +190,7 @@ impl Enchantments {
     /// the main hand `weapon` whose requirements hold (the user is `this`), with their level.
     pub fn post_piercing_attack_effects(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
@@ -174,7 +203,7 @@ impl Enchantments {
             for c in &e.post_piercing_attack {
                 if c.requirements
                     .as_ref()
-                    .is_none_or(|r| r.test(cx, level, random))
+                    .is_none_or(|r| r.test(game_data, cx, level, random))
                 {
                     out.push((c.effect.clone(), level));
                 }
@@ -204,22 +233,38 @@ impl Enchantments {
     /// shooter are not evaluated; Vanilla's data has none).
     pub fn projectile_count(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         random: &mut dyn FloatRandom,
         count: i32,
     ) -> i32 {
-        let v = self.run_item(weapon, |e| &e.projectile_count, None, random, count as f32) as i32;
+        let v = self.run_item(
+            game_data,
+            weapon,
+            |e| &e.projectile_count,
+            None,
+            random,
+            count as f32,
+        ) as i32;
         v.max(0)
     }
 
     /// `EnchantmentHelper.processBlockExperience` (`MutableFloat.intValue`).
     pub fn block_experience(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         tool: &ItemStack,
         random: &mut dyn FloatRandom,
         amount: i32,
     ) -> i32 {
-        self.run_item(tool, |e| &e.block_experience, None, random, amount as f32) as i32
+        self.run_item(
+            game_data,
+            tool,
+            |e| &e.block_experience,
+            None,
+            random,
+            amount as f32,
+        ) as i32
     }
 
     /// Whether any enchantment has a `mob_experience` effect (skips the killer's equipment
@@ -233,6 +278,7 @@ impl Enchantments {
     /// mob, `random` its random; `MutableFloat.intValue`).
     pub fn mob_experience(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         equipment: &[(EquipmentSlot, &ItemStack)],
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
@@ -247,7 +293,7 @@ impl Enchantments {
                 for c in &e.mob_experience {
                     if c.requirements
                         .as_ref()
-                        .is_none_or(|r| r.test(cx, level, random))
+                        .is_none_or(|r| r.test(game_data, cx, level, random))
                     {
                         value = c.effect.process(level, random, value);
                     }
@@ -270,6 +316,7 @@ impl Enchantments {
     /// twice: first those with `enchanted` `victim`, then those with `enchanted` `attacker`.
     pub fn equipment_drop_chance(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         equipment: &[(EquipmentSlot, &ItemStack)],
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
@@ -286,7 +333,7 @@ impl Enchantments {
                         if d.enchanted == enchanted
                             && d.requirements
                                 .as_ref()
-                                .is_none_or(|r| r.test(cx, level, random))
+                                .is_none_or(|r| r.test(game_data, cx, level, random))
                         {
                             value = d.effect.process(level, random, value);
                         }
@@ -300,22 +347,38 @@ impl Enchantments {
     /// `EnchantmentHelper.processProjectileSpread`: at least 0.
     pub fn projectile_spread(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         random: &mut dyn FloatRandom,
         angle: f32,
     ) -> f32 {
-        self.run_item(weapon, |e| &e.projectile_spread, None, random, angle)
-            .max(0.0)
+        self.run_item(
+            game_data,
+            weapon,
+            |e| &e.projectile_spread,
+            None,
+            random,
+            angle,
+        )
+        .max(0.0)
     }
 
     /// `EnchantmentHelper.getPiercingCount(weapon, ammo)`: at least 0.
     pub fn piercing_count(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         ammo: &ItemStack,
         random: &mut dyn FloatRandom,
     ) -> i32 {
-        let v = self.run_item(weapon, |e| &e.projectile_piercing, Some(ammo), random, 0.0) as i32;
+        let v = self.run_item(
+            game_data,
+            weapon,
+            |e| &e.projectile_piercing,
+            Some(ammo),
+            random,
+            0.0,
+        ) as i32;
         v.max(0)
     }
 
@@ -323,11 +386,13 @@ impl Enchantments {
     /// the `item_damage` effects in the item's context (the stack is the tool).
     pub fn durability_change(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         stack: &ItemStack,
         random: &mut dyn FloatRandom,
         amount: i32,
     ) -> i32 {
         self.run_item(
+            game_data,
             stack,
             |e| &e.item_damage,
             Some(stack),
@@ -339,56 +404,76 @@ impl Enchantments {
     /// `EnchantmentHelper.processAmmoUse(weapon, ammo, amount)`.
     pub fn ammo_use(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         ammo: &ItemStack,
         random: &mut dyn FloatRandom,
         amount: i32,
     ) -> i32 {
-        self.run_item(weapon, |e| &e.ammo_use, Some(ammo), random, amount as f32) as i32
+        self.run_item(
+            game_data,
+            weapon,
+            |e| &e.ammo_use,
+            Some(ammo),
+            random,
+            amount as f32,
+        ) as i32
     }
 
     /// `EnchantmentHelper.modifyDamage`.
     pub fn modify_damage(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
         damage: f32,
     ) -> f32 {
-        self.run(weapon, |e| &e.damage, cx, random, damage)
+        self.run(game_data, weapon, |e| &e.damage, cx, random, damage)
     }
 
     /// `EnchantmentHelper.modifyKnockback`.
     pub fn modify_knockback(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
         knockback: f32,
     ) -> f32 {
-        self.run(weapon, |e| &e.knockback, cx, random, knockback)
+        self.run(game_data, weapon, |e| &e.knockback, cx, random, knockback)
     }
 
     /// `EnchantmentHelper.modifyArmorEffectiveness`.
     pub fn modify_armor_effectiveness(
         &self,
-        weapon: &ItemStack,
-        cx: &EnchantContext<'_>,
-        random: &mut dyn FloatRandom,
-        value: f32,
-    ) -> f32 {
-        self.run(weapon, |e| &e.armor_effectiveness, cx, random, value)
-    }
-
-    /// `EnchantmentHelper.modifyFallBasedDamage` (mace smash attacks).
-    pub fn modify_fall_based_damage(
-        &self,
+        game_data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
         value: f32,
     ) -> f32 {
         self.run(
+            game_data,
+            weapon,
+            |e| &e.armor_effectiveness,
+            cx,
+            random,
+            value,
+        )
+    }
+
+    /// `EnchantmentHelper.modifyFallBasedDamage` (mace smash attacks).
+    pub fn modify_fall_based_damage(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        weapon: &ItemStack,
+        cx: &EnchantContext<'_>,
+        random: &mut dyn FloatRandom,
+        value: f32,
+    ) -> f32 {
+        self.run(
+            game_data,
             weapon,
             |e| &e.smash_damage_per_fallen_block,
             cx,
@@ -401,6 +486,7 @@ impl Enchantments {
     /// its enchantments work in.
     pub fn damage_protection(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         equipment: &[(EquipmentSlot, &ItemStack)],
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
@@ -414,7 +500,7 @@ impl Enchantments {
                 for c in &e.damage_protection {
                     if c.requirements
                         .as_ref()
-                        .is_none_or(|r| r.test(cx, level, random))
+                        .is_none_or(|r| r.test(game_data, cx, level, random))
                     {
                         value = c.effect.process(level, random, value);
                     }
@@ -428,6 +514,7 @@ impl Enchantments {
     /// works in, has a `damage_immunity` effect whose requirements hold.
     pub fn immune_to_damage(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         equipment: &[(EquipmentSlot, &ItemStack)],
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
@@ -440,7 +527,7 @@ impl Enchantments {
                 for c in &e.damage_immunity {
                     if c.requirements
                         .as_ref()
-                        .is_none_or(|r| r.test(cx, level, random))
+                        .is_none_or(|r| r.test(game_data, cx, level, random))
                     {
                         return true;
                     }
@@ -455,6 +542,7 @@ impl Enchantments {
     /// affect, in order.
     pub fn post_attack_effects(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         stack: &ItemStack,
         slot: Option<EquipmentSlot>,
         party: Party,
@@ -470,7 +558,7 @@ impl Enchantments {
                 if p.enchanted == party
                     && p.requirements
                         .as_ref()
-                        .is_none_or(|r| r.test(cx, level, random))
+                        .is_none_or(|r| r.test(game_data, cx, level, random))
                 {
                     out.push((p.effect.clone(), level, p.affected));
                 }
@@ -486,6 +574,7 @@ impl Enchantments {
     /// Unconditional `ignite` effects are left out: they applied when the projectile was made.
     pub fn projectile_spawned_effects(
         &self,
+        data: Option<&crate::player::play::GameData>,
         weapon: &ItemStack,
         cx: &EnchantContext<'_>,
         random: &mut dyn FloatRandom,
@@ -497,7 +586,7 @@ impl Enchantments {
                 if !early
                     && c.requirements
                         .as_ref()
-                        .is_none_or(|r| r.test(cx, level, random))
+                        .is_none_or(|r| r.test(data, cx, level, random))
                 {
                     out.push((c.effect.clone(), level));
                 }

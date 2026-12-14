@@ -334,6 +334,7 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
             ) && let Some(m) = t.ents.mob_mut(z)
             {
                 crate::effect::living::add_to_mob(
+                    t.level.game_data(),
                     m,
                     crate::effect::EffectInstance::new(crate::effect::MobEffect::NAUSEA, 200, 0),
                 );

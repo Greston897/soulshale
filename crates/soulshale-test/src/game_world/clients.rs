@@ -131,8 +131,7 @@ impl GameWorld {
         use soulshale_game::player::movement::MoveContext;
         use soulshale_game::player::play::PlayContext;
         use soulshale_game::survival::rules::Rule;
-        let data = soulshale_game::player::play::game_data().ok_or("no game data")?;
-        let chat = ChatSettings::default();
+        let data = self.level.game_data_arc().cloned().ok_or("no game data")?;
         // The scenario world runs the `vanilla` profile.
         let ctx = MoveContext {
             runs_normally: true,
@@ -187,6 +186,7 @@ impl GameWorld {
             let before = client_state(&entity, player);
             let mut state = before.clone();
             let actor = soulshale_server::player_actor(
+                self.level.game_data(),
                 &entity,
                 player.game_mode,
                 &player.survival,
@@ -240,7 +240,7 @@ impl GameWorld {
                 let chat = ChatContext {
                     uuid,
                     name: &player.profile.name,
-                    settings: &chat,
+                    settings: &ChatSettings::default(),
                 };
                 let handled = if resume {
                     player
@@ -380,7 +380,7 @@ impl GameWorld {
         if !self.clients.iter().any(|c| c.id == id) {
             return;
         }
-        let Some(data) = soulshale_game::player::play::game_data() else {
+        let Some(data) = self.level.game_data_arc().cloned() else {
             return;
         };
         let mut players = self.level.entities.lend_players();
@@ -393,6 +393,7 @@ impl GameWorld {
                 .and_then(|slot| players.get_mut(slot))
         {
             let actor = soulshale_server::player_actor(
+                self.level.game_data(),
                 &entity,
                 player.game_mode,
                 &player.survival,
@@ -441,6 +442,7 @@ impl GameWorld {
     /// The connection tick of the client players (`WorldPlayers::tick_connections`): item
     /// pickup, then the movement checks start from where the player is.
     pub(super) fn tick_client_connections(&mut self) {
+        let level_data = self.level.game_data_arc().cloned();
         if self.clients.is_empty() {
             return;
         }
@@ -500,7 +502,7 @@ impl GameWorld {
         self.level.entities.restore_players(players);
         let entities = &mut self.level.entities;
         for (picker, thrower, stack) in thrown {
-            mob::animal::item_picked_up(entities, picker, thrower, &stack);
+            mob::animal::item_picked_up(level_data.as_deref(), entities, picker, thrower, &stack);
         }
         for item_id in taken {
             if entities.item(item_id).is_none_or(|i| i.stack.is_empty()) {
@@ -533,6 +535,7 @@ impl GameWorld {
 /// `ExperienceOrb.playerTouch` of the orb `Util.getRandom` picks among those `reach` touches
 /// (as the server's player tick does it).
 pub(super) fn touch_orb(
+    game_data: Option<&soulshale_game::player::play::GameData>,
     ents: &mut Entities,
     player: &mut soulshale_game::player::PlayerData,
     reach: &soulshale_base::Aabb,
@@ -553,7 +556,7 @@ pub(super) fn touch_orb(
         return;
     }
     player.survival.take_xp_delay = orbs::TAKE_XP_DELAY;
-    let Some(data) = soulshale_game::player::play::game_data() else {
+    let Some(data) = game_data else {
         return;
     };
     let random = &mut player.survival.random;

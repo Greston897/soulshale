@@ -934,6 +934,7 @@ mod tests {
 
     #[test]
     fn smite_only_hits_undead() {
+        let data: Option<&crate::player::play::GameData> = None;
         let json = serde_json::json!({"slots": ["mainhand"], "effects": {"minecraft:damage": [{
             "effect": {"type": "minecraft:add", "value": {"type": "minecraft:linear", "base": 2.5, "per_level_above_first": 2.5}},
             "requirements": {"type": "minecraft:entity_properties", "entity": "this",
@@ -962,7 +963,7 @@ mod tests {
         assert!(
             c.requirements
                 .as_ref()
-                .is_some_and(|q| q.test(&cx, 2, &mut r))
+                .is_some_and(|q| q.test(data, &cx, 2, &mut r))
         );
         assert!((c.effect.process(2, &mut r, 7.0) - 12.0).abs() < 1e-6);
     }

@@ -245,7 +245,7 @@ fn tear_down(t: &mut Tick<'_, '_>) {
         soulshale_protocol::codec::write_varint(&mut particle.options, i32::from(state.0));
         t.cx.send_particles(particle, centre, count, spread, 0.0);
     }
-    let sound = crate::mob::kinds::death_sound(t.mob_ref());
+    let sound = crate::mob::kinds::death_sound(t.level.game_data(), t.mob_ref());
     let id = t.id;
     crate::mob::combat::mob_sound(t.ents, t.env, id, sound);
     t.mob().removed = true;
@@ -407,7 +407,7 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
 pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     creaking_mut(t.mob()).attack_animation = ATTACK_ANIMATION_TICKS;
     super::entity_event(t, 4);
-    crate::mob::combat::base_mob_attack(t, target)
+    crate::mob::combat::base_mob_attack(t.level.game_data(), t, target)
 }
 
 /// `hurtServer`: a heart-bound creaking only flinches (event 66) at living or projectile
@@ -426,7 +426,13 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
         return None;
     }
     // `blameSourceForDamage`.
-    let player = crate::mob::combat::blame(h.ents, h.env.types, h.target, &h.source);
+    let player = crate::mob::combat::blame(
+        h.level.game_data(),
+        h.ents,
+        h.env.types,
+        h.target,
+        &h.source,
+    );
     let direct_living_or_projectile = h.source.direct.is_some_and(|d| {
         h.ents.mob(d).is_some()
             || h.ents.player(d).is_some()

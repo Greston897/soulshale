@@ -23,6 +23,7 @@ impl WorldPlayers {
         global: &crate::global::Global,
         id: EntityId,
     ) -> std::io::Result<Option<(Vec3, f32, f32)>> {
+        let level_data = level.game_data_arc().cloned();
         let entities = &mut level.entities;
         let Some(uuid) = entities.store.get(id).map(|e| e.uuid()) else {
             return Ok(None);
@@ -39,10 +40,9 @@ impl WorldPlayers {
         // The equipment is looked at again as after a join: viewers and modifiers follow.
         player.last_equipment = std::array::from_fn(|_| ItemStack::EMPTY);
         player.post_effects = load_post_effects(data);
-        if let (Some(Tag::Compound(book)), Some(game)) = (
-            data.get("recipeBook"),
-            soulshale_game::player::play::game_data(),
-        ) {
+        if let (Some(Tag::Compound(book)), Some(game)) =
+            (data.get("recipeBook"), level_data.as_deref())
+        {
             player.recipe_book =
                 soulshale_game::recipe::book::PlayerRecipeBook::load(book, &game.recipes.book);
         }

@@ -167,7 +167,8 @@ fn mob_tick(t: &mut Tick<'_, '_>) {
 /// a mob in a boat does not jump.
 fn update_control_flags(t: &mut Tick<'_, '_>) {
     use super::goals::flag;
-    let no_controller = super::controlling_mob_passenger(t.ents, t.id).is_none();
+    let no_controller =
+        super::controlling_mob_passenger(t.level.game_data(), t.ents, t.id).is_none();
     let not_in_boat = t.ents.vehicle_of(t.id).is_none_or(|v| {
         t.ents
             .store
@@ -318,6 +319,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
 /// out of it (`increaseAirSupply`).
 #[inline]
 fn tick_air(t: &mut Tick<'_, '_>) {
+    let level_data = t.level.game_data();
     let (eye_in_water, max_air) = (t.mob_ref().fluids.eye_in_water, t.ents.max_air(t.id, 300));
     let bubble = {
         let p = t.pos();
@@ -328,15 +330,21 @@ fn tick_air(t: &mut Tick<'_, '_>) {
     if eye_in_water && !bubble {
         // `SulfurCube.canBreatheUnderwater`: also while holding a block;
         // `HappyGhast.canBreatheUnderwater`: babies always.
-        let breathes = t.mob_ref().kind.breathes_underwater()
+        let breathes = t.mob_ref().kind.breathes_underwater(level_data)
             || (t.mob_ref().kind == super::Kind::SulfurCube
                 && super::fam::undead::cubes::has_body_item(t.mob_ref()))
             || (t.mob_ref().kind == super::Kind::HappyGhast && t.mob_ref().baby);
         if !breathes && !t.mob_ref().effects.has_water_breathing() {
             // `decreaseAirSupply`: Respiration (`OXYGEN_BONUS`) may keep the air.
             let m = t.mob();
-            let bonus =
-                crate::mob::equipment::attribute(m, "minecraft:oxygen_bonus", 0.0, 0.0, 1024.0);
+            let bonus = crate::mob::equipment::attribute(
+                level_data,
+                m,
+                "minecraft:oxygen_bonus",
+                0.0,
+                0.0,
+                1024.0,
+            );
             if !(bonus > 0.0 && m.random.next_double() >= 1.0 / (bonus + 1.0)) {
                 set_air(t, m_air(t) - 1);
             }
@@ -623,7 +631,7 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
-    if t.mob_ref().kind.burns_in_daylight()
+    if t.mob_ref().kind.burns_in_daylight(t.level.game_data())
         && t.mob_ref().is_alive()
         && t.ents.paper(t.id).is_none_or(|s| s.burns_in_day)
         && sun_burn::is_sun_burn_tick(t)
@@ -774,6 +782,7 @@ fn block_speed_factor(t: &Tick<'_, '_>) -> f32 {
     // modifiers.
     let m = t.mob_ref();
     let efficiency = super::equipment::attribute(
+        t.level.game_data(),
         m,
         "minecraft:movement_efficiency",
         m.attrs.movement_efficiency,
@@ -1035,7 +1044,7 @@ fn fall_particles(t: &mut Tick<'_, '_>, distance: f64, on_state: BlockState, on_
 
 /// `LivingEntity.causeFallDamage`; returns whether the mob took damage.
 fn cause_fall_damage(t: &mut Tick<'_, '_>, distance: f64, multiplier: f32) -> bool {
-    if t.mob_ref().kind.fall_damage_immune() {
+    if t.mob_ref().kind.fall_damage_immune(t.level.game_data()) {
         return false;
     }
     // `AbstractHorse.causeFallDamage` passes the fall on only after taking damage itself;

@@ -414,7 +414,7 @@ impl Digging {
             let tool = ctx.inventory.selected_item();
             // `ShearsItem.mineBlock` skips only `#fire`, `Item.mineBlock` instant blocks.
             let shears = item::item_id(tool) == soulshale_data::item::ids::SHEARS;
-            if (shears && crate::block::is_fire(state))
+            if (shears && crate::block::is_fire(Some(ctx.data), state))
                 || (!shears && state.misc().destroy_speed == 0.0)
             {
                 return;
@@ -423,6 +423,7 @@ impl Digging {
         };
         let infinite = ctx.actor.creative();
         let amount = crate::durability::change(
+            Some(ctx.data),
             ctx.inventory.selected_item(),
             i32::try_from(damage).unwrap_or(i32::MAX),
             infinite,
@@ -513,8 +514,10 @@ fn player_will_destroy(
     let state = if state.block() == soulshale_data::block::ids::DECORATED_POT
         && ctx
             .data
-            .item_in_tag(tool.item, "minecraft:breaks_decorated_pots")
+            .tags
+            .item(tool.item, soulshale_data::tags::item::BREAKS_DECORATED_POTS)
         && !crate::block::break_hooks::has_enchantment_tag(
+            Some(ctx.data),
             tool,
             "minecraft:prevents_decorated_pot_shattering",
         ) {
@@ -529,7 +532,7 @@ fn player_will_destroy(
         state
     };
     // `Block.playerWillDestroy`: breaking a block guarded by piglins angers them.
-    if crate::block::place::tags::GUARDED_BY_PIGLINS.has(state)
+    if crate::block::place::tags::GUARDED_BY_PIGLINS.has(Some(ctx.data), state)
         && let Some(player) = ctx.actor.entity
         && let Some(level) = ctx.level.level_mut()
     {

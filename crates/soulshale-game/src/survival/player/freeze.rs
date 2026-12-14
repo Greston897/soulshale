@@ -10,7 +10,10 @@ use crate::player::PlayerData;
 const POWDER_SNOW_SPEED: &str = "minecraft:powder_snow";
 
 /// `LivingEntity.canFreeze` of a player: not a spectator, not on fire, no leather armor.
-pub(super) fn player_can_freeze(player: &PlayerData) -> bool {
+pub(super) fn player_can_freeze(
+    data: Option<&crate::player::play::GameData>,
+    player: &PlayerData,
+) -> bool {
     use crate::item::EquipmentSlot;
     use soulshale_data::item::ids;
     if player.game_mode == GameMode::Spectator || player.survival.fire_ticks > 0 {
@@ -33,8 +36,12 @@ pub(super) fn player_can_freeze(player: &PlayerData) -> bool {
     .into_iter()
     .any(|slot| {
         let id = crate::item::item_id(player.inventory.equipment(slot));
-        crate::entity_tags::item_in_tag(id.0, "minecraft:freeze_immune_wearables")
-            .unwrap_or_else(|| leather.contains(&id))
+        crate::tags::item_known(
+            data,
+            id.0,
+            soulshale_data::tags::item::FREEZE_IMMUNE_WEARABLES,
+        )
+        .unwrap_or_else(|| leather.contains(&id))
     })
 }
 
@@ -46,7 +53,7 @@ pub(super) fn tick_freezing(
     env: &mut Env<'_>,
 ) {
     use crate::effect::attribute::Attribute;
-    let freezes = player_can_freeze(player);
+    let freezes = player_can_freeze(env.data, player);
     let s = &mut player.survival;
     let effect = s.effects.has(crate::effect::MobEffect::FREEZING);
     if (!freezes || !s.in_powder_snow && !effect) && !freeze_locked(entity) {
@@ -83,8 +90,13 @@ pub(super) fn tick_freezing(
 }
 
 /// `Entity.freezeForTicks` of a player (`FreezingMobEffect`).
-pub(crate) fn freeze_for_ticks(entity: &EntityMut<'_>, player: &mut PlayerData, ticks: i32) {
-    if player_can_freeze(player) && !freeze_locked(entity) {
+pub(crate) fn freeze_for_ticks(
+    data: Option<&crate::player::play::GameData>,
+    entity: &EntityMut<'_>,
+    player: &mut PlayerData,
+    ticks: i32,
+) {
+    if player_can_freeze(data, player) && !freeze_locked(entity) {
         let s = &mut player.survival;
         s.ticks_frozen = s
             .ticks_frozen

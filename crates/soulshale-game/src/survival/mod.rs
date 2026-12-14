@@ -140,20 +140,8 @@ pub fn game_event(out: &mut Vec<Effect>, event: u16, pos: Vec3, source: Option<E
 
 /// The seed of a sound (`Level.soundSeedGenerator`, a random of its own that Vanilla never
 /// seeds): sounds draw nothing from the level's or an entity's random.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "elapsed nanoseconds fit i64 for centuries"
-)]
-pub fn sound_seed() -> i64 {
-    use soulshale_base::random::{LegacyRandom, RandomSource};
-    thread_local! {
-        static SEEDS: std::cell::RefCell<LegacyRandom> = std::cell::RefCell::new(LegacyRandom::new(
-            soulshale_platform::time::wall()
-                .duration_since(soulshale_platform::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos() as i64),
-        ));
-    }
-    SEEDS.with_borrow_mut(RandomSource::next_long)
+pub fn sound_seed(seeds: &crate::mob::Seeds) -> i64 {
+    seeds.sound_seed()
 }
 
 /// The registry id of a sound event, `0` if unknown.
@@ -195,6 +183,7 @@ pub fn play_sound(
 /// like [`play_sound`].
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn play_entity_sound(
+    seeds: &crate::mob::Seeds,
     out: &mut Vec<Effect>,
     ents: &crate::entities::Entities,
     except: Option<EntityId>,
@@ -213,7 +202,7 @@ pub fn play_entity_sound(
         entity_id,
         volume,
         pitch,
-        seed: sound_seed(),
+        seed: sound_seed(seeds),
     });
     out.push(Effect::Nearby {
         pos,

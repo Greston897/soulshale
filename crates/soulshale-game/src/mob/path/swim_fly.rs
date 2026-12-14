@@ -14,20 +14,22 @@ use soulshale_data::block::{BlockState, ids};
 impl PathFinder {
     pub(super) fn amphibious_neighbors(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         eval: &Eval<'_>,
         out: &mut [u32; 32],
         pos: u32,
         prefers_shallow: bool,
     ) -> usize {
-        let mut count = self.walk_neighbors(eval, out, pos);
+        let mut count = self.walk_neighbors(game_data, eval, out, pos);
         let (px, py, pz) = {
             let n = self.n(pos);
             (n.x, n.y, n.z)
         };
-        let jump_size = self.jump_size(eval, px, py, pz);
-        let current = self.cached_type(eval, px, py, pz);
+        let jump_size = self.jump_size(game_data, eval, px, py, pz);
+        let current = self.cached_type(game_data, eval, px, py, pz);
         let height = self.floor_level(eval, BlockPos::new(px, py, pz));
         let up = self.find_accepted_node(
+            game_data,
             eval,
             px,
             py + 1,
@@ -37,8 +39,17 @@ impl PathFinder {
             (0, 0),
             current,
         );
-        let down =
-            self.find_accepted_node(eval, px, py - 1, pz, jump_size, height, (0, 0), current);
+        let down = self.find_accepted_node(
+            game_data,
+            eval,
+            px,
+            py - 1,
+            pz,
+            jump_size,
+            height,
+            (0, 0),
+            current,
+        );
         let vertical_valid = |s: &Self, n: Option<u32>| {
             n.is_some_and(|n| s.neighbor_valid(n, pos) && s.n(n).kind == PathType::Water)
         };
@@ -71,6 +82,7 @@ impl PathFinder {
 
     pub(super) fn swim_neighbors(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         eval: &Eval<'_>,
         out: &mut [u32; 32],
         pos: u32,
@@ -94,7 +106,7 @@ impl PathFinder {
         let mut nodes = [NONE; 6];
         let mut count = 0;
         for (i, &(dx, dy, dz)) in DIRS.iter().enumerate() {
-            let node = self.swim_accepted(eval, px + dx, py + dy, pz + dz, breaching);
+            let node = self.swim_accepted(game_data, eval, px + dx, py + dy, pz + dz, breaching);
             nodes[i] = node.unwrap_or(NONE);
             if let Some(n) = node
                 && !self.n(n).closed
@@ -107,7 +119,8 @@ impl PathFinder {
         for &(a, b) in &HORIZONTAL {
             if has_malus(self, nodes[a]) && has_malus(self, nodes[b]) {
                 let (ax, az) = (DIRS[a].0 + DIRS[b].0, DIRS[a].2 + DIRS[b].2);
-                if let Some(d) = self.swim_accepted(eval, px + ax, py, pz + az, breaching)
+                if let Some(d) =
+                    self.swim_accepted(game_data, eval, px + ax, py, pz + az, breaching)
                     && !self.n(d).closed
                 {
                     out[count] = d;
@@ -121,13 +134,14 @@ impl PathFinder {
     /// `SwimNodeEvaluator.findAcceptedNode`.
     fn swim_accepted(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
         z: i32,
         breaching: bool,
     ) -> Option<u32> {
-        let t = self.cached_type(eval, x, y, z);
+        let t = self.cached_type(game_data, eval, x, y, z);
         if !(breaching && t == PathType::Breach || t == PathType::Water) {
             return None;
         }
@@ -181,7 +195,12 @@ impl PathFinder {
     // --- `FlyNodeEvaluator` -----------------------------------------------------------------
 
     /// `FlyNodeEvaluator.getStart`.
-    pub(super) fn fly_start(&mut self, eval: &Eval<'_>, random: &mut LegacyRandom) -> u32 {
+    pub(super) fn fly_start(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        eval: &Eval<'_>,
+        random: &mut LegacyRandom,
+    ) -> u32 {
         let mob = eval.mob;
         let start_y = if mob.can_float && mob.in_water {
             let mut y = floor(mob.pos.y);
@@ -198,7 +217,7 @@ impl PathFinder {
             floor(mob.pos.y + 0.5)
         };
         let start = BlockPos::containing(mob.pos.x, f64::from(start_y), mob.pos.z);
-        if !self.can_start_at(eval, start.x, start.y, start.z) {
+        if !self.can_start_at(game_data, eval, start.x, start.y, start.z) {
             let b = mob.aabb;
             let (xs, ys, zs) = (b.max_x - b.min_x, b.max_y - b.min_y, b.max_z - b.min_z);
             let block_y = floor(mob.pos.y);
@@ -210,8 +229,8 @@ impl PathFinder {
                     (b.max_x, b.max_z),
                 ] {
                     let p = BlockPos::containing(x, f64::from(block_y), z);
-                    if self.can_start_at(eval, p.x, p.y, p.z) {
-                        return self.start_node(eval, p.x, p.y, p.z);
+                    if self.can_start_at(game_data, eval, p.x, p.y, p.z) {
+                        return self.start_node(game_data, eval, p.x, p.y, p.z);
                     }
                 }
             } else {
@@ -224,18 +243,25 @@ impl PathFinder {
                     let x = x0 + random.next_int_bounded(x1 - x0 + 1);
                     let y = y0 + random.next_int_bounded(y1 - y0 + 1);
                     let z = z0 + random.next_int_bounded(z1 - z0 + 1);
-                    if self.can_start_at(eval, x, y, z) {
-                        return self.start_node(eval, x, y, z);
+                    if self.can_start_at(game_data, eval, x, y, z) {
+                        return self.start_node(game_data, eval, x, y, z);
                     }
                 }
             }
         }
-        self.start_node(eval, start.x, start.y, start.z)
+        self.start_node(game_data, eval, start.x, start.y, start.z)
     }
 
     /// `FlyNodeEvaluator.findAcceptedNode`.
-    fn fly_accepted(&mut self, eval: &Eval<'_>, x: i32, y: i32, z: i32) -> u32 {
-        let t = self.cached_type(eval, x, y, z);
+    fn fly_accepted(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        eval: &Eval<'_>,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> u32 {
+        let t = self.cached_type(data, eval, x, y, z);
         let cost = Self::malus(eval, t);
         if cost < 0.0 {
             return NONE;
@@ -249,6 +275,7 @@ impl PathFinder {
 
     pub(super) fn fly_neighbors(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         eval: &Eval<'_>,
         out: &mut [u32; 32],
         pos: u32,
@@ -261,7 +288,7 @@ impl PathFinder {
         let open = |s: &Self, n: u32| n != NONE && !s.n(n).closed;
         let malus = |s: &Self, n: u32| n != NONE && s.n(n).cost_malus >= 0.0;
         let a = |s: &mut Self, dx: i32, dy: i32, dz: i32| {
-            s.fly_accepted(eval, px + dx, py + dy, pz + dz)
+            s.fly_accepted(data, eval, px + dx, py + dy, pz + dz)
         };
         let south = a(self, 0, 0, 1);
         let west = a(self, -1, 0, 0);
@@ -407,6 +434,9 @@ pub fn amphibious_path_type(blocks: &dyn Blocks, min_y: i32, x: i32, y: i32, z: 
 }
 
 /// `#minecraft:frog_prefer_jump_to`.
-pub(super) fn is_frog_jump_target(state: BlockState) -> bool {
-    crate::block::place::tags::FROG_PREFER_JUMP_TO.has(state)
+pub(super) fn is_frog_jump_target(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+) -> bool {
+    crate::block::place::tags::FROG_PREFER_JUMP_TO.has(data, state)
 }

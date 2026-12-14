@@ -14,12 +14,13 @@ pub(super) fn protection(
     env: &mut Env<'_>,
     source: &DamageSource,
 ) -> f32 {
+    let data = env.data;
     with_damage_context(
         entity,
         player,
         env,
         source,
-        |enchants, equipment, cx, random| enchants.damage_protection(equipment, cx, random),
+        |enchants, equipment, cx, random| enchants.damage_protection(data, equipment, cx, random),
     )
     .unwrap_or(0.0)
 }
@@ -33,6 +34,7 @@ pub(super) fn protection_preview(
     env: &mut Env<'_>,
     source: &DamageSource,
 ) -> f32 {
+    let data = env.data;
     let types = env.types;
     if types.is(source.kind, tag::BYPASSES_EFFECTS)
         || types.is(source.kind, tag::BYPASSES_ENCHANTMENTS)
@@ -40,7 +42,7 @@ pub(super) fn protection_preview(
         return 0.0;
     }
     with_damage_context(entity, player, env, source, |enchants, equipment, cx, _| {
-        enchants.damage_protection(equipment, cx, &mut crate::enchant::MetChances)
+        enchants.damage_protection(data, equipment, cx, &mut crate::enchant::MetChances)
     })
     .unwrap_or(0.0)
 }
@@ -52,12 +54,13 @@ pub(super) fn immune_to_damage(
     env: &mut Env<'_>,
     source: &DamageSource,
 ) -> bool {
+    let data = env.data;
     with_damage_context(
         entity,
         player,
         env,
         source,
-        |enchants, equipment, cx, random| enchants.immune_to_damage(equipment, cx, random),
+        |enchants, equipment, cx, random| enchants.immune_to_damage(data, equipment, cx, random),
     )
     .unwrap_or(false)
 }
@@ -76,7 +79,7 @@ fn with_damage_context<R>(
         &mut dyn crate::enchant::FloatRandom,
     ) -> R,
 ) -> Option<R> {
-    let data = crate::player::play::game_data()?;
+    let data = env.data?;
     let equipment: Vec<(crate::item::EquipmentSlot, &crate::item::ItemStack)> =
         crate::player::encode::EQUIPMENT_SLOTS
             .iter()
@@ -103,7 +106,7 @@ fn with_damage_context<R>(
     };
     let cx = crate::enchant::EnchantContext {
         types: env.types,
-        tags: &*data,
+        tags: data,
         this: Some(this),
         attacker: None,
         direct_attacker: None,

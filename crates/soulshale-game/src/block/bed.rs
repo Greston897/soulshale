@@ -205,37 +205,46 @@ pub fn sleep_height(level: &Level, state: BlockState, pos: BlockPos) -> Option<f
 
 /// `NodeEvaluator.isBurningBlock`: `#fire`, lava, magma, a lit `#campfires` campfire or a lava
 /// cauldron.
-pub(crate) fn is_burning(state: BlockState) -> bool {
+pub(crate) fn is_burning(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
     use crate::block::place::tags;
     let block = state.block();
-    tags::FIRE.has(state)
+    tags::FIRE.has(data, state)
         || block == ids::LAVA
         || block == ids::MAGMA_BLOCK
         || block == ids::LAVA_CAULDRON
-        || (tags::CAMPFIRES.has(state) && state.flag(LIT))
+        || (tags::CAMPFIRES.has(data, state) && state.flag(LIT))
 }
 
 /// `EntityType.isBlockDangerous` of an entity that is not fire immune and immune to no block
 /// (players, villagers, breezes).
-pub(crate) fn is_dangerous(state: BlockState) -> bool {
+pub(crate) fn is_dangerous(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+) -> bool {
     let block = state.block();
-    is_burning(state)
+    is_burning(data, state)
         || block == ids::WITHER_ROSE
         || block == ids::SWEET_BERRY_BUSH
         || block == ids::CACTUS
         || block == ids::POWDER_SNOW
 }
 
-fn in_tag(state: BlockState, tag: &str, fallback: impl FnOnce(&str) -> bool) -> bool {
-    match crate::player::play::game_data() {
-        Some(d) if d.block_tags.contains_key(tag) => d.block_in_tag(state.block().0, tag),
-        _ => fallback(state.block().name()),
-    }
+fn in_tag(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    tag: soulshale_data::tags::BlockTag,
+    fallback: impl FnOnce(&str) -> bool,
+) -> bool {
+    crate::tags::block_known(data, state.block().0, tag)
+        .unwrap_or_else(|| fallback(state.block().name()))
 }
 
 /// `DismountHelper.nonClimbableShape`'s top: none for climbable blocks and open trapdoors.
-fn non_climbable_top(state: BlockState) -> Option<f64> {
-    let climbable = in_tag(state, "minecraft:climbable", |n| {
+fn non_climbable_top(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+) -> Option<f64> {
+    let climbable = in_tag(data, state, soulshale_data::tags::block::CLIMBABLE, |n| {
         n.ends_with("ladder") || n.ends_with("vines") || n == "minecraft:scaffolding"
     });
     let open_trapdoor = state.block().info().kind == BlockKind::TrapDoorBlock && state.flag(OPEN);
@@ -259,14 +268,14 @@ pub fn safe_dismount(
     player: bool,
 ) -> Option<Vec3> {
     let state = level.block(pos);
-    if check_dangerous && is_dangerous(state) {
+    if check_dangerous && is_dangerous(level.game_data(), state) {
         return None;
     }
     let below = level.block(pos.offset(0, -1, 0));
     // `getBlockFloorHeight`.
-    let floor = match non_climbable_top(state) {
+    let floor = match non_climbable_top(level.game_data(), state) {
         Some(h) => h,
-        None => match non_climbable_top(below) {
+        None => match non_climbable_top(level.game_data(), below) {
             Some(h) if h >= 1.0 => h - 1.0,
             _ => f64::NEG_INFINITY,
         },
@@ -274,7 +283,7 @@ pub fn safe_dismount(
     if !(floor.is_finite() && floor < 1.0) {
         return None;
     }
-    if check_dangerous && floor <= 0.0 && is_dangerous(below) {
+    if check_dangerous && floor <= 0.0 && is_dangerous(level.game_data(), below) {
         return None;
     }
     let at = Vec3::new(
@@ -297,9 +306,12 @@ pub fn safe_dismount(
     }
     if player {
         let invalid = |s: BlockState| {
-            in_tag(s, "minecraft:invalid_spawn_inside", |n| {
-                n == "minecraft:end_portal" || n == "minecraft:end_gateway"
-            })
+            in_tag(
+                level.game_data(),
+                s,
+                soulshale_data::tags::block::INVALID_SPAWN_INSIDE,
+                |n| n == "minecraft:end_portal" || n == "minecraft:end_gateway",
+            )
         };
         if invalid(state) || invalid(level.block(pos.offset(0, 1, 0))) {
             return None;

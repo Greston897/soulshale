@@ -145,7 +145,7 @@ pub(super) fn die_drops(
             _ => 1.62,
         };
         let eye_y = pos.y + f64::from(eye);
-        let drops = kept::take_drops(&mut player.inventory);
+        let drops = kept::take_drops(env.data, &mut player.inventory);
         // `getBaseExperienceReward`.
         let amount = player.survival.xp.level.saturating_mul(7).min(100);
         let from = Vec3::new(pos.x, eye_y - f64::from(0.3_f32), pos.z);
@@ -264,7 +264,7 @@ fn throw_drops(
     for stack in drops {
         // `new ItemEntity(level, x, y, z, stack)`; the throw replaces its motion and draws
         // from the player's own random.
-        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
         let pow = random.next_float() * 0.5;
         let dir = random.next_float() * std::f32::consts::TAU;
         let velocity = Vec3::new(

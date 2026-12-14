@@ -423,7 +423,7 @@ fn update_fluids(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Enti
             soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             volume,
             pitch,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(env.seeds),
         );
         crate::survival::game_event(
             env.out,
@@ -655,7 +655,7 @@ fn paddle_sounds(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Enti
                     soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
                     1.0,
                     pitch,
-                    crate::survival::sound_seed(),
+                    crate::survival::sound_seed(env.seeds),
                 );
             }
         }
@@ -838,8 +838,9 @@ fn board_nearby(
             && ents.vehicle_of(o).is_none()
             && fits
             && !crate::effect::entity_in_tag(
+                env.data,
                 m.kind.type_id(),
-                "minecraft:cannot_be_pushed_onto_boats",
+                soulshale_data::tags::entity_type::CANNOT_BE_PUSHED_ONTO_BOATS,
             );
         if boards {
             // Bukkit's `VehicleEntityCollisionEvent` before it.
@@ -1107,7 +1108,7 @@ fn move_boat(
     if let Some(effect_block) = bounced {
         // `bounceOn`, then `gameEvent(BOUNCE)`.
         if effect_block == soulshale_data::block::ids::SHELF_MUSHROOM {
-            crate::survival::player::shelf_mushroom_bounce(env.out, new_pos);
+            crate::survival::player::shelf_mushroom_bounce(env.seeds, env.out, new_pos);
         }
         crate::survival::game_event(
             env.out,
@@ -1281,7 +1282,7 @@ pub fn hurt_boat(
         if let Some(n) = name {
             stack.set_component(soulshale_protocol::components::ids::CUSTOM_NAME, n);
         }
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
         env.out.push(Effect::DropItem {
             dropper: ents.dropper(id),
             random: item_random,

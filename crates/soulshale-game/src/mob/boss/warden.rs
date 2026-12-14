@@ -282,7 +282,7 @@ fn play_sound(
     if m.silent {
         return;
     }
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     let source = m.sound_source();
     crate::survival::play_sound(env.out, None, pos, sound, source, volume, pitch, seed);
 }
@@ -412,6 +412,7 @@ pub fn set_disturbance_location(
 /// `Warden.applyDarknessAround` (`MobEffectUtil.addEffectToPlayersAround` with darkness for
 /// 260 ticks, refreshed when less than 200 are left).
 pub fn apply_darkness_around(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     env: Option<&Env<'_>>,
     position: Vec3,
@@ -452,6 +453,7 @@ pub fn apply_darkness_around(
     }
     for id in targets {
         crate::effect::living::add_detached_by(
+            data,
             ents,
             id,
             darkness.clone(),
@@ -705,7 +707,14 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
     let network_id = t.core().network_id().0;
     if (tick_count.wrapping_add(network_id)) % 120 == 0 {
         let pos = t.pos();
-        apply_darkness_around(t.ents, Some(t.env), pos, Some(id), DARKNESS_RADIUS);
+        apply_darkness_around(
+            t.level.game_data(),
+            t.ents,
+            Some(t.env),
+            pos,
+            Some(id),
+            DARKNESS_RADIUS,
+        );
     }
     if tick_count % 20 == 0 {
         tick_anger(t.ents, t.env, id);
@@ -952,7 +961,7 @@ fn possible_spawn_position(level: &Level, search: BlockPos, range_y: i32) -> Opt
 /// building and no block collision in its box. An obstructed warden is discarded after its
 /// draws and sound.
 fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
-    let mut m = MobData::new(Kind::Warden, crate::mob::new_entity_seed());
+    let mut m = MobData::new(Kind::Warden, crate::mob::new_entity_seed(&level.seeds));
     let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     // `snapTo` with the yaw: the body faces it too.
     m.y_body_rot = yaw;
@@ -1006,7 +1015,7 @@ fn spawn_emerging(level: &mut Level, pos: BlockPos) -> bool {
     {
         return false;
     }
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let id = crate::mob::spawn(
         &mut level.entities,

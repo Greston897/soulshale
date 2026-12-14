@@ -176,7 +176,7 @@ pub(super) fn snow_ranged_attack(t: &mut Tick<'_, '_>, target: EntityId) {
     let yd = o.eye_y - f64::from(1.1_f32);
     let zd = o.pos.z - p.z;
     let yo = (xd * xd + zd * zd).sqrt() * f64::from(0.2_f32);
-    let mut own = crate::mob::missile::new_projectile_random();
+    let mut own = crate::mob::missile::new_projectile_random(&t.level.seeds);
     let (velocity, rot) =
         super::snowball::shoot(&mut own, Vec3::new(xd, yd + yo - start.y, zd), 1.6, 12.0);
     let mut data = MissileData::new(MissileKind::Snowball);
@@ -231,6 +231,7 @@ pub(crate) fn snow_shear(
     tool: &crate::item::ItemStack,
 ) {
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,
@@ -492,7 +493,7 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
 
 /// `hasControllingPassenger`.
 fn has_controlling_passenger(t: &Tick<'_, '_>) -> bool {
-    crate::mob::has_controlling_passenger(t.ents, t.id)
+    crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
 }
 
 /// `Villager.wantsToSpawnGolem(gameTime)`: slept within a day and saw no golem recently.
@@ -653,9 +654,10 @@ fn offer_flower_can_use(t: &mut Tick<'_, '_>, target: &mut Option<EntityId>) -> 
         if id == t.id
             || !t.ents.mob(id).is_some_and(|m| {
                 m.is_alive()
-                    && crate::entity_tags::has(
+                    && crate::tags::entity_known(
+                        t.level.game_data(),
                         m.kind.type_id(),
-                        crate::entity_tags::bit::CANDIDATE_FOR_IRON_GOLEM_GIFT,
+                        soulshale_data::tags::entity_type::CANDIDATE_FOR_IRON_GOLEM_GIFT,
                     )
                     .unwrap_or(matches!(m.kind, Kind::Villager | Kind::CopperGolem))
             })
@@ -694,9 +696,10 @@ fn give_flower(t: &mut Tick<'_, '_>, id: EntityId) {
     let Some(m) = t.ents.mob_mut(id) else {
         return;
     };
-    let accepts = crate::entity_tags::has(
+    let accepts = crate::tags::entity_known(
+        t.level.game_data(),
         m.kind.type_id(),
-        crate::entity_tags::bit::ACCEPTS_IRON_GOLEM_GIFT,
+        soulshale_data::tags::entity_type::ACCEPTS_IRON_GOLEM_GIFT,
     )
     .unwrap_or(m.kind == Kind::CopperGolem);
     if !accepts

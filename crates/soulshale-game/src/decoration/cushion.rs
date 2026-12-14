@@ -95,11 +95,18 @@ pub fn placed_color(stack: &ItemStack) -> Option<u8> {
 
 /// `BlockState.isSuffocating` without the world's block facts: `#causes_suffocation` blocks
 /// with a full collision cube.
-fn suffocating(state: soulshale_data::block::BlockState) -> bool {
+fn suffocating(
+    data: Option<&crate::player::play::GameData>,
+    state: soulshale_data::block::BlockState,
+) -> bool {
     let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);
     full && !crate::survival::blocks::never_suffocating(state.block())
-        && crate::player::play::game_data()
-            .is_none_or(|d| d.block_in_tag(state.block().0, "minecraft:causes_suffocation"))
+        && data.is_none_or(|d| {
+            d.tags.block(
+                state.block().0,
+                soulshale_data::tags::block::CAUSES_SUFFOCATION,
+            )
+        })
 }
 
 fn floor(v: f64) -> i32 {
@@ -221,7 +228,7 @@ fn covered_by_suffocating_blocks(level: &Level, b: &Aabb) -> bool {
     for x in floor(d.min_x)..=floor(d.max_x) {
         for y in floor(d.min_y)..=floor(d.max_y) {
             for z in floor(d.min_z)..=floor(d.max_z) {
-                if !suffocating(level.block(BlockPos::new(x, y, z))) {
+                if !suffocating(level.game_data(), level.block(BlockPos::new(x, y, z))) {
                     return false;
                 }
             }
@@ -253,12 +260,18 @@ pub fn use_on(
     player: Option<EntityId>,
     infinite: bool,
 ) -> Placed {
+    let level_data = level.game_data_arc().cloned();
     let Some(color) = placed_color(stack) else {
         return Placed::Fail;
     };
     let state = level.block(pos);
-    let (face, click_y) = match crate::player::play::game_data() {
-        Some(d) if d.block_in_tag(state.block().0, "minecraft:cushion_uses_collision_shape") => {
+    let (face, click_y) = match level_data.as_deref() {
+        Some(d)
+            if d.tags.block(
+                state.block().0,
+                soulshale_data::tags::block::CUSHION_USES_COLLISION_SHAPE,
+            ) =>
+        {
             match state
                 .collision_shape()
                 .iter()
@@ -302,21 +315,25 @@ pub fn use_on(
     // `EntityType.create(..., SPAWN_ITEM_USE, true, true)` snaps the new cushion to the level
     // random's yaw, which `snapTo` replaces below with the placement's.
     let _ = level.random().next_float();
-    let mut decor = Decor::new(DecorData::Cushion(Cushion {
-        attached: Attached {
-            pos: BlockPos::containing(entity_pos.x, entity_pos.y, entity_pos.z),
-            direction: Direction::South,
-            checks: 0,
-        },
-        color,
-    }));
+    let mut decor = Decor::new(
+        &level.seeds,
+        DecorData::Cushion(Cushion {
+            attached: Attached {
+                pos: BlockPos::containing(entity_pos.x, entity_pos.y, entity_pos.z),
+                direction: Direction::South,
+                checks: 0,
+            },
+            color,
+        }),
+    );
     decor.name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
     let yaw = (super::data_2d(super::from_y_rot(y_rot)) * 90) as f32;
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let id = super::spawn(
+        level_data.as_deref(),
         &mut level.entities,
         &network_ids,
         ids::CUSHION,
@@ -329,7 +346,12 @@ pub fn use_on(
         },
         decor,
     );
-    super::stand::apply_entity_data_component(&mut level.entities, id, stack);
+    super::stand::apply_entity_data_component(
+        level_data.as_deref(),
+        &mut level.entities,
+        id,
+        stack,
+    );
     if !level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0) {
         return Placed::Fail;
     }
@@ -438,14 +460,16 @@ pub fn tick_at_check_interval(
 /// Whether a `#minecraft:fire` block is in the box.
 fn in_fire(level: &Level, aabb: &Aabb) -> bool {
     let d = next_deflated(aabb);
-    let Some(g) = crate::player::play::game_data() else {
+    let Some(g) = level.game_data() else {
         return false;
     };
     for x in floor(d.min_x)..=floor(d.max_x) {
         for y in floor(d.min_y)..=floor(d.max_y) {
             for z in floor(d.min_z)..=floor(d.max_z) {
                 let state = level.block(BlockPos::new(x, y, z));
-                if g.block_in_tag(state.block().0, "minecraft:fire") {
+                if g.tags
+                    .block(state.block().0, soulshale_data::tags::block::FIRE)
+                {
                     return true;
                 }
             }

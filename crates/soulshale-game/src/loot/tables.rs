@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 impl LootTables {
     /// Sets the block tags of the packs these tables came from ([`BlockSet::Tag`]).
-    pub fn set_block_tags(&mut self, tags: std::sync::Arc<HashMap<String, Vec<u16>>>) {
+    pub fn set_block_tags(&mut self, tags: std::sync::Arc<crate::tags::TagIndex>) {
         self.block_tags = Some(tags);
     }
 
@@ -170,17 +170,19 @@ impl LootTables {
     /// Appends to `out`, with emptied stacks as empty stacks.
     pub fn block_drops(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         ctx: &BlockLootContext<'_>,
         rng: &mut dyn LootRandom,
         out: &mut Vec<ItemStack>,
     ) {
-        self.block_drops_at(ctx, None, rng, out);
+        self.block_drops_at(game_data, ctx, None, rng, out);
     }
 
     /// [`Self::block_drops`] with level access: `neighbour` gives the loaded block at an
     /// offset from the broken block (`location_check`).
     pub fn block_drops_at(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         ctx: &BlockLootContext<'_>,
         neighbour: Option<&dyn Fn(i32, i32, i32) -> Option<BlockState>>,
         rng: &mut dyn LootRandom,
@@ -213,7 +215,7 @@ impl LootTables {
             // their position.
             keep_empty: true,
         };
-        eval.table(table);
+        eval.table(game_data, table);
     }
 
     /// Whether the table `table_id` (e.g. `minecraft:chests/simple_dungeon`) is loaded.
@@ -226,12 +228,13 @@ impl LootTables {
     /// table).
     pub fn roll(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         table_id: &str,
         ctx: &LootContext<'_>,
         rng: &mut dyn LootRandom,
         out: &mut Vec<ItemStack>,
     ) {
-        self.roll_with(table_id, ctx, rng, out, false);
+        self.roll_with(game_data, table_id, ctx, rng, out, false);
     }
 
     /// [`Self::roll`] that keeps discarded results as empty stacks, as `/loot` gets them from
@@ -239,16 +242,18 @@ impl LootTables {
     /// replaced slot is cleared).
     pub fn roll_keeping_empty(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         table_id: &str,
         ctx: &LootContext<'_>,
         rng: &mut dyn LootRandom,
         out: &mut Vec<ItemStack>,
     ) {
-        self.roll_with(table_id, ctx, rng, out, true);
+        self.roll_with(game_data, table_id, ctx, rng, out, true);
     }
 
     fn roll_with(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         table_id: &str,
         ctx: &LootContext<'_>,
         rng: &mut dyn LootRandom,
@@ -273,26 +278,33 @@ impl LootTables {
             allow_additional_cost: false,
             keep_empty,
         };
-        eval.table(table);
+        eval.table(game_data, table);
     }
 
     /// `LootTable.getRandomItems` of the table `name` (e.g. `minecraft:spawners/trial_chamber/key`)
     /// with an empty context (no block, no tool, no entity). Appends to `out`; unknown tables
     /// drop nothing.
-    pub fn random_items(&self, name: &str, rng: &mut dyn LootRandom, out: &mut Vec<ItemStack>) {
-        self.random_items_in(name, &LootContext::empty(), rng, out);
+    pub fn random_items(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        name: &str,
+        rng: &mut dyn LootRandom,
+        out: &mut Vec<ItemStack>,
+    ) {
+        self.random_items_in(game_data, name, &LootContext::empty(), rng, out);
     }
 
     /// [`Self::random_items`] with a context.
     pub fn random_items_in(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         name: &str,
         ctx: &LootContext<'_>,
         rng: &mut dyn LootRandom,
         out: &mut Vec<ItemStack>,
     ) {
         if self.by_name.contains_key(name) {
-            self.roll(name, ctx, rng, out);
+            self.roll(game_data, name, ctx, rng, out);
         }
     }
 
@@ -301,13 +313,14 @@ impl LootTables {
     /// splitting stacks into the free slots (`shuffleAndSplitItems`).
     pub fn fill(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         table_id: &str,
         ctx: &LootContext<'_>,
         rng: &mut dyn LootRandom,
         items: &mut [ItemStack],
     ) {
         let mut stacks = Vec::new();
-        self.roll(table_id, ctx, rng, &mut stacks);
+        self.roll(game_data, table_id, ctx, rng, &mut stacks);
         // `getAvailableSlots`.
         let mut slots: Vec<usize> = items
             .iter()
@@ -332,6 +345,7 @@ impl LootTables {
     /// context; a missing table drops nothing. Appends to `out`.
     pub fn table_drops(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         table: &str,
         ctx: &BlockLootContext<'_>,
         rng: &mut dyn LootRandom,
@@ -343,7 +357,7 @@ impl LootTables {
                 tool: None,
                 ..ctx.as_loot()
             };
-            self.roll(table, &ctx, rng, out);
+            self.roll(game_data, table, &ctx, rng, out);
         }
     }
 
@@ -363,6 +377,7 @@ impl LootTables {
     /// `/loot`: discarded results stay as empty stacks ([`Self::roll_keeping_empty`]).
     pub fn roll_inline(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         json: &Value,
         ctx: &LootContext<'_>,
         rng: &mut dyn LootRandom,
@@ -379,7 +394,7 @@ impl LootTables {
             allow_additional_cost: false,
             keep_empty: true,
         };
-        eval.table(&table);
+        eval.table(game_data, &table);
         Ok(())
     }
 
@@ -402,6 +417,7 @@ impl LootTables {
     /// an inline predicate (a list is `all_of`).
     pub fn test_predicate(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         id: Option<&str>,
         inline: Option<&Value>,
         ctx: &LootContext<'_>,
@@ -444,7 +460,7 @@ impl LootTables {
             allow_additional_cost: false,
             keep_empty: false,
         };
-        Ok(eval.test(cond))
+        Ok(eval.test(game_data, cond))
     }
 
     /// Whether a `context_int_provider` of the packs has this id.
@@ -462,6 +478,7 @@ impl LootTables {
     /// arithmetic failure.
     pub fn compute_int(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         id: Option<&str>,
         inline: Option<&Value>,
         ctx: &LootContext<'_>,
@@ -488,13 +505,16 @@ impl LootTables {
             allow_additional_cost: false,
             keep_empty: false,
         };
-        Ok(eval.int_unsafe(&provider).map_err(|e| e.0.into_string()))
+        Ok(eval
+            .int_unsafe(game_data, &provider)
+            .map_err(|e| e.0.into_string()))
     }
 
     /// `getFloatUnsafe` of a named float provider or an inline one (see
     /// [`Self::compute_int`]); the value may be infinite or NaN.
     pub fn compute_float(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         id: Option<&str>,
         inline: Option<&Value>,
         ctx: &LootContext<'_>,
@@ -521,13 +541,16 @@ impl LootTables {
             allow_additional_cost: false,
             keep_empty: false,
         };
-        Ok(eval.float_unsafe(&provider).map_err(|e| e.0.into_string()))
+        Ok(eval
+            .float_unsafe(game_data, &provider)
+            .map_err(|e| e.0.into_string()))
     }
 
     /// `LootItemFunction.apply` of a named item modifier or, with `inline`, of an inline one
     /// (a list is a `sequence`).
     pub fn modify(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         id: Option<&str>,
         inline: Option<&Value>,
         stack: &mut ItemStack,
@@ -574,7 +597,7 @@ impl LootTables {
             allow_additional_cost: false,
             keep_empty: false,
         };
-        eval.apply(func, stack);
+        eval.apply(game_data, func, stack);
         Ok(())
     }
 
@@ -592,9 +615,9 @@ impl LootTables {
         let neighbour: &dyn Fn(i32, i32, i32) -> Option<BlockState> = &neighbour;
         match self.block_random_sequence(ctx.state) {
             Some(key) => level.with_random_sequence(key, |r| {
-                self.block_drops_at(ctx, Some(neighbour), r, out);
+                self.block_drops_at(level.game_data(), ctx, Some(neighbour), r, out);
             }),
-            None => self.block_drops_at(ctx, Some(neighbour), fallback, out),
+            None => self.block_drops_at(level.game_data(), ctx, Some(neighbour), fallback, out),
         }
     }
 
@@ -610,9 +633,11 @@ impl LootTables {
     ) {
         match self.random_sequence(table) {
             Some(key) => {
-                level.with_random_sequence(key, |r| self.table_drops(table, ctx, r, out));
+                level.with_random_sequence(key, |r| {
+                    self.table_drops(level.game_data(), table, ctx, r, out);
+                });
             }
-            None => self.table_drops(table, ctx, fallback, out),
+            None => self.table_drops(level.game_data(), table, ctx, fallback, out),
         }
     }
 

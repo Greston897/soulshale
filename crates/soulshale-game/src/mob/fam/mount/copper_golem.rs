@@ -328,11 +328,15 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         return Interaction::Success;
     }
     let name = crate::item::item_id(ix.stack).name();
-    let in_tag = |tag: &str| {
-        crate::player::play::game_data().is_some_and(|d| d.item_in_tag(ix.stack.item, tag))
+    let in_tag = |tag: soulshale_data::tags::ItemTag| {
+        ix.level
+            .game_data()
+            .is_some_and(|d| d.tags.item(ix.stack.item, tag))
     };
     let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
-    if name == "minecraft:shears" && ready_for_shearing(m) && crate::gameplay_actions::shear_ok(ix)
+    if name == "minecraft:shears"
+        && ready_for_shearing(ix.level.game_data(), m)
+        && crate::gameplay_actions::shear_ok(ix)
     {
         shear(ix.ents, ix.env, ix.target, SoundSource::Players);
         crate::mob::animal::entity_game_event(
@@ -354,8 +358,9 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         animal::use_item(ix.ents, ix.player, ix.hand);
         return Interaction::Success;
     }
-    if in_tag("minecraft:axes") && g.next_weathering_tick == WAXED {
+    if in_tag(soulshale_data::tags::item::AXES) && g.next_weathering_tick == WAXED {
         crate::survival::play_entity_sound(
+            &ix.level.seeds,
             ix.env.out,
             ix.ents,
             None,
@@ -372,8 +377,9 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         animal::hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
         return Interaction::Success;
     }
-    if in_tag("minecraft:axes") && g.weather != Weather::Unaffected {
+    if in_tag(soulshale_data::tags::item::AXES) && g.weather != Weather::Unaffected {
         crate::survival::play_entity_sound(
+            &ix.level.seeds,
             ix.env.out,
             ix.ents,
             None,
@@ -406,6 +412,7 @@ pub(crate) fn shear(
     source: SoundSource,
 ) {
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,
@@ -431,11 +438,18 @@ pub(crate) fn shear(
 }
 
 /// `readyForShearing`: the antenna slot holds `#shearable_from_copper_golem`.
-pub(crate) fn ready_for_shearing(m: &MobData) -> bool {
+pub(crate) fn ready_for_shearing(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+) -> bool {
     let s = m.equipment.get(EquipmentSlot::Saddle);
     !s.is_empty()
-        && crate::player::play::game_data()
-            .is_some_and(|d| d.item_in_tag(s.item, "minecraft:shearable_from_copper_golem"))
+        && data.is_some_and(|d| {
+            d.tags.item(
+                s.item,
+                soulshale_data::tags::item::SHEARABLE_FROM_COPPER_GOLEM,
+            )
+        })
 }
 
 fn drop_above(
@@ -446,7 +460,7 @@ fn drop_above(
     if stack.is_empty() {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(crate::survival::Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -464,7 +478,7 @@ fn level_event(ix: &mut Interact<'_, '_>, event: i32, pos: BlockPos) {
 }
 
 fn block_sound(ix: &mut Interact<'_, '_>, pos: BlockPos, sound: &str) {
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&ix.level.seeds);
     crate::survival::play_sound(
         ix.env.out,
         None,

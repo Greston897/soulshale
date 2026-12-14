@@ -20,6 +20,7 @@ impl Award {
     /// Applies the award to the player (`events`: for Bukkit's `PlayerRecipeDiscoverEvent`).
     pub fn apply(
         self,
+        data: Option<&crate::player::play::GameData>,
         player: &mut PlayerData,
         events: Option<crate::inventory_events::PlayerHooks<'_>>,
     ) {
@@ -28,7 +29,7 @@ impl Award {
             Award::Trigger(event) => player.advancements.trigger(event),
             Award::Recipes(ids) => {
                 let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-                player.unlock_recipes(events, &ids);
+                player.unlock_recipes(data, events, &ids);
             }
         }
     }

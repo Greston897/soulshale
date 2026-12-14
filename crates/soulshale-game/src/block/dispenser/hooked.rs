@@ -61,7 +61,7 @@ pub(super) fn may_shear(
         level
             .entities
             .mob(id)
-            .is_some_and(crate::mob::fam::shear::ready)
+            .is_some_and(|m| crate::mob::fam::shear::ready(level.game_data(), m))
     }) else {
         return true;
     };

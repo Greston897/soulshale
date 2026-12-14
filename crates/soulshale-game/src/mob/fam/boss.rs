@@ -36,7 +36,11 @@ fn guardian(kind: Kind) -> bool {
 impl FamilyHooks for Hooks {
     type Goal = Goal;
 
-    fn finalize_spawn(m: &mut MobData, _ctx: &mut super::SpawnContext<'_>) {
+    fn finalize_spawn(
+        _data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+        _ctx: &mut super::SpawnContext<'_>,
+    ) {
         // `Warden.finalizeSpawn`: every spawn waits 1200 ticks before it may dig back down.
         if m.kind == Kind::Warden
             && let Some(mem) = m.brain.as_deref_mut()
@@ -86,16 +90,19 @@ impl FamilyHooks for Hooks {
             _ => 1.0,
         }
     }
-    fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
+    fn ambient_sound(
+        _data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+    ) -> Option<&'static str> {
         Some(boss::guardian::sound_variant(
             m,
             m.kind.default_sound(DefaultSound::Ambient),
         ))
     }
-    fn hurt_sound(m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         boss::guardian::sound_variant(m, m.kind.default_sound(DefaultSound::Hurt))
     }
-    fn death_sound(m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         if m.kind == Kind::EnderDragon {
             // The dragon has no own death sound (`GENERIC_DEATH`).
             return "minecraft:entity.generic.death";
@@ -175,7 +182,7 @@ impl FamilyHooks for Hooks {
         let (out, all) = w.parts();
         boss::entity_data(out, m, all);
     }
-    fn save(m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
         boss::save(m, out);
     }
     fn load(m: &mut MobData, tag: &Compound) {

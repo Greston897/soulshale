@@ -386,10 +386,10 @@ fn release_occupant(
         .get("id")
         .and_then(Tag::as_str)
         .and_then(EntityTypeId::by_name)?;
-    let inhabitor = match crate::player::play::game_data() {
-        Some(d) => {
-            crate::predicate::EntityTags::entity_in_tag(&*d, kind, "minecraft:beehive_inhabitors")
-        }
+    let inhabitor = match level.game_data() {
+        Some(d) => d
+            .tags
+            .entity(kind, soulshale_data::tags::entity_type::BEEHIVE_INHABITORS),
         None => kind == entity_ids::BEE,
     };
     if !inhabitor {
@@ -407,7 +407,7 @@ fn release_occupant(
             Tag::Double(0.0),
         ])),
     );
-    let mut mob = crate::mob::nbt::load_mob(&tag, crate::mob::new_entity_seed())?.data;
+    let mut mob = crate::mob::nbt::load_mob(&tag, crate::mob::new_entity_seed(&level.seeds))?.data;
     if mob.kind != Kind::Bee {
         return None;
     }
@@ -710,7 +710,7 @@ pub fn release_bees_and_reset_honey_level(
 /// The honeycomb a full hive drops (`minecraft:harvest/beehive`).
 fn honeycomb_drops(level: &mut Level, state: BlockState) -> Vec<ItemStack> {
     const TABLE: &str = "minecraft:harvest/beehive";
-    if !crate::player::play::game_data().is_some_and(|d| d.loot.has_table(TABLE)) {
+    if !level.game_data().is_some_and(|d| d.loot.has_table(TABLE)) {
         return vec![ItemStack::new(items::HONEYCOMB.0, 3)];
     }
     super::interact::interact_loot(level, TABLE, state)
@@ -720,7 +720,7 @@ fn honeycomb_drops(level: &mut Level, state: BlockState) -> Vec<ItemStack> {
 /// table, unit tests, those three).
 pub fn drop_honeycomb(level: &mut Level, pos: BlockPos, state: BlockState) {
     const TABLE: &str = "minecraft:harvest/beehive";
-    if !crate::player::play::game_data().is_some_and(|d| d.loot.has_table(TABLE)) {
+    if !level.game_data().is_some_and(|d| d.loot.has_table(TABLE)) {
         super::drops::pop_resource(level, pos, ItemStack::new(items::HONEYCOMB.0, 3));
         return;
     }
@@ -841,7 +841,7 @@ pub fn player_destroy(
     let Some(BlockEntity::Beehive(h)) = entity else {
         return;
     };
-    let prevents = crate::player::play::game_data().is_some_and(|d| {
+    let prevents = level.game_data().is_some_and(|d| {
         let set = d.holder_set(
             "minecraft:enchantment",
             "#minecraft:prevents_bee_spawns_when_mining",

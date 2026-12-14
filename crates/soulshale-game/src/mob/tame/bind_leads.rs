@@ -13,7 +13,7 @@ pub fn use_lead_on_fence(
     player: EntityId,
     pos: BlockPos,
 ) -> bool {
-    if !is_knot_block(level.block(pos)) {
+    if !is_knot_block(env.data, level.block(pos)) {
         return false;
     }
     bind_player_mobs(ents, Some(level), env, level.network_ids(), player, pos)
@@ -106,7 +106,7 @@ pub fn bind_player_mobs(
     if mine.is_empty() {
         return false;
     }
-    let uuid = crate::mob::new_entity_uuid();
+    let uuid = crate::mob::new_entity_uuid(env.seeds);
     let knots = ents.knot_count();
     let knot = knot_at(ents, network_ids, pos, uuid);
     if ents.knot_count() > knots

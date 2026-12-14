@@ -220,7 +220,7 @@ pub enum TemptItems {
     Food,
     CarrotOnAStick,
     /// The items of an item tag (`minecraft:horse_tempt_items`).
-    Tag(&'static str),
+    Tag(soulshale_data::tags::ItemTag),
 }
 
 impl Goal {
@@ -930,12 +930,16 @@ pub(crate) fn tempting_player(t: &mut Tick<'_, '_>, items: TemptItems) -> Option
             let stack = pd.inventory.equipment(s);
             !stack.is_empty()
                 && match items {
-                    TemptItems::Food => super::animal::is_food(kind, stack.item),
+                    TemptItems::Food => {
+                        super::animal::is_food(t.level.game_data(), kind, stack.item)
+                    }
                     TemptItems::CarrotOnAStick => {
                         stack.item == soulshale_data::item::ids::CARROT_ON_A_STICK.0
                     }
-                    TemptItems::Tag(tag) => crate::player::play::game_data()
-                        .is_some_and(|d| d.item_in_tag(stack.item, tag)),
+                    TemptItems::Tag(tag) => t
+                        .level
+                        .game_data()
+                        .is_some_and(|d| d.tags.item(stack.item, tag)),
                 }
         });
         if !holds {

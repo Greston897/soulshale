@@ -293,7 +293,7 @@ impl Digging {
             self.use_shelf(ctx, click, hit, state)
         } else if hand == Hand::MainHand
             && ctx.actor.leads_mobs
-            && crate::mob::tame::is_knot_block(state)
+            && crate::mob::tame::is_knot_block(Some(ctx.data), state)
             && let Some(player) = ctx.actor.entity
             && ctx
                 .level
@@ -868,10 +868,10 @@ impl Digging {
         if !lightable {
             // `BaseFireBlock.canBePlacedAt`.
             let reader = LevelReader(&*ctx.level);
-            let fire = place::fire_state(&reader, target);
+            let fire = place::fire_state(Some(ctx.data), &reader, target);
             let forward = place::horizontal_direction_of(ctx.actor.y_rot);
             let placeable = ctx.level.block(target).is_air()
-                && (place::can_survive(fire, target, &reader)
+                && (place::can_survive(Some(ctx.data), fire, target, &reader)
                     || ctx.level.lights_portal(target, forward));
             if !placeable {
                 return false;
@@ -896,7 +896,7 @@ impl Digging {
         // Bukkit's `BlockPlaceEvent` of the fire (Paper's placement capture of `useOn`):
         // cancelled, no fire.
         if !lightable {
-            let fire = place::fire_state(&LevelReader(&*ctx.level), target);
+            let fire = place::fire_state(Some(ctx.data), &LevelReader(&*ctx.level), target);
             let item = match hand {
                 Hand::MainHand => ctx.inventory.selected_item().clone(),
                 Hand::OffHand => ctx.inventory.offhand.clone(),
@@ -940,7 +940,7 @@ impl Digging {
         let new_state = if lightable {
             state.with(LIT, true).unwrap_or(state)
         } else {
-            place::fire_state(&LevelReader(&*ctx.level), target)
+            place::fire_state(Some(ctx.data), &LevelReader(&*ctx.level), target)
         };
         ctx.level
             .set_block(target, new_state, update::ALL_IMMEDIATE);

@@ -295,7 +295,7 @@ fn step_sound_event(
     if sound.0 == i32::from(soulshale_data::block::NO_SOUND) {
         return;
     }
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     crate::survival::play_sound_event(
         env.out,
         Some(id),
@@ -362,9 +362,20 @@ fn player_walking_step_sound(
     } else {
         let above_pos = BlockPos::new(on_pos.x, on_pos.y + 1, on_pos.z);
         let above = env.blocks.block_state(above_pos);
-        let combination =
-            above.is_some_and(|a| in_block_tag(a, "minecraft:combination_step_sound_blocks"));
-        let inside = above.is_some_and(|a| in_block_tag(a, "minecraft:inside_step_sound_blocks"));
+        let combination = above.is_some_and(|a| {
+            in_block_tag(
+                env.data,
+                a,
+                soulshale_data::tags::block::COMBINATION_STEP_SOUND_BLOCKS,
+            )
+        });
+        let inside = above.is_some_and(|a| {
+            in_block_tag(
+                env.data,
+                a,
+                soulshale_data::tags::block::INSIDE_STEP_SOUND_BLOCKS,
+            )
+        });
         match above {
             Some(a) if combination => {
                 block_step_sound(env, id, pos, a, false);
@@ -376,7 +387,11 @@ fn player_walking_step_sound(
     }
     let s = &mut player.survival;
     if s.tick_count >= s.last_crystal_tick.saturating_add(20)
-        && in_block_tag(on_state, "minecraft:crystal_sound_blocks")
+        && in_block_tag(
+            env.data,
+            on_state,
+            soulshale_data::tags::block::CRYSTAL_SOUND_BLOCKS,
+        )
     {
         let decay =
             soulshale_base::jmath::pow(0.997, f64::from(s.tick_count - s.last_crystal_tick)) as f32;
@@ -619,8 +634,11 @@ fn fall_damage_resetting_hack(
             || block == soulshale_data::block::ids::END_GATEWAY
             || (block == soulshale_data::block::ids::NETHER_PORTAL && instant_nether);
         if portal
-            || (crate::mob::spawn::in_block_tag(state, "minecraft:fall_damage_resetting")
-                && clips_block(pos, from, to))
+            || (crate::mob::spawn::in_block_tag(
+                env.data,
+                state,
+                soulshale_data::tags::block::FALL_DAMAGE_RESETTING,
+            ) && clips_block(pos, from, to))
         {
             reset = true;
         }
@@ -660,7 +678,7 @@ fn clips_block(pos: BlockPos, from: Vec3, to: Vec3) -> bool {
 
 /// `ShelfMushroomBlock.bounceOn`: the bounce sound at the block below that affects the
 /// movement (`getBlockPosBelowThatAffectsMyMovement`) of an entity at `pos`.
-pub fn shelf_mushroom_bounce(out: &mut Vec<Effect>, pos: Vec3) {
+pub fn shelf_mushroom_bounce(seeds: &crate::mob::Seeds, out: &mut Vec<Effect>, pos: Vec3) {
     let below = BlockPos::new(
         soulshale_base::math::floor(pos.x),
         soulshale_base::math::floor(pos.y - 0.500_001),
@@ -678,7 +696,7 @@ pub fn shelf_mushroom_bounce(out: &mut Vec<Effect>, pos: Vec3) {
         soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
         1.0,
         1.0,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(seeds),
     );
 }
 

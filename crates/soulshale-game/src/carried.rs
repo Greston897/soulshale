@@ -32,13 +32,20 @@ pub struct Owner<'a> {
 }
 
 /// `hasMapInvisibilityItemEquipped`.
-pub(crate) fn map_invisible(inventory: &crate::inventory::PlayerInventory) -> bool {
-    let Some(data) = crate::player::play::game_data() else {
+pub(crate) fn map_invisible(
+    game_data: Option<&crate::player::play::GameData>,
+    inventory: &crate::inventory::PlayerInventory,
+) -> bool {
+    let Some(data) = game_data else {
         return false;
     };
     ARMOR.iter().any(|&slot| {
         let s = inventory.equipment(slot);
-        !s.is_empty() && data.item_in_tag(s.item, "minecraft:map_invisibility_equipment")
+        !s.is_empty()
+            && data.tags.item(
+                s.item,
+                soulshale_data::tags::item::MAP_INVISIBILITY_EQUIPMENT,
+            )
     })
 }
 
@@ -176,7 +183,7 @@ pub fn tick(level: &mut Level, owner: Owner<'_>, player: &mut PlayerData) {
             z: owner.pos.z,
             y_rot: owner.y_rot,
             has_map: true,
-            invisible: map_invisible(&player.inventory),
+            invisible: map_invisible(level.game_data(), &player.inventory),
         });
         let found = maps.with(id, |data| {
             data.tick_carried_by(carrier, &statics, game_time);

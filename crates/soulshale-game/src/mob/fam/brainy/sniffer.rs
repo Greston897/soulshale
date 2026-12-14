@@ -363,7 +363,7 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
         let items = super::gift_loot(t, "minecraft:gameplay/sniffer_digging");
         let dropper = Some((t.core().uuid(), t.core().kind()));
         for stack in items {
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
             t.env.out.push(crate::survival::Effect::DropItem {
                 dropper,
                 random: item_random,
@@ -398,7 +398,7 @@ pub fn spawn_child_from_breeding(t: &mut Tick<'_, '_>, partner: EntityId) {
     let r = &mut t.mob().random;
     let pitch = (r.next_float() - r.next_float()) * 0.2 + 0.5;
     crate::mob::kinds::play_sound(t, "minecraft:entity.sniffer.egg_plop", 1.0, pitch);
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
     let pos = t.pos();
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper: None,
@@ -419,11 +419,16 @@ pub fn can_mate(m: &MobData) -> bool {
 
 /// `mobInteract`: feeding with the eating sound.
 pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
-    let food = crate::mob::animal::is_food(crate::mob::Kind::Sniffer, ix.stack.item);
+    let food = crate::mob::animal::is_food(
+        ix.level.game_data(),
+        crate::mob::Kind::Sniffer,
+        ix.stack.item,
+    );
     let r = crate::mob::animal::animal_interact_pub(ix);
     if r.consumes() && food && ix.ents.store.get(ix.target).is_some() {
         let pitch = 0.8 + ix.env.random.next_float() * 0.4;
         crate::survival::play_entity_sound(
+            &ix.level.seeds,
             ix.env.out,
             ix.ents,
             None,

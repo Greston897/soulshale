@@ -1,26 +1,26 @@
 //! Vanilla's block tags that placement and shape updates read. The data packs' tags (with
-//! `/reload`) are compiled into [`PlaceTags`] bit sets; the built-in lists, resolved from
-//! Vanilla's data pack (`data/minecraft/tags/block`), serve only without data packs.
+//! `/reload`) are read from the game data ([`crate::tags::GameTags`]); the built-in lists,
+//! resolved from Vanilla's data pack (`data/minecraft/tags/block`), serve only without data
+//! packs.
 //!
 //! The built-in lists are generated from the Vanilla tag files: regenerate them with
 //! `cargo xtask place-tags` (also run by `cargo xtask version update`) rather than edit by hand.
 
-use std::collections::HashMap;
-
 use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::tags::{BlockTag, block};
 
-/// A block tag: its slot in [`PlaceTags`], its id and the built-in sorted block ids.
+/// A block tag: its handle, its id and the built-in sorted block ids.
 #[derive(Debug)]
 pub struct Tag {
-    index: usize,
+    handle: BlockTag,
     name: &'static str,
     built_in: &'static [u16],
 }
 
 impl Tag {
-    const fn new(index: usize, name: &'static str, built_in: &'static [u16]) -> Tag {
+    const fn new(handle: BlockTag, name: &'static str, built_in: &'static [u16]) -> Tag {
         Tag {
-            index,
+            handle,
             name,
             built_in,
         }
@@ -31,63 +31,33 @@ impl Tag {
         self.name
     }
 
+    /// Whether `block` is in the tag of the data packs `tags`, or in the built-in list without
+    /// data packs.
+    #[inline]
+    pub fn contains_in(&self, tags: &crate::tags::GameTags, block: BlockId) -> bool {
+        tags.block_known(block.0, self.handle)
+            .unwrap_or_else(|| self.built_in.binary_search(&block.0).is_ok())
+    }
+
     /// Whether `block` is in the tag.
     #[inline]
-    pub fn contains(&self, block: BlockId) -> bool {
-        crate::player::play::with_game_data(|d| {
-            d.and_then(|d| d.place_tags.contains(self, block))
-                .unwrap_or_else(|| self.built_in.binary_search(&block.0).is_ok())
-        })
+    pub fn contains(&self, data: Option<&crate::player::play::GameData>, block: BlockId) -> bool {
+        match data {
+            Some(d) => self.contains_in(&d.tags, block),
+            None => self.built_in.binary_search(&block.0).is_ok(),
+        }
     }
 
     /// Whether the block of `state` is in the tag (`BlockState.is(TagKey)`).
     #[inline]
-    pub fn has(&self, state: BlockState) -> bool {
-        self.contains(state.block())
-    }
-}
-
-/// The data packs' contents of every [`Tag`] as block id bit sets, by tag slot (empty without
-/// data packs).
-#[derive(Clone, Debug, Default)]
-pub struct PlaceTags(Box<[Box<[u64]>]>);
-
-impl PlaceTags {
-    /// Whether `block` is in `tag` of the data packs; `None` without data packs.
-    #[inline]
-    pub fn contains(&self, tag: &Tag, block: BlockId) -> Option<bool> {
-        let bits = self.0.get(tag.index)?;
-        Some(
-            bits.get(usize::from(block.0 >> 6))
-                .is_some_and(|w| w >> (block.0 & 63) & 1 != 0),
-        )
-    }
-
-    /// Compiles the block tags (tag id → block ids).
-    pub fn from_tags(tags: &HashMap<String, Vec<u16>>) -> PlaceTags {
-        if tags.is_empty() {
-            return PlaceTags::default();
-        }
-        let words = soulshale_data::registry::BLOCK.len().div_ceil(64);
-        PlaceTags(
-            ALL.iter()
-                .map(|t| {
-                    let mut bits = vec![0u64; words];
-                    for &b in tags.get(t.name).into_iter().flatten() {
-                        if let Some(w) = bits.get_mut(usize::from(b >> 6)) {
-                            *w |= 1 << (b & 63);
-                        }
-                    }
-                    bits.into_boxed_slice()
-                })
-                .collect(),
-        )
+    pub fn has(&self, data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+        self.contains(data, state.block())
     }
 }
 
 /// `#minecraft:all_hanging_signs`.
 pub static ALL_HANGING_SIGNS: Tag = Tag::new(
-    0,
+    block::ALL_HANGING_SIGNS,
     "minecraft:all_hanging_signs",
     &[
         280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297,
@@ -95,12 +65,16 @@ pub static ALL_HANGING_SIGNS: Tag = Tag::new(
     ],
 );
 /// `#minecraft:animals_spawnable_on`.
-pub static ANIMALS_SPAWNABLE_ON: Tag = Tag::new(1, "minecraft:animals_spawnable_on", &[8]);
+pub static ANIMALS_SPAWNABLE_ON: Tag = Tag::new(
+    block::ANIMALS_SPAWNABLE_ON,
+    "minecraft:animals_spawnable_on",
+    &[8],
+);
 /// `#minecraft:anvil`.
-pub static ANVIL: Tag = Tag::new(2, "minecraft:anvil", &[524, 525, 526]);
+pub static ANVIL: Tag = Tag::new(block::ANVIL, "minecraft:anvil", &[524, 525, 526]);
 /// `#minecraft:banners`.
 pub static BANNERS: Tag = Tag::new(
-    3,
+    block::BANNERS,
     "minecraft:banners",
     &[
         626, 627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640, 641, 642, 643,
@@ -109,23 +83,23 @@ pub static BANNERS: Tag = Tag::new(
 );
 /// `#minecraft:bars`.
 pub static BARS: Tag = Tag::new(
-    4,
+    block::BARS,
     "minecraft:bars",
     &[395, 396, 397, 398, 399, 400, 401, 402, 403],
 );
 /// `#minecraft:beds`.
 pub static BEDS: Tag = Tag::new(
-    5,
+    block::BEDS,
     "minecraft:beds",
     &[
         119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
     ],
 );
 /// `#minecraft:campfires`.
-pub static CAMPFIRES: Tag = Tag::new(6, "minecraft:campfires", &[959, 960]);
+pub static CAMPFIRES: Tag = Tag::new(block::CAMPFIRES, "minecraft:campfires", &[959, 960]);
 /// `#minecraft:candle_cakes`.
 pub static CANDLE_CAKES: Tag = Tag::new(
-    7,
+    block::CANDLE_CAKES,
     "minecraft:candle_cakes",
     &[
         1061, 1062, 1063, 1064, 1065, 1066, 1067, 1068, 1069, 1070, 1071, 1072, 1073, 1074, 1075,
@@ -134,7 +108,7 @@ pub static CANDLE_CAKES: Tag = Tag::new(
 );
 /// `#minecraft:candles`.
 pub static CANDLES: Tag = Tag::new(
-    8,
+    block::CANDLES,
     "minecraft:candles",
     &[
         1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058,
@@ -142,15 +116,26 @@ pub static CANDLES: Tag = Tag::new(
     ],
 );
 /// `#minecraft:cannot_support_kelp`.
-pub static CANNOT_SUPPORT_KELP: Tag = Tag::new(9, "minecraft:cannot_support_kelp", &[739]);
+pub static CANNOT_SUPPORT_KELP: Tag = Tag::new(
+    block::CANNOT_SUPPORT_KELP,
+    "minecraft:cannot_support_kelp",
+    &[739],
+);
 /// `#minecraft:cannot_support_seagrass`.
-pub static CANNOT_SUPPORT_SEAGRASS: Tag = Tag::new(10, "minecraft:cannot_support_seagrass", &[739]);
+pub static CANNOT_SUPPORT_SEAGRASS: Tag = Tag::new(
+    block::CANNOT_SUPPORT_SEAGRASS,
+    "minecraft:cannot_support_seagrass",
+    &[739],
+);
 /// `#minecraft:cannot_support_snow_layer`.
-pub static CANNOT_SUPPORT_SNOW_LAYER: Tag =
-    Tag::new(11, "minecraft:cannot_support_snow_layer", &[326, 582]);
+pub static CANNOT_SUPPORT_SNOW_LAYER: Tag = Tag::new(
+    block::CANNOT_SUPPORT_SNOW_LAYER,
+    "minecraft:cannot_support_snow_layer",
+    &[326, 582],
+);
 /// `#minecraft:cats_can_lie_on`.
 pub static CATS_CAN_LIE_ON: Tag = Tag::new(
-    12,
+    block::CATS_CAN_LIE_ON,
     "minecraft:cats_can_lie_on",
     &[
         119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
@@ -158,51 +143,65 @@ pub static CATS_CAN_LIE_ON: Tag = Tag::new(
 );
 /// `#minecraft:cats_can_sit_on`.
 pub static CATS_CAN_SIT_ON: Tag = Tag::new(
-    13,
+    block::CATS_CAN_SIT_ON,
     "minecraft:cats_can_sit_on",
     &[
         119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 245, 253,
     ],
 );
 /// `#minecraft:causes_continuous_geyser_eruptions`.
-pub static CAUSES_CONTINUOUS_GEYSER_ERUPTIONS: Tag =
-    Tag::new(14, "minecraft:causes_continuous_geyser_eruptions", &[38]);
+pub static CAUSES_CONTINUOUS_GEYSER_ERUPTIONS: Tag = Tag::new(
+    block::CAUSES_CONTINUOUS_GEYSER_ERUPTIONS,
+    "minecraft:causes_continuous_geyser_eruptions",
+    &[38],
+);
 /// `#minecraft:causes_periodic_geyser_eruptions`.
-pub static CAUSES_PERIODIC_GEYSER_ERUPTIONS: Tag =
-    Tag::new(15, "minecraft:causes_periodic_geyser_eruptions", &[739]);
+pub static CAUSES_PERIODIC_GEYSER_ERUPTIONS: Tag = Tag::new(
+    block::CAUSES_PERIODIC_GEYSER_ERUPTIONS,
+    "minecraft:causes_periodic_geyser_eruptions",
+    &[739],
+);
 /// `#minecraft:convertible_to_mud`.
-pub static CONVERTIBLE_TO_MUD: Tag = Tag::new(16, "minecraft:convertible_to_mud", &[9, 10, 1264]);
+pub static CONVERTIBLE_TO_MUD: Tag = Tag::new(
+    block::CONVERTIBLE_TO_MUD,
+    "minecraft:convertible_to_mud",
+    &[9, 10, 1264],
+);
 /// `#minecraft:copper`.
 pub static COPPER: Tag = Tag::new(
-    17,
+    block::COPPER,
     "minecraft:copper",
     &[1148, 1149, 1150, 1151, 1152, 1153, 1154, 1155],
 );
 /// `#minecraft:copper_chests`.
 pub static COPPER_CHESTS: Tag = Tag::new(
-    18,
+    block::COPPER_CHESTS,
     "minecraft:copper_chests",
     &[1222, 1223, 1224, 1225, 1226, 1227, 1228, 1229],
 );
 /// `#minecraft:copper_golem_statues`.
 pub static COPPER_GOLEM_STATUES: Tag = Tag::new(
-    19,
+    block::COPPER_GOLEM_STATUES,
     "minecraft:copper_golem_statues",
     &[1230, 1231, 1232, 1233, 1234, 1235, 1236, 1237],
 );
 /// `#minecraft:coral_blocks`.
-pub static CORAL_BLOCKS: Tag = Tag::new(20, "minecraft:coral_blocks", &[853, 854, 855, 856, 857]);
+pub static CORAL_BLOCKS: Tag = Tag::new(
+    block::CORAL_BLOCKS,
+    "minecraft:coral_blocks",
+    &[853, 854, 855, 856, 857],
+);
 /// `#minecraft:cushion_uses_collision_shape`.
 pub static CUSHION_USES_COLLISION_SHAPE: Tag = Tag::new(
-    21,
+    block::CUSHION_USES_COLLISION_SHAPE,
     "minecraft:cushion_uses_collision_shape",
     &[441, 442, 443, 444, 534, 1009],
 );
 /// `#minecraft:dirt`.
-pub static DIRT: Tag = Tag::new(22, "minecraft:dirt", &[9, 10, 1264]);
+pub static DIRT: Tag = Tag::new(block::DIRT, "minecraft:dirt", &[9, 10, 1264]);
 /// `#minecraft:doors`.
 pub static DOORS: Tag = Tag::new(
-    23,
+    block::DOORS,
     "minecraft:doors",
     &[
         265, 308, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 999, 1000, 1190, 1191, 1192,
@@ -210,20 +209,32 @@ pub static DOORS: Tag = Tag::new(
     ],
 );
 /// `#minecraft:edible_for_sheep`.
-pub static EDIBLE_FOR_SHEEP: Tag =
-    Tag::new(24, "minecraft:edible_for_sheep", &[140, 141, 145, 146]);
+pub static EDIBLE_FOR_SHEEP: Tag = Tag::new(
+    block::EDIBLE_FOR_SHEEP,
+    "minecraft:edible_for_sheep",
+    &[140, 141, 145, 146],
+);
 /// `#minecraft:enables_bubble_column_drag_down`.
-pub static ENABLES_BUBBLE_COLUMN_DRAG_DOWN: Tag =
-    Tag::new(25, "minecraft:enables_bubble_column_drag_down", &[739]);
+pub static ENABLES_BUBBLE_COLUMN_DRAG_DOWN: Tag = Tag::new(
+    block::ENABLES_BUBBLE_COLUMN_DRAG_DOWN,
+    "minecraft:enables_bubble_column_drag_down",
+    &[739],
+);
 /// `#minecraft:enables_bubble_column_push_up`.
-pub static ENABLES_BUBBLE_COLUMN_PUSH_UP: Tag =
-    Tag::new(26, "minecraft:enables_bubble_column_push_up", &[339]);
+pub static ENABLES_BUBBLE_COLUMN_PUSH_UP: Tag = Tag::new(
+    block::ENABLES_BUBBLE_COLUMN_PUSH_UP,
+    "minecraft:enables_bubble_column_push_up",
+    &[339],
+);
 /// `#minecraft:enchantment_power_provider`.
-pub static ENCHANTMENT_POWER_PROVIDER: Tag =
-    Tag::new(27, "minecraft:enchantment_power_provider", &[221]);
+pub static ENCHANTMENT_POWER_PROVIDER: Tag = Tag::new(
+    block::ENCHANTMENT_POWER_PROVIDER,
+    "minecraft:enchantment_power_provider",
+    &[221],
+);
 /// `#minecraft:enchantment_power_transmitter`.
 pub static ENCHANTMENT_POWER_TRANSMITTER: Tag = Tag::new(
-    28,
+    block::ENCHANTMENT_POWER_TRANSMITTER,
     "minecraft:enchantment_power_transmitter",
     &[
         0, 37, 38, 140, 141, 142, 143, 144, 145, 146, 147, 148, 240, 241, 325, 420, 421, 422, 583,
@@ -232,24 +243,31 @@ pub static ENCHANTMENT_POWER_TRANSMITTER: Tag = Tag::new(
 );
 /// `#minecraft:fences`.
 pub static FENCES: Tag = Tag::new(
-    29,
+    block::FENCES,
     "minecraft:fences",
     &[
         337, 436, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 989, 990,
     ],
 );
 /// `#minecraft:fire`.
-pub static FIRE: Tag = Tag::new(30, "minecraft:fire", &[240, 241]);
+pub static FIRE: Tag = Tag::new(block::FIRE, "minecraft:fire", &[240, 241]);
 /// `#minecraft:foxes_spawnable_on`.
-pub static FOXES_SPAWNABLE_ON: Tag =
-    Tag::new(31, "minecraft:foxes_spawnable_on", &[8, 10, 11, 325, 327]);
+pub static FOXES_SPAWNABLE_ON: Tag = Tag::new(
+    block::FOXES_SPAWNABLE_ON,
+    "minecraft:foxes_spawnable_on",
+    &[8, 10, 11, 325, 327],
+);
 /// `#minecraft:frog_prefer_jump_to`.
-pub static FROG_PREFER_JUMP_TO: Tag = Tag::new(32, "minecraft:frog_prefer_jump_to", &[428, 1260]);
+pub static FROG_PREFER_JUMP_TO: Tag = Tag::new(
+    block::FROG_PREFER_JUMP_TO,
+    "minecraft:frog_prefer_jump_to",
+    &[428, 1260],
+);
 /// `#minecraft:grows_crops`.
-pub static GROWS_CROPS: Tag = Tag::new(33, "minecraft:grows_crops", &[252]);
+pub static GROWS_CROPS: Tag = Tag::new(block::GROWS_CROPS, "minecraft:grows_crops", &[252]);
 /// `#minecraft:guarded_by_piglins`.
 pub static GUARDED_BY_PIGLINS: Tag = Tag::new(
-    34,
+    block::GUARDED_BY_PIGLINS,
     "minecraft:guarded_by_piglins",
     &[
         44, 45, 50, 217, 245, 455, 527, 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756,
@@ -258,7 +276,7 @@ pub static GUARDED_BY_PIGLINS: Tag = Tag::new(
 );
 /// `#minecraft:ice_melts_when_destroyed_above`.
 pub static ICE_MELTS_WHEN_DESTROYED_ABOVE: Tag = Tag::new(
-    35,
+    block::ICE_MELTS_WHEN_DESTROYED_ABOVE,
     "minecraft:ice_melts_when_destroyed_above",
     &[
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
@@ -324,7 +342,7 @@ pub static ICE_MELTS_WHEN_DESTROYED_ABOVE: Tag = Tag::new(
 );
 /// `#minecraft:impermeable`.
 pub static IMPERMEABLE: Tag = Tag::new(
-    36,
+    block::IMPERMEABLE,
     "minecraft:impermeable",
     &[
         110, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 582,
@@ -333,7 +351,7 @@ pub static IMPERMEABLE: Tag = Tag::new(
 );
 /// `#minecraft:leaves`.
 pub static LEAVES: Tag = Tag::new(
-    37,
+    block::LEAVES,
     "minecraft:leaves",
     &[
         94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107,
@@ -341,13 +359,13 @@ pub static LEAVES: Tag = Tag::new(
 );
 /// `#minecraft:lightning_rods`.
 pub static LIGHTNING_RODS: Tag = Tag::new(
-    38,
+    block::LIGHTNING_RODS,
     "minecraft:lightning_rods",
     &[1238, 1239, 1240, 1241, 1242, 1243, 1244, 1245],
 );
 /// `#minecraft:logs`.
 pub static LOGS: Tag = Tag::new(
-    39,
+    block::LOGS,
     "minecraft:logs",
     &[
         20, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 75, 76,
@@ -357,7 +375,7 @@ pub static LOGS: Tag = Tag::new(
 );
 /// `#minecraft:maintains_farmland`.
 pub static MAINTAINS_FARMLAND: Tag = Tag::new(
-    40,
+    block::MAINTAINS_FARMLAND,
     "minecraft:maintains_farmland",
     &[
         199, 202, 251, 416, 417, 418, 419, 423, 497, 498, 691, 692, 693, 694, 695, 696, 697, 698,
@@ -366,7 +384,7 @@ pub static MAINTAINS_FARMLAND: Tag = Tag::new(
 );
 /// `#minecraft:mob_interactable_doors`.
 pub static MOB_INTERACTABLE_DOORS: Tag = Tag::new(
-    41,
+    block::MOB_INTERACTABLE_DOORS,
     "minecraft:mob_interactable_doors",
     &[
         265, 711, 712, 713, 714, 715, 716, 717, 718, 719, 720, 999, 1000, 1190, 1191, 1192, 1193,
@@ -374,18 +392,22 @@ pub static MOB_INTERACTABLE_DOORS: Tag = Tag::new(
     ],
 );
 /// `#minecraft:nylium`.
-pub static NYLIUM: Tag = Tag::new(42, "minecraft:nylium", &[966, 975]);
+pub static NYLIUM: Tag = Tag::new(block::NYLIUM, "minecraft:nylium", &[966, 975]);
 /// `#minecraft:overrides_mushroom_light_requirement`.
 pub static OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT: Tag = Tag::new(
-    43,
+    block::OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT,
     "minecraft:overrides_mushroom_light_requirement",
     &[11, 427, 966, 975],
 );
 /// `#minecraft:pale_oak_logs`.
-pub static PALE_OAK_LOGS: Tag = Tag::new(44, "minecraft:pale_oak_logs", &[20, 58, 70, 91]);
+pub static PALE_OAK_LOGS: Tag = Tag::new(
+    block::PALE_OAK_LOGS,
+    "minecraft:pale_oak_logs",
+    &[20, 58, 70, 91],
+);
 /// `#minecraft:parrots_spawnable_on`.
 pub static PARROTS_SPAWNABLE_ON: Tag = Tag::new(
-    45,
+    block::PARROTS_SPAWNABLE_ON,
     "minecraft:parrots_spawnable_on",
     &[
         0, 8, 20, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73,
@@ -394,17 +416,20 @@ pub static PARROTS_SPAWNABLE_ON: Tag = Tag::new(
     ],
 );
 /// `#minecraft:polar_bears_spawnable_on_alternate`.
-pub static POLAR_BEARS_SPAWNABLE_ON_ALTERNATE: Tag =
-    Tag::new(46, "minecraft:polar_bears_spawnable_on_alternate", &[326]);
+pub static POLAR_BEARS_SPAWNABLE_ON_ALTERNATE: Tag = Tag::new(
+    block::POLAR_BEARS_SPAWNABLE_ON_ALTERNATE,
+    "minecraft:polar_bears_spawnable_on_alternate",
+    &[326],
+);
 /// `#minecraft:prevent_mob_spawning_inside`.
 pub static PREVENT_MOB_SPAWNING_INSIDE: Tag = Tag::new(
-    47,
+    block::PREVENT_MOB_SPAWNING_INSIDE,
     "minecraft:prevent_mob_spawning_inside",
     &[136, 137, 267, 539],
 );
 /// `#minecraft:prevents_nearby_leaf_decay`.
 pub static PREVENTS_NEARBY_LEAF_DECAY: Tag = Tag::new(
-    48,
+    block::PREVENTS_NEARBY_LEAF_DECAY,
     "minecraft:prevents_nearby_leaf_decay",
     &[
         20, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 75, 76,
@@ -413,24 +438,30 @@ pub static PREVENTS_NEARBY_LEAF_DECAY: Tag = Tag::new(
     ],
 );
 /// `#minecraft:rabbits_spawnable_on`.
-pub static RABBITS_SPAWNABLE_ON: Tag =
-    Tag::new(49, "minecraft:rabbits_spawnable_on", &[8, 39, 325, 327]);
+pub static RABBITS_SPAWNABLE_ON: Tag = Tag::new(
+    block::RABBITS_SPAWNABLE_ON,
+    "minecraft:rabbits_spawnable_on",
+    &[8, 39, 325, 327],
+);
 /// `#minecraft:rails`.
-pub static RAILS: Tag = Tag::new(50, "minecraft:rails", &[136, 137, 267, 539]);
+pub static RAILS: Tag = Tag::new(block::RAILS, "minecraft:rails", &[136, 137, 267, 539]);
 /// `#minecraft:required_for_poplar_leaf_ambience`.
 pub static REQUIRED_FOR_POPLAR_LEAF_AMBIENCE: Tag = Tag::new(
-    51,
+    block::REQUIRED_FOR_POPLAR_LEAF_AMBIENCE,
     "minecraft:required_for_poplar_leaf_ambience",
     &[51, 52, 53, 54, 55, 56, 57, 58, 59, 60],
 );
 /// `#minecraft:sand`.
-pub static SAND: Tag = Tag::new(52, "minecraft:sand", &[39, 40, 41]);
+pub static SAND: Tag = Tag::new(block::SAND, "minecraft:sand", &[39, 40, 41]);
 /// `#minecraft:sculk_growth_inhibitors`.
-pub static SCULK_GROWTH_INHIBITORS: Tag =
-    Tag::new(53, "minecraft:sculk_growth_inhibitors", &[1141, 1146]);
+pub static SCULK_GROWTH_INHIBITORS: Tag = Tag::new(
+    block::SCULK_GROWTH_INHIBITORS,
+    "minecraft:sculk_growth_inhibitors",
+    &[1141, 1146],
+);
 /// `#minecraft:sculk_replaceable`.
 pub static SCULK_REPLACEABLE: Tag = Tag::new(
-    54,
+    block::SCULK_REPLACEABLE,
     "minecraft:sculk_replaceable",
     &[
         1, 2, 4, 6, 8, 9, 10, 11, 39, 41, 42, 62, 115, 334, 338, 339, 340, 341, 427, 447, 541, 542,
@@ -440,7 +471,7 @@ pub static SCULK_REPLACEABLE: Tag = Tag::new(
 );
 /// `#minecraft:sculk_replaceable_world_gen`.
 pub static SCULK_REPLACEABLE_WORLD_GEN: Tag = Tag::new(
-    55,
+    block::SCULK_REPLACEABLE_WORLD_GEN,
     "minecraft:sculk_replaceable_world_gen",
     &[
         1, 2, 4, 6, 8, 9, 10, 11, 39, 41, 42, 62, 115, 334, 338, 339, 340, 341, 427, 447, 541, 542,
@@ -451,7 +482,7 @@ pub static SCULK_REPLACEABLE_WORLD_GEN: Tag = Tag::new(
 );
 /// `#minecraft:shears_extreme_breaking_speed`.
 pub static SHEARS_EXTREME_BREAKING_SPEED: Tag = Tag::new(
-    56,
+    block::SHEARS_EXTREME_BREAKING_SPEED,
     "minecraft:shears_extreme_breaking_speed",
     &[
         94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107,
@@ -459,7 +490,7 @@ pub static SHEARS_EXTREME_BREAKING_SPEED: Tag = Tag::new(
 );
 /// `#minecraft:shears_major_breaking_speed`.
 pub static SHEARS_MAJOR_BREAKING_SPEED: Tag = Tag::new(
-    57,
+    block::SHEARS_MAJOR_BREAKING_SPEED,
     "minecraft:shears_major_breaking_speed",
     &[
         151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168,
@@ -468,52 +499,68 @@ pub static SHEARS_MAJOR_BREAKING_SPEED: Tag = Tag::new(
     ],
 );
 /// `#minecraft:shears_minor_breaking_speed`.
-pub static SHEARS_MINOR_BREAKING_SPEED: Tag =
-    Tag::new(58, "minecraft:shears_minor_breaking_speed", &[420, 421]);
+pub static SHEARS_MINOR_BREAKING_SPEED: Tag = Tag::new(
+    block::SHEARS_MINOR_BREAKING_SPEED,
+    "minecraft:shears_minor_breaking_speed",
+    &[420, 421],
+);
 /// `#minecraft:shulker_boxes`.
 pub static SHULKER_BOXES: Tag = Tag::new(
-    59,
+    block::SHULKER_BOXES,
     "minecraft:shulker_boxes",
     &[
         745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761,
     ],
 );
 /// `#minecraft:sniffer_egg_hatch_boost`.
-pub static SNIFFER_EGG_HATCH_BOOST: Tag =
-    Tag::new(60, "minecraft:sniffer_egg_hatch_boost", &[1259]);
+pub static SNIFFER_EGG_HATCH_BOOST: Tag = Tag::new(
+    block::SNIFFER_EGG_HATCH_BOOST,
+    "minecraft:sniffer_egg_hatch_boost",
+    &[1259],
+);
 /// `#minecraft:snow`.
-pub static SNOW: Tag = Tag::new(61, "minecraft:snow", &[325, 327, 1140]);
+pub static SNOW: Tag = Tag::new(block::SNOW, "minecraft:snow", &[325, 327, 1140]);
 /// `#minecraft:soul_fire_base_blocks`.
-pub static SOUL_FIRE_BASE_BLOCKS: Tag =
-    Tag::new(62, "minecraft:soul_fire_base_blocks", &[339, 340]);
+pub static SOUL_FIRE_BASE_BLOCKS: Tag = Tag::new(
+    block::SOUL_FIRE_BASE_BLOCKS,
+    "minecraft:soul_fire_base_blocks",
+    &[339, 340],
+);
 /// `#minecraft:speeds_up_zombie_villager_curing`.
 pub static SPEEDS_UP_ZOMBIE_VILLAGER_CURING: Tag = Tag::new(
-    63,
+    block::SPEEDS_UP_ZOMBIE_VILLAGER_CURING,
     "minecraft:speeds_up_zombie_villager_curing",
     &[
         119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 395,
     ],
 );
 /// `#minecraft:speleothems`.
-pub static SPELEOTHEMS: Tag = Tag::new(64, "minecraft:speleothems", &[1247, 1248, 1249]);
+pub static SPELEOTHEMS: Tag = Tag::new(
+    block::SPELEOTHEMS,
+    "minecraft:speleothems",
+    &[1247, 1248, 1249],
+);
 /// `#minecraft:support_override_cactus_flower`.
-pub static SUPPORT_OVERRIDE_CACTUS_FLOWER: Tag =
-    Tag::new(65, "minecraft:support_override_cactus_flower", &[252, 332]);
+pub static SUPPORT_OVERRIDE_CACTUS_FLOWER: Tag = Tag::new(
+    block::SUPPORT_OVERRIDE_CACTUS_FLOWER,
+    "minecraft:support_override_cactus_flower",
+    &[252, 332],
+);
 /// `#minecraft:support_override_snow_layer`.
 pub static SUPPORT_OVERRIDE_SNOW_LAYER: Tag = Tag::new(
-    66,
+    block::SUPPORT_OVERRIDE_SNOW_LAYER,
     "minecraft:support_override_snow_layer",
     &[339, 1013, 1265],
 );
 /// `#minecraft:supports_azalea`.
 pub static SUPPORTS_AZALEA: Tag = Tag::new(
-    67,
+    block::SUPPORTS_AZALEA,
     "minecraft:supports_azalea",
     &[8, 9, 10, 11, 62, 252, 334, 427, 1259, 1264, 1265, 1303],
 );
 /// `#minecraft:supports_bamboo`.
 pub static SUPPORTS_BAMBOO: Tag = Tag::new(
-    68,
+    block::SUPPORTS_BAMBOO,
     "minecraft:supports_bamboo",
     &[
         8, 9, 10, 11, 39, 40, 41, 42, 43, 62, 427, 891, 892, 1259, 1264, 1265, 1303,
@@ -521,21 +568,37 @@ pub static SUPPORTS_BAMBOO: Tag = Tag::new(
 );
 /// `#minecraft:supports_big_dripleaf`.
 pub static SUPPORTS_BIG_DRIPLEAF: Tag = Tag::new(
-    69,
+    block::SUPPORTS_BIG_DRIPLEAF,
     "minecraft:supports_big_dripleaf",
     &[8, 9, 10, 11, 62, 252, 334, 427, 1259, 1264, 1265],
 );
 /// `#minecraft:supports_cactus`.
-pub static SUPPORTS_CACTUS: Tag = Tag::new(70, "minecraft:supports_cactus", &[39, 40, 41]);
+pub static SUPPORTS_CACTUS: Tag = Tag::new(
+    block::SUPPORTS_CACTUS,
+    "minecraft:supports_cactus",
+    &[39, 40, 41],
+);
 /// `#minecraft:supports_chorus_flower`.
-pub static SUPPORTS_CHORUS_FLOWER: Tag = Tag::new(71, "minecraft:supports_chorus_flower", &[447]);
+pub static SUPPORTS_CHORUS_FLOWER: Tag = Tag::new(
+    block::SUPPORTS_CHORUS_FLOWER,
+    "minecraft:supports_chorus_flower",
+    &[447],
+);
 /// `#minecraft:supports_chorus_plant`.
-pub static SUPPORTS_CHORUS_PLANT: Tag = Tag::new(72, "minecraft:supports_chorus_plant", &[447]);
+pub static SUPPORTS_CHORUS_PLANT: Tag = Tag::new(
+    block::SUPPORTS_CHORUS_PLANT,
+    "minecraft:supports_chorus_plant",
+    &[447],
+);
 /// `#minecraft:supports_cocoa`.
-pub static SUPPORTS_COCOA: Tag = Tag::new(73, "minecraft:supports_cocoa", &[54, 66, 78, 87]);
+pub static SUPPORTS_COCOA: Tag = Tag::new(
+    block::SUPPORTS_COCOA,
+    "minecraft:supports_cocoa",
+    &[54, 66, 78, 87],
+);
 /// `#minecraft:supports_crimson_fungus`.
 pub static SUPPORTS_CRIMSON_FUNGUS: Tag = Tag::new(
-    74,
+    block::SUPPORTS_CRIMSON_FUNGUS,
     "minecraft:supports_crimson_fungus",
     &[
         8, 9, 10, 11, 62, 252, 340, 427, 966, 975, 1259, 1264, 1265, 1303,
@@ -543,17 +606,18 @@ pub static SUPPORTS_CRIMSON_FUNGUS: Tag = Tag::new(
 );
 /// `#minecraft:supports_crimson_roots`.
 pub static SUPPORTS_CRIMSON_ROOTS: Tag = Tag::new(
-    75,
+    block::SUPPORTS_CRIMSON_ROOTS,
     "minecraft:supports_crimson_roots",
     &[
         8, 9, 10, 11, 62, 252, 340, 427, 966, 975, 1259, 1264, 1265, 1303,
     ],
 );
 /// `#minecraft:supports_crops`.
-pub static SUPPORTS_CROPS: Tag = Tag::new(76, "minecraft:supports_crops", &[252]);
+pub static SUPPORTS_CROPS: Tag =
+    Tag::new(block::SUPPORTS_CROPS, "minecraft:supports_crops", &[252]);
 /// `#minecraft:supports_dry_vegetation`.
 pub static SUPPORTS_DRY_VEGETATION: Tag = Tag::new(
-    77,
+    block::SUPPORTS_DRY_VEGETATION,
     "minecraft:supports_dry_vegetation",
     &[
         8, 9, 10, 11, 39, 40, 41, 62, 252, 427, 541, 542, 543, 544, 545, 546, 547, 548, 549, 550,
@@ -561,65 +625,94 @@ pub static SUPPORTS_DRY_VEGETATION: Tag = Tag::new(
     ],
 );
 /// `#minecraft:supports_frogspawn`.
-pub static SUPPORTS_FROGSPAWN: Tag = Tag::new(78, "minecraft:supports_frogspawn", &[]);
+pub static SUPPORTS_FROGSPAWN: Tag = Tag::new(
+    block::SUPPORTS_FROGSPAWN,
+    "minecraft:supports_frogspawn",
+    &[],
+);
 /// `#minecraft:supports_hanging_mangrove_propagule`.
-pub static SUPPORTS_HANGING_MANGROVE_PROPAGULE: Tag =
-    Tag::new(79, "minecraft:supports_hanging_mangrove_propagule", &[102]);
+pub static SUPPORTS_HANGING_MANGROVE_PROPAGULE: Tag = Tag::new(
+    block::SUPPORTS_HANGING_MANGROVE_PROPAGULE,
+    "minecraft:supports_hanging_mangrove_propagule",
+    &[102],
+);
 /// `#minecraft:supports_lily_pad`.
-pub static SUPPORTS_LILY_PAD: Tag = Tag::new(80, "minecraft:supports_lily_pad", &[326, 737, 738]);
+pub static SUPPORTS_LILY_PAD: Tag = Tag::new(
+    block::SUPPORTS_LILY_PAD,
+    "minecraft:supports_lily_pad",
+    &[326, 737, 738],
+);
 /// `#minecraft:supports_mangrove_propagule`.
 pub static SUPPORTS_MANGROVE_PROPAGULE: Tag = Tag::new(
-    81,
+    block::SUPPORTS_MANGROVE_PROPAGULE,
     "minecraft:supports_mangrove_propagule",
     &[8, 9, 10, 11, 62, 252, 334, 427, 1259, 1264, 1265, 1303],
 );
 /// `#minecraft:supports_melon_stem`.
-pub static SUPPORTS_MELON_STEM: Tag = Tag::new(82, "minecraft:supports_melon_stem", &[252]);
+pub static SUPPORTS_MELON_STEM: Tag = Tag::new(
+    block::SUPPORTS_MELON_STEM,
+    "minecraft:supports_melon_stem",
+    &[252],
+);
 /// `#minecraft:supports_melon_stem_fruit`.
 pub static SUPPORTS_MELON_STEM_FRUIT: Tag = Tag::new(
-    83,
+    block::SUPPORTS_MELON_STEM_FRUIT,
     "minecraft:supports_melon_stem_fruit",
     &[8, 9, 10, 11, 62, 252, 427, 1259, 1264, 1265, 1303],
 );
 /// `#minecraft:supports_nether_sprouts`.
 pub static SUPPORTS_NETHER_SPROUTS: Tag = Tag::new(
-    84,
+    block::SUPPORTS_NETHER_SPROUTS,
     "minecraft:supports_nether_sprouts",
     &[
         8, 9, 10, 11, 62, 252, 340, 427, 966, 975, 1259, 1264, 1265, 1303,
     ],
 );
 /// `#minecraft:supports_nether_wart`.
-pub static SUPPORTS_NETHER_WART: Tag = Tag::new(85, "minecraft:supports_nether_wart", &[339]);
+pub static SUPPORTS_NETHER_WART: Tag = Tag::new(
+    block::SUPPORTS_NETHER_WART,
+    "minecraft:supports_nether_wart",
+    &[339],
+);
 /// `#minecraft:supports_pumpkin_stem`.
-pub static SUPPORTS_PUMPKIN_STEM: Tag = Tag::new(86, "minecraft:supports_pumpkin_stem", &[252]);
+pub static SUPPORTS_PUMPKIN_STEM: Tag = Tag::new(
+    block::SUPPORTS_PUMPKIN_STEM,
+    "minecraft:supports_pumpkin_stem",
+    &[252],
+);
 /// `#minecraft:supports_pumpkin_stem_fruit`.
 pub static SUPPORTS_PUMPKIN_STEM_FRUIT: Tag = Tag::new(
-    87,
+    block::SUPPORTS_PUMPKIN_STEM_FRUIT,
     "minecraft:supports_pumpkin_stem_fruit",
     &[8, 9, 10, 11, 62, 252, 427, 1259, 1264, 1265, 1303],
 );
 /// `#minecraft:supports_small_dripleaf`.
-pub static SUPPORTS_SMALL_DRIPLEAF: Tag =
-    Tag::new(88, "minecraft:supports_small_dripleaf", &[334, 1259]);
+pub static SUPPORTS_SMALL_DRIPLEAF: Tag = Tag::new(
+    block::SUPPORTS_SMALL_DRIPLEAF,
+    "minecraft:supports_small_dripleaf",
+    &[334, 1259],
+);
 /// `#minecraft:supports_sugar_cane`.
 pub static SUPPORTS_SUGAR_CANE: Tag = Tag::new(
-    89,
+    block::SUPPORTS_SUGAR_CANE,
     "minecraft:supports_sugar_cane",
     &[8, 9, 10, 11, 39, 40, 41, 62, 427, 1259, 1264, 1265, 1303],
 );
 /// `#minecraft:supports_sugar_cane_adjacently`.
-pub static SUPPORTS_SUGAR_CANE_ADJACENTLY: Tag =
-    Tag::new(90, "minecraft:supports_sugar_cane_adjacently", &[737]);
+pub static SUPPORTS_SUGAR_CANE_ADJACENTLY: Tag = Tag::new(
+    block::SUPPORTS_SUGAR_CANE_ADJACENTLY,
+    "minecraft:supports_sugar_cane_adjacently",
+    &[737],
+);
 /// `#minecraft:supports_vegetation`.
 pub static SUPPORTS_VEGETATION: Tag = Tag::new(
-    91,
+    block::SUPPORTS_VEGETATION,
     "minecraft:supports_vegetation",
     &[8, 9, 10, 11, 62, 252, 427, 1259, 1264, 1265, 1303],
 );
 /// `#minecraft:supports_warped_fungus`.
 pub static SUPPORTS_WARPED_FUNGUS: Tag = Tag::new(
-    92,
+    block::SUPPORTS_WARPED_FUNGUS,
     "minecraft:supports_warped_fungus",
     &[
         8, 9, 10, 11, 62, 252, 340, 427, 966, 975, 1259, 1264, 1265, 1303,
@@ -627,7 +720,7 @@ pub static SUPPORTS_WARPED_FUNGUS: Tag = Tag::new(
 );
 /// `#minecraft:supports_warped_roots`.
 pub static SUPPORTS_WARPED_ROOTS: Tag = Tag::new(
-    93,
+    block::SUPPORTS_WARPED_ROOTS,
     "minecraft:supports_warped_roots",
     &[
         8, 9, 10, 11, 62, 252, 340, 427, 966, 975, 1259, 1264, 1265, 1303,
@@ -635,7 +728,7 @@ pub static SUPPORTS_WARPED_ROOTS: Tag = Tag::new(
 );
 /// `#minecraft:supports_wither_rose`.
 pub static SUPPORTS_WITHER_ROSE: Tag = Tag::new(
-    94,
+    block::SUPPORTS_WITHER_ROSE,
     "minecraft:supports_wither_rose",
     &[
         8, 9, 10, 11, 62, 252, 338, 339, 340, 427, 1259, 1264, 1265, 1303,
@@ -643,7 +736,7 @@ pub static SUPPORTS_WITHER_ROSE: Tag = Tag::new(
 );
 /// `#minecraft:trapdoors`.
 pub static TRAPDOORS: Tag = Tag::new(
-    95,
+    block::TRAPDOORS,
     "minecraft:trapdoors",
     &[
         369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 584, 991, 992, 1198, 1199, 1200,
@@ -652,13 +745,13 @@ pub static TRAPDOORS: Tag = Tag::new(
 );
 /// `#minecraft:triggers_ambient_dried_ghast_block_sounds`.
 pub static TRIGGERS_AMBIENT_DRIED_GHAST_BLOCK_SOUNDS: Tag = Tag::new(
-    96,
+    block::TRIGGERS_AMBIENT_DRIED_GHAST_BLOCK_SOUNDS,
     "minecraft:triggers_ambient_dried_ghast_block_sounds",
     &[339, 340],
 );
 /// `#minecraft:underwater_bonemeals`.
 pub static UNDERWATER_BONEMEALS: Tag = Tag::new(
-    97,
+    block::UNDERWATER_BONEMEALS,
     "minecraft:underwater_bonemeals",
     &[
         147, 863, 864, 865, 866, 867, 873, 874, 875, 876, 877, 883, 884, 885, 886, 887,
@@ -666,17 +759,21 @@ pub static UNDERWATER_BONEMEALS: Tag = Tag::new(
 );
 /// `#minecraft:unstable_bottom_center`.
 pub static UNSTABLE_BOTTOM_CENTER: Tag = Tag::new(
-    98,
+    block::UNSTABLE_BOTTOM_CENTER,
     "minecraft:unstable_bottom_center",
     &[
         423, 691, 692, 693, 694, 695, 696, 697, 698, 699, 700, 993, 994,
     ],
 );
 /// `#minecraft:vibration_resonators`.
-pub static VIBRATION_RESONATORS: Tag = Tag::new(99, "minecraft:vibration_resonators", &[1078]);
+pub static VIBRATION_RESONATORS: Tag = Tag::new(
+    block::VIBRATION_RESONATORS,
+    "minecraft:vibration_resonators",
+    &[1078],
+);
 /// `#minecraft:villager_babies_can_jump_on_bed`.
 pub static VILLAGER_BABIES_CAN_JUMP_ON_BED: Tag = Tag::new(
-    100,
+    block::VILLAGER_BABIES_CAN_JUMP_ON_BED,
     "minecraft:villager_babies_can_jump_on_bed",
     &[
         119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
@@ -684,17 +781,21 @@ pub static VILLAGER_BABIES_CAN_JUMP_ON_BED: Tag = Tag::new(
 );
 /// `#minecraft:villagers_can_sleep_on_bed`.
 pub static VILLAGERS_CAN_SLEEP_ON_BED: Tag = Tag::new(
-    101,
+    block::VILLAGERS_CAN_SLEEP_ON_BED,
     "minecraft:villagers_can_sleep_on_bed",
     &[
         119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
     ],
 );
 /// `#minecraft:wall_corals`.
-pub static WALL_CORALS: Tag = Tag::new(102, "minecraft:wall_corals", &[883, 884, 885, 886, 887]);
+pub static WALL_CORALS: Tag = Tag::new(
+    block::WALL_CORALS,
+    "minecraft:wall_corals",
+    &[883, 884, 885, 886, 887],
+);
 /// `#minecraft:wall_hanging_signs`.
 pub static WALL_HANGING_SIGNS: Tag = Tag::new(
-    103,
+    block::WALL_HANGING_SIGNS,
     "minecraft:wall_hanging_signs",
     &[
         293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305,
@@ -702,7 +803,7 @@ pub static WALL_HANGING_SIGNS: Tag = Tag::new(
 );
 /// `#minecraft:wall_post_override`.
 pub static WALL_POST_OVERRIDE: Tag = Tag::new(
-    104,
+    block::WALL_POST_OVERRIDE,
     "minecraft:wall_post_override",
     &[
         215, 216, 238, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 269, 270, 271, 272,
@@ -714,7 +815,7 @@ pub static WALL_POST_OVERRIDE: Tag = Tag::new(
 );
 /// `#minecraft:walls`.
 pub static WALLS: Tag = Tag::new(
-    105,
+    block::WALLS,
     "minecraft:walls",
     &[
         331, 433, 464, 465, 618, 924, 925, 926, 927, 928, 929, 930, 931, 932, 933, 934, 935, 936,
@@ -723,14 +824,20 @@ pub static WALLS: Tag = Tag::new(
     ],
 );
 /// `#minecraft:wither_summon_base_blocks`.
-pub static WITHER_SUMMON_BASE_BLOCKS: Tag =
-    Tag::new(106, "minecraft:wither_summon_base_blocks", &[339, 340]);
+pub static WITHER_SUMMON_BASE_BLOCKS: Tag = Tag::new(
+    block::WITHER_SUMMON_BASE_BLOCKS,
+    "minecraft:wither_summon_base_blocks",
+    &[339, 340],
+);
 /// `#minecraft:wolves_spawnable_on`.
-pub static WOLVES_SPAWNABLE_ON: Tag =
-    Tag::new(107, "minecraft:wolves_spawnable_on", &[8, 10, 11, 325, 327]);
+pub static WOLVES_SPAWNABLE_ON: Tag = Tag::new(
+    block::WOLVES_SPAWNABLE_ON,
+    "minecraft:wolves_spawnable_on",
+    &[8, 10, 11, 325, 327],
+);
 /// `#minecraft:wooden_fences`.
 pub static WOODEN_FENCES: Tag = Tag::new(
-    108,
+    block::WOODEN_FENCES,
     "minecraft:wooden_fences",
     &[
         337, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 989, 990,
@@ -738,141 +845,32 @@ pub static WOODEN_FENCES: Tag = Tag::new(
 );
 /// `#minecraft:wooden_shelves`.
 pub static WOODEN_SHELVES: Tag = Tag::new(
-    109,
+    block::WOODEN_SHELVES,
     "minecraft:wooden_shelves",
     &[
         223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235,
     ],
 );
 
-/// Every tag, by slot.
-static ALL: [&Tag; 110] = [
-    &ALL_HANGING_SIGNS,
-    &ANIMALS_SPAWNABLE_ON,
-    &ANVIL,
-    &BANNERS,
-    &BARS,
-    &BEDS,
-    &CAMPFIRES,
-    &CANDLE_CAKES,
-    &CANDLES,
-    &CANNOT_SUPPORT_KELP,
-    &CANNOT_SUPPORT_SEAGRASS,
-    &CANNOT_SUPPORT_SNOW_LAYER,
-    &CATS_CAN_LIE_ON,
-    &CATS_CAN_SIT_ON,
-    &CAUSES_CONTINUOUS_GEYSER_ERUPTIONS,
-    &CAUSES_PERIODIC_GEYSER_ERUPTIONS,
-    &CONVERTIBLE_TO_MUD,
-    &COPPER,
-    &COPPER_CHESTS,
-    &COPPER_GOLEM_STATUES,
-    &CORAL_BLOCKS,
-    &CUSHION_USES_COLLISION_SHAPE,
-    &DIRT,
-    &DOORS,
-    &EDIBLE_FOR_SHEEP,
-    &ENABLES_BUBBLE_COLUMN_DRAG_DOWN,
-    &ENABLES_BUBBLE_COLUMN_PUSH_UP,
-    &ENCHANTMENT_POWER_PROVIDER,
-    &ENCHANTMENT_POWER_TRANSMITTER,
-    &FENCES,
-    &FIRE,
-    &FOXES_SPAWNABLE_ON,
-    &FROG_PREFER_JUMP_TO,
-    &GROWS_CROPS,
-    &GUARDED_BY_PIGLINS,
-    &ICE_MELTS_WHEN_DESTROYED_ABOVE,
-    &IMPERMEABLE,
-    &LEAVES,
-    &LIGHTNING_RODS,
-    &LOGS,
-    &MAINTAINS_FARMLAND,
-    &MOB_INTERACTABLE_DOORS,
-    &NYLIUM,
-    &OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT,
-    &PALE_OAK_LOGS,
-    &PARROTS_SPAWNABLE_ON,
-    &POLAR_BEARS_SPAWNABLE_ON_ALTERNATE,
-    &PREVENT_MOB_SPAWNING_INSIDE,
-    &PREVENTS_NEARBY_LEAF_DECAY,
-    &RABBITS_SPAWNABLE_ON,
-    &RAILS,
-    &REQUIRED_FOR_POPLAR_LEAF_AMBIENCE,
-    &SAND,
-    &SCULK_GROWTH_INHIBITORS,
-    &SCULK_REPLACEABLE,
-    &SCULK_REPLACEABLE_WORLD_GEN,
-    &SHEARS_EXTREME_BREAKING_SPEED,
-    &SHEARS_MAJOR_BREAKING_SPEED,
-    &SHEARS_MINOR_BREAKING_SPEED,
-    &SHULKER_BOXES,
-    &SNIFFER_EGG_HATCH_BOOST,
-    &SNOW,
-    &SOUL_FIRE_BASE_BLOCKS,
-    &SPEEDS_UP_ZOMBIE_VILLAGER_CURING,
-    &SPELEOTHEMS,
-    &SUPPORT_OVERRIDE_CACTUS_FLOWER,
-    &SUPPORT_OVERRIDE_SNOW_LAYER,
-    &SUPPORTS_AZALEA,
-    &SUPPORTS_BAMBOO,
-    &SUPPORTS_BIG_DRIPLEAF,
-    &SUPPORTS_CACTUS,
-    &SUPPORTS_CHORUS_FLOWER,
-    &SUPPORTS_CHORUS_PLANT,
-    &SUPPORTS_COCOA,
-    &SUPPORTS_CRIMSON_FUNGUS,
-    &SUPPORTS_CRIMSON_ROOTS,
-    &SUPPORTS_CROPS,
-    &SUPPORTS_DRY_VEGETATION,
-    &SUPPORTS_FROGSPAWN,
-    &SUPPORTS_HANGING_MANGROVE_PROPAGULE,
-    &SUPPORTS_LILY_PAD,
-    &SUPPORTS_MANGROVE_PROPAGULE,
-    &SUPPORTS_MELON_STEM,
-    &SUPPORTS_MELON_STEM_FRUIT,
-    &SUPPORTS_NETHER_SPROUTS,
-    &SUPPORTS_NETHER_WART,
-    &SUPPORTS_PUMPKIN_STEM,
-    &SUPPORTS_PUMPKIN_STEM_FRUIT,
-    &SUPPORTS_SMALL_DRIPLEAF,
-    &SUPPORTS_SUGAR_CANE,
-    &SUPPORTS_SUGAR_CANE_ADJACENTLY,
-    &SUPPORTS_VEGETATION,
-    &SUPPORTS_WARPED_FUNGUS,
-    &SUPPORTS_WARPED_ROOTS,
-    &SUPPORTS_WITHER_ROSE,
-    &TRAPDOORS,
-    &TRIGGERS_AMBIENT_DRIED_GHAST_BLOCK_SOUNDS,
-    &UNDERWATER_BONEMEALS,
-    &UNSTABLE_BOTTOM_CENTER,
-    &VIBRATION_RESONATORS,
-    &VILLAGER_BABIES_CAN_JUMP_ON_BED,
-    &VILLAGERS_CAN_SLEEP_ON_BED,
-    &WALL_CORALS,
-    &WALL_HANGING_SIGNS,
-    &WALL_POST_OVERRIDE,
-    &WALLS,
-    &WITHER_SUMMON_BASE_BLOCKS,
-    &WOLVES_SPAWNABLE_ON,
-    &WOODEN_FENCES,
-    &WOODEN_SHELVES,
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use soulshale_data::block::ids;
+    use std::collections::HashMap;
 
     #[test]
     fn data_pack_tags_replace_the_built_in_ones() {
-        assert_eq!(PlaceTags::default().contains(&FENCES, ids::STONE), None);
-        assert!(FENCES.built_in.binary_search(&ids::OAK_FENCE.0).is_ok());
-        let tags = HashMap::from([("minecraft:fences".to_owned(), vec![ids::STONE.0])]);
-        let compiled = PlaceTags::from_tags(&tags);
-        assert_eq!(compiled.contains(&FENCES, ids::STONE), Some(true));
-        assert_eq!(compiled.contains(&FENCES, ids::OAK_FENCE), Some(false));
+        let none = crate::tags::GameTags::default();
+        assert!(FENCES.contains_in(&none, ids::OAK_FENCE));
+        assert!(!FENCES.contains_in(&none, ids::STONE));
+        let tags = HashMap::from([(
+            "minecraft:block".to_owned(),
+            HashMap::from([("minecraft:fences".to_owned(), vec![u32::from(ids::STONE.0)])]),
+        )]);
+        let compiled = crate::tags::GameTags::build(&tags);
+        assert!(FENCES.contains_in(&compiled, ids::STONE));
+        assert!(!FENCES.contains_in(&compiled, ids::OAK_FENCE));
         // A tag the packs do not have is empty, like Vanilla.
-        assert_eq!(compiled.contains(&BEDS, ids::RED_BED), Some(false));
+        assert!(!BEDS.contains_in(&compiled, ids::RED_BED));
     }
 }

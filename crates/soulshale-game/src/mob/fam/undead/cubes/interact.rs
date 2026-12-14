@@ -28,7 +28,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     let name = crate::item::item_id(ix.stack).name();
     if m.baby {
         let locked = m.age_locked;
-        if sulfur_is_food(ix.stack.item) && !locked {
+        if sulfur_is_food(ix.level.game_data(), ix.stack.item) && !locked {
             crate::mob::animal::use_item(ix.ents, ix.player, ix.hand);
             if let Some(m) = ix.ents.mob_mut(ix.target) {
                 // `ageUp(getSpeedUpSecondsWhenFeeding(-age), true)`.
@@ -36,7 +36,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
                 crate::mob::animal::age_up(m, secs, true);
             }
             let pos = ix.ents.store.get(ix.target).map_or(Vec3::ZERO, |e| e.pos());
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(&ix.level.seeds);
             crate::survival::play_sound(
                 ix.env.out,
                 None,
@@ -82,7 +82,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             let source = soulshale_protocol::packets::play::clientbound::SoundSource::Blocks;
             ("minecraft:item.firecharge.use", source, (a - b) * 0.2 + 1.0)
         };
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(&ix.level.seeds);
         crate::survival::play_sound(ix.env.out, None, at, sound, source, 1.0, pitch, seed);
         if name == "minecraft:flint_and_steel" {
             crate::mob::animal::hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
@@ -116,7 +116,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             crate::advancements::view::fire(ix.ents, ix.player, sheared, |ents| {
                 crate::advancements::trigger::Event::EntityItem(
                     sheared,
-                    crate::advancements::view::snapshot(ents, target),
+                    crate::advancements::view::snapshot(ix.level.game_data(), ents, target),
                     stack,
                 )
             });
@@ -126,7 +126,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         }
         return Interaction::Success;
     }
-    if swallowable(ix.stack) {
+    if swallowable(ix.level.game_data(), ix.stack) {
         // `equipItem`.
         if m.equipment.get(EquipmentSlot::Body).item == ix.stack.item && has_body_item(m) {
             return Interaction::Pass;
@@ -199,7 +199,7 @@ pub fn dispense_swallow(level: &mut Level, pos: BlockPos, stack: &mut ItemStack)
                 m.equipment.set(EquipmentSlot::Body, stack.with_count(1));
                 m.equipment.set_guaranteed_drop(EquipmentSlot::Body);
             }
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(env.seeds);
             crate::survival::play_sound(
                 env.out,
                 None,
@@ -257,7 +257,7 @@ pub(crate) fn shear(
     let block = std::mem::take(&mut m.equipment.items[usize::from(EquipmentSlot::Body.ordinal())]);
     cs_mut(m).pickup_timer = 100;
     super::super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), block, dropper);
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     crate::survival::play_sound(
         env.out,
         None,
@@ -271,7 +271,7 @@ pub(crate) fn shear(
 }
 
 fn play(ix: &mut Interact<'_, '_>, pos: Vec3, s: &str) {
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&ix.level.seeds);
     crate::survival::play_sound(
         ix.env.out,
         None,
@@ -347,7 +347,10 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
         let Some(d) = t.ents.item(id) else {
             continue;
         };
-        if d.pickup_delay > 0 || !swallowable(&d.stack) || t.cx.discarded.contains(&id) {
+        if d.pickup_delay > 0
+            || !swallowable(t.level.game_data(), &d.stack)
+            || t.cx.discarded.contains(&id)
+        {
             continue;
         }
         let one = d.stack.with_count(1);
@@ -381,7 +384,11 @@ fn archetypes_of(data: &crate::player::play::GameData, stack: &ItemStack) -> Vec
 
 /// The traits and the attribute modifiers of the archetypes of `body`, applied to the base
 /// values (`collectEquipmentChanges`: the old modifiers removed, the new ones added).
-fn apply_archetypes(m: &mut MobData, body: &ItemStack) {
+fn apply_archetypes(
+    game_data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    body: &ItemStack,
+) {
     let base = crate::mob::Attrs::of(m.kind.type_id());
     let mut traits = Traits {
         bounciness: crate::mob::living::entity_bounciness(m.kind),
@@ -389,8 +396,8 @@ fn apply_archetypes(m: &mut MobData, body: &ItemStack) {
     };
     let (mut kb, mut ekb, mut bounce, mut friction, mut drag) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    if let Some(data) = crate::player::play::game_data() {
-        for i in archetypes_of(&data, body) {
+    if let Some(data) = game_data {
+        for i in archetypes_of(data, body) {
             let Some(a) = data.sulfur_archetypes.get(i) else {
                 continue;
             };
@@ -431,6 +438,7 @@ fn apply_archetypes(m: &mut MobData, body: &ItemStack) {
 /// `aiStep`): a newly swallowed block removes all goals and stops it, an emptied body
 /// registers them again; the archetypes of the new block replace those of the old.
 pub fn detect_equipment(t: &mut Tick<'_, '_>) {
+    let level_data = t.level.game_data();
     if t.mob_ref().kind != Kind::SulfurCube {
         return;
     }
@@ -446,6 +454,6 @@ pub fn detect_equipment(t: &mut Tick<'_, '_>) {
         set_speed(t.mob(), 0.0);
     }
     let m = t.mob();
-    apply_archetypes(m, &current);
+    apply_archetypes(level_data, m, &current);
     cs_mut(m).last_body = current;
 }

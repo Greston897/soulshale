@@ -125,6 +125,7 @@ pub(super) fn tick(
     cx: &mut MobContext,
     id: EntityId,
 ) {
+    let seeds = env.seeds;
     let Some(e) = ents.store.get(id) else {
         return;
     };
@@ -147,7 +148,7 @@ pub(super) fn tick(
         let v = c.velocity();
         c.set_velocity(v + Vec3::new(0.0, -g, 0.0));
     }
-    move_along_track(&mut c);
+    move_along_track(seeds, &mut c);
     sync_step_flags(c.ents, id);
 }
 
@@ -302,7 +303,7 @@ impl TrackIteration {
 }
 
 /// `NewMinecartBehavior.moveAlongTrack`.
-fn move_along_track(c: &mut Cart<'_, '_>) {
+fn move_along_track(seeds: &crate::mob::Seeds, c: &mut Cart<'_, '_>) {
     let mut path: Vec<Movement> = Vec::new();
     let mut it = TrackIteration {
         movement_left: 0.0,
@@ -337,7 +338,7 @@ fn move_along_track(c: &mut Cart<'_, '_>) {
                 it.movement_left += horizontal_distance(speed) - horizontal_distance(initial);
             }
             c.set_velocity(speed);
-            it.movement_left = step_along_track(c, &mut path, rail, shape, it.movement_left);
+            it.movement_left = step_along_track(seeds, c, &mut path, rail, shape, it.movement_left);
             // `MinecartHopper.makeStepAlongTrack`: `tryConsumeItems` after each step.
             if c.ents.minecart(c.id).is_some_and(|m| {
                 m.kind == super::MinecartKind::Hopper && m.enabled && !m.consumed_item
@@ -349,7 +350,7 @@ fn move_along_track(c: &mut Cart<'_, '_>) {
                     .push(crate::mob::WorldAction::HopperMinecart(c.id, pos));
             }
         } else {
-            come_off_track(c, Some(&mut path));
+            come_off_track(seeds, c, Some(&mut path));
             it.movement_left = 0.0;
         }
         if !c.ents.store.contains(c.id) {
@@ -558,6 +559,7 @@ fn redstone_direction(c: &Cart<'_, '_>, pos: BlockPos) -> Vec3 {
 /// `NewMinecartBehavior.stepAlongTrack`: moves towards the rail's exit; returns the movement
 /// left for the next rail.
 fn step_along_track(
+    seeds: &crate::mob::Seeds,
     c: &mut Cart<'_, '_>,
     path: &mut Vec<Movement>,
     pos: BlockPos,
@@ -599,7 +601,7 @@ fn step_along_track(
     } else {
         movement_left = 0.0;
     }
-    move_cart(c, new_pos - old, path);
+    move_cart(seeds, c, new_pos - old, path);
     if !c.ents.store.contains(c.id) {
         return 0.0;
     }
@@ -658,15 +660,20 @@ fn is_descending(movement: Vec3, shape: RailShape) -> bool {
 
 /// `AbstractMinecart.move(SELF, delta)` with the experiment: the move, then the entities it
 /// meets; if it picked one up without pushing, the rest of the way.
-pub(super) fn move_cart(c: &mut Cart<'_, '_>, delta: Vec3, path: &mut Vec<Movement>) {
+pub(super) fn move_cart(
+    seeds: &crate::mob::Seeds,
+    c: &mut Cart<'_, '_>,
+    delta: Vec3,
+    path: &mut Vec<Movement>,
+) {
     let to = c.pos() + delta;
-    super::movement::move_cart(c, delta, Some(path));
+    super::movement::move_cart(seeds, c, delta, Some(path));
     if !c.exists() {
         return;
     }
     if push_and_pickup_entities(c) && c.exists() {
         let rest = to - c.pos();
-        super::movement::move_cart(c, rest, Some(path));
+        super::movement::move_cart(seeds, c, rest, Some(path));
     }
 }
 

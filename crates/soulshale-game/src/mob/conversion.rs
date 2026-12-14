@@ -13,7 +13,13 @@ use crate::survival::player::Env;
 /// yaw, absorption, effects, baby and age, the brain's `ANGRY_AT`, loot pickup, handedness,
 /// `NoAI`, persistence, silence, invulnerable time, the custom name and a zombie's door
 /// breaking. The fire ticks stay with the old mob (only the shared flag is copied).
-pub fn copy_data(old: &MobData, new: &mut MobData, keep_equipment: bool, preserve_loot: bool) {
+pub fn copy_data(
+    data: Option<&crate::player::play::GameData>,
+    old: &MobData,
+    new: &mut MobData,
+    keep_equipment: bool,
+    preserve_loot: bool,
+) {
     if keep_equipment {
         for slot in super::equipment::SLOTS {
             let stack = old.equipment.get(slot);
@@ -30,7 +36,7 @@ pub fn copy_data(old: &MobData, new: &mut MobData, keep_equipment: bool, preserv
     new.y_body_rot = old.y_body_rot;
     new.absorption = old.absorption;
     for e in old.effects.iter() {
-        crate::effect::living::add_to_mob(new, e.clone());
+        crate::effect::living::add_to_mob(data, new, e.clone());
     }
     if old.baby {
         super::fam::undead::set_baby(new, true);

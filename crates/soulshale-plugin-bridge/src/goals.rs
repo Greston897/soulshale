@@ -554,9 +554,10 @@ pub(super) fn move_in_goal(
 
 /// `Mob.doHurtTarget` with the swing of the main hand, of the mob whose goal runs.
 pub(super) fn attack_in_goal(w: &mut LevelView<'_>, mob: u128, target: u128) -> Result<bool> {
+    let w_data = crate::game_data_of(&*w);
     with_mob(w, mob, |t| {
         let target = any_entity(t.ents, target)?;
         soulshale_game::mob::brain::behavior::swing(t, false);
-        Ok(t.exists() && soulshale_game::mob::combat::mob_attack(t, target))
+        Ok(t.exists() && soulshale_game::mob::combat::mob_attack(w_data.as_deref(), t, target))
     })
 }

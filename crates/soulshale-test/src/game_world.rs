@@ -152,6 +152,8 @@ pub(crate) const FLAT_SEA_LEVEL: i32 = -63;
 const OVERWORLD_SEA_LEVEL: i32 = 63;
 /// The Vanilla data pack, for the noise generator of snapshot worlds.
 static PACKS: OnceLock<soulshale_datapack::LoadedPacks> = OnceLock::new();
+/// The game data of the Vanilla packs (loot tables, recipes, tags) the levels get.
+static GAME_DATA: OnceLock<Arc<soulshale_game::player::play::GameData>> = OnceLock::new();
 
 /// The sea level of a scenario world.
 fn sea_level(spec: &WorldSpec) -> i32 {
@@ -309,9 +311,7 @@ pub(crate) fn install() {
             soulshale_game::mob::spawn::install_table(Arc::new(table));
         }
         // Loot tables and item tags (block drops), as the server installs them.
-        soulshale_game::player::play::install_game_data(Arc::new(soulshale_server::game_data(
-            Some(&packs),
-        )));
+        let _ = GAME_DATA.set(Arc::new(soulshale_server::game_data(Some(&packs))));
         let _ = PACKS.set(packs);
     });
 }
@@ -435,15 +435,20 @@ impl std::fmt::Debug for GameWorld {
 /// (`ParityHooks.SHUFFLE_SEED`).
 pub(crate) const PARITY_SHUFFLE_SEED: i64 = 0x5348_5546;
 
+/// The seed streams of a parity scenario, shared by all its levels: the recorder seeds every
+/// shuffled behaviour list's random alike (`ParityHooks.shuffleRandom`).
+pub(crate) fn parity_seeds() -> Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>> {
+    let mut seeds = soulshale_game::mob::ParitySeeds::default();
+    seeds.set_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
+    Arc::new(std::sync::Mutex::new(seeds))
+}
+
 impl GameWorld {
     /// The world of `spec`. The simulation runs on the world's thread only, so serial and
     /// parallel execution are the same.
     pub fn new(spec: &WorldSpec) -> Result<Self, String> {
         crate::assert_vanilla_environment();
         install();
-        // The recorder seeds every shuffled behaviour list's random alike
-        // (`ParityHooks.shuffleRandom`).
-        soulshale_game::mob::set_parity_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
         let store = Arc::new(MemoryStore::default());
         if let Some(snapshot) = &spec.snapshot {
             preload_snapshot(
@@ -455,6 +460,7 @@ impl GameWorld {
             )?;
         }
         let (mut level, network_ids) = open_level(spec, Arc::clone(&store))?;
+        level.seeds.share_parity(parity_seeds());
         let mut rules = GameRules::default();
         apply_rules(&mut LevelSettings::default(), &mut rules, &spec.rules)?;
         let difficulty = match spec.difficulty.as_str() {
@@ -571,6 +577,8 @@ impl GameWorld {
             let names = |name: &str, _| soulshale_protocol::text::Component::text(name.to_owned());
             let mut env = Env {
                 types,
+                data: level.game_data(),
+                seeds: &level.seeds,
                 facts,
                 blocks: &blocks,
                 rules: &self.rules,
@@ -753,6 +761,7 @@ impl GameWorld {
     fn detail(&self, id: EntityId) -> Option<Map<String, Value>> {
         let name_of = |id| self.name_of(id).map(str::to_owned);
         entity_detail(
+            self.level.game_data(),
             &self.level.entities,
             id,
             &name_of,
@@ -842,6 +851,7 @@ fn open_level(
         spec.seed,
     );
     level.set_tree_features(Arc::clone(TREES.get().expect("installed")));
+    level.set_game_data(GAME_DATA.get().cloned());
     level.entities.minecart_improvements = spec
         .features
         .iter()

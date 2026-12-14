@@ -571,9 +571,9 @@ impl DragonFight {
     /// `createNewDragon`: a dragon in its holding pattern 128 above the origin.
     fn create_new_dragon(&mut self, level: &mut Level, _env: &mut Env<'_>) -> Option<EntityId> {
         let yaw = level.random().next_float() * 360.0;
-        let seed = crate::mob::new_entity_seed();
-        super::part_seeds();
-        let uuid = crate::mob::new_uuid();
+        let seed = crate::mob::new_entity_seed(&level.seeds);
+        super::part_seeds(&level.seeds);
+        let uuid = crate::mob::new_uuid(&level.seeds);
         let mob = super::new_dragon(seed, self.origin);
         let pos = Vec3::new(
             f64::from(self.origin.x),
@@ -824,7 +824,7 @@ impl DragonFight {
             self.dragon_killed = false;
             if let Some(dragon) = self.create_new_dragon(level, env) {
                 let players = self.bar.players().to_vec();
-                crate::mob::animal::award_summoned(&mut level.entities, &players, dragon);
+                crate::mob::animal::award_summoned(env.data, &mut level.entities, &players, dragon);
             }
         } else {
             self.respawn_stage = Some(stage);

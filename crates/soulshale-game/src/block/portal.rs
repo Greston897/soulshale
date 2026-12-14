@@ -65,7 +65,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         return;
     }
     let at = pos.above();
-    let mut mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed());
+    let mut mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed(&level.seeds));
     let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let env = level.spawner_env.env;
     let extra = crate::mob::spawn::with_level_random(level, |level, random| {
@@ -95,8 +95,9 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         crate::mob::fam::SpawnReason::Structure,
     );
     // `mob.playAmbientSound()`.
+    let level_data = level.game_data_arc().cloned();
     if let Some(m) = level.entities.mob_mut(id) {
-        let sound = crate::mob::kinds::ambient_sound(m);
+        let sound = crate::mob::kinds::ambient_sound(level_data.as_deref(), m);
         let a = m.random.next_float();
         let b = m.random.next_float();
         let pitch = if m.baby {

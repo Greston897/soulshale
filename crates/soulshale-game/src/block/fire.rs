@@ -42,15 +42,13 @@ impl Infiniburn {
         }
     }
 
-    fn contains(&self, state: BlockState) -> bool {
+    fn contains(&self, data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
         let blocks = &tags().blocks;
         match self {
             Infiniburn::Overworld => blocks.infiniburn_overworld.contains(state),
             Infiniburn::Nether => blocks.infiniburn_nether.contains(state),
             Infiniburn::End => blocks.infiniburn_end.contains(state),
-            Infiniburn::Tag(tag) => crate::player::play::with_game_data(|d| {
-                d.is_some_and(|d| d.block_in_tag(state.block().0, tag))
-            }),
+            Infiniburn::Tag(tag) => data.is_some_and(|d| d.block_in_tag(state.block().0, tag)),
         }
     }
 }
@@ -398,7 +396,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
         level.remove_block(pos, false);
     }
     let below = level.block(pos.below());
-    let infiniburn = level.settings.infiniburn.contains(below);
+    let infiniburn = level.settings.infiniburn.contains(level.game_data(), below);
     let age = state.get(AGE).unwrap_or(0);
     if !infiniburn
         && level.is_raining()

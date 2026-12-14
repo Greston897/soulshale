@@ -65,12 +65,20 @@ pub(super) fn knockback_event(
 }
 
 /// `knockback(power, xd, zd)` of a mob.
-pub fn apply_knockback(ents: &mut Entities, target: EntityId, power: f64, xd: f64, zd: f64) {
-    apply_knockback_by(ents, target, power, xd, zd, None);
+pub fn apply_knockback(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    target: EntityId,
+    power: f64,
+    xd: f64,
+    zd: f64,
+) {
+    apply_knockback_by(data, ents, target, power, xd, zd, None);
 }
 
 /// [`apply_knockback`] by the attacker `by`.
 pub fn apply_knockback_by(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     target: EntityId,
     power: f64,
@@ -89,7 +97,14 @@ pub fn apply_knockback_by(
     }
     let Some(resistance) = ents.mob(target).map(|m| {
         let base = m.attrs.knockback_resistance;
-        super::super::equipment::attribute(m, "minecraft:knockback_resistance", base, 0.0, 1.0)
+        super::super::equipment::attribute(
+            data,
+            m,
+            "minecraft:knockback_resistance",
+            base,
+            0.0,
+            1.0,
+        )
     }) else {
         return;
     };

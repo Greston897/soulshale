@@ -34,13 +34,17 @@ pub fn register_goals(m: &mut MobData) {
 }
 
 /// `Vex.finalizeSpawn`: an iron sword that never drops.
-pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub fn finalize_spawn(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     m.equipment.set(
         EquipmentSlot::MainHand,
         equipment::stack("minecraft:iron_sword"),
     );
     m.equipment.set_drop_chance(EquipmentSlot::MainHand, 0.0);
-    equipment::populate_default_enchantments(m, ctx.special_multiplier);
+    equipment::populate_default_enchantments(data, m, ctx.special_multiplier);
 }
 
 /// `Vex.tick` before `super.tick()`.
@@ -159,7 +163,7 @@ pub fn charge_tick(t: &mut Tick<'_, '_>) {
         return;
     };
     if t.aabb().intersects(&o.aabb) {
-        combat::mob_attack(t, target);
+        combat::mob_attack(t.level.game_data(), t, target);
         if t.exists() {
             set_charging(t, false);
         }

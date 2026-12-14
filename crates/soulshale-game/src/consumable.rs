@@ -141,7 +141,10 @@ pub(crate) fn read_holder_set(r: &mut Reader<'_>) -> Option<HolderSet> {
 }
 
 /// `ConsumeEffect.STREAM_CODEC` as a list; `None` when the bytes do not parse.
-pub fn read_effects(r: &mut Reader<'_>) -> Option<Vec<ConsumeEffect>> {
+pub fn read_effects(
+    game_data: Option<&crate::player::play::GameData>,
+    r: &mut Reader<'_>,
+) -> Option<Vec<ConsumeEffect>> {
     let count = usize::try_from(r.varint().ok()?).ok()?;
     let registry = &soulshale_data::registry::CONSUME_EFFECT_TYPE;
     let mut out = Vec::with_capacity(count.min(16));
@@ -162,7 +165,7 @@ pub fn read_effects(r: &mut Reader<'_>) -> Option<Vec<ConsumeEffect>> {
                     .filter_map(|id| MobEffect::from_id(i32::from(id)))
                     .collect(),
                 // A `#minecraft:mob_effect` tag of the loaded data packs.
-                HolderSet::Tag(tag) => crate::player::play::game_data()
+                HolderSet::Tag(tag) => game_data
                     .and_then(|d| {
                         d.registry_tags
                             .get("minecraft:mob_effect")
@@ -223,7 +226,7 @@ pub(crate) fn default_effects(effects: &[ConsumeEffectInfo]) -> Vec<ConsumeEffec
 }
 
 /// `Consumable.STREAM_CODEC`.
-fn decode_consumable(v: &[u8]) -> Option<Consumable> {
+fn decode_consumable(data: Option<&crate::player::play::GameData>, v: &[u8]) -> Option<Consumable> {
     let mut r = Reader::new(v);
     Some(Consumable {
         consume_seconds: r.f32().ok()?,
@@ -232,17 +235,20 @@ fn decode_consumable(v: &[u8]) -> Option<Consumable> {
         // 26.4: optional; none is the empty name.
         sound: read_optional_sound(&mut r)?.unwrap_or(Cow::Borrowed("")),
         has_consume_particles: read_bool(&mut r)?,
-        effects: read_effects(&mut r)?,
+        effects: read_effects(data, &mut r)?,
     })
 }
 
 /// The stack's `consumable` component.
-pub fn consumable(stack: &ItemStack) -> Option<Consumable> {
+pub fn consumable(
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+) -> Option<Consumable> {
     if stack.is_empty() {
         return None;
     }
     match patched(stack, ids::CONSUMABLE) {
-        Patched::Value(v) => decode_consumable(v),
+        Patched::Value(v) => decode_consumable(data, v),
         Patched::Removed => None,
         Patched::Default => {
             let c = item::item_id(stack).info().consumable?;
@@ -332,15 +338,16 @@ mod tests {
 
     #[test]
     fn defaults_come_from_the_item_data() {
-        let apple = consumable(&stack("minecraft:apple")).expect("apple");
+        let game_data: Option<&crate::player::play::GameData> = None;
+        let apple = consumable(game_data, &stack("minecraft:apple")).expect("apple");
         assert_eq!(apple.consume_ticks(), 32);
         assert!(!apple.drink && apple.has_consume_particles);
         assert_eq!(apple.sound, "minecraft:entity.generic.eat");
         assert_eq!(
-            consumable(&stack("minecraft:dried_kelp")).map(|c| c.consume_ticks()),
+            consumable(game_data, &stack("minecraft:dried_kelp")).map(|c| c.consume_ticks()),
             Some(16)
         );
-        let honey = consumable(&stack("minecraft:honey_bottle")).expect("honey");
+        let honey = consumable(game_data, &stack("minecraft:honey_bottle")).expect("honey");
         assert_eq!(honey.consume_ticks(), 40);
         assert!(honey.drink);
         assert_eq!(
@@ -348,13 +355,13 @@ mod tests {
             vec![ConsumeEffect::Remove(vec![MobEffect::POISON])]
         );
         assert_eq!(
-            consumable(&stack("minecraft:chorus_fruit")).map(|c| c.effects),
+            consumable(game_data, &stack("minecraft:chorus_fruit")).map(|c| c.effects),
             Some(vec![ConsumeEffect::Teleport(16.0, true)])
         );
         // The fish buckets carry `food` without `consumable`.
-        assert!(consumable(&stack("minecraft:cod_bucket")).is_none());
+        assert!(consumable(game_data, &stack("minecraft:cod_bucket")).is_none());
         assert!(food(&stack("minecraft:cod_bucket")).is_some());
-        assert!(consumable(&stack("minecraft:stick")).is_none());
+        assert!(consumable(game_data, &stack("minecraft:stick")).is_none());
         assert_eq!(
             use_remainder(&stack("minecraft:mushroom_stew")).map(|s| s.item),
             soulshale_data::registry::ITEM.id("minecraft:bowl")
@@ -366,6 +373,7 @@ mod tests {
 
     #[test]
     fn the_patch_wins() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut s = stack("minecraft:stick");
         // 0.5 s, drink, a (present) registered sound, no particles, one `clear_all_effects`.
         let mut v = 0.5_f32.to_be_bytes().to_vec();
@@ -374,7 +382,7 @@ mod tests {
             .unwrap_or(0);
         v.extend_from_slice(&[2, 1, 1, 0, 1, u8::try_from(clear).unwrap_or(0)]);
         s.set_component(ids::CONSUMABLE, v.into());
-        let c = consumable(&s).expect("patched");
+        let c = consumable(game_data, &s).expect("patched");
         assert_eq!(c.consume_ticks(), 10);
         assert!(c.drink && !c.has_consume_particles);
         assert_eq!(c.effects, vec![ConsumeEffect::ClearAll]);
@@ -382,6 +390,7 @@ mod tests {
 
     #[test]
     fn teleport_randomly_reads_its_particles_flag() {
+        let data: Option<&crate::player::play::GameData> = None;
         let reg = &soulshale_data::registry::CONSUME_EFFECT_TYPE;
         let id = |n: &str| u8::try_from(reg.id(n).unwrap_or(0)).unwrap_or(0);
         // `teleport_randomly` (8.0, no particles) followed by `clear_all_effects`.
@@ -389,7 +398,7 @@ mod tests {
         v.extend_from_slice(&8.0_f32.to_be_bytes());
         v.extend_from_slice(&[0, id("minecraft:clear_all_effects")]);
         assert_eq!(
-            read_effects(&mut Reader::new(&v)),
+            read_effects(data, &mut Reader::new(&v)),
             Some(vec![
                 ConsumeEffect::Teleport(8.0, false),
                 ConsumeEffect::ClearAll

@@ -50,7 +50,7 @@ pub fn resolve(
         holder,
         nbt_count: 0,
     };
-    ctx.resolve(component, 0)
+    ctx.resolve(env.level.game_data(), component, 0)
 }
 
 /// `Style.applyTo`: the attributes of `over`, the others of `under`.
@@ -77,21 +77,26 @@ fn apply_to(over: &Style, under: &Style) -> Style {
 }
 
 impl Context<'_, '_> {
-    fn resolve(&mut self, component: &Component, depth: u32) -> Result<Component, CommandError> {
+    fn resolve(
+        &mut self,
+        game_data: Option<&soulshale_game::player::play::GameData>,
+        component: &Component,
+        depth: u32,
+    ) -> Result<Component, CommandError> {
         if depth > DEPTH_LIMIT {
             return Ok(component.clone());
         }
         let inner = depth.saturating_add(1);
-        let mut out = self.contents(&component.content, inner)?;
+        let mut out = self.contents(game_data, &component.content, inner)?;
         for sibling in &component.extra {
-            let resolved = self.resolve(sibling, inner)?;
+            let resolved = self.resolve(game_data, sibling, inner)?;
             out.extra.push(resolved);
         }
         let mut style = component.style.clone();
         if let Some(hover) = style.hover_event.as_deref()
             && let HoverEvent::ShowText(text) = hover
         {
-            let text = self.resolve(text, inner)?;
+            let text = self.resolve(game_data, text, inner)?;
             style.hover_event = Some(Box::new(HoverEvent::ShowText(text)));
         }
         out.style = apply_to(&style, &out.style);
@@ -100,14 +105,22 @@ impl Context<'_, '_> {
 
     fn separator(
         &mut self,
+        game_data: Option<&soulshale_game::player::play::GameData>,
         separator: Option<&Component>,
         depth: u32,
     ) -> Result<Option<Component>, CommandError> {
-        separator.map(|s| self.resolve(s, depth)).transpose()
+        separator
+            .map(|s| self.resolve(game_data, s, depth))
+            .transpose()
     }
 
     /// `ComponentContents.resolve`.
-    fn contents(&mut self, content: &Content, depth: u32) -> Result<Component, CommandError> {
+    fn contents(
+        &mut self,
+        game_data: Option<&soulshale_game::player::play::GameData>,
+        content: &Content,
+        depth: u32,
+    ) -> Result<Component, CommandError> {
         match content {
             Content::Translatable {
                 key,
@@ -117,7 +130,7 @@ impl Context<'_, '_> {
                 let mut resolved = Vec::with_capacity(args.len());
                 for arg in args {
                     resolved.push(match arg {
-                        Arg::Component(c) => Arg::from(self.resolve(c, depth)?),
+                        Arg::Component(c) => Arg::from(self.resolve(game_data, c, depth)?),
                         other => other.clone(),
                     });
                 }
@@ -128,7 +141,7 @@ impl Context<'_, '_> {
                 }))
             }
             Content::Selector { pattern, separator } => {
-                let separator = self.separator(separator.as_deref(), depth)?;
+                let separator = self.separator(game_data, separator.as_deref(), depth)?;
                 let names = self
                     .select(pattern)?
                     .iter()
@@ -144,6 +157,7 @@ impl Context<'_, '_> {
                 separator,
                 source,
             } => self.nbt(
+                game_data,
                 path,
                 (*interpret, *plain),
                 separator.as_deref(),
@@ -203,6 +217,7 @@ impl Context<'_, '_> {
     /// (`TextComponentTagVisitor`), uncoloured when `plain`.
     fn nbt(
         &mut self,
+        game_data: Option<&soulshale_game::player::play::GameData>,
         path: &str,
         (interpret, plain): (bool, bool),
         separator: Option<&Component>,
@@ -230,7 +245,7 @@ impl Context<'_, '_> {
                 .select(pattern)?
                 .iter()
                 .filter_map(|t| t.entity)
-                .filter_map(|id| super::data::entity_nbt(&self.env.level.entities, id))
+                .filter_map(|id| super::data::entity_nbt(game_data, &self.env.level.entities, id))
                 .map(Tag::Compound)
                 .collect(),
             // Block entity data is not readable by commands yet.
@@ -242,13 +257,13 @@ impl Context<'_, '_> {
             .flatten()
             .collect();
         let separator = self
-            .separator(separator, depth)?
+            .separator(game_data, separator, depth)?
             .unwrap_or_else(|| Component::text(", "));
         let mut parts = Vec::with_capacity(values.len());
         for value in &values {
             if interpret {
                 if let Ok(c) = Component::try_from_nbt(value) {
-                    parts.push(self.resolve(&c, depth)?);
+                    parts.push(self.resolve(game_data, &c, depth)?);
                 }
             } else {
                 parts.push(super::data_cmd::tag_text(value, !plain));

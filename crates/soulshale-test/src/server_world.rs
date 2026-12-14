@@ -30,7 +30,7 @@ use soulshale_world::chunks::Visibility;
 use soulshale_world::entity::EntityId;
 
 use crate::game_world::{
-    FLAT_SEA_LEVEL, PARITY_SHUFFLE_SEED, entity_detail, inside, install, observe_ticks, spawn_mob,
+    FLAT_SEA_LEVEL, entity_detail, inside, install, observe_ticks, parity_seeds, spawn_mob,
 };
 use crate::scenario::{EntitySpec, OVERWORLD, WorldSpec};
 use crate::trace::{EntityObs, TickObs};
@@ -194,7 +194,6 @@ impl ServerWorld {
     ) -> Result<Self, String> {
         crate::assert_vanilla_environment();
         install();
-        soulshale_game::mob::set_parity_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
         if spec.observe_light {
             return Err("scenarios across dimensions observe no light".to_owned());
         }
@@ -212,7 +211,8 @@ impl ServerWorld {
         builder
             .vanilla_pack(soulshale_server::VanillaPack::Download)
             .network(false)
-            .harness();
+            .harness()
+            .parity_seeds(parity_seeds());
         builder
             .scheduler(scheduler)
             .and_then(|b| b.chunk_storage(Box::new(MemoryStores::of(spec))))
@@ -801,8 +801,6 @@ impl ServerWorld {
 
 impl Drop for ServerWorld {
     fn drop(&mut self) {
-        // The next scenario on this thread reads its own game data again.
-        soulshale_game::player::play::unbind_game_data(self.server.global().world.game_cell());
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -933,6 +931,7 @@ impl ScenarioWorld for ServerWorld {
                     && name_of(id).is_some_and(|n| self.client_players.iter().any(|(c, _)| *c == n))
             };
             let mut detail = entity_detail(
+                Some(&*self.server.global().world.game()),
                 ents,
                 core.id[row],
                 &name_of,
@@ -979,7 +978,7 @@ impl ScenarioWorld for ServerWorld {
             sea_level: FLAT_SEA_LEVEL,
             ..Environment::default()
         };
-        env.set_attributes(&inputs);
+        env.set_attributes(Some(&*self.server.global().world.game()), &inputs);
         let difficulty = match self.spec.difficulty.as_str() {
             "peaceful" => Difficulty::Peaceful,
             "easy" => Difficulty::Easy,

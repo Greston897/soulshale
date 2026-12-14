@@ -27,6 +27,6 @@ pub(super) fn environment(
         has_sky_light: true,
         ..Environment::default()
     };
-    env.set_attributes(&level.attribute_inputs);
+    env.set_attributes(level.game_data(), &level.attribute_inputs);
     env
 }

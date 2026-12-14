@@ -51,6 +51,8 @@ pub fn only_op_can_set_nbt(ty: EntityTypeId) -> bool {
 /// operator; the UUID stays) and loaded into `ents`. The new entity, not yet announced.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn load_egg_entity(
+    seeds: &crate::mob::Seeds,
+    game_data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     ty: EntityTypeId,
@@ -71,7 +73,7 @@ fn load_egg_entity(
             .ok()
         })
     };
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(seeds);
     let mut nbt = Compound::new();
     nbt.insert("id", ty.name());
     nbt.insert(
@@ -99,7 +101,7 @@ fn load_egg_entity(
         nbt.insert("id", ty.name());
         nbt.insert("UUID", Tag::uuid(uuid));
     }
-    crate::level::load_detached(ents, network_ids, nbt)
+    crate::level::load_detached(seeds, game_data, ents, network_ids, nbt)
 }
 
 /// `SpawnEggItem.useOn` of an egg whose type is no mob (`entity_data` naming a minecart, a
@@ -132,7 +134,17 @@ pub fn use_spawn_egg_on_entity(
         f64::from(spawn_pos.z) + 0.5,
     );
     let yaw = soulshale_base::math::wrap_degrees_f(env.random.next_float() * 360.0);
-    let Some(id) = load_egg_entity(ents, network_ids, ty, stack, p, yaw, op) else {
+    let Some(id) = load_egg_entity(
+        env.seeds,
+        env.data,
+        ents,
+        network_ids,
+        ty,
+        stack,
+        p,
+        yaw,
+        op,
+    ) else {
         return false;
     };
     if !ents.spawned(Some(level), id, spawn_reason::SPAWN_ITEM_USE, 0) {
@@ -166,6 +178,7 @@ pub fn spawn_entity_from_item(
     try_move_down: bool,
     op: bool,
 ) -> Option<EntityId> {
+    let level_data = level.game_data_arc().cloned();
     let y_off = if try_move_down {
         spawn_y_offset(level, pos, false, ty)
     } else {
@@ -177,8 +190,19 @@ pub fn spawn_entity_from_item(
         f64::from(pos.z) + 0.5,
     );
     let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
+    let seeds = level.seeds.clone();
     let (ents, network_ids, _) = level.entity_parts();
-    let id = load_egg_entity(ents, network_ids, ty, stack, p, yaw, op)?;
+    let id = load_egg_entity(
+        &seeds,
+        level_data.as_deref(),
+        ents,
+        network_ids,
+        ty,
+        stack,
+        p,
+        yaw,
+        op,
+    )?;
     level.spawned(id, reason.code(), 0).then_some(id)
 }
 
@@ -204,7 +228,7 @@ pub(super) fn spawn_offspring(
         return false;
     };
     let kind = m.kind;
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let mut child;
     if kind.ageable() {
         if kind == Kind::WanderingTrader {
@@ -234,7 +258,13 @@ pub(super) fn spawn_offspring(
             if kind.family() == super::super::Family::Classic {
                 random.next_boolean();
             } else {
-                super::super::fam::breed_offspring(&parent, &parent, &mut child, &mut random);
+                super::super::fam::breed_offspring(
+                    level.game_data(),
+                    &parent,
+                    &parent,
+                    &mut child,
+                    &mut random,
+                );
             }
             if let Some(m) = ents.mob_mut(target) {
                 m.random = random;
@@ -274,7 +304,7 @@ pub(super) fn spawn_offspring(
     if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
         child.custom_name = Some(name.into());
     }
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     // `snapTo(pos, 0, 0)` keeps the constructor's head yaw.
     let rot = Rotation {
         y_head_rot: super::super::constructor_y_rot(seed),
@@ -318,7 +348,7 @@ pub fn use_spawn_egg_on(
         pos.relative(face)
     };
     let below_face = spawn_pos != pos && face == soulshale_base::Direction::Up;
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(env.seeds);
     let mut m = MobData::new(kind, seed);
     // `EntityType.spawn(..., shouldOffsetY, shouldOffsetYMore)`: above the block's shape,
     // facing a random yaw, then `finalizeSpawn`.
@@ -334,7 +364,7 @@ pub fn use_spawn_egg_on(
         spawn_pos,
         super::super::fam::SpawnReason::SpawnItemUse,
     );
-    kinds::finalize_spawn(&mut m, &mut ctx, env.random);
+    kinds::finalize_spawn(env.data, &mut m, &mut ctx, env.random);
     // `Shulker.finalizeSpawn` turns it back to yaw 0.
     let yaw = if kind == Kind::Shulker { 0.0 } else { yaw };
     if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
@@ -346,10 +376,10 @@ pub fn use_spawn_egg_on(
         x_rot: 0.0,
         y_head_rot: yaw,
     };
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(env.seeds);
     m.y_body_rot = yaw;
     let id = super::super::spawn(ents, network_ids, uuid, p, rot, m);
-    super::super::item_components::apply_spawn_item(ents, id, stack);
+    super::super::item_components::apply_spawn_item(env.data, ents, id, stack);
     if !ents.spawned(Some(level), id, spawn_reason::SPAWN_ITEM_USE, 0) {
         return true;
     }
@@ -385,7 +415,8 @@ pub fn spawn_from_item(
     try_move_down: bool,
     moved_up: bool,
 ) -> Option<EntityId> {
-    let seed = crate::mob::new_entity_seed();
+    let level_data = level.game_data_arc().cloned();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let mut m = MobData::new(kind, seed);
     let y_off = if try_move_down {
         spawn_y_offset(level, pos, moved_up, kind.type_id())
@@ -400,7 +431,7 @@ pub fn spawn_from_item(
     let yaw = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let mut random = level.random().clone();
     let mut ctx = super::super::fam::SpawnContext::at(level, pos, reason);
-    kinds::finalize_spawn(&mut m, &mut ctx, &mut random);
+    kinds::finalize_spawn(level_data.as_deref(), &mut m, &mut ctx, &mut random);
     *level.random() = random;
     // `Shulker.finalizeSpawn` turns it back to yaw 0.
     let yaw = if kind == Kind::Shulker { 0.0 } else { yaw };
@@ -418,10 +449,11 @@ pub fn spawn_from_item(
         x_rot: 0.0,
         y_head_rot: yaw,
     };
-    let uuid = crate::mob::new_uuid();
+    let seeds = level.seeds.clone();
+    let uuid = crate::mob::new_uuid(&seeds);
     let (ents, network_ids, _) = level.entity_parts();
     let id = super::super::spawn(ents, network_ids, uuid, p, rot, m);
-    super::super::item_components::apply_spawn_item(ents, id, stack);
+    super::super::item_components::apply_spawn_item(level_data.as_deref(), ents, id, stack);
     if reason == super::super::fam::SpawnReason::Bucket {
         super::super::fam::load_bucket_flags(ents, id, stack);
     }
@@ -433,7 +465,7 @@ pub fn spawn_from_item(
     let difficulty = level.spawner_env.difficulty;
     let mut random = level.random().clone();
     let m = level.entities.mob_mut(id)?;
-    let sound = kinds::ambient_sound_with(m, difficulty, &mut random);
+    let sound = kinds::ambient_sound_with(level_data.as_deref(), m, difficulty, &mut random);
     let Some(sound) = sound else {
         *level.random() = random;
         return Some(id);
@@ -458,7 +490,8 @@ fn play_ambient_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
         return;
     };
     // `makeSound`: the volume and pitch are drawn before `playSound` checks `isSilent`.
-    let Some(sound) = kinds::ambient_sound_with(m, env.difficulty, &mut *env.random) else {
+    let Some(sound) = kinds::ambient_sound_with(env.data, m, env.difficulty, &mut *env.random)
+    else {
         return;
     };
     let volume = super::super::fam::mob_sound_volume(m);
@@ -475,7 +508,7 @@ fn play_ambient_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
         source,
         volume,
         pitch,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
 }
 

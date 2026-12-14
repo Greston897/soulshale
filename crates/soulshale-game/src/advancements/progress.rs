@@ -479,14 +479,24 @@ impl PlayerAdvancements {
     }
 
     /// Evaluates the queued events, then `extra`.
-    pub fn process(&mut self, extra: impl IntoIterator<Item = Event>, ctx: &TriggerContext<'_>) {
+    pub fn process(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        extra: impl IntoIterator<Item = Event>,
+        ctx: &TriggerContext<'_>,
+    ) {
         for event in std::mem::take(&mut self.events).into_iter().chain(extra) {
-            self.fire(&event, ctx);
+            self.fire(game_data, &event, ctx);
         }
     }
 
     /// `SimpleCriterionTrigger.trigger`: awards every listening criterion the event meets.
-    pub fn fire(&mut self, event: &Event, ctx: &TriggerContext<'_>) {
+    pub fn fire(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        event: &Event,
+        ctx: &TriggerContext<'_>,
+    ) {
         let Some(listeners) = self.listeners.get(event.kind().index()) else {
             return;
         };
@@ -506,7 +516,7 @@ impl PlayerAdvancements {
             .filter(|&(a, c)| {
                 set.get(a)
                     .and_then(|a| a.criteria.get(usize::from(c)))
-                    .is_some_and(|c| c.conditions.matches(event, &ctx))
+                    .is_some_and(|c| c.conditions.matches(data, event, &ctx))
             })
             .collect();
         // The listeners are a `HashMap` by `TriggerInstanceKey(advancement, criterion)`, filled

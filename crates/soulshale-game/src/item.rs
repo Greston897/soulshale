@@ -199,10 +199,15 @@ pub fn mob_equipment_slot(stack: &ItemStack) -> EquipmentSlot {
 /// `LivingEntity.isEquippableInSlot` of a mob of type `entity_type` that can use every slot:
 /// items without `equippable` go in the main hand only, the others in their slot when the
 /// component allows the type.
-pub fn is_equippable_in_slot(stack: &ItemStack, slot: EquipmentSlot, entity_type: u16) -> bool {
+pub fn is_equippable_in_slot(
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+    slot: EquipmentSlot,
+    entity_type: u16,
+) -> bool {
     match equippable(stack) {
         None => slot == EquipmentSlot::MainHand,
-        Some(e) => e.slot == slot && e.can_be_equipped_by(entity_type),
+        Some(e) => e.slot == slot && e.can_be_equipped_by(data, entity_type),
     }
 }
 
@@ -276,16 +281,18 @@ impl Equippable {
     }
 
     /// `canBeEquippedBy(type)`.
-    pub fn can_be_equipped_by(&self, entity_type: u16) -> bool {
+    pub fn can_be_equipped_by(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        entity_type: u16,
+    ) -> bool {
         match &self.allowed_entities {
             None => true,
             Some(crate::consumable::HolderSet::Ids(ids)) => ids.contains(&entity_type),
-            Some(crate::consumable::HolderSet::Tag(tag)) => crate::player::play::game_data()
-                .is_some_and(|d| {
-                    d.entity_tags
-                        .get(tag.as_str())
-                        .is_some_and(|v| v.contains(&entity_type))
-                }),
+            Some(crate::consumable::HolderSet::Tag(tag)) => data.is_some_and(|d| {
+                d.tags
+                    .entity_named(soulshale_data::entity::EntityTypeId(entity_type), tag)
+            }),
         }
     }
 }
@@ -498,8 +505,8 @@ impl ResolvedRule {
 #[derive(Debug, Clone, Default)]
 pub struct ToolTable {
     tools: Vec<Vec<ResolvedRule>>,
-    /// Block tags by id (sorted block ids), for patched tool rules.
-    tags: std::sync::Arc<std::collections::HashMap<String, Vec<u16>>>,
+    /// The block tags, for patched tool rules.
+    tags: std::sync::Arc<crate::tags::TagIndex>,
 }
 
 /// A `minecraft:tool` component set by a stack's patch (`Tool.STREAM_CODEC`).
@@ -583,11 +590,8 @@ impl ToolTable {
         }
     }
 
-    /// Sets the block tags (sorted block ids by tag id) patched tool rules are resolved with.
-    pub fn set_block_tags(
-        &mut self,
-        tags: std::sync::Arc<std::collections::HashMap<String, Vec<u16>>>,
-    ) {
+    /// Sets the block tags patched tool rules are resolved with.
+    pub fn set_block_tags(&mut self, tags: std::sync::Arc<crate::tags::TagIndex>) {
         self.tags = tags;
     }
 
@@ -611,10 +615,7 @@ impl ToolTable {
     fn patched_contains(&self, blocks: &crate::consumable::HolderSet, state: BlockState) -> bool {
         let block = state.block().0;
         match blocks {
-            crate::consumable::HolderSet::Tag(t) => self
-                .tags
-                .get(t.as_str())
-                .is_some_and(|v| v.binary_search(&block).is_ok()),
+            crate::consumable::HolderSet::Tag(t) => self.tags.block_named(block, t),
             crate::consumable::HolderSet::Ids(ids) => ids.contains(&block),
         }
     }
@@ -733,6 +734,7 @@ pub fn read_attribute_modifiers(data: &[u8]) -> Option<Vec<PatchedModifier>> {
 /// The `attribute_modifiers` of a stack for `attribute` while worn in `slot`, as
 /// `(operation, amount)`, followed by those of its enchantments (`minecraft:attributes`).
 pub fn attribute_modifiers(
+    game_data: Option<&crate::player::play::GameData>,
     stack: &ItemStack,
     slot: EquipmentSlot,
     attribute: &str,
@@ -760,7 +762,7 @@ pub fn attribute_modifiers(
             }
         }
     }
-    if let Some(data) = crate::player::play::game_data() {
+    if let Some(data) = game_data {
         data.enchants
             .attribute_modifiers(stack, slot, attribute, out);
     }
@@ -768,6 +770,7 @@ pub fn attribute_modifiers(
 
 /// [`attribute_modifiers`] with the modifiers' ids, as `(id, operation, amount)`.
 pub fn attribute_modifier_ids(
+    game_data: Option<&crate::player::play::GameData>,
     stack: &ItemStack,
     slot: EquipmentSlot,
     attribute: &str,
@@ -795,7 +798,7 @@ pub fn attribute_modifier_ids(
             }
         }
     }
-    if let Some(data) = crate::player::play::game_data() {
+    if let Some(data) = game_data {
         data.enchants
             .attribute_modifier_ids(stack, slot, attribute, out);
     }
@@ -830,9 +833,11 @@ mod tests {
 
     #[test]
     fn sword_attack_damage_and_speed() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let sword = ItemStack::new(soulshale_data::item::ids::DIAMOND_SWORD.0, 1);
         let mut damage = Vec::new();
         attribute_modifiers(
+            game_data,
             &sword,
             EquipmentSlot::MainHand,
             "minecraft:attack_damage",
@@ -841,6 +846,7 @@ mod tests {
         assert!((attribute_value(1.0, &damage, 0.0, 2048.0) - 7.0).abs() < 1e-9);
         let mut speed = Vec::new();
         attribute_modifiers(
+            game_data,
             &sword,
             EquipmentSlot::MainHand,
             "minecraft:attack_speed",
@@ -850,6 +856,7 @@ mod tests {
         // In the off hand it does nothing.
         let mut off = Vec::new();
         attribute_modifiers(
+            game_data,
             &sword,
             EquipmentSlot::OffHand,
             "minecraft:attack_damage",
@@ -861,6 +868,7 @@ mod tests {
     #[test]
     fn equippable_defaults_and_patches() {
         use soulshale_data::item::ids as items;
+        let game_data: Option<&crate::player::play::GameData> = None;
         let helmet = ItemStack::new(items::DIAMOND_HELMET.0, 1);
         let e = equippable(&helmet).expect("helmet equippable");
         assert_eq!(e.slot, EquipmentSlot::Head);
@@ -879,8 +887,8 @@ mod tests {
             Some("minecraft:item.llama_carpet.unequip")
         );
         let llama = soulshale_data::entity::ids::LLAMA.0;
-        assert!(c.can_be_equipped_by(llama));
-        assert!(!c.can_be_equipped_by(soulshale_data::entity::ids::HORSE.0));
+        assert!(c.can_be_equipped_by(game_data, llama));
+        assert!(!c.can_be_equipped_by(game_data, soulshale_data::entity::ids::HORSE.0));
         // A patched equippable puts a stick on the head; a removed one keeps a helmet in hand.
         let mut stick = ItemStack::new(items::STICK.0, 1);
         let mut wire = vec![4u8]; // slot: head
@@ -905,6 +913,7 @@ mod tests {
     #[test]
     fn patched_modifiers_weapon_and_damage() {
         use soulshale_data::item::ids as items;
+        let data: Option<&crate::player::play::GameData> = None;
         let mut stick = ItemStack::new(items::STICK.0, 1);
         let attack = attribute_id("minecraft:attack_damage").unwrap();
         // One modifier: attribute, id, amount, add_value, mainhand, default display.
@@ -916,6 +925,7 @@ mod tests {
         stick.set_component(ids::ATTRIBUTE_MODIFIERS, wire.into_boxed_slice());
         let mut damage = Vec::new();
         attribute_modifiers(
+            data,
             &stick,
             EquipmentSlot::MainHand,
             "minecraft:attack_damage",
@@ -927,6 +937,7 @@ mod tests {
         sword.remove_component(ids::ATTRIBUTE_MODIFIERS);
         let mut none = Vec::new();
         attribute_modifiers(
+            data,
             &sword,
             EquipmentSlot::MainHand,
             "minecraft:attack_damage",

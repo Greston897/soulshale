@@ -543,7 +543,7 @@ pub fn behavior_trigger(t: &mut Tick<'_, '_>, b: &mut Behavior, _now: i64) -> bo
             let pitch = voice_pitch(t.ents, id);
             sound(t, "minecraft:entity.warden.attack_impact", 10.0, pitch);
             set_sonic_boom_cooldown(brain(t), 40);
-            combat::mob_attack(t, target);
+            combat::mob_attack(t.level.game_data(), t, target);
             if t.exists()
                 && let Some(br) = t.mob().brain.as_deref_mut()
             {

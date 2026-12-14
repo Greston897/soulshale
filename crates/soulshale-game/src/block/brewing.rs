@@ -78,10 +78,13 @@ impl Default for BrewingStand {
 }
 
 /// `PotionIngredient.isPotionInput`: a bottle a brewing stand takes.
-pub fn is_potion_input(stack: &ItemStack) -> bool {
-    crate::player::play::game_data().is_some_and(|d| {
+pub fn is_potion_input(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    data.is_some_and(|d| {
         d.recipes.brewing.iter().any(|r| r.input.test(stack))
-            || d.item_in_tag(stack.item, "minecraft:brewing_potion_inputs")
+            || d.tags.item(
+                stack.item,
+                soulshale_data::tags::item::BREWING_POTION_INPUTS,
+            )
     })
 }
 
@@ -118,7 +121,7 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
     let uses = crate::recipe::read_resolvable(&mut r, false);
     let speed = crate::recipe::read_resolvable(&mut r, true);
     let uses = match uses {
-        Some(serde_json::Value::String(id)) => match crate::player::play::game_data() {
+        Some(serde_json::Value::String(id)) => match level.game_data() {
             // Without data (unit tests): blaze powder's default.
             None => FUEL_USES,
             Some(d) => match d.compostables.get(&id).cloned() {
@@ -130,7 +133,7 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
                         pos,
                         source: None,
                     };
-                    let uses = p.get(Some(&site), state, &mut random);
+                    let uses = p.get(level.game_data(), Some(&site), state, &mut random);
                     level.restore_random(random);
                     uses
                 }
@@ -142,7 +145,7 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
         Some(n) => n.as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or(0),
         None => 0,
     };
-    let speed = match (speed, crate::player::play::game_data()) {
+    let speed = match (speed, level.game_data()) {
         (Some(s), Some(d)) => d.recipes.resolve_float(&s),
         (Some(s), None) => s.as_f64().map_or(1.0, |s| s as f32),
         (None, _) => 1.0,
@@ -151,8 +154,8 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
 }
 
 /// Whether the stack is a reagent of some brewing recipe.
-pub fn is_reagent(stack: &ItemStack) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.recipes.is_brewing_reagent(stack))
+pub fn is_reagent(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    data.is_some_and(|d| d.recipes.is_brewing_reagent(stack))
 }
 
 impl BrewingStand {
@@ -168,11 +171,19 @@ impl BrewingStand {
     }
 
     /// `canPlaceItem`.
-    pub fn can_place_item(&self, slot: usize, stack: &ItemStack) -> bool {
+    pub fn can_place_item(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        slot: usize,
+        stack: &ItemStack,
+    ) -> bool {
         match slot {
             4 => is_fuel(stack),
-            3 => is_reagent(stack),
-            _ => is_potion_input(stack) && self.items.get(slot).is_some_and(ItemStack::is_empty),
+            3 => is_reagent(data, stack),
+            _ => {
+                is_potion_input(data, stack)
+                    && self.items.get(slot).is_some_and(ItemStack::is_empty)
+            }
         }
     }
 
@@ -225,18 +236,18 @@ impl BrewingStand {
     reason = "None: absent; Some(None): present but empty, like Vanilla's optional of an optional"
 )]
 fn brew_event(
+    data: &crate::player::play::GameData,
     hooks: &dyn crate::hooks::GameHooks,
     pos: BlockPos,
     state: BlockState,
     items: &[ItemStack],
     reagent: &ItemStack,
-    recipes: &crate::recipe::Recipes,
 ) -> Option<Option<[ItemStack; 3]>> {
     use soulshale_nbt::{List, Tag};
     let results: [ItemStack; 3] = std::array::from_fn(|slot| {
         let bottle = items.get(slot).cloned().unwrap_or_default();
-        recipes
-            .brewing_for(&bottle, reagent)
+        data.recipes
+            .brewing_for(Some(data), &bottle, reagent)
             .map_or(bottle, |r| r.output.clone())
     });
     let list = results
@@ -278,7 +289,8 @@ fn brew_event(
 
 /// `BrewingStandBlockEntity.serverTick`.
 pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let recipes = &data.recipes;
@@ -342,7 +354,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         && recipes.is_brewing_reagent(&reagent)
         && stand.items[..3]
             .iter()
-            .any(|b| recipes.brewing_for(b, &reagent).is_some());
+            .any(|b| recipes.brewing_for(Some(data), b, &reagent).is_some());
     let mut finished = false;
     let mut remainder = None;
     if stand.brew_time > 0 {
@@ -350,14 +362,14 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         // Bukkit's `BrewEvent`: plugins may cancel the brew or change its results.
         let plugin = match hooks.as_deref() {
             Some(h) if stand.brew_time == 0 && brewable => {
-                brew_event(h, pos, state, &stand.items, &reagent, recipes)
+                brew_event(data, h, pos, state, &stand.items, &reagent)
             }
             _ => Some(None),
         };
         if let (0, true, Some(plugin_results)) = (stand.brew_time, brewable, plugin) {
             // `doBrew`.
             for slot in 0..3 {
-                if let Some(r) = recipes.brewing_for(&stand.items[slot], &reagent) {
+                if let Some(r) = recipes.brewing_for(Some(data), &stand.items[slot], &reagent) {
                     stand.items[slot] = r.output.clone();
                 }
             }

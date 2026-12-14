@@ -54,6 +54,7 @@ impl Connection {
             let matches = recipes.crafting_matches(index, &input);
             let grid = grid_of(2, 2, 1);
             let ghost = place::place(
+                Some(play.data),
                 &mut *play.inventory,
                 &grid,
                 &placement,
@@ -63,7 +64,7 @@ impl Connection {
                 play.drops,
             );
             play.inventory
-                .craft_prepare_event(play.hooks, play.actor.uuid);
+                .craft_prepare_event(Some(play.data), play.hooks, play.actor.uuid);
             play.inventory.flush_result_updates(sink);
             ghost
         } else {
@@ -124,6 +125,7 @@ impl Connection {
                         _ => return false,
                     };
                     let ghost = place::place(
+                        Some(play.data),
                         view,
                         &grid,
                         &placement,
@@ -138,7 +140,7 @@ impl Connection {
             )
             .unwrap_or(false)
         };
-        if ghost && let Some(display) = recipes.book.display(p.recipe) {
+        if ghost && let Some(display) = recipes.book.display(Some(play.data), p.recipe) {
             sink.send(
                 &soulshale_protocol::packets::play::clientbound::PlaceGhostRecipe {
                     container_id: p.container_id,

@@ -187,7 +187,8 @@ pub fn equip_from_table(
     table: &str,
     chances: &[(EquipmentSlot, f32)],
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
@@ -203,9 +204,18 @@ pub fn equip_from_table(
     let mut items = Vec::new();
     match data.loot.random_sequence(table) {
         Some(key) => {
-            level.with_random_sequence(key, |r| data.loot.roll(table, &ctx, r, &mut items));
+            level.with_random_sequence(key, |r| {
+                data.loot
+                    .roll(level_data.as_deref(), table, &ctx, r, &mut items);
+            });
         }
-        None => data.loot.roll(table, &ctx, level.random(), &mut items),
+        None => data.loot.roll(
+            level_data.as_deref(),
+            table,
+            &ctx,
+            level.random(),
+            &mut items,
+        ),
     }
     let mut inserted: Vec<EquipmentSlot> = Vec::new();
     for mut stack in items {
@@ -410,10 +420,10 @@ pub fn spawner_spawn_rules(level: &mut Level, kind: Kind, pos: BlockPos, trial: 
 /// Creates the mob of `data` at `pos` (`EntityType.loadEntityRecursive`): a fresh mob for an
 /// entity with only its id, else the mob read from the entity NBT. `None` for types without
 /// mob behaviour or broken data.
-pub fn create_mob(_level: &mut Level, data: &SpawnData, pos: Vec3) -> Option<(MobData, Vec3)> {
+pub fn create_mob(level: &mut Level, data: &SpawnData, pos: Vec3) -> Option<(MobData, Vec3)> {
     let kind = Kind::of(data.entity_type()?)?;
     // The new entity's random takes the next seed of the entity seed stream.
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let entity = data.entity()?;
     if entity.len() <= 1 {
         return Some((MobData::new(kind, seed), pos));

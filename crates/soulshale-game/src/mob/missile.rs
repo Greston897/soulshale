@@ -279,7 +279,7 @@ pub fn spawn_from(
     rot: Rotation,
     data: MissileData,
 ) -> EntityId {
-    let uuid = crate::mob::new_entity_uuid();
+    let uuid = crate::mob::new_entity_uuid(&t.level.seeds);
     spawn_owned(t, uuid, pos, velocity, rot, data)
 }
 
@@ -293,8 +293,8 @@ pub fn margin(life: i32) -> f64 {
 /// The own random of a projectile a mob is about to shoot (`Entity.random`, seeded like every
 /// new entity): `Projectile.shoot` draws its spread from it. Spawn the projectile with
 /// [`spawn_shot`] then.
-pub fn new_projectile_random() -> soulshale_base::random::LegacyRandom {
-    soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed())
+pub fn new_projectile_random(seeds: &crate::mob::Seeds) -> soulshale_base::random::LegacyRandom {
+    soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(seeds))
 }
 
 /// [`spawn_from`] for a projectile that took its seed in [`new_projectile_random`].
@@ -305,7 +305,14 @@ pub fn spawn_shot(
     rot: Rotation,
     data: MissileData,
 ) -> EntityId {
-    spawn_owned(t, crate::mob::new_uuid(), pos, velocity, rot, data)
+    spawn_owned(
+        t,
+        crate::mob::new_uuid(&t.level.seeds),
+        pos,
+        velocity,
+        rot,
+        data,
+    )
 }
 
 fn spawn_owned(
@@ -353,6 +360,7 @@ fn spawn_owned(
 /// launch (it is gone again).
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn_from_rotation(
+    seeds: &crate::mob::Seeds,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     source: EntityId,
@@ -370,8 +378,8 @@ pub fn spawn_from_rotation(
         e.uuid(),
     );
     let known = crate::spear::known_movement(ents, source);
-    let mut own = new_projectile_random();
-    let projectile_uuid = crate::mob::new_uuid();
+    let mut own = new_projectile_random(seeds);
+    let projectile_uuid = crate::mob::new_uuid(seeds);
     let dir = direction_from_rotation(rot.x_rot, rot.y_rot, y_offset);
     let (velocity, shot_rot) = crate::mob::projectile::shoot(&mut own, dir, pow, uncertainty);
     let velocity = velocity + Vec3::new(known.x, if on_ground { 0.0 } else { known.y }, known.z);
@@ -538,13 +546,22 @@ pub enum HitWhat {
 
 /// `Entity.deflection(projectile)`: a breeze (`#deflects_projectiles`) reverses every
 /// projectile but wind charges.
-pub fn deflects(ents: &Entities, target: EntityId, projectile: EntityTypeId) -> bool {
+pub fn deflects(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    target: EntityId,
+    projectile: EntityTypeId,
+) -> bool {
     if projectile == ids::WIND_CHARGE || projectile == ids::BREEZE_WIND_CHARGE {
         return false;
     }
-    ents.store
-        .get(target)
-        .is_some_and(|e| crate::effect::entity_in_tag(e.kind(), "minecraft:deflects_projectiles"))
+    ents.store.get(target).is_some_and(|e| {
+        crate::effect::entity_in_tag(
+            data,
+            e.kind(),
+            soulshale_data::tags::entity_type::DEFLECTS_PROJECTILES,
+        )
+    })
 }
 
 /// `Breeze.PROJECTILE_DEFLECTION`: the deflect sound at the breeze, then
@@ -559,6 +576,7 @@ pub fn reverse(
     random: &mut impl soulshale_base::random::RandomSource,
 ) -> (Vec3, Rotation) {
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,
@@ -760,16 +778,25 @@ pub fn save(core: &EntityRef<'_>, d: &MissileData, owner: Option<u128>) -> Compo
 }
 
 /// A projectile from entity NBT; `None` for other types.
-pub fn load(tag: &Compound) -> Option<(super::nbt::LoadedEntity, MissileData)> {
+pub fn load(
+    seeds: &crate::mob::Seeds,
+    data: Option<&crate::player::play::GameData>,
+    tag: &Compound,
+) -> Option<(super::nbt::LoadedEntity, MissileData)> {
     let kind = MissileKind::of(super::nbt::type_of(tag)?)?;
     let e = super::nbt::load_entity_base(tag)?;
     let mut d = MissileData::new(kind);
-    read(&mut d, tag);
+    read(seeds, data, &mut d, tag);
     Some((e, d))
 }
 
 /// What [`save`] writes, read into `d`.
-fn read(d: &mut MissileData, tag: &Compound) {
+fn read(
+    seeds: &crate::mob::Seeds,
+    data: Option<&crate::player::play::GameData>,
+    d: &mut MissileData,
+    tag: &Compound,
+) {
     d.owner_uuid = tag.get_uuid("Owner");
     d.left_owner = tag.get_bool_or("LeftOwner", false);
     d.has_been_shot = tag.get_bool_or("HasBeenShot", false);
@@ -777,7 +804,7 @@ fn read(d: &mut MissileData, tag: &Compound) {
         Some(Tag::Compound(c)) => crate::inventory::stack_from_nbt(c),
         _ => default_item(d.kind).map_or_else(ItemStack::default, super::equipment::stack),
     };
-    super::fam::missile_load(d, tag);
+    super::fam::missile_load(seeds, data, d, tag);
 }
 
 /// `getDefaultItem` of the kinds that read a missing `Item` as it (`ThrowableItemProjectile`,
@@ -799,10 +826,15 @@ fn default_item(kind: MissileKind) -> Option<&'static str> {
 /// `readAdditionalSaveData` into a live projectile (`/data merge`, plugins): what [`save`]
 /// writes. Its random, bobber, removal and deflection state, the fangs' life and spike flag
 /// stay, and the owner and the bullet's target while their UUIDs stay.
-pub fn apply(d: &mut MissileData, tag: &Compound) {
+pub fn apply(
+    seeds: &crate::mob::Seeds,
+    data: Option<&crate::player::play::GameData>,
+    d: &mut MissileData,
+    tag: &Compound,
+) {
     let (owner, target) = (d.owner_uuid, d.target_uuid);
     let fangs = (d.kind == MissileKind::EvokerFangs).then_some((d.ints[1], d.ints[2]));
-    read(d, tag);
+    read(seeds, data, d, tag);
     if d.owner_uuid != owner {
         d.owner = None;
     }

@@ -194,9 +194,8 @@ pub fn encode_component(
             for (enchantment, level) in levels.iter() {
                 let key = qualify(enchantment);
                 let id = game
-                    .enchantments
-                    .get(&*key)
-                    .and_then(|id| i32::try_from(*id).ok())
+                    .enchantment_id(&key)
+                    .and_then(|id| i32::try_from(id).ok())
                     .ok_or_else(|| {
                         missed(format!(
                             "Failed to get element {key} from registry minecraft:enchantment"
@@ -256,7 +255,7 @@ struct ServerNames(std::sync::Arc<soulshale_game::player::play::GameData>);
 impl soulshale_protocol::components::Registries for ServerNames {
     fn size(&self, registry: &str) -> Option<usize> {
         if registry == "minecraft:enchantment" {
-            return Some(self.0.enchantments.len());
+            return Some(self.0.enchanting.list.len());
         }
         if registry == "minecraft:block_transformer" {
             return Some(self.0.block_transformers.entries.len());
@@ -274,10 +273,9 @@ impl components_nbt::RegistryNames for ServerNames {
         if registry == "minecraft:enchantment" {
             return self
                 .0
-                .enchantments
-                .iter()
-                .find(|(_, e)| usize::try_from(**e).ok() == Some(id))
-                .map(|(name, _)| name.as_str());
+                .enchanting
+                .get(u32::try_from(id).ok()?)
+                .map(|e| e.name.as_str());
         }
         if registry == "minecraft:block_transformer" {
             return self
@@ -294,9 +292,8 @@ impl components_nbt::RegistryNames for ServerNames {
         if registry == "minecraft:enchantment" {
             return self
                 .0
-                .enchantments
-                .get(name)
-                .and_then(|e| usize::try_from(*e).ok());
+                .enchantment_id(name)
+                .and_then(|e| usize::try_from(e).ok());
         }
         if registry == "minecraft:block_transformer" {
             return self.0.block_transformers.id_of(name);

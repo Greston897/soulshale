@@ -184,8 +184,11 @@ pub(super) fn dismount_vehicle(
         let at = BlockPos::containing(vpos.x, vpos.y, vpos.z);
         env.blocks
             .block_state(at)
-            .zip(crate::player::play::game_data())
-            .is_some_and(|(s, d)| d.block_in_tag(s.block().0, "minecraft:portals"))
+            .zip(env.data)
+            .is_some_and(|(s, d)| {
+                d.tags
+                    .block(s.block().0, soulshale_data::tags::block::PORTALS)
+            })
     };
     if !removed && !in_portal {
         return dismount_location(ents, env, vehicle, passenger);

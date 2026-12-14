@@ -148,19 +148,25 @@ impl Entry {
             .collect()
     }
 
-    fn has_block(entries: &[Entry], block: u16) -> bool {
+    fn has_block(
+        data: Option<&crate::player::play::GameData>,
+        entries: &[Entry],
+        block: u16,
+    ) -> bool {
         entries.iter().any(|e| match e {
             Entry::Id(id) => *id == block,
-            Entry::Tag(tag) => {
-                crate::player::play::game_data().is_some_and(|d| d.block_in_tag(block, tag))
-            }
+            Entry::Tag(tag) => data.is_some_and(|d| d.block_in_tag(block, tag)),
         })
     }
 
-    fn has_fluid(entries: &[Entry], fluid: u16) -> bool {
+    fn has_fluid(
+        data: Option<&crate::player::play::GameData>,
+        entries: &[Entry],
+        fluid: u16,
+    ) -> bool {
         entries.iter().any(|e| match e {
             Entry::Id(id) => *id == fluid,
-            Entry::Tag(tag) => crate::player::play::game_data().is_some_and(|d| {
+            Entry::Tag(tag) => data.is_some_and(|d| {
                 d.holder_set("minecraft:fluid", &format!("#{tag}"))
                     .contains(&u32::from(fluid))
             }),
@@ -264,10 +270,13 @@ impl BlockTest {
         use soulshale_protocol::components_nbt::RegistryNames;
         match self {
             BlockTest::True => true,
-            BlockTest::MatchingBlocks(o, entries) => {
-                Entry::has_block(entries, level.block(offset(pos, *o)).block().0)
-            }
+            BlockTest::MatchingBlocks(o, entries) => Entry::has_block(
+                level.game_data(),
+                entries,
+                level.block(offset(pos, *o)).block().0,
+            ),
             BlockTest::MatchingFluids(o, entries) => Entry::has_fluid(
+                level.game_data(),
                 entries,
                 level.block(offset(pos, *o)).fluid_state().info().fluid,
             ),
@@ -303,7 +312,7 @@ impl BlockTest {
                 else {
                     return false;
                 };
-                let Some(d) = crate::player::play::game_data() else {
+                let Some(d) = level.game_data() else {
                     return false;
                 };
                 let id = soulshale_protocol::item::InstalledRegistries
@@ -901,7 +910,8 @@ fn with_entity_random<T>(
             .map(|p| std::mem::replace(&mut p.survival.random, LegacyRandom::new(0)))
     };
     let Some(mut random) = taken else {
-        return crate::experience_orb::with_entity_random(|r| f(level, r));
+        let seeds = level.seeds.clone();
+        return crate::experience_orb::with_entity_random(&seeds, |r| f(level, r));
     };
     let out = f(level, &mut random);
     if let Some(m) = level.entities.mob_mut(id) {
@@ -1067,7 +1077,7 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
     if !in_bounds {
         return None;
     }
-    let types: Vec<String> = crate::player::play::game_data().map_or_else(Vec::new, |d| {
+    let types: Vec<String> = level.game_data().map_or_else(Vec::new, |d| {
         summon
             .entities
             .iter()
@@ -1170,7 +1180,7 @@ fn apply_explode(level: &mut Level, a: &EnchantAction, e: &Explode) {
         Interaction::Trigger => BlockInteraction::TriggerBlock,
     };
     let immune = e.immune.as_ref().map(|entries| {
-        let mut ids: Vec<u16> = crate::player::play::game_data().map_or_else(Vec::new, |d| {
+        let mut ids: Vec<u16> = level.game_data().map_or_else(Vec::new, |d| {
             entries
                 .iter()
                 .flat_map(|x| d.holder_set("minecraft:block", x))
@@ -1217,6 +1227,7 @@ fn apply_explode(level: &mut Level, a: &EnchantAction, e: &Explode) {
 /// Runs `f` with the random of an entity (`Entity.getRandom`) while the entities are out of
 /// the level: a mob's or player's own, else the shared entity random.
 pub fn with_ents_random<T>(
+    seeds: &crate::mob::Seeds,
     ents: &mut crate::entities::Entities,
     id: EntityId,
     f: impl FnOnce(&mut LegacyRandom) -> T,
@@ -1227,12 +1238,13 @@ pub fn with_ents_random<T>(
     if let Some(p) = ents.player_mut(id) {
         return f(&mut p.survival.random);
     }
-    crate::experience_orb::with_entity_random(f)
+    crate::experience_orb::with_entity_random(seeds, f)
 }
 
 /// `SpawnParticlesEffect.apply` on `entity` at `pos`: the packet, its coordinates drawn from
 /// the entity's random now.
 pub fn spawn_particles(
+    seeds: &crate::mob::Seeds,
     ents: &mut crate::entities::Entities,
     effect: &ParticleSpawn,
     entity: EntityId,
@@ -1240,7 +1252,7 @@ pub fn spawn_particles(
 ) -> Option<crate::level::particles::LevelParticles> {
     let dims = ents.store.get(entity)?.dims();
     let movement = crate::spear::known_movement(ents, entity);
-    Some(with_ents_random(ents, entity, |r| {
+    Some(with_ents_random(seeds, ents, entity, |r| {
         effect.packet(pos, movement, (dims.width, dims.height), r)
     }))
 }
@@ -1248,6 +1260,7 @@ pub fn spawn_particles(
 /// `PlaySoundEffect.apply` on `entity` at `pos` (nothing for a silent entity): the sound,
 /// its source, volume and pitch (drawn from the entity's random now).
 pub fn sound(
+    seeds: &crate::mob::Seeds,
     ents: &mut crate::entities::Entities,
     sounds: &[String],
     volume: &FloatProvider,
@@ -1273,7 +1286,7 @@ pub fn sound(
             super::super::mob::MobData::sound_source,
         )
     };
-    let (v, p) = with_ents_random(ents, entity, |r| (volume.sample(r), pitch.sample(r)));
+    let (v, p) = with_ents_random(seeds, ents, entity, |r| (volume.sample(r), pitch.sample(r)));
     Some((sound, source, v, p))
 }
 

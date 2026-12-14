@@ -48,8 +48,9 @@ fn cake_use_item_on(
     stack: &mut ItemStack,
 ) -> ItemInteraction {
     let id = item::item_id(stack);
-    let is_candle = crate::player::play::game_data()
-        .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:candles"));
+    let is_candle = level
+        .game_data()
+        .is_some_and(|d| d.tags.item(stack.item, soulshale_data::tags::item::CANDLES));
     let cake = id
         .block()
         .filter(|b| b.info().kind == BlockKind::CandleBlock)

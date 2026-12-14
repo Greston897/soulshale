@@ -859,6 +859,7 @@ fn actor_of(
 ) -> Actor {
     let permission_level = crate::commands::permission_level(&global.parts(), entity.uuid());
     player_actor(
+        Some(&*global.world.game()),
         entity,
         game_mode,
         survival,

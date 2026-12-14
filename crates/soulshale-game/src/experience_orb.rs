@@ -104,28 +104,13 @@ pub fn icon(value: i32) -> i32 {
         .unwrap_or(0)
 }
 
-thread_local! {
-    /// The orbs' own random (`Entity.random`): the constructor's yaw and motion do not shift
-    /// the level random.
-    static ORB_RANDOM: RefCell<LegacyRandom> = RefCell::new(LegacyRandom::new(seed()));
-}
-
 /// Runs `f` with the random of entities that is not the level random (`Entity.random` of
-/// orbs and players: pickup choice and Mending).
-pub fn with_entity_random<R>(f: impl FnOnce(&mut LegacyRandom) -> R) -> R {
-    ORB_RANDOM.with_borrow_mut(f)
-}
-
-/// Reseeds this thread's [`with_entity_random`] (tick exact comparisons with Vanilla).
-pub fn seed_entity_random(seed: i64) {
-    ORB_RANDOM.with_borrow_mut(|r| *r = LegacyRandom::new(seed));
-}
-
-fn seed() -> i64 {
-    let nanos = soulshale_platform::time::wall()
-        .duration_since(soulshale_platform::time::UNIX_EPOCH)
-        .map_or(0, |d| d.subsec_nanos());
-    i64::from(nanos) ^ 0x2545_F491
+/// orbs and players: pickup choice and Mending, [`crate::mob::Seeds::with_entity_random`]).
+pub fn with_entity_random<R>(
+    seeds: &crate::mob::Seeds,
+    f: impl FnOnce(&mut LegacyRandom) -> R,
+) -> R {
+    seeds.with_entity_random(f)
 }
 
 /// `ExperienceOrb.award(level, pos, amount)`.
@@ -137,8 +122,10 @@ pub fn award(level: &mut Level, pos: Vec3, amount: i32) {
 /// orb of the same size nearby or spawned.
 pub fn award_with_direction(level: &mut Level, pos: Vec3, direction: Vec3, amount: i32) {
     let mut random = level.lend_random();
+    let seeds = level.seeds.clone();
     level.with_spawn_world(|entities, level, network_ids| {
         award_in(
+            &seeds,
             entities,
             level,
             network_ids,
@@ -152,7 +139,9 @@ pub fn award_with_direction(level: &mut Level, pos: Vec3, direction: Vec3, amoun
 }
 
 /// [`award_with_direction`] on the parts of a level: its entities, network ids and random.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn award_in<R: RandomSource>(
+    seeds: &crate::mob::Seeds,
     entities: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -165,7 +154,7 @@ pub fn award_in<R: RandomSource>(
         let value = experience_value(amount);
         amount -= value;
         if !try_merge_to_existing(entities, random, pos, value) {
-            spawn(entities, level, network_ids, pos, direction, value);
+            spawn(seeds, entities, level, network_ids, pos, direction, value);
         }
     }
 }
@@ -215,6 +204,7 @@ fn can_merge(entities: &Entities, orb: EntityId, group: i32, value: i32) -> bool
 
 /// `new ExperienceOrb(level, pos, roughly, value)` and `addFreshEntity`.
 pub(crate) fn spawn(
+    seeds: &crate::mob::Seeds,
     entities: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -224,7 +214,7 @@ pub(crate) fn spawn(
 ) -> EntityId {
     // The orb's own random (seeded from the entity seed stream): the yaw, then the motion.
     let (y_rot, mut motion, random_state) = {
-        let mut r = LegacyRandom::new(crate::mob::new_entity_seed());
+        let mut r = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
         let y_rot = r.next_float() * 360.0;
         let x = (r.next_double() * 0.2 - 0.1) * 2.0;
         let y = r.next_double() * 0.2 * 2.0;
@@ -249,7 +239,7 @@ pub(crate) fn spawn(
     let mut new = NewEntity::new(
         entity_ids::EXPERIENCE_ORB,
         network_ids.next(),
-        crate::block::tnt::insecure_uuid(),
+        crate::block::tnt::insecure_uuid(seeds),
         at,
     );
     new.velocity = motion;
@@ -1311,16 +1301,18 @@ mod tests {
 
     #[test]
     fn awards_merge_into_orbs_of_the_same_group() {
+        let seeds = &crate::mob::Seeds::default();
         let ids = NetworkIds::new();
         let mut entities = Entities::new();
         let mut random = LegacyRandom::new(1);
         let pos = Vec3::new(0.5, 64.0, 0.5);
         // Spawn 40 orbs of value 1: one per merge group (network ids are consecutive).
         for _ in 0..40 {
-            spawn(&mut entities, None, &ids, pos, Vec3::default(), 1);
+            spawn(seeds, &mut entities, None, &ids, pos, Vec3::default(), 1);
         }
         let before = entities.all_orbs().count();
         award_in(
+            seeds,
             &mut entities,
             None,
             &ids,
@@ -1334,6 +1326,7 @@ mod tests {
         assert_eq!(total, 41);
         // Another value never merges.
         award_in(
+            seeds,
             &mut entities,
             None,
             &ids,

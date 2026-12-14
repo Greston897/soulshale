@@ -80,7 +80,7 @@ pub fn ai_step_start(t: &mut Tick<'_, '_>) {
                 && crate::item::item_id(&held).name() == "minecraft:potion"
             {
                 for e in p.effects() {
-                    crate::effect::living::add_to_mob(t.mob(), e);
+                    crate::effect::living::add_to_mob(t.level.game_data(), t.mob(), e);
                 }
             }
             let at = t.pos();
@@ -163,7 +163,7 @@ pub fn drink(t: &mut Tick<'_, '_>, stack: crate::item::ItemStack) -> bool {
         return false;
     }
     if !stack.is_empty() {
-        let duration = crate::player::using::use_duration(&stack);
+        let duration = crate::player::using::use_duration(t.level.game_data(), &stack);
         start_drinking(t, stack, duration);
         return true;
     }
@@ -247,7 +247,7 @@ pub fn perform_ranged_attack(t: &mut Tick<'_, '_>, target: EntityId) {
     let stack = potion::stack("minecraft:splash_potion", chosen);
     let start = Vec3::new(p.x, t.eye_y() - f64::from(0.1_f32), p.z);
     let power = if dist <= 2.0 { 0.45 } else { 0.75 };
-    let mut own = missile::new_projectile_random();
+    let mut own = missile::new_projectile_random(&t.level.seeds);
     let (velocity, rot) =
         projectile::shoot(&mut own, Vec3::new(xd, yd + dist * 0.2, zd), power, 8.0);
     let kind = crate::effect::thrown::kind_of(&stack)
@@ -255,7 +255,7 @@ pub fn perform_ranged_attack(t: &mut Tick<'_, '_>, target: EntityId) {
     let mut new = NewEntity::new(
         kind,
         t.level.network_ids().next(),
-        crate::mob::new_uuid(),
+        crate::mob::new_uuid(&t.level.seeds),
         start,
     );
     new.velocity = velocity;

@@ -78,7 +78,13 @@ pub fn register_goals(m: &mut MobData) {
     g.add(1, fam(FamGoal::ClimbPowderSnow));
     g.add(1, fam(FamGoal::Rabbit(Goal::Panic { pos: Vec3::ZERO })));
     g.add(2, G::breed(0.8));
-    g.add(3, G::tempt(1.0, TemptItems::Tag("minecraft:rabbit_food")));
+    g.add(
+        3,
+        G::tempt(
+            1.0,
+            TemptItems::Tag(soulshale_data::tags::item::RABBIT_FOOD),
+        ),
+    );
     let players: TargetFilter = player;
     let wolves: TargetFilter = wolf;
     let monsters: TargetFilter = crate::mob::common::enemy;
@@ -343,7 +349,7 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
 
 /// The killer bunny's attack sound.
 pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
-    let r = crate::mob::combat::base_mob_attack(t, target);
+    let r = crate::mob::combat::base_mob_attack(t.level.game_data(), t, target);
     if r && t.mob_ref().variant == EVIL {
         let pitch = {
             let r = &mut t.mob().random;

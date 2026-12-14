@@ -1135,6 +1135,7 @@ mod hook_reads {
 
     #[test]
     fn spawn_events_lend_the_level() {
+        let seeds = &crate::mob::Seeds::default();
         let mut level = flat_level();
         let hooks = std::sync::Arc::new(Spawns::default());
         level.set_hooks(hooks.clone());
@@ -1144,7 +1145,15 @@ mod hook_reads {
         crate::block::tnt::spawn_primed(&mut level, at, None, Some(|_| 80));
         crate::experience_orb::award(&mut level, at, 3);
         crate::level::mob_env::with_mob_env(&mut level, |level, ents, _, _| {
-            crate::experience_orb::spawn(ents, Some(level), level.network_ids(), at, Vec3::ZERO, 1);
+            crate::experience_orb::spawn(
+                seeds,
+                ents,
+                Some(level),
+                level.network_ids(),
+                at,
+                Vec3::ZERO,
+                1,
+            );
         });
         assert_eq!(*hooks.0.lock().unwrap(), vec![(true, true); 3]);
     }

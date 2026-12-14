@@ -38,17 +38,20 @@ impl FamilyHooks for Hooks {
     fn sound_source(_kind: Kind) -> SoundSource {
         SoundSource::Neutral
     }
-    fn ambient_sound(_m: &mut MobData) -> Option<&'static str> {
+    fn ambient_sound(
+        _data: Option<&crate::player::play::GameData>,
+        _m: &mut MobData,
+    ) -> Option<&'static str> {
         None
     }
-    fn hurt_sound(m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         if m.kind == Kind::ArmorStand {
             "minecraft:entity.armor_stand.hit"
         } else {
             "minecraft:entity.generic.hurt"
         }
     }
-    fn death_sound(m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         if m.kind == Kind::ArmorStand {
             "minecraft:entity.armor_stand.break"
         } else {
@@ -83,7 +86,7 @@ impl FamilyHooks for Hooks {
     fn living_flags(_m: &MobData) -> u8 {
         0
     }
-    fn save(m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
         stand::save(m, out);
     }
     fn load(m: &mut MobData, tag: &Compound) {

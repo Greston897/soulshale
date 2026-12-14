@@ -12,6 +12,7 @@ pub(super) fn use_totem(
     slot: crate::item::EquipmentSlot,
     effects: &[crate::consumable::ConsumeEffect],
 ) {
+    let env_data = env.data;
     let index = match slot {
         crate::item::EquipmentSlot::OffHand => crate::inventory::OFFHAND,
         _ => player.inventory.selected,
@@ -60,6 +61,7 @@ pub(super) fn use_totem(
         let mut rolls = rolls.into_iter();
         let mut roll = || rolls.next().unwrap_or(0.0);
         crate::totem::apply_effects(
+            env_data,
             effects,
             soulshale_data::entity::ids::PLAYER,
             &mut host,
@@ -74,6 +76,7 @@ pub(super) fn use_totem(
     let at = entity.as_ref().pos();
     for s in sounds {
         crate::totem::play_consume_sound(
+            env.seeds,
             env.out,
             at,
             &s,
@@ -101,8 +104,11 @@ pub(super) fn protection(
     if !crate::totem::can_protect(env.types, kind) {
         return (None, false);
     }
-    let hand =
-        crate::totem::protecting_hand(player.inventory.selected_item(), &player.inventory.offhand);
+    let hand = crate::totem::protecting_hand(
+        env.data,
+        player.inventory.selected_item(),
+        &player.inventory.offhand,
+    );
     (hand, true)
 }
 

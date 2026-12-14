@@ -20,6 +20,7 @@ impl GameWorld {
     /// `entityTickList.forEach(tickNonPassenger)`: falling blocks, TNT, players
     /// (`ServerPlayer.tick`), mobs, arrows and orbs.
     pub(super) fn tick_entities(&mut self) {
+        let level_data = self.level.game_data_arc().cloned();
         let has_players = !self.level.entities.no_players();
         self.mobs
             .begin_tick(self.env, MobSettings::default(), has_players);
@@ -52,7 +53,9 @@ impl GameWorld {
         let mut cursor = self.level.entities.store.tick_cursor();
         // Passengers tick right after their vehicle ([`soulshale_game::riding::TickWalk`]).
         let mut walk = std::mem::take(&mut self.ride_walk);
-        while let Some(step) = walk.next(&mut self.level.entities, &mut cursor) {
+        while let Some(step) =
+            walk.next(level_data.as_deref(), &mut self.level.entities, &mut cursor)
+        {
             let id = match step {
                 soulshale_game::riding::Walk::Tick { id, .. } => id,
                 soulshale_game::riding::Walk::StopRiding(id) => {
@@ -312,7 +315,7 @@ impl GameWorld {
             .collect();
         for _ in 0..=passengers.len() {
             self.network_ids.next();
-            mob::new_entity_seed();
+            mob::new_entity_seed(&self.level.seeds);
         }
         for p in passengers {
             ents.despawn(p);
@@ -531,7 +534,11 @@ impl GameWorld {
                     if !changed.is_empty() || data.survival.equipment_dirty {
                         let slots: Vec<u8> = changed.iter().map(|(slot, _)| *slot).collect();
                         let _ = soulshale_game::effect::living::player_equipment_update(
-                            network_id, data, false, &slots,
+                            level.game_data(),
+                            network_id,
+                            data,
+                            false,
+                            &slots,
                         );
                     }
                 }
@@ -592,11 +599,17 @@ impl GameWorld {
                         // Then one of the touched orbs (`Util.getRandom`):
                         // `ExperienceOrb.playerTouch`.
                         if let Some(data) = row.and_then(|r| players.get_mut(r)) {
-                            touch_orb(ents, data, reach);
+                            touch_orb(level.game_data(), ents, data, reach);
                         }
                         ents.restore_players(players);
                         for (thrower, stack) in thrown {
-                            mob::animal::item_picked_up(ents, id, thrower, &stack);
+                            mob::animal::item_picked_up(
+                                level.game_data(),
+                                ents,
+                                id,
+                                thrower,
+                                &stack,
+                            );
                         }
                     },
                 );

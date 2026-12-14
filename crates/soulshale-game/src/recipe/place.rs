@@ -397,7 +397,9 @@ fn walk(grid: &Grid, recipe: &Placement, mut out: impl FnMut(Option<usize>, usiz
 /// `ServerPlaceRecipe.placeRecipe`: whether the client gets a ghost recipe
 /// (`PostPlaceAction.PLACE_GHOST_RECIPE`). `matches_placed` is `recipeMatches` (the grid
 /// already holds this recipe).
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn place<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     grid: &Grid,
     recipe: &Placement,
@@ -407,6 +409,7 @@ pub fn place<S: MenuSlots + ?Sized>(
     drops: &mut Vec<Drop>,
 ) -> bool {
     let ghost = place_inner(
+        data,
         s,
         grid,
         recipe,
@@ -418,12 +421,14 @@ pub fn place<S: MenuSlots + ?Sized>(
     if grid.suppress
         && let Some(&first) = grid.input.first()
     {
-        s.slot_contents_changed(first);
+        s.slot_contents_changed(data, first);
     }
     ghost
 }
 
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn place_inner<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     grid: &Grid,
     recipe: &Placement,
@@ -448,10 +453,11 @@ fn place_inner<S: MenuSlots + ?Sized>(
         }
     }
     if !stacked.try_pick(&recipe.ingredients, 1, None) {
-        clear_grid(s, grid, creative, drops);
+        clear_grid(data, s, grid, creative, drops);
         return true;
     }
     place_recipe(
+        data,
         s,
         grid,
         recipe,
@@ -466,6 +472,7 @@ fn place_inner<S: MenuSlots + ?Sized>(
 
 #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn place_recipe<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     grid: &Grid,
     recipe: &Placement,
@@ -514,7 +521,7 @@ fn place_recipe<S: MenuSlots + ?Sized>(
             return;
         }
     }
-    clear_grid(s, grid, creative, drops);
+    clear_grid(data, s, grid, creative, drops);
     let mut moves = Vec::new();
     walk(grid, recipe, |entry, grid_index| {
         if let (Some(ingredient), Some(&slot)) = (entry, grid.input.get(grid_index)) {
@@ -527,7 +534,7 @@ fn place_recipe<S: MenuSlots + ?Sized>(
         };
         let mut remaining = adjusted;
         while remaining > 0 {
-            match move_item_to_grid(s, grid, slot, item, remaining) {
+            match move_item_to_grid(data, s, grid, slot, item, remaining) {
                 Some(rest) => remaining = rest,
                 None => break,
             }
@@ -537,6 +544,7 @@ fn place_recipe<S: MenuSlots + ?Sized>(
 
 /// `moveItemToGrid`: the count still to move, `None` if no inventory slot has the item.
 fn move_item_to_grid<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     grid: &Grid,
     target: usize,
@@ -559,29 +567,42 @@ fn move_item_to_grid<S: MenuSlots + ?Sized>(
     };
     let taken_count = taken.count;
     if existing.is_empty() {
-        set_grid(s, grid, target, taken);
+        set_grid(data, s, grid, target, taken);
     } else if let Some(stack) = s.item_mut(target) {
         stack.grow(taken_count);
     }
     Some(count - taken_count)
 }
 
-fn set_grid<S: MenuSlots + ?Sized>(s: &mut S, grid: &Grid, slot: usize, stack: ItemStack) {
-    set_slot(s, grid.suppress, slot, stack);
+fn set_grid<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
+    s: &mut S,
+    grid: &Grid,
+    slot: usize,
+    stack: ItemStack,
+) {
+    set_slot(data, s, grid.suppress, slot, stack);
 }
 
-fn set_slot<S: MenuSlots + ?Sized>(s: &mut S, direct: bool, slot: usize, stack: ItemStack) {
+fn set_slot<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
+    s: &mut S,
+    direct: bool,
+    slot: usize,
+    stack: ItemStack,
+) {
     if direct {
         if let Some(target) = s.item_mut(slot) {
             *target = stack;
         }
     } else {
-        crate::menu::set_by_player(s, slot, stack);
+        crate::menu::set_by_player(data, s, slot, stack);
     }
 }
 
 /// `clearGrid`: the slots to clear go back into the inventory, then `clearCraftingContent`.
 fn clear_grid<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     grid: &Grid,
     creative: bool,
@@ -590,10 +611,10 @@ fn clear_grid<S: MenuSlots + ?Sized>(
     for &slot in &grid.clear {
         let stack = s.item(slot).clone();
         s.inventory().place_back_unsent(stack, creative, drops);
-        set_grid(s, grid, slot, ItemStack::EMPTY);
+        set_grid(data, s, grid, slot, ItemStack::EMPTY);
     }
     for &slot in &grid.clear_content {
-        set_slot(s, grid.content_direct, slot, ItemStack::EMPTY);
+        set_slot(data, s, grid.content_direct, slot, ItemStack::EMPTY);
     }
 }
 
@@ -646,7 +667,11 @@ mod tests {
         data.recipes.book.entry(d[0]).unwrap().recipe
     }
 
-    fn place_table(inv: &mut PlayerInventory, use_max: bool) -> bool {
+    fn place_table(
+        game_data: Option<&crate::player::play::GameData>,
+        inv: &mut PlayerInventory,
+        use_max: bool,
+    ) -> bool {
         let data = crate::menu::tests::install_data();
         let placement = data
             .recipes
@@ -665,6 +690,7 @@ mod tests {
             content_direct: true,
         };
         place(
+            game_data,
             inv,
             &grid,
             &placement,
@@ -677,12 +703,14 @@ mod tests {
 
     #[test]
     fn every_display_encodes() {
+        let installed = crate::menu::tests::install_data();
+        let game_data: Option<&crate::player::play::GameData> = Some(&installed);
         let data = crate::menu::tests::install_data();
         let book = &data.recipes.book;
         assert!(book.contains("minecraft:crafting_table"));
         assert!(!book.contains("minecraft:repair_item"));
         let mut id = 0;
-        while let Some(e) = book.wire_entry(id) {
+        while let Some(e) = book.wire_entry(game_data, id) {
             let mut out = Vec::new();
             soulshale_protocol::codec::Encode::encode(&e, &mut out);
             assert!(!out.is_empty(), "empty");
@@ -693,9 +721,11 @@ mod tests {
 
     #[test]
     fn places_and_ghosts_the_crafting_table() {
+        let installed = crate::menu::tests::install_data();
+        let data = Some(&*installed);
         let mut inv = PlayerInventory::default();
         inv.items[9] = ItemStack::new(items::OAK_PLANKS.0, 9);
-        assert!(!place_table(&mut inv, false));
+        assert!(!place_table(data, &mut inv, false));
         assert!(
             inv.craft
                 .iter()
@@ -704,14 +734,14 @@ mod tests {
         assert_eq!(inv.items[9].count, 5);
         assert_eq!(inv.craft_result.item, items::CRAFTING_TABLE.0);
         // The same recipe again with the maximum: the grid goes back first, then 2 each.
-        assert!(!place_table(&mut inv, true));
+        assert!(!place_table(data, &mut inv, true));
         assert!(inv.craft.iter().all(|s| s.count == 2));
         assert_eq!(inv.items[9].count, 1);
         // Too few planks: a ghost recipe, the grid is emptied into the inventory.
         let mut few = PlayerInventory::default();
         few.items[0] = ItemStack::new(items::OAK_PLANKS.0, 3);
         few.craft[0] = ItemStack::new(items::DIRT.0, 1);
-        assert!(place_table(&mut few, false));
+        assert!(place_table(data, &mut few, false));
         assert!(few.craft.iter().all(ItemStack::is_empty));
         assert_eq!(few.items[1].item, items::DIRT.0);
     }

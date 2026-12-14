@@ -66,7 +66,7 @@ pub struct Decor {
 
 impl Decor {
     /// A decoration with the `Entity` defaults (`new Entity`: a fresh random).
-    pub fn new(data: DecorData) -> Decor {
+    pub fn new(seeds: &crate::mob::Seeds, data: DecorData) -> Decor {
         Decor {
             data,
             name: None,
@@ -75,7 +75,7 @@ impl Decor {
             invulnerable: false,
             tick_count: 0,
             extra: Compound::new(),
-            random: soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed()),
+            random: soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(seeds)),
         }
     }
 }
@@ -108,7 +108,7 @@ pub(crate) fn spawn_item(
     if stack.is_empty() {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(crate::survival::Effect::DropItem {
         dropper,
         random: item_random,
@@ -143,7 +143,9 @@ pub fn ticks(kind: EntityTypeId) -> bool {
 }
 
 /// Adds a decoration entity with its bounding box (`setPos` of the kind).
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     kind: EntityTypeId,
@@ -155,12 +157,16 @@ pub fn spawn(
     let mut new = NewEntity::new(kind, network_ids.next(), uuid, pos);
     new.rot = rot;
     let id = ents.spawn_decor(new, decor);
-    refresh_box(ents, id);
+    refresh_box(data, ents, id);
     id
 }
 
 /// `recalculateBoundingBox` / `refreshDimensions` after the kind data changed.
-pub fn refresh_box(ents: &mut Entities, id: EntityId) {
+pub fn refresh_box(
+    game_data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+) {
     let Some(e) = ents.store.get(id) else {
         return;
     };
@@ -171,7 +177,7 @@ pub fn refresh_box(ents: &mut Entities, id: EntityId) {
     };
     match &d.data {
         DecorData::Frame(_) | DecorData::Painting(_) => {
-            let Some(aabb) = hanging::bounding_box(kind, &d.data) else {
+            let Some(aabb) = hanging::bounding_box(game_data, kind, &d.data) else {
                 return;
             };
             if let Some(mut e) = ents.store.get_mut(id) {
@@ -576,7 +582,7 @@ pub(crate) fn play_sound(
         SoundSource::Neutral,
         volume,
         pitch,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
 }
 
@@ -689,6 +695,7 @@ pub fn save(ents: &Entities, id: EntityId) -> Option<Compound> {
 
 /// `EntityType.create` + `load` of stored decoration data; `None` for other kinds.
 pub fn load(
+    seeds: &crate::mob::Seeds,
     tag: &Compound,
 ) -> Option<(
     EntityTypeId,
@@ -703,7 +710,7 @@ pub fn load(
     let base = crate::mob::nbt::load_entity_base(tag)?;
     let mut flags = EntityFlags::EMPTY;
     let data = read_data(kind, tag, base.pos, &mut flags)?;
-    let mut d = Decor::new(data);
+    let mut d = Decor::new(seeds, data);
     read_base(&mut d, tag, &mut flags);
     d.extra = tag.clone();
     for k in BASE_KEYS.iter().chain(kind_keys(kind)) {
@@ -776,7 +783,12 @@ fn kind_keys(kind: EntityTypeId) -> &'static [&'static str] {
 
 /// `/data` and `/summon` on a live decoration: the stored data is read again from `tag` (the
 /// whole compound, as `Entity.load`), the entity keeps its id.
-pub fn apply_nbt(ents: &mut Entities, id: EntityId, tag: &Compound) -> bool {
+pub fn apply_nbt(
+    game_data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    tag: &Compound,
+) -> bool {
     let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {
         return false;
     };
@@ -836,7 +848,7 @@ pub fn apply_nbt(ents: &mut Entities, id: EntityId, tag: &Compound) -> bool {
         }
         e.mark_data_dirty();
     }
-    refresh_box(ents, id);
+    refresh_box(game_data, ents, id);
     true
 }
 

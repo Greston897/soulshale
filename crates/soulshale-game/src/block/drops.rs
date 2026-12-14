@@ -32,7 +32,8 @@ pub fn drop_resources_by(
     breaker: Option<EntityId>,
     source: Option<BlockPos>,
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let tool = ItemStack::EMPTY;
@@ -52,7 +53,7 @@ pub fn drop_resources_by(
         state,
         &tool,
         breaker,
-        &data,
+        data,
         &mut random,
         &mut stacks,
     );
@@ -172,6 +173,7 @@ pub fn break_naturally(
     experience: bool,
     effects: bool,
 ) -> bool {
+    let level_data = level.game_data_arc().cloned();
     let state = level.block(pos);
     if state.is_air() {
         return false;
@@ -180,7 +182,7 @@ pub fn break_naturally(
         destroy_particles(level, pos, state);
     }
     if drop
-        && let Some(data) = crate::player::play::game_data()
+        && let Some(data) = level_data.as_deref()
         && let Some(loot) = loot_state(level, pos, state)
     {
         let mut stacks = Vec::new();
@@ -191,7 +193,7 @@ pub fn break_naturally(
             loot,
             tool,
             breaker,
-            &data,
+            data,
             &mut random,
             &mut stacks,
         );
@@ -276,7 +278,8 @@ pub fn explosion_loot(
     source: Option<EntityId>,
     out: &mut Vec<ItemStack>,
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let tool = ItemStack::EMPTY;
@@ -374,7 +377,7 @@ pub fn spawn_item_moving(
     }
     // The `ItemEntity` constructor draws `bobOffs`, the yaw and the motion from the item's own
     // random (seeded from the entity seed stream).
-    let (uuid, y_rot, motion, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, motion, item_random) = crate::mob::new_item_entity(&level.seeds);
     let velocity = velocity.unwrap_or(motion);
     add_item(
         level,
@@ -399,7 +402,7 @@ pub fn spawn_item_with_motion(
     if stack.is_empty() {
         return None;
     }
-    let new = crate::mob::new_item_entity_with_motion();
+    let new = crate::mob::new_item_entity_with_motion(&level.seeds);
     add_item(level, new, pos, stack, velocity, pickup_delay, None)
 }
 

@@ -183,6 +183,7 @@ impl BlockPredicate {
     /// and collected components (`MatchBlock`; `None`: no block entity).
     pub fn matches_block(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         state: BlockState,
         nbt: Option<&soulshale_nbt::Compound>,
         components: Option<&crate::loot::ComponentList>,
@@ -192,14 +193,18 @@ impl BlockPredicate {
             && self.nbt.as_ref().is_none_or(|expected| {
                 nbt.is_some_and(|actual| crate::item_nbt::compare_compounds(expected, actual))
             })
-            && self
-                .components
-                .as_ref()
-                .is_none_or(|p| components.is_some_and(|c| p.test(&component_carrier(c), world)))
+            && self.components.as_ref().is_none_or(|p| {
+                components.is_some_and(|c| p.test(game_data, &component_carrier(c), world))
+            })
     }
 
     /// `matches(level, pos)`: the block must be loaded.
-    pub fn matches(&self, world: &dyn World, pos: BlockPos) -> bool {
+    pub fn matches(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        world: &dyn World,
+        pos: BlockPos,
+    ) -> bool {
         world.block(pos).is_some_and(|state| {
             self.matches_state_only(state, world)
                 && self.nbt.as_ref().is_none_or(|nbt| {
@@ -210,7 +215,7 @@ impl BlockPredicate {
                 && self.components.as_ref().is_none_or(|p| {
                     world
                         .block_components(pos)
-                        .is_some_and(|c| p.test(&component_carrier(&c), world))
+                        .is_some_and(|c| p.test(data, &component_carrier(&c), world))
                 })
         })
     }
@@ -349,7 +354,12 @@ impl LocationPredicate {
     }
 
     /// `matches(level, x, y, z)`.
-    pub fn matches(&self, world: &dyn World, at: Vec3) -> bool {
+    pub fn matches(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        world: &dyn World,
+        at: Vec3,
+    ) -> bool {
         if !(self.position[0].matches(at.x)
             && self.position[1].matches(at.y)
             && self.position[2].matches(at.z))
@@ -394,7 +404,11 @@ impl LocationPredicate {
         {
             return false;
         }
-        if self.block.as_ref().is_some_and(|b| !b.matches(world, pos)) {
+        if self
+            .block
+            .as_ref()
+            .is_some_and(|b| !b.matches(data, world, pos))
+        {
             return false;
         }
         if self.fluid.as_ref().is_some_and(|f| !f.matches(world, pos)) {

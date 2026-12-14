@@ -978,11 +978,13 @@ impl ClientGlobal for Services {
 
     fn fake_spawn(&self, caller: &Caller<'_>, spec: &FakeEntitySpec) -> Result<i32> {
         let global = self.live()?;
+        // Client-side fakes belong to no level: fresh unique seeds.
+        let level_seeds = &soulshale_game::mob::Seeds::default();
         let spec = fake_spec(&*global, spec)?;
         global
             .plugin()
             .client_views
-            .fake_spawn(&*global, caller.id(), spec)
+            .fake_spawn(level_seeds, &*global, caller.id(), spec)
     }
 
     fn fake_move(&self, caller: &Caller<'_>, id: i32, to: &Location) -> Result<()> {
@@ -996,10 +998,12 @@ impl ClientGlobal for Services {
 
     fn fake_data(&self, caller: &Caller<'_>, id: i32, nbt: &[u8]) -> Result<()> {
         let global = self.live()?;
+        // Client-side fakes belong to no level: fresh unique seeds.
+        let seeds = &soulshale_game::mob::Seeds::default();
         global
             .plugin()
             .client_views
-            .fake_data(&*global, caller.id(), id, &compound(nbt)?)
+            .fake_data(seeds, &*global, caller.id(), id, &compound(nbt)?)
     }
 
     fn fake_equipment(&self, caller: &Caller<'_>, id: i32, items: &[EquipmentItem]) -> Result<()> {

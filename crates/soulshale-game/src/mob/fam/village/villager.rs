@@ -402,8 +402,12 @@ pub fn villager_food(item: u16) -> Option<i32> {
     }
 }
 
-fn item_in_tag(item: u16, tag: &str) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, tag))
+fn item_in_tag(
+    data: Option<&crate::player::play::GameData>,
+    item: u16,
+    tag: soulshale_data::tags::ItemTag,
+) -> bool {
+    data.is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// `countFoodPointsInInventory`.
@@ -427,12 +431,15 @@ pub fn wants_more_food(m: &MobData) -> bool {
 }
 
 /// `hasFarmSeeds`.
-pub fn has_farm_seeds(m: &MobData) -> bool {
-    state(m)
-        .merchant
-        .inventory
-        .iter()
-        .any(|s| !s.is_empty() && item_in_tag(s.item, "minecraft:villager_plantable_seeds"))
+pub fn has_farm_seeds(data: Option<&crate::player::play::GameData>, m: &MobData) -> bool {
+    state(m).merchant.inventory.iter().any(|s| {
+        !s.is_empty()
+            && item_in_tag(
+                data,
+                s.item,
+                soulshale_data::tags::item::VILLAGER_PLANTABLE_SEEDS,
+            )
+    })
 }
 
 /// `canBreed`: enough food, awake and an adult without breeding cooldown.
@@ -466,9 +473,13 @@ pub fn eat_and_digest(m: &mut MobData) {
 }
 
 /// `wantsToPickUp`.
-pub fn wants_to_pick_up(m: &MobData, stack: &ItemStack) -> bool {
+pub fn wants_to_pick_up(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+    stack: &ItemStack,
+) -> bool {
     let item = stack.item;
-    (item_in_tag(item, "minecraft:villager_picks_up")
+    (item_in_tag(data, item, soulshale_data::tags::item::VILLAGER_PICKS_UP)
         || stack_villager_food(stack).is_some()
         || requested_items(vs(m).profession).contains(&item))
         && can_add_item(&state(m).merchant.inventory, stack)
@@ -479,7 +490,7 @@ fn pick_up(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     let Some(stack) = t.ents.item(item).map(|d| d.stack.clone()) else {
         return false;
     };
-    if !wants_to_pick_up(t.mob_ref(), &stack) {
+    if !wants_to_pick_up(t.level.game_data(), t.mob_ref(), &stack) {
         return false;
     }
     let rest = add_item(&mut state_mut(t.mob()).merchant.inventory, &stack);
@@ -841,7 +852,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         if !found {
             continue;
         }
-        let mut mob = MobData::new(Kind::IronGolem, crate::mob::new_entity_seed());
+        let mut mob = MobData::new(Kind::IronGolem, crate::mob::new_entity_seed(&t.level.seeds));
         // `EntityType.create`: `snapTo` with a random yaw before `finalizeSpawn`.
         let yaw = soulshale_base::math::wrap_degrees_f(t.env.random.next_float() * 360.0);
         mob.y_body_rot = yaw;
@@ -874,7 +885,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         if !rules_ok || !crate::mob::spawn::check_spawn_obstruction(t.level, &env, &mob, at) {
             continue;
         }
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&t.level.seeds);
         let y_rot = mob.y_body_rot;
         let id = crate::mob::spawn(
             t.ents,
@@ -902,7 +913,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         if let Some(sound) = t
             .ents
             .mob_mut(id)
-            .and_then(crate::mob::kinds::ambient_sound)
+            .and_then(|m| crate::mob::kinds::ambient_sound(t.level.game_data(), m))
         {
             crate::mob::combat::mob_sound(t.ents, t.env, id, sound);
         }
@@ -914,14 +925,14 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
 // --- Sleeping -----------------------------------------------------------------------------
 
 /// `#villagers_can_sleep_on_bed`.
-pub fn is_villager_bed(state: BlockState) -> bool {
-    crate::block::place::tags::VILLAGERS_CAN_SLEEP_ON_BED.has(state)
+pub fn is_villager_bed(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    crate::block::place::tags::VILLAGERS_CAN_SLEEP_ON_BED.has(data, state)
 }
 
 /// `LivingEntity.startSleeping(bedPos)`.
 pub fn start_sleeping(t: &mut Tick<'_, '_>, bed: BlockPos) -> bool {
     let state = t.level.block(bed);
-    if !is_villager_bed(state) {
+    if !is_villager_bed(t.level.game_data(), state) {
         return false;
     }
     let Some(h) = crate::block::bed::sleep_height(t.level, state, bed) else {
@@ -962,7 +973,7 @@ pub fn stop_sleeping(t: &mut Tick<'_, '_>) {
     vs_mut(t.mob()).sleeping_pos = None;
     if t.level.is_loaded(bed) {
         let state = t.level.block(bed);
-        if is_villager_bed(state) {
+        if is_villager_bed(t.level.game_data(), state) {
             if let Some(free) = state.with(OCCUPIED, false) {
                 t.cx.actions
                     .push(WorldAction::SetBlock(bed, free, crate::level::update::ALL));
@@ -1102,7 +1113,7 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
     } else {
         t.ents.mob(partner).map(|m| vs(m).villager_type)?
     };
-    let mut child = MobData::new(Kind::Villager, crate::mob::new_entity_seed());
+    let mut child = MobData::new(Kind::Villager, crate::mob::new_entity_seed(&t.level.seeds));
     {
         let v = vs_mut(&mut child);
         v.villager_type = ty;
@@ -1117,7 +1128,7 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
     child.baby = true;
     rebuild_brain(&mut child, Some((t.game_time(), t.cx.env.day_time)));
     let pos = t.pos();
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&t.level.seeds);
     if let Some(hooks) = t.ents.hooks_for(crate::hooks::EventKind::EntityBreed)
         && crate::mob::animal::breed_event(
             &*hooks,
@@ -1160,7 +1171,7 @@ pub fn throw_item(t: &mut Tick<'_, '_>, stack: ItemStack, target: Vec3) {
     let d = Vec3::new(aim.x - p.x, aim.y - p.y, aim.z - p.z).normalize();
     let v = f64::from(0.3_f32);
     let velocity = Vec3::new(d.x * v, d.y * v, d.z * v);
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(&t.level.seeds);
     let dropper = Some((t.core().uuid(), t.core().kind()));
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper,
@@ -1178,6 +1189,7 @@ pub fn throw_item(t: &mut Tick<'_, '_>, stack: ItemStack, target: Vec3) {
 /// data, gossip, offers, experience, nausea.
 #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
 pub fn cured(
+    data: Option<&crate::player::play::GameData>,
     m: &mut MobData,
     villager_type: u16,
     profession: u16,
@@ -1196,7 +1208,7 @@ pub fn cured(
     s.merchant.offers = offers;
     s.merchant.villager_xp = xp;
     rebuild_brain(m, None);
-    crate::effect::living::add_to_mob(m, EffectInstance::new(MobEffect::NAUSEA, 200, 0));
+    crate::effect::living::add_to_mob(data, m, EffectInstance::new(MobEffect::NAUSEA, 200, 0));
 }
 
 #[cfg(test)]

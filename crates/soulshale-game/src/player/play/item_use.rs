@@ -226,7 +226,8 @@ fn find_transform(
     pos: BlockPos,
     face: Direction,
 ) -> Option<(crate::block::transformer::TransformData, BlockState)> {
-    let d = crate::player::play::game_data()?;
+    let level_data = level.game_data_arc().cloned();
+    let d = level_data.as_deref()?;
     let list = match transformer {
         item::TransformerRef::Id(id) => d.block_transformers.by_id(id)?,
         item::TransformerRef::Name(name) => d.block_transformers.get(name)?,
@@ -569,7 +570,7 @@ fn fire_charge(ctx: &mut PlayContext<'_>, click: Click) -> Used {
         true
     } else {
         let target = click.pos.relative(click.face);
-        let fire = crate::block::place::base_fire_state(level, target);
+        let fire = crate::block::place::base_fire_state(Some(ctx.data), level, target);
         let placeable = level.block(target).is_air()
             && (level.can_survive(fire, target)
                 || crate::block::portal::lights_portal(level, target, forward));
@@ -933,7 +934,7 @@ fn glass_bottle(ctx: &mut PlayContext<'_>, hand: Hand, y_rot: f32, x_rot: f32) -
         let sound = sound_id("item.bottle.fill_dragonbreath");
         level.play_sound(None, at.x, at.y, at.z, sound, SOUND_NEUTRAL, 1.0, 1.0);
         level.game_event(events().fluid_pickup, at, GameEventContext::of(player));
-        let target = crate::advancements::view::snapshot(&level.entities, cloud);
+        let target = crate::advancements::view::snapshot(Some(ctx.data), &level.entities, cloud);
         let stack = held(ctx, hand);
         ctx.trigger(Event::EntityItem(
             TriggerKind::PLAYER_INTERACTED_WITH_ENTITY,
@@ -970,9 +971,9 @@ fn glass_bottle(ctx: &mut PlayContext<'_>, hand: Hand, y_rot: f32, x_rot: f32) -
 fn swap_with_equipment_slot(ctx: &mut PlayContext<'_>, hand: Hand) -> Used {
     let in_hand = held(ctx, hand);
     // `canBeEquippedBy(player)`.
-    if !item::equippable(&in_hand)
-        .is_some_and(|e| e.can_be_equipped_by(soulshale_data::entity::ids::PLAYER.0))
-    {
+    if !item::equippable(&in_hand).is_some_and(|e| {
+        e.can_be_equipped_by(Some(ctx.data), soulshale_data::entity::ids::PLAYER.0)
+    }) {
         return Used::Pass;
     }
     let slot = item::equipment_slot(&in_hand);

@@ -97,7 +97,7 @@ pub fn behavior_check(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
                 && super::super::camel::pose_time(m, now) >= i64::from(*min_pose_ticks)
                 && !t.ents.is_leashed(t.id)
                 && t.on_ground()
-                && !crate::mob::has_controlling_passenger(t.ents, t.id)
+                && !crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
                 && super::super::camel::can_change_pose(t)
         }
         Behavior::GiveItems => can_throw_item(t),
@@ -199,6 +199,7 @@ pub fn behavior_start(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
             }
             set_pose(t, Pose::Inhaling);
             crate::survival::play_entity_sound(
+                &t.level.seeds,
                 t.env.out,
                 t.ents,
                 None,
@@ -395,6 +396,7 @@ fn throw_to(t: &mut Tick<'_, '_>, target: Vec3) {
         let i = usize::try_from(t.env.random.next_int_bounded(16)).unwrap_or(0);
         let pitch = PITCHES.get(i).copied().unwrap_or(1.0);
         crate::survival::play_entity_sound(
+            &t.level.seeds,
             t.env.out,
             t.ents,
             None,
@@ -536,7 +538,7 @@ fn breeze_shoot_tick(t: &mut Tick<'_, '_>) {
         tp.z - p.z,
     );
     let uncertainty = (5 - t.env.difficulty as i32 * 4) as f32;
-    let mut own = crate::mob::missile::new_projectile_random();
+    let mut own = crate::mob::missile::new_projectile_random(&t.level.seeds);
     let velocity = super::super::wind::movement_to_shoot(&mut own, dir, 0.7, uncertainty);
     let rot = super::super::wind::rotation_of(velocity);
     let data = super::super::wind::new_charge(crate::mob::missile::MissileKind::BreezeWindCharge);
@@ -653,7 +655,7 @@ fn long_jump_can_run(t: &mut Tick<'_, '_>) -> bool {
     };
     // `getType().isBlockDangerous` of the block below.
     let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    if crate::block::bed::is_dangerous(below) {
+    if crate::block::bed::is_dangerous(t.level.game_data(), below) {
         return false;
     }
     let center = crate::mob::randompos::bottom_center(pos) + Vec3::new(0.0, 0.5, 0.0);

@@ -35,6 +35,8 @@ impl WorldMobs {
                     |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
                 let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
                 let mut env = survival.env(
+                    level.game_data(),
+                    &level.seeds,
                     &mut random,
                     state,
                     rules,
@@ -77,10 +79,12 @@ impl WorldMobs {
             match &survival.compute {
                 Some(compute) => compute.parts(lanes, 1, |_, part| {
                     for lane in part {
-                        lane.run(requests, &view);
+                        lane.run(level.game_data(), requests, &view);
                     }
                 }),
-                None => lanes.iter_mut().for_each(|lane| lane.run(requests, &view)),
+                None => lanes
+                    .iter_mut()
+                    .for_each(|lane| lane.run(level.game_data(), requests, &view)),
             }
             self.cx.paths.deliver();
         }
@@ -107,6 +111,8 @@ pub(super) fn tick_leashes(
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut env = survival.env(
+            level.game_data(),
+            &level.seeds,
             &mut random,
             state,
             rules,

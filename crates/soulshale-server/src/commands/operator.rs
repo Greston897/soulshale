@@ -160,7 +160,7 @@ pub(crate) fn handle(
             let Some(nbt) = level
                 .entities
                 .by_network_id(entity_id)
-                .and_then(|e| super::data::entity_nbt(&level.entities, e))
+                .and_then(|e| super::data::entity_nbt(level.game_data(), &level.entities, e))
             else {
                 return;
             };

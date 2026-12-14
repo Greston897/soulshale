@@ -28,7 +28,10 @@ pub(super) fn register_goals(m: &mut MobData) {
     g.add(2, MobGoal::breed(1.0));
     g.add(
         3,
-        MobGoal::tempt(1.4, TemptItems::Tag("minecraft:strider_tempt_items")),
+        MobGoal::tempt(
+            1.4,
+            TemptItems::Tag(soulshale_data::tags::item::STRIDER_TEMPT_ITEMS),
+        ),
     );
     g.add(
         4,
@@ -75,22 +78,27 @@ pub(super) fn spawn_rules(level: &Level, pos: BlockPos) -> bool {
 }
 
 /// `Strider.finalizeSpawn`: jockeys (a zombified piglin or a baby strider) and babies.
-pub(super) fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub(super) fn finalize_spawn(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     if m.baby {
         return;
     }
     // `level.isSpawningMonsters()`.
     if m.random.next_int_bounded(30) == 0 && ctx.level.is_none_or(|l| l.settings.spawning_monsters)
     {
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&ctx.seeds);
         let mut rider = MobData::new(Kind::ZombifiedPiglin, seed);
         let mut inner = SpawnContext {
+            seeds: ctx.seeds.clone(),
             reason: SpawnReason::Jockey,
             extra: Vec::new(),
             ride: None,
             ..*ctx
         };
-        kinds::finalize_spawn(&mut rider, &mut inner, &mut m.random);
+        kinds::finalize_spawn(data, &mut rider, &mut inner, &mut m.random);
         rider.equipment.set(
             EquipmentSlot::MainHand,
             equipment::stack("minecraft:warped_fungus_on_a_stick"),
@@ -104,17 +112,18 @@ pub(super) fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
             relation: Relation::RidesIt,
         });
     } else if m.random.next_int_bounded(10) == 0 {
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&ctx.seeds);
         let mut rider = MobData::new(Kind::Strider, seed);
         rider.age = crate::mob::age_lock::baby_start_age(rider.kind);
         rider.baby = true;
         let mut inner = SpawnContext {
+            seeds: ctx.seeds.clone(),
             reason: SpawnReason::Jockey,
             extra: Vec::new(),
             ride: None,
             ..*ctx
         };
-        kinds::finalize_spawn(&mut rider, &mut inner, &mut m.random);
+        kinds::finalize_spawn(data, &mut rider, &mut inner, &mut m.random);
         ctx.extra.push(ExtraMob {
             mob: rider,
             offset: Vec3::ZERO,
@@ -190,7 +199,7 @@ pub(super) fn after_tick(t: &mut Tick<'_, '_>) {
 
 /// `Strider.mobInteract`: get on a saddled strider, feed it, or saddle it.
 pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
-    let food = crate::mob::fam::is_food(Kind::Strider, ix.stack.item);
+    let food = crate::mob::fam::is_food(ix.level.game_data(), Kind::Strider, ix.stack.item);
     let Some(m) = ix.ents.mob(ix.target) else {
         return Interaction::Pass;
     };

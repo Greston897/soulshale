@@ -365,9 +365,10 @@ fn scary(t: &Tick<'_, '_>, id: EntityId) -> bool {
         return false;
     };
     m.is_alive()
-        && !crate::entity_tags::has(
+        && !crate::tags::entity_known(
+            t.level.game_data(),
             m.kind.type_id(),
-            crate::entity_tags::bit::NOT_SCARY_FOR_PUFFERFISH,
+            soulshale_data::tags::entity_type::NOT_SCARY_FOR_PUFFERFISH,
         )
         .unwrap_or(matches!(
             m.kind,
@@ -625,7 +626,15 @@ pub(super) fn puffer_ai_step(t: &mut Tick<'_, '_>) {
         let source = combat::entity_source(t.ents, t.env.types.mob_attack, t.id, t.id);
         if combat::hurt(t.level, t.ents, t.env, t.cx, id, source, damage) {
             let me = t.id;
-            add_effect(t.ents, id, MobEffect::POISON, 60 * puff, 0, Some(me));
+            add_effect(
+                t.level.game_data(),
+                t.ents,
+                id,
+                MobEffect::POISON,
+                60 * puff,
+                0,
+                Some(me),
+            );
             if !is_player {
                 crate::mob::kinds::play_sound(t, "minecraft:entity.puffer_fish.sting", 1.0, 1.0);
             } else if !t.mob_ref().silent {
@@ -724,7 +733,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             source,
             1.0,
             1.0,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(&ix.level.seeds),
         );
     }
     crate::mob::animal::filled_bucket(ix.ents, ix.player, &bucket);

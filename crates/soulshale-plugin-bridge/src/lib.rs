@@ -438,6 +438,36 @@ impl ChunkDataWrite for LevelView<'_> {
     }
 }
 
+impl Services {
+    /// The server's current game data; `WRONG_PHASE` while the server is not running.
+    pub(crate) fn game_data(
+        &self,
+    ) -> soulshale_plugin_host::api::Result<Arc<soulshale_game::player::play::GameData>> {
+        self.frame
+            .upgrade()
+            .map(|f| f.parts().world.game())
+            .ok_or_else(|| {
+                soulshale_plugin_host::api::Error::new(
+                    soulshale_abi::status::WRONG_PHASE,
+                    "no game data",
+                )
+            })
+    }
+}
+
+/// The game data of the level `w` reads: a clone of the level's, so `w` stays free for
+/// writes while it is in use.
+pub(crate) fn game_data_of<W: ReadWorld + ?Sized>(
+    w: &W,
+) -> Option<Arc<soulshale_game::player::play::GameData>> {
+    w.level().ok().and_then(|l| l.game_data_arc().cloned())
+}
+
+/// The seeds of new entities of `w`'s level (fresh unique ones without a level).
+pub(crate) fn seeds_of<W: ReadWorld + ?Sized>(w: &W) -> soulshale_game::mob::Seeds {
+    w.level().map(|l| l.seeds.clone()).unwrap_or_default()
+}
+
 impl ReadWorld for PluginWorld<'_> {
     fn world_id(&self) -> u32 {
         u32::from(self.0.id().0)

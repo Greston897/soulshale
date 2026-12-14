@@ -221,7 +221,7 @@ pub(super) fn wither_skull(
             .set(ROTATION, segment);
         level.set_block_and_update(target, skull);
         level.game_event_at(None, events().block_place, target);
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&level.seeds);
         crate::mob::boss::wither::check_spawn(level, target, difficulty, seed);
         stack.shrink(1);
         *success = true;

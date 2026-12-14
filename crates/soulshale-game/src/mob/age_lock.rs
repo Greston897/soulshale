@@ -18,11 +18,20 @@ use crate::survival::player::Env;
 const COOLDOWN: u8 = 40;
 
 /// `AgeableMob.canUseGoldenDandelion(item, isBaby, ageLockParticleTimer, mob)`.
-pub fn can_use(m: &MobData, stack: &ItemStack, baby: bool) -> bool {
+pub fn can_use(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+    stack: &ItemStack,
+    baby: bool,
+) -> bool {
     Some(stack.item) == soulshale_data::registry::ITEM.id("minecraft:golden_dandelion")
         && baby
         && m.age_lock_timer == 0
-        && !crate::effect::entity_in_tag(m.kind.type_id(), "minecraft:cannot_be_age_locked")
+        && !crate::effect::entity_in_tag(
+            data,
+            m.kind.type_id(),
+            soulshale_data::tags::entity_type::CANNOT_BE_AGE_LOCKED,
+        )
 }
 
 /// `AgeableMob.setAgeLocked(mob, ..)` with `setAgeLockedData`: toggles the lock, resets the age
@@ -64,7 +73,7 @@ pub fn toggle(
     } else {
         "minecraft:item.golden_dandelion.unuse"
     };
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     crate::survival::play_sound(
         env.out,
         None,
@@ -92,7 +101,7 @@ pub fn interact(
     stack: &ItemStack,
 ) -> Option<Interaction> {
     let m = ents.mob(target)?;
-    if !can_use(m, stack, m.baby) {
+    if !can_use(env.data, m, stack, m.baby) {
         return None;
     }
     let start = baby_start_age(m.kind);

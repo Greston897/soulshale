@@ -514,8 +514,12 @@ fn vec3_list(v: Vec3) -> Tag {
 
 /// `Entity.saveWithoutId` (`NbtPredicate.getEntityTagToCompare`, `/data get entity`) for the data the server keeps for every entity, with the kind's own
 /// data for players and items.
-pub fn save_full(entities: &Entities, id: EntityId) -> Option<Compound> {
-    let mut nbt = save_own(entities, id)?;
+pub fn save_full(
+    data: Option<&crate::player::play::GameData>,
+    entities: &Entities,
+    id: EntityId,
+) -> Option<Compound> {
+    let mut nbt = save_own(data, entities, id)?;
     // `Leashable.writeLeashData`: the holder, a knot by its block.
     if let Some(h) = entities.leash_holder(id)
         && let Some(holder) = entities.store.get(h)
@@ -538,7 +542,7 @@ pub fn save_full(entities: &Entities, id: EntityId) -> Option<Compound> {
             let kind = entities.store.get(p)?.kind();
             let mut c = Compound::new();
             c.insert("id", Tag::String(kind.name().to_owned()));
-            for (k, v) in save_full(entities, p)?.iter() {
+            for (k, v) in save_full(data, entities, p)?.iter() {
                 c.insert(k, v.clone());
             }
             Some(Tag::Compound(c))
@@ -581,10 +585,14 @@ fn add_player_attributes(out: &mut Compound, kind: EntityTypeId) {
 /// The whole stored data of the kinds the server keeps it for: decorations, mobs (armor
 /// stands and mannequins too), minecarts, boats (the leash comes from `save_full`), arrows
 /// and other missiles.
-fn save_stored(entities: &Entities, id: EntityId) -> Option<Compound> {
+fn save_stored(
+    data: Option<&crate::player::play::GameData>,
+    entities: &Entities,
+    id: EntityId,
+) -> Option<Compound> {
     let e = entities.store.get(id)?;
     crate::decoration::save(entities, id)
-        .or_else(|| entities.mob(id).map(|m| super::nbt::save_mob(&e, m)))
+        .or_else(|| entities.mob(id).map(|m| super::nbt::save_mob(data, &e, m)))
         .or_else(|| {
             entities
                 .minecart(id)
@@ -644,8 +652,12 @@ fn with_entity_keys(mut out: Compound) -> Compound {
 }
 
 /// [`save_full`] without the passengers.
-fn save_own(entities: &Entities, id: EntityId) -> Option<Compound> {
-    if let Some(mut full) = save_stored(entities, id) {
+fn save_own(
+    data: Option<&crate::player::play::GameData>,
+    entities: &Entities,
+    id: EntityId,
+) -> Option<Compound> {
+    if let Some(mut full) = save_stored(data, entities, id) {
         full.remove("id");
         save_base(entities, id, &mut full);
         if let Some(tags) = entities.tags_nbt(id) {

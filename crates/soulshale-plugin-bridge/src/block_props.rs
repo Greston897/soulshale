@@ -128,6 +128,7 @@ fn set_paper_state(
     prop: u32,
     value: &Value,
 ) -> Result<()> {
+    let level_data = level.game_data_arc().cloned();
     let (key, tag) = match (prop, level.block_entity_mut(pos)) {
         (block_prop::FURNACE_COOK_SPEED, Some(BlockEntity::Furnace(f))) => {
             let m = match value.tag {
@@ -138,7 +139,7 @@ fn set_paper_state(
             if !(0.0..=200.0).contains(&m) {
                 return Err(Error::invalid("the multiplier must be between 0 and 200"));
             }
-            f.set_cook_speed(m);
+            f.set_cook_speed(level_data.as_deref(), m);
             (
                 furnace::COOK_SPEED_KEY,
                 ((m - 1.0).abs() > f64::EPSILON).then_some(Tag::Double(m)),

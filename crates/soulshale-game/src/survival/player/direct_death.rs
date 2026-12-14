@@ -40,7 +40,7 @@ pub(super) fn player_sound(
     pos: Vec3,
     sound: &str,
 ) {
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     play_sound(
         env.out,
         Some(except),

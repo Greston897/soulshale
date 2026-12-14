@@ -136,7 +136,11 @@ pub struct Raid {
 
 impl Default for Raid {
     fn default() -> Self {
-        Raid::new(BlockPos::ZERO, Difficulty::Normal)
+        Raid::new(
+            &crate::mob::Seeds::default(),
+            BlockPos::ZERO,
+            Difficulty::Normal,
+        )
     }
 }
 
@@ -146,8 +150,8 @@ fn raid_name() -> Component {
 
 impl Raid {
     /// `new Raid(center, difficulty)`.
-    pub fn new(center: BlockPos, difficulty: Difficulty) -> Raid {
-        let mut random = LegacyRandom::new(crate::mob::new_entity_seed());
+    pub fn new(seeds: &crate::mob::Seeds, center: BlockPos, difficulty: Difficulty) -> Raid {
+        let mut random = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
         let id = crate::mob::random_uuid(&mut random);
         let mut bar = BossBar::new(
             id,
@@ -692,6 +696,7 @@ impl Raids {
     #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn create_or_extend_raid(
         &mut self,
+        seeds: &crate::mob::Seeds,
         ents: &Entities,
         player: EntityId,
         pos: BlockPos,
@@ -724,7 +729,7 @@ impl Raids {
         let (id, new) = if let Some(id) = self.raid_id_at(center) {
             (id, false)
         } else {
-            let raid = Raid::new(center, difficulty);
+            let raid = Raid::new(seeds, center, difficulty);
             let id = self.unique_id();
             self.raids.push((id, raid));
             (id, true)
@@ -764,14 +769,14 @@ impl Raids {
     }
 
     /// `Raids.load(tag)`.
-    pub fn load(tag: &Compound) -> Raids {
+    pub fn load(seeds: &crate::mob::Seeds, tag: &Compound) -> Raids {
         let mut out = Raids {
             dirty: false,
             ..Raids::default()
         };
         if let Some(Tag::List(list)) = tag.get("raids") {
             for c in list.0.iter().filter_map(Tag::as_compound) {
-                if let Some((id, raid)) = load_raid(c) {
+                if let Some((id, raid)) = load_raid(seeds, c) {
                     out.raids.push((id, raid));
                 }
             }
@@ -814,13 +819,13 @@ fn save_raid(id: i32, r: &Raid) -> Compound {
         )
 }
 
-fn load_raid(c: &Compound) -> Option<(i32, Raid)> {
+fn load_raid(seeds: &crate::mob::Seeds, c: &Compound) -> Option<(i32, Raid)> {
     let id = int(c, "id")?;
     let center = match c.get("center") {
         Some(Tag::IntArray(v)) if v.len() == 3 => BlockPos::new(v[0], v[1], v[2]),
         _ => return None,
     };
-    let mut raid = Raid::new(center, Difficulty::Normal);
+    let mut raid = Raid::new(seeds, center, Difficulty::Normal);
     raid.started = c.get_bool_or("started", false);
     raid.active = c.get_bool_or("active", false);
     raid.ticks_active = match c.get("ticks_active") {
@@ -990,13 +995,13 @@ impl Raid {
                 + self.potential_bonus_spawns(kind, wave, cx.difficulty, bonus);
             let mut ravagers = 0;
             for _ in 0..n {
-                let seed = crate::mob::new_entity_seed();
+                let seed = crate::mob::new_entity_seed(&level.seeds);
                 let mut mob = MobData::new(kind, seed);
                 if !leader_set && can_be_leader(kind) {
                     // `setPatrolLeader(true)` also sets `patrolling`.
                     illager::st_mut(&mut mob).patrol_leader = true;
                     illager::st_mut(&mut mob).patrolling = true;
-                    set_leader_banner(&mut mob);
+                    set_leader_banner(level.game_data(), &mut mob);
                     leader_set = true;
                 }
                 let leader = illager::st(&mob).patrol_leader;
@@ -1019,7 +1024,7 @@ impl Raid {
                     };
                     ravagers += 1;
                     if let (Some(rk), Some(vehicle)) = (rider, id) {
-                        let seed = crate::mob::new_entity_seed();
+                        let seed = crate::mob::new_entity_seed(&level.seeds);
                         let look = (0.0, (constructor_y_rot(seed), 0.0));
                         let mob = (MobData::new(rk, seed), look);
                         // `snapTo(pos, 0, 0)` afterwards: yaw 0, the head keeps its yaw.
@@ -1083,7 +1088,7 @@ impl Raid {
         // `applyRaidBuffs` enchants with the local difficulty at the raider (above `pos`).
         let above = BlockPos::new(pos.x, pos.y + 1, pos.z);
         let special = crate::level::difficulty::at(level, above).special_multiplier();
-        apply_raid_buffs(&mut mob, self, wave, special);
+        apply_raid_buffs(level.game_data(), &mut mob, self, wave, special);
         let id = spawn::add_mob_looking(level, mob, at, look, extra, SpawnReason::Event);
         if !level.entities.store.contains(id) {
             return None;
@@ -1103,15 +1108,21 @@ pub fn can_be_leader(kind: Kind) -> bool {
 }
 
 /// `Raid.setLeader`'s banner: the ominous banner on the head, always dropped.
-fn set_leader_banner(m: &mut MobData) {
+fn set_leader_banner(data: Option<&crate::player::play::GameData>, m: &mut MobData) {
     m.equipment
-        .set(EquipmentSlot::Head, raider::ominous_banner());
+        .set(EquipmentSlot::Head, raider::ominous_banner(data));
     m.equipment.set_drop_chance(EquipmentSlot::Head, 2.0);
 }
 
 /// `applyRaidBuffs(level, wave, isCaptain)`: pillagers may get a quick charge crossbow,
 /// vindicators an iron axe (enchanted with sharpness by chance).
-pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32, special_multiplier: f32) {
+pub fn apply_raid_buffs(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    raid: &Raid,
+    wave: i32,
+    special_multiplier: f32,
+) {
     match m.kind {
         Kind::Pillager => {
             let enchant = m.random.next_float() <= raid.enchant_odds();
@@ -1125,7 +1136,7 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32, special_multipl
                 };
                 if let Some(provider) = provider {
                     let mut crossbow = crate::mob::equipment::stack("minecraft:crossbow");
-                    enchant_from(m, &mut crossbow, provider, special_multiplier);
+                    enchant_from(data, m, &mut crossbow, provider, special_multiplier);
                     m.equipment.set(EquipmentSlot::MainHand, crossbow);
                 }
             }
@@ -1139,7 +1150,7 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32, special_multipl
                 } else {
                     "minecraft:raid/vindicator"
                 };
-                enchant_from(m, &mut axe, provider, special_multiplier);
+                enchant_from(data, m, &mut axe, provider, special_multiplier);
             }
             m.equipment.set(EquipmentSlot::MainHand, axe);
         }
@@ -1150,12 +1161,13 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32, special_multipl
 /// `EnchantmentHelper.enchantItemFromProvider(stack, provider, difficulty, mob random)` of the
 /// `raid/*` providers.
 fn enchant_from(
+    game_data: Option<&crate::player::play::GameData>,
     m: &mut MobData,
     stack: &mut crate::item::ItemStack,
     provider: &str,
     special_multiplier: f32,
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = game_data else {
         return;
     };
     data.enchanting
@@ -1315,6 +1327,7 @@ pub struct PlayerOmen {
 /// `ServerLevel.getRaids().createOrExtendRaid` for the players whose Raid Omen ran out this
 /// tick (`RaidOmenMobEffect.applyEffectTick`), after their effects ticked.
 pub fn start_pending_raids(
+    seeds: &crate::mob::Seeds,
     ents: &mut Entities,
     raids_rule: bool,
     can_start: &dyn Fn(BlockPos) -> bool,
@@ -1330,6 +1343,7 @@ pub fn start_pending_raids(
     for (player, pos, amplifier) in pending {
         let mut raids = std::mem::take(&mut ents.raids);
         let started = raids.create_or_extend_raid(
+            seeds,
             ents,
             player,
             pos,

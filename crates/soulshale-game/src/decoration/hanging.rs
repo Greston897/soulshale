@@ -156,15 +156,19 @@ fn frame_box(pos: BlockPos, direction: Direction, map: bool) -> Aabb {
 }
 
 /// The width and height of a painting variant in blocks.
-pub fn variant_size(variant: u32) -> (i32, i32) {
-    crate::player::play::game_data()
-        .and_then(|d| d.painting_variants.get(variant as usize).copied())
+pub fn variant_size(data: Option<&crate::player::play::GameData>, variant: u32) -> (i32, i32) {
+    data.and_then(|d| d.painting_variants.get(variant as usize).copied())
         .unwrap_or((1, 1))
 }
 
 /// `Painting.calculateBoundingBox`.
-fn painting_box(pos: BlockPos, direction: Direction, variant: u32) -> Aabb {
-    let (w, h) = variant_size(variant);
+fn painting_box(
+    data: Option<&crate::player::play::GameData>,
+    pos: BlockPos,
+    direction: Direction,
+    variant: u32,
+) -> Aabb {
+    let (w, h) = variant_size(data, variant);
     let wall = relative(center_of(pos), direction, -0.46875);
     let offset = |size: i32| if size % 2 == 0 { 0.5 } else { 0.0 };
     let position = relative(
@@ -180,7 +184,11 @@ fn painting_box(pos: BlockPos, direction: Direction, variant: u32) -> Aabb {
 }
 
 /// The bounding box of a hanging entity (`calculateBoundingBox`).
-pub fn bounding_box(kind: EntityTypeId, data: &DecorData) -> Option<Aabb> {
+pub fn bounding_box(
+    game_data: Option<&crate::player::play::GameData>,
+    kind: EntityTypeId,
+    data: &DecorData,
+) -> Option<Aabb> {
     let _ = kind;
     match data {
         DecorData::Frame(f) => Some(frame_box(
@@ -189,6 +197,7 @@ pub fn bounding_box(kind: EntityTypeId, data: &DecorData) -> Option<Aabb> {
             f.has_framed_map(),
         )),
         DecorData::Painting(p) => Some(painting_box(
+            game_data,
             p.attached.pos,
             p.attached.direction,
             p.variant,
@@ -198,10 +207,11 @@ pub fn bounding_box(kind: EntityTypeId, data: &DecorData) -> Option<Aabb> {
 }
 
 /// `getPopBox`: frames without the map's larger box.
-fn pop_box(data: &DecorData) -> Option<Aabb> {
+fn pop_box(game_data: Option<&crate::player::play::GameData>, data: &DecorData) -> Option<Aabb> {
     match data {
         DecorData::Frame(f) => Some(frame_box(f.attached.pos, f.attached.direction, false)),
         DecorData::Painting(p) => Some(painting_box(
+            game_data,
             p.attached.pos,
             p.attached.direction,
             p.variant,
@@ -263,7 +273,7 @@ pub fn survives(
     kind: EntityTypeId,
     data: &DecorData,
 ) -> bool {
-    let Some(pop) = pop_box(data) else {
+    let Some(pop) = pop_box(level.game_data(), data) else {
         return true;
     };
     match data {
@@ -332,6 +342,7 @@ pub fn use_on(
     infinite: bool,
     hand: u32,
 ) -> Placed {
+    let level_data = level.game_data_arc().cloned();
     let at = pos.relative(face);
     let frame = kind == ids::ITEM_FRAME || kind == ids::GLOW_ITEM_FRAME;
     let may_place = if frame {
@@ -343,7 +354,10 @@ pub fn use_on(
         return Placed::Fail;
     }
     let mut decor = if frame {
-        Decor::new(DecorData::Frame(Box::new(Frame::new(at, face))))
+        Decor::new(
+            &level.seeds,
+            DecorData::Frame(Box::new(Frame::new(at, face))),
+        )
     } else {
         // The candidate painting is the new entity: its random picked the variant.
         match create_painting(level, at, face) {
@@ -367,13 +381,14 @@ pub fn use_on(
         return Placed::Consume;
     }
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let rot = match &decor.data {
         DecorData::Frame(f) => rotation_of(kind, f.attached.direction),
         DecorData::Painting(p) => rotation_of(kind, p.attached.direction),
         _ => Rotation::default(),
     };
     let id = super::spawn(
+        level_data.as_deref(),
         &mut level.entities,
         &network_ids,
         kind,
@@ -382,7 +397,12 @@ pub fn use_on(
         rot,
         decor,
     );
-    super::stand::apply_entity_data_component(&mut level.entities, id, stack);
+    super::stand::apply_entity_data_component(
+        level_data.as_deref(),
+        &mut level.entities,
+        id,
+        stack,
+    );
     // Bukkit's `HangingPlaceEvent`: cancelled, nothing is placed and the item stays.
     let placing = crate::gameplay_actions::Placing {
         player,
@@ -454,7 +474,7 @@ fn create_painting(
     pos: BlockPos,
     direction: Direction,
 ) -> Option<(Painting, LegacyRandom)> {
-    let data = crate::player::play::game_data()?;
+    let data = level.game_data()?;
     let placeable: Vec<u32> = data
         .registry_tags
         .get("minecraft:painting_variant")
@@ -464,7 +484,7 @@ fn create_painting(
     if placeable.is_empty() {
         return None;
     }
-    let mut random = LegacyRandom::new(crate::mob::new_entity_seed());
+    let mut random = LegacyRandom::new(crate::mob::new_entity_seed(&level.seeds));
     let mut fits: Vec<u32> = placeable
         .into_iter()
         .filter(|&v| {
@@ -480,7 +500,7 @@ fn create_painting(
         })
         .collect();
     let area = |v: u32| {
-        let (w, h) = variant_size(v);
+        let (w, h) = variant_size(level.game_data(), v);
         w * h
     };
     let largest = fits.iter().map(|&v| area(v)).max()?;
@@ -579,7 +599,7 @@ fn set_item(
     if let Some(mut e) = ents.store.get_mut(id) {
         e.mark_data_dirty();
     }
-    super::refresh_box(ents, id);
+    super::refresh_box(env.data, ents, id);
     if added && let Some(kind) = ents.store.get(id).map(|e| e.kind()) {
         super::play_sound(ents, env, id, &frame_sound(kind, "add_item"), 1.0, 1.0);
     }
@@ -596,7 +616,12 @@ pub fn held_item(ents: &Entities, id: EntityId) -> Option<&ItemStack> {
 
 /// `ItemFrame.getSlot(0).set` from a command (`/item`, `/loot`): the frame holds one of
 /// `stack`. Its sound and comparator update are left out. Whether `id` is a frame.
-pub fn set_frame_item(ents: &mut Entities, id: EntityId, stack: &ItemStack) -> bool {
+pub fn set_frame_item(
+    game_data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    stack: &ItemStack,
+) -> bool {
     let Some(DecorData::Frame(f)) = ents.decor_mut(id).map(|d| &mut d.data) else {
         return false;
     };
@@ -608,7 +633,7 @@ pub fn set_frame_item(ents: &mut Entities, id: EntityId, stack: &ItemStack) -> b
     if let Some(mut e) = ents.store.get_mut(id) {
         e.mark_data_dirty();
     }
-    super::refresh_box(ents, id);
+    super::refresh_box(game_data, ents, id);
     true
 }
 
@@ -764,7 +789,7 @@ pub fn hurt_frame(
         {
             let old = f.item.clone();
             remove_framed_map(level, ents, id, &old);
-            set_frame_item(ents, id, &dropped);
+            set_frame_item(env.data, ents, id, &dropped);
         }
         let kind = ents.store.get(id).map_or(ids::ITEM_FRAME, |e| e.kind());
         drop_frame_item(level, ents, env, cx, id, source.cause, false);
@@ -949,7 +974,7 @@ pub fn tick_framed_map(level: &Level, ents: &mut Entities, env: &Env<'_>, id: En
             z: pos.z,
             y_rot,
             has_map,
-            invisible: crate::carried::map_invisible(inv),
+            invisible: crate::carried::map_invisible(env.data, inv),
         };
         let packet = maps.with(map, |d| {
             d.tick_carried_in(&carrier, &statics, env.game_time, Some(frame.clone()));

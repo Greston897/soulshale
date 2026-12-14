@@ -18,28 +18,35 @@ use crate::item::{self, EquipmentSlot, ItemStack};
 /// `ItemStack.processDurabilityChange(amount, level, player)`: nothing for items that take no
 /// damage or for players with infinite materials; a positive amount through the
 /// enchantments' `item_damage` effects.
-pub fn change(stack: &ItemStack, amount: i32, infinite: bool, random: &mut dyn FloatRandom) -> i32 {
+pub fn change(
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+    amount: i32,
+    infinite: bool,
+    random: &mut dyn FloatRandom,
+) -> i32 {
     if stack.is_empty() || !item::is_damageable(stack) || infinite {
         return 0;
     }
     if amount <= 0 {
         return amount;
     }
-    match crate::player::play::game_data() {
-        Some(d) => d.enchants.durability_change(stack, random, amount),
+    match data {
+        Some(d) => d.enchants.durability_change(data, stack, random, amount),
         None => amount,
     }
 }
 
 /// [`change`] with the plugins' item damage event of `owner` (`None`: no plugin listens).
 pub fn change_by(
+    data: Option<&crate::player::play::GameData>,
     stack: &ItemStack,
     amount: i32,
     infinite: bool,
     random: &mut dyn FloatRandom,
     owner: Option<crate::gameplay_events::ItemOwner<'_>>,
 ) -> i32 {
-    let n = change(stack, amount, infinite, random);
+    let n = change(data, stack, amount, infinite, random);
     if owner.is_none() || !fires_damage_event(stack, amount, infinite) {
         return n;
     }
@@ -66,8 +73,13 @@ pub fn apply(stack: &mut ItemStack, new_damage: i32) -> bool {
 
 /// `hurtAndBreak(amount, level, null, ...)` without an owner: [`change`] and [`apply`].
 /// Returns whether it broke.
-pub fn hurt_and_break(stack: &mut ItemStack, amount: i32, random: &mut dyn FloatRandom) -> bool {
-    let change = change(stack, amount, false, random);
+pub fn hurt_and_break(
+    data: Option<&crate::player::play::GameData>,
+    stack: &mut ItemStack,
+    amount: i32,
+    random: &mut dyn FloatRandom,
+) -> bool {
+    let change = change(data, stack, amount, false, random);
     change != 0 && apply(stack, item::damage(stack).saturating_add(change))
 }
 

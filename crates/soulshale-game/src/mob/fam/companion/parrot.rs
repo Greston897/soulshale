@@ -271,7 +271,13 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         return Interaction::Pass;
     };
     let tame = m.tame;
-    if !tame && in_tag(ix.stack, "minecraft:parrot_food") {
+    if !tame
+        && in_tag(
+            ix.level.game_data(),
+            ix.stack,
+            soulshale_data::tags::item::PARROT_FOOD,
+        )
+    {
         consume(ix);
         let pitch = ix.ents.mob_mut(ix.target).map_or(1.0, |m| {
             1.0 + (m.random.next_float() - m.random.next_float()) * 0.2
@@ -288,7 +294,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
                 super::tame_by(m, o);
             }
             let (target, player) = (ix.target, ix.player);
-            crate::mob::tame::award_tame(ix.ents, target, player);
+            crate::mob::tame::award_tame(ix.level.game_data(), ix.ents, target, player);
             event(ix, 7);
         } else {
             event(ix, 6);
@@ -296,10 +302,15 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         dirty(ix);
         return Interaction::Success;
     }
-    if in_tag(ix.stack, "minecraft:parrot_poisonous_food") {
+    if in_tag(
+        ix.level.game_data(),
+        ix.stack,
+        soulshale_data::tags::item::PARROT_POISONOUS_FOOD,
+    ) {
         consume(ix);
         if let Some(m) = ix.ents.mob_mut(ix.target) {
             crate::effect::living::add_to_mob(
+                ix.level.game_data(),
                 m,
                 crate::effect::EffectInstance::new(crate::effect::MobEffect::POISON, 900, 0),
             );
@@ -368,7 +379,7 @@ fn tree_pos(t: &Tick<'_, '_>) -> Option<Vec3> {
                 let below = t.level.block(BlockPos::new(x, y - 1, z));
                 // `instanceof LeavesBlock || #logs`.
                 let sit = below.block().name().ends_with("_leaves")
-                    || crate::block::place::tags::LOGS.has(below);
+                    || crate::block::place::tags::LOGS.has(t.level.game_data(), below);
                 if sit
                     && t.level.block(pos).is_air()
                     && t.level.block(BlockPos::new(x, y + 1, z)).is_air()
@@ -461,7 +472,7 @@ fn set_on_shoulder(t: &mut Tick<'_, '_>, owner: EntityId) -> bool {
     let Some(core) = t.ents.store.get(t.id) else {
         return false;
     };
-    let tag = crate::mob::nbt::save_mob(&core, t.mob_ref());
+    let tag = crate::mob::nbt::save_mob(t.level.game_data(), &core, t.mob_ref());
     let game_time = t.game_time();
     let Some(p) = t.ents.player_mut(owner) else {
         return false;

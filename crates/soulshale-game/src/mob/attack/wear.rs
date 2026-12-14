@@ -19,7 +19,8 @@ pub(crate) fn hurt_inventory_item(
     let slot = inventory_slot(p.inventory.selected, index);
     let stack = p.inventory.get(index).clone();
     let item_owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, owner);
-    let damage = crate::durability::change_by(&stack, amount, creative, env.random, item_owner);
+    let damage =
+        crate::durability::change_by(env.data, &stack, amount, creative, env.random, item_owner);
     if damage == 0 {
         return;
     }
@@ -59,7 +60,8 @@ pub(super) fn hurt_mob_equipment(
     };
     let mut stack = m.equipment.get(slot).clone();
     let item_owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, owner);
-    let damage = crate::durability::change_by(&stack, amount, false, env.random, item_owner);
+    let damage =
+        crate::durability::change_by(env.data, &stack, amount, false, env.random, item_owner);
     if damage == 0 {
         return;
     }

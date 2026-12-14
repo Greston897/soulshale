@@ -273,7 +273,7 @@ pub fn nautilus_brain(m: &mut MobData) {
                 SensorKind::NearestAdult,
                 SensorKind::NearestPlayers,
                 SensorKind::HurtBy,
-                SensorKind::Tempting(Some("minecraft:nautilus_food")),
+                SensorKind::Tempting(Some(soulshale_data::tags::item::NAUTILUS_FOOD)),
             ],
             activities: vec![
                 ActivitySpec::new(Activity::Core, 0, core),
@@ -325,7 +325,11 @@ fn nautilus_target(t: &mut Tick<'_, '_>) -> Option<EntityId> {
     }
     sensing::visible_find_closest(t, |t, id| {
         in_water(t, id)
-            && crate::mob::brain::sensor::in_entity_tag(t, id, "minecraft:nautilus_hostiles")
+            && crate::mob::brain::sensor::in_entity_tag(
+                t,
+                id,
+                soulshale_data::tags::entity_type::NAUTILUS_HOSTILES,
+            )
     })
 }
 
@@ -853,6 +857,8 @@ mod tests {
             let blocks = LevelBlocks(level);
             let mut env = crate::survival::player::Env {
                 types: &types,
+                data: level.game_data(),
+                seeds: &level.seeds,
                 facts: &facts,
                 blocks: &blocks,
                 rules: &rules,

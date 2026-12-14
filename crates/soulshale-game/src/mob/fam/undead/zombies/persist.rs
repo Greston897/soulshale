@@ -29,7 +29,11 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
 
 /// The conversion data of a zombie: each tracker of its kind
 /// (`ConversionTracker.addAdditionalSaveData`).
-pub fn save_conversion(m: &MobData, out: &mut Compound) {
+pub fn save_conversion(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+    out: &mut Compound,
+) {
     let z = zs(m).cloned().unwrap_or_default();
     for which in [Affliction::Drowning, Affliction::Freezing] {
         if !which.applies(m.kind) {
@@ -40,7 +44,11 @@ pub fn save_conversion(m: &MobData, out: &mut Compound) {
         out.insert(conversion, if c.converting { c.time } else { -1 });
         out.insert(
             affliction,
-            if which.afflicted(m) { c.affliction } else { -1 },
+            if which.afflicted(data, m) {
+                c.affliction
+            } else {
+                -1
+            },
         );
     }
 }
@@ -70,13 +78,13 @@ pub fn load_conversion(m: &mut MobData, tag: &Compound) {
     }
 }
 
-pub fn save(m: &MobData, out: &mut Compound) {
+pub fn save(game_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
     if m.kind == Kind::Giant {
         return;
     }
     out.insert("IsBaby", m.baby);
     out.insert("CanBreakDoors", m.can_break_doors);
-    save_conversion(m, out);
+    save_conversion(game_data, m, out);
     save_attributes(m, out);
     let z = zs(m).cloned().unwrap_or_default();
     match m.kind {

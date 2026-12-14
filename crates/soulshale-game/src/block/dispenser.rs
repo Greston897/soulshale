@@ -150,7 +150,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
             let behaviour = if dropper {
                 Behaviour::Default
             } else {
-                behaviour_of(&item)
+                behaviour_of(level.game_data(), &item)
             };
             dispense(level, Source { pos, facing, slot }, item, behaviour);
             return;
@@ -198,7 +198,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
             None => dispense(level, source, stack, Behaviour::Default),
         }
     } else {
-        let behaviour = behaviour_of(&stack);
+        let behaviour = behaviour_of(level.game_data(), &stack);
         dispense(level, source, stack, behaviour)
     };
     set_item(level, source, remaining);
@@ -269,7 +269,7 @@ pub enum Behaviour {
 
 /// `DispenserBlock.getDispenseMethod`: the registered behaviour of the stack's item, else
 /// `getDefaultDispenseMethod`.
-pub fn behaviour_of(stack: &ItemStack) -> Behaviour {
+pub fn behaviour_of(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> Behaviour {
     let id = item::item_id(stack);
     if let Some(b) = registered(id) {
         return b;
@@ -279,7 +279,7 @@ pub fn behaviour_of(stack: &ItemStack) -> Behaviour {
         Behaviour::ShulkerBox
     } else if item::equippable_slot(stack).is_some() {
         Behaviour::Equipment
-    } else if crate::mob::fam::undead::cubes::swallowable(stack) {
+    } else if crate::mob::fam::undead::cubes::swallowable(data, stack) {
         Behaviour::SulfurCube
     } else if name.ends_with("_spawn_egg") {
         // `SpawnEggItemBehavior` (spawn eggs carry `entity_data`).
@@ -592,12 +592,12 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
     } else {
         0.0
     };
-    let mut data = crate::vehicle::BoatData::new(kind, crate::mob::new_entity_seed());
+    let mut data = crate::vehicle::BoatData::new(kind, crate::mob::new_entity_seed(&level.seeds));
     data.custom_name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
     let yaw = ((crate::decoration::data_2d(source.facing) & 3) * 90) as f32;
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let (ents, network_ids, _) = level.entity_parts();
     let id = crate::vehicle::spawn_boat(
         ents,
@@ -729,7 +729,8 @@ pub(super) fn spawn_dispensed(
 /// `ItemStack.hurtAndBreak(amount, level, null, ...)`: durability loss through the
 /// `item_damage` effects (Unbreaking) from the level random; the stack breaks at its maximum.
 fn hurt_and_break(level: &mut Level, stack: &mut ItemStack, amount: i32) {
-    crate::durability::hurt_and_break(stack, amount, level.random());
+    let level_data = level.game_data_arc().cloned();
+    crate::durability::hurt_and_break(level_data.as_deref(), stack, amount, level.random());
 }
 
 // --- Flint and steel, shears, honeycomb, bottles ---------------------------------------------
@@ -740,7 +741,7 @@ fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bo
         return true;
     }
     let state = level.block(target);
-    let fire = super::place::base_fire_state(level, target);
+    let fire = super::place::base_fire_state(level.game_data(), level, target);
     // `BaseFireBlock.canBePlacedAt`.
     if state.is_air()
         && (level.can_survive(fire, target)
@@ -842,7 +843,10 @@ fn shear_entity(level: &mut Level, dispenser: BlockPos, pos: BlockPos, tool: &It
             if crate::mob::tame::shear_off_all_leash_connections(ents, env, id, None) {
                 return Some(false);
             }
-            if !ents.mob(id).is_some_and(crate::mob::fam::shear::ready) {
+            if !ents
+                .mob(id)
+                .is_some_and(|m| crate::mob::fam::shear::ready(env.data, m))
+            {
                 continue;
             }
             crate::mob::fam::shear::shear(level, ents, env, cx, id, blocks, tool);
@@ -927,7 +931,7 @@ fn place_shulker_box(level: &mut Level, source: Source, stack: &mut ItemStack) -
     if !ctx.replace_clicked {
         return false;
     }
-    let Some(state) = place::state_for_placement(&ctx, level) else {
+    let Some(state) = place::state_for_placement(level.game_data(), &ctx, level) else {
         return false;
     };
     if !level.can_survive(state, target) || !is_unobstructed(level, state, target) {

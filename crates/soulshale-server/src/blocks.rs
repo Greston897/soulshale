@@ -45,7 +45,8 @@ fn game_data_of<'scope, 'env>(
 ) -> GameData {
     let loot = scope.spawn(|| LootTables::load(packs.roots()));
     let mut tools = ToolTable::new(&|tag| tag_ids(packs, "minecraft:block", tag));
-    let enchantments = enchantment_ids(packs);
+    let registry_tags = registry_tags(packs);
+    let tags = soulshale_game::tags::GameTags::build(&registry_tags);
     let item_tags: HashMap<String, Vec<u16>> = tag_map(packs, "minecraft:item");
     let recipe_tags = item_tags.clone();
     let recipes = scope.spawn(move || {
@@ -55,9 +56,7 @@ fn game_data_of<'scope, 'env>(
             &plugin_recipes,
         )
     });
-    let block_tags = std::sync::Arc::new(sorted_block_tags(packs));
-    tools.set_block_tags(std::sync::Arc::clone(&block_tags));
-    let entity_tags: HashMap<String, Vec<u16>> = tag_map(packs, "minecraft:entity_type");
+    tools.set_block_tags(std::sync::Arc::clone(&tags.blocks));
     let enchants = enchantments_of(packs);
     install_registry_info(packs);
     let block_transformers = block_transformers(packs);
@@ -90,7 +89,6 @@ fn game_data_of<'scope, 'env>(
     );
     let jukebox_songs = jukebox_songs(packs);
     let banner_patterns = banner_patterns(packs);
-    let registry_tags = registry_tags(packs);
     enchanting.set_providers(
         &json_entries(packs, "minecraft:enchantment_provider"),
         &|tag| {
@@ -99,10 +97,6 @@ fn game_data_of<'scope, 'env>(
                 .unwrap_or_default()
         },
     );
-    let entity_tag_bits = soulshale_game::entity_tags::EntityTagBits::from_tags(
-        registry_tags.get("minecraft:entity_type"),
-    );
-    let place_tags = soulshale_game::block::place::tags::PlaceTags::from_tags(&block_tags);
     let variants = soulshale_game::mob::variants::Variants::load(
         &|registry| json_entries(packs, registry),
         &|tag| {
@@ -116,7 +110,7 @@ fn game_data_of<'scope, 'env>(
     let environment = environment(packs);
     let mut loot = loot.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
     log::info!("Loaded {} loot tables", loot.len());
-    loot.set_block_tags(std::sync::Arc::clone(&block_tags));
+    loot.set_block_tags(std::sync::Arc::clone(&tags.blocks));
     let trades = trades(packs, &loot);
     log::info!(
         "Loaded {} villager trades in {} trade sets",
@@ -127,14 +121,10 @@ fn game_data_of<'scope, 'env>(
         trades: std::sync::Arc::new(trades),
         tools,
         loot: std::sync::Arc::new(loot),
-        enchantments,
-        item_tags: std::sync::Arc::new(item_tags),
+        tags,
         trial_spawner_configs,
         block_transformers,
-        entity_tags,
         enchants,
-        enderman_holdable: tag_ids(packs, "minecraft:block", "minecraft:enderman_holdable"),
-        block_tags,
         recipes: std::sync::Arc::new(recipes),
         enchanting: std::sync::Arc::new(enchanting),
         banner_patterns,
@@ -144,8 +134,6 @@ fn game_data_of<'scope, 'env>(
         compostables: soulshale_game::block::composter::load_providers(packs.roots()),
         jukebox_songs,
         variants: std::sync::Arc::new(variants),
-        entity_tag_bits,
-        place_tags,
         environment: std::sync::Arc::new(environment),
         sulfur_archetypes: std::sync::Arc::new(soulshale_game::mob::SulfurArchetypes::load(
             &json_entries(packs, "minecraft:sulfur_cube_archetype"),
@@ -163,20 +151,6 @@ fn tag_ids(packs: &LoadedPacks, registry: &str, tag: &str) -> Vec<u16> {
         .collect()
 }
 
-/// The numeric id of each enchantment, by id.
-fn enchantment_ids(packs: &LoadedPacks) -> HashMap<String, u32> {
-    packs
-        .registry("minecraft:enchantment")
-        .map(|r| {
-            r.entries()
-                .iter()
-                .zip(0u32..)
-                .map(|(e, i)| (e.id.clone(), i))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 /// Every tag of `registry` with its [`tag_ids`].
 fn tag_map(packs: &LoadedPacks, registry: &str) -> HashMap<String, Vec<u16>> {
     packs
@@ -184,23 +158,6 @@ fn tag_map(packs: &LoadedPacks, registry: &str) -> HashMap<String, Vec<u16>> {
         .map(|tags| {
             tags.keys()
                 .map(|t| (t.clone(), tag_ids(packs, registry, t)))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Every block tag with its sorted, deduplicated [`tag_ids`].
-fn sorted_block_tags(packs: &LoadedPacks) -> HashMap<String, Vec<u16>> {
-    packs
-        .tags("minecraft:block")
-        .map(|tags| {
-            tags.keys()
-                .map(|t| {
-                    let mut ids = tag_ids(packs, "minecraft:block", t);
-                    ids.sort_unstable();
-                    ids.dedup();
-                    (t.clone(), ids)
-                })
                 .collect()
         })
         .unwrap_or_default()
@@ -490,6 +447,10 @@ impl PlayLevel for WorldLevel<'_> {
         Some(self.level)
     }
 
+    fn seeds(&self) -> &soulshale_game::mob::Seeds {
+        &self.level.seeds
+    }
+
     fn dimension(&self) -> &str {
         self.dimension
     }
@@ -558,7 +519,7 @@ impl PlayLevel for WorldLevel<'_> {
             return;
         }
         // `Level.playSound` seeds from `threadSafeRandom`, never from the level random.
-        let seed = soulshale_game::survival::sound_seed();
+        let seed = soulshale_game::survival::sound_seed(&self.level.seeds);
         // The handlers only ever exclude the acting player.
         let except = except.and(self.actor.map(|(id, _)| id));
         #[allow(clippy::as_conversions, reason = "the enum's wire ordinal")]
@@ -613,7 +574,7 @@ impl PlayLevel for WorldLevel<'_> {
         placing: &soulshale_game::gameplay_actions::Placing<'_>,
     ) -> bool {
         // `new EndCrystal(...)`: the UUID comes from the new entity's own random, not the level's.
-        let uuid = soulshale_game::mob::new_entity_uuid();
+        let uuid = soulshale_game::mob::new_entity_uuid(&self.level.seeds);
         soulshale_game::mob::boss::dragon::fight::use_end_crystal(self.level, uuid, on, placing)
     }
 

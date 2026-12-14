@@ -166,7 +166,7 @@ fn add_offers_from_set(
 ) {
     static TYPES: std::sync::OnceLock<crate::survival::damage::DamageTypes> =
         std::sync::OnceLock::new();
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = level.game_data() else {
         return;
     };
     let Some(set) = data.trades.sets.get(key) else {
@@ -189,7 +189,7 @@ fn add_offers_from_set(
         last_damage_player: None,
         source: None,
         types,
-        tags: &*data,
+        tags: data,
         attacker_enchantment_level: &no_level,
         ids: crate::loot::LootEntities::default(),
     };
@@ -238,7 +238,8 @@ fn add_offers_from_set(
             rng,
             additional_cost_allowed: true,
         };
-        data.trades.add_offers(set, &mut eval, &holder_set, offers);
+        data.trades
+            .add_offers(level.game_data(), set, &mut eval, &holder_set, offers);
     };
     // `LootContext.Builder.create(randomSequence)`: the set's sequence, else the level random.
     match set.random_sequence.as_deref() {
@@ -790,6 +791,7 @@ pub fn notify_trade_in_level(
             state_mut(m).merchant.offers = Some(offers);
             resend = update_special_prices(m);
             crate::effect::living::add_to_mob(
+                level.game_data(),
                 m,
                 crate::effect::EffectInstance::new(crate::effect::MobEffect::REGENERATION, 200, 0),
             );
@@ -806,9 +808,18 @@ pub fn notify_trade_in_level(
 /// `addFreshEntity(new ExperienceOrb(level, x, y, z, popXp))`: one orb of the whole value, not
 /// split or merged like `ExperienceOrb.award`.
 fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::paper_more::OrbCause) {
+    let seeds = level.seeds.clone();
     level.with_spawn_world(|entities, level, network_ids| {
         entities.with_orb_cause(cause, |entities| {
-            crate::experience_orb::spawn(entities, level, network_ids, pos, Vec3::ZERO, value)
+            crate::experience_orb::spawn(
+                &seeds,
+                entities,
+                level,
+                network_ids,
+                pos,
+                Vec3::ZERO,
+                value,
+            )
         });
     });
 }

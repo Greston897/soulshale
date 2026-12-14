@@ -161,7 +161,7 @@ impl Level {
                 continue;
             };
             if nbt.get_uuid("UUID").is_none() {
-                nbt.insert("UUID", Tag::uuid(crate::mob::new_uuid()));
+                nbt.insert("UUID", Tag::uuid(crate::mob::new_uuid(&self.seeds)));
             }
             if loaded {
                 self.load_entity(nbt);
@@ -382,7 +382,7 @@ impl Level {
     /// and `restoreFrom` the stored data. Returns the new entity.
     pub fn load_travelled_entity(&mut self, nbt: Compound) -> Option<EntityId> {
         let uuid = nbt.get_uuid("UUID")?;
-        self.next_entity_seed = Some(crate::mob::new_entity_seed());
+        self.next_entity_seed = Some(crate::mob::new_entity_seed(&self.seeds));
         let loaded = self.load_entity(nbt);
         self.next_entity_seed = None;
         if !loaded {
@@ -461,8 +461,18 @@ impl Level {
             nbt.get_uuid("UUID").map_or(0, |uuid| uuid as i64) ^ self.game_time()
         });
         let network_ids = Arc::clone(self.network_ids_arc());
+        let data = self.game_data_arc().cloned();
         let mut raw = None;
-        let Some(vehicle) = load_one(&mut self.entities, &network_ids, nbt, seed, next, &mut raw)?
+        let Some(vehicle) = load_one(
+            &self.seeds,
+            data.as_deref(),
+            &mut self.entities,
+            &network_ids,
+            nbt,
+            seed,
+            next,
+            &mut raw,
+        )?
         else {
             return Some(None);
         };
@@ -682,9 +692,9 @@ impl Level {
                 if leash.is_some() {
                     let mut m = m.clone();
                     m.pending_leash = leash;
-                    crate::mob::nbt::save_mob(&entity, &m)
+                    crate::mob::nbt::save_mob(self.game_data(), &entity, &m)
                 } else {
-                    crate::mob::nbt::save_mob(&entity, m)
+                    crate::mob::nbt::save_mob(self.game_data(), &entity, m)
                 }
             });
         }
@@ -1039,7 +1049,10 @@ impl Base {
     clippy::option_option,
     reason = "three outcomes like `EntityType.create`: not modelled, no entity, an entity"
 )]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn load_one(
+    seeds: &crate::mob::Seeds,
+    data: Option<&crate::player::play::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
@@ -1061,7 +1074,8 @@ fn load_one(
     };
     let foreign = crate::entities::foreign_entity_data(&nbt);
     let base = crate::mob::entity_nbt::base_keys(&nbt);
-    let Some(vehicle) = create_entity_in(ents, network_ids, nbt, seed, next, raw)? else {
+    let Some(vehicle) = create_entity_in(seeds, data, ents, network_ids, nbt, seed, next, raw)?
+    else {
         return Some(None);
     };
     crate::mob::entity_nbt::load_base(ents, vehicle, &base, false);
@@ -1076,12 +1090,24 @@ fn load_one(
 /// type). Its constructor takes the next entity seed. `None` when the kind is not modelled or
 /// the data makes no entity.
 pub fn load_detached(
+    seeds: &crate::mob::Seeds,
+    data: Option<&crate::player::play::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
 ) -> Option<EntityId> {
-    let seed = crate::mob::new_entity_seed();
-    load_one(ents, network_ids, nbt, seed, Some(seed), &mut None).flatten()
+    let seed = crate::mob::new_entity_seed(seeds);
+    load_one(
+        seeds,
+        data,
+        ents,
+        network_ids,
+        nbt,
+        seed,
+        Some(seed),
+        &mut None,
+    )
+    .flatten()
 }
 
 /// `EntityType.create` of a stored entity: `None` for kinds the game does not model,
@@ -1094,7 +1120,10 @@ pub fn load_detached(
     clippy::option_option,
     reason = "None: absent; Some(None): present but empty, like Vanilla's optional of an optional"
 )]
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn create_entity_in(
+    seeds: &crate::mob::Seeds,
+    game_data: Option<&crate::player::play::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
@@ -1127,8 +1156,9 @@ fn create_entity_in(
         new.rot = rot;
         return Some(Some(ents.spawn_special(new, data)));
     }
-    if let Some((kind, base, decor, flags)) = crate::decoration::load(&nbt) {
+    if let Some((kind, base, decor, flags)) = crate::decoration::load(seeds, &nbt) {
         let id = crate::decoration::spawn(
+            game_data,
             ents,
             network_ids,
             kind,
@@ -1162,19 +1192,19 @@ fn create_entity_in(
         }
         return Some(Some(id));
     }
-    if let Some((pos, velocity, uuid, orb)) = crate::mob::nbt::load_orb(&nbt) {
+    if let Some((pos, velocity, uuid, orb)) = crate::mob::nbt::load_orb(seeds, &nbt) {
         let mut new = NewEntity::new(ids::EXPERIENCE_ORB, network_ids.next(), uuid, pos);
         new.velocity = velocity;
         return Some(Some(ents.spawn_experience_orb(new, orb)));
     }
-    if let Some((e, data)) = crate::mob::nbt::load_arrow(&nbt, next) {
+    if let Some((e, data)) = crate::mob::nbt::load_arrow(seeds, &nbt, next) {
         let kind = crate::mob::projectile::arrow_of(&data.item).0;
         let mut new = NewEntity::new(kind, network_ids.next(), e.uuid, e.pos);
         new.velocity = e.velocity;
         new.rot = e.rot;
         return Some(Some(ents.spawn_arrow(new, data)));
     }
-    if let Some((e, data)) = crate::mob::missile::load(&nbt) {
+    if let Some((e, data)) = crate::mob::missile::load(seeds, game_data, &nbt) {
         let mut new = NewEntity::new(data.kind.type_id(), network_ids.next(), e.uuid, e.pos);
         new.velocity = e.velocity;
         new.rot = e.rot;
@@ -1209,8 +1239,8 @@ fn create_entity_in(
     let base = Base::load(&nbt);
     let network_id = network_ids.next();
     let uuid = base.uuid.unwrap_or_else(|| {
-        crate::mob::new_entity_seed();
-        crate::mob::new_uuid()
+        crate::mob::new_entity_seed(seeds);
+        crate::mob::new_uuid(seeds)
     });
     let mut new = NewEntity::new(kind, network_id, uuid, base.pos);
     new.velocity = base.motion;
@@ -1254,9 +1284,9 @@ fn create_entity_in(
             state,
             true,
             BlockPos::containing(base.pos.x, base.pos.y, base.pos.z),
-            crate::mob::new_entity_seed(),
+            crate::mob::new_entity_seed(seeds),
         );
-        crate::block::falling::load_data(&mut data, &nbt);
+        crate::block::falling::load_data(game_data, &mut data, &nbt);
         ents.spawn_falling_block(new, data)
     } else {
         let state = nbt

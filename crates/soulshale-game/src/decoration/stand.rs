@@ -323,7 +323,8 @@ pub fn spawn_stand(
 
 /// An armor stand made from `stack` in the level's entities, before its spawn event.
 fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> EntityId {
-    let seed = crate::mob::new_entity_seed();
+    let level_data = level.game_data_arc().cloned();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let mut m = MobData::new(Kind::ArmorStand, seed);
     state_mut(&mut m);
     m.y_body_rot = yaw;
@@ -331,7 +332,7 @@ fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> En
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Box::from);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&level.seeds);
     let rot = soulshale_world::entity::Rotation {
         y_rot: yaw,
         x_rot: 0.0,
@@ -339,13 +340,18 @@ fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> En
         y_head_rot: crate::mob::constructor_y_rot(seed),
     };
     let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, pos, rot, m);
-    apply_entity_data_component(&mut level.entities, id, stack);
+    apply_entity_data_component(level_data.as_deref(), &mut level.entities, id, stack);
     id
 }
 
 /// `EntityType.updateCustomEntityTag`: the `entity_data` component of the item merged into the
 /// new entity's data.
-pub fn apply_entity_data_component(ents: &mut Entities, id: EntityId, stack: &ItemStack) {
+pub fn apply_entity_data_component(
+    game_data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    stack: &ItemStack,
+) {
     use soulshale_protocol::components::ids;
     let mut data = match stack.component(ids::ENTITY_DATA) {
         Some(wire) => match soulshale_protocol::components_nbt::to_nbt(
@@ -373,7 +379,7 @@ pub fn apply_entity_data_component(ents: &mut Entities, id: EntityId, stack: &It
     if data.is_empty() && ents.mob(id).is_none() {
         return;
     }
-    let Some(mut tag) = save_any(ents, id) else {
+    let Some(mut tag) = save_any(game_data, ents, id) else {
         return;
     };
     let uuid = tag.get("UUID").cloned();
@@ -382,7 +388,7 @@ pub fn apply_entity_data_component(ents: &mut Entities, id: EntityId, stack: &It
         tag.insert("UUID", u);
     }
     let (game_time, day_time) = (ents.game_time, ents.day_time);
-    if !super::apply_nbt(ents, id, &tag)
+    if !super::apply_nbt(game_data, ents, id, &tag)
         && let Some(m) = ents.mob_mut(id)
     {
         crate::mob::nbt::apply_mob(m, &tag, game_time, day_time);
@@ -403,18 +409,22 @@ pub(crate) fn merge(into: &mut Compound, from: &Compound) {
 }
 
 /// `PREVENT_EQUIPMENT_DROP` (Curse of Vanishing).
-fn prevents_drop(stack: &ItemStack) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.prevents_equipment_drop(stack))
+fn prevents_drop(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    data.is_some_and(|d| d.prevents_equipment_drop(stack))
 }
 
 /// The stored data of a decoration or decor family mob (for merging).
-fn save_any(ents: &Entities, id: EntityId) -> Option<Compound> {
+fn save_any(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    id: EntityId,
+) -> Option<Compound> {
     if let Some(c) = super::save(ents, id) {
         return Some(c);
     }
     let e = ents.store.get(id)?;
     let m = ents.mob(id)?;
-    Some(crate::mob::nbt::save_mob(&e, m))
+    Some(crate::mob::nbt::save_mob(data, &e, m))
 }
 
 /// `/data` and `/summon` on a live armor stand or mannequin: its data is read again from the
@@ -929,7 +939,7 @@ fn play_broken_sound(ents: &Entities, env: &mut Env<'_>, id: EntityId) {
             SoundSource::Neutral,
             1.0,
             1.0,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(env.seeds),
         );
     }
 }
@@ -1017,7 +1027,7 @@ fn broken_by_anything(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
         .map(|&s| std::mem::take(&mut m.equipment.items[usize::from(s.ordinal())]))
         .collect();
     for stack in items {
-        if !stack.is_empty() && !prevents_drop(&stack) {
+        if !stack.is_empty() && !prevents_drop(env.data, &stack) {
             pop_resource(env, above, stack);
         }
     }

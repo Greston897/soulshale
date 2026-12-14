@@ -334,7 +334,8 @@ fn state_for_connected_players(level: &mut Level, pos: BlockPos, range: f64) -> 
 
 /// A random item of the display loot table (`getRandomDisplayItemFromLootTable`).
 fn random_display_item(level: &mut Level, pos: BlockPos, table: &str) -> ItemStack {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return ItemStack::EMPTY;
     };
     let mut items = Vec::new();
@@ -344,7 +345,13 @@ fn random_display_item(level: &mut Level, pos: BlockPos, table: &str) -> ItemSta
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    data.random_items(table, Some(origin), level.random(), &mut items);
+    data.random_items(
+        level_data.as_deref(),
+        table,
+        Some(origin),
+        level.random(),
+        &mut items,
+    );
     if items.is_empty() {
         return ItemStack::EMPTY;
     }

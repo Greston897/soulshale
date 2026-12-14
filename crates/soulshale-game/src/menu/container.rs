@@ -254,6 +254,7 @@ impl ContainerView<'_> {
     /// cancelled it: the caller skips the click and resends the menu.
     pub fn click_events(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         hooks: &dyn crate::hooks::GameHooks,
         player: u128,
         slot: i16,
@@ -278,6 +279,7 @@ impl ContainerView<'_> {
             return true;
         }
         super::craft_item_event(
+            data,
             hooks,
             info,
             self,
@@ -374,21 +376,21 @@ impl ContainerView<'_> {
     }
 
     /// `slotChangedCraftingGrid` of the crafting table.
-    fn craft_changed(&mut self) {
-        let result = crate::player::play::game_data().map_or(ItemStack::EMPTY, |d| {
+    fn craft_changed(&mut self, data: Option<&crate::player::play::GameData>) {
+        let result = data.map_or(ItemStack::EMPTY, |d| {
             let grid = self.menu.local.get(1..10).unwrap_or_default();
             let input = CraftingInput::of(3, 3, grid);
             d.recipes
                 .crafting_for_in(&input, &|m| {
                     crate::map::info(self.level, m).map(|i| i.scale)
                 })
-                .map(|r| d.recipes.assemble(r, &input))
+                .map(|r| d.recipes.assemble(data, r, &input))
                 .unwrap_or_default()
         });
         if let Some(slot) = self.menu.local.get_mut(0) {
             *slot = result.clone();
         }
-        let result = self.craft_prepare(result);
+        let result = self.craft_prepare(data, result);
         self.menu.state.set_remote(0, &result);
         self.menu.result_updates.push(result);
     }
@@ -397,7 +399,11 @@ impl ContainerView<'_> {
     /// like `slotChangedCraftingGrid` fires it: also between the crafts of a quick move, so a
     /// result plugins deny is not taken again. The handlers get the menu lent and read the grid
     /// as it is now. The result as they leave it.
-    fn craft_prepare(&mut self, result: ItemStack) -> ItemStack {
+    fn craft_prepare(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        result: ItemStack,
+    ) -> ItemStack {
         if self.menu.plugin || self.menu.preparing {
             return result;
         }
@@ -405,13 +411,14 @@ impl ContainerView<'_> {
             return result;
         };
         self.menu.preparing = true;
-        let new = super::craft_prepare_event_lent(&*hooks, self.menu.player, self, |view| {
-            let menu = &*view.menu;
-            (
-                menu.local.first().unwrap_or(&ItemStack::EMPTY),
-                (menu.local.get(1..10).unwrap_or_default(), 3, 3),
-            )
-        });
+        let new =
+            super::craft_prepare_event_lent(game_data, &*hooks, self.menu.player, self, |view| {
+                let menu = &*view.menu;
+                (
+                    menu.local.first().unwrap_or(&ItemStack::EMPTY),
+                    (menu.local.get(1..10).unwrap_or_default(), 3, 3),
+                )
+            });
         self.menu.preparing = false;
         let slot = self.menu.local.get_mut(0);
         match (new, slot) {
@@ -425,19 +432,19 @@ impl ContainerView<'_> {
         }
     }
 
-    fn can_smelt(&self, stack: &ItemStack) -> bool {
+    fn can_smelt(&self, data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
         let MenuKind::Furnace(kind) = self.menu.kind else {
             return false;
         };
-        crate::player::play::game_data().is_some_and(|d| d.recipes.is_cooking_input(kind, stack))
+        data.is_some_and(|d| d.recipes.is_cooking_input(kind, stack))
     }
 
-    fn is_fuel(&self, stack: &ItemStack) -> bool {
+    fn is_fuel(&self, data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
         let MenuKind::Furnace(kind) = self.menu.kind else {
             return false;
         };
         let fast = matches!(kind, CookingKind::Blasting | CookingKind::Smoking);
-        crate::player::play::game_data().is_some_and(|d| d.recipes.fuel(stack, fast).is_some())
+        data.is_some_and(|d| d.recipes.fuel(stack, fast).is_some())
     }
 
     /// Sends the crafting results computed during a click.
@@ -473,17 +480,27 @@ impl ContainerView<'_> {
     }
 
     /// `clickMenuButton`: whether the button did something.
-    pub fn button(&mut self, id: i32, drops: &mut Vec<Drop>) -> bool {
+    pub fn button(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        id: i32,
+        drops: &mut Vec<Drop>,
+    ) -> bool {
         match self.menu.kind {
             MenuKind::Lectern => self.lectern_button(id, drops),
-            _ => self.workstation_button(id),
+            _ => self.workstation_button(game_data, id),
         }
     }
 
     /// `FurnaceResultSlot.checkTakeAchievements`: `onCraftedBy` (the crafted statistic), then
     /// `awardUsedRecipesAndPopExperience`: the experience, the used recipes unlocked and
     /// `recipe_crafted` for each with the furnace's items.
-    fn furnace_take(&mut self, item: u16, count: i32) {
+    fn furnace_take(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        item: u16,
+        count: i32,
+    ) {
         /// The most experience a plugin may give.
         const MAX_XP: i64 = 100_000;
         if count > 0 && item != 0 {
@@ -503,7 +520,7 @@ impl ContainerView<'_> {
             ),
             _ => return,
         };
-        let known: Vec<String> = crate::player::play::game_data().map_or_else(Vec::new, |d| {
+        let known: Vec<String> = game_data.map_or_else(Vec::new, |d| {
             used.into_iter()
                 .filter(|id| d.recipes.cooking.iter().any(|r| r.id == *id))
                 .collect()
@@ -552,8 +569,14 @@ impl ContainerView<'_> {
     }
 
     /// `ResultSlot.onTake` of the crafting table.
-    fn take_crafted(&mut self, taken: &ItemStack, ctx: ClickContext, drops: &mut Vec<Drop>) {
-        let Some(data) = crate::player::play::game_data() else {
+    fn take_crafted(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        taken: &ItemStack,
+        ctx: ClickContext,
+        drops: &mut Vec<Drop>,
+    ) {
+        let Some(data) = game_data else {
             return;
         };
         let grid: Vec<ItemStack> = self.menu.local.get(1..10).unwrap_or_default().to_vec();
@@ -566,9 +589,12 @@ impl ContainerView<'_> {
         } else {
             taken
         };
-        self.inv
-            .crafted
-            .push(crate::inventory::crafted(counted, recipe, grid.clone()));
+        self.inv.crafted.push(crate::inventory::crafted(
+            game_data,
+            counted,
+            recipe,
+            grid.clone(),
+        ));
         let remaining = data.recipes.remainders(recipe, &input);
         for y in 0..input.height {
             for x in 0..input.width {
@@ -577,7 +603,14 @@ impl ContainerView<'_> {
                     .get(x + y * input.width)
                     .cloned()
                     .unwrap_or_default();
-                crate::inventory::take_ingredient(self, 1 + slot, replacement, ctx, drops);
+                crate::inventory::take_ingredient(
+                    game_data,
+                    self,
+                    1 + slot,
+                    replacement,
+                    ctx,
+                    drops,
+                );
             }
         }
     }
@@ -674,6 +707,7 @@ fn open_with(
     sink: &dyn PacketSink,
     plugin_items: Option<Vec<ItemStack>>,
 ) {
+    let level_data = level.game_data_arc().cloned();
     if inv.container.is_some() {
         close(inv, level, who, drops, Some(sink));
     }
@@ -821,7 +855,7 @@ fn open_with(
     inv.container = Some(Box::new(menu));
     with_view(inv, level, Vec3::default(), None, None, |view| {
         if view.menu.kind == MenuKind::Crafter {
-            view.crafter_changed();
+            view.crafter_changed(level_data.as_deref());
         }
         super::send_all(view, sink);
         // `openTradingScreen`: the offers follow the screen (none when there are none).
@@ -1193,7 +1227,7 @@ pub fn menu_still_valid(
             let block = level.block(menu.pos).block();
             // `AnvilMenu.isValidBlock`: any block of `#anvil`.
             let fits = if menu.kind == MenuKind::Anvil {
-                super::workstation::is_anvil_block(level.block(menu.pos))
+                super::workstation::is_anvil_block(level.game_data(), level.block(menu.pos))
             } else {
                 block == menu.block
             };

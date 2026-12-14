@@ -42,6 +42,8 @@ pub(crate) fn with_tick<R>(
         let blocks = LevelBlocks(level);
         let mut env = crate::survival::player::Env {
             types: &types,
+            data: None,
+            seeds: &crate::mob::Seeds::default(),
             facts: &facts,
             blocks: &blocks,
             rules: &rules,

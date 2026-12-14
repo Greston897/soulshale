@@ -397,7 +397,7 @@ impl LootWorld for LevelLootWorld<'_> {
         &self,
         entity: soulshale_world::entity::EntityId,
     ) -> Option<soulshale_nbt::Compound> {
-        crate::mob::entity_nbt::save_full(self.entities, entity)
+        crate::mob::entity_nbt::save_full(self.level.game_data(), self.entities, entity)
     }
 
     fn storage(&self, id: &str) -> Option<soulshale_nbt::Compound> {
@@ -678,7 +678,7 @@ pub struct LootTables {
     unsupported: Vec<String>,
     /// The block tags of the same packs (sorted block ids by tag id), for block predicates
     /// with a tag; `None`: the installed game data's.
-    block_tags: Option<std::sync::Arc<HashMap<String, Vec<u16>>>>,
+    block_tags: Option<std::sync::Arc<crate::tags::TagIndex>>,
     /// The tags of predicates, item modifiers and loot tables.
     tags: LootTags,
     /// The slot sources (`data/<ns>/slot_source/`) as JSON, parsed where they are used
@@ -890,16 +890,17 @@ enum BlockSet {
 }
 
 impl BlockSet {
-    fn contains(&self, block: BlockId, tags: Option<&HashMap<String, Vec<u16>>>) -> bool {
+    fn contains(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        block: BlockId,
+        tags: Option<&crate::tags::TagIndex>,
+    ) -> bool {
         match self {
             BlockSet::Ids(ids) => ids.contains(&block),
             BlockSet::Tag(tag) => match tags {
-                Some(tags) => tags
-                    .get(&**tag)
-                    .is_some_and(|v| v.binary_search(&block.0).is_ok()),
-                None => {
-                    crate::player::play::game_data().is_some_and(|d| d.block_in_tag(block.0, tag))
-                }
+                Some(tags) => tags.block_named(block.0, tag),
+                None => data.is_some_and(|d| d.block_in_tag(block.0, tag)),
             },
         }
     }
@@ -1381,10 +1382,15 @@ impl LootFunction {
     }
 
     /// `apply(stack, context)`.
-    pub fn apply(&self, eval: &mut LootEval<'_>, stack: &mut ItemStack) {
+    pub fn apply(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        eval: &mut LootEval<'_>,
+        stack: &mut ItemStack,
+    ) {
         let mut out = Vec::new();
         let mut e = eval.eval(&mut out);
-        e.apply(&self.0, stack);
+        e.apply(data, &self.0, stack);
     }
 }
 
@@ -1407,9 +1413,13 @@ impl LootCondition {
     }
 
     /// `test(context)`.
-    pub fn test(&self, eval: &mut LootEval<'_>) -> bool {
+    pub fn test(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        eval: &mut LootEval<'_>,
+    ) -> bool {
         let mut out = Vec::new();
-        eval.eval(&mut out).test(&self.0)
+        eval.eval(&mut out).test(data, &self.0)
     }
 }
 
@@ -1430,9 +1440,13 @@ impl LootInt {
     }
 
     /// `getInt(context)`.
-    pub fn sample(&self, eval: &mut LootEval<'_>) -> i32 {
+    pub fn sample(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        eval: &mut LootEval<'_>,
+    ) -> i32 {
         let mut out = Vec::new();
-        eval.eval(&mut out).int(&self.0)
+        eval.eval(&mut out).int(data, &self.0)
     }
 }
 
@@ -1453,9 +1467,13 @@ impl LootFloat {
     }
 
     /// `getFloat(context)`.
-    pub fn sample(&self, eval: &mut LootEval<'_>) -> f32 {
+    pub fn sample(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        eval: &mut LootEval<'_>,
+    ) -> f32 {
         let mut out = Vec::new();
-        eval.eval(&mut out).float(&self.0)
+        eval.eval(&mut out).float(data, &self.0)
     }
 }
 

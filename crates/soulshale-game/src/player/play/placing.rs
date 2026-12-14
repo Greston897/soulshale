@@ -53,7 +53,8 @@ impl Digging {
         {
             return false;
         }
-        let Some(mut state) = place::state_for_placement(place_ctx, &LevelReader(&*ctx.level))
+        let Some(mut state) =
+            place::state_for_placement(Some(ctx.data), place_ctx, &LevelReader(&*ctx.level))
         else {
             // The head's age is drawn before the placement turns out not to survive.
             if place::draws_growing_plant_age(place_ctx, &LevelReader(&*ctx.level)) {

@@ -98,7 +98,7 @@ pub(crate) fn spawn_mob(
             ctx.pos = pos;
             ctx.level = Some(level);
             ctx.env = env;
-            kinds::finalize_spawn(&mut m, &mut ctx, &mut random);
+            kinds::finalize_spawn(level.game_data(), &mut m, &mut ctx, &mut random);
         }
         *level.random() = random;
     }
@@ -132,7 +132,9 @@ pub(crate) fn spawn_mob(
 
 /// The trace detail of the entity `id` (see [`crate::trace`]); `name_of` gives the
 /// scenario names, `is_client` tells the packet-level players.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(crate) fn entity_detail(
+    data: Option<&soulshale_game::player::play::GameData>,
     ents: &Entities,
     id: EntityId,
     name_of: &dyn Fn(EntityId) -> Option<String>,
@@ -261,7 +263,7 @@ pub(crate) fn entity_detail(
         d.insert("targets".into(), running(m.kind, &m.targets.slots));
         // `getNavigation()`: a rider steering a mob vehicle reports the vehicle's.
         let nav = ents
-            .mob(soulshale_game::mob::nav_owner(ents, id))
+            .mob(soulshale_game::mob::nav_owner(data, ents, id))
             .map_or(&m.nav, |o| &o.nav);
         if let Some(path) = nav.path.as_ref().filter(|p| !p.is_done()) {
             let nodes: Vec<Value> = path

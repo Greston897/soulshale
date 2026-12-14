@@ -129,7 +129,7 @@ fn water_splash(entity: &EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'
         let _ = (r.next_double(), r.next_double());
         i += 1;
     }
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(env.seeds);
     let id = e.id();
     crate::survival::play_sound(
         env.out,
@@ -361,7 +361,7 @@ fn apply_step(
     if step.freeze {
         // `InsideBlockEffectType.FREEZE`.
         player.survival.in_powder_snow = true;
-        if player_can_freeze(player) && !freeze::freeze_locked(entity) {
+        if player_can_freeze(env.data, player) && !freeze::freeze_locked(entity) {
             let s = &mut player.survival;
             s.ticks_frozen = (s.ticks_frozen + 1).min(crate::mob::living::TICKS_TO_FREEZE);
         }
@@ -393,7 +393,7 @@ fn apply_step(
         if hurt(entity, player, env, source, 4.0) {
             // `lavaHurt`: the player's own random.
             let pitch = 2.0 + player.survival.random.next_float() * 0.4;
-            let seed = crate::survival::sound_seed();
+            let seed = crate::survival::sound_seed(env.seeds);
             play_sound(
                 env.out,
                 None,
@@ -640,7 +640,7 @@ pub(super) fn apply_block_effects(
         // `playEntityOnFireExtinguishedSound`: the player's own random.
         let r = &mut player.survival.random;
         let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(env.seeds);
         play_sound(
             env.out,
             Some(id),
@@ -677,14 +677,22 @@ fn combust(
         Some(ticks)
     };
     if let Some(ticks) = ticks {
-        ignite_for_ticks(player, ticks);
+        ignite_for_ticks(env.data, player, ticks);
     }
 }
 
 /// `igniteForTicks`.
-fn ignite_for_ticks(player: &mut PlayerData, ticks: i32) {
-    let burning =
-        crate::player::play::equipment_attribute(&player.inventory, "minecraft:burning_time", 1.0);
+fn ignite_for_ticks(
+    data: Option<&crate::player::play::GameData>,
+    player: &mut PlayerData,
+    ticks: i32,
+) {
+    let burning = crate::player::play::equipment_attribute(
+        data,
+        &player.inventory,
+        "minecraft:burning_time",
+        1.0,
+    );
     let ticks = crate::mob::attack::burning_ticks(ticks, burning);
     let s = &mut player.survival;
     if s.fire_ticks < ticks {

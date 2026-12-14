@@ -236,21 +236,31 @@ pub trait MenuSlots {
     fn item_mut(&mut self, slot: usize) -> Option<&mut ItemStack>;
     /// `Container.setItem` of the slot's container (with its own reactions, e.g. a crafting
     /// grid recomputing its result).
-    fn set_item(&mut self, slot: usize, stack: ItemStack);
+    fn set_item(
+        &mut self,
+        _data: Option<&crate::player::play::GameData>,
+        slot: usize,
+        stack: ItemStack,
+    );
     /// `Slot.setChanged`.
-    fn set_changed(&mut self, _slot: usize) {}
+    fn set_changed(&mut self, _data: Option<&crate::player::play::GameData>, _slot: usize) {}
     /// `slotsChanged(player.getInventory())`, what a bundle calls after it changed a stack in
     /// place: crafting grids recompute their result, other menus their own reactions.
-    fn inventory_slots_changed(&mut self) {}
+    fn inventory_slots_changed(&mut self, _data: Option<&crate::player::play::GameData>) {}
     /// What a slot does in `setByPlayer(stack, previous)` before it sets the stack
     /// (`ArmorSlot`: the owner's `onEquipItem`).
     fn before_set_by_player(&mut self, _slot: usize, _stack: &ItemStack, _previous: &ItemStack) {}
     /// `Slot.mayPlace`.
-    fn may_place(&self, _slot: usize, _stack: &ItemStack) -> bool {
+    fn may_place(
+        &self,
+        _data: Option<&crate::player::play::GameData>,
+        _slot: usize,
+        _stack: &ItemStack,
+    ) -> bool {
         true
     }
     /// `Slot.mayPickup`.
-    fn may_pickup(&self, _slot: usize) -> bool {
+    fn may_pickup(&self, _data: Option<&crate::player::play::GameData>, _slot: usize) -> bool {
         true
     }
     /// `Slot.getMaxStackSize()`.
@@ -267,7 +277,12 @@ pub trait MenuSlots {
     }
     /// `Slot.remove(amount)` (`Container.removeItem`; `ResultContainer.removeItem` takes the
     /// whole stack).
-    fn remove(&mut self, slot: usize, amount: i32) -> ItemStack {
+    fn remove(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        slot: usize,
+        amount: i32,
+    ) -> ItemStack {
         let amount = if self.result_container(slot) {
             i32::MAX
         } else {
@@ -278,29 +293,47 @@ pub trait MenuSlots {
             .map(|s| s.split(amount))
             .unwrap_or_default();
         if !taken.is_empty() {
-            self.slot_contents_changed(slot);
+            self.slot_contents_changed(data, slot);
         }
         taken
     }
     /// What a container does when one of its slots changed outside `set_item` (a crafting
     /// grid recomputes its result).
-    fn slot_contents_changed(&mut self, _slot: usize) {}
+    fn slot_contents_changed(
+        &mut self,
+        _data: Option<&crate::player::play::GameData>,
+        _slot: usize,
+    ) {
+    }
     /// `Slot.onTake`.
     fn on_take(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         slot: usize,
         _taken: &mut ItemStack,
         _ctx: ClickContext,
         _drops: &mut Vec<Drop>,
     ) {
-        self.set_changed(slot);
+        self.set_changed(data, slot);
     }
     /// `Slot.onQuickCraft(picked, count)` (stats of result slots).
-    fn on_quick_craft(&mut self, _slot: usize, _count: i32) {}
+    fn on_quick_craft(
+        &mut self,
+        _data: Option<&crate::player::play::GameData>,
+        _slot: usize,
+        _count: i32,
+    ) {
+    }
     /// `Slot.onSwapCraft(count)`.
     fn on_swap_craft(&mut self, _slot: usize, _count: i32) {}
     /// `AbstractContainerMenu.quickMoveStack` (shift click).
-    fn quick_move(&mut self, slot: usize, ctx: ClickContext, drops: &mut Vec<Drop>) -> ItemStack;
+    fn quick_move(
+        &mut self,
+        _data: Option<&crate::player::play::GameData>,
+        slot: usize,
+        ctx: ClickContext,
+        drops: &mut Vec<Drop>,
+    ) -> ItemStack;
     /// `canDragTo`.
     fn can_drag_to(&self, _slot: usize) -> bool {
         true
@@ -322,53 +355,65 @@ pub trait MenuSlots {
 }
 
 /// `Slot.setByPlayer(stack)` = `set`: the container's `setItem`, then `setChanged`.
-pub fn set_by_player<S: MenuSlots + ?Sized>(s: &mut S, slot: usize, stack: ItemStack) {
+pub fn set_by_player<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
+    s: &mut S,
+    slot: usize,
+    stack: ItemStack,
+) {
     let previous = s.item(slot).clone();
-    set_by_player_from(s, slot, stack, &previous);
+    set_by_player_from(data, s, slot, stack, &previous);
 }
 
 /// `Slot.setByPlayer(stack, previous)`.
 pub fn set_by_player_from<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     slot: usize,
     stack: ItemStack,
     previous: &ItemStack,
 ) {
     s.before_set_by_player(slot, &stack, previous);
-    s.set_item(slot, stack);
-    s.set_changed(slot);
+    s.set_item(data, slot, stack);
+    s.set_changed(data, slot);
 }
 
 /// `Slot.allowModification`.
-fn allow_modification<S: MenuSlots + ?Sized>(s: &S, slot: usize) -> bool {
-    s.may_pickup(slot) && s.may_place(slot, s.item(slot))
+fn allow_modification<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
+    s: &S,
+    slot: usize,
+) -> bool {
+    s.may_pickup(data, slot) && s.may_place(data, slot, s.item(slot))
 }
 
 /// `Slot.tryRemove`.
 pub fn try_remove<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     slot: usize,
     amount: i32,
     max_amount: i32,
 ) -> Option<ItemStack> {
-    if !s.may_pickup(slot) {
+    if !s.may_pickup(data, slot) {
         return None;
     }
-    if !allow_modification(s, slot) && max_amount < s.item(slot).count {
+    if !allow_modification(data, s, slot) && max_amount < s.item(slot).count {
         return None;
     }
-    let removed = s.remove(slot, amount.min(max_amount));
+    let removed = s.remove(data, slot, amount.min(max_amount));
     if removed.is_empty() {
         return None;
     }
     if s.item(slot).is_empty() {
-        set_by_player_from(s, slot, ItemStack::EMPTY, &removed);
+        set_by_player_from(data, s, slot, ItemStack::EMPTY, &removed);
     }
     Some(removed)
 }
 
 /// `Slot.safeTake`.
 pub fn safe_take<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     slot: usize,
     amount: i32,
@@ -376,9 +421,9 @@ pub fn safe_take<S: MenuSlots + ?Sized>(
     ctx: ClickContext,
     drops: &mut Vec<Drop>,
 ) -> ItemStack {
-    match try_remove(s, slot, amount, max_amount) {
+    match try_remove(data, s, slot, amount, max_amount) {
         Some(mut taken) => {
-            s.on_take(slot, &mut taken, ctx, drops);
+            s.on_take(data, slot, &mut taken, ctx, drops);
             taken
         }
         None => ItemStack::EMPTY,
@@ -387,12 +432,13 @@ pub fn safe_take<S: MenuSlots + ?Sized>(
 
 /// `Slot.safeInsert(input, amount)`: moves up to `amount` of `input` into the slot.
 pub fn safe_insert<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     slot: usize,
     input: &mut ItemStack,
     amount: i32,
 ) {
-    if input.is_empty() || !s.may_place(slot, input) {
+    if input.is_empty() || !s.may_place(data, slot, input) {
         return;
     }
     let in_slot = s.item(slot).clone();
@@ -404,16 +450,17 @@ pub fn safe_insert<S: MenuSlots + ?Sized>(
     }
     if in_slot.is_empty() {
         let part = input.split(n);
-        set_by_player(s, slot, part);
+        set_by_player(data, s, slot, part);
     } else if in_slot.same_item_same_components(input) {
         input.shrink(n);
         let grown = in_slot.with_count(in_slot.count.saturating_add(n));
-        set_by_player(s, slot, grown);
+        set_by_player(data, s, slot, grown);
     }
 }
 
 /// `moveItemStackTo(stack, start, end, backwards)`.
 pub fn move_to<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     stack: &mut ItemStack,
     start: usize,
@@ -446,14 +493,14 @@ pub fn move_to<S: MenuSlots + ?Sized>(
                 if let Some(t) = s.item_mut(dest) {
                     t.count = total;
                 }
-                s.set_changed(dest);
+                s.set_changed(data, dest);
                 changed = true;
             } else if count < max {
                 stack.shrink(max - count);
                 if let Some(t) = s.item_mut(dest) {
                     t.count = max;
                 }
-                s.set_changed(dest);
+                s.set_changed(data, dest);
                 changed = true;
             }
         }
@@ -461,11 +508,11 @@ pub fn move_to<S: MenuSlots + ?Sized>(
     if !stack.is_empty() {
         for i in 0..n {
             let dest = order(i);
-            if s.item(dest).is_empty() && s.may_place(dest, stack) {
+            if s.item(dest).is_empty() && s.may_place(data, dest, stack) {
                 let max = s.max_stack(dest, stack);
                 let part = stack.split(stack.count.min(max));
-                set_by_player(s, dest, part);
-                s.set_changed(dest);
+                set_by_player(data, s, dest, part);
+                s.set_changed(data, dest);
                 changed = true;
                 break;
             }
@@ -478,6 +525,7 @@ pub fn move_to<S: MenuSlots + ?Sized>(
 /// returns the original stack if anything moved, else the empty stack (which ends the shift
 /// click loop).
 pub fn finish_quick_move<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     slot: usize,
     stack: ItemStack,
@@ -485,7 +533,7 @@ pub fn finish_quick_move<S: MenuSlots + ?Sized>(
     ctx: ClickContext,
     drops: &mut Vec<Drop>,
 ) -> ItemStack {
-    finish_quick_move_taking(s, slot, stack, original, Taken::Rest, ctx, drops)
+    finish_quick_move_taking(data, s, slot, stack, original, Taken::Rest, ctx, drops)
 }
 
 /// What `slot.onTake` of a `quickMoveStack` gets.
@@ -498,7 +546,9 @@ pub enum Taken {
 }
 
 /// [`finish_quick_move`] whose `onTake` gets `taken`.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn finish_quick_move_taking<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     slot: usize,
     stack: ItemStack,
@@ -509,13 +559,13 @@ pub fn finish_quick_move_taking<S: MenuSlots + ?Sized>(
 ) -> ItemStack {
     let same_count = stack.count == original.count;
     if stack.is_empty() {
-        set_by_player(s, slot, ItemStack::EMPTY);
+        set_by_player(data, s, slot, ItemStack::EMPTY);
     } else {
         // Vanilla changed the slot's stack in place: no `setItem`.
         if let Some(target) = s.item_mut(slot) {
             *target = stack.clone();
         }
-        s.set_changed(slot);
+        s.set_changed(data, slot);
     }
     if same_count {
         return ItemStack::EMPTY;
@@ -524,7 +574,7 @@ pub fn finish_quick_move_taking<S: MenuSlots + ?Sized>(
         Taken::Rest => stack,
         Taken::Original => original.clone(),
     };
-    s.on_take(slot, &mut taken, ctx, drops);
+    s.on_take(data, slot, &mut taken, ctx, drops);
     original.clone()
 }
 
@@ -630,8 +680,13 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
 
 /// The id of the crafting recipe a `width` × `height` grid makes (empty for none): the `key`
 /// of craft events.
-fn crafting_recipe_id(grid: &[ItemStack], width: usize, height: usize) -> String {
-    let Some(data) = crate::player::play::game_data() else {
+fn crafting_recipe_id(
+    game_data: Option<&crate::player::play::GameData>,
+    grid: &[ItemStack],
+    width: usize,
+    height: usize,
+) -> String {
+    let Some(data) = game_data else {
         return String::new();
     };
     let input = crate::recipe::CraftingInput::of(width, height, grid);
@@ -655,6 +710,7 @@ pub type CraftParts<'a> = (
 /// ([`crate::hooks::LentMenu`]). `false` when cancelled.
 #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn craft_item_event<L: crate::hooks::LentMenu>(
+    data: Option<&crate::player::play::GameData>,
     hooks: &dyn crate::hooks::GameHooks,
     info: MenuEventInfo<'_>,
     lent: &mut L,
@@ -679,7 +735,7 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
     }
     let mut ev = crate::hooks::Event {
         entity: info.player,
-        key: crafting_recipe_id(grid.0, grid.1, grid.2),
+        key: crafting_recipe_id(data, grid.0, grid.1, grid.2),
         value: i64::from(slot),
         extra: i64::from(button),
         cause: click_code(input),
@@ -695,13 +751,14 @@ pub fn craft_item_event<L: crate::hooks::LentMenu>(
 /// `CRAFT_PREPARE` (Bukkit's `PrepareItemCraftEvent`) for the crafting result just computed
 /// from `grid` (`width` × `height`): the result as plugins change it (`None`: unchanged).
 pub fn craft_prepare_event(
+    data: Option<&crate::player::play::GameData>,
     hooks: &dyn crate::hooks::GameHooks,
     world: crate::hooks::HookWorld<'_>,
     player: u128,
     result: &ItemStack,
     grid: (&[ItemStack], usize, usize),
 ) -> Option<ItemStack> {
-    let mut ev = craft_prepare(hooks, player, result, grid)?;
+    let mut ev = craft_prepare(data, hooks, player, result, grid)?;
     hooks.event(world, &mut ev);
     ev.item_out.as_deref().and_then(crate::hooks::parse_item)
 }
@@ -710,19 +767,21 @@ pub fn craft_prepare_event(
 /// grid of `lent`, which the handlers get lent ([`crate::hooks::LentMenu`]) so that they read
 /// the grid as it is now (Bukkit's `CraftingInventory.getMatrix`).
 pub fn craft_prepare_event_lent<L: crate::hooks::LentMenu>(
+    data: Option<&crate::player::play::GameData>,
     hooks: &dyn crate::hooks::GameHooks,
     player: u128,
     lent: &mut L,
     parts: impl for<'a> FnOnce(&'a L) -> (&'a ItemStack, (&'a [ItemStack], usize, usize)),
 ) -> Option<ItemStack> {
     let (result, grid) = parts(lent);
-    let mut ev = craft_prepare(hooks, player, result, grid)?;
+    let mut ev = craft_prepare(data, hooks, player, result, grid)?;
     hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, player, lent);
     ev.item_out.as_deref().and_then(crate::hooks::parse_item)
 }
 
 /// The `CRAFT_PREPARE` event of a crafting result, `None` when no handler wants it.
 fn craft_prepare(
+    data: Option<&crate::player::play::GameData>,
     hooks: &dyn crate::hooks::GameHooks,
     player: u128,
     result: &ItemStack,
@@ -733,7 +792,7 @@ fn craft_prepare(
     }
     Some(crate::hooks::Event {
         entity: player,
-        key: crafting_recipe_id(grid.0, grid.1, grid.2),
+        key: crafting_recipe_id(data, grid.0, grid.1, grid.2),
         item: crate::hooks::item_snbt(result),
         ..crate::hooks::Event::new(crate::hooks::EventKind::CraftPrepare)
     })
@@ -761,6 +820,7 @@ pub fn is_valid_slot_index<S: MenuSlots + ?Sized>(s: &S, slot: i16) -> bool {
 /// `AbstractContainerMenu.doClick`. Dropped stacks go to `drops`. The slot index must have
 /// passed [`is_valid_slot_index`].
 pub fn click<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     slot: i16,
     button: i8,
@@ -772,7 +832,7 @@ pub fn click<S: MenuSlots + ?Sized>(
     s.state().creative = ctx.infinite;
     let index = usize::try_from(slot).ok().filter(|&i| i < s.slot_count());
     if input == ContainerInput::QuickCraft {
-        quick_craft(s, index, button, ctx, drops);
+        quick_craft(data, s, index, button, ctx, drops);
         return;
     }
     if s.state_ref().quickcraft_status != 0 {
@@ -801,25 +861,25 @@ pub fn click<S: MenuSlots + ?Sized>(
                 return;
             };
             if input == ContainerInput::QuickMove {
-                if !s.may_pickup(index) {
+                if !s.may_pickup(data, index) {
                     return;
                 }
-                let mut clicked = s.quick_move(index, ctx, drops);
+                let mut clicked = s.quick_move(data, index, ctx, drops);
                 while !clicked.is_empty() && same_item(s.item(index), &clicked) {
-                    clicked = s.quick_move(index, ctx, drops);
+                    clicked = s.quick_move(data, index, ctx, drops);
                 }
                 return;
             }
-            if !bundle_override(s, index, primary, ctx, drops) {
-                pickup(s, index, primary, ctx, drops);
+            if !bundle_override(data, s, index, primary, ctx, drops) {
+                pickup(data, s, index, primary, ctx, drops);
             }
-            s.set_changed(index);
+            s.set_changed(data, index);
         }
         ContainerInput::Swap if (0..9).contains(&button) || button == 40 => {
             let (Some(index), Ok(source_index)) = (index, usize::try_from(button)) else {
                 return;
             };
-            swap(s, index, source_index, ctx, drops);
+            swap(data, s, index, source_index, ctx, drops);
         }
         ContainerInput::Clone if ctx.infinite && s.state_ref().carried.is_empty() => {
             let Some(index) = index else {
@@ -836,7 +896,7 @@ pub fn click<S: MenuSlots + ?Sized>(
                 return;
             };
             let amount = if button == 0 { 1 } else { s.item(index).count };
-            let mut taken = safe_take(s, index, amount, i32::MAX, ctx, drops);
+            let mut taken = safe_take(data, s, index, amount, i32::MAX, ctx, drops);
             let item_id = taken.item;
             let first = !taken.is_empty();
             if first {
@@ -847,7 +907,7 @@ pub fn click<S: MenuSlots + ?Sized>(
             }
             if button == 1 && first {
                 while !s.item(index).is_empty() && s.item(index).item == item_id {
-                    let taken = safe_take(s, index, amount, i32::MAX, ctx, drops);
+                    let taken = safe_take(data, s, index, amount, i32::MAX, ctx, drops);
                     if taken.is_empty() {
                         break;
                     }
@@ -862,7 +922,7 @@ pub fn click<S: MenuSlots + ?Sized>(
             let Some(index) = index else {
                 return;
             };
-            pickup_all(s, index, button, ctx, drops);
+            pickup_all(data, s, index, button, ctx, drops);
         }
         _ => {}
     }
@@ -870,6 +930,7 @@ pub fn click<S: MenuSlots + ?Sized>(
 
 /// The `QUICK_CRAFT` (drag) branch of `doClick`.
 fn quick_craft<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     index: Option<usize>,
     button: i32,
@@ -902,7 +963,7 @@ fn quick_craft<S: MenuSlots + ?Sized>(
         let kind = s.state_ref().quickcraft_type;
         let n = s.state_ref().quickcraft_slots.len();
         if can_quick_replace(s, index, &carried, true)
-            && s.may_place(index, &carried)
+            && s.may_place(data, index, &carried)
             && (kind == 2 || usize::try_from(carried.count).is_ok_and(|c| c > n))
             && s.can_drag_to(index)
             && !s.state_ref().quickcraft_slots.contains(&index)
@@ -918,6 +979,7 @@ fn quick_craft<S: MenuSlots + ?Sized>(
             let kind = st.quickcraft_type;
             st.reset_quickcraft();
             click(
+                data,
                 s,
                 i16::try_from(only).unwrap_or(CLICKED_OUTSIDE),
                 i8::try_from(kind).unwrap_or(0),
@@ -939,7 +1001,7 @@ fn quick_craft<S: MenuSlots + ?Sized>(
         for &slot in &slots {
             let carried = s.state_ref().carried.clone();
             if can_quick_replace(s, slot, &carried, true)
-                && s.may_place(slot, &carried)
+                && s.may_place(data, slot, &carried)
                 && (kind == 2 || carried.count >= n)
                 && s.can_drag_to(slot)
             {
@@ -953,7 +1015,7 @@ fn quick_craft<S: MenuSlots + ?Sized>(
                 };
                 let new_count = place.saturating_add(carry).min(max);
                 remaining -= new_count - carry;
-                set_by_player(s, slot, source.with_count(new_count));
+                set_by_player(data, s, slot, source.with_count(new_count));
             }
         }
         let st = s.state();
@@ -968,6 +1030,7 @@ fn quick_craft<S: MenuSlots + ?Sized>(
 /// (`BundleItem.overrideStackedOnOther` of the carried stack, then
 /// `overrideOtherStackedOnMe` of the clicked one). Returns whether the click was handled.
 fn bundle_override<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     index: usize,
     primary: bool,
@@ -985,9 +1048,9 @@ fn bundle_override<S: MenuSlots + ?Sized>(
             let moved = match bundle::item_weight(&clicked) {
                 Some(w) if bundle::can_be_in_bundle(&clicked) => {
                     let max = contents.max_amount(w);
-                    match try_remove(s, index, clicked.count, max) {
+                    match try_remove(data, s, index, clicked.count, max) {
                         Some(mut taken) => {
-                            s.on_take(index, &mut taken, ctx, drops);
+                            s.on_take(data, index, &mut taken, ctx, drops);
                             contents.try_insert(&mut taken)
                         }
                         None => 0,
@@ -1004,7 +1067,7 @@ fn bundle_override<S: MenuSlots + ?Sized>(
         } else if !primary && clicked.is_empty() {
             if let Some(mut one) = contents.remove_one() {
                 let count = one.count;
-                safe_insert(s, index, &mut one, count);
+                safe_insert(data, s, index, &mut one, count);
                 if one.count > 0 {
                     contents.try_insert(&mut one);
                 } else {
@@ -1018,7 +1081,7 @@ fn bundle_override<S: MenuSlots + ?Sized>(
             let keep = contents.store(&mut carried);
             s.inventory().bundle_selection = keep;
             s.state().carried = carried;
-            s.inventory_slots_changed();
+            s.inventory_slots_changed(data);
             return true;
         }
     }
@@ -1037,13 +1100,13 @@ fn bundle_override<S: MenuSlots + ?Sized>(
     }
     let mut carried = carried;
     if primary {
-        if allow_modification(s, index) && contents.try_insert(&mut carried) > 0 {
+        if allow_modification(data, s, index) && contents.try_insert(&mut carried) > 0 {
             s.state().sounds.push(Sound::Insert);
         } else {
             s.state().sounds.push(Sound::InsertFail);
         }
     } else if carried.is_empty() {
-        if allow_modification(s, index)
+        if allow_modification(data, s, index)
             && let Some(removed) = contents.remove_one()
         {
             s.state().sounds.push(Sound::RemoveOne);
@@ -1060,12 +1123,13 @@ fn bundle_override<S: MenuSlots + ?Sized>(
         *slot = bundle_stack;
     }
     s.state().carried = carried;
-    s.inventory_slots_changed();
+    s.inventory_slots_changed(data);
     true
 }
 
 /// The `PICKUP` branch of `doClick` on a slot (without bundle overrides).
 fn pickup<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     index: usize,
     primary: bool,
@@ -1078,37 +1142,37 @@ fn pickup<S: MenuSlots + ?Sized>(
         if !carried.is_empty() {
             let amount = if primary { carried.count } else { 1 };
             let mut carried = std::mem::take(&mut s.state().carried);
-            safe_insert(s, index, &mut carried, amount);
+            safe_insert(data, s, index, &mut carried, amount);
             s.state().carried = carried;
         }
-    } else if s.may_pickup(index) {
+    } else if s.may_pickup(data, index) {
         if carried.is_empty() {
             let amount = if primary {
                 clicked.count
             } else {
                 (clicked.count + 1) / 2
             };
-            if let Some(mut taken) = try_remove(s, index, amount, i32::MAX) {
+            if let Some(mut taken) = try_remove(data, s, index, amount, i32::MAX) {
                 s.state().carried = taken.clone();
-                s.on_take(index, &mut taken, ctx, drops);
+                s.on_take(data, index, &mut taken, ctx, drops);
                 // `onTake` changed the carried stack itself (map post-processing).
                 s.state().carried = taken;
             }
-        } else if s.may_place(index, &carried) {
+        } else if s.may_place(data, index, &carried) {
             if clicked.same_item_same_components(&carried) {
                 let amount = if primary { carried.count } else { 1 };
                 let mut carried = std::mem::take(&mut s.state().carried);
-                safe_insert(s, index, &mut carried, amount);
+                safe_insert(data, s, index, &mut carried, amount);
                 s.state().carried = carried;
             } else if carried.count <= s.max_stack(index, &carried) {
                 s.state().carried = clicked;
-                set_by_player(s, index, carried);
+                set_by_player(data, s, index, carried);
             }
         } else if clicked.same_item_same_components(&carried) {
             let space = item::max_stack_size(&carried) - carried.count;
-            if let Some(mut taken) = try_remove(s, index, clicked.count, space) {
+            if let Some(mut taken) = try_remove(data, s, index, clicked.count, space) {
                 // `onTake` first: a cancelled trade takes the stack back.
-                s.on_take(index, &mut taken, ctx, drops);
+                s.on_take(data, index, &mut taken, ctx, drops);
                 s.state().carried.grow(taken.count);
             }
         }
@@ -1117,6 +1181,7 @@ fn pickup<S: MenuSlots + ?Sized>(
 
 /// The `SWAP` branch of `doClick` (number keys and F).
 fn swap<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     index: usize,
     source_index: usize,
@@ -1129,34 +1194,34 @@ fn swap<S: MenuSlots + ?Sized>(
         return;
     }
     if source.is_empty() {
-        if s.may_pickup(index) {
+        if s.may_pickup(data, index) {
             s.inventory().set(source_index, target.clone());
             s.on_swap_craft(index, target.count);
-            set_by_player(s, index, ItemStack::EMPTY);
+            set_by_player(data, s, index, ItemStack::EMPTY);
             let mut taken = target;
-            s.on_take(index, &mut taken, ctx, drops);
+            s.on_take(data, index, &mut taken, ctx, drops);
             s.inventory().set(source_index, taken);
         }
     } else if target.is_empty() {
-        if s.may_place(index, &source) {
+        if s.may_place(data, index, &source) {
             let max = s.max_stack(index, &source);
             if source.count > max {
                 let part = source.split(max);
                 s.inventory().set(source_index, source);
-                set_by_player(s, index, part);
+                set_by_player(data, s, index, part);
             } else {
                 s.inventory().set(source_index, ItemStack::EMPTY);
-                set_by_player(s, index, source);
+                set_by_player(data, s, index, source);
             }
         }
-    } else if s.may_pickup(index) && s.may_place(index, &source) {
+    } else if s.may_pickup(data, index) && s.may_place(data, index, &source) {
         let max = s.max_stack(index, &source);
         if source.count > max {
             let part = source.split(max);
             s.inventory().set(source_index, source);
-            set_by_player(s, index, part);
+            set_by_player(data, s, index, part);
             let mut rest = target;
-            s.on_take(index, &mut rest, ctx, drops);
+            s.on_take(data, index, &mut rest, ctx, drops);
             if !s.inventory().add(None, &mut rest, ctx.infinite) || !rest.is_empty() {
                 drops.push(Drop {
                     stack: rest,
@@ -1165,9 +1230,9 @@ fn swap<S: MenuSlots + ?Sized>(
             }
         } else {
             s.inventory().set(source_index, target.clone());
-            set_by_player(s, index, source);
+            set_by_player(data, s, index, source);
             let mut taken = target;
-            s.on_take(index, &mut taken, ctx, drops);
+            s.on_take(data, index, &mut taken, ctx, drops);
             s.inventory().set(source_index, taken);
         }
     }
@@ -1175,6 +1240,7 @@ fn swap<S: MenuSlots + ?Sized>(
 
 /// The `PICKUP_ALL` branch of `doClick` (double click).
 fn pickup_all<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     index: usize,
     button: i32,
@@ -1182,7 +1248,7 @@ fn pickup_all<S: MenuSlots + ?Sized>(
     drops: &mut Vec<Drop>,
 ) {
     let carried = s.state_ref().carried.clone();
-    if carried.is_empty() || (!s.item(index).is_empty() && s.may_pickup(index)) {
+    if carried.is_empty() || (!s.item(index).is_empty() && s.may_pickup(data, index)) {
         return;
     }
     let len = s.slot_count();
@@ -1197,11 +1263,11 @@ fn pickup_all<S: MenuSlots + ?Sized>(
             let target = s.item(i).clone();
             if !target.is_empty()
                 && can_quick_replace(s, i, &carried, true)
-                && s.may_pickup(i)
+                && s.may_pickup(data, i)
                 && s.can_take_for_pick_all(i)
                 && (pass != 0 || target.count != item::max_stack_size(&target))
             {
-                let taken = safe_take(s, i, target.count, max - carried.count, ctx, drops);
+                let taken = safe_take(data, s, i, target.count, max - carried.count, ctx, drops);
                 s.state().carried.grow(taken.count);
             }
         }

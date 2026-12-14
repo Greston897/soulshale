@@ -21,9 +21,13 @@ use crate::player::world::{PlayLevel, SoundSource};
 struct TestLevel {
     changed: HashMap<BlockPos, BlockState>,
     sounds: Vec<u16>,
+    seeds: crate::mob::Seeds,
 }
 
 impl PlayLevel for TestLevel {
+    fn seeds(&self) -> &crate::mob::Seeds {
+        &self.seeds
+    }
     fn block(&self, pos: BlockPos) -> BlockState {
         self.changed.get(&pos).copied().unwrap_or(if pos.y == -1 {
             blocks::STONE.default_state()
@@ -93,7 +97,7 @@ impl PacketSink for Sink {
     }
 }
 
-fn actor(game_mode: GameMode) -> Actor {
+fn actor(data: Option<&crate::player::play::GameData>, game_mode: GameMode) -> Actor {
     Actor {
         entity: None,
         network_id: 1,
@@ -112,7 +116,11 @@ fn actor(game_mode: GameMode) -> Actor {
         mining_fatigue: None,
         respawn_here: None,
         leads_mobs: false,
-        ranges: crate::player::play::interaction_ranges(&PlayerInventory::default(), game_mode),
+        ranges: crate::player::play::interaction_ranges(
+            data,
+            &PlayerInventory::default(),
+            game_mode,
+        ),
         own_mining: None,
         luck: 0.0,
         dead: false,
@@ -121,16 +129,18 @@ fn actor(game_mode: GameMode) -> Actor {
 
 /// Runs `f` with a play context over `level` for a player in `game_mode` holding `held`.
 fn with_ctx(
+    data: Option<&crate::player::play::GameData>,
     level: &mut TestLevel,
     game_mode: GameMode,
     held: ItemStack,
     f: impl FnOnce(&mut PlayContext<'_>),
 ) -> PlayerInventory {
-    with_hooks(level, game_mode, held, &crate::hooks::NoHooks, f)
+    with_hooks(data, level, game_mode, held, &crate::hooks::NoHooks, f)
 }
 
 /// [`with_ctx`] with plugin hooks.
 fn with_hooks(
+    game_data: Option<&crate::player::play::GameData>,
     level: &mut TestLevel,
     game_mode: GameMode,
     held: ItemStack,
@@ -150,7 +160,7 @@ fn with_hooks(
         recipe_book: None,
         level,
         inventory: &mut inventory,
-        actor: actor(game_mode),
+        actor: actor(game_data, game_mode),
         data: &data,
         spawn_protected: &|_| false,
         drops: &mut drops,
@@ -179,31 +189,50 @@ fn profile_rule(profile: Profile) -> bool {
 /// the block breaks once the whole dig time is over.
 #[test]
 fn stopped_dig_finishes_like_vanilla() {
+    let game_data: Option<&crate::player::play::GameData> = None;
     for profile in Profile::ALL {
         assert!(!profile_rule(profile), "{profile}");
     }
     let mut level = TestLevel::default();
     let sink = Sink::default();
     let mut digging = Digging::new();
-    with_ctx(&mut level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-        digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
-        digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 2, &sink);
-    });
+    with_ctx(
+        game_data,
+        &mut level,
+        GameMode::Survival,
+        ItemStack::EMPTY,
+        |ctx| {
+            digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
+            digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 2, &sink);
+        },
+    );
     assert!(level.block(FLOOR).is(blocks::STONE), "not with the stop");
     // Stone by hand: 1.5 hardness, wrong tool → 1 / 1.5 / 100 per tick, 150 ticks.
     for _ in 0..140 {
-        with_ctx(&mut level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-            digging.tick(ctx, &sink);
-        });
+        with_ctx(
+            game_data,
+            &mut level,
+            GameMode::Survival,
+            ItemStack::EMPTY,
+            |ctx| {
+                digging.tick(ctx, &sink);
+            },
+        );
     }
     assert!(
         level.block(FLOOR).is(blocks::STONE),
         "broke before its dig time"
     );
     for _ in 0..20 {
-        with_ctx(&mut level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-            digging.tick(ctx, &sink);
-        });
+        with_ctx(
+            game_data,
+            &mut level,
+            GameMode::Survival,
+            ItemStack::EMPTY,
+            |ctx| {
+                digging.tick(ctx, &sink);
+            },
+        );
     }
     assert!(
         level.block(FLOOR).is_air(),
@@ -217,22 +246,35 @@ fn stopped_dig_finishes_like_vanilla() {
 /// complete.
 #[test]
 fn fast_break_check_rejects_start_stop() {
+    let game_data: Option<&crate::player::play::GameData> = None;
     let mut level = TestLevel::default();
     let sink = Sink::default();
     let mut digging = Digging::new();
     digging.fast_break_check = true;
     let tick = |level: &mut TestLevel, digging: &mut Digging, n: u32| {
         for _ in 0..n {
-            with_ctx(level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-                digging.tick(ctx, &sink);
-            });
+            with_ctx(
+                game_data,
+                level,
+                GameMode::Survival,
+                ItemStack::EMPTY,
+                |ctx| {
+                    digging.tick(ctx, &sink);
+                },
+            );
         }
     };
     tick(&mut level, &mut digging, 200);
-    with_ctx(&mut level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-        digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
-        digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 2, &sink);
-    });
+    with_ctx(
+        game_data,
+        &mut level,
+        GameMode::Survival,
+        ItemStack::EMPTY,
+        |ctx| {
+            digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
+            digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 2, &sink);
+        },
+    );
     let sent = sink.0.lock().unwrap().len();
     tick(&mut level, &mut digging, 30);
     assert!(
@@ -246,13 +288,25 @@ fn fast_break_check_rejects_start_stop() {
         "rejected dig finished later"
     );
     // Stone by hand takes 150 ticks; the server saw 80 of them before the stop.
-    with_ctx(&mut level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-        digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 3, &sink);
-    });
+    with_ctx(
+        game_data,
+        &mut level,
+        GameMode::Survival,
+        ItemStack::EMPTY,
+        |ctx| {
+            digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 3, &sink);
+        },
+    );
     tick(&mut level, &mut digging, 80);
-    with_ctx(&mut level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-        digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 4, &sink);
-    });
+    with_ctx(
+        game_data,
+        &mut level,
+        GameMode::Survival,
+        ItemStack::EMPTY,
+        |ctx| {
+            digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 4, &sink);
+        },
+    );
     assert!(level.block(FLOOR).is(blocks::STONE), "not with the stop");
     tick(&mut level, &mut digging, 70);
     assert!(
@@ -267,20 +321,33 @@ fn fast_break_check_rejects_start_stop() {
 /// Once the block is gone, a new block at the same place needs its whole dig time again.
 #[test]
 fn fast_break_check_accepts_dig_resumed_after_abort() {
+    let game_data: Option<&crate::player::play::GameData> = None;
     let mut level = TestLevel::default();
     let sink = Sink::default();
     let mut digging = Digging::new();
     digging.fast_break_check = true;
     let act = |level: &mut TestLevel, digging: &mut Digging, action, seq| {
-        with_ctx(level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-            digging.handle_action(ctx, action, FLOOR, 1, seq, &sink);
-        });
+        with_ctx(
+            game_data,
+            level,
+            GameMode::Survival,
+            ItemStack::EMPTY,
+            |ctx| {
+                digging.handle_action(ctx, action, FLOOR, 1, seq, &sink);
+            },
+        );
     };
     let tick = |level: &mut TestLevel, digging: &mut Digging, n: u32| {
         for _ in 0..n {
-            with_ctx(level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-                digging.tick(ctx, &sink);
-            });
+            with_ctx(
+                game_data,
+                level,
+                GameMode::Survival,
+                ItemStack::EMPTY,
+                |ctx| {
+                    digging.tick(ctx, &sink);
+                },
+            );
         }
     };
     tick(&mut level, &mut digging, 200);
@@ -304,24 +371,37 @@ fn fast_break_check_accepts_dig_resumed_after_abort() {
 /// Reach hacks: blocks beyond the interaction range can be neither broken nor used.
 #[test]
 fn out_of_reach_blocks_are_untouched() {
+    let data: Option<&crate::player::play::GameData> = None;
     let far = BlockPos::new(9, -1, 0);
     let mut level = TestLevel::default();
     let sink = Sink::default();
     let mut digging = Digging::new();
-    with_ctx(&mut level, GameMode::Creative, ItemStack::EMPTY, |ctx| {
-        digging.handle_action(ctx, DigAction::StartDestroyBlock, far, 1, 1, &sink);
-    });
+    with_ctx(
+        data,
+        &mut level,
+        GameMode::Creative,
+        ItemStack::EMPTY,
+        |ctx| {
+            digging.handle_action(ctx, DigAction::StartDestroyBlock, far, 1, 1, &sink);
+        },
+    );
     assert!(level.block(far).is(blocks::STONE));
     let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 1);
-    with_ctx(&mut level, GameMode::Creative, stone, |ctx| {
+    with_ctx(data, &mut level, GameMode::Creative, stone, |ctx| {
         digging.use_item_on(ctx, &use_on(far, 0.5), &sink);
     });
     assert!(level.block(BlockPos::new(9, 0, 0)).is_air());
     // In range it works.
     let mut digging = Digging::new();
-    with_ctx(&mut level, GameMode::Creative, ItemStack::EMPTY, |ctx| {
-        digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
-    });
+    with_ctx(
+        data,
+        &mut level,
+        GameMode::Creative,
+        ItemStack::EMPTY,
+        |ctx| {
+            digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
+        },
+    );
     assert!(level.block(FLOOR).is_air());
 }
 
@@ -343,13 +423,14 @@ fn use_on(pos: BlockPos, cursor_y: f32) -> UseItemOn {
 /// a NaN one) is rejected; a real hit places the block and survival players lose the item.
 #[test]
 fn forged_hit_locations_are_rejected() {
+    let data: Option<&crate::player::play::GameData> = None;
     let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 2);
     let above = BlockPos::new(1, 0, 0);
     for cursor_y in [3.0, f32::NAN, f32::INFINITY] {
         let mut level = TestLevel::default();
         let sink = Sink::default();
         let mut digging = Digging::new();
-        with_ctx(&mut level, GameMode::Survival, stone.clone(), |ctx| {
+        with_ctx(data, &mut level, GameMode::Survival, stone.clone(), |ctx| {
             digging.use_item_on(ctx, &use_on(FLOOR, cursor_y), &sink);
         });
         assert!(level.block(above).is_air(), "{cursor_y}");
@@ -357,7 +438,7 @@ fn forged_hit_locations_are_rejected() {
     let mut level = TestLevel::default();
     let sink = Sink::default();
     let mut digging = Digging::new();
-    let inventory = with_ctx(&mut level, GameMode::Survival, stone, |ctx| {
+    let inventory = with_ctx(data, &mut level, GameMode::Survival, stone, |ctx| {
         digging.use_item_on(ctx, &use_on(FLOOR, 1.0), &sink);
     });
     assert!(level.block(above).is(blocks::STONE));
@@ -367,26 +448,33 @@ fn forged_hit_locations_are_rejected() {
 /// Creative stacks above the item's stack size are refused (`handleSetCreativeModeSlot`).
 #[test]
 fn oversized_creative_stacks_are_refused() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut level = TestLevel::default();
     let mut digging = Digging::new();
-    let inventory = with_ctx(&mut level, GameMode::Creative, ItemStack::EMPTY, |ctx| {
-        // Stone stacks to 64; a diamond sword to 1.
-        digging.set_creative_slot(
-            ctx,
-            36,
-            ItemStack::new(soulshale_data::item::ids::STONE.0, 65),
-        );
-        digging.set_creative_slot(
-            ctx,
-            37,
-            ItemStack::new(soulshale_data::item::ids::DIAMOND_SWORD.0, 2),
-        );
-        digging.set_creative_slot(
-            ctx,
-            38,
-            ItemStack::new(soulshale_data::item::ids::STONE.0, 64),
-        );
-    });
+    let inventory = with_ctx(
+        data,
+        &mut level,
+        GameMode::Creative,
+        ItemStack::EMPTY,
+        |ctx| {
+            // Stone stacks to 64; a diamond sword to 1.
+            digging.set_creative_slot(
+                ctx,
+                36,
+                ItemStack::new(soulshale_data::item::ids::STONE.0, 65),
+            );
+            digging.set_creative_slot(
+                ctx,
+                37,
+                ItemStack::new(soulshale_data::item::ids::DIAMOND_SWORD.0, 2),
+            );
+            digging.set_creative_slot(
+                ctx,
+                38,
+                ItemStack::new(soulshale_data::item::ids::STONE.0, 64),
+            );
+        },
+    );
     assert!(inventory.items[0].is_empty());
     assert!(inventory.items[1].is_empty());
     assert_eq!(inventory.items[2].count, 64);
@@ -395,15 +483,22 @@ fn oversized_creative_stacks_are_refused() {
 /// Creative slots are refused in survival (creative inventory packets from hacked clients).
 #[test]
 fn creative_slots_need_creative_mode() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut level = TestLevel::default();
     let mut digging = Digging::new();
-    let inventory = with_ctx(&mut level, GameMode::Survival, ItemStack::EMPTY, |ctx| {
-        digging.set_creative_slot(
-            ctx,
-            36,
-            ItemStack::new(soulshale_data::item::ids::STONE.0, 64),
-        );
-    });
+    let inventory = with_ctx(
+        data,
+        &mut level,
+        GameMode::Survival,
+        ItemStack::EMPTY,
+        |ctx| {
+            digging.set_creative_slot(
+                ctx,
+                36,
+                ItemStack::new(soulshale_data::item::ids::STONE.0, 64),
+            );
+        },
+    );
     assert!(inventory.items[0].is_empty());
 }
 
@@ -411,6 +506,7 @@ fn creative_slots_need_creative_mode() {
 /// and plays `item.bucket.empty_powder_snow`, not the block's place sound (#119).
 #[test]
 fn powder_snow_bucket_leaves_an_empty_bucket() {
+    let data: Option<&crate::player::play::GameData> = None;
     let bucket = ItemStack::new(soulshale_data::item::ids::POWDER_SNOW_BUCKET.0, 1);
     let above = BlockPos::new(1, 0, 0);
     for (mode, left) in [
@@ -423,7 +519,7 @@ fn powder_snow_bucket_leaves_an_empty_bucket() {
         let mut level = TestLevel::default();
         let sink = Sink::default();
         let mut digging = Digging::new();
-        let inventory = with_ctx(&mut level, mode, bucket.clone(), |ctx| {
+        let inventory = with_ctx(data, &mut level, mode, bucket.clone(), |ctx| {
             digging.use_item_on(ctx, &use_on(FLOOR, 1.0), &sink);
         });
         assert!(level.block(above).is(blocks::POWDER_SNOW), "{mode:?}");
@@ -442,6 +538,7 @@ fn powder_snow_bucket_leaves_an_empty_bucket() {
 #[test]
 fn game_master_blocks_need_creative_and_op() {
     use soulshale_data::item::ids as items;
+    let data: Option<&crate::player::play::GameData> = None;
     let above = BlockPos::new(1, 0, 0);
     for item in [
         items::COMMAND_BLOCK,
@@ -460,7 +557,7 @@ fn game_master_blocks_need_creative_and_op() {
             let mut level = TestLevel::default();
             let sink = Sink::default();
             let mut digging = Digging::new();
-            let inventory = with_ctx(&mut level, mode, ItemStack::new(item.0, 1), |ctx| {
+            let inventory = with_ctx(data, &mut level, mode, ItemStack::new(item.0, 1), |ctx| {
                 ctx.actor.permission_level = permission;
                 digging.use_item_on(ctx, &use_on(FLOOR, 1.0), &sink);
             });
@@ -502,18 +599,19 @@ impl crate::hooks::GameHooks for DenyLeftClick {
 /// the block in creative (instant break) and in survival, and the client gets it back.
 #[test]
 fn cancelled_left_click_keeps_the_block() {
+    let data: Option<&crate::player::play::GameData> = None;
     let axe = ItemStack::new(soulshale_data::item::ids::WOODEN_AXE.0, 1);
     for mode in [GameMode::Creative, GameMode::Survival] {
         let hooks = DenyLeftClick::default();
         let mut level = TestLevel::default();
         let sink = Sink::default();
         let mut digging = Digging::new();
-        with_hooks(&mut level, mode, axe.clone(), &hooks, |ctx| {
+        with_hooks(data, &mut level, mode, axe.clone(), &hooks, |ctx| {
             digging.handle_action(ctx, DigAction::StartDestroyBlock, FLOOR, 1, 1, &sink);
             digging.handle_action(ctx, DigAction::StopDestroyBlock, FLOOR, 1, 2, &sink);
         });
         for _ in 0..200 {
-            with_hooks(&mut level, mode, axe.clone(), &hooks, |ctx| {
+            with_hooks(data, &mut level, mode, axe.clone(), &hooks, |ctx| {
                 digging.tick(ctx, &sink);
             });
         }
@@ -587,6 +685,7 @@ fn inventory_resends(sink: &Sink) -> usize {
 /// the client does not keep the predicted stack.
 #[test]
 fn denied_placements_keep_the_stack() {
+    let data: Option<&crate::player::play::GameData> = None;
     let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 2);
     let above = BlockPos::new(1, 0, 0);
     let cases = [
@@ -623,6 +722,7 @@ fn denied_placements_keep_the_stack() {
         let sink = Sink::default();
         let mut digging = Digging::new();
         let inventory = with_hooks(
+            data,
             &mut level,
             GameMode::Survival,
             stone.clone(),
@@ -645,7 +745,7 @@ fn denied_placements_keep_the_stack() {
     };
     let mut level = TestLevel::default();
     let mut digging = Digging::new();
-    with_hooks(&mut level, GameMode::Survival, stone, &hooks, |ctx| {
+    with_hooks(data, &mut level, GameMode::Survival, stone, &hooks, |ctx| {
         assert!(digging.use_item(ctx, Hand::MainHand, 4, 0.0, 90.0));
     });
     assert!(digging.take_plugin_denied());

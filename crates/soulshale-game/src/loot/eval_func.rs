@@ -13,9 +13,14 @@ use soulshale_protocol::components::ids;
 use soulshale_protocol::item::ItemStack;
 
 impl<'t> Eval<'t, '_> {
-    pub(super) fn apply(&mut self, func: &'t Func, stack: &mut ItemStack) {
+    pub(super) fn apply(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        func: &'t Func,
+        stack: &mut ItemStack,
+    ) {
         if let Some(c) = &func.condition
-            && !self.test(c)
+            && !self.test(game_data, c)
         {
             return;
         }
@@ -27,18 +32,18 @@ impl<'t> Eval<'t, '_> {
                     .and_then(|i| tables.modifiers.get(i))
                     && self.enter()
                 {
-                    self.apply(f, stack);
+                    self.apply(game_data, f, stack);
                     self.depth -= 1;
                 }
             }
             FuncKind::Sequence(funcs) => {
                 for f in funcs {
-                    self.apply(f, stack);
+                    self.apply(game_data, f, stack);
                 }
             }
             FuncKind::SetCount { count, add } => {
                 let base = if *add { get_count(stack) } else { 0 };
-                stack.count = base.wrapping_add(self.int(count));
+                stack.count = base.wrapping_add(self.int(game_data, count));
             }
             FuncKind::ApplyBonus {
                 enchantment,
@@ -60,8 +65,8 @@ impl<'t> Eval<'t, '_> {
                 }
             }
             FuncKind::LimitCount { min, max } => {
-                let min = min.as_ref().map(|m| self.int(m));
-                let max = max.as_ref().map(|m| self.int(m));
+                let min = min.as_ref().map(|m| self.int(game_data, m));
+                let max = max.as_ref().map(|m| self.int(game_data, m));
                 let value = get_count(stack);
                 stack.count = match (min, max) {
                     (None, None) => value,
@@ -93,7 +98,7 @@ impl<'t> Eval<'t, '_> {
                     .entity
                     .map_or(0, |e| (e.attacker_enchantment_level)(enchantment));
                 if level > 0 {
-                    let extra = (level as f32 * self.float(count)).round() as i32;
+                    let extra = (level as f32 * self.float(game_data, count)).round() as i32;
                     // `ItemStack.grow` and `limitSize`.
                     stack.count = get_count(stack).saturating_add(extra);
                     if *limit > 0 && !stack.is_empty() {
@@ -137,12 +142,17 @@ impl<'t> Eval<'t, '_> {
                 }
             }
             FuncKind::CopyCustomData { source, ops } => self.copy_custom_data(stack, source, ops),
-            _ => self.apply_enchant(&func.kind, stack),
+            _ => self.apply_enchant(game_data, &func.kind, stack),
         }
     }
 
     /// The enchanting, dye and random potion modifiers of [`Self::apply`].
-    fn apply_enchant(&mut self, kind: &'t FuncKind, stack: &mut ItemStack) {
+    fn apply_enchant(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        kind: &'t FuncKind,
+        stack: &mut ItemStack,
+    ) {
         match kind {
             FuncKind::EnchantRandomly {
                 options,
@@ -166,7 +176,7 @@ impl<'t> Eval<'t, '_> {
                 options,
                 additional_cost,
             } => {
-                let cost = self.int(levels);
+                let cost = self.int(game_data, levels);
                 let Some(e) = self.ctx.enchanting else {
                     return;
                 };
@@ -186,7 +196,7 @@ impl<'t> Eval<'t, '_> {
             }
             FuncKind::SetRandomDyes(count) => {
                 // `SetRandomDyesFunction.run`: `Util.getRandom(DyeColor.VALUES, random)` each.
-                let rolls = self.int(count);
+                let rolls = self.int(game_data, count);
                 if rolls > 0 {
                     let mut dyes = Vec::with_capacity(usize::try_from(rolls).unwrap_or(0));
                     for _ in 0..rolls {
@@ -234,7 +244,7 @@ impl<'t> Eval<'t, '_> {
                 let component = enchantment_component(stack);
                 let mut list = crate::enchant::read(stack.component(component));
                 for (name, level) in enchantments {
-                    let value = self.int(level);
+                    let value = self.int(game_data, level);
                     for id in (self.ctx.holder_set)("minecraft:enchantment", name) {
                         let current = list.iter().find(|(e, _)| *e == id).map_or(0, |e| e.1);
                         let level = if *add {
@@ -247,13 +257,18 @@ impl<'t> Eval<'t, '_> {
                 }
                 stack.set_component(component, crate::enchant::write(&list));
             }
-            _ => self.apply_set(kind, stack),
+            _ => self.apply_set(game_data, kind, stack),
         }
     }
 
     /// The damage, name, potion, stew, instrument, amplifier and custom data modifiers of
     /// [`Self::apply`].
-    fn apply_set(&mut self, kind: &'t FuncKind, stack: &mut ItemStack) {
+    fn apply_set(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        kind: &'t FuncKind,
+        stack: &mut ItemStack,
+    ) {
         match kind {
             FuncKind::SetDamage { damage, add } => {
                 if crate::item::is_damageable(stack) {
@@ -264,7 +279,7 @@ impl<'t> Eval<'t, '_> {
                         } else {
                             0.0
                         };
-                        let pct = 1.0 - (self.float(damage) + base).clamp(0.0, 1.0);
+                        let pct = 1.0 - (self.float(game_data, damage) + base).clamp(0.0, 1.0);
                         crate::item::set_damage(stack, (pct * max as f32).floor() as i32);
                     }
                 } else {
@@ -295,7 +310,7 @@ impl<'t> Eval<'t, '_> {
                 let Some((effect, duration, instantaneous)) = effects.get(pick) else {
                     return;
                 };
-                let mut duration = self.int(duration);
+                let mut duration = self.int(game_data, duration);
                 if !instantaneous {
                     duration = duration.wrapping_mul(20);
                 }
@@ -333,7 +348,7 @@ impl<'t> Eval<'t, '_> {
                 }
             }
             FuncKind::SetOminousBottleAmplifier(amplifier) => {
-                let value = self.int(amplifier).clamp(0, 4);
+                let value = self.int(game_data, amplifier).clamp(0, 4);
                 let mut out = Vec::new();
                 soulshale_protocol::codec::write_varint(&mut out, value);
                 stack.set_component(ids::OMINOUS_BOTTLE_AMPLIFIER, out.into_boxed_slice());
@@ -362,12 +377,17 @@ impl<'t> Eval<'t, '_> {
                     stack.patch_mut().set(id, wire);
                 }
             }
-            _ => self.apply_lore_filtered(kind, stack),
+            _ => self.apply_lore_filtered(game_data, kind, stack),
         }
     }
 
     /// The lore, component, filtered, exploration map and item modifiers of [`Self::apply`].
-    fn apply_lore_filtered(&mut self, kind: &'t FuncKind, stack: &mut ItemStack) {
+    fn apply_lore_filtered(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        kind: &'t FuncKind,
+        stack: &mut ItemStack,
+    ) {
         match kind {
             FuncKind::SetLore { lore, mode, .. } => {
                 let Some(id) = soulshale_protocol::components_nbt::type_by_name("minecraft:lore")
@@ -437,7 +457,7 @@ impl<'t> Eval<'t, '_> {
                 };
                 let next = if pass { on_pass } else { on_fail };
                 if let Some(f) = next {
-                    self.apply(f, stack);
+                    self.apply(game_data, f, stack);
                 }
             }
             FuncKind::ExplorationMap(request) => {
@@ -458,13 +478,18 @@ impl<'t> Eval<'t, '_> {
                     stack.item = *item;
                 }
             }
-            _ => self.apply_contents(kind, stack),
+            _ => self.apply_contents(game_data, kind, stack),
         }
     }
 
     /// The attribute, container contents, loot table, player head and component edit
     /// modifiers of [`Self::apply`].
-    fn apply_contents(&mut self, kind: &'t FuncKind, stack: &mut ItemStack) {
+    fn apply_contents(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        kind: &'t FuncKind,
+        stack: &mut ItemStack,
+    ) {
         match kind {
             FuncKind::SetAttributes { modifiers, replace } => {
                 let name = "minecraft:attribute_modifiers";
@@ -483,7 +508,7 @@ impl<'t> Eval<'t, '_> {
                     // `Util.getRandom(slots, random)`, then the amount.
                     let len = i32::try_from(m.slots.len()).unwrap_or(i32::MAX);
                     let slot = usize::try_from(self.rng.next_int(len)).unwrap_or(0);
-                    let amount = self.float(&m.amount);
+                    let amount = self.float(game_data, &m.amount);
                     entries.retain(|e| {
                         let field = |k: &str| {
                             e.as_compound()
@@ -521,9 +546,9 @@ impl<'t> Eval<'t, '_> {
                 for entry in entries {
                     let mut chain = Vec::new();
                     let mut candidates = Vec::new();
-                    self.expand(entry, &mut chain, &mut candidates);
+                    self.expand(game_data, entry, &mut chain, &mut candidates);
                     for c in &candidates {
-                        self.create(c);
+                        self.create(game_data, c);
                     }
                 }
                 let contents: Vec<ItemStack> = self.out.drain(mark..).collect();
@@ -545,7 +570,7 @@ impl<'t> Eval<'t, '_> {
                     if item.is_empty() {
                         continue;
                     }
-                    self.apply(modifier, item);
+                    self.apply(game_data, modifier, item);
                     // `limitSize(getMaxStackSize())`.
                     let max = crate::item::max_stack_size(item);
                     if item.count > max {
@@ -572,7 +597,7 @@ impl<'t> Eval<'t, '_> {
                 component,
                 default,
                 edit,
-            } => self.edit_component(stack, *component, default, edit),
+            } => self.edit_component(game_data, stack, *component, default, edit),
             // `Noop`; the other kinds are applied by the earlier groups.
             FuncKind::Ref(_) | FuncKind::Sequence(_) | FuncKind::SetCount { .. } => {}
             FuncKind::ApplyBonus { .. } | FuncKind::ExplosionDecay => {}
@@ -677,6 +702,7 @@ impl<'t> Eval<'t, '_> {
     /// [`FuncKind::Edit`]: `ItemStack.update(component, default, edit)`.
     fn edit_component(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         stack: &mut ItemStack,
         component: u16,
         default: &soulshale_nbt::Tag,
@@ -759,7 +785,10 @@ impl<'t> Eval<'t, '_> {
                     return;
                 };
                 if let Some((values, op)) = floats {
-                    let new: Vec<Tag> = values.iter().map(|f| Tag::Float(self.float(f))).collect();
+                    let new: Vec<Tag> = values
+                        .iter()
+                        .map(|f| Tag::Float(self.float(data, f)))
+                        .collect();
                     let old = list_of(c, "floats");
                     c.insert(
                         "floats",
@@ -773,7 +802,8 @@ impl<'t> Eval<'t, '_> {
                     }
                 }
                 if let Some((values, op)) = colors {
-                    let new: Vec<Tag> = values.iter().map(|v| Tag::Int(self.int(v))).collect();
+                    let new: Vec<Tag> =
+                        values.iter().map(|v| Tag::Int(self.int(data, v))).collect();
                     let old = list_of(c, "colors");
                     let all = op.apply(&old, &new, usize::MAX).unwrap_or(old);
                     let ints: Vec<i32> = all

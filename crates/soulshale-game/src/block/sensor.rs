@@ -80,7 +80,9 @@ pub fn target_projectile_hit(
     });
     if let Some(owner) = owner {
         level.award_stat(owner, crate::stats::custom::TARGET_HIT, 1);
-        if let Some(view) = crate::advancements::view::snapshot(&level.entities, projectile) {
+        if let Some(view) =
+            crate::advancements::view::snapshot(level.game_data(), &level.entities, projectile)
+        {
             let event = crate::advancements::trigger::Event::TargetHit(view, strength);
             level.trigger(owner, event);
         }

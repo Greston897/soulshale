@@ -104,8 +104,8 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
     }
 }
 
-fn recipes() -> Option<std::sync::Arc<crate::player::play::GameData>> {
-    crate::player::play::game_data()
+fn recipes(data: Option<&crate::player::play::GameData>) -> Option<&crate::player::play::GameData> {
+    data
 }
 
 /// The ticker: `cookTick` while lit, `cooldownTick` otherwise (Vanilla picks the ticker by the
@@ -144,7 +144,7 @@ fn cook_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
             continue;
         }
         let input = stack.clone();
-        let result = recipes()
+        let result = recipes(level.game_data())
             .and_then(|r| {
                 r.recipes
                     .cooking_for(CookingKind::Campfire, &input)
@@ -210,7 +210,8 @@ fn use_item_on(
     stack: &mut ItemStack,
 ) -> ItemInteraction {
     if matches!(level.block_entity(pos), Some(BlockEntity::Campfire(_)))
-        && recipes().is_some_and(|r| r.recipes.is_cooking_input(CookingKind::Campfire, stack))
+        && recipes(level.game_data())
+            .is_some_and(|r| r.recipes.is_cooking_input(CookingKind::Campfire, stack))
     {
         if place_food(level, pos, Some(ctx.player), stack) {
             level.award_stat(ctx.player, crate::stats::custom::INTERACT_WITH_CAMPFIRE, 1);
@@ -218,8 +219,10 @@ fn use_item_on(
         }
         return ItemInteraction::Done(Interaction::Consume);
     }
-    let douses = crate::player::play::game_data()
-        .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:douses_campfires"));
+    let douses = level.game_data().is_some_and(|d| {
+        d.tags
+            .item(stack.item, soulshale_data::tags::item::DOUSES_CAMPFIRES)
+    });
     if douses && state.flag(LIT) {
         level.level_event(None, 1009, pos, 0);
         level.game_event_block(
@@ -241,7 +244,7 @@ pub fn place_food(
     source: Option<soulshale_world::entity::EntityId>,
     stack: &mut ItemStack,
 ) -> bool {
-    let Some(data) = recipes() else {
+    let Some(data) = recipes(level.game_data()) else {
         return false;
     };
     let Some(recipe) = data.recipes.cooking_for(CookingKind::Campfire, stack) else {

@@ -8,7 +8,11 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_worldgen::behaviour::StateExt;
 
 /// `BlockEntity.loadWithComponents`: the live block entity of `state` from its stored data.
-pub(super) fn load(state: BlockState, nbt: &Compound) -> Option<BlockEntity> {
+pub(super) fn load(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    nbt: &Compound,
+) -> Option<BlockEntity> {
     use soulshale_data::block::ids;
     let int = |name| match nbt.get(name) {
         Some(Tag::Int(v)) => Some(*v),
@@ -72,7 +76,7 @@ pub(super) fn load(state: BlockState, nbt: &Compound) -> Option<BlockEntity> {
         BlockEntity::Beacon(b) => b.load(nbt),
         BlockEntity::Conduit(c) => c.load(nbt),
         BlockEntity::Lectern(lectern) => lectern.load(nbt),
-        BlockEntity::Jukebox(j) => j.load(nbt),
+        BlockEntity::Jukebox(j) => j.load(data, nbt),
         BlockEntity::Hopper(h) => {
             h.lock = crate::block::lock::load(nbt);
             h.custom_name = crate::block::container::load_name(nbt);

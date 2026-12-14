@@ -167,7 +167,7 @@ fn is_scared_by(t: &Tick<'_, '_>, id: EntityId) -> bool {
     if !t.aabb().inflate(7.0, 2.0, 7.0).intersects(&e.aabb()) {
         return false;
     }
-    if brain::sensor::in_entity_tag(t, id, "minecraft:undead") {
+    if brain::sensor::in_entity_tag(t, id, soulshale_data::tags::entity_type::UNDEAD) {
         return true;
     }
     if t.mob_ref().last_hurt_by_mob == Some(id) {
@@ -393,7 +393,11 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     if is_scared(m) {
         return Interaction::Consume;
     }
-    let food = crate::mob::animal::is_food(crate::mob::Kind::Armadillo, ix.stack.item);
+    let food = crate::mob::animal::is_food(
+        ix.level.game_data(),
+        crate::mob::Kind::Armadillo,
+        ix.stack.item,
+    );
     let r = crate::mob::animal::animal_interact_pub(ix);
     if r.consumes() && food {
         let target = ix.target;

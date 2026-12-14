@@ -444,6 +444,8 @@ impl WorldSurvival {
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn env<'a>(
         &'a mut self,
+        data: Option<&'a soulshale_game::player::play::GameData>,
+        seeds: &'a soulshale_game::mob::Seeds,
         random: &'a mut LegacyRandom,
         level: &'a LevelState,
         rules: &'a GameRules,
@@ -457,6 +459,8 @@ impl WorldSurvival {
     ) -> Env<'a> {
         Env {
             types: &level.damage_types,
+            data,
+            seeds,
             facts: &level.block_facts,
             blocks,
             rules,
@@ -526,6 +530,8 @@ impl WorldSurvival {
             let mut lend = player::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
             {
                 let mut env = self.env(
+                    world.game_data(),
+                    &world.seeds,
                     &mut random,
                     level,
                     &rules,
@@ -568,6 +574,7 @@ impl WorldSurvival {
         reason = "shared state and frame are separate parameters"
     )]
     pub(crate) fn kill(
+        level_seeds: &soulshale_game::mob::Seeds,
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
@@ -578,6 +585,7 @@ impl WorldSurvival {
         events: &mut Vec<PendingGameEvent>,
     ) -> bool {
         Self::on_player(
+            level_seeds,
             entities,
             chunks,
             random,
@@ -608,6 +616,7 @@ impl WorldSurvival {
         reason = "shared state and frame are separate parameters"
     )]
     pub(crate) fn die(
+        level_seeds: &soulshale_game::mob::Seeds,
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
@@ -626,6 +635,7 @@ impl WorldSurvival {
             p.survival.health = 0.0;
         }
         Self::on_player(
+            level_seeds,
             entities,
             chunks,
             random,
@@ -641,6 +651,7 @@ impl WorldSurvival {
     /// Hurts a player (`/damage`, `hurtServer`) and delivers the effects at once.
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn hurt(
+        level_seeds: &soulshale_game::mob::Seeds,
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
@@ -674,6 +685,7 @@ impl WorldSurvival {
             (None, None)
         };
         Self::on_player(
+            level_seeds,
             entities,
             chunks,
             random,
@@ -718,6 +730,8 @@ impl WorldSurvival {
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = Env {
+                data: level.game_data(),
+                seeds: &level.seeds,
                 hooks: &hooks,
                 // The entities are lent to `f`: plugins read only the level's blocks here
                 // (a command's dismount: the exit event and the teleport).
@@ -780,8 +794,10 @@ impl WorldSurvival {
             .partition(|e| matches!(e, Effect::Tracking { .. } | Effect::TrackingAt { .. }));
         level.tracking_effects.extend(tracking);
         let mut random = level.lend_random();
+        let seeds = level.seeds.clone();
         level.with_spawn_world(|entities, level, network_ids| {
             deliver_simple(
+                &seeds,
                 &out,
                 entities,
                 level,
@@ -810,6 +826,7 @@ impl WorldSurvival {
     /// plugins' damage and death events see the world's entities.
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     fn on_player(
+        seeds: &soulshale_game::mob::Seeds,
         entities: &mut Entities,
         chunks: Option<&Chunks>,
         random: &mut LegacyRandom,
@@ -840,7 +857,10 @@ impl WorldSurvival {
         let hooks = crate::plugins::hooks(global, dimension);
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
+        let game = global.world.game();
         let mut env = Env {
+            data: Some(&*game),
+            seeds,
             hooks: &hooks,
             hook_world: soulshale_game::hooks::HookWorld::NONE,
             display_name: &names,
@@ -882,6 +902,7 @@ impl WorldSurvival {
             return false;
         };
         deliver_simple(
+            seeds,
             &out,
             entities,
             None,

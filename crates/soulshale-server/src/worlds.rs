@@ -290,6 +290,8 @@ pub(crate) struct WorldFactory {
     /// What the memory limit allows ([`crate::budget::MemoryPlan`]).
     pub(crate) memory_plan: crate::budget::MemoryPlan,
     pub(crate) harness: bool,
+    /// The seed streams every new level shares ([`soulshale_game::mob::Seeds::share_parity`]).
+    pub(crate) parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>>>,
     pub(crate) behaviours: Arc<soulshale_game::block::Behaviours>,
     pub(crate) terrains: crate::world_setup::GeneratorsByDimension,
     pub(crate) extra_gens: crate::world_setup::ExtraWorldGens,
@@ -403,6 +405,10 @@ impl WorldFactory {
             Arc::clone(&global.roster.network_ids),
             seed,
         );
+        level.set_game_data(Some(global.world.game()));
+        if let Some(parity) = &self.parity_seeds {
+            level.seeds.share_parity(Arc::clone(parity));
+        }
         self.restore_level(&mut level, global, config, &data, dimension, seed);
         let lent_levels = self.attach_level(&mut level, global, frame, id);
         let survival = crate::survival::WorldSurvival::new(

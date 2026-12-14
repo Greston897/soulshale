@@ -5,6 +5,7 @@ use super::*;
 /// #272).
 #[test]
 fn infested_silverfish_play_their_hurt_sound() {
+    let seeds = &crate::mob::Seeds::default();
     let mut fx = ActiveEffects::default();
     fx.force_add(crate::effect::EffectInstance::new(
         MobEffect::INFESTED,
@@ -19,6 +20,7 @@ fn infested_silverfish_play_their_hurt_sound() {
     let mut random = LegacyRandom::new(seed);
     let mut level_random = LegacyRandom::new(1);
     on_hurt(
+        seeds,
         &fx,
         &mut random,
         &mut level_random,

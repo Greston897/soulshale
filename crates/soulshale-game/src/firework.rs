@@ -17,6 +17,7 @@
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, Direction, Vec3};
 use soulshale_config::GameMode;
+use soulshale_data::entity::ids as entity_ids;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::codec::Reader;
 use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
@@ -61,8 +62,8 @@ pub fn fireworks(stack: &ItemStack) -> (i32, usize) {
 
 /// A new rocket at `pos` (`FireworkRocketEntity(level, x, y, z, stack)`): its random draws
 /// the start motion and the lifetime. Returns the data, the motion and the random's state.
-fn new_rocket(stack: &ItemStack) -> (MissileData, Vec3) {
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed());
+fn new_rocket(seeds: &crate::mob::Seeds, stack: &ItemStack) -> (MissileData, Vec3) {
+    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
     let (flight, _) = fireworks(stack);
     let x = own.triangle(0.0, 0.002_297);
     let z = own.triangle(0.0, 0.002_297);
@@ -75,7 +76,9 @@ fn new_rocket(stack: &ItemStack) -> (MissileData, Vec3) {
 }
 
 /// Spawns a rocket (`Projectile.spawnProjectile`).
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn_rocket(
+    seeds: &crate::mob::Seeds,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     owner: Option<EntityId>,
@@ -84,8 +87,8 @@ pub fn spawn_rocket(
     attached: Option<EntityId>,
     shot: Option<Vec3>,
 ) -> EntityId {
-    let (mut d, mut velocity) = new_rocket(stack);
-    let uuid = crate::mob::new_uuid();
+    let (mut d, mut velocity) = new_rocket(seeds, stack);
+    let uuid = crate::mob::new_uuid(seeds);
     d.owner = owner;
     d.owner_uuid = owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
     if let Some(a) = attached {
@@ -113,6 +116,7 @@ pub fn spawn_rocket(
 /// it and sets the motion.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn crossbow_rocket(
+    seeds: &crate::mob::Seeds,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     owner: EntityId,
@@ -122,14 +126,14 @@ pub fn crossbow_rocket(
     power: f32,
     uncertainty: f32,
 ) -> EntityId {
-    let (mut d, _) = new_rocket(stack);
+    let (mut d, _) = new_rocket(seeds, stack);
     let mut own = LegacyRandom::from_state(d.random_state);
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, power, uncertainty);
     d.random_state = own.state();
     d.ints[SHOT_AT_ANGLE] = 1;
     d.owner = Some(owner);
     d.owner_uuid = ents.store.get(owner).map(|e| e.uuid());
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(seeds);
     let id = missile::spawn(
         ents,
         network_ids,
@@ -171,7 +175,16 @@ pub fn use_on(
         location.y + f64::from(dy) * 0.15,
         location.z + f64::from(dz) * 0.15,
     );
-    spawn_rocket(ents, network_ids, Some(player), pos, stack, None, None);
+    spawn_rocket(
+        env.seeds,
+        ents,
+        network_ids,
+        Some(player),
+        pos,
+        stack,
+        None,
+        None,
+    );
     let creative = ents
         .player(player)
         .is_some_and(|p| p.game_mode == GameMode::Creative);
@@ -240,6 +253,7 @@ pub fn use_while_gliding(
     // `dropAllLeashConnections`: the player's leashed mobs go free.
     if crate::mob::tame::drop_leashes_of(ents, env, player) {
         crate::survival::play_entity_sound(
+            env.seeds,
             env.out,
             ents,
             None,
@@ -254,6 +268,7 @@ pub fn use_while_gliding(
         return Used::Pass;
     };
     let rocket = spawn_rocket(
+        env.seeds,
         ents,
         network_ids,
         Some(player),
@@ -408,9 +423,10 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
         }
     }
     let mut exploded = false;
+    let data = t.level.game_data();
     // `hitTargetOrDeflectSelf`: a breeze turns the rocket back (once in a row) instead.
     if let Hit::Entity(target, _) = hit
-        && missile::deflects(t.ents, target, soulshale_data::entity::ids::FIREWORK_ROCKET)
+        && missile::deflects(data, t.ents, target, entity_ids::FIREWORK_ROCKET)
     {
         if d.last_deflected != Some(target) {
             let mut own = soulshale_base::random::LegacyRandom::from_state(d.random_state);
@@ -477,7 +493,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
             SoundSource::Ambient,
             3.0,
             1.0,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(&t.level.seeds),
         );
     }
     if !exploded && d.life > d.ints[LIFETIME] {

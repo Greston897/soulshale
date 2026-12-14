@@ -269,7 +269,12 @@ struct Ctx<'a> {
 }
 
 /// Whether a target passes the selector's predicates (`EntitySelector.getPredicate`).
-fn matches(selector: &EntitySelector, target: &Target, ctx: &Ctx<'_>) -> bool {
+fn matches(
+    data: Option<&soulshale_game::player::play::GameData>,
+    selector: &EntitySelector,
+    target: &Target,
+    ctx: &Ctx<'_>,
+) -> bool {
     if let Some(range) = &selector.distance {
         let Some((pos, _, _)) = target.place else {
             return false;
@@ -318,10 +323,15 @@ fn matches(selector: &EntitySelector, target: &Target, ctx: &Ctx<'_>) -> bool {
     selector
         .filters
         .iter()
-        .all(|filter| filter_matches(filter, target, ctx))
+        .all(|filter| filter_matches(data, filter, target, ctx))
 }
 
-fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
+fn filter_matches(
+    game_data: Option<&soulshale_game::player::play::GameData>,
+    filter: &Filter,
+    target: &Target,
+    ctx: &Ctx<'_>,
+) -> bool {
     let systems = &ctx.global.systems;
     match filter {
         Filter::Alive => match target.entity.and_then(|id| ctx.entities.player(id)) {
@@ -362,7 +372,7 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
         Filter::Nbt { nbt, inverted } => {
             let data = target
                 .entity
-                .and_then(|id| super::data::entity_nbt(ctx.entities, id));
+                .and_then(|id| super::data::entity_nbt(game_data, ctx.entities, id));
             let found = data.is_some_and(|d| super::nbt_ops::compound_matches(nbt, &d));
             found != *inverted
         }
@@ -417,6 +427,7 @@ fn filter_matches(filter: &Filter, target: &Target, ctx: &Ctx<'_>) -> bool {
                 (w.raining, w.thundering)
             };
             let passes = super::loot_cmd::test_predicate(
+                game_data,
                 ctx.entities,
                 Some(ctx.level),
                 ctx.global,
@@ -501,7 +512,7 @@ pub fn select(selector: &EntitySelector, source: &CommandSource, env: &Env<'_>) 
             None => players().into_iter().find(|p| p.uuid == own.uuid),
         };
         return target
-            .filter(|t| matches(selector, t, &ctx))
+            .filter(|t| matches(env.level.game_data(), selector, t, &ctx))
             .into_iter()
             .collect();
     }
@@ -516,7 +527,9 @@ pub fn select(selector: &EntitySelector, source: &CommandSource, env: &Env<'_>) 
             if found.len() >= limit {
                 break;
             }
-            if (!selector.world_limited || p.world == here) && matches(selector, &p, &ctx) {
+            if (!selector.world_limited || p.world == here)
+                && matches(env.level.game_data(), selector, &p, &ctx)
+            {
                 found.push(p);
             }
         }
@@ -575,7 +588,7 @@ fn select_entities(
             continue;
         }
         if let Some(t) = local(entities, here, id)
-            && matches(selector, &t, ctx)
+            && matches(env.level.game_data(), selector, &t, ctx)
         {
             found.push(t);
         }
@@ -600,7 +613,7 @@ fn select_entities(
                 }
                 if let Some(t) = local(&level.entities, world, id)
                     && !t.is_player()
-                    && matches(selector, &t, &ctx)
+                    && matches(env.level.game_data(), selector, &t, &ctx)
                     && let Some(t) = remote_target(&level.entities, world, id)
                 {
                     found.push(t);
@@ -613,7 +626,7 @@ fn select_entities(
             if found.len() >= limit {
                 break;
             }
-            if p.world != here && matches(selector, &p, ctx) {
+            if p.world != here && matches(env.level.game_data(), selector, &p, ctx) {
                 found.push(p);
             }
         }

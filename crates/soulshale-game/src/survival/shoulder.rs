@@ -154,7 +154,7 @@ pub fn handle(
             let imitated =
                 crate::mob::fam::companion::parrot::imitation(ents, &area, &mut *env.random, ids);
             if let Some((sound, pitch)) = imitated {
-                let seed = crate::survival::sound_seed();
+                let seed = crate::survival::sound_seed(env.seeds);
                 crate::survival::play_sound(
                     env.out,
                     None,
@@ -175,7 +175,7 @@ pub fn handle(
         let random = &mut player.survival.random;
         let sound = crate::mob::fam::companion::parrot::ambient(env.difficulty, &mut *random);
         let pitch = (random.next_float() - random.next_float()) * 0.2 + 1.0;
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(env.seeds);
         crate::survival::play_sound(
             env.out,
             None,

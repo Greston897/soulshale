@@ -358,7 +358,12 @@ impl EntityPredicate {
     }
 
     /// Whether `entity` matches; a missing entity never does.
-    pub fn test(&self, entity: Option<&EntityFacts>, tags: &dyn EntityTags) -> bool {
+    pub fn test(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        entity: Option<&EntityFacts>,
+        tags: &dyn EntityTags,
+    ) -> bool {
         let Some(e) = entity else {
             return false;
         };
@@ -427,7 +432,7 @@ impl EntityPredicate {
                 .is_none_or(|n| e.tick_count.checked_rem(n) == Some(0))
             && self.movement_affected_by.as_ref().is_none_or(|blocks| {
                 e.movement_block.is_some_and(|state| {
-                    crate::player::play::game_data().is_some_and(|d| {
+                    data.is_some_and(|d| {
                         blocks.iter().any(|entry| {
                             d.holder_set("minecraft:block", entry)
                                 .contains(&u32::from(state.block().0))
@@ -642,7 +647,13 @@ impl DamageSourcePredicate {
     }
 
     /// Whether `source` matches.
-    pub fn test(&self, source: &SourceFacts, types: &DamageTypes, tags: &dyn EntityTags) -> bool {
+    pub fn test(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        source: &SourceFacts,
+        types: &DamageTypes,
+        tags: &dyn EntityTags,
+    ) -> bool {
         if self.unsupported {
             return false;
         }
@@ -653,11 +664,11 @@ impl DamageSourcePredicate {
             && self
                 .direct_entity
                 .as_ref()
-                .is_none_or(|p| p.test(source.direct.as_ref(), tags))
+                .is_none_or(|p| p.test(data, source.direct.as_ref(), tags))
             && self
                 .source_entity
                 .as_ref()
-                .is_none_or(|p| p.test(source.cause.as_ref(), tags))
+                .is_none_or(|p| p.test(data, source.cause.as_ref(), tags))
     }
 }
 
@@ -700,6 +711,7 @@ mod tests {
 
     #[test]
     fn sheep_loot_predicates() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let p = EntityPredicate::parse(&serde_json::json!({
             "minecraft:components": {"minecraft:sheep/color": "lime"},
             "minecraft:type_specific/sheep": {"sheared": false}
@@ -709,16 +721,17 @@ mod tests {
             sheep_color: Some(5),
             ..EntityFacts::default()
         };
-        assert!(p.test(Some(&sheep), &NoTags));
+        assert!(p.test(game_data, Some(&sheep), &NoTags));
         sheep.sheared = true;
-        assert!(!p.test(Some(&sheep), &NoTags));
+        assert!(!p.test(game_data, Some(&sheep), &NoTags));
         sheep.sheared = false;
         sheep.sheep_color = Some(0);
-        assert!(!p.test(Some(&sheep), &NoTags));
+        assert!(!p.test(game_data, Some(&sheep), &NoTags));
     }
 
     #[test]
     fn vanilla_mob_loot_predicates() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let parse = |v: serde_json::Value| {
             let p = EntityPredicate::parse(&v);
             assert!(!p.unsupported, "{v}");
@@ -730,19 +743,21 @@ mod tests {
             baby: true,
             ..EntityFacts::default()
         };
-        assert!(!jockey.test(Some(&e), &NoTags));
+        assert!(!jockey.test(game_data, Some(&e), &NoTags));
         e.vehicle = Some(soulshale_data::entity::ids::CHICKEN);
-        assert!(jockey.test(Some(&e), &NoTags));
+        assert!(jockey.test(game_data, Some(&e), &NoTags));
 
         let big = parse(serde_json::json!(
             {"minecraft:type_specific/cube_mob": {"size": {"min": 2}}}));
         let tiny = parse(serde_json::json!({"minecraft:type_specific/cube_mob": {"size": 1}}));
         let mut e = EntityFacts::default();
-        assert!(!big.test(Some(&e), &NoTags) && !tiny.test(Some(&e), &NoTags));
+        assert!(
+            !big.test(game_data, Some(&e), &NoTags) && !tiny.test(game_data, Some(&e), &NoTags)
+        );
         e.cube_size = Some(1);
-        assert!(!big.test(Some(&e), &NoTags) && tiny.test(Some(&e), &NoTags));
+        assert!(!big.test(game_data, Some(&e), &NoTags) && tiny.test(game_data, Some(&e), &NoTags));
         e.cube_size = Some(4);
-        assert!(big.test(Some(&e), &NoTags) && !tiny.test(Some(&e), &NoTags));
+        assert!(big.test(game_data, Some(&e), &NoTags) && !tiny.test(game_data, Some(&e), &NoTags));
 
         let captain = parse(serde_json::json!(
             {"minecraft:type_specific/raider": {"is_captain": true}}));
@@ -750,12 +765,12 @@ mod tests {
             raider: Some((false, false)),
             ..EntityFacts::default()
         };
-        assert!(!captain.test(Some(&e), &NoTags));
+        assert!(!captain.test(game_data, Some(&e), &NoTags));
         e.raider = Some((false, true));
-        assert!(captain.test(Some(&e), &NoTags));
+        assert!(captain.test(game_data, Some(&e), &NoTags));
         // `RaiderPredicate.hasRaid` defaults to false: a wave captain drops nothing.
         e.raider = Some((true, true));
-        assert!(!captain.test(Some(&e), &NoTags));
+        assert!(!captain.test(game_data, Some(&e), &NoTags));
 
         let brown = parse(serde_json::json!(
             {"minecraft:components": {"minecraft:mooshroom/variant": "brown"}}));
@@ -763,19 +778,20 @@ mod tests {
             mooshroom_variant: Some(0),
             ..EntityFacts::default()
         };
-        assert!(!brown.test(Some(&e), &NoTags));
+        assert!(!brown.test(game_data, Some(&e), &NoTags));
         e.mooshroom_variant = Some(1);
-        assert!(brown.test(Some(&e), &NoTags));
+        assert!(brown.test(game_data, Some(&e), &NoTags));
     }
 
     #[test]
     fn fire_aspect_smelts() {
+        let data: Option<&crate::player::play::GameData> = None;
         let p = EntityPredicate::parse(&serde_json::json!({"minecraft:equipment": {"mainhand": {
             "predicates": {"minecraft:enchantments": [{"enchantments": "#minecraft:smelts_loot"}]}}}}));
         assert!(!p.unsupported);
         let mut killer = EntityFacts::default();
-        assert!(!p.test(Some(&killer), &NoTags));
+        assert!(!p.test(data, Some(&killer), &NoTags));
         killer.smelts_loot = true;
-        assert!(p.test(Some(&killer), &NoTags));
+        assert!(p.test(data, Some(&killer), &NoTags));
     }
 }

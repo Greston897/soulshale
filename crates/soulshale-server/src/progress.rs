@@ -141,6 +141,7 @@ impl World for LevelWorld<'_> {
             (w.raining, w.thundering)
         };
         crate::commands::loot_cmd::test_predicate(
+            self.level.game_data(),
             &self.level.entities,
             Some(self.level),
             &self.global.parts(),
@@ -160,7 +161,7 @@ impl World for LevelWorld<'_> {
                 let spectator = |id: EntityId| self.spectators.contains(&id);
                 self.player
                     .and_then(|p| view::looked_at(self.level, p, &spectator))
-                    .and_then(|id| view::snapshot(&self.level.entities, id))
+                    .and_then(|id| view::snapshot(self.level.game_data(), &self.level.entities, id))
             })
             .as_deref()
     }
@@ -228,7 +229,11 @@ fn player_view<'a>(
         })
         .collect();
     if let Some(vehicle) = level.entities.vehicle_of(id)
-        && let Some(view) = soulshale_game::advancements::view::snapshot(&level.entities, vehicle)
+        && let Some(view) = soulshale_game::advancements::view::snapshot(
+            level.game_data(),
+            &level.entities,
+            vehicle,
+        )
     {
         v.vehicle = Some(view);
     }
@@ -269,6 +274,7 @@ pub(crate) fn tick(
     compute: &crate::compute::Compute,
     caches: &StructureCaches,
 ) {
+    let level_data = level.game_data_arc().cloned();
     let tags = global.systems.game.tags();
     let no_biomes = Vec::new();
     let biomes = global
@@ -283,7 +289,7 @@ pub(crate) fn tick(
             id,
             &[soulshale_game::hooks::EventKind::RecipeDiscover],
             |player, events| {
-                award.apply(player, events);
+                award.apply(level_data.as_deref(), player, events);
             },
         );
     }
@@ -293,6 +299,7 @@ pub(crate) fn tick(
     for id in ids {
         soulshale_game::advancements::tracking::tick(&mut level.entities, id);
         soulshale_game::advancements::view::resolve_combat(
+            level_data.as_deref(),
             &mut level.entities,
             &global.world.level.damage_types,
             id,
@@ -312,9 +319,12 @@ pub(crate) fn tick(
     ];
     if kinds.iter().any(|&k| level.hooks_for(k).is_some()) {
         let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
+        let data = level.game_data_arc().cloned();
         for id in ids {
             if level.entities.store.get(id).is_some() {
-                with_player_hooks(&mut level.entities, id, &kinds, inventory_checks);
+                with_player_hooks(&mut level.entities, id, &kinds, |p, ev| {
+                    inventory_checks(data.as_deref(), p, ev);
+                });
             }
         }
     }
@@ -430,11 +440,13 @@ pub(crate) fn tick_location(
     compute: &crate::compute::Compute,
     caches: &StructureCaches,
 ) {
+    let level_data = level.game_data_arc().cloned();
     apply_tick_scores(level, global, dimension);
     // The damage and effects of the connection tick whose triggers need the entities.
     let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
     for id in ids {
         soulshale_game::advancements::view::resolve_combat(
+            level_data.as_deref(),
             &mut level.entities,
             &global.world.level.damage_types,
             id,
@@ -610,7 +622,7 @@ fn check_player(
     if ctx.level.entities.store.get(id).is_none() {
         return;
     }
-    inventory_checks(player, None);
+    inventory_checks(ctx.level.game_data(), player, None);
     let a = &player.advancements;
     let mut extra = Vec::new();
     if a.listens(TriggerKind::TICK) {
@@ -621,9 +633,13 @@ fn check_player(
 
 /// The first checks of [`check_player`]: the awards and crafts of the tick and the inventory
 /// (`events`: for Bukkit's events of recipe unlocks and inventory slot changes).
-fn inventory_checks(player: &mut PlayerData, events: Option<PlayerHooks<'_>>) {
+fn inventory_checks(
+    data: Option<&soulshale_game::player::play::GameData>,
+    player: &mut PlayerData,
+    events: Option<PlayerHooks<'_>>,
+) {
     for award in std::mem::take(&mut player.inventory.awards) {
-        award.apply(player, events);
+        award.apply(data, player, events);
     }
     // `ResultSlot.checkTakeAchievements`.
     for crafted in std::mem::take(&mut player.inventory.crafted) {
@@ -636,7 +652,7 @@ fn inventory_checks(player: &mut PlayerData, events: Option<PlayerHooks<'_>>) {
         if let Some(recipe) = crafted.recipe {
             let event = Event::RecipeCrafted(recipe.clone(), crafted.ingredients);
             player.advancements.trigger(event);
-            player.unlock_recipes(events, &[recipe.as_str()]);
+            player.unlock_recipes(data, events, &[recipe.as_str()]);
         }
     }
     player
@@ -708,7 +724,11 @@ fn process_events(
                 level.game_time() ^ (entity.uuid() as i64),
             )),
         };
-        advancements.process(extra, &TriggerContext::new(&world, &view, inventory));
+        advancements.process(
+            ctx.level.game_data(),
+            extra,
+            &TriggerContext::new(&world, &view, inventory),
+        );
     }
 }
 
@@ -860,7 +880,7 @@ fn give_loot(env: &mut Env<'_>, id: EntityId, tables: &[String]) {
     let mut stacks = Vec::new();
     crate::commands::loot_cmd::with_context(env, params, |data, ctx, rng| {
         for table in tables {
-            data.loot.roll(table, ctx, rng, &mut stacks);
+            data.loot.roll(Some(data), table, ctx, rng, &mut stacks);
         }
     });
     let mut changed = false;
@@ -901,6 +921,7 @@ fn give_loot(env: &mut Env<'_>, id: EntityId, tables: &[String]) {
 
 /// `ServerPlayer.awardRecipesByKey`.
 fn award_recipes(level: &mut Level, id: EntityId, recipes: &[String]) {
+    let level_data = level.game_data_arc().cloned();
     if recipes.is_empty() {
         return;
     }
@@ -910,7 +931,7 @@ fn award_recipes(level: &mut Level, id: EntityId, recipes: &[String]) {
         id,
         &[soulshale_game::hooks::EventKind::RecipeDiscover],
         |player, events| {
-            player.unlock_recipes(events, &ids);
+            player.unlock_recipes(level_data.as_deref(), events, &ids);
         },
     );
 }
@@ -1064,13 +1085,16 @@ impl LootLevel<'_> {
                 team,
             );
             v.tags = self.entities.tags_of(id).to_vec();
-            if soulshale_game::advancements::predicate::entity_nbt_wanted() {
-                v.nbt = soulshale_game::mob::entity_nbt::save_full(self.entities, id).map(Box::new);
-            }
+            v.nbt = soulshale_game::mob::entity_nbt::save_full(
+                self.world.level.game_data(),
+                self.entities,
+                id,
+            )
+            .map(Box::new);
             if v.vehicle.is_none()
                 && let Some(vehicle) = self.entities.vehicle_of(id)
             {
-                v.vehicle = view::snapshot(self.entities, vehicle);
+                v.vehicle = view::snapshot(self.world.level.game_data(), self.entities, vehicle);
             }
             let world = soulshale_game::advancements::trigger::WithProgress {
                 world: &self.world,
@@ -1078,7 +1102,8 @@ impl LootLevel<'_> {
             };
             return test(&v, &world);
         }
-        view::snapshot(self.entities, id).is_some_and(|v| test(&v, &self.world))
+        view::snapshot(self.world.level.game_data(), self.entities, id)
+            .is_some_and(|v| test(&v, &self.world))
     }
 }
 
@@ -1089,7 +1114,9 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         predicate: &soulshale_game::advancements::predicate::EntityPredicate,
         origin: Option<soulshale_base::Vec3>,
     ) -> bool {
-        self.matches(entity, |v, world| predicate.matches(v, world, origin))
+        self.matches(entity, |v, world| {
+            predicate.matches(self.world.level.game_data(), v, world, origin)
+        })
     }
 
     fn location_matches(
@@ -1097,7 +1124,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         predicate: &soulshale_game::advancements::predicate::LocationPredicate,
         at: soulshale_base::Vec3,
     ) -> bool {
-        predicate.matches(&self.world, at)
+        predicate.matches(self.world.level.game_data(), &self.world, at)
     }
 
     fn item_matches(
@@ -1105,7 +1132,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         predicate: &soulshale_game::advancements::predicate::ItemPredicate,
         stack: &ItemStack,
     ) -> bool {
-        predicate.test(stack, &self.world)
+        predicate.test(self.world.level.game_data(), stack, &self.world)
     }
 
     fn clock_ticks(&self, clock: &str) -> Option<i64> {
@@ -1125,7 +1152,11 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     }
 
     fn entity_nbt(&self, entity: EntityId) -> Option<soulshale_nbt::Compound> {
-        soulshale_game::mob::entity_nbt::save_full(self.entities, entity)
+        soulshale_game::mob::entity_nbt::save_full(
+            self.world.level.game_data(),
+            self.entities,
+            entity,
+        )
     }
 
     fn storage(&self, id: &str) -> Option<soulshale_nbt::Compound> {
@@ -1203,7 +1234,13 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         nbt: Option<&soulshale_nbt::Compound>,
         components: Option<&soulshale_game::loot::ComponentList>,
     ) -> bool {
-        predicate.matches_block(state, nbt, components, &self.world)
+        predicate.matches_block(
+            self.world.level.game_data(),
+            state,
+            nbt,
+            components,
+            &self.world,
+        )
     }
 
     fn environment(

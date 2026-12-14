@@ -280,7 +280,7 @@ fn drops(
     let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
     let state = level.loaded_block(at).ok_or_else(not_loaded)?;
     let (tool, by) = (stacks.get(tool)?, breaker(w, by)?);
-    let data = soulshale_game::player::play::game_data()
+    let data = crate::game_data_of(w)
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
     // `RandomSource.create()`: a random of its own (a read changes no level random).
     let seed = soulshale_platform::time::wall()
@@ -387,9 +387,10 @@ fn destroy_progress(w: &impl ReadWorld, pos: BlockPos, player: Uuid) -> Result<f
     let (Some(entity), Some(p)) = (level.entities.store.get(id), level.entities.player(id)) else {
         return Err(Error::not_found("no such player in this world"));
     };
-    let data = soulshale_game::player::play::game_data()
-        .ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
+    let data =
+        crate::game_data_of(w).ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
     let actor = soulshale_game::player::actor::player_actor(
+        crate::game_data_of(w).as_deref(),
         &entity,
         p.game_mode,
         &p.survival,
@@ -658,7 +659,8 @@ macro_rules! blocks_write {
                 if flags & destroy_flag::CHECK_TOOL != 0
                     && state.has(soulshale_data::block::flags::REQUIRES_CORRECT_TOOL)
                 {
-                    drop &= soulshale_game::player::play::game_data()
+                    drop &= level
+                        .game_data()
                         .is_some_and(|data| data.tools.is_correct_for_drops(&tool, state));
                 }
                 Ok(soulshale_game::block::drops::break_naturally(

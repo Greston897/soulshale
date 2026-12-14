@@ -41,11 +41,13 @@ fn every_kind_has_goals_and_state() {
 
 #[test]
 fn finalize_spawn_is_deterministic_per_seed() {
+    let data: Option<&crate::player::play::GameData> = None;
     for kind in KINDS {
         let run = || {
             let mut m = MobData::new(kind, 42);
             let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
             crate::mob::kinds::finalize_spawn(
+                data,
                 &mut m,
                 &mut ctx,
                 &mut soulshale_base::random::LegacyRandom::new(1),
@@ -63,10 +65,11 @@ fn finalize_spawn_is_deterministic_per_seed() {
 
 #[test]
 fn horse_variant_and_attributes_are_in_range() {
+    let data: Option<&crate::player::play::GameData> = None;
     for seed in 0..50 {
         let mut m = MobData::new(Kind::Horse, seed);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
-        horse::finalize_spawn(&mut m, &mut ctx);
+        horse::finalize_spawn(data, &mut m, &mut ctx);
         assert!((0..7).contains(&(m.variant & 0xFF)));
         assert!((0..5).contains(&(m.variant >> 8)));
         assert!((15.0..=30.0).contains(&m.attrs.max_health));
@@ -142,10 +145,13 @@ fn panda_child_genes_come_from_the_parents() {
 
 #[test]
 fn nbt_round_trips() {
+    let game_data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&crate::player::play::GameData> = None;
     for kind in KINDS {
         let mut m = MobData::new(kind, 11);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
         crate::mob::kinds::finalize_spawn(
+            data,
             &mut m,
             &mut ctx,
             &mut soulshale_base::random::LegacyRandom::new(1),
@@ -154,7 +160,7 @@ fn nbt_round_trips() {
         st_mut(&mut m).temper = 17;
         st_mut(&mut m).collar = 3;
         let mut out = Compound::new();
-        <Hooks as FamilyHooks>::save(&m, &mut out);
+        <Hooks as FamilyHooks>::save(game_data, &m, &mut out);
         let mut n = MobData::new(kind, 12);
         <Hooks as FamilyHooks>::load(&mut n, &out);
         assert_eq!(n.variant, m.variant, "{kind:?}");

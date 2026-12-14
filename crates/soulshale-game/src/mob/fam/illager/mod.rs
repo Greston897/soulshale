@@ -393,21 +393,24 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
+    fn ambient_sound(
+        _data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+    ) -> Option<&'static str> {
         match m.kind {
             Kind::Shulker if st(m).peek == 0 => None,
             _ => Some(m.kind.default_sound(DefaultSound::Ambient)),
         }
     }
 
-    fn hurt_sound(m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Shulker if st(m).peek == 0 => "minecraft:entity.shulker.hurt_closed",
             _ => m.kind.default_sound(DefaultSound::Hurt),
         }
     }
 
-    fn death_sound(m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         m.kind.default_sound(DefaultSound::Death)
     }
 
@@ -495,28 +498,32 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+    fn finalize_spawn(
+        data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+        ctx: &mut SpawnContext<'_>,
+    ) {
         // Each kind's own part runs before or after `super.finalizeSpawn` like Vanilla's.
         match m.kind {
             Kind::Pillager => {
-                pillager::finalize_spawn(m, ctx);
-                raider::finalize_spawn(m, ctx);
+                pillager::finalize_spawn(data, m, ctx);
+                raider::finalize_spawn(data, m, ctx);
             }
             Kind::Vindicator => {
-                raider::finalize_spawn(m, ctx);
+                raider::finalize_spawn(data, m, ctx);
                 crate::mob::kinds::mob_spawn_part(m);
-                raider::finalize_vindicator(m, ctx);
+                raider::finalize_vindicator(data, m, ctx);
             }
             Kind::Illusioner => {
                 m.equipment.set(
                     EquipmentSlot::MainHand,
                     super::super::equipment::stack("minecraft:bow"),
                 );
-                raider::finalize_spawn(m, ctx);
+                raider::finalize_spawn(data, m, ctx);
             }
-            Kind::Vex => vex::finalize_spawn(m, ctx),
+            Kind::Vex => vex::finalize_spawn(data, m, ctx),
             Kind::Shulker => m.y_body_rot = 0.0,
-            kind if is_raider(kind) => raider::finalize_spawn(m, ctx),
+            kind if is_raider(kind) => raider::finalize_spawn(data, m, ctx),
             _ => {}
         }
     }
@@ -526,8 +533,8 @@ impl FamilyHooks for Hooks {
         // inventory would need a white banner, which the banner branch takes first).
         let rules = if t.mob_ref().kind == Kind::Pillager {
             super::super::equipment::PickupRules {
-                wants: |_, s| crate::item::item_id(s).name().ends_with("_banner"),
-                preferred_weapon: Some("minecraft:pillager_preferred_weapons"),
+                wants: |_, _, s| crate::item::item_id(s).name().ends_with("_banner"),
+                preferred_weapon: Some(soulshale_data::tags::item::PILLAGER_PREFERRED_WEAPONS),
             }
         } else {
             super::super::equipment::PickupRules::default()
@@ -729,7 +736,7 @@ impl FamilyHooks for Hooks {
         u8::from(m.using_item >= 0)
     }
 
-    fn save(m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
         let s = st(m);
         if is_raider(m.kind) {
             if let Some(p) = s.patrol_target {
@@ -844,7 +851,12 @@ impl FamilyHooks for Hooks {
         missiles::save(d, out);
     }
 
-    fn missile_load(d: &mut super::super::missile::MissileData, tag: &Compound) {
+    fn missile_load(
+        _seeds: &crate::mob::Seeds,
+        _data: Option<&crate::player::play::GameData>,
+        d: &mut super::super::missile::MissileData,
+        tag: &Compound,
+    ) {
         missiles::load(d, tag);
     }
 

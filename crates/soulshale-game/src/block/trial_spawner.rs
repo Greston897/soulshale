@@ -317,10 +317,10 @@ impl ConfigRef {
     }
 
     /// The configuration; unknown ids fall back to the default.
-    pub fn get(&self) -> TrialConfig {
+    pub fn get(&self, data: Option<&crate::player::play::GameData>) -> TrialConfig {
         match self {
             ConfigRef::Inline(c, _) => (**c).clone(),
-            ConfigRef::Named(id) => crate::player::play::game_data()
+            ConfigRef::Named(id) => data
                 .and_then(|d| d.trial_spawner_configs.get(id).cloned())
                 .unwrap_or_default(),
         }
@@ -489,11 +489,11 @@ impl TrialSpawner {
     }
 
     /// `activeConfig`.
-    pub fn active_config(&self) -> TrialConfig {
+    pub fn active_config(&self, game_data: Option<&crate::player::play::GameData>) -> TrialConfig {
         if self.ominous {
-            self.ominous_config.get()
+            self.ominous_config.get(game_data)
         } else {
-            self.normal_config.get()
+            self.normal_config.get(game_data)
         }
     }
 
@@ -507,10 +507,15 @@ impl TrialSpawner {
 
     /// `TrialSpawner.overrideEntityToSpawn(type / entityData)` without the state change: both
     /// configurations spawn only `entity` with `extra` merged in, and the data is reset.
-    pub fn override_entity(&mut self, entity: &str, extra: &Compound) {
+    pub fn override_entity(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        entity: &str,
+        extra: &Compound,
+    ) {
         self.reset();
         for config in [&mut self.normal_config, &mut self.ominous_config] {
-            let c = config.get().with_spawning(entity, extra);
+            let c = config.get(data).with_spawning(entity, extra);
             let nbt = c.to_nbt();
             *config = ConfigRef::Inline(Box::new(c), nbt);
         }
@@ -567,11 +572,12 @@ fn mark_updated(level: &mut Level, pos: BlockPos) {
 
 /// `getOrCreateNextSpawnData`.
 fn next_spawn_data(level: &mut Level, pos: BlockPos) -> Option<SpawnData> {
+    let level_data = level.game_data_arc().cloned();
     let s = spawner_mut(level, pos)?;
     if let Some(d) = &s.next_spawn_data {
         return Some(d.clone());
     }
-    let potentials = s.active_config().spawn_potentials;
+    let potentials = s.active_config(level_data.as_deref()).spawn_potentials;
     let selected = if potentials.is_empty() {
         None
     } else {
@@ -587,9 +593,14 @@ fn next_spawn_data(level: &mut Level, pos: BlockPos) -> Option<SpawnData> {
 
 /// `hasMobToSpawn`.
 fn has_mob_to_spawn(level: &mut Level, pos: BlockPos) -> bool {
+    let level_data = level.game_data_arc().cloned();
     let has_id = next_spawn_data(level, pos).is_some_and(|d| d.entity_name().is_some());
     has_id
-        || spawner_mut(level, pos).is_some_and(|s| !s.active_config().spawn_potentials.is_empty())
+        || spawner_mut(level, pos).is_some_and(|s| {
+            !s.active_config(level_data.as_deref())
+                .spawn_potentials
+                .is_empty()
+        })
 }
 
 /// `canSpawnInLevel`.
@@ -664,6 +675,7 @@ fn player_with_ominous_effect(level: &Level, players: &[Detected]) -> Option<(En
 
 /// `transformBadOmenIntoTrialOmen`.
 fn bad_omen_to_trial_omen(level: &mut Level, player: EntityId) {
+    let level_data = level.game_data_arc().cloned();
     let Some(amplifier) = level
         .entities
         .player(player)
@@ -677,6 +689,7 @@ fn bad_omen_to_trial_omen(level: &mut Level, player: EntityId) {
         p.survival.effects.remove(MobEffect::BAD_OMEN);
     }
     level.entities.add_effect(
+        level_data.as_deref(),
         player,
         EffectInstance::new(MobEffect::TRIAL_OMEN, duration, 0),
         true,
@@ -753,6 +766,7 @@ fn try_detect_players(level: &mut Level, pos: BlockPos, state: TrialState) {
 
 /// `applyOminous` with `resetAfterBecomingOminous`.
 fn apply_ominous(level: &mut Level, pos: BlockPos) {
+    let level_data = level.game_data_arc().cloned();
     let state = level.block(pos);
     if let Some(ominous) = state.with(OMINOUS, true) {
         level.set_block(pos, ominous, update::ALL);
@@ -764,7 +778,7 @@ fn apply_ominous(level: &mut Level, pos: BlockPos) {
     };
     s.ominous = true;
     let mobs: Vec<(u128, Option<EntityId>)> = std::mem::take(&mut s.current_mobs);
-    let ominous_config = s.ominous_config.get();
+    let ominous_config = s.ominous_config.get(level_data.as_deref());
     if !ominous_config.spawn_potentials.is_empty() {
         s.next_spawn_data = None;
     }
@@ -850,9 +864,10 @@ fn mob_untracked(level: &Level, pos: BlockPos, uuid: u128, id: Option<EntityId>)
 
 /// `TrialSpawner.spawnMob`: the UUID and entity of the spawned mob.
 fn spawn_mob(level: &mut Level, pos: BlockPos) -> Option<(u128, EntityId)> {
+    let level_data = level.game_data_arc().cloned();
     let data = next_spawn_data(level, pos)?;
     let s = spawner_mut(level, pos)?;
-    let config = s.active_config();
+    let config = s.active_config(level_data.as_deref());
     let ominous = s.ominous;
     let type_id = data.entity_type()?;
     let spawn_pos = fixed_pos(&data)
@@ -947,16 +962,25 @@ pub fn spawn_item_up(level: &mut Level, stack: ItemStack, accuracy: i32, at: Vec
 
 /// `ejectReward`: the items of a loot table out of the top, then level event 3014.
 fn eject_reward(level: &mut Level, pos: BlockPos, table: &str) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let mut items = Vec::new();
     // `LootContext.Builder.create`: the table's random sequence, else the level random.
     match data.loot.random_sequence(table) {
         Some(key) => {
-            level.with_random_sequence(key, |r| data.random_items(table, None, r, &mut items));
+            level.with_random_sequence(key, |r| {
+                data.random_items(level_data.as_deref(), table, None, r, &mut items);
+            });
         }
-        None => data.random_items(table, None, level.random(), &mut items),
+        None => data.random_items(
+            level_data.as_deref(),
+            table,
+            None,
+            level.random(),
+            &mut items,
+        ),
     }
     if !super::hook_events::dispense_loot(level, pos, 0, table, &mut items) || items.is_empty() {
         return;
@@ -975,10 +999,11 @@ fn eject_reward(level: &mut Level, pos: BlockPos, table: &str) {
 /// `TrialSpawnerBlockEntity.setEntityId` / `setEntityData` (a spawn egg used on it, an
 /// operator's with its `entity_data` as `extra`): the override, then `setState(INACTIVE)`.
 pub fn set_entity_id(level: &mut Level, pos: BlockPos, entity: &str, extra: &Compound) {
+    let level_data = level.game_data_arc().cloned();
     let Some(s) = spawner_mut(level, pos) else {
         return;
     };
-    s.override_entity(entity, extra);
+    s.override_entity(level_data.as_deref(), entity, extra);
     set_state(level, pos, TrialState::Inactive);
 }
 
@@ -1041,11 +1066,12 @@ fn tick_active(
 
 /// `TrialSpawnerState.tickAndGetNext`.
 fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> TrialState {
+    let level_data = level.game_data_arc().cloned();
     let game_time = level.game_time();
     let Some(s) = spawner_mut(level, pos) else {
         return state;
     };
-    let config = s.active_config();
+    let config = s.active_config(level_data.as_deref());
     match state {
         TrialState::Inactive => {
             // `getOrCreateDisplayEntity(..., WAITING_FOR_PLAYERS)`.
@@ -1056,7 +1082,7 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
                     // `EntityType.loadEntityRecursive` of the display entity: it takes the
                     // next entity id, and its random the next seed of the stream.
                     let _ = level.network_ids().next();
-                    let _ = crate::mob::new_entity_seed();
+                    let _ = crate::mob::new_entity_seed(&level.seeds);
                 }
                 if let Some(s) = spawner_mut(level, pos) {
                     s.display = has;
@@ -1174,13 +1200,14 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
 
 /// `TrialSpawnerBlock`'s server ticker (`TrialSpawner.tickServer`).
 pub fn tick(level: &mut Level, pos: BlockPos, block: BlockState) {
+    let level_data = level.game_data_arc().cloned();
     let ominous = block.get(OMINOUS) == Some(true);
     let game_time = level.game_time();
     let Some(s) = spawner_mut(level, pos) else {
         return;
     };
     s.ominous = ominous;
-    let ticks_between = i64::from(s.active_config().ticks_between_spawn);
+    let ticks_between = i64::from(s.active_config(level_data.as_deref()).ticks_between_spawn);
     let mobs = std::mem::take(&mut s.current_mobs);
     let mut kept = Vec::with_capacity(mobs.len());
     let mut removed = false;

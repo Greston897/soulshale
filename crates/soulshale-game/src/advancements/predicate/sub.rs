@@ -155,7 +155,12 @@ impl SubPredicate {
     }
 
     /// `matches(components)`: single component predicates need their component.
-    pub(super) fn matches(&self, stack: &ItemStack, world: &dyn World) -> bool {
+    pub(super) fn matches(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        stack: &ItemStack,
+        world: &dyn World,
+    ) -> bool {
         use crate::item_nbt::{component_to_nbt, effective_component};
         use soulshale_protocol::components::ids;
         let nbt = |t: u16| effective_component(stack, t).and_then(|v| component_to_nbt(t, &v));
@@ -183,7 +188,8 @@ impl SubPredicate {
                 } else {
                     crate::item::enchantments(stack)
                 };
-                list.iter().all(|m| m.contained_in(&present, world))
+                list.iter()
+                    .all(|m| m.contained_in(game_data, &present, world))
             }
             SubPredicate::Potions(potions) => {
                 let Some(contents) = effective_component(stack, ids::POTION_CONTENTS)
@@ -213,8 +219,8 @@ impl SubPredicate {
                     return false;
                 }
                 songs.as_ref().is_none_or(|set| {
-                    let data = crate::player::play::game_data();
-                    crate::block::jukebox::song_of(stack)
+                    let data = game_data;
+                    crate::block::jukebox::song_of(game_data, stack)
                         .and_then(|id| {
                             let d = data.as_ref()?;
                             Some(d.jukebox_songs.get(usize::try_from(id).ok()?)?.name.clone())
@@ -243,13 +249,18 @@ impl SubPredicate {
             }
             SubPredicate::Present(t) => effective_component(stack, *t).is_some(),
             SubPredicate::Unsupported => false,
-            _ => self.matches_contents(stack, world),
+            _ => self.matches_contents(game_data, stack, world),
         }
     }
 
     /// `matches(components)` for the predicates on contents (potion effects, fireworks, books,
     /// modifiers, containers); the others are handled by `matches`.
-    fn matches_contents(&self, stack: &ItemStack, world: &dyn World) -> bool {
+    fn matches_contents(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        stack: &ItemStack,
+        world: &dyn World,
+    ) -> bool {
         use crate::item_nbt::{component_to_nbt, effective_component};
         use soulshale_protocol::components::ids;
         let nbt = |t: u16| effective_component(stack, t).and_then(|v| component_to_nbt(t, &v));
@@ -380,7 +391,7 @@ impl SubPredicate {
                 };
                 items
                     .as_ref()
-                    .is_none_or(|c| c.test(&list, |p, s| p.test(s, world)))
+                    .is_none_or(|c| c.test(&list, |p, s| p.test(data, s, world)))
             }
             SubPredicate::Damage { .. } | SubPredicate::Enchantments { .. } => false,
             SubPredicate::Potions(_) | SubPredicate::CustomData(_) => false,

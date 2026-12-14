@@ -307,6 +307,11 @@ pub struct Level {
     /// Rules and budgets.
     pub settings: LevelSettings,
     behaviours: Arc<Behaviours>,
+    /// The server's game data (loot tables, recipes, tags), replaced by `/reload`; `None`
+    /// without data packs ([`Level::set_game_data`]).
+    game_data: Option<Arc<crate::player::play::GameData>>,
+    /// The seeds of new entities, their UUIDs and sounds (not the level random).
+    pub seeds: crate::mob::Seeds,
     network_ids: Arc<NetworkIds>,
     climate: Option<Arc<Climate>>,
     /// The trees saplings grow into.
@@ -537,6 +542,8 @@ impl Level {
             updater: NeighborUpdater::new(settings.max_chained_neighbor_updates),
             settings,
             behaviours,
+            game_data: None,
+            seeds: crate::mob::Seeds::default(),
             network_ids,
             climate: None,
             tree_features: None,
@@ -830,6 +837,29 @@ impl Level {
             _ => self.chunks.biome_chunk(at),
         };
         found.map_or(default, |chunk| stored_biome(&chunk.chunk, pos))
+    }
+
+    /// The server's game data (loot tables, recipes, tags); `None` without data packs.
+    #[inline]
+    pub fn game_data(&self) -> Option<&crate::player::play::GameData> {
+        self.game_data.as_deref()
+    }
+
+    /// The server's game data as a shared handle, for work handed to other threads.
+    pub fn game_data_arc(&self) -> Option<&Arc<crate::player::play::GameData>> {
+        self.game_data.as_ref()
+    }
+
+    /// Installs the server's game data (at start and after `/reload`, before the next tick).
+    pub fn set_game_data(&mut self, data: Option<Arc<crate::player::play::GameData>>) {
+        let same = match (&self.game_data, &data) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.game_data = data;
+        }
     }
 
     /// The block behaviours.
@@ -1364,16 +1394,16 @@ impl Level {
         self.output.order.push(EventKind::Level);
     }
 
-    /// Restarts the seeds of new entities' randoms from `seed` (on this thread, see
-    /// [`crate::mob::set_entity_seed_stream`]).
+    /// Restarts the seeds of new entities' randoms from `seed` (in the parity streams this
+    /// level shares, see [`crate::mob::ParitySeeds::set_entity_stream`]).
     pub fn set_entity_seed(&mut self, seed: i64) {
-        crate::mob::set_entity_seed_stream(Some(seed));
+        self.seeds.parity_mut().set_entity_stream(Some(seed));
     }
 
     /// The own random of a new entity (`Entity.random`); every entity the level creates
     /// takes one, in creation order.
     pub fn new_entity_random(&mut self) -> LegacyRandom {
-        LegacyRandom::new(crate::mob::new_entity_seed())
+        LegacyRandom::new(self.seeds.entity_seed())
     }
 
     /// A random UUID for a new entity (`Mth.createInsecureUUID(entity.random)`): drawn from a
@@ -1386,11 +1416,11 @@ impl Level {
     /// [`Self::new_uuid`] with the seed of the new entity's own random.
     pub fn new_uuid_and_seed(&mut self) -> (u128, i64) {
         // A new entity: it takes its seed like Vanilla's constructor.
-        let seed = crate::mob::new_entity_seed();
+        let seed = crate::mob::new_entity_seed(&self.seeds);
         // Unique per process like Vanilla's: a random seeded from the world seed would give
         // every dimension and every restart the same UUIDs, and a loaded entity whose UUID is
         // live already is discarded.
-        (crate::mob::new_uuid(), seed)
+        (crate::mob::new_uuid(&self.seeds), seed)
     }
 
     /// Whether `pos` lies in a chunk where blocks tick.

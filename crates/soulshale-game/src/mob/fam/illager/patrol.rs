@@ -121,7 +121,7 @@ pub fn patrol_spawner_tick(
 /// `spawnPatrolMember`.
 fn spawn_member(level: &mut Level, input: &PatrolInput<'_>, pos: BlockPos, leader: bool) -> bool {
     let state = level.block(pos);
-    if !spawn::valid_empty_spawn_block(state, ids::PILLAGER) {
+    if !spawn::valid_empty_spawn_block(level.game_data(), state, ids::PILLAGER) {
         return false;
     }
     // `checkPatrollingMonsterSpawnRules` with the level random.
@@ -137,7 +137,7 @@ fn spawn_member(level: &mut Level, input: &PatrolInput<'_>, pos: BlockPos, leade
     }) {
         return false;
     }
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&level.seeds);
     let mut mob = MobData::new(Kind::Pillager, seed);
     if leader {
         // `setPatrolLeader(true)` and `findPatrolTarget()` before the position is set: the

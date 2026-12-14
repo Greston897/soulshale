@@ -503,9 +503,14 @@ fn create_path_limited(
         return Found::Queued;
     }
     let mut random = m.random.clone();
-    let path =
-        t.cx.finder
-            .find_path(&t.level.view(), &mob, targets, search, &mut random);
+    let path = t.cx.finder.find_path(
+        t.level.game_data(),
+        &t.level.view(),
+        &mob,
+        targets,
+        search,
+        &mut random,
+    );
     t.mob().random = random;
     let visited = t.cx.finder.take_visited();
     if t.cx.path_budget != u64::MAX {
@@ -703,13 +708,18 @@ pub struct PathLane {
 
 impl PathLane {
     /// Runs the lane's searches against `blocks` (a pure read view).
-    pub fn run(&mut self, requests: &[PathRequest], blocks: &dyn super::physics::Blocks) {
+    pub fn run(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        requests: &[PathRequest],
+        blocks: &dyn super::physics::Blocks,
+    ) {
         self.results.clear();
         for r in requests.iter().skip(self.first).step_by(self.stride.max(1)) {
             let mut random = r.random.clone();
-            let path = self
-                .finder
-                .find_path(blocks, &r.mob, &r.targets, r.search, &mut random);
+            let path =
+                self.finder
+                    .find_path(data, blocks, &r.mob, &r.targets, r.search, &mut random);
             self.results.push((path, self.finder.take_visited()));
         }
     }

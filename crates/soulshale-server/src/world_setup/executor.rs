@@ -103,13 +103,9 @@ impl ComputeExecutor {
         }
     }
 
-    /// Puts `job` with the spawner's game data among the open jobs ([`run_open`]).
+    /// Puts `job` among the open jobs ([`run_open`]).
     fn open_slot(&self, priority: u32, job: Box<dyn FnOnce() + Send>) -> JobSlot {
-        let game = soulshale_game::player::play::bound_game_data();
-        let job: crate::compute::Job = Box::new(move || {
-            let _game = soulshale_game::player::play::bind_game_data(game);
-            job();
-        });
+        let job: crate::compute::Job = job;
         let slot = Slot::new(job);
         lock(&self.open).push(priority, Arc::clone(&slot));
         slot

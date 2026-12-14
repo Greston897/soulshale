@@ -5,64 +5,88 @@ use super::*;
 
 /// `player.addEffect` from a block entity (beacon powers, conduit power): see
 /// [`add_detached`].
-pub fn add_to_player(ents: &mut Entities, player: EntityId, new: EffectInstance) -> bool {
-    add_detached_by(ents, player, new, None, active::effect_cause::BEACON)
+pub fn add_to_player(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    player: EntityId,
+    new: EffectInstance,
+) -> bool {
+    add_detached_by(data, ents, player, new, None, active::effect_cause::BEACON)
 }
 
 /// `addEffect` on a player or mob outside its tick and without the world's environment
 /// (beacons, conduits, bosses, trial spawners), with `canBeAffected`: non-instant effects; the
 /// packets, flags, attributes and the sound follow with the entity's next tick. Returns
 /// whether the effect changed.
-pub fn add_detached(ents: &mut Entities, id: EntityId, new: EffectInstance) -> bool {
-    add_detached_from(ents, id, new, None)
+pub fn add_detached(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    new: EffectInstance,
+) -> bool {
+    add_detached_from(data, ents, id, new, None)
 }
 
 /// [`add_detached`] with the entity that applies the effect (`addEffect(effect, source)`).
 pub fn add_detached_from(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
     source: Option<EntityId>,
 ) -> bool {
-    add_detached_by(ents, id, new, source, active::effect_cause::UNKNOWN)
+    add_detached_by(data, ents, id, new, source, active::effect_cause::UNKNOWN)
 }
 
 /// [`add_detached_from`] for a plugin `cause` (`effect_cause`).
 pub fn add_detached_by(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
     source: Option<EntityId>,
     cause: u32,
 ) -> bool {
-    !new.effect.is_instantaneous() && add_bare(ents, id, new, source, cause)
+    !new.effect.is_instantaneous() && add_bare(data, ents, id, new, source, cause)
 }
 
 /// `addEffect` from a command (`/effect give`) on a player or mob of this world, with
 /// `canBeAffected`: like [`add_detached`], but instantaneous effects are kept too and apply
 /// with the entity's next effect tick (`InstantenousMobEffect.shouldApplyEffectTickThisTick`).
 /// Returns whether the effect changed.
-pub fn add_queued(ents: &mut Entities, id: EntityId, new: EffectInstance) -> bool {
-    add_queued_from(ents, id, new, None)
+pub fn add_queued(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    new: EffectInstance,
+) -> bool {
+    add_queued_from(data, ents, id, new, None)
 }
 
 /// [`add_queued`] with the entity that applies the effect (`addEffect(effect, source)`, the
 /// command source's entity of `/effect give`).
 pub fn add_queued_from(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
     source: Option<EntityId>,
 ) -> bool {
-    add_bare(ents, id, new, source, active::effect_cause::COMMAND)
+    add_bare(data, ents, id, new, source, active::effect_cause::COMMAND)
 }
 
 /// [`add_queued`] for a plugin's call (Bukkit's cause `PLUGIN`).
-pub fn add_queued_by_plugin(ents: &mut Entities, id: EntityId, new: EffectInstance) -> bool {
-    add_bare(ents, id, new, None, active::effect_cause::PLUGIN)
+pub fn add_queued_by_plugin(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    new: EffectInstance,
+) -> bool {
+    add_bare(data, ents, id, new, None, active::effect_cause::PLUGIN)
 }
 
 pub(super) fn add_bare(
+    game_data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     id: EntityId,
     new: EffectInstance,
@@ -72,7 +96,9 @@ pub(super) fn add_bare(
     let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {
         return false;
     };
-    if !super::super::can_be_affected(kind, new.effect) || super::super::refuses_all_effects(kind) {
+    if !super::super::can_be_affected(game_data, kind, new.effect)
+        || super::super::refuses_all_effects(kind)
+    {
         return false;
     }
     let gate = bare::Gate::of(ents, id, source);
@@ -162,7 +188,9 @@ pub fn add_to_entity_by(
     let Some(kind) = ents.store.get(target).map(|e| e.kind()) else {
         return false;
     };
-    if !super::super::can_be_affected(kind, new.effect) || super::super::refuses_all_effects(kind) {
+    if !super::super::can_be_affected(env.data, kind, new.effect)
+        || super::super::refuses_all_effects(kind)
+    {
         return false;
     }
     with_host(level, ents, env, cx, target, |host| {

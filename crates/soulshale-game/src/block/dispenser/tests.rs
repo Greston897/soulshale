@@ -63,38 +63,51 @@ fn items_on_ground(level: &Level) -> usize {
 
 #[test]
 fn registry_matches_bootstrap() {
-    assert_eq!(behaviour_of(&stack(items::ARROW, 1)), Behaviour::Projectile);
+    let data: Option<&crate::player::play::GameData> = None;
     assert_eq!(
-        behaviour_of(&stack(items::FIRE_CHARGE, 1)),
+        behaviour_of(data, &stack(items::ARROW, 1)),
         Behaviour::Projectile
     );
-    assert_eq!(behaviour_of(&stack(items::OAK_BOAT, 1)), Behaviour::Boat);
     assert_eq!(
-        behaviour_of(&stack(items::HOPPER_MINECART, 1)),
+        behaviour_of(data, &stack(items::FIRE_CHARGE, 1)),
+        Behaviour::Projectile
+    );
+    assert_eq!(
+        behaviour_of(data, &stack(items::OAK_BOAT, 1)),
+        Behaviour::Boat
+    );
+    assert_eq!(
+        behaviour_of(data, &stack(items::HOPPER_MINECART, 1)),
         Behaviour::Minecart
     );
     assert_eq!(
-        behaviour_of(&stack(items::COD_BUCKET, 1)),
+        behaviour_of(data, &stack(items::COD_BUCKET, 1)),
         Behaviour::FilledBucket
     );
     assert_eq!(
-        behaviour_of(&stack(items::PIG_SPAWN_EGG, 1)),
+        behaviour_of(data, &stack(items::PIG_SPAWN_EGG, 1)),
         Behaviour::SpawnEgg
     );
     assert_eq!(
-        behaviour_of(&stack(items::WATER_BUCKET, 1)),
+        behaviour_of(data, &stack(items::WATER_BUCKET, 1)),
         Behaviour::FilledBucket
     );
     assert_eq!(
-        behaviour_of(&stack(items::RED_SHULKER_BOX, 1)),
+        behaviour_of(data, &stack(items::RED_SHULKER_BOX, 1)),
         Behaviour::ShulkerBox
     );
     assert_eq!(
-        behaviour_of(&stack(items::IRON_HELMET, 1)),
+        behaviour_of(data, &stack(items::IRON_HELMET, 1)),
         Behaviour::Equipment
     );
-    assert_eq!(behaviour_of(&stack(items::SADDLE, 1)), Behaviour::Equipment);
-    assert_eq!(behaviour_of(&stack(items::STONE, 1)), Behaviour::Default);
+    assert_eq!(
+        behaviour_of(data, &stack(items::SADDLE, 1)),
+        Behaviour::Equipment
+    );
+    assert_eq!(
+        behaviour_of(data, &stack(items::STONE, 1)),
+        Behaviour::Default
+    );
 }
 
 #[test]

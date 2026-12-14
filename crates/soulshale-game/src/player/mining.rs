@@ -37,6 +37,7 @@ pub fn destroy_progress(
                 }
                 for slot in super::encode::EQUIPMENT_SLOTS {
                     item::attribute_modifiers(
+                        Some(data),
                         inventory.equipment(slot),
                         slot,
                         name,
@@ -50,7 +51,7 @@ pub fn destroy_progress(
                     .map(crate::effect::attribute::Attribute)
                     .map_or(value, |a| a.sanitize(value))
             }
-            None => equipment_attribute(inventory, name, base),
+            None => equipment_attribute(Some(data), inventory, name, base),
         };
         #[allow(
             clippy::cast_possible_truncation,

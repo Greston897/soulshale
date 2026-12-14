@@ -267,7 +267,7 @@ pub fn set_can_break_doors(m: &mut MobData, on: bool) {
 
 /// `hasControllingPassenger`.
 fn has_controlling_passenger(t: &Tick<'_, '_>) -> bool {
-    crate::mob::has_controlling_passenger(t.ents, t.id)
+    crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
 }
 
 /// `DoorBlock.isWoodenDoor`: a door that opens by hand.
@@ -818,7 +818,7 @@ fn block_sound(
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    let seed = crate::survival::sound_seed();
+    let seed = crate::survival::sound_seed(&t.level.seeds);
     crate::survival::play_sound(t.env.out, None, at, sound, source, volume, pitch, seed);
 }
 

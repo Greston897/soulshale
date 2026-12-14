@@ -350,10 +350,16 @@ pub fn convert_to(
     if t.mob_ref().removed {
         return None;
     }
-    let seed = crate::mob::new_entity_seed();
+    let seed = crate::mob::new_entity_seed(&t.level.seeds);
     let mut new = MobData::new(kind, seed);
     let old = t.mob_ref();
-    crate::mob::conversion::copy_data(old, &mut new, keep_equipment, preserve_loot);
+    crate::mob::conversion::copy_data(
+        t.level.game_data(),
+        old,
+        &mut new,
+        keep_equipment,
+        preserve_loot,
+    );
     let flags = crate::mob::conversion::copied_flags(t.core().flags(), t.mob_ref());
     after(&mut new);
     let (pos, velocity, rot) = {
@@ -366,7 +372,7 @@ pub fn convert_to(
         y_head_rot: crate::mob::constructor_y_rot(seed),
         ..rot
     };
-    let uuid = crate::mob::new_uuid();
+    let uuid = crate::mob::new_uuid(&t.level.seeds);
     if !t.ents.transforming(t.id, kind.type_id(), uuid, reason) {
         return None;
     }
@@ -406,7 +412,7 @@ pub fn spawn_extras(
             continue;
         }
         let mob = e.mob;
-        let uuid = crate::mob::new_uuid();
+        let uuid = crate::mob::new_uuid(&level.seeds);
         let rot = rotation(mob.y_body_rot);
         let other = crate::mob::spawn(ents, level.network_ids(), uuid, pos + e.offset, rot, mob);
         spawned.push(other);
@@ -439,7 +445,7 @@ pub fn drop_item(
     if stack.is_empty() || crate::item::is_broken(&stack) {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity();
+    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
     env.out.push(crate::survival::Effect::DropItem {
         dropper,
         random: item_random,
@@ -564,16 +570,19 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
+    fn ambient_sound(
+        _data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+    ) -> Option<&'static str> {
         by_group!(m.kind, ambient_sound(m), None)
     }
 
-    fn hurt_sound(m: &MobData) -> &'static str {
-        by_group!(m.kind, hurt_sound(m), "")
+    fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+        by_group!(m.kind, hurt_sound(data, m), "")
     }
 
-    fn death_sound(m: &MobData) -> &'static str {
-        by_group!(m.kind, death_sound(m), "")
+    fn death_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+        by_group!(m.kind, death_sound(data, m), "")
     }
 
     fn experience_reward(m: &mut MobData) -> i32 {
@@ -620,8 +629,8 @@ impl FamilyHooks for Hooks {
         )
     }
 
-    fn is_food(kind: Kind, item: u16) -> bool {
-        kind == Kind::SulfurCube && cubes::sulfur_is_food(item)
+    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+        kind == Kind::SulfurCube && cubes::sulfur_is_food(game_data, item)
     }
 
     fn init(m: &mut MobData) {
@@ -634,9 +643,13 @@ impl FamilyHooks for Hooks {
         by_group!(kind, register_goals(m), ());
     }
 
-    fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+    fn finalize_spawn(
+        data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+        ctx: &mut SpawnContext<'_>,
+    ) {
         let kind = m.kind;
-        by_group!(kind, finalize_spawn(m, ctx), ());
+        by_group!(kind, finalize_spawn(data, m, ctx), ());
     }
 
     fn before_tick(t: &mut Tick<'_, '_>) {
@@ -735,8 +748,8 @@ impl FamilyHooks for Hooks {
         u8::from(m.using_item >= 0)
     }
 
-    fn save(m: &MobData, out: &mut Compound) {
-        by_group!(m.kind, save(m, out), ());
+    fn save(data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+        by_group!(m.kind, save(data, m, out), ());
     }
 
     fn load(m: &mut MobData, tag: &Compound) {
@@ -756,8 +769,13 @@ impl FamilyHooks for Hooks {
         trident::save(d, out);
     }
 
-    fn missile_load(d: &mut MissileData, tag: &Compound) {
-        trident::load(d, tag);
+    fn missile_load(
+        seeds: &crate::mob::Seeds,
+        data: Option<&crate::player::play::GameData>,
+        d: &mut MissileData,
+        tag: &Compound,
+    ) {
+        trident::load(seeds, data, d, tag);
     }
 
     fn missile_encode(w: &mut DataWriter<'_>, d: &MissileData) {
@@ -818,12 +836,14 @@ pub fn living_cause(h: &Hurt<'_, '_>, source: &DamageSource) -> Option<EntityId>
 
 /// Adds an effect to a living target (mob or player) from `source`.
 pub fn add_effect(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut crate::entities::Entities,
     target: EntityId,
     effect: crate::effect::EffectInstance,
     source: Option<EntityId>,
 ) {
     crate::effect::living::add_detached_by(
+        data,
         ents,
         target,
         effect,

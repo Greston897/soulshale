@@ -465,7 +465,11 @@ impl Book {
     }
 
     /// The display as sent: registry-dependent parts resolved.
-    pub fn display(&self, id: i32) -> Option<RecipeDisplay> {
+    pub fn display(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        id: i32,
+    ) -> Option<RecipeDisplay> {
         let e = self.entry(id)?;
         let mut display = e.display.clone();
         if let (
@@ -478,7 +482,7 @@ impl Book {
             },
         ) = (&e.trim_pattern, &mut display)
         {
-            let id = crate::player::play::game_data()
+            let id = data
                 .and_then(|d| d.enchanting.trim_pattern(pattern))
                 .unwrap_or(0);
             *result =
@@ -488,11 +492,15 @@ impl Book {
     }
 
     /// `RecipeDisplayEntry` of display id `id`.
-    pub fn wire_entry(&self, id: i32) -> Option<RecipeDisplayEntry> {
+    pub fn wire_entry(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        id: i32,
+    ) -> Option<RecipeDisplayEntry> {
         let e = self.entry(id)?;
         Some(RecipeDisplayEntry {
             id,
-            display: self.display(id)?,
+            display: self.display(data, id)?,
             group: e.group,
             category: e.category,
             requirements: e
@@ -577,6 +585,7 @@ impl PlayerRecipeBook {
     /// to unlock and whether it shows a toast: whether it does then, `None` to keep it locked.
     pub fn unlock(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         book: &Book,
         ids: &[&str],
         mut discover: impl FnMut(&str, bool) -> Option<bool>,
@@ -593,7 +602,7 @@ impl PlayerRecipeBook {
             self.add(id);
             self.highlight.insert(Box::from(id));
             for &d in book.displays(id) {
-                if let Some(e) = book.wire_entry(d) {
+                if let Some(e) = book.wire_entry(game_data, d) {
                     let flags = FLAG_HIGHLIGHT | if notify { FLAG_NOTIFICATION } else { 0 };
                     entries.push((e, flags));
                 }
@@ -624,7 +633,11 @@ impl PlayerRecipeBook {
     }
 
     /// `sendInitialRecipeBook`: the settings and the whole book.
-    pub fn initial(&self, book: &Book) -> (RecipeBookSettings, RecipeBookAdd) {
+    pub fn initial(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        book: &Book,
+    ) -> (RecipeBookSettings, RecipeBookAdd) {
         let mut entries = Vec::new();
         for id in &self.known {
             let flags = if self.highlight.contains(id) {
@@ -633,7 +646,7 @@ impl PlayerRecipeBook {
                 0
             };
             for &d in book.displays(id) {
-                if let Some(e) = book.wire_entry(d) {
+                if let Some(e) = book.wire_entry(data, d) {
                     entries.push((e, flags));
                 }
             }

@@ -60,6 +60,8 @@ fn with_tick<R>(level: &mut Level, id: EntityId, f: impl FnOnce(&mut Tick<'_, '_
             hooks: &crate::hooks::NoHooks,
             hook_world: crate::hooks::HookWorld::NONE,
             types: &types,
+            data: None,
+            seeds: &crate::mob::Seeds::default(),
             facts: &facts,
             blocks: &blocks,
             rules: &rules,

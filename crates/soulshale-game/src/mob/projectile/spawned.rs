@@ -12,12 +12,13 @@ use crate::survival::player::Env;
 /// `ignite`: the ammo's enchantments, then the weapon's if it is another item; queued for
 /// [`run_projectile_spawned`].
 pub(super) fn queue_projectile_spawned(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     arrow: EntityId,
     ammo: &crate::item::ItemStack,
     weapon: Option<&crate::item::ItemStack>,
 ) {
-    let Some(d) = crate::player::play::game_data() else {
+    let Some(d) = data else {
         return;
     };
     if d.enchants.has_general_projectile_spawned(ammo) {
@@ -43,20 +44,20 @@ pub fn run_projectile_spawned(
     if ents.projectile_spawned.is_empty() {
         return;
     }
-    let combat = crate::mob::attack::combat_data();
+    let combat = crate::mob::attack::combat_data(env.data);
     for (projectile, stack) in std::mem::take(&mut ents.projectile_spawned) {
         let Some(pos) = ents.store.get(projectile).map(|e| e.pos()) else {
             continue;
         };
         let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
-        let mut this = crate::mob::attack::facts(ents, projectile);
+        let mut this = crate::mob::attack::facts(env.data, ents, projectile);
         if let Some(f) = this.as_mut() {
             f.can_see_sky = crate::mob::can_see_sky(level, block);
         }
         let effects = {
             let ecx = crate::enchant::EnchantContext {
                 types: env.types,
-                tags: &*combat,
+                tags: combat,
                 this,
                 attacker: None,
                 direct_attacker: None,
@@ -70,7 +71,7 @@ pub fn run_projectile_spawned(
             };
             combat
                 .enchants
-                .projectile_spawned_effects(&stack, &ecx, env.random)
+                .projectile_spawned_effects(env.data, &stack, &ecx, env.random)
         };
         // `EnchantedItemInUse(weapon, null, owner)`: a living owner.
         let owner = ents

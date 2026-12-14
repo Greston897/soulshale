@@ -261,8 +261,7 @@ pub(super) fn add(global: &dyn PluginFrame, id: String, json: Value) -> Result<b
     if plugin.contains(&id) || game.recipes.contains(&id) && !plugin.ever_added(&id) {
         return Ok(false);
     }
-    let tags = std::sync::Arc::clone(&game.item_tags);
-    Recipes::check(&id, &json, &|tag| tags.get(tag).cloned())
+    Recipes::check(&id, &json, &|tag| game.tag_entries("minecraft:item", tag))
         .map_err(|e| Error::invalid(format!("the recipe manager rejects the recipe: {e}")))?;
     if !global.parts().systems.packs.plugin_recipes.insert(id, json) {
         return Ok(false);
@@ -580,7 +579,7 @@ fn match_grid(
         .collect::<Result<Vec<_>>>()?;
     let input = CraftingInput::of(size, size, &items);
     let level = w.level()?;
-    let data = soulshale_game::player::play::game_data()
+    let data = crate::game_data_of(w)
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
     let recipe = data.recipes.crafting_for_in(&input, &|m| {
         soulshale_game::map::info(level, m).map(|i| i.scale)
@@ -599,9 +598,11 @@ fn craft(
     let Some((mut items, input, recipe, size)) = match_grid(w, stacks, grid)? else {
         return Ok(());
     };
-    let data = soulshale_game::player::play::game_data()
+    let data = crate::game_data_of(w)
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
-    let result = data.recipes.assemble(recipe, &input);
+    let result = data
+        .recipes
+        .assemble(crate::game_data_of(w).as_deref(), recipe, &input);
     if result.is_empty() {
         return Ok(());
     }
@@ -642,7 +643,7 @@ fn craft_recipe(
     let Some((_, _, recipe, _)) = match_grid(w, stacks, grid)? else {
         return Ok(String::new());
     };
-    let data = soulshale_game::player::play::game_data()
+    let data = crate::game_data_of(w)
         .ok_or_else(|| Error::new(status::WRONG_PHASE, "the game data is not loaded yet"))?;
     Ok(data
         .recipes
@@ -683,6 +684,8 @@ impl RecipesWrite for LevelView<'_> {}
 impl RecipesWrite for PluginWorld<'_> {
     /// `/recipe give` and `/recipe take` of one recipe.
     fn discover(&mut self, player: AbiUuid, key: &str, discovered: bool) -> Result<bool> {
+        let data_arc = crate::game_data_of(self);
+        let data = data_arc.as_deref();
         let key = qualified(key, "minecraft")?;
         let id = self
             .0
@@ -695,9 +698,9 @@ impl RecipesWrite for PluginWorld<'_> {
         let changed =
             soulshale_game::player::with_player_hooks(entities, id, &kinds, |p, events| {
                 if discovered {
-                    p.unlock_recipes(events, &[&key])
+                    p.unlock_recipes(data, events, &[&key])
                 } else {
-                    p.lock_recipes(&[&key])
+                    p.lock_recipes(data, &[&key])
                 }
             })
             .ok_or_else(|| Error::not_found("no such player"))?;

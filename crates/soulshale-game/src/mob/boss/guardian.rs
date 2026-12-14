@@ -432,7 +432,7 @@ fn attack_tick(t: &mut Tick<'_, '_>, attack_time: &mut i32) {
         let source = combat::entity_source(t.ents, t.env.types.indirect_magic, t.id, t.id);
         combat::hurt(t.level, t.ents, t.env, t.cx, target, source, damage);
         if t.exists() {
-            combat::mob_attack(t, target);
+            combat::mob_attack(t.level.game_data(), t, target);
         }
         if t.exists() {
             goals::set_target(t, None);
@@ -712,6 +712,7 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
         });
         for player in cursed {
             crate::effect::living::add_detached_by(
+                t.level.game_data(),
                 t.ents,
                 player,
                 curse_effect(),

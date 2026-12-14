@@ -25,8 +25,12 @@ pub(crate) fn changed(global: &Global, frame: &std::sync::Arc<crate::frame::Fram
             // Reloads and rebuilds load one at a time, so they are applied in order.
             let _serial = global.systems.packs.serial();
             let roots = global.systems.packs.roots();
-            let tags = Arc::clone(&global.world.game().item_tags);
-            let recipes = Recipes::load_with(&roots, &|tag| tags.get(tag).cloned(), &extra);
+            let game = global.world.game();
+            let recipes = Recipes::load_with(
+                &roots,
+                &|tag| game.tag_entries("minecraft:item", tag),
+                &extra,
+            );
             let recipes = Arc::new(recipes);
             match frame.handle.get() {
                 Some(handle) => {
@@ -63,16 +67,15 @@ fn apply(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>, recipes: 
 /// `ServerRecipeBook.sendInitialRecipeBook` for every player: the recipe book of the current
 /// recipes (their displays change with the recipes).
 pub(crate) fn send_recipe_books(global: &Global, frame: &std::sync::Arc<crate::frame::Frame>) {
+    let game = global.world.game();
     for index in global.world.dimensions.worlds().map(|w| w.0) {
-        frame.run_in_world(crate::world::WorldId(index), |w| {
-            let Some(data) = soulshale_game::player::play::game_data() else {
-                return;
-            };
+        let data = std::sync::Arc::clone(&game);
+        frame.run_in_world(crate::world::WorldId(index), move |w| {
             let entities = w.entities_mut();
             let ids: Vec<_> = entities.all_players().map(|(id, _)| id).collect();
             for id in ids {
                 if let Some(p) = entities.player(id) {
-                    let (settings, book) = p.recipe_book.initial(&data.recipes.book);
+                    let (settings, book) = p.recipe_book.initial(Some(&data), &data.recipes.book);
                     p.connection.sink.send(&settings);
                     p.connection.sink.send(&book);
                 }

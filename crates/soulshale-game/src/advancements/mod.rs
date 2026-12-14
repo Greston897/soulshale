@@ -907,6 +907,7 @@ mod tests {
         use crate::inventory::PlayerInventory;
         use crate::item::ItemStack;
 
+        let game_data: Option<&crate::player::play::GameData> = None;
         let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || {
                 std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -945,7 +946,11 @@ mod tests {
         );
         progress.check_inventory(&inventory, None);
         let view = EntityView::new("minecraft:player", soulshale_base::Vec3::ZERO);
-        progress.process([], &TriggerContext::new(&Nowhere, &view, &inventory));
+        progress.process(
+            game_data,
+            [],
+            &TriggerContext::new(&Nowhere, &view, &inventory),
+        );
         assert!(progress.is_done(root));
         assert!(progress.take_completed().contains(&root));
         let packet = progress.flush(true).unwrap();

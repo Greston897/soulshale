@@ -25,16 +25,17 @@ impl physics::Blocks for EnvBlocks<'_> {
 
 /// `#entities_can_teleport_to` (without loaded tags: `blocksMotion`, solid and not cobweb or
 /// bamboo sapling).
-fn can_teleport_onto(state: BlockState) -> bool {
-    const TAG: &str = "minecraft:entities_can_teleport_to";
-    match crate::player::play::game_data() {
-        Some(d) if d.block_tags.contains_key(TAG) => d.block_in_tag(state.block().0, TAG),
-        _ => {
-            state.block() != ids::COBWEB
-                && state.block() != ids::BAMBOO_SAPLING
-                && crate::mob::nav::is_solid(state)
-        }
-    }
+fn can_teleport_onto(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    crate::tags::block_known(
+        data,
+        state.block().0,
+        soulshale_data::tags::block::ENTITIES_CAN_TELEPORT_TO,
+    )
+    .unwrap_or_else(|| {
+        state.block() != ids::COBWEB
+            && state.block() != ids::BAMBOO_SAPLING
+            && crate::mob::nav::is_solid(state)
+    })
 }
 
 /// `TeleportRandomlyConsumeEffect.apply` of a player. The tries draw from the player's own
@@ -86,7 +87,7 @@ pub fn teleport_randomly(
         let mut landed = false;
         while !landed && pos.y > env.min_y {
             let below = BlockPos::new(pos.x, pos.y.saturating_sub(1), pos.z);
-            if can_teleport_onto(blocks.state(below)) {
+            if can_teleport_onto(env.data, blocks.state(below)) {
                 landed = true;
             } else {
                 y -= 1.0;
@@ -157,7 +158,7 @@ pub fn teleport_randomly(
         SoundSource::Players,
         1.0,
         1.0,
-        crate::survival::sound_seed(),
+        crate::survival::sound_seed(env.seeds),
     );
     if directional_particles {
         // `levelEvent(2017, origin, clampedPackDifferenceInPosition(origin, target, 127..))`.

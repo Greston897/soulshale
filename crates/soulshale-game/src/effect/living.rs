@@ -80,8 +80,8 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     fn effects(&mut self) -> &mut ActiveEffects {
         &mut self.player.survival.effects
     }
-    fn freeze_for_ticks(&mut self, ticks: i32) {
-        crate::survival::player::freeze_for_ticks(self.entity, self.player, ticks);
+    fn freeze_for_ticks(&mut self, data: Option<&crate::player::play::GameData>, ticks: i32) {
+        crate::survival::player::freeze_for_ticks(data, self.entity, self.player, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
         self.env
@@ -190,7 +190,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
             self.entity.mark_data_dirty();
         }
     }
-    fn inverted_heal_and_harm(&self) -> bool {
+    fn inverted_heal_and_harm(&self, _data: Option<&crate::player::play::GameData>) -> bool {
         false
     }
     fn tick_count(&self) -> i32 {
@@ -224,7 +224,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     }
     fn play_sound(&mut self, sound: &str) {
         let pos = self.entity.as_ref().pos();
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(self.env.seeds);
         play_sound(
             self.env.out,
             None,
@@ -285,7 +285,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn effects(&mut self) -> &mut ActiveEffects {
         &mut self.t.mob().effects
     }
-    fn freeze_for_ticks(&mut self, ticks: i32) {
+    fn freeze_for_ticks(&mut self, _data: Option<&crate::player::play::GameData>, ticks: i32) {
         crate::mob::living::freeze_for_ticks(self.t, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
@@ -380,8 +380,8 @@ impl EffectHost for MobHost<'_, '_, '_> {
         let amount = amount.clamp(0.0, max as f32);
         m.absorption = amount;
     }
-    fn inverted_heal_and_harm(&self) -> bool {
-        super::inverted_heal_and_harm(self.t.core().kind())
+    fn inverted_heal_and_harm(&self, data: Option<&crate::player::play::GameData>) -> bool {
+        super::inverted_heal_and_harm(data, self.t.core().kind())
     }
     fn tick_count(&self) -> i32 {
         self.t.mob_ref().tick_count
@@ -389,7 +389,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn play_sound(&mut self, sound: &str) {
         // `onEffectAdded`: the mob's own sound source (`getSoundSource`).
         let pos = self.t.pos();
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(&self.t.level.seeds);
         let source = self.t.mob_ref().kind.sound_source();
         play_sound(self.t.env.out, None, pos, sound, source, 1.0, 1.0, seed);
     }
@@ -397,6 +397,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
 
 /// `tickEffects` of a player, with the client sync.
 pub fn tick_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
+    let env_data = env.data;
     if player.survival.effects.is_empty() {
         sync_player(entity, player, env);
     } else {
@@ -407,7 +408,7 @@ pub fn tick_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
             players: &[],
             names: &[],
         };
-        active::tick(&mut host);
+        active::tick(env_data, &mut host);
         sync_player(host.entity, host.player, host.env);
     }
 }
@@ -415,18 +416,18 @@ pub fn tick_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
 /// `tickEffects` of the ticking mob, with the sync of its data.
 pub fn tick_mob(t: &mut Tick<'_, '_>) {
     if !t.mob_ref().effects.is_empty() {
-        active::tick(&mut MobHost { t });
+        active::tick(t.level.game_data(), &mut MobHost { t });
     }
     if !t.exists() {
         return;
     }
     let id = t.id;
-    sync_mob(t.ents, t.env.out, id);
+    sync_mob(&t.level.seeds, t.ents, t.env.out, id);
 }
 
 /// `sendEffectToPassengers` / `onEffectsRemoved` of a mob: its effect events as packets to
 /// the players riding it.
-fn send_to_passengers(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
+fn send_to_passengers(seeds: &Seeds, ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
     let riders: Vec<EntityId> = ents
         .passengers_of(id)
         .iter()
@@ -444,7 +445,7 @@ fn send_to_passengers(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) 
         let packet = match event {
             // `onEffectAdded` of an effect added outside the mob's tick.
             EffectEvent::Sound(sound) => {
-                let seed = crate::survival::sound_seed();
+                let seed = crate::survival::sound_seed(seeds);
                 play_sound(out, None, pos, &sound, source, 1.0, 1.0, seed);
                 continue;
             }
@@ -504,7 +505,7 @@ pub fn sync_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
     let pos = entity.as_ref().pos();
     for sound in send_player_events(network_id, pos, player) {
         // `Level.playSound`: the seed comes from `soundSeedGenerator`, not the level random.
-        let seed = crate::survival::sound_seed();
+        let seed = crate::survival::sound_seed(env.seeds);
         play_sound(
             env.out,
             None,
@@ -913,9 +914,9 @@ fn attr_field_ref(attrs: &Attrs, a: Attribute) -> Option<f64> {
 /// (`attrs` carries the modified values, the unmodified ones wait in `base_attrs`), health and
 /// absorption clamped, and the synced attributes to the trackers. Riding players hear of the
 /// changes (`sendEffectToPassengers`).
-pub fn sync_mob(ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
+pub fn sync_mob(seeds: &Seeds, ents: &mut Entities, out: &mut Vec<Effect>, id: EntityId) {
     if ents.mob(id).is_some_and(|m| m.effects.has_events()) {
-        send_to_passengers(ents, out, id);
+        send_to_passengers(seeds, ents, out, id);
     }
     let Entities {
         store,
@@ -1142,7 +1143,7 @@ pub fn with_host_from<R>(
             };
             f(&mut MobHost { t: &mut t })
         };
-        sync_mob(ents, env.out, target);
+        sync_mob(env.seeds, ents, env.out, target);
         return Some(r);
     }
     let (mut names, mut players) = (Vec::new(), Vec::new());
@@ -1181,7 +1182,7 @@ pub fn with_host_from<R>(
             let pos = entity.as_ref().pos();
             let network_id = entity.as_ref().network_id().0;
             for sound in send_player_events(network_id, pos, data) {
-                let seed = crate::survival::sound_seed();
+                let seed = crate::survival::sound_seed(env.seeds);
                 play_sound(
                     env.out,
                     None,
@@ -1208,6 +1209,7 @@ pub fn apply_potion_to_entity(
     contents: &PotionContents,
     scale: f32,
 ) {
+    let env_data = env.data;
     let Some(kind) = ents.store.get(target).map(|e| e.kind()) else {
         return;
     };
@@ -1217,7 +1219,7 @@ pub fn apply_potion_to_entity(
         owner: drinker,
     };
     with_host_from(level, ents, env, cx, target, source, |host| {
-        super::consume::apply_potion(kind, contents, scale, host, source);
+        super::consume::apply_potion(env_data, kind, contents, scale, host, source);
     });
 }
 
@@ -1261,7 +1263,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                 // random's yaw, added at once.
                 let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
                 for _ in 0..count {
-                    let seed = crate::mob::new_entity_seed();
+                    let seed = crate::mob::new_entity_seed(&t.level.seeds);
                     let mut slime = crate::mob::MobData::new(crate::mob::Kind::Slime, seed);
                     crate::mob::fam::undead::cubes::set_size(&mut slime, 2, true);
                     // `setSize` turns head and body to the constructor's yaw, `snapTo` only
@@ -1272,7 +1274,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                     let id = crate::mob::spawn(
                         t.ents,
                         &network_ids,
-                        crate::mob::new_uuid(),
+                        crate::mob::new_uuid(&t.level.seeds),
                         Vec3::new(pos.x, pos.y + 0.5, pos.z),
                         soulshale_world::entity::Rotation {
                             y_rot,
@@ -1351,7 +1353,9 @@ fn spread_cobwebs(t: &mut Tick<'_, '_>, pos: Vec3) {
 
 /// `onMobHurt` of the active effects after a living entity took damage: Infested may release
 /// silverfish (`InfestedMobEffect`). `random` is the entity's random, `look` its view vector.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn on_hurt(
+    seeds: &Seeds,
     fx: &ActiveEffects,
     random: &mut LegacyRandom,
     level_random: &mut LegacyRandom,
@@ -1400,7 +1404,7 @@ pub fn on_hurt(
             soulshale_protocol::packets::play::clientbound::SoundSource::Hostile,
             1.0,
             1.0,
-            crate::survival::sound_seed(),
+            crate::survival::sound_seed(seeds),
         );
     }
 }
@@ -1462,9 +1466,13 @@ pub fn apply_mob_effect(
 /// attributes and the sound follow with the mob's next tick. Instantaneous effects are kept
 /// and apply with the mob's next effect tick (`InstantenousMobEffect.shouldApplyEffectTickThisTick`),
 /// as `addEffect` does. Returns whether the effect changed.
-pub fn add_to_mob(m: &mut crate::mob::MobData, new: EffectInstance) -> bool {
+pub fn add_to_mob(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut crate::mob::MobData,
+    new: EffectInstance,
+) -> bool {
     let kind = m.kind.type_id();
-    if !super::can_be_affected(kind, new.effect) || super::refuses_all_effects(kind) {
+    if !super::can_be_affected(data, kind, new.effect) || super::refuses_all_effects(kind) {
         return false;
     }
     active::add(
@@ -1482,6 +1490,7 @@ mod slots;
 pub use death::player_death_effects;
 
 mod bare;
+use crate::mob::Seeds;
 use bare::{BareHost, BareMobHost};
 
 #[cfg(test)]

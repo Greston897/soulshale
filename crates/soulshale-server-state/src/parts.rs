@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use soulshale_game::player::chat::ChatSettings;
-use soulshale_game::player::play::GameDataCell;
 use soulshale_world::entity::NetworkIds;
 
 use crate::access::Access;
@@ -81,19 +80,14 @@ impl WorldState {
         )
     }
 
-    /// Replaces the game data after a reload (and installs it for the game crate).
+    /// Replaces the game data after a reload; each world hands it to its level at the start
+    /// of its next tick.
     pub fn set_game(&self, game: Arc<soulshale_game::player::play::GameData>) {
-        self.game_data.cell.install(Arc::clone(&game));
         *self
             .game_data
             .data
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = game;
-    }
-
-    /// The cell the game crate reads this server's game data from; its threads bind it.
-    pub fn game_cell(&self) -> &Arc<GameDataCell> {
-        &self.game_data.cell
     }
 }
 
@@ -150,28 +144,21 @@ pub struct ChatTypes {
     pub raw: Option<i32>,
 }
 
-/// A server's game data: as [`WorldState::game`] hands it out and as the game crate reads it.
+/// A server's game data as [`WorldState::game`] hands it out. The game crate gets it
+/// explicitly: each level holds the current data ([`Level::game_data`]), the code that runs
+/// outside a level passes it on as an argument.
+///
+/// [`Level::game_data`]: soulshale_game::level::Level::game_data
 #[derive(Debug)]
 pub struct GameSlot {
     data: std::sync::RwLock<Arc<soulshale_game::player::play::GameData>>,
-    cell: Arc<GameDataCell>,
 }
 
 impl GameSlot {
-    /// The game data of a server that starts on this thread: the standalone server reads it
-    /// through the process's cell, the parity harness's servers (several in one process) each
-    /// through their own. Binds the cell to this thread.
-    pub fn new(game: Arc<soulshale_game::player::play::GameData>, harness: bool) -> Self {
-        let cell = if harness {
-            GameDataCell::new()
-        } else {
-            Arc::clone(GameDataCell::process())
-        };
-        cell.install(Arc::clone(&game));
-        soulshale_game::player::play::set_thread_game_data(Arc::clone(&cell));
+    /// The slot of a server's game data.
+    pub fn new(game: Arc<soulshale_game::player::play::GameData>) -> Self {
         Self {
             data: std::sync::RwLock::new(game),
-            cell,
         }
     }
 }

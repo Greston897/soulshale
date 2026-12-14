@@ -55,10 +55,16 @@ fn next_damage_breaks(stack: &ItemStack) -> bool {
 }
 
 /// `EnchantmentHelper.getTridentSpinAttackStrength`.
-pub fn riptide_strength(stack: &ItemStack) -> f32 {
-    let combat = crate::mob::attack::combat_data();
+pub fn riptide_strength(
+    seeds: &crate::mob::Seeds,
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+) -> f32 {
+    let combat = crate::mob::attack::combat_data(data);
     let enchants = &combat.enchants;
-    crate::experience_orb::with_entity_random(|r| enchants.trident_spin_attack_strength(stack, r))
+    crate::experience_orb::with_entity_random(seeds, |r| {
+        enchants.trident_spin_attack_strength(stack, r)
+    })
 }
 
 /// `isInWaterOrRain` of a player.
@@ -84,7 +90,7 @@ pub fn can_start(ents: &Entities, env: &Env<'_>, player: EntityId, stack: &ItemS
     if next_damage_breaks(stack) {
         return false;
     }
-    !(riptide_strength(stack) > 0.0 && !in_water_or_rain(ents, env, player))
+    !(riptide_strength(env.seeds, env.data, stack) > 0.0 && !in_water_or_rain(ents, env, player))
 }
 
 /// `TridentItem.releaseUsing` after `held` ticks: throws the trident or launches the riptide.
@@ -105,7 +111,7 @@ pub fn release(
     else {
         return;
     };
-    let riptide = riptide_strength(&stack);
+    let riptide = riptide_strength(env.seeds, env.data, &stack);
     let riding = ents.vehicle_of(player).is_some();
     if riptide > 0.0 && !(in_water_or_rain(ents, env, player) && !riding) {
         return;
@@ -123,7 +129,7 @@ pub fn release(
     {
         return;
     }
-    let combat = crate::mob::attack::combat_data();
+    let combat = crate::mob::attack::combat_data(env.data);
     let enchants = &combat.enchants;
     let sound = enchants
         .trident_sound(&stack)
@@ -161,7 +167,7 @@ pub fn release(
         let eye = crate::mob::missile::eye_height(ents, player);
         let start = Vec3::new(pos.x, pos.y + eye - f64::from(0.1_f32), pos.z);
         let mut data = MissileData::new(MissileKind::Trident);
-        data.ints[3] = crate::mob::fam::undead::trident::loyalty(&thrown);
+        data.ints[3] = crate::mob::fam::undead::trident::loyalty(env.seeds, env.data, &thrown);
         data.foil = crate::mob::fam::undead::trident::has_foil(&thrown);
         // `AbstractArrow`: an `intangible_projectile` stack makes it creative only, like a
         // creative player's throw.
@@ -169,6 +175,7 @@ pub fn release(
         data.item = thrown;
         data.pickup = if creative || intangible { 2 } else { 1 };
         let id = crate::mob::missile::spawn_from_rotation(
+            env.seeds,
             ents,
             network_ids,
             player,
@@ -180,6 +187,7 @@ pub fn release(
         );
         if let Some(id) = id {
             crate::survival::play_entity_sound(
+                env.seeds,
                 env.out,
                 ents,
                 None,
@@ -237,6 +245,7 @@ pub fn release(
         p.connection.movement.floating.player_below = false;
     }
     crate::survival::play_entity_sound(
+        env.seeds,
         env.out,
         ents,
         None,
@@ -258,7 +267,7 @@ fn hurt_without_breaking(ents: &mut Entities, env: &mut Env<'_>, player: EntityI
         .player(player)
         .is_some_and(|p| p.game_mode == soulshale_config::GameMode::Creative);
     let owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, player);
-    let change = crate::durability::change_by(&stack, 1, creative, env.random, owner);
+    let change = crate::durability::change_by(env.data, &stack, 1, creative, env.random, owner);
     if change == 0 {
         return;
     }

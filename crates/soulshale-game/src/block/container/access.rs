@@ -160,6 +160,7 @@ impl ContainerRef {
 
     /// `setItem(slot, stack)` (a furnace's input restarts its cooking).
     pub fn set(self, level: &mut Level, slot: usize, stack: ItemStack) {
+        let level_data = level.game_data_arc().cloned();
         if let ContainerRef::Entity(id) = self {
             if let Some(target) = level
                 .entities
@@ -180,7 +181,7 @@ impl ContainerRef {
             return;
         };
         if let Some(BlockEntity::Furnace(f)) = level.block_entity_mut(p) {
-            f.set_item(i, stack);
+            f.set_item(level_data.as_deref(), i, stack);
         } else if let Some(BlockEntity::ChiseledBookshelf(_)) = level.block_entity(p) {
             super::super::bookshelf::set_item(level, p, i, stack);
         } else if let Some(BlockEntity::Crafter(c)) = level.block_entity_mut(p) {
@@ -411,17 +412,18 @@ impl ContainerRef {
         }
         if let ContainerRef::Composter(_, state) = self {
             return composter_level(state) < 7
-                && super::super::composter::compostable(stack).is_some();
+                && super::super::composter::compostable(level.game_data(), stack).is_some();
         }
         let Some((p, i)) = self.locate(level, slot) else {
             return false;
         };
         match level.block_entity(p) {
-            Some(BlockEntity::Furnace(f)) => crate::player::play::game_data()
+            Some(BlockEntity::Furnace(f)) => level
+                .game_data()
                 .is_some_and(|d| f.can_place_item(i, stack, &d.recipes)),
-            Some(BlockEntity::BrewingStand(b)) => b.can_place_item(i, stack),
+            Some(BlockEntity::BrewingStand(b)) => b.can_place_item(level.game_data(), i, stack),
             Some(BlockEntity::ChiseledBookshelf(b)) => {
-                super::super::bookshelf::accepts(stack)
+                super::super::bookshelf::accepts(level.game_data(), stack)
                     && b.items.get(i).is_some_and(ItemStack::is_empty)
             }
             Some(BlockEntity::Crafter(c)) => c.can_place_item(i, stack),

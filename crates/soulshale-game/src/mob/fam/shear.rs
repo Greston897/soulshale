@@ -12,14 +12,14 @@ use crate::mob::{Kind, MobContext, MobData};
 use crate::survival::player::Env;
 
 /// `Shearable.readyForShearing` of a living mob; false for one that is no `Shearable`.
-pub fn ready(m: &MobData) -> bool {
+pub fn ready(data: Option<&crate::player::play::GameData>, m: &MobData) -> bool {
     m.is_alive()
         && match m.kind {
             Kind::Sheep => !m.sheared && !m.baby,
             Kind::SnowGolem => wildlife::st(m).pumpkin,
             Kind::Mooshroom => !m.baby,
             Kind::Bogged => undead::skeletons::ready_for_shearing(m),
-            Kind::CopperGolem => mount::copper_golem::ready_for_shearing(m),
+            Kind::CopperGolem => mount::copper_golem::ready_for_shearing(data, m),
             // 26.4: not while primed.
             Kind::SulfurCube => undead::cubes::has_body_item(m) && !undead::cubes::is_primed(m),
             _ => false,
