@@ -173,11 +173,13 @@ impl ActiveEffects {
     }
 
     /// `hasEffect`.
+    #[inline]
     pub fn has(&self, effect: MobEffect) -> bool {
         self.get(effect).is_some()
     }
 
     /// `getEffect`.
+    #[inline]
     pub fn get(&self, effect: MobEffect) -> Option<&EffectInstance> {
         self.list
             .binary_search_by_key(&effect, |e| e.effect)
