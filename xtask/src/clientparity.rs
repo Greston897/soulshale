@@ -235,6 +235,26 @@ fn finish(work: &Path, known: &Known, results: &[VersionDiff]) -> Result<()> {
     println!("\n{report}");
     println!("report: {}", work.join("report.md").display());
     let mut failed = Vec::new();
+    // Mojang's client not joining Mojang's server is the machine, not Soulshale: name it as the
+    // cause first (without the current version's tags every tag difference looks unlisted).
+    for r in results.iter().filter(|r| r.error.is_none()) {
+        let joined = |leg: &Option<Leg>| {
+            leg.as_ref()
+                .and_then(|l| l.result.steps.first())
+                .is_some_and(|(_, step)| step.is_ok())
+        };
+        if !joined(&r.vanilla) {
+            failed.push(format!(
+                "{}: Mojang's client did not join Mojang's server (graphics or Java on this \
+                 machine? see {})",
+                r.version,
+                work.join("vanilla")
+                    .join(&r.version)
+                    .join("clients")
+                    .display()
+            ));
+        }
+    }
     for r in results {
         if let Some(e) = &r.error {
             failed.push(format!("{}: {e}", r.version));

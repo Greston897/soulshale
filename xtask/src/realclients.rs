@@ -750,6 +750,9 @@ impl Session {
             .env("DISPLAY", &display)
             .env("LIBGL_ALWAYS_SOFTWARE", "1")
             .env("LP_NUM_THREADS", "2")
+            // Clients from 26.4 on skip Mesa's CPU Vulkan device and open OpenGL through SDL,
+            // which finds no matching GLX visual on Xvfb; EGL gives it Mesa's software GL.
+            .env("SDL_VIDEO_FORCE_EGL", "1")
             .arg("-Xmx2G")
             .arg(format!(
                 "-Dorg.lwjgl.system.SharedLibraryExtractPath={}",

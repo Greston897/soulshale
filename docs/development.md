@@ -514,7 +514,7 @@ the configuration phase, the synchronised registries with their data, the tags (
 is classified against the tags of the current version: lost by the translation, or changed by
 Vanilla since that version), feature flags and known packs, the session steps, and warnings in
 the client log that only Soulshale causes. It needs Java, `xvfb`, `xdotool`, `imagemagick` and
-Mesa (`libgl1-mesa-dri`), downloads the clients and servers into `~/.cache/soulshale/clients`,
+Mesa (`libgl1-mesa-dri`, and `libegl1` for clients from 26.4 on), downloads the clients and servers into `~/.cache/soulshale/clients`,
 and writes `report.md` and `result.json` to `target/client-parity`. Every difference is either
 fixed or listed in `crates/soulshale-multiversion/client-differences.toml` with its versions,
 cause and owner; an unlisted difference fails the run. Packets about other entities and batched
