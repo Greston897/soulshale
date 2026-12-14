@@ -19,6 +19,7 @@ use dig_events::spawn_protection_message;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_config::GameMode;
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::LIT;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use std::ops::ControlFlow;
 use wear::hurt_and_break;
@@ -937,7 +938,7 @@ impl Digging {
             play_use_sound(ctx);
         }
         let new_state = if lightable {
-            state.with("lit", "true").unwrap_or(state)
+            state.with(LIT, true).unwrap_or(state)
         } else {
             place::fire_state(&LevelReader(&*ctx.level), target)
         };

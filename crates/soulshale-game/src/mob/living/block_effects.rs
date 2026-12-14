@@ -9,6 +9,7 @@ use crate::survival::rules::Rule;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::DRAG;
 
 /// `applyEffectsFromBlocks` / `checkInsideBlocks`: `stepOn` of the block below, the contact
 /// blocks (cactus, berry bushes, campfires, wither roses, powder snow, honey, crops under
@@ -104,7 +105,7 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
             if cell.precise
                 && let Some(slot) = bubbles.get_mut(bubble_count)
             {
-                *slot = (pos, cell.state.value("drag") == Some("true"));
+                *slot = (pos, cell.state.get(DRAG) == Some(true));
                 bubble_count += 1;
             }
         } else if ravager_griefs

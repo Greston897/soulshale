@@ -3,6 +3,8 @@
 use super::{BlockEntity, Level, UPDATE_LIMIT, game_event, neighbors, update};
 use crate::block;
 use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_data::block::property::POTENT_SULFUR_STATE;
+use soulshale_data::block::values::PotentSulfurState;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_world::entity::EntityId;
 use soulshale_worldgen::behaviour::{self as shared, StateExt};
@@ -338,10 +340,10 @@ impl Level {
         // new countdown.
         if state.block() == soulshale_data::block::ids::POTENT_SULFUR
             && !matches!(
-                state.value("potent_sulfur_state"),
-                Some("erupting" | "dormant")
+                state.get(POTENT_SULFUR_STATE),
+                Some(PotentSulfurState::Erupting | PotentSulfurState::Dormant)
             )
-            && new.value("potent_sulfur_state") == Some("dormant")
+            && new.get(POTENT_SULFUR_STATE) == Some(PotentSulfurState::Dormant)
             && let Some(BlockEntity::PotentSulfur { countdown }) = self.block_entity_mut(pos)
         {
             *countdown = -1;

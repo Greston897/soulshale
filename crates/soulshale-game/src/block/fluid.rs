@@ -6,6 +6,8 @@
 //! to water turns into obsidian, cobblestone or (over soul soil next to blue ice) basalt; lava
 //! flowing down into water makes stone.
 
+use soulshale_data::block::property::{LEVEL, LIT, SLAB_TYPE, WATERLOGGED};
+use soulshale_data::block::values::SlabType;
 use std::sync::OnceLock;
 
 use soulshale_base::hash::FxHashMap;
@@ -633,13 +635,13 @@ pub fn place_liquid(
     {
         return false;
     }
-    let Some(waterlogged) = state.with("waterlogged", "true") else {
+    let Some(waterlogged) = state.with(WATERLOGGED, true) else {
         return false;
     };
     let kind = state.block().info().kind;
-    let lit = state.value("lit") == Some("true");
+    let lit = state.get(LIT) == Some(true);
     if kind == BlockKind::CampfireBlock {
-        let unlit = waterlogged.with("lit", "false").unwrap_or(waterlogged);
+        let unlit = waterlogged.with(LIT, false).unwrap_or(waterlogged);
         if lit {
             level.play_block_sound(
                 None,
@@ -670,7 +672,7 @@ pub fn place_liquid(
 
 /// A `SlabBlock` of `type=double` (`canPlaceLiquid`/`placeLiquid` refuse it).
 pub fn is_double_slab(state: BlockState) -> bool {
-    state.value("type") == Some("double")
+    state.get(SLAB_TYPE) == Some(SlabType::Double)
         && matches!(
             state.block().info().kind,
             BlockKind::SlabBlock | BlockKind::WeatheringCopperSlabBlock
@@ -689,7 +691,7 @@ pub fn is_lava(fluid: FluidState) -> bool {
 
 /// The `waterlogged` property.
 pub fn waterlogged(state: BlockState) -> bool {
-    state.value("waterlogged") == Some("true")
+    state.get(WATERLOGGED) == Some(true)
 }
 
 /// The random tick of fluids: only lava ticks randomly, to set fire (`LavaFluid.randomTick`).
@@ -963,7 +965,7 @@ fn absorb(level: &mut Level, start: BlockPos, pos: BlockPos, apply: bool) -> boo
     }
     // `BucketPickup.pickupBlock`.
     if is_liquid(state) {
-        if state.value("level") == Some("0") {
+        if state.get(LEVEL) == Some(0) {
             level.set_block(pos, BlockState::AIR, update::ALL_IMMEDIATE);
             return true;
         }
@@ -975,7 +977,7 @@ fn absorb(level: &mut Level, start: BlockPos, pos: BlockPos, apply: bool) -> boo
         && waterlogged(state)
         && !state.is(ids::BARRIER)
     {
-        if let Some(dry) = state.with("waterlogged", "false") {
+        if let Some(dry) = state.with(WATERLOGGED, false) {
             level.set_block_and_update(pos, dry);
             if !level.can_survive(dry, pos) {
                 level.destroy_block(pos, true, None);

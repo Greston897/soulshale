@@ -1765,6 +1765,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
+ "soulshale-base",
  "soulshale-data",
  "soulshale-nbt",
  "soulshale-net",
@@ -1850,6 +1851,7 @@ dependencies = [
 name = "soulshale-data"
 version = "0.1.0-beta.33"
 dependencies = [
+ "soulshale-base",
  "soulshale-datagen",
 ]
 

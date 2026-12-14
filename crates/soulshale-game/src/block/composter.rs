@@ -2,6 +2,7 @@
 //! composter gives bone meal. How many layers an item adds is the `minecraft:context_int_provider`
 //! its `minecraft:compostable` component names, evaluated in a `BLOCK_INTERACT` loot context.
 
+use soulshale_data::block::property::LEVEL;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -10,7 +11,6 @@ use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -52,7 +52,7 @@ impl BlockCondition {
             && self
                 .state
                 .iter()
-                .all(|(k, v)| state.value(k).is_some_and(|x| x == v))
+                .all(|(k, v)| state.value_by_name(k).is_some_and(|x| x == v))
     }
 
     fn parse(v: &Value) -> Option<BlockCondition> {
@@ -274,7 +274,7 @@ fn use_item_on(
     ctx: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    let fill_level = state.int("level").unwrap_or(0);
+    let fill_level = state.get(LEVEL).unwrap_or(0);
     let Some(provider) = compostable(stack).filter(|_| fill_level < 8) else {
         return ItemInteraction::TryWithEmptyHand;
     };
@@ -294,7 +294,7 @@ fn use_without_item(
     pos: BlockPos,
     ctx: &UseContext,
 ) -> Interaction {
-    if state.int("level") == Some(8) {
+    if state.get(LEVEL) == Some(8) {
         extract_produce(level, Some(ctx.player), state, pos);
         Interaction::Success
     } else {
@@ -311,7 +311,7 @@ pub fn insert_item(
     stack: &mut ItemStack,
 ) -> BlockState {
     match compostable(stack) {
-        Some(provider) if state.int("level").unwrap_or(0) < 7 => {
+        Some(provider) if state.get(LEVEL).unwrap_or(0) < 7 => {
             let new_state = add_layer(level, source, state, pos, &provider);
             stack.shrink(1);
             new_state
@@ -358,7 +358,7 @@ pub fn empty(
     state: BlockState,
     pos: BlockPos,
 ) -> BlockState {
-    let new_state = state.set_int("level", 0);
+    let new_state = state.set(LEVEL, 0);
     level.set_block_and_update(pos, new_state);
     level.game_event_block(
         events().block_change,
@@ -395,8 +395,8 @@ pub(super) fn add_layer(
     if layers <= 0 {
         return state;
     }
-    let new_level = (state.int("level").unwrap_or(0) + layers).clamp(0, 7);
-    let new_state = state.set_int("level", new_level);
+    let new_level = (state.get(LEVEL).unwrap_or(0) + layers).clamp(0, 7);
+    let new_state = state.set(LEVEL, new_level);
     level.set_block_and_update(pos, new_state);
     level.game_event_block(
         events().block_change,

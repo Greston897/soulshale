@@ -15,6 +15,8 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{CHEST_TYPE, HAS_RECORD, PLAYLIST_MODE};
+use soulshale_data::block::values::ChestType;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_worldgen::behaviour::{PosExt, StateExt};
@@ -235,7 +237,7 @@ pub fn is_in_playlist_mode(level: &Level, pos: BlockPos) -> bool {
         .is_some_and(|d| d.block_in_tag(state.block().0, "minecraft:jukebox_containers"));
     in_tag
         && super::container::items(level, above).is_some()
-        && (!is_chest(state) || matches!(state.value("type"), None | Some("single")))
+        && (!is_chest(state) || matches!(state.get(CHEST_TYPE), None | Some(ChestType::Single)))
 }
 
 /// Whether a block is a `ChestBlock` (chests, trapped and copper chests).
@@ -247,10 +249,10 @@ fn is_chest(state: BlockState) -> bool {
 /// `JukeboxBlock.withUpdatedPlaylistMode` (`updateShape`).
 pub fn with_updated_playlist_mode(level: &Level, state: BlockState, pos: BlockPos) -> BlockState {
     let playlist = is_in_playlist_mode(level, pos);
-    if state.flag("playlist_mode") == playlist {
+    if state.flag(PLAYLIST_MODE) == playlist {
         state
     } else {
-        state.set_flag("playlist_mode", playlist)
+        state.set(PLAYLIST_MODE, playlist)
     }
 }
 
@@ -302,7 +304,7 @@ fn use_without_item(
     pos: BlockPos,
     _ctx: &UseContext,
 ) -> Interaction {
-    if state.flag("has_record") && jukebox(level, pos).is_some() {
+    if state.flag(HAS_RECORD) && jukebox(level, pos).is_some() {
         pop_out_the_item(level, pos);
         Interaction::Success
     } else {
@@ -318,7 +320,7 @@ fn use_item_on(
     ctx: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    if state.flag("has_record") || !is_playable(stack) {
+    if state.flag(HAS_RECORD) || !is_playable(stack) {
         return ItemInteraction::TryWithEmptyHand;
     }
     // `consumeAndReturn(1, player)`: creative players keep theirs.
@@ -367,7 +369,7 @@ pub fn set_the_item(level: &mut Level, pos: BlockPos, item: ItemStack) {
     // `notifyItemChangedInJukebox`: only while the block is still the jukebox.
     let state = level.block(pos);
     if state.is(ids::JUKEBOX) {
-        let new = state.set_flag("has_record", inserted);
+        let new = state.set(HAS_RECORD, inserted);
         level.set_block(pos, new, update::CLIENTS);
         if !inserted || !is_in_playlist_mode(level, pos) {
             level.game_event_block(
@@ -491,13 +493,13 @@ pub fn pop_out_the_item(level: &mut Level, pos: BlockPos) {
 /// The jukebox ticker (`getTicker`): `tickWithRecord` with a disc, `tickWithoutRecord` in
 /// playlist mode, none otherwise.
 pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
-    if state.flag("has_record") {
+    if state.flag(HAS_RECORD) {
         if jukebox(level, pos).is_some_and(|j| j.song.is_some()) {
             song_tick(level, pos, state);
         } else if should_loop(level, pos) {
             try_to_advance_playlist(level, pos, true);
         }
-    } else if state.flag("playlist_mode") {
+    } else if state.flag(PLAYLIST_MODE) {
         try_to_advance_playlist(level, pos, false);
     }
 }

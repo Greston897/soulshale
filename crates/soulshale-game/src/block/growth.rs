@@ -6,6 +6,12 @@ use crate::hooks::EventKind;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::Property;
+use soulshale_data::block::property::{
+    AGE, BERRIES, DOUBLE_BLOCK_HALF, DOWN, EAST, FACING, HANGING, LEAVES, MOISTURE, NORTH, SOUTH,
+    STAGE, UP, WATERLOGGED, WEST,
+};
+use soulshale_data::block::values::{BambooLeaves, DoubleBlockHalf};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_worldgen::behaviour::{
     Class, HORIZONTAL, PosExt, StateExt, can_attach_multiface, class_of, clockwise,
@@ -41,7 +47,7 @@ pub(crate) fn crop_state_for_age(block: BlockId, age: i32) -> BlockState {
     if block == ids::TORCHFLOWER_CROP && age == 2 {
         ids::TORCHFLOWER.default_state()
     } else {
-        block.default_state().set_int("age", age)
+        block.default_state().set(AGE, age)
     }
 }
 
@@ -55,7 +61,7 @@ fn growth_speed(level: &Level, block: BlockId, pos: BlockPos) -> f32 {
             let mut block_speed = 0.0_f32;
             if block_tags().grows_crops.contains(state) {
                 block_speed = 1.0;
-                if state.int("moisture").unwrap_or(0) > 0 {
+                if state.get(MOISTURE).unwrap_or(0) > 0 {
                     block_speed = 3.0;
                 }
             }
@@ -99,7 +105,7 @@ pub(super) fn crop_random_tick(level: &mut Level, state: BlockState, pos: BlockP
     if level.raw_brightness(pos) < 9 {
         return;
     }
-    let age = state.int("age").unwrap_or(0);
+    let age = state.get(AGE).unwrap_or(0);
     if age < crop_max_age(block) {
         let speed = growth_speed(level, block, pos);
         if grows(level, speed) {
@@ -119,13 +125,13 @@ pub(super) fn stem_random_tick(level: &mut Level, state: BlockState, pos: BlockP
     if !grows(level, speed) {
         return;
     }
-    let age = state.int("age").unwrap_or(0);
+    let age = state.get(AGE).unwrap_or(0);
     if age < 7 {
         he::set_block(
             level,
             EventKind::BlockGrow,
             pos,
-            state.set_int("age", age + 1),
+            state.set(AGE, age + 1),
             update::CLIENTS,
         );
         return;
@@ -151,10 +157,7 @@ pub(super) fn stem_random_tick(level: &mut Level, state: BlockState, pos: BlockP
         && he::allows(level, EventKind::BlockGrow, target, fruit.default_state())
     {
         level.set_block_and_update(target, fruit.default_state());
-        level.set_block_and_update(
-            pos,
-            attached.default_state().set_direction("facing", direction),
-        );
+        level.set_block_and_update(pos, attached.default_state().set(FACING, direction));
     }
 }
 
@@ -168,15 +171,15 @@ pub(super) fn sugar_cane_random_tick(level: &mut Level, state: BlockState, pos: 
         height += 1;
     }
     if height < 3 {
-        let age = state.int("age").unwrap_or(0);
+        let age = state.get(AGE).unwrap_or(0);
         if age == 15 {
             let grown = state.block().default_state();
             if he::allows(level, EventKind::BlockGrow, pos.above(), grown) {
                 level.set_block_and_update(pos.above(), grown);
-                level.set_block(pos, state.set_int("age", 0), QUIET);
+                level.set_block(pos, state.set(AGE, 0), QUIET);
             }
         } else {
-            level.set_block(pos, state.set_int("age", age + 1), QUIET);
+            level.set_block(pos, state.set(AGE, age + 1), QUIET);
         }
     }
 }
@@ -188,7 +191,7 @@ pub(super) fn cactus_random_tick(level: &mut Level, state: BlockState, pos: Bloc
         return;
     }
     let mut height = 1;
-    let age = state.int("age").unwrap_or(0);
+    let age = state.get(AGE).unwrap_or(0);
     while level.block(below_n(pos, height)).is(state.block()) {
         height += 1;
         if height == 3 && age == 15 {
@@ -207,12 +210,12 @@ pub(super) fn cactus_random_tick(level: &mut Level, state: BlockState, pos: Bloc
             return;
         }
         level.set_block_and_update(above, grown);
-        let reset = state.set_int("age", 0);
+        let reset = state.set(AGE, 0);
         level.set_block(pos, reset, QUIET);
         level.neighbor_changed(above, state.block());
     }
     if age < 15 {
-        level.set_block(pos, state.set_int("age", age + 1), QUIET);
+        level.set_block(pos, state.set(AGE, age + 1), QUIET);
     }
 }
 
@@ -226,14 +229,14 @@ pub(super) fn bamboo_sapling_random_tick(level: &mut Level, _state: BlockState, 
             level,
             EventKind::BlockSpread,
             pos.above(),
-            ids::BAMBOO.default_state().set("leaves", "small"),
+            ids::BAMBOO.default_state().set(LEAVES, BambooLeaves::Small),
         );
     }
 }
 
 /// `BambooStalkBlock.randomTick`: grows up to 16 blocks.
 pub(super) fn bamboo_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if state.int("stage") != Some(0) {
+    if state.get(STAGE) != Some(0) {
         return;
     }
     if level.random().next_int_bounded(3) != 0
@@ -254,19 +257,23 @@ pub(super) fn bamboo_random_tick(level: &mut Level, state: BlockState, pos: Bloc
     let below_state = level.block(pos.below());
     let two_below_pos = below_n(pos, 2);
     let two_below = level.block(two_below_pos);
-    let mut leaves = "none";
+    let mut leaves = BambooLeaves::None;
     if height >= 1 {
-        if !below_state.is(ids::BAMBOO) || below_state.value("leaves") == Some("none") {
-            leaves = "small";
+        if !below_state.is(ids::BAMBOO) || below_state.get(LEAVES) == Some(BambooLeaves::None) {
+            leaves = BambooLeaves::Small;
         } else {
-            leaves = "large";
+            leaves = BambooLeaves::Large;
             if two_below.is(ids::BAMBOO) {
-                level.set_block_and_update(pos.below(), below_state.set("leaves", "small"));
-                level.set_block_and_update(two_below_pos, two_below.set("leaves", "none"));
+                level.set_block_and_update(
+                    pos.below(),
+                    below_state.set(LEAVES, BambooLeaves::Small),
+                );
+                level
+                    .set_block_and_update(two_below_pos, two_below.set(LEAVES, BambooLeaves::None));
             }
         }
     }
-    let age = i32::from(!(state.int("age") != Some(1) && !two_below.is(ids::BAMBOO)));
+    let age = i32::from(!(state.get(AGE) != Some(1) && !two_below.is(ids::BAMBOO)));
     let stage = i32::from(!((height < 11 || level.random().next_float() >= 0.25) && height != 15));
     he::set_block_and_update(
         level,
@@ -274,9 +281,9 @@ pub(super) fn bamboo_random_tick(level: &mut Level, state: BlockState, pos: Bloc
         pos.above(),
         ids::BAMBOO
             .default_state()
-            .set_int("age", age)
-            .set("leaves", leaves)
-            .set_int("stage", stage),
+            .set(AGE, age)
+            .set(LEAVES, leaves)
+            .set(STAGE, stage),
     );
 }
 
@@ -287,7 +294,7 @@ pub(super) fn growing_plant_head_random_tick(level: &mut Level, state: BlockStat
         Class::TwistingVines => (Direction::Up, 0.1),
         _ => (Direction::Down, 0.1),
     };
-    let age = state.int("age").unwrap_or(25);
+    let age = state.get(AGE).unwrap_or(25);
     if age >= 25 || level.random().next_double() >= chance {
         return;
     }
@@ -301,10 +308,10 @@ pub(super) fn growing_plant_head_random_tick(level: &mut Level, state: BlockStat
         return;
     }
     // `getGrowIntoState`: the age cycles; cave vines may get berries.
-    let mut grown = state.set_int("age", (age + 1) % 26);
+    let mut grown = state.set(AGE, (age + 1) % 26);
     if class_of(state) == Class::CaveVines {
         let berries = level.random().next_float() < 0.11;
-        grown = grown.set_flag("berries", berries);
+        grown = grown.set(BERRIES, berries);
     }
     he::set_block_and_update(level, EventKind::BlockSpread, target, grown);
 }
@@ -312,9 +319,9 @@ pub(super) fn growing_plant_head_random_tick(level: &mut Level, state: BlockStat
 /// `CocoaBlock.randomTick`.
 pub(super) fn cocoa_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if level.random().next_int_bounded(5) == 0 {
-        let age = state.int("age").unwrap_or(2);
+        let age = state.get(AGE).unwrap_or(2);
         if age < 2 {
-            let grown = state.set_int("age", age + 1);
+            let grown = state.set(AGE, age + 1);
             he::set_block(level, EventKind::BlockGrow, pos, grown, update::CLIENTS);
         }
     }
@@ -322,19 +329,19 @@ pub(super) fn cocoa_random_tick(level: &mut Level, state: BlockState, pos: Block
 
 /// `NetherWartBlock.randomTick`.
 pub(super) fn nether_wart_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let age = state.int("age").unwrap_or(3);
+    let age = state.get(AGE).unwrap_or(3);
     if age < 3 && level.random().next_int_bounded(10) == 0 {
-        let grown = state.set_int("age", age + 1);
+        let grown = state.set(AGE, age + 1);
         he::set_block(level, EventKind::BlockGrow, pos, grown, update::CLIENTS);
     }
 }
 
 /// `SweetBerryBushBlock.randomTick`.
 pub(super) fn sweet_berry_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let age = state.int("age").unwrap_or(3);
+    let age = state.get(AGE).unwrap_or(3);
     if age < 3 && level.random().next_int_bounded(5) == 0 && level.raw_brightness(pos.above()) >= 9
     {
-        let grown = state.set_int("age", age + 1);
+        let grown = state.set(AGE, age + 1);
         if he::set_block(level, EventKind::BlockGrow, pos, grown, update::CLIENTS) {
             level.game_event_block(
                 crate::level::game_event::events().block_change,
@@ -349,21 +356,15 @@ pub(super) fn sweet_berry_random_tick(level: &mut Level, state: BlockState, pos:
 pub(super) fn is_sapling(block: BlockId) -> bool {
     block != ids::MANGROVE_PROPAGULE
         && block_tags().saplings.contains(block.default_state())
-        && block.default_state().int("stage").is_some()
+        && block.default_state().get(STAGE).is_some()
 }
 
 /// `SaplingBlock.randomTick` and `advanceTree`: the sapling advances to stage 1, then grows
 /// into a tree.
 pub(super) fn sapling_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if level.max_local_raw_brightness(pos.above()) >= 9 && level.random().next_int_bounded(7) == 0 {
-        if state.int("stage") == Some(0) {
-            he::set_block(
-                level,
-                EventKind::BlockGrow,
-                pos,
-                state.set_int("stage", 1),
-                QUIET,
-            );
+        if state.get(STAGE) == Some(0) {
+            he::set_block(level, EventKind::BlockGrow, pos, state.set(STAGE, 1), QUIET);
         } else {
             super::tree::grow_tree(level, pos, state);
         }
@@ -373,24 +374,18 @@ pub(super) fn sapling_random_tick(level: &mut Level, state: BlockState, pos: Blo
 /// `MangrovePropaguleBlock.randomTick`: a standing propagule grows like a sapling (without the
 /// light check); a hanging one ages up to 4.
 pub(super) fn propagule_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if !state.flag("hanging") {
+    if !state.flag(HANGING) {
         if level.random().next_int_bounded(7) == 0 {
-            if state.int("stage") == Some(0) {
-                he::set_block(
-                    level,
-                    EventKind::BlockGrow,
-                    pos,
-                    state.set_int("stage", 1),
-                    QUIET,
-                );
+            if state.get(STAGE) == Some(0) {
+                he::set_block(level, EventKind::BlockGrow, pos, state.set(STAGE, 1), QUIET);
             } else {
                 super::tree::grow_tree(level, pos, state);
             }
         }
-    } else if let Some(age) = state.int("age")
+    } else if let Some(age) = state.get(AGE)
         && age != 4
     {
-        let grown = state.set_int("age", age + 1);
+        let grown = state.set(AGE, age + 1);
         he::set_block(level, EventKind::BlockGrow, pos, grown, update::CLIENTS);
     }
 }
@@ -424,14 +419,14 @@ fn turn_to_dirt(level: &mut Level, pos: BlockPos) {
 
 /// `FarmlandBlock.randomTick`: moisture from water within 4 blocks, dries out to dirt.
 pub(super) fn farmland_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let moisture = state.int("moisture").unwrap_or(0);
+    let moisture = state.get(MOISTURE).unwrap_or(0);
     if !near_water(level, pos) && !level.is_raining_at(pos.above()) {
         if moisture > 0 {
             super::hook_events::set_block(
                 level,
                 crate::hooks::EventKind::MoistureChange,
                 pos,
-                state.set_int("moisture", moisture - 1),
+                state.set(MOISTURE, moisture - 1),
                 update::CLIENTS,
             );
         } else if !block_tags()
@@ -445,7 +440,7 @@ pub(super) fn farmland_random_tick(level: &mut Level, state: BlockState, pos: Bl
             level,
             crate::hooks::EventKind::MoistureChange,
             pos,
-            state.set_int("moisture", 7),
+            state.set(MOISTURE, 7),
             update::CLIENTS,
         );
     }
@@ -478,7 +473,7 @@ pub(super) fn budding_amethyst_random_tick(level: &mut Level, _state: BlockState
     let direction = Direction::ALL[jcast::index(level.random().next_int_bounded(6))];
     let target = pos.relative(direction);
     let current = level.block(target);
-    let facing_here = current.direction("facing") == Some(direction);
+    let facing_here = current.get(FACING) == Some(direction);
     let next =
         if current.is_air() || current.is(ids::WATER) && current.fluid_state().info().amount == 8 {
             Some(ids::SMALL_AMETHYST_BUD)
@@ -495,8 +490,8 @@ pub(super) fn budding_amethyst_random_tick(level: &mut Level, _state: BlockState
         let waterlogged = current.fluid_state().is_source_of(fluid::WATER);
         let state = next
             .default_state()
-            .set_direction("facing", direction)
-            .set_flag("waterlogged", waterlogged);
+            .set(FACING, direction)
+            .set(WATERLOGGED, waterlogged);
         he::set_block_and_update(level, EventKind::BlockSpread, target, state);
     }
 }
@@ -518,12 +513,12 @@ fn chorus_plant_state(level: &Level, pos: BlockPos) -> BlockState {
         || block_tags().supports_chorus_plant.contains(below);
     ids::CHORUS_PLANT
         .default_state()
-        .set_flag("down", down)
-        .set_flag("up", connects(pos.above()))
-        .set_flag("north", connects(pos.relative(Direction::North)))
-        .set_flag("east", connects(pos.relative(Direction::East)))
-        .set_flag("south", connects(pos.relative(Direction::South)))
-        .set_flag("west", connects(pos.relative(Direction::West)))
+        .set(DOWN, down)
+        .set(UP, connects(pos.above()))
+        .set(NORTH, connects(pos.relative(Direction::North)))
+        .set(EAST, connects(pos.relative(Direction::East)))
+        .set(SOUTH, connects(pos.relative(Direction::South)))
+        .set(WEST, connects(pos.relative(Direction::West)))
 }
 
 /// `ChorusFlowerBlock.allNeighborsEmpty`.
@@ -535,20 +530,20 @@ fn chorus_neighbours_empty(level: &Level, pos: BlockPos, ignore: Option<Directio
 
 /// `ChorusFlowerBlock.placeGrownFlower`.
 fn place_grown_flower(level: &mut Level, pos: BlockPos, age: i32) {
-    let flower = ids::CHORUS_FLOWER.default_state().set_int("age", age);
+    let flower = ids::CHORUS_FLOWER.default_state().set(AGE, age);
     level.set_block(pos, flower, update::CLIENTS);
     level.level_event(None, CHORUS_GROW, pos, 0);
 }
 
 /// Whether plugins let a chorus flower of `age` spread to `pos` (`EventKind::BlockSpread`).
 fn flower_may_spread(level: &mut Level, pos: BlockPos, age: i32) -> bool {
-    let flower = ids::CHORUS_FLOWER.default_state().set_int("age", age);
+    let flower = ids::CHORUS_FLOWER.default_state().set(AGE, age);
     he::allows(level, EventKind::BlockSpread, pos, flower)
 }
 
 /// `ChorusFlowerBlock.placeDeadFlower`; a plugin may cancel it (`EventKind::BlockGrow`).
 fn place_dead_flower(level: &mut Level, pos: BlockPos) {
-    let flower = ids::CHORUS_FLOWER.default_state().set_int("age", 5);
+    let flower = ids::CHORUS_FLOWER.default_state().set(AGE, 5);
     if !he::allows(level, EventKind::BlockGrow, pos, flower) {
         return;
     }
@@ -562,7 +557,7 @@ pub(super) fn chorus_flower_random_tick(level: &mut Level, state: BlockState, po
     if !level.block(above).is_air() || above.y > level.max_y() {
         return;
     }
-    let age = state.int("age").unwrap_or(5);
+    let age = state.get(AGE).unwrap_or(5);
     if age >= 5 {
         return;
     }
@@ -633,15 +628,8 @@ pub(super) fn chorus_flower_random_tick(level: &mut Level, state: BlockState, po
 }
 
 /// The vine face property of a horizontal direction.
-fn vine_face(direction: Direction) -> &'static str {
-    match direction {
-        Direction::North => "north",
-        Direction::South => "south",
-        Direction::West => "west",
-        Direction::East => "east",
-        Direction::Up => "up",
-        Direction::Down => "down",
-    }
+fn vine_face(direction: Direction) -> Property<bool> {
+    soulshale_worldgen::behaviour::direction_property(direction)
 }
 
 /// `VineBlock.isAcceptableNeighbour`.
@@ -693,7 +681,7 @@ fn vine_copy_random_faces(level: &mut Level, from: BlockState, mut to: BlockStat
         if level.random().next_boolean() {
             let face = vine_face(direction);
             if from.flag(face) {
-                to = to.set_flag(face, true);
+                to = to.set(face, true);
             }
         }
     }
@@ -726,7 +714,7 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                     level,
                     EventKind::BlockSpread,
                     test_pos,
-                    vine.set_flag(vine_face(cw), true),
+                    vine.set(vine_face(cw), true),
                     update::CLIENTS,
                 );
             } else if ccw_face && vine_acceptable(level, ccw_pos, ccw) {
@@ -734,7 +722,7 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                     level,
                     EventKind::BlockSpread,
                     test_pos,
-                    vine.set_flag(vine_face(ccw), true),
+                    vine.set(vine_face(ccw), true),
                     update::CLIENTS,
                 );
             } else {
@@ -743,7 +731,7 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                     && level.block(cw_pos).is_air()
                     && vine_acceptable(level, pos.relative(cw), opposite)
                 {
-                    let grown = vine.set_flag(vine_face(opposite), true);
+                    let grown = vine.set(vine_face(opposite), true);
                     he::set_block(
                         level,
                         EventKind::BlockSpread,
@@ -755,7 +743,7 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                     && level.block(ccw_pos).is_air()
                     && vine_acceptable(level, pos.relative(ccw), opposite)
                 {
-                    let grown = vine.set_flag(vine_face(opposite), true);
+                    let grown = vine.set(vine_face(opposite), true);
                     he::set_block(
                         level,
                         EventKind::BlockSpread,
@@ -766,7 +754,7 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                 } else if f64::from(level.random().next_float()) < 0.05
                     && vine_acceptable(level, test_pos.above(), Direction::Up)
                 {
-                    let grown = vine.set_flag("up", true);
+                    let grown = vine.set(UP, true);
                     he::set_block(
                         level,
                         EventKind::BlockSpread,
@@ -777,14 +765,14 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                 }
             }
         } else if vine_acceptable(level, test_pos, test) {
-            let grown = state.set_flag(vine_face(test), true);
+            let grown = state.set(vine_face(test), true);
             he::set_block(level, EventKind::BlockGrow, pos, grown, update::CLIENTS);
         }
         return;
     }
     if test == Direction::Up && pos.y < level.max_y() {
         if vine_can_support_at_face(level, pos, test) {
-            let grown = state.set_flag("up", true);
+            let grown = state.set(UP, true);
             he::set_block(level, EventKind::BlockGrow, pos, grown, update::CLIENTS);
             return;
         }
@@ -797,7 +785,7 @@ pub(super) fn vine_random_tick(level: &mut Level, state: BlockState, pos: BlockP
                 if level.random().next_boolean()
                     || !vine_acceptable(level, above_pos.relative(direction), direction)
                 {
-                    above_state = above_state.set_flag(vine_face(direction), false);
+                    above_state = above_state.set(vine_face(direction), false);
                 }
             }
             if vine_has_horizontal(above_state) {
@@ -838,7 +826,7 @@ pub(super) fn pitcher_crop_random_tick(level: &mut Level, state: BlockState, pos
         return;
     }
     // `grow(level, state, pos, 1)`.
-    let age = state.int("age").unwrap_or(4);
+    let age = state.get(AGE).unwrap_or(4);
     let new_age = (age + 1).min(4);
     let double = new_age >= 3;
     let can_grow = age < 4
@@ -849,13 +837,16 @@ pub(super) fn pitcher_crop_random_tick(level: &mut Level, state: BlockState, pos
             above.is_air() || above.is(ids::PITCHER_CROP)
         });
     if can_grow {
-        let lower = state.set_int("age", new_age);
+        let lower = state.set(AGE, new_age);
         if !he::allows(level, EventKind::BlockGrow, pos, lower) {
             return;
         }
         level.set_block(pos, lower, update::CLIENTS);
         if double {
-            level.set_block_and_update(pos.above(), lower.set("half", "upper"));
+            level.set_block_and_update(
+                pos.above(),
+                lower.set(DOUBLE_BLOCK_HALF, DoubleBlockHalf::Upper),
+            );
         }
     }
 }
@@ -871,6 +862,6 @@ mod tests {
             crop_state_for_age(ids::TORCHFLOWER_CROP, 2),
             ids::TORCHFLOWER.default_state()
         );
-        assert_eq!(crop_state_for_age(ids::WHEAT, 3).int("age"), Some(3));
+        assert_eq!(crop_state_for_age(ids::WHEAT, 3).get(AGE), Some(3));
     }
 }

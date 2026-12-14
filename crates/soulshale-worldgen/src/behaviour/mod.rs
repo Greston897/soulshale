@@ -35,8 +35,9 @@ pub use class::{Class, class_of, class_of_block};
 pub use geometry::{is_full_block, merged_face_occludes};
 pub use portal::{HorizontalAxis, MAX_PORTAL_SIZE, PortalShape, is_frame, relative_n};
 pub use props::{
-    HORIZONTAL, IntProperty, PosExt, StateExt, UPDATE_SHAPE_ORDER, WireProperties, clockwise,
-    counter_clockwise, is_horizontal, wire_properties, with_properties_of,
+    Axis, HORIZONTAL, PosExt, StateExt, UPDATE_SHAPE_ORDER, WireProperties, axis, clockwise,
+    counter_clockwise, direction_by_name, direction_name, direction_property, is_horizontal,
+    wall_side_property, wire_properties, wire_side_property, with_properties_of,
 };
 pub use survive::{redstone_wire_can_survive_on, scaffolding_distance};
 pub use tables::{BlockTags, FluidTags, Tags, can_burn, init, tags};

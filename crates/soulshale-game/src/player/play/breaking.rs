@@ -518,7 +518,7 @@ fn player_will_destroy(
             tool,
             "minecraft:prevents_decorated_pot_shattering",
         ) {
-        let cracked = soulshale_worldgen::behaviour::StateExt::set_flag(state, "cracked", true);
+        let cracked = state.set(soulshale_data::block::property::CRACKED, true);
         ctx.level.set_block(
             pos,
             cracked,

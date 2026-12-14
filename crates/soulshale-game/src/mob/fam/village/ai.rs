@@ -13,10 +13,10 @@
 
 use soulshale_base::{BlockPos, SectionPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::{AGE, OPEN};
 use soulshale_data::item::ids as items;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::villager::{self as v, profession, vs};
 use crate::mob::brain::behavior::{self as bh, FamBehavior, Shape, Spec, present};
@@ -996,7 +996,7 @@ fn is_mob_door(state: BlockState) -> bool {
 }
 
 fn is_open(state: BlockState) -> bool {
-    state.flag("open")
+    state.flag(OPEN)
 }
 
 fn set_door(t: &mut Tick<'_, '_>, pos: BlockPos, open: bool) {
@@ -1155,11 +1155,11 @@ fn crop_max_age(state: BlockState) -> Option<i32> {
 }
 
 fn crop_at_max(state: BlockState) -> bool {
-    crop_max_age(state).is_some_and(|m| state.int("age").unwrap_or(0) >= m)
+    crop_max_age(state).is_some_and(|m| state.get(AGE).unwrap_or(0) >= m)
 }
 
 fn crop_growing(state: BlockState) -> bool {
-    crop_max_age(state).is_some_and(|m| state.int("age").unwrap_or(0) < m)
+    crop_max_age(state).is_some_and(|m| state.get(AGE).unwrap_or(0) < m)
 }
 
 fn is_farmland(state: BlockState) -> bool {

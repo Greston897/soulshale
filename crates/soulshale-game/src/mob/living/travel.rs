@@ -8,6 +8,7 @@ use super::{
 };
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::{FACING, OPEN};
 use soulshale_world::entity::EntityFlags;
 
 /// `computeModifiedFriction`.
@@ -43,7 +44,6 @@ pub fn move_relative(t: &mut Tick<'_, '_>, speed: f32, input: Vec3) {
 /// the same way (`trapdoorUsableAsLadder`).
 pub fn on_climbable(t: &Tick<'_, '_>) -> bool {
     use super::super::Kind;
-    use soulshale_worldgen::behaviour::StateExt;
     match t.mob_ref().kind {
         Kind::Spider | Kind::CaveSpider => return t.mob_ref().climbing,
         k if k.is_abstract_horse() => return false,
@@ -56,13 +56,12 @@ pub fn on_climbable(t: &Tick<'_, '_>) -> bool {
         return true;
     }
     if state.block().info().kind != soulshale_data::block::BlockKind::TrapDoorBlock
-        || !state.flag("open")
+        || !state.flag(OPEN)
     {
         return false;
     }
     let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    below.block() == soulshale_data::block::ids::LADDER
-        && below.direction("facing") == state.direction("facing")
+    below.block() == soulshale_data::block::ids::LADDER && below.get(FACING) == state.get(FACING)
 }
 
 /// `LivingEntity.travel`.

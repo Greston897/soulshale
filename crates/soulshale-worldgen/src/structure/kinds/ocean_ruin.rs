@@ -1,6 +1,7 @@
 //! Ocean ruins (`OceanRuinStructure`, `OceanRuinPieces`).
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::WATERLOGGED;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -483,9 +484,7 @@ impl StructurePiece for OceanRuinPiece {
                     "chest" => {
                         let waterlogged = is_water(ctx.level.fluid(pos));
                         let chest = ids::CHEST.default_state();
-                        let state = chest
-                            .with("waterlogged", if waterlogged { "true" } else { "false" })
-                            .unwrap_or(chest);
+                        let state = chest.with(WATERLOGGED, waterlogged).unwrap_or(chest);
                         ctx.level.set_block(pos, state, 2);
                         if matches!(
                             block_entity_type(ctx.level.block(pos)),

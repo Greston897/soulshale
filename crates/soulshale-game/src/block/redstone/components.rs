@@ -2,6 +2,8 @@
 //! trapdoors and fence gates.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{DOUBLE_BLOCK_HALF, FACING, LEVEL, LIT, OPEN, POWERED};
+use soulshale_data::block::values::DoubleBlockHalf;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_worldgen::behaviour::{BlockLevel, PosExt, StateExt};
 
@@ -56,7 +58,7 @@ pub(super) fn attached_removal(level: &mut Level, state: BlockState, pos: BlockP
 // --- Observer -------------------------------------------------------------------------------
 
 fn facing(state: BlockState) -> Direction {
-    state.direction("facing").unwrap_or(Direction::North)
+    state.get(FACING).unwrap_or(Direction::North)
 }
 
 /// `ObserverBlock.getSignal` / `getDirectSignal`: out of its back.
@@ -76,9 +78,9 @@ pub(super) fn observer_signal(
 /// `ObserverBlock.tick`: a 2-tick pulse.
 pub(super) fn observer_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if powered(state) {
-        level.set_block(pos, state.set_flag("powered", false), update::CLIENTS);
+        level.set_block(pos, state.set(POWERED, false), update::CLIENTS);
     } else {
-        level.set_block(pos, state.set_flag("powered", true), update::CLIENTS);
+        level.set_block(pos, state.set(POWERED, true), update::CLIENTS);
         level.schedule_block_tick(pos, state.block(), 2);
     }
     observer_update_front(level, pos, state);
@@ -101,7 +103,7 @@ pub(super) fn observer_on_place(
     _: bool,
 ) {
     if state.block() != old.block() && powered(state) && !level.has_block_tick(pos, state.block()) {
-        let new = state.set_flag("powered", false);
+        let new = state.set(POWERED, false);
         level.set_block(pos, new, update::CLIENTS | update::KNOWN_SHAPE);
         observer_update_front(level, pos, new);
     }
@@ -110,7 +112,7 @@ pub(super) fn observer_on_place(
 /// `ObserverBlock.affectNeighborsAfterRemoval`.
 pub(super) fn observer_removal(level: &mut Level, state: BlockState, pos: BlockPos, _: bool) {
     if powered(state) && level.has_block_tick(pos, state.block()) {
-        observer_update_front(level, pos, state.set_flag("powered", false));
+        observer_update_front(level, pos, state.set(POWERED, false));
     }
 }
 
@@ -133,7 +135,7 @@ pub fn lever_pull(level: &mut Level, state: BlockState, pos: BlockPos) {
     if (crate::block::hook_events::redstone(level, pos, state, old, new) > 0) != (new > 0) {
         return;
     }
-    let state = state.set_flag("powered", !powered(state));
+    let state = state.set(POWERED, !powered(state));
     level.set_block_and_update(pos, state);
     update_attached(level, state, pos);
     let on = powered(state);
@@ -191,7 +193,7 @@ pub fn button_press(
     if crate::block::hook_events::redstone(level, pos, state, 0, 15) == 0 {
         return;
     }
-    level.set_block_and_update(pos, state.set_flag("powered", true));
+    level.set_block_and_update(pos, state.set(POWERED, true));
     update_attached(level, state, pos);
     level.schedule_block_tick(pos, state.block(), button_ticks(state.block()));
     let sound = BlockSet::of(state.block()).button_sound(true);
@@ -233,7 +235,7 @@ fn button_check_pressed(level: &mut Level, state: BlockState, pos: BlockPos) {
         {
             return;
         }
-        level.set_block_and_update(pos, state.set_flag("powered", should_be_pressed));
+        level.set_block_and_update(pos, state.set(POWERED, should_be_pressed));
         update_attached(level, state, pos);
         let sound = BlockSet::of(state.block()).button_sound(should_be_pressed);
         level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 1.0, 1.0);
@@ -292,23 +294,23 @@ pub(super) fn lamp_neighbor_changed(
     _: BlockId,
     _: bool,
 ) {
-    let lit = state.flag("lit");
+    let lit = state.flag(LIT);
     if lit != level.has_neighbor_signal(pos) {
         if lit {
             level.schedule_block_tick(pos, state.block(), 4);
         } else if crate::block::hook_events::redstone(level, pos, state, 0, 15) == 15 {
-            level.set_block(pos, state.set_flag("lit", true), update::CLIENTS);
+            level.set_block(pos, state.set(LIT, true), update::CLIENTS);
         }
     }
 }
 
 /// `RedstoneLampBlock.tick`.
 pub(super) fn lamp_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if state.flag("lit")
+    if state.flag(LIT)
         && !level.has_neighbor_signal(pos)
         && crate::block::hook_events::redstone(level, pos, state, 15, 0) == 0
     {
-        level.set_block(pos, state.set_flag("lit", false), update::CLIENTS);
+        level.set_block(pos, state.set(LIT, false), update::CLIENTS);
     }
 }
 
@@ -344,8 +346,8 @@ fn bulb_check_and_flip(level: &mut Level, state: BlockState, pos: BlockPos) {
     }
     let mut new = state;
     if !powered(state) {
-        new = state.set_flag("lit", !state.flag("lit"));
-        let name = if new.flag("lit") {
+        new = state.set(LIT, !state.flag(LIT));
+        let name = if new.flag(LIT) {
             "block.copper_bulb.turn_on"
         } else {
             "block.copper_bulb.turn_off"
@@ -353,12 +355,12 @@ fn bulb_check_and_flip(level: &mut Level, state: BlockState, pos: BlockPos) {
         let sound = crate::block::sound_id(name);
         level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 1.0, 1.0);
     }
-    level.set_block_and_update(pos, new.set_flag("powered", signal));
+    level.set_block_and_update(pos, new.set(POWERED, signal));
 }
 
 /// `CopperBulbBlock.getAnalogOutputSignal`.
 pub(super) fn bulb_analog_output(level: &Level, _: BlockState, pos: BlockPos, _: Direction) -> i32 {
-    if level.block(pos).flag("lit") { 15 } else { 0 }
+    if level.block(pos).flag(LIT) { 15 } else { 0 }
 }
 
 /// `LightningRodBlock.getDirectSignal`: into the block it stands on or hangs from.
@@ -378,7 +380,7 @@ pub(super) fn lightning_rod_direct_signal(
 /// `LightningRodBlock.onLightningStrike`: a pulse of 8 ticks into the block it stands on or
 /// hangs from.
 pub(super) fn lightning_rod_strike(level: &mut Level, state: BlockState, pos: BlockPos) {
-    level.set_block_and_update(pos, state.set_flag("powered", true));
+    level.set_block_and_update(pos, state.set(POWERED, true));
     let direction = facing(state);
     level.update_neighbors_at(pos.relative(direction.opposite()), state.block());
     level.schedule_block_tick(pos, state.block(), 8);
@@ -417,7 +419,7 @@ pub(super) fn lightning_rod_removal(level: &mut Level, state: BlockState, pos: B
 
 /// `LightningRodBlock.tick`: the pulse of a strike ends.
 pub(super) fn lightning_rod_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let new = state.set_flag("powered", false);
+    let new = state.set(POWERED, false);
     level.set_block(pos, new, update::ALL);
     let direction = facing(state);
     level.update_neighbors_at(pos.relative(direction.opposite()), state.block());
@@ -426,7 +428,7 @@ pub(super) fn lightning_rod_tick(level: &mut Level, state: BlockState, pos: Bloc
 // --- Doors, trapdoors, fence gates --------------------------------------------------------------
 
 fn is_lower(state: BlockState) -> bool {
-    state.value("half") == Some("lower")
+    state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Lower)
 }
 
 /// `DoorBlock.neighborChanged`.
@@ -444,7 +446,7 @@ pub(super) fn door_neighbor_changed(
     };
     let signal = level.has_neighbor_signal(pos) || level.has_neighbor_signal(other);
     if source != state.block() && signal != powered(state) {
-        if signal != state.flag("open") {
+        if signal != state.flag(OPEN) {
             door_sound(level, state, pos, signal, None);
             game_event(
                 level,
@@ -453,7 +455,7 @@ pub(super) fn door_neighbor_changed(
                 None,
             );
         }
-        let new = state.set_flag("powered", signal).set_flag("open", signal);
+        let new = state.set(POWERED, signal).set(OPEN, signal);
         level.set_block(pos, new, update::CLIENTS);
     }
 }
@@ -478,10 +480,10 @@ pub fn set_door_open(
     source: Option<soulshale_world::entity::EntityId>,
 ) {
     let state = level.block(pos);
-    if !state.block().name().ends_with("_door") || state.flag("open") == open {
+    if !state.block().name().ends_with("_door") || state.flag(OPEN) == open {
         return;
     }
-    let new = state.set_flag("open", open);
+    let new = state.set(OPEN, open);
     level.set_block(pos, new, update::CLIENTS | update::IMMEDIATE);
     door_sound(level, new, pos, open, source);
     game_event(
@@ -502,9 +504,9 @@ pub(super) fn door_use(
     if !BlockSet::of(state.block()).can_open_by_hand {
         return Interaction::Pass;
     }
-    let new = state.set_flag("open", !state.flag("open"));
+    let new = state.set(OPEN, !state.flag(OPEN));
     level.set_block(pos, new, update::CLIENTS | update::IMMEDIATE);
-    let open = new.flag("open");
+    let open = new.flag(OPEN);
     door_sound(level, new, pos, open, Some(context.player));
     game_event(
         level,
@@ -528,11 +530,11 @@ pub(super) fn trapdoor_neighbor_changed(
         return;
     }
     let mut new = state;
-    if state.flag("open") != signal {
-        new = new.set_flag("open", signal);
+    if state.flag(OPEN) != signal {
+        new = new.set(OPEN, signal);
         trapdoor_sound(level, state, pos, signal, None);
     }
-    level.set_block(pos, new.set_flag("powered", signal), update::CLIENTS);
+    level.set_block(pos, new.set(POWERED, signal), update::CLIENTS);
     if new.waterlogged() {
         BlockLevel::schedule_fluid_tick(level, pos, WATER);
     }
@@ -567,12 +569,12 @@ pub(super) fn trapdoor_use(
     if !BlockSet::of(state.block()).can_open_by_hand {
         return Interaction::Pass;
     }
-    let new = state.set_flag("open", !state.flag("open"));
+    let new = state.set(OPEN, !state.flag(OPEN));
     level.set_block(pos, new, update::CLIENTS);
     if new.waterlogged() {
         BlockLevel::schedule_fluid_tick(level, pos, WATER);
     }
-    trapdoor_sound(level, state, pos, new.flag("open"), Some(context.player));
+    trapdoor_sound(level, state, pos, new.flag(OPEN), Some(context.player));
     Interaction::Success
 }
 
@@ -590,10 +592,10 @@ pub(super) fn fence_gate_neighbor_changed(
     }
     level.set_block(
         pos,
-        state.set_flag("powered", signal).set_flag("open", signal),
+        state.set(POWERED, signal).set(OPEN, signal),
         update::CLIENTS,
     );
-    if state.flag("open") != signal {
+    if state.flag(OPEN) != signal {
         let sound = BlockSet::of(state.block()).fence_gate_sound(signal);
         let pitch = door_pitch(level);
         level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 1.0, pitch);
@@ -612,19 +614,19 @@ pub fn trapdoor_explosion_hit(level: &mut Level, state: BlockState, pos: BlockPo
     if !BlockSet::of(state.block()).can_open_by_wind_charge() || powered(state) {
         return;
     }
-    let new = state.set_flag("open", !state.flag("open"));
+    let new = state.set(OPEN, !state.flag(OPEN));
     level.set_block(pos, new, update::CLIENTS);
     if new.waterlogged() {
         BlockLevel::schedule_fluid_tick(level, pos, WATER);
     }
-    trapdoor_sound(level, state, pos, new.flag("open"), None);
+    trapdoor_sound(level, state, pos, new.flag(OPEN), None);
 }
 
 /// `DoorBlock.onExplosionHit` of an explosion that triggers blocks: the lower half toggles
 /// the door unless powered or iron.
 pub fn door_explosion_hit(level: &mut Level, state: BlockState, pos: BlockPos) {
     if is_lower(state) && BlockSet::of(state.block()).can_open_by_wind_charge() && !powered(state) {
-        set_door_open(level, pos, !state.flag("open"), None);
+        set_door_open(level, pos, !state.flag(OPEN), None);
     }
 }
 
@@ -633,8 +635,8 @@ pub fn fence_gate_explosion_hit(level: &mut Level, state: BlockState, pos: Block
     if powered(state) {
         return;
     }
-    let open = state.flag("open");
-    level.set_block_and_update(pos, state.set_flag("open", !open));
+    let open = state.flag(OPEN);
+    level.set_block_and_update(pos, state.set(OPEN, !open));
     let sound = BlockSet::of(state.block()).fence_gate_sound(!open);
     let pitch = door_pitch(level);
     level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 1.0, pitch);
@@ -669,18 +671,18 @@ pub(super) fn fence_gate_use(
     pos: BlockPos,
     context: &UseContext,
 ) -> Interaction {
-    let new = if state.flag("open") {
-        state.set_flag("open", false)
+    let new = if state.flag(OPEN) {
+        state.set(OPEN, false)
     } else {
         let direction = direction_from_yaw(context.yaw);
         let mut new = state;
         if facing(state) == direction.opposite() {
-            new = new.set_direction("facing", direction);
+            new = new.set(FACING, direction);
         }
-        new.set_flag("open", true)
+        new.set(OPEN, true)
     };
     level.set_block(pos, new, update::CLIENTS | update::IMMEDIATE);
-    let open = new.flag("open");
+    let open = new.flag(OPEN);
     let sound = BlockSet::of(state.block()).fence_gate_sound(open);
     let pitch = door_pitch(level);
     level.play_block_sound(Some(context.player), pos, sound, SOUND_BLOCKS, 1.0, pitch);
@@ -703,15 +705,15 @@ pub(super) fn composter_on_place(
     _: BlockState,
     _: bool,
 ) {
-    if state.int("level") == Some(7) {
+    if state.get(LEVEL) == Some(7) {
         level.schedule_block_tick(pos, state.block(), 20);
     }
 }
 
 /// `ComposterBlock.tick`.
 pub(super) fn composter_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if state.int("level") == Some(7) {
-        level.set_block_and_update(pos, state.set_int("level", 8));
+    if state.get(LEVEL) == Some(7) {
+        level.set_block_and_update(pos, state.set(LEVEL, 8));
         let sound = crate::block::sound_id("block.composter.ready");
         level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 1.0, 1.0);
     }

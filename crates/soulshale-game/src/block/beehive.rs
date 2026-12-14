@@ -15,6 +15,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{FACING, HONEY_LEVEL, LIT};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
 use soulshale_data::item::ids as items;
@@ -248,7 +249,7 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 
 /// `CampfireBlock.isLitCampfire`.
 fn is_lit_campfire(state: BlockState) -> bool {
-    block_tags().campfires.contains(state) && state.flag("lit")
+    block_tags().campfires.contains(state) && state.flag(LIT)
 }
 
 /// `CampfireBlock.isSmokeyPos`: a lit campfire up to five blocks below, smoke stopped by the
@@ -373,7 +374,7 @@ fn release_occupant(
     if stay && !emergency {
         return None;
     }
-    let facing = state.direction("facing").unwrap_or(Direction::North);
+    let facing = state.get(FACING).unwrap_or(Direction::North);
     let front = pos.relative(facing);
     let front_blocked = !level.block(front).collision_shape().is_empty();
     if front_blocked && !emergency {
@@ -432,7 +433,7 @@ fn release_occupant(
     if status == ReleaseStatus::HoneyDelivered {
         bee::drop_off_nectar(&mut mob);
         if block_tags().beehives.contains(state)
-            && let Some(honey) = state.int("honey_level")
+            && let Some(honey) = state.get(HONEY_LEVEL)
             && honey < MAX_HONEY_LEVELS
         {
             let mut increase = if level.random().next_int_bounded(100) == 0 {
@@ -443,7 +444,7 @@ fn release_occupant(
             if honey + increase > MAX_HONEY_LEVELS {
                 increase -= 1;
             }
-            level.set_block_and_update(pos, state.set_int("honey_level", honey + increase));
+            level.set_block_and_update(pos, state.set(HONEY_LEVEL, honey + increase));
         }
     }
     let dims = crate::mob::kinds::mob_dimensions(&mob);
@@ -691,7 +692,7 @@ pub fn anger_nearby_bees(level: &mut Level, pos: BlockPos) {
 
 /// `resetHoneyLevel`.
 fn reset_honey_level(level: &mut Level, state: BlockState, pos: BlockPos) {
-    level.set_block_and_update(pos, state.set_int("honey_level", 0));
+    level.set_block_and_update(pos, state.set(HONEY_LEVEL, 0));
 }
 
 /// `releaseBeesAndResetHoneyLevel`.
@@ -737,7 +738,7 @@ fn use_item_on(
     ctx: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    let honey = state.int("honey_level").unwrap_or(0);
+    let honey = state.get(HONEY_LEVEL).unwrap_or(0);
     let mut emptied = false;
     if honey >= MAX_HONEY_LEVELS {
         let player_pos = level
@@ -880,7 +881,7 @@ pub fn creative_drop(level: &mut Level, pos: BlockPos, state: BlockState) {
     let Some(h) = hive(level, pos) else {
         return;
     };
-    let honey = state.int("honey_level").unwrap_or(0);
+    let honey = state.get(HONEY_LEVEL).unwrap_or(0);
     if h.stored.is_empty() && honey <= 0 {
         return;
     }

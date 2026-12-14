@@ -6,6 +6,7 @@
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::INVERTED;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 use soulshale_worldgen::behaviour::StateExt;
@@ -149,7 +150,7 @@ fn update_signal_strength(level: &mut Level, state: BlockState, pos: BlockPos) {
     // `getEffectiveSkyBrightness`.
     let mut target = (level.light(pos).0 - sky_darken(level)).max(0);
     let mut angle = sun_angle(level, pos) * (std::f32::consts::PI / 180.0);
-    if state.flag("inverted") {
+    if state.flag(INVERTED) {
         target = 15 - target;
     } else if target > 0 {
         let offset = if angle < std::f32::consts::PI {
@@ -177,7 +178,7 @@ fn daylight_use(
     if !context.may_build {
         return Interaction::Pass;
     }
-    let new_state = state.set_flag("inverted", !state.flag("inverted"));
+    let new_state = state.set(INVERTED, !state.flag(INVERTED));
     level.set_block(pos, new_state, update::CLIENTS);
     let context =
         crate::level::game_event::GameEventContext::with_state(Some(context.player), new_state);

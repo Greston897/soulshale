@@ -282,6 +282,37 @@ impl Axis {
 
 ordinal_value!(Axis);
 
+impl super::values::FrontAndTop {
+    /// `FrontAndTop.front()`.
+    pub const fn front(self) -> Direction {
+        match self {
+            Self::DownEast | Self::DownNorth | Self::DownSouth | Self::DownWest => Direction::Down,
+            Self::UpEast | Self::UpNorth | Self::UpSouth | Self::UpWest => Direction::Up,
+            Self::WestUp => Direction::West,
+            Self::EastUp => Direction::East,
+            Self::NorthUp => Direction::North,
+            Self::SouthUp => Direction::South,
+        }
+    }
+
+    /// `FrontAndTop.top()`.
+    pub const fn top(self) -> Direction {
+        match self {
+            Self::DownEast | Self::UpEast => Direction::East,
+            Self::DownNorth | Self::UpNorth => Direction::North,
+            Self::DownSouth | Self::UpSouth => Direction::South,
+            Self::DownWest | Self::UpWest => Direction::West,
+            Self::WestUp | Self::EastUp | Self::NorthUp | Self::SouthUp => Direction::Up,
+        }
+    }
+
+    /// `FrontAndTop.fromFrontAndTop(front, top)`; `None` for a pair Vanilla does not have.
+    pub fn of(front: Direction, top: Direction) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|v| v.front() == front && v.top() == top)
+    }
+}
 
 /// A property of one block, resolved once ([`Property::of`]): reads and writes of the hottest
 /// code without finding the block's slot.
@@ -305,6 +336,20 @@ impl<T> core::fmt::Debug for BlockProperty<T> {
             .field("first_state", &self.first_state)
             .field("slot", &self.slot)
             .finish()
+    }
+}
+
+impl<T> BlockProperty<T> {
+    /// The index of the value with [`PropertyValue`] ordinal `ordinal`, if the property has
+    /// it (for constant tables).
+    pub const fn ordinal_index(self, ordinal: u8) -> Option<u16> {
+        let indices = PROPERTIES[self.slot.property as usize].indices;
+        let ordinal = ordinal as usize;
+        if ordinal < indices.len() && indices[ordinal] != u8::MAX {
+            Some(indices[ordinal] as u16)
+        } else {
+            None
+        }
     }
 }
 
@@ -412,6 +457,15 @@ impl BlockState {
         let (offset, slot) = self.slot(property.id)?;
         Some(slot.index(offset))
     }
+
+    /// This state with the value at `index` (Vanilla's value order) of `property`; `None` if
+    /// the block does not have the property or the index.
+    #[inline]
+    pub fn with_index<T>(self, property: Property<T>, index: u16) -> Option<Self> {
+        let (offset, slot) = self.slot(property.id)?;
+        (index < u16::from(slot.count))
+            .then(|| Self(slot.replace(self.0, slot.index(offset), index)))
+    }
 }
 
 #[cfg(test)]
@@ -429,9 +483,13 @@ mod tests {
                 assert_eq!(usize::from(slot.property), usize::from(p));
                 let values = PROPERTIES[usize::from(p)].values;
                 for id in info.first_state..info.first_state + info.state_count {
-                    let expected =
-                        (id - info.first_state) / slot.stride % u16::from(slot.count);
-                    assert_eq!(slot.index(id - info.first_state), expected, "{} {id}", info.name);
+                    let expected = (id - info.first_state) / slot.stride % u16::from(slot.count);
+                    assert_eq!(
+                        slot.index(id - info.first_state),
+                        expected,
+                        "{} {id}",
+                        info.name
+                    );
                     let name = PROPERTIES[usize::from(p)].name;
                     assert_eq!(
                         BlockState(id).value_by_name(name),

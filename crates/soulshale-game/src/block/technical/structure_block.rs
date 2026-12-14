@@ -9,6 +9,8 @@
 use std::sync::Arc;
 
 use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_data::block::property::STRUCTURE_MODE;
+use soulshale_data::block::values::StructureMode;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::serverbound::SetStructureBlock;
@@ -69,11 +71,15 @@ impl Mode {
 
     /// The mode of a structure block state.
     pub fn of(state: BlockState) -> Mode {
-        let value = state.value("mode");
-        Mode::ALL
-            .into_iter()
-            .find(|m| Some(m.name()) == value)
-            .unwrap_or_default()
+        // Both enums list the modes in the same (Vanilla) order.
+        state
+            .get(STRUCTURE_MODE)
+            .map_or_else(Mode::default, |m| Mode::ALL[m as usize])
+    }
+
+    /// The value of the `mode` block state property.
+    pub fn value(self) -> StructureMode {
+        StructureMode::ALL[self as usize]
     }
 }
 
@@ -342,7 +348,7 @@ pub(crate) fn loaded(level: &mut Level, pos: BlockPos) {
 fn set_block_mode(level: &mut Level, pos: BlockPos, mode: Mode) {
     let state = level.block(pos);
     if state.is(ids::STRUCTURE_BLOCK)
-        && let Some(new) = state.with("mode", mode.name())
+        && let Some(new) = state.with(STRUCTURE_MODE, mode.value())
         && new != state
     {
         level.set_block(pos, new, 2);

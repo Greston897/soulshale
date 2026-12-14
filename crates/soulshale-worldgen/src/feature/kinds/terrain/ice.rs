@@ -2,6 +2,7 @@
 //! `SnowAndFreezeFeature` (`freeze_top_layer`).
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::SNOWY;
 use std::f64::consts::PI;
 
 use serde_json::Value;
@@ -628,7 +629,7 @@ impl FeatureType for SnowAndFreezeFeature {
                 if Climates::snows(biome, level, top) {
                     level.set_block(top, ids::SNOW.default_state(), flags::CLIENTS);
                     let below_state = level.block(below);
-                    if let Some(snowy) = below_state.with("snowy", "true") {
+                    if let Some(snowy) = below_state.with(SNOWY, true) {
                         level.set_block(below, snowy, flags::CLIENTS);
                     }
                 }

@@ -2,6 +2,8 @@
 //! disabled; a redstone pulse crafts one result and ejects it in front.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{CRAFTING, ORIENTATION, TRIGGERED};
+use soulshale_data::block::values::FrontAndTop;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_worldgen::behaviour::StateExt;
@@ -224,19 +226,13 @@ fn use_without_item(
 /// `CrafterBlock.neighborChanged`.
 fn neighbor_changed(level: &mut Level, state: BlockState, pos: BlockPos, _: BlockId, _: bool) {
     let signal = level.has_neighbor_signal(pos);
-    let triggered = state.flag("triggered");
+    let triggered = state.flag(TRIGGERED);
     if signal && !triggered {
         level.schedule_block_tick(pos, ids::CRAFTER, 4);
-        level.set_block(pos, state.set_flag("triggered", true), 2);
+        level.set_block(pos, state.set(TRIGGERED, true), 2);
         set_triggered(level, pos, true);
     } else if !signal && triggered {
-        level.set_block(
-            pos,
-            state
-                .set_flag("triggered", false)
-                .set_flag("crafting", false),
-            2,
-        );
+        level.set_block(pos, state.set(TRIGGERED, false).set(CRAFTING, false), 2);
         set_triggered(level, pos, false);
     }
 }
@@ -249,7 +245,7 @@ fn set_triggered(level: &mut Level, pos: BlockPos, triggered: bool) {
 
 /// `setPlacedBy`: a crafter placed powered crafts.
 pub fn set_placed_by(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if state.is(ids::CRAFTER) && state.flag("triggered") {
+    if state.is(ids::CRAFTER) && state.flag(TRIGGERED) {
         level.schedule_block_tick(pos, ids::CRAFTER, 4);
     }
 }
@@ -264,22 +260,16 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     if remaining >= 0 {
         c.crafting_ticks = remaining;
         if remaining == 0 {
-            level.set_block_and_update(pos, state.set_flag("crafting", false));
+            level.set_block_and_update(pos, state.set(CRAFTING, false));
         }
     }
 }
 
 /// The front of the `orientation` property (`FrontAndTop.front()`).
 fn front(state: BlockState) -> Direction {
-    let value = state.value("orientation").unwrap_or("north_up");
-    match value.split('_').next().unwrap_or("north") {
-        "down" => Direction::Down,
-        "up" => Direction::Up,
-        "south" => Direction::South,
-        "west" => Direction::West,
-        "east" => Direction::East,
-        _ => Direction::North,
-    }
+    state
+        .get(ORIENTATION)
+        .map_or(Direction::North, FrontAndTop::front)
 }
 
 /// `tick`: `dispenseFrom`.
@@ -322,7 +312,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if let Some(BlockEntity::Crafter(c)) = level.block_entity_mut(pos) {
         c.crafting_ticks = 6;
     }
-    level.set_block(pos, state.set_flag("crafting", true), 2);
+    level.set_block(pos, state.set(CRAFTING, true), 2);
     // `onCraftedBySystem` → `onCraftedPostProcess`.
     crate::map::on_crafted(level, &mut result);
     dispense_item(level, pos, state, result, &recipe_id);

@@ -2,6 +2,7 @@
 //! burnout: a torch that turns off 8 times within 60 ticks stays off for 160 ticks.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{FACING, LIT};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
@@ -18,7 +19,7 @@ const RESTART_DELAY: i32 = 160;
 const TOGGLE_DELAY: i32 = 2;
 
 fn lit(state: BlockState) -> bool {
-    state.flag("lit")
+    state.flag(LIT)
 }
 
 fn is_wall(state: BlockState) -> bool {
@@ -33,7 +34,7 @@ fn own_signal(state: BlockState) -> i32 {
 /// `getSignal`: everywhere but into the block it is attached to.
 pub(super) fn signal(_: &Level, state: BlockState, _: BlockPos, direction: Direction) -> i32 {
     let attached = if is_wall(state) {
-        state.direction("facing").unwrap_or(Direction::North)
+        state.get(FACING).unwrap_or(Direction::North)
     } else {
         Direction::Up
     };
@@ -61,10 +62,7 @@ pub(super) fn direct_signal(
 /// `hasNeighborSignal`: the block the torch is attached to is powered.
 fn has_neighbor_signal(level: &Level, pos: BlockPos, state: BlockState) -> bool {
     if is_wall(state) {
-        let opposite = state
-            .direction("facing")
-            .unwrap_or(Direction::North)
-            .opposite();
+        let opposite = state.get(FACING).unwrap_or(Direction::North).opposite();
         level.has_signal(pos.relative(opposite), opposite)
     } else {
         level.has_signal(pos.below(), Direction::Down)
@@ -128,7 +126,7 @@ pub(super) fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     level.torch_toggles.drain(..expired);
     if lit(state) {
         if signal && crate::block::hook_events::redstone(level, pos, state, 15, 0) == 0 {
-            level.set_block_and_update(pos, state.set_flag("lit", false));
+            level.set_block_and_update(pos, state.set(LIT, false));
             if toggled_too_frequently(level, pos, true) {
                 level.level_event(None, 1502, pos, 0);
                 let block = level.block(pos).block();
@@ -139,7 +137,7 @@ pub(super) fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         && !toggled_too_frequently(level, pos, false)
         && crate::block::hook_events::redstone(level, pos, state, 0, 15) == 15
     {
-        level.set_block_and_update(pos, state.set_flag("lit", true));
+        level.set_block_and_update(pos, state.set(LIT, true));
     }
 }
 

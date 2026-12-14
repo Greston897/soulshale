@@ -13,6 +13,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::LIT;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::codec::Encode;
@@ -422,12 +423,12 @@ fn douse_fire(t: &mut SpecialTick<'_, '_>, pos: BlockPos, owner: Option<EntityId
     use soulshale_data::block::ids as block_ids;
     let state = t.level.block(pos);
     let blocks = &soulshale_worldgen::behaviour::tags().blocks;
-    let lit = state.value("lit") == Some("true");
+    let lit = state.get(LIT) == Some(true);
     if state.is(block_ids::FIRE) || state.is(block_ids::SOUL_FIRE) {
         t.cx.actions.push(WorldAction::DestroyBlock(pos, false));
     } else if lit && (blocks.candles.contains(state) || blocks.candle_cakes.contains(state)) {
         // `AbstractCandleBlock.extinguish`.
-        if let Some(off) = state.with("lit", "false") {
+        if let Some(off) = state.with(LIT, false) {
             t.cx.actions
                 .push(WorldAction::SetBlock(pos, off, crate::level::update::ALL));
         }
@@ -462,7 +463,7 @@ fn douse_fire(t: &mut SpecialTick<'_, '_>, pos: BlockPos, owner: Option<EntityId
                 context: crate::level::game_event::GameEventContext::of(owner),
             },
         ));
-        if let Some(off) = state.with("lit", "false") {
+        if let Some(off) = state.with(LIT, false) {
             t.cx.actions
                 .push(WorldAction::SetBlock(pos, off, crate::level::update::ALL));
         }

@@ -1,10 +1,11 @@
 //! What survival needs to know about blocks: tags, fluids, suffocation and the blocks an entity
 //! touches (Vanilla's `EntityFluidInteraction`, `Entity.isInWall`, `checkInsideBlocks`).
 
-use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{AGE, EXTENDED, LIT, THICKNESS, VERTICAL_DIRECTION};
+use soulshale_data::block::values::DripstoneThickness;
 use soulshale_data::block::{BlockId, BlockState, flags};
 use soulshale_data::fluid::FluidState;
-use soulshale_worldgen::behaviour::StateExt;
 
 /// Block state access of a world. `None` outside loaded chunks.
 pub trait BlockAccess {
@@ -203,7 +204,7 @@ impl BlockFacts {
         if block == soulshale_data::block::ids::PISTON
             || block == soulshale_data::block::ids::STICKY_PISTON
         {
-            return state.value("extended") == Some("false");
+            return state.get(EXTENDED) == Some(false);
         }
         Self::has(&self.causes_suffocation, block)
             && state.has(flags::COLLISION_FULL_BLOCK)
@@ -221,8 +222,8 @@ impl BlockFacts {
             Landing::Honey
         } else if (block == special::POINTED_DRIPSTONE
             || block == soulshale_data::block::ids::ICICLE)
-            && state.value("vertical_direction") == Some("up")
-            && state.value("thickness") == Some("tip")
+            && state.get(VERTICAL_DIRECTION) == Some(Direction::Up)
+            && state.get(THICKNESS) == Some(DripstoneThickness::Tip)
         {
             Landing::Stalagmite
         } else if block == soulshale_data::block::ids::FARMLAND {
@@ -776,10 +777,10 @@ impl Fold {
         match block.info().kind {
             soulshale_data::block::BlockKind::CactusBlock => out.cactus = true,
             soulshale_data::block::BlockKind::SweetBerryBushBlock => {
-                let grown = state.int("age").unwrap_or(0) != 0;
+                let grown = state.get(AGE).unwrap_or(0) != 0;
                 out.berry_bush = Some(out.berry_bush.unwrap_or(false) || grown);
             }
-            soulshale_data::block::BlockKind::CampfireBlock if state.flag("lit") => {
+            soulshale_data::block::BlockKind::CampfireBlock if state.flag(LIT) => {
                 let damage = if block == soulshale_data::block::ids::SOUL_CAMPFIRE {
                     2.0
                 } else {

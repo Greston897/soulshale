@@ -306,7 +306,7 @@ impl RandomizedIntProvider {
             .values
             .iter()
             .find(|v| v.parse::<i32>() == Ok(value))
-            .and_then(|v| state.with(property.name, v))
+            .and_then(|v| state.with_by_name(property.name, v))
             // A value the property lacks (Vanilla throws and stops the server): keep the state.
             .unwrap_or(state)
     }
@@ -511,7 +511,7 @@ fn is_integer_property(info: &PropertyInfo) -> bool {
 /// `state.trySetValue(property, value)`: unchanged if the block lacks that exact property.
 fn try_set_value(state: BlockState, property: &Property, value: &str) -> BlockState {
     if block_properties(state).any(|p| same_property(p, property.name, property.values)) {
-        state.with(property.name, value).unwrap_or(state)
+        state.with_by_name(property.name, value).unwrap_or(state)
     } else {
         state
     }
@@ -523,9 +523,9 @@ pub fn with_properties_of(state: BlockState, source: BlockState) -> BlockState {
     let mut result = state;
     for property in block_properties(source) {
         if block_properties(result).any(|p| same_property(p, property.name, property.values))
-            && let Some(value) = source.value(property.name)
+            && let Some(value) = source.value_by_name(property.name)
         {
-            result = result.with(property.name, value).unwrap_or(result);
+            result = result.with_by_name(property.name, value).unwrap_or(result);
         }
     }
     result
@@ -659,13 +659,13 @@ mod tests {
         let state = |name: &str| BlockId::by_name(name).unwrap().default_state();
         // `AXIS` applies to logs but not to the nether portal's `HORIZONTAL_AXIS`.
         let log = try_set_value(state("minecraft:oak_log"), &AXIS, "x");
-        assert_eq!(log.value("axis"), Some("x"));
+        assert_eq!(log.value_by_name("axis"), Some("x"));
         let portal = state("minecraft:nether_portal");
         assert_eq!(try_set_value(portal, &AXIS, "z"), portal);
         // `FACING` does not apply to a hopper (down and horizontal only).
         let hopper = state("minecraft:hopper");
         assert_eq!(try_set_value(hopper, &FACING, "north"), hopper);
         let furnace = try_set_value(state("minecraft:furnace"), &HORIZONTAL_FACING, "west");
-        assert_eq!(furnace.value("facing"), Some("west"));
+        assert_eq!(furnace.value_by_name("facing"), Some("west"));
     }
 }

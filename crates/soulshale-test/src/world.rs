@@ -236,7 +236,7 @@ pub fn parse_state(s: &str) -> Result<BlockState, String> {
             .split_once('=')
             .ok_or_else(|| format!("`{s}`: bad property `{kv}`"))?;
         state = state
-            .with(k.trim(), v.trim())
+            .with_by_name(k.trim(), v.trim())
             .ok_or_else(|| format!("`{s}`: no property {kv}"))?;
     }
     Ok(state)

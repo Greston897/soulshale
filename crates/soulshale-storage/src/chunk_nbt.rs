@@ -697,7 +697,7 @@ impl Codec {
         };
         let mut state = block.default_state();
         for (key, value) in &properties {
-            if let Some(with) = state.with(key, value) {
+            if let Some(with) = state.with_by_name(key, value) {
                 state = with;
             }
         }

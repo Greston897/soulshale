@@ -9,7 +9,7 @@
 use crate::hooks::EventKind;
 use soulshale_base::{Aabb, BlockPos, Direction};
 use soulshale_data::block::BlockState;
-use soulshale_worldgen::behaviour::StateExt;
+use soulshale_data::block::property::FACING;
 
 use crate::block::container::ContainerRef;
 use crate::level::{BlockEntity, Level};
@@ -129,7 +129,7 @@ pub(super) fn asleep(level: &mut Level, pos: BlockPos, state: BlockState) -> boo
 
 /// The sleep of the hopper at `pos` after an attempt that read the world as it is now.
 fn watch(level: &Level, pos: BlockPos, state: BlockState, since: u64) -> Sleep {
-    let facing = state.direction("facing").unwrap_or(Direction::Down);
+    let facing = state.get(FACING).unwrap_or(Direction::Down);
     let mut sleep = Sleep {
         since: Some(since),
         state: Some(state),
@@ -195,7 +195,7 @@ impl Sleep {
             }
         }
         if self.entities_front {
-            let facing = state.direction("facing").unwrap_or(Direction::Down);
+            let facing = state.get(FACING).unwrap_or(Direction::Down);
             let front = pos.relative(facing);
             let (x, y, z) = (f64::from(front.x), f64::from(front.y), f64::from(front.z));
             if any_entity(level, &Aabb::new(x, y, z, x + 1.0, y + 1.0, z + 1.0), false) {

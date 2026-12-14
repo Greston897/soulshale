@@ -6,6 +6,7 @@
 //! column checks itself again 5 ticks after a change below it.
 
 use soulshale_base::BlockPos;
+use soulshale_data::block::property::DRAG;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_worldgen::behaviour::{Class, PosExt, StateExt, class_of, tags};
 
@@ -75,9 +76,9 @@ fn column_state(below: BlockState, occupy: BlockState) -> BlockState {
     if below.is(ids::BUBBLE_COLUMN) {
         below
     } else if t.enables_bubble_column_push_up.contains(below) {
-        ids::BUBBLE_COLUMN.default_state().set_flag("drag", false)
+        ids::BUBBLE_COLUMN.default_state().set(DRAG, false)
     } else if t.enables_bubble_column_drag_down.contains(below) {
-        ids::BUBBLE_COLUMN.default_state().set_flag("drag", true)
+        ids::BUBBLE_COLUMN.default_state().set(DRAG, true)
     } else if occupy.is(ids::BUBBLE_COLUMN) {
         ids::WATER.default_state()
     } else {
@@ -108,7 +109,7 @@ pub fn update_column(level: &mut Level, pos: BlockPos, occupy: BlockState, below
 /// `handleOnInsideBubbleColumn`).
 pub fn drag(above: BlockState, state: BlockState, y: f64) -> (bool, f64) {
     let top = above.collision_shape().is_empty() && above.fluid_state().is_empty();
-    let drag_down = state.value("drag") == Some("true");
+    let drag_down = state.get(DRAG) == Some(true);
     let y = match (top, drag_down) {
         (true, true) => (y - 0.03).max(-0.9),
         (true, false) => (y + 0.1).min(1.8),

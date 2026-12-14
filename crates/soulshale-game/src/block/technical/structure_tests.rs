@@ -1,6 +1,8 @@
 //! Structure and jigsaw blocks: block entity data, saving an area into `generated/`, loading
 //! it back and the corner scan.
 
+use soulshale_data::block::property::ORIENTATION;
+use soulshale_data::block::values::FrontAndTop;
 use std::sync::Arc;
 
 use soulshale_base::BlockPos;
@@ -99,7 +101,10 @@ const BLOCK: BlockPos = BlockPos::new(0, -60, 0);
 fn structure_block(mode: Mode) -> BlockState {
     ids::STRUCTURE_BLOCK
         .default_state()
-        .with("mode", mode.name())
+        .with(
+            soulshale_data::block::property::STRUCTURE_MODE,
+            mode.value(),
+        )
         .expect("mode")
 }
 
@@ -150,7 +155,7 @@ fn structure_block_data_round_trips() {
 fn jigsaw_data_round_trips_and_defaults_the_joint() {
     let up = ids::JIGSAW
         .default_state()
-        .with("orientation", "up_north")
+        .with(ORIENTATION, FrontAndTop::UpNorth)
         .expect("state");
     let mut jigsaw = Jigsaw::new(up);
     jigsaw.name = "minecraft:a".to_owned();

@@ -1,6 +1,8 @@
 //! `LiquidBlockContainer.placeLiquid` for the blocks templates waterlog.
 
 use soulshale_base::BlockPos;
+use soulshale_data::block::property::{LIT, SLAB_TYPE, WATERLOGGED};
+use soulshale_data::block::values::SlabType;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_data::fluid::FluidState;
 
@@ -25,7 +27,7 @@ pub fn is_liquid_block_container(state: BlockState) -> bool {
         || block == ids::KELP_PLANT
         || block == ids::SEAGRASS
         || block == ids::TALL_SEAGRASS
-        || state.value("waterlogged").is_some()
+        || state.get(WATERLOGGED).is_some()
 }
 
 /// `((LiquidBlockContainer) state.getBlock()).placeLiquid(level, pos, state, fluidState)`:
@@ -45,21 +47,21 @@ pub fn place_liquid(
     {
         return false;
     }
-    if state.value("type") == Some("double") {
+    if state.get(SLAB_TYPE) == Some(SlabType::Double) {
         // `SlabBlock.placeLiquid`.
         return false;
     }
-    if state.value("waterlogged") != Some("false") || !is_water(fluid) {
+    if state.get(WATERLOGGED) != Some(false) || !is_water(fluid) {
         return false;
     }
-    let waterlogged = state.with("waterlogged", "true").unwrap_or(state);
+    let waterlogged = state.with(WATERLOGGED, true).unwrap_or(state);
     let name = block.name();
     let new_state = if block == ids::CAMPFIRE || block == ids::SOUL_CAMPFIRE {
         // `CampfireBlock.placeLiquid`: always unlit.
-        waterlogged.with("lit", "false").unwrap_or(waterlogged)
-    } else if name.ends_with("candle") && state.value("lit") == Some("true") {
+        waterlogged.with(LIT, false).unwrap_or(waterlogged)
+    } else if name.ends_with("candle") && state.get(LIT) == Some(true) {
         // `CandleBlock.placeLiquid` → `AbstractCandleBlock.extinguish` (`setBlock` flags 11).
-        waterlogged.with("lit", "false").unwrap_or(waterlogged)
+        waterlogged.with(LIT, false).unwrap_or(waterlogged)
     } else {
         waterlogged
     };

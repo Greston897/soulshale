@@ -6,6 +6,7 @@
 //! Vanilla's semantics, and implementations override what Vanilla's subclasses override.
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::FACING;
 use std::any::Any;
 use std::fmt;
 
@@ -639,12 +640,7 @@ impl dyn StructurePiece {
 
 /// `state.setValue(FACING, direction)` (the state is returned unchanged without the property).
 pub fn with_facing(state: BlockState, direction: Direction) -> BlockState {
-    state
-        .with(
-            "facing",
-            crate::template::transform::direction_name(direction),
-        )
-        .unwrap_or(state)
+    state.with(FACING, direction).unwrap_or(state)
 }
 
 /// `StructurePiece.makeBoundingBox(x, y, z, direction, width, height, depth)`.
@@ -707,10 +703,7 @@ pub fn reorient(level: &WorldGenRegion<'_>, pos: BlockPos, state: BlockState) ->
     if let Some(direction) = solid_neighbor {
         return with_facing(state, direction.opposite());
     }
-    let mut lock = state
-        .value("facing")
-        .and_then(crate::template::transform::direction_by_name)
-        .unwrap_or(Direction::North);
+    let mut lock = state.get(FACING).unwrap_or(Direction::North);
     let solid = |d: Direction| behaviour::is_solid_render(level.block(pos.relative(d)));
     if solid(lock) {
         lock = lock.opposite();

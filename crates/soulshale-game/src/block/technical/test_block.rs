@@ -1,6 +1,8 @@
 //! `TestBlock`: the start, log, fail and accept blocks of block based game tests.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::TEST_BLOCK_MODE;
+use soulshale_data::block::values::TestBlockMode;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::serverbound::SetTestBlock;
@@ -60,10 +62,15 @@ impl Mode {
 
     /// The `mode` of a test block state.
     pub fn of_state(state: BlockState) -> Mode {
+        // Both enums list the modes in the same (Vanilla) order.
         state
-            .value("mode")
-            .and_then(Mode::by_name)
-            .unwrap_or_default()
+            .get(TEST_BLOCK_MODE)
+            .map_or_else(Mode::default, |m| Mode::ALL[m as usize])
+    }
+
+    /// The value of the `mode` block state property.
+    pub fn value(self) -> TestBlockMode {
+        TestBlockMode::ALL[self as usize]
     }
 }
 
@@ -178,7 +185,7 @@ pub fn set_mode(level: &mut Level, pos: BlockPos, mode: Mode) {
     block.mode = mode;
     let state = level.block(pos);
     if state.block() == ids::TEST_BLOCK
-        && let Some(new) = state.with("mode", mode.name())
+        && let Some(new) = state.with(TEST_BLOCK_MODE, mode.value())
     {
         level.set_block(pos, new, crate::level::update::CLIENTS);
     }
@@ -401,6 +408,7 @@ pub fn handle(level: &mut Level, packet: SetTestBlock, editor: &Editor<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use soulshale_data::block::property::LIT;
 
     #[test]
     fn test_block_nbt_round_trip() {
@@ -430,7 +438,7 @@ mod tests {
     fn place(level: &mut Level, pos: BlockPos, mode: Mode) {
         let state = ids::TEST_BLOCK
             .default_state()
-            .with("mode", mode.name())
+            .with(TEST_BLOCK_MODE, mode.value())
             .unwrap_or_else(|| ids::TEST_BLOCK.default_state());
         level.set_block(pos, state, crate::level::update::ALL);
     }
@@ -469,7 +477,7 @@ mod tests {
         trigger(&mut level, start);
         assert!(block(&level, start).powered);
         assert!(!block(&level, start).triggered);
-        assert_eq!(level.block(lamp).value("lit"), Some("true"));
+        assert_eq!(level.block(lamp).get(LIT), Some(true));
         set_mode(&mut level, start, Mode::Log);
         assert_eq!(Mode::of_state(level.block(start)), Mode::Log);
     }

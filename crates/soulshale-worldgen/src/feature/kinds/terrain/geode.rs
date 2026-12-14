@@ -4,9 +4,10 @@ use serde_json::Value;
 use soulshale_base::jcast;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{FACING, WATERLOGGED};
 use soulshale_data::block::{BlockState, ids};
 
-use super::{direction_name, is, is_source, safe_set_block, schedule_fluid_tick};
+use super::{is, is_source, safe_set_block, schedule_fluid_tick};
 use crate::Error;
 use crate::blocks::BlockSet;
 use crate::blocks::parse_block_state;
@@ -318,17 +319,13 @@ impl FeatureType for GeodeFeature {
             let mut state =
                 placements[jcast::index(random.next_int_bounded(jcast::len(placements.len())))];
             for direction in Direction::ALL {
-                if let Some(facing) = state.with("facing", direction_name(direction)) {
+                if let Some(facing) = state.with(FACING, direction) {
                     state = facing;
                 }
                 let place_pos = crystal.relative(direction);
                 let place_state = level.block(place_pos);
-                let waterlogged = if is_source(place_state.fluid_state()) {
-                    "true"
-                } else {
-                    "false"
-                };
-                if let Some(s) = state.with("waterlogged", waterlogged) {
+                let waterlogged = is_source(place_state.fluid_state());
+                if let Some(s) = state.with(WATERLOGGED, waterlogged) {
                     state = s;
                 }
                 if can_cluster_grow_at_state(place_state) {

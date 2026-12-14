@@ -14,6 +14,7 @@ use crate::player::world::SoundSource;
 use crate::stats::{Stat, StatType};
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_config::GameMode;
+use soulshale_data::block::property::{AGE, HAS_BOOK, HAS_RECORD, TEST_BLOCK_MODE, WATERLOGGED};
 use soulshale_data::block::{BlockKind, BlockState};
 use soulshale_protocol::components::ids;
 use soulshale_protocol::packets::play::serverbound::Hand;
@@ -74,14 +75,16 @@ impl Digging {
                 ctx.actor.permission_level,
             )
             && crate::level::block_entity::block_entity_data_contains(stack, "Book")
-            && let Some(with) = state.with("has_book", "true")
+            && let Some(with) = state.with(HAS_BOOK, true)
         {
             state = with;
         }
         // `TestBlock.getStateForPlacement`: the mode of the item's block state.
         if state.block() == soulshale_data::block::ids::TEST_BLOCK
             && let Some(placed) = apply_block_state_component(stack, state)
-            && let Some(with) = placed.value("mode").and_then(|m| state.with("mode", m))
+            && let Some(with) = placed
+                .get(TEST_BLOCK_MODE)
+                .and_then(|m| state.with(TEST_BLOCK_MODE, m))
         {
             state = with;
         }
@@ -373,7 +376,7 @@ fn placement_extras(
     // `GrowingPlantHeadBlock.getStateForPlacement`: a new head gets a random age.
     {
         use soulshale_data::block::ids;
-        use soulshale_worldgen::behaviour::StateExt;
+
         if [
             ids::KELP,
             ids::WEEPING_VINES,
@@ -383,7 +386,7 @@ fn placement_extras(
         .contains(&state.block())
         {
             let age = ctx.level.random_int(25);
-            state = state.set_int("age", age);
+            state = state.set(AGE, age);
         }
     }
     // `CoralBlock.getStateForPlacement`: without water next to it the die tick is scheduled
@@ -492,13 +495,13 @@ fn set_placed_by(
         // `JukeboxBlock.setPlacedBy`: a record in the item's block entity data.
         if placed.block() == soulshale_data::block::ids::JUKEBOX
             && crate::level::block_entity::block_entity_data_contains(stack, "RecordItem")
-            && let Some(with) = placed.with("has_record", "true")
+            && let Some(with) = placed.with(HAS_RECORD, true)
         {
             level.set_block(target, with, crate::level::update::CLIENTS);
         }
         // `DriedGhastBlock.setPlacedBy`: its own sound to everyone.
         if placed.block() == soulshale_data::block::ids::DRIED_GHAST {
-            let sound = if placed.value("waterlogged") == Some("true") {
+            let sound = if placed.get(WATERLOGGED) == Some(true) {
                 "block.dried_ghast.place_in_water"
             } else {
                 "block.dried_ghast.place"

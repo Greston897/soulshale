@@ -7,6 +7,8 @@
 )]
 
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{EXTENDED, FACING, PISTON_TYPE, SHORT, WATERLOGGED};
+use soulshale_data::block::values::PistonType;
 use soulshale_data::block::{BlockState, CollisionGrid, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId};
@@ -82,15 +84,19 @@ impl MovingPiston {
     fn collision_related_state(&self) -> BlockState {
         if !self.extending && self.source && is_piston_base(self.moved_state) {
             let sticky = self.moved_state.is(ids::STICKY_PISTON);
-            let facing = self
-                .moved_state
-                .direction("facing")
-                .unwrap_or(Direction::North);
+            let facing = self.moved_state.get(FACING).unwrap_or(Direction::North);
             ids::PISTON_HEAD
                 .default_state()
-                .set_flag("short", self.progress > 0.25)
-                .set("type", if sticky { "sticky" } else { "normal" })
-                .set_direction("facing", facing)
+                .set(SHORT, self.progress > 0.25)
+                .set(
+                    PISTON_TYPE,
+                    if sticky {
+                        PistonType::Sticky
+                    } else {
+                        PistonType::Normal
+                    },
+                )
+                .set(FACING, facing)
         } else {
             self.moved_state
         }
@@ -110,7 +116,7 @@ pub fn collision_boxes(m: &MovingPiston, out: &mut Vec<[f64; 6]>) {
     let start = out.len();
     let base = !m.extending && m.source && is_piston_base(m.moved_state);
     if base {
-        out.extend_from_slice(m.moved_state.set_flag("extended", true).collision_shape());
+        out.extend_from_slice(m.moved_state.set(EXTENDED, true).collision_shape());
     }
     if m.progress < 1.0 && NOCLIP.get() == Some(m.movement_direction()) {
         return;
@@ -118,8 +124,8 @@ pub fn collision_boxes(m: &MovingPiston, out: &mut Vec<[f64; 6]>) {
     let state = if m.source {
         ids::PISTON_HEAD
             .default_state()
-            .set_direction("facing", m.direction)
-            .set_flag("short", m.extending != (1.0 - m.progress < 0.25))
+            .set(FACING, m.direction)
+            .set(SHORT, m.extending != (1.0 - m.progress < 0.25))
     } else {
         m.moved_state
     };
@@ -182,15 +188,15 @@ fn fills_block(boxes: &[[f64; 6]]) -> bool {
 /// alone, else `Shapes.or(base, moved)` optimized); `None` = its boxes alone collide alike.
 pub fn collision_grid(m: &MovingPiston) -> Option<&'static CollisionGrid> {
     let base = (!m.extending && m.source && is_piston_base(m.moved_state))
-        .then(|| m.moved_state.set_flag("extended", true));
+        .then(|| m.moved_state.set(EXTENDED, true));
     if m.progress < 1.0 && NOCLIP.get() == Some(m.movement_direction()) {
         return base.and_then(BlockState::collision_grid);
     }
     let moved = if m.source {
         ids::PISTON_HEAD
             .default_state()
-            .set_direction("facing", m.direction)
-            .set_flag("short", m.extending != (1.0 - m.progress < 0.25))
+            .set(FACING, m.direction)
+            .set(SHORT, m.extending != (1.0 - m.progress < 0.25))
     } else {
         m.moved_state
     };
@@ -258,7 +264,7 @@ pub fn moving_piston_tick(level: &mut Level, pos: BlockPos, _state: BlockState) 
                 level.update_or_destroy(moved, new, pos, update::ALL, crate::level::UPDATE_LIMIT);
             } else {
                 let new = if new.waterlogged() {
-                    new.set_flag("waterlogged", false)
+                    new.set(WATERLOGGED, false)
                 } else {
                     new
                 };

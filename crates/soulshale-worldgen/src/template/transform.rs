@@ -5,11 +5,17 @@
 //! Vanilla 26.3, keyed by the block's properties (see [`StateKind`]).
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::{
+    AXIS, FACING, HINGE, ORIENTATION, RAIL_SHAPE, ROTATION, STAIRS_SHAPE,
+};
+use soulshale_data::block::values::{DoorHingeSide, FrontAndTop, RailShape, StairsShape};
 use std::sync::OnceLock;
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
-use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, PROPERTIES};
+use soulshale_data::block::{Axis, BLOCK_COUNT, BlockId, BlockState};
+
+use crate::behaviour::{direction_property, wall_side_property, wire_side_property};
 
 use crate::Error;
 
@@ -303,13 +309,8 @@ fn kinds() -> &'static [StateKind] {
 }
 
 fn kind_of(block: BlockId) -> StateKind {
-    let info = block.info();
-    let has = |name: &str| {
-        info.properties
-            .iter()
-            .any(|&p| PROPERTIES[usize::from(p)].name == name)
-    };
-    match info.name {
+    let state = block.default_state();
+    match block.name() {
         // `FireBlock` (`BaseFireBlock`) and `ChorusPlantBlock` (`PipeBlock`) have direction
         // properties but no rotate/mirror override.
         "minecraft:fire" | "minecraft:chorus_plant" => return StateKind::Fixed,
@@ -318,23 +319,26 @@ fn kind_of(block: BlockId) -> StateKind {
         }
         _ => {}
     }
-    if has("orientation") {
+    if state.has_property(ORIENTATION) {
         StateKind::Orientation
-    } else if has("rotation") {
+    } else if state.has_property(ROTATION) {
         StateKind::Segments
-    } else if has("facing") {
-        if has("hinge") {
+    } else if state.has_property(FACING) {
+        if state.has_property(HINGE) {
             StateKind::Door
-        } else if has("shape") {
+        } else if state.has_property(STAIRS_SHAPE) {
             StateKind::Stairs
         } else {
             StateKind::Facing
         }
-    } else if has("shape") {
+    } else if state.has_property(RAIL_SHAPE) {
         StateKind::Rail
-    } else if has("axis") {
+    } else if state.has_property(AXIS) {
         StateKind::Pillar
-    } else if has("north") && has("east") && has("south") && has("west") {
+    } else if HORIZONTAL_SIDES
+        .into_iter()
+        .all(|d| side_index(state, d).is_some())
+    {
         StateKind::FourWay
     } else {
         StateKind::Fixed
@@ -345,150 +349,139 @@ fn kind(state: BlockState) -> StateKind {
     kinds()[usize::from(state.block().0)]
 }
 
-fn set(state: BlockState, property: &str, value: &str) -> BlockState {
-    state.with(property, value).unwrap_or(state)
-}
-
-fn get_direction(state: BlockState, property: &str) -> Option<Direction> {
-    state.value(property).and_then(direction_by_name)
-}
-
-fn set_direction(state: BlockState, property: &str, direction: Direction) -> BlockState {
-    set(state, property, direction_name(direction))
-}
-
 fn rotate_facing(state: BlockState, rotation: Rotation) -> BlockState {
-    match get_direction(state, "facing") {
-        Some(facing) => set_direction(state, "facing", rotation.rotate(facing)),
+    match state.get(FACING) {
+        Some(facing) => state.set(FACING, rotation.rotate(facing)),
         None => state,
     }
 }
 
+/// The value index of the horizontal side property towards `side` (a boolean, wall or wire
+/// side; the four sides of a block share their values).
+fn side_index(state: BlockState, side: Direction) -> Option<u16> {
+    state
+        .index_of(direction_property(side))
+        .or_else(|| state.index_of(wall_side_property(side)))
+        .or_else(|| state.index_of(wire_side_property(side)))
+}
+
+/// `state` with the side property towards `side` at value index `index`.
+fn with_side_index(state: BlockState, side: Direction, index: u16) -> BlockState {
+    state
+        .with_index(direction_property(side), index)
+        .or_else(|| state.with_index(wall_side_property(side), index))
+        .or_else(|| state.with_index(wire_side_property(side), index))
+        .unwrap_or(state)
+}
+
+const HORIZONTAL_SIDES: [Direction; 4] = [
+    Direction::North,
+    Direction::East,
+    Direction::South,
+    Direction::West,
+];
+
 /// Permutes the four horizontal direction properties: the value of `from(d)` moves to `d`.
 fn permute_four(state: BlockState, from: impl Fn(Direction) -> Direction) -> BlockState {
-    const SIDES: [Direction; 4] = [
-        Direction::North,
-        Direction::East,
-        Direction::South,
-        Direction::West,
-    ];
-    let mut values = [""; 4];
-    for (value, side) in values.iter_mut().zip(SIDES) {
-        *value = state.value(direction_name(from(side))).unwrap_or_default();
-    }
+    let values = HORIZONTAL_SIDES.map(|side| side_index(state, from(side)));
     let mut result = state;
-    for (value, side) in values.into_iter().zip(SIDES) {
-        result = set(result, direction_name(side), value);
+    for (value, side) in values.into_iter().zip(HORIZONTAL_SIDES) {
+        if let Some(index) = value {
+            result = with_side_index(result, side, index);
+        }
     }
     result
 }
 
-const FRONT_AND_TOP: [&str; 12] = [
-    "down_east",
-    "down_north",
-    "down_south",
-    "down_west",
-    "up_east",
-    "up_north",
-    "up_south",
-    "up_west",
-    "west_up",
-    "east_up",
-    "north_up",
-    "south_up",
-];
-
 /// `OctahedralGroup.rotate(FrontAndTop)` for the Y rotations and X/Z inversions of
 /// `Rotation.rotation()` and `Mirror.rotation()`: both directions are mapped.
 fn map_orientation(state: BlockState, map: impl Fn(Direction) -> Direction) -> BlockState {
-    let Some(value) = state.value("orientation") else {
+    let Some(value) = state.get(ORIENTATION) else {
         return state;
     };
-    let Some((front, top)) = value
-        .split_once('_')
-        .and_then(|(f, t)| Some((direction_by_name(f)?, direction_by_name(t)?)))
-    else {
-        return state;
-    };
-    let (front, top) = (map(front), map(top));
-    let wanted = (direction_name(front), direction_name(top));
-    FRONT_AND_TOP
-        .iter()
-        .find(|name| name.split_once('_') == Some(wanted))
-        .map_or(state, |name| set(state, "orientation", name))
+    match FrontAndTop::of(map(value.front()), map(value.top())) {
+        Some(orientation) => state.set(ORIENTATION, orientation),
+        None => state,
+    }
 }
 
 fn rotate_segments(state: BlockState, f: impl Fn(i32) -> i32) -> BlockState {
-    match state.value("rotation").and_then(|v| v.parse::<i32>().ok()) {
-        Some(value) => set(state, "rotation", &f(value).to_string()),
+    match state.get(ROTATION) {
+        Some(value) => state.set(ROTATION, f(value)),
         None => state,
     }
 }
 
 /// `BaseRailBlock.rotate(RailShape, Rotation)`.
-fn rotate_rail(shape: &str, rotation: Rotation) -> &str {
+fn rotate_rail(shape: RailShape, rotation: Rotation) -> RailShape {
+    use RailShape::{
+        AscendingEast, AscendingNorth, AscendingSouth, AscendingWest, EastWest, NorthEast,
+        NorthSouth, NorthWest, SouthEast, SouthWest,
+    };
     match rotation {
         Rotation::None => shape,
         Rotation::Clockwise180 => match shape {
-            "ascending_east" => "ascending_west",
-            "ascending_west" => "ascending_east",
-            "ascending_north" => "ascending_south",
-            "ascending_south" => "ascending_north",
-            "south_east" => "north_west",
-            "south_west" => "north_east",
-            "north_west" => "south_east",
-            "north_east" => "south_west",
+            AscendingEast => AscendingWest,
+            AscendingWest => AscendingEast,
+            AscendingNorth => AscendingSouth,
+            AscendingSouth => AscendingNorth,
+            SouthEast => NorthWest,
+            SouthWest => NorthEast,
+            NorthWest => SouthEast,
+            NorthEast => SouthWest,
             other => other,
         },
         Rotation::Counterclockwise90 => match shape {
-            "ascending_east" => "ascending_north",
-            "ascending_west" => "ascending_south",
-            "ascending_north" => "ascending_west",
-            "ascending_south" => "ascending_east",
-            "north_south" => "east_west",
-            "east_west" => "north_south",
-            "south_east" => "north_east",
-            "south_west" => "south_east",
-            "north_west" => "south_west",
-            "north_east" => "north_west",
-            other => other,
+            AscendingEast => AscendingNorth,
+            AscendingWest => AscendingSouth,
+            AscendingNorth => AscendingWest,
+            AscendingSouth => AscendingEast,
+            NorthSouth => EastWest,
+            EastWest => NorthSouth,
+            SouthEast => NorthEast,
+            SouthWest => SouthEast,
+            NorthWest => SouthWest,
+            NorthEast => NorthWest,
         },
         Rotation::Clockwise90 => match shape {
-            "ascending_east" => "ascending_south",
-            "ascending_west" => "ascending_north",
-            "ascending_north" => "ascending_east",
-            "ascending_south" => "ascending_west",
-            "north_south" => "east_west",
-            "east_west" => "north_south",
-            "south_east" => "south_west",
-            "south_west" => "north_west",
-            "north_west" => "north_east",
-            "north_east" => "south_east",
-            other => other,
+            AscendingEast => AscendingSouth,
+            AscendingWest => AscendingNorth,
+            AscendingNorth => AscendingEast,
+            AscendingSouth => AscendingWest,
+            NorthSouth => EastWest,
+            EastWest => NorthSouth,
+            SouthEast => SouthWest,
+            SouthWest => NorthWest,
+            NorthWest => NorthEast,
+            NorthEast => SouthEast,
         },
     }
 }
 
 /// `BaseRailBlock.mirror(RailShape, Mirror)`.
-fn mirror_rail(shape: &str, mirror: Mirror) -> &str {
+fn mirror_rail(shape: RailShape, mirror: Mirror) -> RailShape {
+    use RailShape::{
+        AscendingEast, AscendingNorth, AscendingSouth, AscendingWest, NorthEast, NorthWest,
+        SouthEast, SouthWest,
+    };
     match mirror {
         Mirror::None => shape,
         Mirror::LeftRight => match shape {
-            "ascending_north" => "ascending_south",
-            "ascending_south" => "ascending_north",
-            "south_east" => "north_east",
-            "south_west" => "north_west",
-            "north_west" => "south_west",
-            "north_east" => "south_east",
+            AscendingNorth => AscendingSouth,
+            AscendingSouth => AscendingNorth,
+            SouthEast => NorthEast,
+            SouthWest => NorthWest,
+            NorthWest => SouthWest,
+            NorthEast => SouthEast,
             other => other,
         },
         Mirror::FrontBack => match shape {
-            "ascending_east" => "ascending_west",
-            "ascending_west" => "ascending_east",
-            "south_east" => "south_west",
-            "south_west" => "south_east",
-            "north_west" => "north_east",
-            "north_east" => "north_west",
+            AscendingEast => AscendingWest,
+            AscendingWest => AscendingEast,
+            SouthEast => SouthWest,
+            SouthWest => SouthEast,
+            NorthWest => NorthEast,
+            NorthEast => NorthWest,
             other => other,
         },
     }
@@ -504,19 +497,19 @@ pub fn rotate_state(state: BlockState, rotation: Rotation) -> BlockState {
         StateKind::Facing | StateKind::FacingRotateOnly | StateKind::Door | StateKind::Stairs => {
             rotate_facing(state, rotation)
         }
-        StateKind::Pillar => match (rotation, state.value("axis")) {
-            (Rotation::Clockwise90 | Rotation::Counterclockwise90, Some("x")) => {
-                set(state, "axis", "z")
+        StateKind::Pillar => match (rotation, state.get(AXIS)) {
+            (Rotation::Clockwise90 | Rotation::Counterclockwise90, Some(Axis::X)) => {
+                state.set(AXIS, Axis::Z)
             }
-            (Rotation::Clockwise90 | Rotation::Counterclockwise90, Some("z")) => {
-                set(state, "axis", "x")
+            (Rotation::Clockwise90 | Rotation::Counterclockwise90, Some(Axis::Z)) => {
+                state.set(AXIS, Axis::X)
             }
             _ => state,
         },
         StateKind::Segments => rotate_segments(state, |r| rotation.rotate_segment(r, 16)),
         StateKind::Orientation => map_orientation(state, |d| rotation.rotate(d)),
-        StateKind::Rail => match state.value("shape") {
-            Some(shape) => set(state, "shape", rotate_rail(shape, rotation)),
+        StateKind::Rail => match state.get(RAIL_SHAPE) {
+            Some(shape) => state.set(RAIL_SHAPE, rotate_rail(shape, rotation)),
             None => state,
         },
         // The value of the side that rotates onto `d` comes from the inverse rotation of `d`.
@@ -538,26 +531,26 @@ pub fn mirror_state(state: BlockState, mirror: Mirror) -> BlockState {
     }
     match kind(state) {
         StateKind::Fixed | StateKind::FacingRotateOnly | StateKind::Pillar => state,
-        StateKind::Facing => match get_direction(state, "facing") {
+        StateKind::Facing => match state.get(FACING) {
             Some(facing) => rotate_state(state, mirror.rotation_for(facing)),
             None => state,
         },
         StateKind::Door => {
-            let rotated = match get_direction(state, "facing") {
+            let rotated = match state.get(FACING) {
                 Some(facing) => rotate_state(state, mirror.rotation_for(facing)),
                 None => state,
             };
-            match rotated.value("hinge") {
-                Some("left") => set(rotated, "hinge", "right"),
-                Some("right") => set(rotated, "hinge", "left"),
+            match rotated.get(HINGE) {
+                Some(DoorHingeSide::Left) => rotated.set(HINGE, DoorHingeSide::Right),
+                Some(DoorHingeSide::Right) => rotated.set(HINGE, DoorHingeSide::Left),
                 _ => rotated,
             }
         }
         StateKind::Stairs => mirror_stairs(state, mirror),
         StateKind::Segments => rotate_segments(state, |r| mirror.mirror_segment(r, 16)),
         StateKind::Orientation => map_orientation(state, |d| mirror.mirror(d)),
-        StateKind::Rail => match state.value("shape") {
-            Some(shape) => set(state, "shape", mirror_rail(shape, mirror)),
+        StateKind::Rail => match state.get(RAIL_SHAPE) {
+            Some(shape) => state.set(RAIL_SHAPE, mirror_rail(shape, mirror)),
             None => state,
         },
         StateKind::FourWay => permute_four(state, |d| mirror.mirror(d)),
@@ -566,23 +559,23 @@ pub fn mirror_state(state: BlockState, mirror: Mirror) -> BlockState {
 
 /// `StairBlock.mirror`, including its quirk that `FRONT_BACK` keeps inner shapes.
 fn mirror_stairs(state: BlockState, mirror: Mirror) -> BlockState {
-    let Some(facing) = get_direction(state, "facing") else {
+    let Some(facing) = state.get(FACING) else {
         return state;
     };
-    let shape = state.value("shape").unwrap_or("straight");
+    let shape = state.get(STAIRS_SHAPE).unwrap_or(StairsShape::Straight);
     let z_axis = matches!(facing, Direction::North | Direction::South);
     let turned = || rotate_state(state, Rotation::Clockwise180);
     match mirror {
         Mirror::LeftRight if z_axis => match shape {
-            "outer_left" => set(turned(), "shape", "outer_right"),
-            "inner_right" => set(turned(), "shape", "inner_left"),
-            "inner_left" => set(turned(), "shape", "inner_right"),
-            "outer_right" => set(turned(), "shape", "outer_left"),
-            _ => turned(),
+            StairsShape::OuterLeft => turned().set(STAIRS_SHAPE, StairsShape::OuterRight),
+            StairsShape::InnerRight => turned().set(STAIRS_SHAPE, StairsShape::InnerLeft),
+            StairsShape::InnerLeft => turned().set(STAIRS_SHAPE, StairsShape::InnerRight),
+            StairsShape::OuterRight => turned().set(STAIRS_SHAPE, StairsShape::OuterLeft),
+            StairsShape::Straight => turned(),
         },
         Mirror::FrontBack if !z_axis => match shape {
-            "outer_left" => set(turned(), "shape", "outer_right"),
-            "outer_right" => set(turned(), "shape", "outer_left"),
+            StairsShape::OuterLeft => turned().set(STAIRS_SHAPE, StairsShape::OuterRight),
+            StairsShape::OuterRight => turned().set(STAIRS_SHAPE, StairsShape::OuterLeft),
             _ => turned(),
         },
         _ => state,
@@ -593,6 +586,7 @@ fn mirror_stairs(state: BlockState, mirror: Mirror) -> BlockState {
 mod tests {
     use super::*;
     use crate::blocks::parse_block_state;
+    use soulshale_data::block::property::{EAST, NORTH};
 
     fn state(json: &serde_json::Value) -> BlockState {
         parse_block_state(json).expect("state")
@@ -623,26 +617,26 @@ mod tests {
             "Properties": {"facing": "north", "shape": "outer_left"}
         }));
         let rotated = rotate_state(stairs, Rotation::Clockwise90);
-        assert_eq!(rotated.value("facing"), Some("east"));
+        assert_eq!(rotated.get(FACING), Some(Direction::East));
         let mirrored = mirror_state(stairs, Mirror::LeftRight);
-        assert_eq!(mirrored.value("facing"), Some("south"));
-        assert_eq!(mirrored.value("shape"), Some("outer_right"));
+        assert_eq!(mirrored.get(FACING), Some(Direction::South));
+        assert_eq!(mirrored.get(STAIRS_SHAPE), Some(StairsShape::OuterRight));
 
         let fence = state(&serde_json::json!({
             "Name": "minecraft:oak_fence",
             "Properties": {"north": "true"}
         }));
         let fence = rotate_state(fence, Rotation::Clockwise90);
-        assert_eq!(fence.value("east"), Some("true"));
-        assert_eq!(fence.value("north"), Some("false"));
+        assert_eq!(fence.get(EAST), Some(true));
+        assert_eq!(fence.get(NORTH), Some(false));
 
         let log = state(&serde_json::json!({
             "Name": "minecraft:oak_log",
             "Properties": {"axis": "x"}
         }));
         assert_eq!(
-            rotate_state(log, Rotation::Counterclockwise90).value("axis"),
-            Some("z")
+            rotate_state(log, Rotation::Counterclockwise90).get(AXIS),
+            Some(Axis::Z)
         );
         assert_eq!(mirror_state(log, Mirror::FrontBack), log);
 
@@ -651,12 +645,12 @@ mod tests {
             "Properties": {"rotation": "3"}
         }));
         assert_eq!(
-            rotate_state(sign, Rotation::Clockwise90).value("rotation"),
-            Some("7")
+            rotate_state(sign, Rotation::Clockwise90).get(ROTATION),
+            Some(7)
         );
         assert_eq!(
-            mirror_state(sign, Mirror::FrontBack).value("rotation"),
-            Some("13")
+            mirror_state(sign, Mirror::FrontBack).get(ROTATION),
+            Some(13)
         );
 
         let jigsaw = state(&serde_json::json!({
@@ -664,8 +658,8 @@ mod tests {
             "Properties": {"orientation": "north_up"}
         }));
         assert_eq!(
-            rotate_state(jigsaw, Rotation::Clockwise90).value("orientation"),
-            Some("east_up")
+            rotate_state(jigsaw, Rotation::Clockwise90).get(ORIENTATION),
+            Some(FrontAndTop::EastUp)
         );
 
         let rail = state(&serde_json::json!({
@@ -673,8 +667,8 @@ mod tests {
             "Properties": {"shape": "north_east"}
         }));
         assert_eq!(
-            rotate_state(rail, Rotation::Clockwise90).value("shape"),
-            Some("south_east")
+            rotate_state(rail, Rotation::Clockwise90).get(RAIL_SHAPE),
+            Some(RailShape::SouthEast)
         );
 
         let fire = state(&serde_json::json!({

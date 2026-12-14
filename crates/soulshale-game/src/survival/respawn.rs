@@ -10,9 +10,9 @@
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::property::CHARGES;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_world::entity::Dimensions;
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::block::bed;
 use crate::level::Level;
@@ -55,13 +55,13 @@ pub fn find_respawn_and_use_spawn_block(
     let state = level.block(pos);
     let forced = config.forced;
     if state.block() == ids::RESPAWN_ANCHOR
-        && (forced || state.int("charges").unwrap_or(0) > 0)
+        && (forced || state.get(CHARGES).unwrap_or(0) > 0)
         && bed::respawn_anchor_works(level, pos)
     {
         let stand = bed::anchor_stand_up_position(level, pos, player_dims());
         if !forced && consume && stand.is_some() {
-            let charges = state.int("charges").unwrap_or(0);
-            level.set_block_and_update(pos, state.set_int("charges", charges - 1));
+            let charges = state.get(CHARGES).unwrap_or(0);
+            level.set_block_and_update(pos, state.set(CHARGES, charges - 1));
         }
         return stand.map(|p| (p, look_at_yaw(p, pos), 0.0));
     }

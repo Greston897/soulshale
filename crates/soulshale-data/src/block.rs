@@ -9,8 +9,8 @@ pub use crate::generated::blocks::{
     PushReaction, SHAPE_SETS, SHAPES, SOUND_TYPES, STATE_BLOCK, STATE_COUNT, STATE_FLAGS,
     STATE_FLUID, STATE_LIGHT, STATE_MISC, STATE_SHAPES, flags, ids, property, values,
 };
-pub use typed::{Axis, BlockProperty, Property, PropertySlot, PropertyValue};
 pub(crate) use typed::ordinal_value;
+pub use typed::{Axis, BlockProperty, Property, PropertySlot, PropertyValue};
 
 mod typed;
 

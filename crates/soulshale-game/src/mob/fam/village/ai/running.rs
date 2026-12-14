@@ -17,9 +17,9 @@ use crate::poi::{Occupancy, PoiType};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::LEVEL;
 use soulshale_data::item::ids as items;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 pub fn behavior_start(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
     match b {
@@ -227,7 +227,7 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    if state.int("level").unwrap_or(0) == 8 {
+    if state.get(LEVEL).unwrap_or(0) == 8 {
         // `ComposterBlock.extractProduce(body, ...)`:
         // `atLowerCornerWithOffset(pos, 0.5, 1.01, 0.5).offsetRandomXZ(random, 0.7F)`.
         let r = &mut *t.env.random;
@@ -242,7 +242,7 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
         let bone_meal = ItemStack::new(items::BONE_MEAL.0, 1);
         crate::mob::fam::undead::drop_item(t.env, at, bone_meal, dropper);
         // `empty`: `setBlockAndUpdate`, `gameEvent(BLOCK_CHANGE, Context.of(body, state))`.
-        state = state.set_int("level", 0);
+        state = state.set(LEVEL, 0);
         t.cx.actions
             .push(WorldAction::SetBlock(pos, state, crate::level::update::ALL));
         crate::mob::living::post_game_event(t, events.block_change, center, Some(state));
@@ -273,21 +273,21 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
         total -= use_items;
         for _ in 0..use_items {
             // `ComposterBlock.insertItem`: the item's `compostable` layers (`addLayer`).
-            let level = temp.int("level").unwrap_or(0);
+            let level = temp.get(LEVEL).unwrap_or(0);
             let held = state_mut(t.mob()).merchant.inventory[i].clone();
             if level < 7
                 && let Some(provider) = crate::block::composter::compostable(&held)
             {
                 let layers = provider.get_at(t.level, pos, Some(t.id), temp, &mut *t.env.random);
                 if layers > 0 {
-                    temp = temp.set_int("level", (level + layers).clamp(0, 7));
+                    temp = temp.set(LEVEL, (level + layers).clamp(0, 7));
                     t.cx.actions
                         .push(WorldAction::SetBlock(pos, temp, crate::level::update::ALL));
                     crate::mob::living::post_game_event(t, events.block_change, center, Some(temp));
                 }
                 state_mut(t.mob()).merchant.inventory[i].shrink(1);
             }
-            if temp.int("level").unwrap_or(0) == 7 {
+            if temp.get(LEVEL).unwrap_or(0) == 7 {
                 done = true;
                 break;
             }

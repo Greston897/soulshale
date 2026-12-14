@@ -8,6 +8,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::{EGGS, FACING, HATCH, HYDRATION, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::{EntityId, Rotation};
 use soulshale_worldgen::behaviour::{PosExt, StateExt};
@@ -54,7 +55,7 @@ fn frogspawn_entity_inside(
 /// `DriedGhastBlock.randomTick`: a wet or still hydrated block schedules its next hydration
 /// step in 5000 ticks.
 fn dried_ghast_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if (state.flag("waterlogged") || state.int("hydration").unwrap_or(0) > 0)
+    if (state.flag(WATERLOGGED) || state.get(HYDRATION).unwrap_or(0) > 0)
         && !level.chunks.has_block_tick(pos, ids::DRIED_GHAST.0)
     {
         level.schedule_block_tick(pos, ids::DRIED_GHAST, 5000);
@@ -64,15 +65,11 @@ fn dried_ghast_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) 
 /// `DriedGhastBlock.tick`: in water the block hydrates up to level 3, then hatches into a
 /// ghastling; out of water it dries out a level.
 fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let hydration = state.int("hydration").unwrap_or(0);
+    let hydration = state.get(HYDRATION).unwrap_or(0);
     let context = GameEventContext::with_state(None, state);
-    if !state.flag("waterlogged") {
+    if !state.flag(WATERLOGGED) {
         if hydration > 0 {
-            level.set_block(
-                pos,
-                state.set_int("hydration", hydration - 1),
-                update::CLIENTS,
-            );
+            level.set_block(pos, state.set(HYDRATION, hydration - 1), update::CLIENTS);
             level.game_event_block(events().block_change, pos, context);
         }
         return;
@@ -80,11 +77,7 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if hydration < 3 {
         let sound = sound_id("block.dried_ghast.transition");
         level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 1.0, 1.0);
-        level.set_block(
-            pos,
-            state.set_int("hydration", hydration + 1),
-            update::CLIENTS,
-        );
+        level.set_block(pos, state.set(HYDRATION, hydration + 1), update::CLIENTS);
         level.game_event_block(events().block_change, pos, context);
         return;
     }
@@ -92,7 +85,7 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     level.remove_block(pos, false);
     let ghastling = crate::mob::fam::mount::ghast::new_ghastling(crate::mob::new_entity_seed());
     let facing = state
-        .direction("facing")
+        .get(FACING)
         .unwrap_or(soulshale_base::Direction::North);
     let y_rot = facing_y_rot(facing);
     let at = Vec3::new(
@@ -184,13 +177,13 @@ fn turtle_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if !(chance > 0.0 && level.random().next_float() < chance) || !on_sand(level, pos) {
         return;
     }
-    let hatch = state.int("hatch").unwrap_or(0);
+    let hatch = state.get(HATCH).unwrap_or(0);
     let context = GameEventContext::with_state(None, state);
     if hatch < 2 {
         let pitch = egg_pitch(level);
         let sound = sound_id("block.turtle_egg.crack");
         level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 0.7, pitch);
-        level.set_block(pos, state.set_int("hatch", hatch + 1), update::CLIENTS);
+        level.set_block(pos, state.set(HATCH, hatch + 1), update::CLIENTS);
         level.game_event_block(events().block_change, pos, context);
         return;
     }
@@ -199,7 +192,7 @@ fn turtle_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 0.7, pitch);
     level.remove_block(pos, false);
     level.game_event_block(events().block_destroy, pos, context);
-    let eggs = state.int("eggs").unwrap_or(1);
+    let eggs = state.get(EGGS).unwrap_or(1);
     for i in 0..eggs {
         level.level_event(None, BREAK_PARTICLES, pos, i32::from(state.0));
         let mut turtle = MobData::new(Kind::Turtle, crate::mob::new_entity_seed());
@@ -233,11 +226,11 @@ pub fn decrease_eggs(level: &mut Level, pos: BlockPos, state: BlockState) {
     let pitch = egg_pitch(level);
     let sound = sound_id("block.turtle_egg.break");
     level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 0.7, pitch);
-    let eggs = state.int("eggs").unwrap_or(1);
+    let eggs = state.get(EGGS).unwrap_or(1);
     if eggs <= 1 {
         level.destroy_block(pos, false, None);
     } else {
-        level.set_block(pos, state.set_int("eggs", eggs - 1), update::CLIENTS);
+        level.set_block(pos, state.set(EGGS, eggs - 1), update::CLIENTS);
         level.game_event_block(
             events().block_destroy,
             pos,
@@ -276,12 +269,12 @@ fn sniffer_on_place(
 
 /// `SnifferEggBlock.tick`: cracks, then hatches into a baby sniffer.
 fn sniffer_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let hatch = state.int("hatch").unwrap_or(0);
+    let hatch = state.get(HATCH).unwrap_or(0);
     if hatch != 2 {
         let pitch = egg_pitch(level);
         let sound = sound_id("block.sniffer_egg.crack");
         level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 0.7, pitch);
-        level.set_block(pos, state.set_int("hatch", hatch + 1), update::CLIENTS);
+        level.set_block(pos, state.set(HATCH, hatch + 1), update::CLIENTS);
         return;
     }
     let pitch = egg_pitch(level);
@@ -357,7 +350,7 @@ mod tests {
     fn a_hatched_sniffer_starts_at_the_sniffer_baby_age() {
         let mut level = crate::level::tests::flat_level();
         let pos = BlockPos::new(0, -60, 0);
-        let egg = ids::SNIFFER_EGG.default_state().set_int("hatch", 2);
+        let egg = ids::SNIFFER_EGG.default_state().set(HATCH, 2);
         assert!(level.set_block(pos, egg, update::ALL));
         sniffer_tick(&mut level, egg, pos);
         let ages: Vec<i32> = level

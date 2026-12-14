@@ -103,7 +103,7 @@ fn kind_of(name: &str, values: &[String]) -> Result<(String, Kind)> {
     match named.as_slice() {
         [(_, _, handle, ty)] => Ok(((*handle).to_owned(), Kind::Enum((*ty).to_owned()))),
         [] => Ok((upper, Kind::Enum(super::camel(name)))),
-        _ => Err(format!("block property {name}: more than one NAMED entry").into()),
+        _ => Err(format!("block property {name}: more than one NAMED entry")),
     }
 }
 
@@ -114,30 +114,25 @@ impl Handles {
         let mut of_property = Vec::new();
         for (name, values) in props {
             let (handle, kind) = kind_of(name, values)?;
-            let id = match names.iter().position(|(h, ..)| *h == handle) {
-                Some(id) => {
-                    if names[id].1 != *name || names[id].2 != kind {
-                        return Err(format!(
-                            "block property {name} {values:?}: handle {handle} has another \
-                             name or value type; add an entry to NAMED"
-                        )
-                        .into());
-                    }
-                    id
+            let id = if let Some(id) = names.iter().position(|(h, ..)| *h == handle) {
+                if names[id].1 != *name || names[id].2 != kind {
+                    return Err(format!(
+                        "block property {name} {values:?}: handle {handle} has another name or \
+                         value type; add an entry to NAMED"
+                    ));
                 }
-                None => {
-                    names.push((handle, name.clone(), kind.clone()));
-                    names.len() - 1
-                }
+                id
+            } else {
+                names.push((handle, name.clone(), kind.clone()));
+                names.len() - 1
             };
             of_property.push(id);
             if let Kind::Enum(ty) = &kind {
-                let i = match enums.iter().position(|(t, _)| t == ty) {
-                    Some(i) => i,
-                    None => {
-                        enums.push((ty.clone(), Vec::new()));
-                        enums.len() - 1
-                    }
+                let i = if let Some(i) = enums.iter().position(|(t, _)| t == ty) {
+                    i
+                } else {
+                    enums.push((ty.clone(), Vec::new()));
+                    enums.len() - 1
                 };
                 for v in values {
                     if !enums[i].1.contains(v) {
@@ -168,7 +163,10 @@ impl Handles {
                 .collect::<Option<Vec<u8>>>()
                 .ok_or("block property value without an ordinal")?;
             if names[id].2 == Kind::Int && ords.windows(2).any(|w| w[1] != w[0] + 1) {
-                return Err(format!("integer property {} is not contiguous", names[id].0).into());
+                return Err(format!(
+                    "integer property {} is not contiguous",
+                    names[id].0
+                ));
             }
             first.push(ords.first().copied().unwrap_or(0));
             ordinals.push(ords);
@@ -221,13 +219,18 @@ impl Handles {
         o.push_str(
             "/// Typed handles of the block state properties (`BlockStateProperties`): \
              `state.get(property::FACING)`.\npub mod property {\n    \
-             use crate::block::{Axis, Property};\n    use soulshale_base::Direction;\n    \
-             #[allow(unused_imports)]\n    use super::values::*;\n",
+             use super::values;\n    use crate::block::{Axis, Property};\n    \
+             use soulshale_base::Direction;\n",
         );
         for (id, (handle, name, kind)) in self.names.iter().enumerate() {
+            let module = if matches!(kind, Kind::Enum(_)) {
+                "values::"
+            } else {
+                ""
+            };
             let _ = writeln!(
                 o,
-                "    /// `{name}`.\n    pub const {handle}: Property<{}> = Property::new({id});",
+                "    /// `{name}`.\n    pub const {handle}: Property<{module}{}> = Property::new({id});",
                 kind.rust()
             );
         }
@@ -242,7 +245,9 @@ impl Handles {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        o.push_str("/// The value types of the enum-valued block state properties.\npub mod values {\n");
+        o.push_str(
+            "/// The value types of the enum-valued block state properties.\npub mod values {\n",
+        );
         for (ty, values) in &self.enums {
             let _ = writeln!(
                 o,

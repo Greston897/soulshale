@@ -15,7 +15,8 @@ mod improved;
 mod movement;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
-use soulshale_base::{BlockPos, Vec3};
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{FACING, LIT};
 use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_data::item::{ItemId, ids as item_ids};
@@ -24,7 +25,7 @@ use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_worldgen::behaviour::PosExt;
 
 use crate::entities::Entities;
 use crate::item::ItemStack;
@@ -138,12 +139,14 @@ impl MinecartKind {
     pub fn default_display(self, has_fuel: bool) -> BlockState {
         match self {
             MinecartKind::Plain => BlockState::AIR,
-            MinecartKind::Chest => block_ids::CHEST.default_state().set("facing", "north"),
+            MinecartKind::Chest => block_ids::CHEST
+                .default_state()
+                .set(FACING, Direction::North),
             MinecartKind::Hopper => block_ids::HOPPER.default_state(),
             MinecartKind::Furnace => block_ids::FURNACE
                 .default_state()
-                .set("facing", "north")
-                .set_flag("lit", has_fuel),
+                .set(FACING, Direction::North)
+                .set(LIT, has_fuel),
             MinecartKind::Tnt => block_ids::TNT.default_state(),
             MinecartKind::CommandBlock => block_ids::COMMAND_BLOCK.default_state(),
             MinecartKind::Spawner => block_ids::SPAWNER.default_state(),

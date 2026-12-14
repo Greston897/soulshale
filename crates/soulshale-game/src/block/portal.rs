@@ -13,6 +13,7 @@
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_chunk::ProtoChunk;
+use soulshale_data::block::property::{EYE, FACING};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_worldgen::behaviour::{HorizontalAxis, PortalShape, PosExt, StateExt};
@@ -259,9 +260,7 @@ pub fn find_end_portal(level: &Level, pos: BlockPos) -> Option<BlockPos> {
             _ => return true,
         };
         let state = level.block(at);
-        state.is(ids::END_PORTAL_FRAME)
-            && state.flag("eye")
-            && state.direction("facing") == Some(facing)
+        state.is(ids::END_PORTAL_FRAME) && state.flag(EYE) && state.get(FACING) == Some(facing)
     };
     for dz in 0..5 {
         for dy in 0..5 {
@@ -547,14 +546,13 @@ pub fn place_podium(level: &mut Level, origin: BlockPos, active: bool) {
     }
     let pillar = origin.offset(0, 2, 0);
     // `Direction.Plane.HORIZONTAL` order.
-    for (dir, facing) in [
-        (Direction::North, "north"),
-        (Direction::East, "east"),
-        (Direction::South, "south"),
-        (Direction::West, "west"),
+    for dir in [
+        Direction::North,
+        Direction::East,
+        Direction::South,
+        Direction::West,
     ] {
-        let torch = ids::WALL_TORCH.default_state();
-        let torch = torch.with("facing", facing).unwrap_or(torch);
+        let torch = ids::WALL_TORCH.default_state().set(FACING, dir);
         level.set_block_and_update(pillar.relative(dir), torch);
     }
 }

@@ -13,10 +13,14 @@ use serde_json::Value;
 use soulshale_base::jcast;
 use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_data::block::property::{
+    DOUBLE_BLOCK_HALF, EAST, EYE, NORTH, SLAB_TYPE, SOUTH, WEST,
+};
+use soulshale_data::block::values::{DoubleBlockHalf, SlabType};
 use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 
-use super::legacy::{PieceWeight, place_spawner, with_props};
+use super::legacy::{PieceWeight, place_spawner};
 use crate::Error;
 use crate::feature::region::WorldGenRegion;
 use crate::structure::piece::{
@@ -694,7 +698,7 @@ impl StrongholdPiece {
                 };
                 let lower = door_block.default_state();
                 self.place_block(level, lower, x + 1, y, z, bb);
-                let upper = with_props(lower, &[("half", "upper")]);
+                let upper = lower.set(DOUBLE_BLOCK_HALF, DoubleBlockHalf::Upper);
                 self.place_block(level, upper, x + 1, y + 1, z, bb);
                 if door == SmallDoorType::IronDoor {
                     let button = ids::STONE_BUTTON.default_state();
@@ -706,9 +710,9 @@ impl StrongholdPiece {
             }
             SmallDoorType::Grates => {
                 let bars = ids::IRON_BARS.default_state();
-                let west = with_props(bars, &[("west", "true")]);
-                let east = with_props(bars, &[("east", "true")]);
-                let both = with_props(bars, &[("east", "true"), ("west", "true")]);
+                let west = bars.set(WEST, true);
+                let east = bars.set(EAST, true);
+                let both = bars.set(EAST, true).set(WEST, true);
                 self.place_block(level, cave_air(), x + 1, y, z, bb);
                 self.place_block(level, cave_air(), x + 1, y + 1, z, bb);
                 self.place_block(level, west, x, y, z, bb);
@@ -812,7 +816,7 @@ impl StrongholdPiece {
         self.fill(level, bb, 5, 2, 7, 7, 2, 7, slab);
         self.fill(level, bb, 4, 5, 7, 4, 5, 9, slab);
         self.fill(level, bb, 8, 5, 7, 8, 5, 9, slab);
-        let double = with_props(slab, &[("type", "double")]);
+        let double = slab.set(SLAB_TYPE, SlabType::Double);
         self.fill(level, bb, 5, 5, 7, 7, 5, 9, double);
         let torch = with_facing(ids::WALL_TORCH.default_state(), Direction::South);
         self.place_block(level, torch, 6, 5, 6, bb);
@@ -893,16 +897,16 @@ impl StrongholdPiece {
             self.place_block(level, planks, 8, 5, 11, bb);
             self.place_block(level, planks, 9, 5, 10, bb);
             let fence = ids::OAK_FENCE.default_state();
-            let we = with_props(fence, &[("west", "true"), ("east", "true")]);
-            let ns = with_props(fence, &[("north", "true"), ("south", "true")]);
+            let we = fence.set(WEST, true).set(EAST, true);
+            let ns = fence.set(NORTH, true).set(SOUTH, true);
             self.fill(level, bb, 3, 6, 3, 3, 6, 11, ns);
             self.fill(level, bb, 10, 6, 3, 10, 6, 9, ns);
             self.fill(level, bb, 4, 6, 2, 9, 6, 2, we);
             self.fill(level, bb, 4, 6, 12, 7, 6, 12, we);
-            let ne = with_props(fence, &[("north", "true"), ("east", "true")]);
-            let se = with_props(fence, &[("south", "true"), ("east", "true")]);
-            let nw = with_props(fence, &[("north", "true"), ("west", "true")]);
-            let sw = with_props(fence, &[("south", "true"), ("west", "true")]);
+            let ne = fence.set(NORTH, true).set(EAST, true);
+            let se = fence.set(SOUTH, true).set(EAST, true);
+            let nw = fence.set(NORTH, true).set(WEST, true);
+            let sw = fence.set(SOUTH, true).set(WEST, true);
             self.place_block(level, ne, 3, 6, 2, bb);
             self.place_block(level, se, 3, 6, 12, bb);
             self.place_block(level, nw, 10, 6, 2, bb);
@@ -916,21 +920,21 @@ impl StrongholdPiece {
             for y in 1..=7 {
                 self.place_block(level, ladder, 10, y, 13, bb);
             }
-            let e = with_props(fence, &[("east", "true")]);
-            let w = with_props(fence, &[("west", "true")]);
+            let e = fence.set(EAST, true);
+            let w = fence.set(WEST, true);
             self.place_block(level, e, 6, 9, 7, bb);
             self.place_block(level, w, 7, 9, 7, bb);
             self.place_block(level, e, 6, 8, 7, bb);
             self.place_block(level, w, 7, 8, 7, bb);
-            let nswe = with_props(ns, &[("west", "true"), ("east", "true")]);
+            let nswe = ns.set(WEST, true).set(EAST, true);
             self.place_block(level, nswe, 6, 7, 7, bb);
             self.place_block(level, nswe, 7, 7, 7, bb);
             self.place_block(level, e, 5, 7, 7, bb);
             self.place_block(level, w, 8, 7, 7, bb);
-            self.place_block(level, with_props(e, &[("north", "true")]), 6, 7, 6, bb);
-            self.place_block(level, with_props(e, &[("south", "true")]), 6, 7, 8, bb);
-            self.place_block(level, with_props(w, &[("north", "true")]), 7, 7, 6, bb);
-            self.place_block(level, with_props(w, &[("south", "true")]), 7, 7, 8, bb);
+            self.place_block(level, e.set(NORTH, true), 6, 7, 6, bb);
+            self.place_block(level, e.set(SOUTH, true), 6, 7, 8, bb);
+            self.place_block(level, w.set(NORTH, true), 7, 7, 6, bb);
+            self.place_block(level, w.set(SOUTH, true), 7, 7, 8, bb);
             let torch = ids::TORCH.default_state();
             self.place_block(level, torch, 5, 8, 7, bb);
             self.place_block(level, torch, 8, 8, 7, bb);
@@ -966,8 +970,8 @@ impl StrongholdPiece {
         self.stone_box(level, bb, random, 3, 1, 8, 7, 1, 12, false);
         self.fill(level, bb, 4, 1, 9, 6, 1, 11, lava);
         let bars = ids::IRON_BARS.default_state();
-        let ns_bars = with_props(bars, &[("north", "true"), ("south", "true")]);
-        let we_bars = with_props(bars, &[("west", "true"), ("east", "true")]);
+        let ns_bars = bars.set(NORTH, true).set(SOUTH, true);
+        let we_bars = bars.set(WEST, true).set(EAST, true);
         for z in (3..14).step_by(2) {
             self.fill(level, bb, 0, 3, z, 0, 4, z, ns_bars);
             self.fill(level, bb, 10, 3, z, 10, 4, z, ns_bars);
@@ -1006,8 +1010,7 @@ impl StrongholdPiece {
             (Direction::West, 7, 11),
         ];
         for ((facing, x, z), eye) in frames.into_iter().zip(eyes) {
-            let eye = if eye { "true" } else { "false" };
-            let state = with_props(with_facing(frame, facing), &[("eye", eye)]);
+            let state = with_facing(frame, facing).set(EYE, eye);
             self.place_block(level, state, x, 3, z, bb);
         }
         if all_eyes {
@@ -1046,9 +1049,9 @@ impl StrongholdPiece {
         self.stone_box(level, bb, random, 4, 1, 7, 4, 3, 7, false);
         self.stone_box(level, bb, random, 4, 1, 9, 4, 3, 9, false);
         let bars = ids::IRON_BARS.default_state();
-        let ns = with_props(bars, &[("north", "true"), ("south", "true")]);
-        let nse = with_props(ns, &[("east", "true")]);
-        let we = with_props(bars, &[("west", "true"), ("east", "true")]);
+        let ns = bars.set(NORTH, true).set(SOUTH, true);
+        let nse = ns.set(EAST, true);
+        let we = bars.set(WEST, true).set(EAST, true);
         for y in 1..=3 {
             self.place_block(level, ns, 4, y, 4, bb);
             self.place_block(level, nse, 4, y, 5, bb);
@@ -1060,7 +1063,7 @@ impl StrongholdPiece {
         self.place_block(level, ns, 4, 3, 2, bb);
         self.place_block(level, ns, 4, 3, 8, bb);
         let bottom = with_facing(ids::IRON_DOOR.default_state(), Direction::West);
-        let top = with_props(bottom, &[("half", "upper")]);
+        let top = bottom.set(DOUBLE_BLOCK_HALF, DoubleBlockHalf::Upper);
         self.place_block(level, bottom, 4, 1, 2, bb);
         self.place_block(level, top, 4, 2, 2, bb);
         self.place_block(level, bottom, 4, 1, 8, bb);

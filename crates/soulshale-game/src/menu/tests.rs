@@ -5,6 +5,7 @@
     reason = "test data: golden counts, indices and hashes fit the target types"
 )]
 
+use soulshale_data::block::property::{HAS_BOTTLE_0, LIT};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -764,7 +765,7 @@ fn furnace_smelts_in_200_ticks_and_burns_coal() {
     assert_eq!(f.items[0].count, 1);
     assert!(f.items[1].is_empty(), "the coal burns");
     assert_eq!(f.lit_total_time, 1600);
-    assert_eq!(level.block(pos).value("lit"), Some("true"));
+    assert_eq!(level.block(pos).get(LIT), Some(true));
 }
 
 /// Opens a workstation menu at a block.
@@ -1004,7 +1005,7 @@ fn brewing_stand_brews_awkward_potions_with_blaze_powder() {
     assert_eq!(b.items[3].count, 1);
     assert!(b.items[4].is_empty());
     assert_eq!(b.fuel, 19);
-    assert_eq!(level.block(pos).value("has_bottle_0"), Some("true"));
+    assert_eq!(level.block(pos).get(HAS_BOTTLE_0), Some(true));
 }
 
 #[test]

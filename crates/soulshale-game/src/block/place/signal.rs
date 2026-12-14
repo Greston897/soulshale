@@ -4,6 +4,8 @@
 //! comparator gives 15; trapped chests, jukeboxes and test blocks give 0.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{FACE, FACING, LIT, POWER, POWERED};
+use soulshale_data::block::values::AttachFace;
 use soulshale_data::block::{BlockKind, BlockState};
 
 use super::BlockReader;
@@ -12,15 +14,15 @@ use super::util::StateExt;
 
 /// `FaceAttachedHorizontalDirectionalBlock.getConnectedDirection`.
 fn connected_direction(state: BlockState) -> Option<Direction> {
-    match state.get("face") {
-        Some("ceiling") => Some(Direction::Down),
-        Some("floor") => Some(Direction::Up),
-        _ => state.get_dir("facing"),
+    match state.get(FACE) {
+        Some(AttachFace::Ceiling) => Some(Direction::Down),
+        Some(AttachFace::Floor) => Some(Direction::Up),
+        _ => state.get(FACING),
     }
 }
 
 fn powered_15(state: BlockState) -> i32 {
-    if state.get_bool("powered") { 15 } else { 0 }
+    if state.flag(POWERED) { 15 } else { 0 }
 }
 
 /// `BlockState.getOwnSignal`. Block-entity outputs are approximated: a powered comparator gives
@@ -34,7 +36,7 @@ fn own_signal(state: BlockState) -> i32 {
         | K::DaylightDetectorBlock
         | K::SculkSensorBlock
         | K::CalibratedSculkSensorBlock
-        | K::TargetBlock => state.get_int("power"),
+        | K::TargetBlock => state.get(POWER).unwrap_or(0),
         K::ButtonBlock
         | K::LeverBlock
         | K::LightningRodBlock
@@ -46,7 +48,7 @@ fn own_signal(state: BlockState) -> i32 {
         | K::PressurePlateBlock
         | K::RepeaterBlock
         | K::ComparatorBlock => powered_15(state),
-        K::RedstoneTorchBlock | K::RedstoneWallTorchBlock if state.get_bool("lit") => 15,
+        K::RedstoneTorchBlock | K::RedstoneWallTorchBlock if state.flag(LIT) => 15,
         _ => 0,
     }
 }
@@ -59,13 +61,13 @@ fn block_signal(
     direction: Direction,
 ) -> i32 {
     use BlockKind as K;
-    let facing = state.get_dir("facing");
+    let facing = state.get(FACING);
     match state.kind() {
         K::RedstoneWireBlock => {
             if direction == Direction::Down {
                 return 0;
             }
-            let power = state.get_int("power");
+            let power = state.get(POWER).unwrap_or(0);
             if power == 0 {
                 return 0;
             }
@@ -92,7 +94,7 @@ pub(super) fn direct_signal(
     direction: Direction,
 ) -> i32 {
     use BlockKind as K;
-    let powered = state.get_bool("powered");
+    let powered = state.flag(POWERED);
     match state.kind() {
         K::RedstoneWireBlock | K::RepeaterBlock | K::ComparatorBlock | K::ObserverBlock => {
             block_signal(state, level, pos, direction)
@@ -111,7 +113,7 @@ pub(super) fn direct_signal(
             15
         }
         K::LightningRodBlock | K::WeatheringLightningRodBlock | K::TripWireHookBlock
-            if powered && state.get_dir("facing") == Some(direction) =>
+            if powered && state.get(FACING) == Some(direction) =>
         {
             15
         }

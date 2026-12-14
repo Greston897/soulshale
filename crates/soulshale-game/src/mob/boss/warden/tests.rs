@@ -3,6 +3,7 @@
 
 use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::BLOOM;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_world::entity::{EntityId, Pose, Rotation};
 use soulshale_worldgen::behaviour::StateExt;
@@ -209,7 +210,7 @@ fn a_catalyst_takes_the_experience_of_a_death_and_spreads_sculk() {
         Vec3::new(3.5, -60.0, 0.5),
         30
     ));
-    assert_eq!(level.block(catalyst).value("bloom"), Some("true"));
+    assert_eq!(level.block(catalyst).get(BLOOM), Some(true));
     let Some(BlockEntity::SculkCatalyst(c)) = level.block_entity(catalyst) else {
         panic!("catalyst");
     };
@@ -218,7 +219,7 @@ fn a_catalyst_takes_the_experience_of_a_death_and_spreads_sculk() {
         tick(&mut level);
     }
     // The bloom ended and sculk replaced the grass around the death.
-    assert_eq!(level.block(catalyst).value("bloom"), Some("false"));
+    assert_eq!(level.block(catalyst).get(BLOOM), Some(false));
     let mut sculk = 0;
     for x in -8..=12 {
         for z in -8..=8 {

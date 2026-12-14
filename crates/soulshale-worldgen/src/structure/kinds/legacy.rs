@@ -7,13 +7,6 @@ use soulshale_nbt::{Compound, List, Tag};
 
 use crate::feature::region::WorldGenRegion;
 
-/// `state.setValue(property, value)` for each pair (properties the block lacks are skipped).
-pub(crate) fn with_props(state: BlockState, pairs: &[(&str, &str)]) -> BlockState {
-    pairs
-        .iter()
-        .fold(state, |s, (k, v)| s.with(k, v).unwrap_or(s))
-}
-
 /// `level.setBlock(pos, Blocks.SPAWNER.defaultBlockState(), 2)` followed by
 /// `spawner.setEntityId(entity, random)` on its block entity, as the pieces write their
 /// spawners. A fresh spawner has no spawn potentials, so `setEntityId` draws no random value.

@@ -5,14 +5,19 @@
 //! `PitcherCropBlock.canSurvive` (raw brightness at least 8) are taken as met.
 
 use soulshale_base::{BlockPos, Direction};
-use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
+use soulshale_data::block::property::{
+    AGE, DOUBLE_BLOCK_HALF, EGGS, FACING, FLOWER_AMOUNT, HANGING, POTENT_SULFUR_STATE,
+    SEGMENT_AMOUNT, WATERLOGGED,
+};
+use soulshale_data::block::values::{DoubleBlockHalf, PotentSulfurState};
+use soulshale_data::block::{BlockId, BlockKind, BlockState, Property, flags, ids};
 
 use super::tags;
 use super::util::{self, DirExt, StateExt, Support, above, below};
 use super::{BlockReader, PlaceContext};
 
-const UPPER: &str = "upper";
-const LOWER: &str = "lower";
+const UPPER: DoubleBlockHalf = DoubleBlockHalf::Upper;
+const LOWER: DoubleBlockHalf = DoubleBlockHalf::Lower;
 
 /// `getStateForPlacement` of the kinds of this group (no survival check).
 pub(super) fn state_for_placement(
@@ -26,8 +31,8 @@ pub(super) fn state_for_placement(
     match block.info().kind {
         K::MangrovePropaguleBlock => Some(
             default
-                .set_bool("waterlogged", util::is_water_source(level, pos))
-                .set_int("age", 4),
+                .set(WATERLOGGED, util::is_water_source(level, pos))
+                .set(AGE, 4),
         ),
         K::DoublePlantBlock | K::TallFlowerBlock => double_plant_placement(block, ctx, level),
         K::TallSeagrassBlock => {
@@ -39,8 +44,8 @@ pub(super) fn state_for_placement(
             // `DoublePlantBlock.copyWaterloggedFrom`: `isWaterAt` (any water).
             Some(
                 state
-                    .set_dir("facing", ctx.horizontal_direction().opposite())
-                    .set_bool("waterlogged", util::is_water(level, pos)),
+                    .set(FACING, ctx.horizontal_direction().opposite())
+                    .set(WATERLOGGED, util::is_water(level, pos)),
             )
         }
         // `PitcherCropBlock.getStateForPlacement` skips the space check of `DoublePlantBlock`.
@@ -49,14 +54,14 @@ pub(super) fn state_for_placement(
             let below_state = level.state(below(pos));
             let facing =
                 if below_state.is(ids::BIG_DRIPLEAF) || below_state.is(ids::BIG_DRIPLEAF_STEM) {
-                    below_state.get_dir("facing").unwrap_or(Direction::North)
+                    below_state.get(FACING).unwrap_or(Direction::North)
                 } else {
                     ctx.horizontal_direction().opposite()
                 };
             Some(
                 default
-                    .set_bool("waterlogged", util::is_water_source(level, pos))
-                    .set_dir("facing", facing),
+                    .set(WATERLOGGED, util::is_water_source(level, pos))
+                    .set(FACING, facing),
             )
         }
         K::BambooStalkBlock => bamboo_placement(block, ctx, level),
@@ -68,7 +73,7 @@ pub(super) fn state_for_placement(
             let mut state = coral_placement(default, ctx, level);
             for direction in ctx.nearest_looking_directions() {
                 if direction.is_horizontal() {
-                    state = state.set_dir("facing", direction.opposite());
+                    state = state.set(FACING, direction.opposite());
                     if can_survive(state, pos, level) {
                         return Some(state);
                     }
@@ -76,20 +81,20 @@ pub(super) fn state_for_placement(
             }
             None
         }
-        K::FlowerBedBlock => Some(segment_placement(block, ctx, level, "flower_amount")),
-        K::LeafLitterBlock => Some(segment_placement(block, ctx, level, "segment_amount")),
+        K::FlowerBedBlock => Some(segment_placement(block, ctx, level, FLOWER_AMOUNT)),
+        K::LeafLitterBlock => Some(segment_placement(block, ctx, level, SEGMENT_AMOUNT)),
         K::TurtleEggBlock => {
             let existing = level.state(pos);
             Some(if existing.is(block) {
-                existing.set_int("eggs", (existing.get_int("eggs") + 1).min(4))
+                existing.set(EGGS, (existing.get(EGGS).unwrap_or(0) + 1).min(4))
             } else {
                 default
             })
         }
         K::DriedGhastBlock => Some(
             default
-                .set_bool("waterlogged", util::is_water_source(level, pos))
-                .set_dir("facing", ctx.horizontal_direction().opposite()),
+                .set(WATERLOGGED, util::is_water_source(level, pos))
+                .set(FACING, ctx.horizontal_direction().opposite()),
         ),
         K::PotentSulfurBlock => Some(potent_sulfur_state(default, pos, level)),
         _ => Some(util::default_placement(block, ctx, level)),
@@ -129,7 +134,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         | K::BeetrootBlock
         | K::TorchflowerCropBlock => vegetation_survives(state, pos, level),
         K::MangrovePropaguleBlock => {
-            if state.get_bool("hanging") {
+            if state.flag(HANGING) {
                 tags::SUPPORTS_HANGING_MANGROVE_PROPAGULE.has(level.state(above(pos)))
             } else {
                 vegetation_survives(state, pos, level)
@@ -142,14 +147,14 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
             double_plant_survives(state, pos, level)
         }
         K::TallSeagrassBlock => {
-            if state.get("half") == Some(UPPER) {
+            if state.get(DOUBLE_BLOCK_HALF) == Some(UPPER) {
                 double_plant_survives(state, pos, level)
             } else {
                 vegetation_survives(state, pos, level) && full_water(level.state(pos))
             }
         }
         K::SmallDripleafBlock => {
-            if state.get("half") == Some(UPPER) {
+            if state.get(DOUBLE_BLOCK_HALF) == Some(UPPER) {
                 double_plant_survives(state, pos, level)
             } else {
                 let below_pos = below(pos);
@@ -177,7 +182,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
             util::sturdy(level, below(pos), Direction::Up, Support::Full)
         }
         K::CoralWallFanBlock | K::BaseCoralWallFanBlock => {
-            let Some(facing) = state.get_dir("facing") else {
+            let Some(facing) = state.get(FACING) else {
                 return false;
             };
             util::sturdy(
@@ -206,15 +211,15 @@ pub(super) fn can_be_replaced(state: BlockState, ctx: &PlaceContext) -> bool {
     match state.kind() {
         // `SegmentableBlock.canBeReplaced`.
         K::FlowerBedBlock => {
-            segment_can_be_replaced(state, ctx, "flower_amount")
+            segment_can_be_replaced(state, ctx, FLOWER_AMOUNT)
                 || util::default_can_be_replaced(state, ctx)
         }
         K::LeafLitterBlock => {
-            segment_can_be_replaced(state, ctx, "segment_amount")
+            segment_can_be_replaced(state, ctx, SEGMENT_AMOUNT)
                 || util::default_can_be_replaced(state, ctx)
         }
         K::TurtleEggBlock => {
-            segment_can_be_replaced(state, ctx, "eggs") || util::default_can_be_replaced(state, ctx)
+            segment_can_be_replaced(state, ctx, EGGS) || util::default_can_be_replaced(state, ctx)
         }
         K::PitcherCropBlock => false,
         _ => util::default_can_be_replaced(state, ctx),
@@ -234,16 +239,16 @@ pub(super) fn placed_extra(
         // `DoublePlantBlock.setPlacedBy`; tall grass, ferns, pitcher plants and tall flowers have no
         // `waterlogged`, so `copyWaterloggedFrom` changes nothing.
         K::DoublePlantBlock | K::TallFlowerBlock | K::TallSeagrassBlock => {
-            let upper = state.block().default_state().set("half", UPPER);
+            let upper = state.block().default_state().set(DOUBLE_BLOCK_HALF, UPPER);
             out.push((above(pos), upper));
         }
         // `SmallDripleafBlock.setPlacedBy` with `copyWaterloggedFrom(level, above)`.
         K::SmallDripleafBlock => {
-            let mut upper = state.block().default_state().set("half", UPPER);
-            if let Some(facing) = state.get_dir("facing") {
-                upper = upper.set_dir("facing", facing);
+            let mut upper = state.block().default_state().set(DOUBLE_BLOCK_HALF, UPPER);
+            if let Some(facing) = state.get(FACING) {
+                upper = upper.set(FACING, facing);
             }
-            upper = upper.set_bool("waterlogged", util::is_water(level, above(pos)));
+            upper = upper.set(WATERLOGGED, util::is_water(level, above(pos)));
             out.push((above(pos), upper));
         }
         // `PitcherCropBlock.setPlacedBy` does nothing.
@@ -267,12 +272,12 @@ pub(super) fn destroy_extra(
         | K::TallSeagrassBlock
         | K::SmallDripleafBlock
         | K::PitcherCropBlock => {
-            if !creative || state.get("half") != Some(UPPER) {
+            if !creative || state.get(DOUBLE_BLOCK_HALF) != Some(UPPER) {
                 return;
             }
             let bottom_pos = below(pos);
             let bottom = level.state(bottom_pos);
-            if bottom.is(state.block()) && bottom.get("half") == Some(LOWER) {
+            if bottom.is(state.block()) && bottom.get(DOUBLE_BLOCK_HALF) == Some(LOWER) {
                 let replacement = if bottom.fluid_state().is_source_of(util::fluid::WATER) {
                     super::water()
                 } else {
@@ -367,9 +372,9 @@ fn vegetation_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader
 /// `DoublePlantBlock.canSurvive`: the lower half follows `VegetationBlock`, the upper half needs
 /// the lower half below.
 fn double_plant_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
-    if state.get("half") == Some(UPPER) {
+    if state.get(DOUBLE_BLOCK_HALF) == Some(UPPER) {
         let below_state = level.state(below(pos));
-        below_state.is(state.block()) && below_state.get("half") == Some(LOWER)
+        below_state.is(state.block()) && below_state.get(DOUBLE_BLOCK_HALF) == Some(LOWER)
     } else {
         vegetation_survives(state, pos, level)
     }
@@ -403,14 +408,14 @@ fn bamboo_placement(
     }
     let default = block.default_state();
     if below_state.is(ids::BAMBOO_SAPLING) {
-        Some(default.set_int("age", 0))
+        Some(default.set(AGE, 0))
     } else if below_state.is(ids::BAMBOO) {
-        let age = i32::from(below_state.get_int("age") > 0);
-        Some(default.set_int("age", age))
+        let age = i32::from(below_state.get(AGE).unwrap_or(0) > 0);
+        Some(default.set(AGE, age))
     } else {
         let above_state = level.state(above(pos));
         Some(if above_state.is(ids::BAMBOO) {
-            default.set_int("age", above_state.get_int("age"))
+            default.set(AGE, above_state.get(AGE).unwrap_or(0))
         } else {
             ids::BAMBOO_SAPLING.default_state()
         })
@@ -419,7 +424,7 @@ fn bamboo_placement(
 
 /// `BaseCoralPlantTypeBlock.getStateForPlacement`: waterlogged in full water.
 fn coral_placement(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockState {
-    default.set_bool("waterlogged", full_water(level.state(ctx.pos)))
+    default.set(WATERLOGGED, full_water(level.state(ctx.pos)))
 }
 
 /// `SegmentableBlock.getStateForPlacement` (also `TurtleEggBlock`'s shape of it).
@@ -427,22 +432,22 @@ fn segment_placement(
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
-    amount: &str,
+    amount: Property<i32>,
 ) -> BlockState {
     let existing = level.state(ctx.pos);
     if existing.is(block) {
-        existing.set_int(amount, (existing.get_int(amount) + 1).min(4))
+        existing.set(amount, (existing.get(amount).unwrap_or(0) + 1).min(4))
     } else {
         block
             .default_state()
-            .set_dir("facing", ctx.horizontal_direction().opposite())
+            .set(FACING, ctx.horizontal_direction().opposite())
     }
 }
 
 /// `SegmentableBlock.canBeReplaced(state, context, segment)` (also `TurtleEggBlock`'s): one more
 /// segment fits.
-fn segment_can_be_replaced(state: BlockState, ctx: &PlaceContext, amount: &str) -> bool {
-    !ctx.sneaking && util::holds_item_of(ctx, state.block()) && state.get_int(amount) < 4
+fn segment_can_be_replaced(state: BlockState, ctx: &PlaceContext, amount: Property<i32>) -> bool {
+    !ctx.sneaking && util::holds_item_of(ctx, state.block()) && state.get(amount).unwrap_or(0) < 4
 }
 
 /// `SugarCaneBlock.canSurvive`.
@@ -506,30 +511,31 @@ fn chorus_flower_survives(pos: BlockPos, level: &dyn BlockReader) -> bool {
 /// `PotentSulfurBlock.validBlockState` (the geyser countdown reset of the block entity is the
 /// caller's).
 fn potent_sulfur_state(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> BlockState {
-    const PROP: &str = "potent_sulfur_state";
     if !util::is_water_source(level, above(pos)) {
-        return state.set(PROP, "dry");
+        return state.set(POTENT_SULFUR_STATE, PotentSulfurState::Dry);
     }
     let below_state = level.state(below(pos));
     let fluid = below_state.fluid_state();
     let source_if_fluid = fluid.is_empty() || fluid.info().source;
     if tags::CAUSES_CONTINUOUS_GEYSER_ERUPTIONS.has(below_state) && source_if_fluid {
-        state.set(PROP, "continuous")
+        state.set(POTENT_SULFUR_STATE, PotentSulfurState::Continuous)
     } else if tags::CAUSES_PERIODIC_GEYSER_ERUPTIONS.has(below_state) && source_if_fluid {
-        if state.get(PROP) == Some("erupting") {
+        if state.get(POTENT_SULFUR_STATE) == Some(PotentSulfurState::Erupting) {
             state
         } else {
-            state.set(PROP, "dormant")
+            state.set(POTENT_SULFUR_STATE, PotentSulfurState::Dormant)
         }
     } else {
-        state.set(PROP, "wet")
+        state.set(POTENT_SULFUR_STATE, PotentSulfurState::Wet)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::tests::*;
-    use super::super::util::StateExt;
+    use soulshale_data::block::property::DOUBLE_BLOCK_HALF;
+    use soulshale_data::block::values::DoubleBlockHalf;
+
     use super::super::{can_survive, placed_extra, state_for_placement};
     use soulshale_base::{BlockPos, Direction};
 
@@ -586,8 +592,10 @@ mod tests {
     fn creative_break_of_upper_half_removes_the_lower_half() {
         let mut level = TestLevel::new();
         let lower_pos = BlockPos::new(0, 65, 0);
-        let lower = block("lilac").default_state().set("half", "lower");
-        let upper = lower.set("half", "upper");
+        let lower = block("lilac")
+            .default_state()
+            .set(DOUBLE_BLOCK_HALF, DoubleBlockHalf::Lower);
+        let upper = lower.set(DOUBLE_BLOCK_HALF, DoubleBlockHalf::Upper);
         level
             .set(lower_pos, lower)
             .set(lower_pos.offset(0, 1, 0), upper);

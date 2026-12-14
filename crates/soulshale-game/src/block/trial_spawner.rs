@@ -14,6 +14,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use soulshale_data::block::property::{OMINOUS, TRIAL_SPAWNER_STATE};
+use soulshale_data::block::values::TrialSpawnerState;
 use std::collections::HashMap;
 
 use serde_json::Value;
@@ -82,9 +84,9 @@ impl TrialState {
     /// The state of a block state (`INACTIVE` without the property).
     pub fn of(state: BlockState) -> TrialState {
         state
-            .value("trial_spawner_state")
-            .and_then(|v| TrialState::ALL.into_iter().find(|s| s.name() == v))
-            .unwrap_or(TrialState::Inactive)
+            .get(TRIAL_SPAWNER_STATE)
+            // Both enums list the states in the same (Vanilla) order.
+            .map_or(TrialState::Inactive, |v| TrialState::ALL[v as usize])
     }
 }
 
@@ -752,7 +754,7 @@ fn try_detect_players(level: &mut Level, pos: BlockPos, state: TrialState) {
 /// `applyOminous` with `resetAfterBecomingOminous`.
 fn apply_ominous(level: &mut Level, pos: BlockPos) {
     let state = level.block(pos);
-    if let Some(ominous) = state.with("ominous", "true") {
+    if let Some(ominous) = state.with(OMINOUS, true) {
         level.set_block(pos, ominous, update::ALL);
     }
     level.level_event(None, 3020, pos, 1);
@@ -799,7 +801,7 @@ fn apply_ominous(level: &mut Level, pos: BlockPos) {
 /// `removeOminous`.
 fn remove_ominous(level: &mut Level, pos: BlockPos) {
     let state = level.block(pos);
-    if let Some(normal) = state.with("ominous", "false") {
+    if let Some(normal) = state.with(OMINOUS, false) {
         level.set_block(pos, normal, update::ALL);
     }
     if let Some(s) = spawner_mut(level, pos) {
@@ -983,7 +985,7 @@ pub fn set_entity_id(level: &mut Level, pos: BlockPos, entity: &str, extra: &Com
 /// `setState`.
 fn set_state(level: &mut Level, pos: BlockPos, state: TrialState) {
     let block = level.block(pos);
-    if let Some(next) = block.with("trial_spawner_state", state.name()) {
+    if let Some(next) = block.with(TRIAL_SPAWNER_STATE, TrialSpawnerState::ALL[state as usize]) {
         level.set_block(pos, next, update::ALL);
     }
 }
@@ -1172,7 +1174,7 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
 
 /// `TrialSpawnerBlock`'s server ticker (`TrialSpawner.tickServer`).
 pub fn tick(level: &mut Level, pos: BlockPos, block: BlockState) {
-    let ominous = block.value("ominous") == Some("true");
+    let ominous = block.get(OMINOUS) == Some(true);
     let game_time = level.game_time();
     let Some(s) = spawner_mut(level, pos) else {
         return;

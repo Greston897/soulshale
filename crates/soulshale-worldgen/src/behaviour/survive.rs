@@ -2,6 +2,13 @@
 //! block class, read from a [`WorldGenRegion`].
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{
+    ATTACHMENT, BOTTOM, CHEST_TYPE, DISTANCE, DOUBLE_BLOCK_HALF, EAST, EXTENDED, FACE, FACING,
+    HANGING, LAYERS, NORTH, PISTON_TYPE, SOUTH, UP, VERTICAL_DIRECTION, WEST,
+};
+use soulshale_data::block::values::{
+    AttachFace, BellAttachType, ChestType, DoubleBlockHalf, PistonType,
+};
 use soulshale_data::block::{BlockState, ids};
 
 use super::BlockLevel;
@@ -43,7 +50,7 @@ pub(crate) fn can_survive(level: &impl BlockLevel, state: BlockState, pos: Block
         // applies to spreading).
         Class::Mushroom => super::can_support_center(level, pos.below(), Direction::Up),
         Class::MangrovePropagule => {
-            if state.flag("hanging") {
+            if state.flag(HANGING) {
                 t.supports_hanging_mangrove_propagule
                     .contains(level.block(pos.above()))
             } else {
@@ -57,7 +64,7 @@ pub(crate) fn can_survive(level: &impl BlockLevel, state: BlockState, pos: Block
         Class::LeafLitter => sturdy_at(level, pos.below(), Direction::Up),
         Class::DoublePlant => double_plant_can_survive(level, class, state, pos),
         Class::SmallDripleaf => {
-            if state.value("half") == Some("upper") {
+            if state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Upper) {
                 double_plant_can_survive(level, class, state, pos)
             } else {
                 let below_pos = pos.below();
@@ -65,7 +72,7 @@ pub(crate) fn can_survive(level: &impl BlockLevel, state: BlockState, pos: Block
             }
         }
         Class::TallSeagrass => {
-            if state.value("half") == Some("upper") {
+            if state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Upper) {
                 upper_half_on_lower(level, state, pos)
             } else {
                 let fluid = level.fluid(pos);
@@ -75,7 +82,7 @@ pub(crate) fn can_survive(level: &impl BlockLevel, state: BlockState, pos: Block
             }
         }
         Class::PitcherCrop => {
-            let lower = state.value("half") == Some("lower");
+            let lower = state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Lower);
             !(lower && raw_brightness(level, pos) < 8)
                 && double_plant_can_survive(level, class, state, pos)
         }
@@ -100,12 +107,12 @@ fn attached_can_survive(
         | Class::ShelfMushroom
         | Class::WallTorch
         | Class::RedstoneWallTorch
-        | Class::Ladder => match state.direction("facing") {
+        | Class::Ladder => match state.get(FACING) {
             // `WallTorchBlock.canSurvive(level, pos, facing)` and its copies.
             Some(facing) => sturdy_at(level, pos.relative(facing.opposite()), facing),
             None => true,
         },
-        Class::TripWireHook => match state.direction("facing") {
+        Class::TripWireHook => match state.get(FACING) {
             Some(facing) => {
                 super::props::is_horizontal(facing)
                     && sturdy_at(level, pos.relative(facing.opposite()), facing)
@@ -118,7 +125,7 @@ fn attached_can_survive(
         Class::Banner | Class::Cake | Class::CandleCake | Class::StandingSign => {
             is_solid(level.block(pos.below()))
         }
-        Class::WallBanner | Class::WallSign => match state.direction("facing") {
+        Class::WallBanner | Class::WallSign => match state.get(FACING) {
             Some(facing) => is_solid(level.block(pos.relative(facing.opposite()))),
             None => true,
         },
@@ -170,7 +177,7 @@ fn attached_can_survive(
         ),
         Class::ChorusFlower => chorus_flower_can_survive(level, pos),
         Class::ChorusPlant => chorus_plant_can_survive(level, pos),
-        Class::Cocoa => match state.direction("facing") {
+        Class::Cocoa => match state.get(FACING) {
             Some(facing) => t.supports_cocoa.contains(level.block(pos.relative(facing))),
             None => true,
         },
@@ -180,7 +187,7 @@ fn attached_can_survive(
         Class::Door => {
             let below_pos = pos.below();
             let below = level.block(below_pos);
-            if state.value("half") == Some("lower") {
+            if state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Lower) {
                 face_sturdy_at(level, below_pos, below, Direction::Up, SupportType::Full)
             } else {
                 below.block() == state.block()
@@ -233,10 +240,10 @@ fn other_can_survive(
         }
         Class::MossyCarpet => {
             let below = level.block(pos.below());
-            if state.flag("bottom") {
+            if state.flag(BOTTOM) {
                 !below.is_air()
             } else {
-                below.is(ids::PALE_MOSS_CARPET) && below.flag("bottom")
+                below.is(ids::PALE_MOSS_CARPET) && below.flag(BOTTOM)
             }
         }
         Class::Multiface => multiface_can_survive(level, state, pos),
@@ -250,7 +257,7 @@ fn other_can_survive(
         }
         Class::Scaffolding => scaffolding_distance(level, pos) < 7,
         Class::SnowLayer => snow_layer_can_survive(level, pos),
-        Class::Speleothem => match state.direction("vertical_direction") {
+        Class::Speleothem => match state.get(VERTICAL_DIRECTION) {
             Some(tip) => is_valid_speleothem_placement(level, state, pos, tip),
             None => true,
         },
@@ -289,7 +296,7 @@ fn double_plant_can_survive(
     state: BlockState,
     pos: BlockPos,
 ) -> bool {
-    if state.value("half") == Some("upper") {
+    if state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Upper) {
         upper_half_on_lower(level, state, pos)
     } else {
         vegetation_can_survive(level, class, state, pos)
@@ -299,7 +306,7 @@ fn double_plant_can_survive(
 /// The block below is the lower half of the same double block.
 fn upper_half_on_lower(level: &impl BlockLevel, state: BlockState, pos: BlockPos) -> bool {
     let below = level.block(pos.below());
-    below.block() == state.block() && below.value("half") == Some("lower")
+    below.block() == state.block() && below.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Lower)
 }
 
 /// `VegetationBlock.mayPlaceOn(below, level, belowPos)` with the overrides of its subclasses.
@@ -381,28 +388,25 @@ pub(crate) fn can_attach(level: &impl BlockLevel, pos: BlockPos, direction: Dire
 
 /// `FaceAttachedHorizontalDirectionalBlock.getConnectedDirection(state)`.
 pub(crate) fn face_connected_direction(state: BlockState) -> Direction {
-    match state.value("face") {
-        Some("ceiling") => Direction::Down,
-        Some("floor") => Direction::Up,
-        _ => state.direction("facing").unwrap_or(Direction::North),
+    match state.get(FACE) {
+        Some(AttachFace::Ceiling) => Direction::Down,
+        Some(AttachFace::Floor) => Direction::Up,
+        _ => state.get(FACING).unwrap_or(Direction::North),
     }
 }
 
 /// `BellBlock.getConnectedDirection(state)`.
 pub(crate) fn bell_connected_direction(state: BlockState) -> Direction {
-    match state.value("attachment") {
-        Some("floor") => Direction::Up,
-        Some("ceiling") => Direction::Down,
-        _ => state
-            .direction("facing")
-            .unwrap_or(Direction::North)
-            .opposite(),
+    match state.get(ATTACHMENT) {
+        Some(BellAttachType::Floor) => Direction::Up,
+        Some(BellAttachType::Ceiling) => Direction::Down,
+        _ => state.get(FACING).unwrap_or(Direction::North).opposite(),
     }
 }
 
 /// `LanternBlock.getConnectedDirection(state)`.
 pub(crate) fn lantern_connected_direction(state: BlockState) -> Direction {
-    if state.flag("hanging") {
+    if state.flag(HANGING) {
         Direction::Down
     } else {
         Direction::Up
@@ -545,7 +549,7 @@ pub(crate) fn hanging_moss_can_stay(level: &impl BlockLevel, pos: BlockPos) -> b
 
 /// The face properties of `MultifaceBlock` (`PipeBlock.PROPERTY_BY_DIRECTION` names).
 pub(crate) fn multiface_has_face(state: BlockState, direction: Direction) -> bool {
-    state.flag(super::props::direction_name(direction))
+    state.flag(super::props::direction_property(direction))
 }
 
 /// `MultifaceBlock.canSurvive`.
@@ -564,18 +568,17 @@ fn multiface_can_survive(level: &impl BlockLevel, state: BlockState, pos: BlockP
 
 /// `PistonHeadBlock.canSurvive`.
 fn piston_head_can_survive(level: &impl BlockLevel, state: BlockState, pos: BlockPos) -> bool {
-    let Some(facing) = state.direction("facing") else {
+    let Some(facing) = state.get(FACING) else {
         return true;
     };
     let base = level.block(pos.relative(facing.opposite()));
-    let base_block = if state.value("type") == Some("sticky") {
+    let base_block = if state.get(PISTON_TYPE) == Some(PistonType::Sticky) {
         ids::STICKY_PISTON
     } else {
         ids::PISTON
     };
-    let fitting =
-        base.is(base_block) && base.flag("extended") && base.direction("facing") == Some(facing);
-    fitting || base.is(ids::MOVING_PISTON) && base.direction("facing") == Some(facing)
+    let fitting = base.is(base_block) && base.flag(EXTENDED) && base.get(FACING) == Some(facing);
+    fitting || base.is(ids::MOVING_PISTON) && base.get(FACING) == Some(facing)
 }
 
 /// `ScaffoldingBlock.getDistance`.
@@ -584,14 +587,14 @@ pub fn scaffolding_distance(level: &impl BlockLevel, pos: BlockPos) -> i32 {
     let below = level.block(below_pos);
     let mut distance = 7;
     if below.is(ids::SCAFFOLDING) {
-        distance = below.int("distance").unwrap_or(7);
+        distance = below.get(DISTANCE).unwrap_or(7);
     } else if face_sturdy_at(level, below_pos, below, Direction::Up, SupportType::Full) {
         return 0;
     }
     for direction in HORIZONTAL {
         let side = level.block(pos.relative(direction));
         if side.is(ids::SCAFFOLDING) {
-            distance = distance.min(side.int("distance").unwrap_or(7) + 1);
+            distance = distance.min(side.get(DISTANCE).unwrap_or(7) + 1);
             if distance == 1 {
                 break;
             }
@@ -609,12 +612,12 @@ fn snow_layer_can_survive(level: &impl BlockLevel, pos: BlockPos) -> bool {
     }
     t.support_override_snow_layer.contains(below)
         || is_face_full(below.collision_shape(), Direction::Up)
-        || below.is(ids::SNOW) && below.int("layers") == Some(8)
+        || below.is(ids::SNOW) && below.get(LAYERS) == Some(8)
 }
 
 /// `SpeleothemBlock.isSpeleothemWithDirection`.
 pub(crate) fn is_speleothem_with_direction(state: BlockState, tip: Direction) -> bool {
-    tags().blocks.speleothems.contains(state) && state.direction("vertical_direction") == Some(tip)
+    tags().blocks.speleothems.contains(state) && state.get(VERTICAL_DIRECTION) == Some(tip)
 }
 
 /// `SpeleothemBlock.isValidSpeleothemPlacement`.
@@ -656,15 +659,15 @@ fn sugar_cane_can_survive(level: &impl BlockLevel, pos: BlockPos) -> bool {
 
 /// `VineBlock.hasFaces`.
 pub(crate) fn vine_has_faces(state: BlockState) -> bool {
-    ["up", "north", "east", "south", "west"]
+    [UP, NORTH, EAST, SOUTH, WEST]
         .into_iter()
         .any(|p| state.flag(p))
 }
 
 /// `ChestBlock.getConnectedDirection(state)`.
 pub(crate) fn chest_connected_direction(state: BlockState) -> Direction {
-    let facing = state.direction("facing").unwrap_or(Direction::North);
-    if state.value("type") == Some("left") {
+    let facing = state.get(FACING).unwrap_or(Direction::North);
+    if state.get(CHEST_TYPE) == Some(ChestType::Left) {
         clockwise(facing)
     } else {
         counter_clockwise(facing)

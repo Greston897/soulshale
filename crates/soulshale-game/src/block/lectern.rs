@@ -5,6 +5,7 @@
 use crate::hooks::EventKind;
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{FACING, HAS_BOOK, POWERED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 use soulshale_worldgen::behaviour::{PosExt, StateExt};
@@ -113,12 +114,12 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 
 /// `ownSignal`: 15 while powered.
 fn signal(_: &Level, state: BlockState, _: BlockPos, _: Direction) -> i32 {
-    if state.flag("powered") { 15 } else { 0 }
+    if state.flag(POWERED) { 15 } else { 0 }
 }
 
 /// `getDirectSignal`: upwards only.
 fn direct_signal(_: &Level, state: BlockState, _: BlockPos, direction: Direction) -> i32 {
-    if direction == Direction::Up && state.flag("powered") {
+    if direction == Direction::Up && state.flag(POWERED) {
         15
     } else {
         0
@@ -128,7 +129,7 @@ fn direct_signal(_: &Level, state: BlockState, _: BlockPos, direction: Direction
 /// `getAnalogOutputSignal`: the page progress.
 fn analog_output(level: &Level, state: BlockState, pos: BlockPos, _: Direction) -> i32 {
     match level.block_entity(pos) {
-        Some(BlockEntity::Lectern(lectern)) if state.flag("has_book") => lectern.redstone_signal(),
+        Some(BlockEntity::Lectern(lectern)) if state.flag(HAS_BOOK) => lectern.redstone_signal(),
         _ => 0,
     }
 }
@@ -140,7 +141,7 @@ fn use_without_item(
     pos: BlockPos,
     ctx: &UseContext,
 ) -> Interaction {
-    if !state.flag("has_book") {
+    if !state.flag(HAS_BOOK) {
         return Interaction::Consume;
     }
     if matches!(level.block_entity(pos), Some(BlockEntity::Lectern(_))) {
@@ -164,7 +165,7 @@ fn use_item_on(
     ctx: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    if state.flag("has_book") {
+    if state.flag(HAS_BOOK) {
         return ItemInteraction::TryWithEmptyHand;
     }
     let is_book = crate::player::play::game_data()
@@ -208,10 +209,10 @@ fn use_item_on(
 
 /// `LecternBlockEntity.preRemoveSideEffects`: the book drops on the lectern's front.
 pub fn drop_book(level: &mut Level, pos: BlockPos, state: BlockState, lectern: &Lectern) {
-    if !state.flag("has_book") || lectern.book.is_empty() {
+    if !state.flag(HAS_BOOK) || lectern.book.is_empty() {
         return;
     }
-    let direction = state.direction("facing").unwrap_or(Direction::North);
+    let direction = state.get(FACING).unwrap_or(Direction::North);
     let [dx, _, dz] = direction.normal();
     let at = soulshale_base::Vec3::new(
         f64::from(pos.x) + 0.5 + f64::from(0.25 * jcast::i2f(dx)),
@@ -228,14 +229,14 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
 
 /// `affectNeighborsAfterRemoval`.
 fn affect_neighbors_after_removal(level: &mut Level, state: BlockState, pos: BlockPos, _: bool) {
-    if state.flag("powered") {
+    if state.flag(POWERED) {
         update_below(level, pos);
     }
 }
 
 /// `LecternBlock.changePowered`.
 fn change_powered(level: &mut Level, pos: BlockPos, state: BlockState, powered: bool) {
-    level.set_block_and_update(pos, state.set_flag("powered", powered));
+    level.set_block_and_update(pos, state.set(POWERED, powered));
     update_below(level, pos);
 }
 
@@ -247,9 +248,7 @@ fn update_below(level: &mut Level, pos: BlockPos) {
 /// `LecternBlock.resetBookState`.
 fn reset_book_state(level: &mut Level, source: Option<EntityId>, pos: BlockPos, has_book: bool) {
     let state = level.block(pos);
-    let new = state
-        .set_flag("powered", false)
-        .set_flag("has_book", has_book);
+    let new = state.set(POWERED, false).set(HAS_BOOK, has_book);
     level.set_block_and_update(pos, new);
     level.game_event_block(
         events().block_change,
@@ -267,7 +266,7 @@ pub fn place_book(
     pos: BlockPos,
     book: ItemStack,
 ) -> bool {
-    if !level.block(pos).is(ids::LECTERN) || level.block(pos).flag("has_book") {
+    if !level.block(pos).is(ids::LECTERN) || level.block(pos).flag(HAS_BOOK) {
         return false;
     }
     let Some(BlockEntity::Lectern(lectern)) = level.block_entity_mut(pos) else {

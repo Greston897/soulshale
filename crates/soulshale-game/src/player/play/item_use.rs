@@ -5,6 +5,8 @@
 //! `can_place_on` / `can_break` predicates are evaluated here too.
 
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{AGE, CHEST_TYPE, FACING, LIT};
+use soulshale_data::block::values::ChestType;
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids as blocks};
 use soulshale_data::item::ids as items;
 use soulshale_protocol::components::ids;
@@ -254,8 +256,8 @@ fn is_copper_chest(state: BlockState) -> bool {
 /// `ChestBlock.getConnectedBlockPos`.
 fn connected_chest_pos(pos: BlockPos, state: BlockState) -> BlockPos {
     use soulshale_worldgen::behaviour::clockwise;
-    let facing = state.direction("facing").unwrap_or(Direction::North);
-    let side = if state.value("type") == Some("left") {
+    let facing = state.get(FACING).unwrap_or(Direction::North);
+    let side = if state.get(CHEST_TYPE) == Some(ChestType::Left) {
         clockwise(facing)
     } else {
         clockwise(facing).opposite()
@@ -323,7 +325,10 @@ fn transform(ctx: &mut PlayContext<'_>, click: Click, transformer: item::Transfo
         pos,
         GameEventContext::with_state(player, updated),
     );
-    if t.copper_chest && is_copper_chest(old) && old.value("type").is_some_and(|v| v != "single") {
+    if t.copper_chest
+        && is_copper_chest(old)
+        && old.get(CHEST_TYPE).is_some_and(|v| v != ChestType::Single)
+    {
         let other = connected_chest_pos(pos, old);
         let other_state = level.block(other);
         level.game_event_block(
@@ -479,7 +484,7 @@ fn honeycomb(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     level.level_event(player, 3003, pos, 0);
     let sound = sound_id("item.honeycomb.wax_on");
     level.play_block_sound(player, pos, sound, SOUND_BLOCKS, 1.0, 1.0);
-    if is_copper_chest(old) && old.value("type").is_some_and(|v| v != "single") {
+    if is_copper_chest(old) && old.get(CHEST_TYPE).is_some_and(|v| v != ChestType::Single) {
         let other = connected_chest_pos(pos, old);
         let other_state = level.block(other);
         level.game_event_block(
@@ -510,10 +515,10 @@ fn shears(ctx: &mut PlayContext<'_>, click: Click) -> Used {
             | BlockKind::TwistingVinesBlock
             | BlockKind::CaveVinesBlock
     );
-    if !head || state.int("age").is_none_or(|age| age >= 25) {
+    if !head || state.get(AGE).is_none_or(|age| age >= 25) {
         return Used::Pass;
     }
-    let max_age = state.set_int("age", 25);
+    let max_age = state.set(AGE, 25);
     ctx.trigger_at(TriggerKind::ITEM_USED_ON_BLOCK, pos, |state| {
         Event::ItemUsedOnBlock(pos, state, stack)
     });
@@ -559,7 +564,7 @@ fn fire_charge(ctx: &mut PlayContext<'_>, click: Click) -> Used {
     let used = if lightable {
         let state = level.block(click.pos);
         play_fire_charge_sound(level, click.pos);
-        level.set_block_and_update(click.pos, state.set_flag("lit", true));
+        level.set_block_and_update(click.pos, state.set(LIT, true));
         level.game_event_at(player, events().block_change, click.pos);
         true
     } else {
@@ -700,14 +705,14 @@ pub(super) fn debug_stick(
         let value_at = property
             .values
             .iter()
-            .position(|v| state.value(property.name) == Some(*v));
+            .position(|v| state.value_by_name(property.name) == Some(*v));
         let Some(&next) = property
             .values
             .get(relative(property.values.len(), value_at))
         else {
             return Used::Fail;
         };
-        let new_state = state.with(property.name, next).unwrap_or(state);
+        let new_state = state.with_by_name(property.name, next).unwrap_or(state);
         ctx.level
             .set_block(pos, new_state, update::CLIENTS | update::KNOWN_SHAPE);
         message(
@@ -723,7 +728,7 @@ pub(super) fn debug_stick(
         selected.push((block.name().to_owned(), property.name.to_owned()));
         stack.set_component(ids::DEBUG_STICK_STATE, encode_debug_stick_state(&selected));
         set_held(ctx, hand, stack);
-        let value = state.value(property.name).unwrap_or_default();
+        let value = state.value_by_name(property.name).unwrap_or_default();
         message(
             ctx,
             "item.minecraft.debug_stick.select",

@@ -11,6 +11,8 @@
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{FACING, POWER, SCULK_SENSOR_PHASE};
+use soulshale_data::block::values::SculkSensorPhase;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::EntityId;
@@ -99,22 +101,20 @@ fn is_calibrated(state: BlockState) -> bool {
 
 /// `SculkSensorBlock.canActivate(state)`: the phase is inactive.
 fn can_activate(state: BlockState) -> bool {
-    state.value("sculk_sensor_phase") == Some("inactive")
+    state.get(SCULK_SENSOR_PHASE) == Some(SculkSensorPhase::Inactive)
 }
 
 fn power(state: BlockState) -> i32 {
-    i32::from(state.value_index("power").unwrap_or(0))
+    state.get(POWER).unwrap_or(0)
 }
 
 fn with_power(state: BlockState, power: i32) -> BlockState {
-    state
-        .with_index("power", jcast::i2c(power.clamp(0, 15)))
-        .unwrap_or(state)
+    state.set(POWER, power.clamp(0, 15))
 }
 
 /// `getSignal`: the power; a calibrated sensor gives none in its facing direction.
 fn signal(_: &Level, state: BlockState, _: BlockPos, direction: Direction) -> i32 {
-    if is_calibrated(state) && state.direction("facing") == Some(direction) {
+    if is_calibrated(state) && state.get(FACING) == Some(direction) {
         0
     } else {
         power(state)
@@ -134,7 +134,7 @@ fn direct_signal(level: &Level, state: BlockState, pos: BlockPos, direction: Dir
 fn analog_output(level: &Level, state: BlockState, pos: BlockPos, _: Direction) -> i32 {
     match level.block_entity(pos) {
         Some(BlockEntity::SculkSensor(sensor))
-            if state.value("sculk_sensor_phase") == Some("active") =>
+            if state.get(SCULK_SENSOR_PHASE) == Some(SculkSensorPhase::Active) =>
         {
             sensor.last_vibration_frequency
         }
@@ -158,7 +158,7 @@ fn on_place(level: &mut Level, state: BlockState, pos: BlockPos, old: BlockState
 
 /// `affectNeighborsAfterRemoval`.
 fn affect_neighbors_after_removal(level: &mut Level, state: BlockState, pos: BlockPos, _: bool) {
-    if state.value("sculk_sensor_phase") == Some("active") {
+    if state.get(SCULK_SENSOR_PHASE) == Some(SculkSensorPhase::Active) {
         update_neighbours(level, pos, state.block());
     }
 }
@@ -171,10 +171,13 @@ fn update_neighbours(level: &mut Level, pos: BlockPos, block: BlockId) {
 
 /// `SculkSensorBlock.tick`: active → cooldown, cooldown → inactive.
 fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    match state.value("sculk_sensor_phase") {
-        Some("active") => deactivate(level, pos, state),
-        Some("cooldown") => {
-            level.set_block_and_update(pos, state.set("sculk_sensor_phase", "inactive"));
+    match state.get(SCULK_SENSOR_PHASE) {
+        Some(SculkSensorPhase::Active) => deactivate(level, pos, state),
+        Some(SculkSensorPhase::Cooldown) => {
+            level.set_block_and_update(
+                pos,
+                state.set(SCULK_SENSOR_PHASE, SculkSensorPhase::Inactive),
+            );
             if !state.waterlogged() {
                 let pitch = level.random().next_float() * 0.2 + 0.8;
                 let sound = sound_id("block.sculk_sensor.clicking_stop");
@@ -187,7 +190,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
 
 /// `SculkSensorBlock.deactivate`.
 pub fn deactivate(level: &mut Level, pos: BlockPos, state: BlockState) {
-    let cooldown = with_power(state.set("sculk_sensor_phase", "cooldown"), 0);
+    let cooldown = with_power(state.set(SCULK_SENSOR_PHASE, SculkSensorPhase::Cooldown), 0);
     level.set_block_and_update(pos, cooldown);
     level.schedule_block_tick(pos, state.block(), COOLDOWN_TICKS);
     update_neighbours(level, pos, state.block());
@@ -202,7 +205,10 @@ fn activate(
     power: i32,
     frequency: i32,
 ) {
-    let active = with_power(state.set("sculk_sensor_phase", "active"), power);
+    let active = with_power(
+        state.set(SCULK_SENSOR_PHASE, SculkSensorPhase::Active),
+        power,
+    );
     level.set_block_and_update(pos, active);
     let ticks = if is_calibrated(state) {
         CALIBRATED_ACTIVE_TICKS
@@ -305,10 +311,7 @@ fn can_receive_vibration(level: &Level, listener: BlockPos, pos: BlockPos, event
     let state = level.block(listener);
     if is_calibrated(state) {
         // `getBackSignal`: the signal into the back selects one frequency.
-        let back = state
-            .direction("facing")
-            .unwrap_or(Direction::North)
-            .opposite();
+        let back = state.get(FACING).unwrap_or(Direction::North).opposite();
         let wanted = level.signal(listener.relative(back), back);
         if wanted != 0 && frequency(event) != wanted {
             return false;

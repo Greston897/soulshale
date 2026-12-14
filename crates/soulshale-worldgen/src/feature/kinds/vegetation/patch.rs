@@ -4,9 +4,9 @@
 use serde_json::Value;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::WATERLOGGED;
 use soulshale_data::block::{BlockState, ids};
 
-use super::util::with_bool;
 use crate::Error;
 use crate::behaviour::{SupportType, is_face_sturdy};
 use crate::blocks::BlockSet;
@@ -254,9 +254,8 @@ impl WaterloggedVegetationPatchFeature {
             return false;
         }
         let placed: BlockState = ctx.level.block(pos);
-        if placed.value("waterlogged") == Some("false") {
-            ctx.level
-                .set_block(pos, with_bool(placed, "waterlogged", true), 2);
+        if placed.get(WATERLOGGED) == Some(false) {
+            ctx.level.set_block(pos, placed.set(WATERLOGGED, true), 2);
         }
         true
     }

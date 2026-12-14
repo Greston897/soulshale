@@ -5,9 +5,10 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{CRACKED, LIT, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::{EntityFlags, EntityId};
-use soulshale_worldgen::behaviour::{Class, StateExt, class_of_block};
+use soulshale_worldgen::behaviour::{Class, class_of_block};
 
 use super::{BlockBehaviour, block_tags, sound_id};
 use crate::level::{Level, SOUND_BLOCKS, update};
@@ -288,19 +289,19 @@ fn tnt(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) {
 fn campfire(level: &mut Level, state: BlockState, pos: BlockPos, hit: &ProjectileHit) {
     if on_fire(level, hit.projectile)
         && may_interact(level, hit.projectile, pos)
-        && !state.flag("lit")
-        && !state.flag("waterlogged")
+        && !state.flag(LIT)
+        && !state.flag(WATERLOGGED)
     {
-        level.set_block(pos, state.set_flag("lit", true), update::ALL_IMMEDIATE);
+        level.set_block(pos, state.set(LIT, true), update::ALL_IMMEDIATE);
     }
 }
 
 /// `AbstractCandleBlock.onProjectileHit`: a burning projectile lights candles (`canBeLit`).
 fn candle(level: &mut Level, state: BlockState, pos: BlockPos, hit: &ProjectileHit) {
-    let can_be_lit = !state.flag("lit")
-        && (block_tags().candle_cakes.contains(state) || !state.flag("waterlogged"));
+    let can_be_lit =
+        !state.flag(LIT) && (block_tags().candle_cakes.contains(state) || !state.flag(WATERLOGGED));
     if on_fire(level, hit.projectile) && can_be_lit {
-        level.set_block(pos, state.set_flag("lit", true), update::ALL_IMMEDIATE);
+        level.set_block(pos, state.set(LIT, true), update::ALL_IMMEDIATE);
     }
 }
 
@@ -316,7 +317,7 @@ fn decorated_pot(level: &mut Level, state: BlockState, pos: BlockPos, hit: &Proj
     if may_interact(level, hit.projectile, pos) && may_break(level, hit.projectile, pos) {
         level.set_block(
             pos,
-            state.set_flag("cracked", true),
+            state.set(CRACKED, true),
             update::SKIP_BLOCK_ENTITY_SIDEEFFECTS | update::INVISIBLE,
         );
         level.destroy_block(pos, true, Some(hit.projectile));

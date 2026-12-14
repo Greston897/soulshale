@@ -16,8 +16,8 @@ use crate::mob::{Kind, Tick, WorldAction, randompos};
 use crate::poi::{Occupancy, PoiType};
 use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;
+use soulshale_data::block::property::OCCUPIED;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 pub fn behavior_stop(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
     match b {
@@ -596,7 +596,7 @@ fn validate_poi(t: &mut Tick<'_, '_>, memory: M) -> bool {
     }
     let state = t.level.block(pos);
     let occupied =
-        v::is_villager_bed(state) && state.flag("occupied") && !v::is_sleeping(t.mob_ref());
+        v::is_villager_bed(state) && state.flag(OCCUPIED) && !v::is_sleeping(t.mob_ref());
     if occupied {
         brain(t).erase(memory);
         // `bedIsOccupiedByVillager`: a sleeping villager in the bed's block.
@@ -682,7 +682,7 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
     if which == Acquire::Home {
         picked.retain(|&(_, pos)| {
             let s = t.level.block(pos);
-            v::is_villager_bed(s) && !s.flag("occupied")
+            v::is_villager_bed(s) && !s.flag(OCCUPIED)
         });
     }
     let reach = picked

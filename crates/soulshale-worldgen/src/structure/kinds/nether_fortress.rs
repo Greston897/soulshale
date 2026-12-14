@@ -9,10 +9,11 @@ use serde_json::Value;
 use soulshale_base::jcast;
 use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_data::block::property::{EAST, NORTH, SOUTH, WEST};
 use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 
-use super::legacy::{PieceWeight, place_spawner, with_props};
+use super::legacy::{PieceWeight, place_spawner};
 use crate::Error;
 use crate::feature::region::WorldGenRegion;
 use crate::structure::piece::{
@@ -589,9 +590,12 @@ impl FortressPiece {
                 self.brick_column(level, bb, x, 18 - z);
             }
         }
-        let ns = fence(&[("north", "true"), ("south", "true")]);
-        let nse = with_props(ns, &[("east", "true")]);
-        let nsw = with_props(ns, &[("west", "true")]);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
+        let nse = ns.set(EAST, true);
+        let nsw = ns.set(WEST, true);
         self.fill(level, bb, 0, 1, 1, 0, 4, 1, nse);
         self.fill(level, bb, 0, 3, 4, 0, 4, 4, nse);
         self.fill(level, bb, 0, 3, 14, 0, 4, 14, nse);
@@ -605,7 +609,10 @@ impl FortressPiece {
     fn post_process_corridor_stairs(&self, level: &mut WorldGenRegion<'_>, bb: &BoundingBox) {
         let b = bricks();
         let stairs = with_facing(ids::NETHER_BRICK_STAIRS.default_state(), Direction::South);
-        let ns = fence(&[("north", "true"), ("south", "true")]);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
         for step in 0..=9 {
             let floor = (7 - step).max(1);
             let roof = (floor + 5).max(14 - step).min(13);
@@ -643,8 +650,14 @@ impl FortressPiece {
     fn post_process_t_balcony(&self, level: &mut WorldGenRegion<'_>, bb: &BoundingBox) {
         let b = bricks();
         let air = BlockState::AIR;
-        let ns = fence(&[("north", "true"), ("south", "true")]);
-        let we = fence(&[("west", "true"), ("east", "true")]);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
+        let we = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(WEST, true)
+            .set(EAST, true);
         self.fill(level, bb, 0, 0, 0, 8, 1, 8, b);
         self.fill(level, bb, 0, 2, 0, 8, 5, 8, air);
         self.fill(level, bb, 0, 6, 0, 8, 6, 5, b);
@@ -658,7 +671,10 @@ impl FortressPiece {
         self.fill(level, bb, 1, 3, 8, 7, 3, 8, we);
         self.place_block(
             level,
-            fence(&[("east", "true"), ("south", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(EAST, true)
+                .set(SOUTH, true),
             0,
             3,
             8,
@@ -666,7 +682,10 @@ impl FortressPiece {
         );
         self.place_block(
             level,
-            fence(&[("west", "true"), ("south", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(WEST, true)
+                .set(SOUTH, true),
             8,
             3,
             8,
@@ -707,8 +726,14 @@ impl FortressPiece {
         self.fill(level, bb, 8, 5, 0, 10, 12, 1, b);
         self.fill(level, bb, 5, 9, 0, 7, 12, 1, b);
         self.fill(level, bb, 2, 11, 2, 10, 12, 10, b);
-        let we = fence(&[("west", "true"), ("east", "true")]);
-        let ns = fence(&[("north", "true"), ("south", "true")]);
+        let we = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(WEST, true)
+            .set(EAST, true);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
         if self.kind == FortressKind::CastleEntrance {
             let plain = ids::NETHER_BRICK_FENCE.default_state();
             self.fill(level, bb, 5, 8, 0, 7, 8, 0, plain);
@@ -731,7 +756,10 @@ impl FortressPiece {
         }
         self.place_block(
             level,
-            fence(&[("north", "true"), ("east", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(NORTH, true)
+                .set(EAST, true),
             0,
             13,
             0,
@@ -739,7 +767,10 @@ impl FortressPiece {
         );
         self.place_block(
             level,
-            fence(&[("south", "true"), ("east", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(SOUTH, true)
+                .set(EAST, true),
             0,
             13,
             12,
@@ -747,7 +778,10 @@ impl FortressPiece {
         );
         self.place_block(
             level,
-            fence(&[("south", "true"), ("west", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(SOUTH, true)
+                .set(WEST, true),
             12,
             13,
             12,
@@ -755,7 +789,10 @@ impl FortressPiece {
         );
         self.place_block(
             level,
-            fence(&[("north", "true"), ("west", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(NORTH, true)
+                .set(WEST, true),
             12,
             13,
             0,
@@ -793,11 +830,11 @@ impl FortressPiece {
     }
 
     fn post_process_castle_entrance(&self, level: &mut WorldGenRegion<'_>, bb: &BoundingBox) {
-        let ns = fence(&[("north", "true"), ("south", "true")]);
-        let side_fences = (
-            with_props(ns, &[("west", "true")]),
-            with_props(ns, &[("east", "true")]),
-        );
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
+        let side_fences = (ns.set(WEST, true), ns.set(EAST, true));
         self.castle_hall_walls(level, bb, side_fences);
         self.castle_hall_floor(level, bb);
         let b = bricks();
@@ -814,9 +851,12 @@ impl FortressPiece {
     fn post_process_stalk_room(&self, level: &mut WorldGenRegion<'_>, bb: &BoundingBox) {
         let b = bricks();
         let air = BlockState::AIR;
-        let ns = fence(&[("north", "true"), ("south", "true")]);
-        let nsw = with_props(ns, &[("west", "true")]);
-        let nse = with_props(ns, &[("east", "true")]);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
+        let nsw = ns.set(WEST, true);
+        let nse = ns.set(EAST, true);
         self.castle_hall_walls(level, bb, (nsw, nse));
         let stairs = with_facing(ids::NETHER_BRICK_STAIRS.default_state(), Direction::North);
         for i in 0..=6 {
@@ -904,7 +944,10 @@ impl FortressPiece {
 
     fn post_process_small_corridor(&self, level: &mut WorldGenRegion<'_>, bb: &BoundingBox) {
         let b = bricks();
-        let ns = fence(&[("north", "true"), ("south", "true")]);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
         self.small_corridor(level, bb, |piece, level| {
             piece.fill(level, bb, 0, 2, 0, 0, 5, 4, b);
             piece.fill(level, bb, 4, 2, 0, 4, 5, 4, b);
@@ -926,8 +969,14 @@ impl FortressPiece {
         mut needs_chest: bool,
     ) -> bool {
         let b = bricks();
-        let we = fence(&[("west", "true"), ("east", "true")]);
-        let ns = fence(&[("north", "true"), ("south", "true")]);
+        let we = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(WEST, true)
+            .set(EAST, true);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
         self.small_corridor(level, bb, |piece, level| {
             if left {
                 piece.fill(level, bb, 4, 2, 0, 4, 5, 4, b);
@@ -975,15 +1024,24 @@ impl FortressPiece {
         self.fill(level, bb, 0, 5, 3, 0, 5, 8, b);
         self.fill(level, bb, 6, 5, 3, 6, 5, 8, b);
         self.fill(level, bb, 1, 5, 8, 5, 5, 8, b);
-        let we = fence(&[("west", "true"), ("east", "true")]);
-        let ns = fence(&[("north", "true"), ("south", "true")]);
-        let w = fence(&[("west", "true")]);
-        let e = fence(&[("east", "true")]);
+        let we = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(WEST, true)
+            .set(EAST, true);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
+        let w = ids::NETHER_BRICK_FENCE.default_state().set(WEST, true);
+        let e = ids::NETHER_BRICK_FENCE.default_state().set(EAST, true);
         self.place_block(level, w, 1, 6, 3, bb);
         self.place_block(level, e, 5, 6, 3, bb);
         self.place_block(
             level,
-            fence(&[("east", "true"), ("north", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(EAST, true)
+                .set(NORTH, true),
             0,
             6,
             3,
@@ -991,7 +1049,10 @@ impl FortressPiece {
         );
         self.place_block(
             level,
-            fence(&[("west", "true"), ("north", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(WEST, true)
+                .set(NORTH, true),
             6,
             6,
             3,
@@ -1001,7 +1062,10 @@ impl FortressPiece {
         self.fill(level, bb, 6, 6, 4, 6, 6, 7, ns);
         self.place_block(
             level,
-            fence(&[("east", "true"), ("south", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(EAST, true)
+                .set(SOUTH, true),
             0,
             6,
             8,
@@ -1009,7 +1073,10 @@ impl FortressPiece {
         );
         self.place_block(
             level,
-            fence(&[("west", "true"), ("south", "true")]),
+            ids::NETHER_BRICK_FENCE
+                .default_state()
+                .set(WEST, true)
+                .set(SOUTH, true),
             6,
             6,
             8,
@@ -1049,8 +1116,14 @@ impl FortressPiece {
         self.fill(level, bb, 0, 2, 5, 0, 6, 6, b);
         self.fill(level, bb, 6, 2, 0, 6, 6, 1, b);
         self.fill(level, bb, 6, 2, 5, 6, 6, 6, b);
-        let we = fence(&[("west", "true"), ("east", "true")]);
-        let ns = fence(&[("north", "true"), ("south", "true")]);
+        let we = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(WEST, true)
+            .set(EAST, true);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
         self.fill(level, bb, 2, 6, 0, 4, 6, 0, b);
         self.fill(level, bb, 2, 5, 0, 4, 5, 0, we);
         self.fill(level, bb, 2, 6, 6, 4, 6, 6, b);
@@ -1076,8 +1149,14 @@ impl FortressPiece {
         self.fill(level, bb, 0, 2, 1, 0, 8, 6, b);
         self.fill(level, bb, 6, 2, 1, 6, 8, 6, b);
         self.fill(level, bb, 1, 2, 6, 5, 8, 6, b);
-        let we = fence(&[("west", "true"), ("east", "true")]);
-        let ns = fence(&[("north", "true"), ("south", "true")]);
+        let we = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(WEST, true)
+            .set(EAST, true);
+        let ns = ids::NETHER_BRICK_FENCE
+            .default_state()
+            .set(NORTH, true)
+            .set(SOUTH, true);
         self.fill(level, bb, 0, 3, 2, 0, 5, 4, ns);
         self.fill(level, bb, 6, 3, 2, 6, 5, 2, ns);
         self.fill(level, bb, 6, 3, 4, 6, 5, 4, ns);
@@ -1101,11 +1180,6 @@ impl FortressPiece {
 /// `Blocks.NETHER_BRICKS.defaultBlockState()`.
 fn bricks() -> BlockState {
     ids::NETHER_BRICKS.default_state()
-}
-
-/// A nether brick fence with the given sides connected.
-fn fence(sides: &[(&str, &str)]) -> BlockState {
-    with_props(ids::NETHER_BRICK_FENCE.default_state(), sides)
 }
 
 impl StructurePiece for FortressPiece {

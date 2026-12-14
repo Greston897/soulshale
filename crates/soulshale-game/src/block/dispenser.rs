@@ -23,11 +23,12 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{FACING, HONEY_LEVEL, LIT, TRIGGERED, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_data::item::{ItemId, ids as items};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_worldgen::behaviour::PosExt;
 
 use super::container::ContainerRef;
 use super::{BlockBehaviour, block_tags, sound_id};
@@ -73,12 +74,12 @@ fn neighbor_changed(
     _moved: bool,
 ) {
     let should_trigger = level.has_neighbor_signal(pos) || level.has_neighbor_signal(pos.above());
-    let triggered = state.flag("triggered");
+    let triggered = state.flag(TRIGGERED);
     if should_trigger && !triggered {
         level.schedule_block_tick(pos, state.block(), TRIGGER_DURATION);
-        level.set_block(pos, state.set_flag("triggered", true), update::CLIENTS);
+        level.set_block(pos, state.set(TRIGGERED, true), update::CLIENTS);
     } else if !should_trigger && triggered {
-        level.set_block(pos, state.set_flag("triggered", false), update::CLIENTS);
+        level.set_block(pos, state.set(TRIGGERED, false), update::CLIENTS);
     }
 }
 
@@ -145,7 +146,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         // slot keeps its stack.
         let replaced = ev.item_out.as_deref().and_then(crate::hooks::parse_item);
         if let Some(item) = replaced.filter(|s| !s.is_empty()) {
-            let facing = state.direction("facing").unwrap_or(Direction::North);
+            let facing = state.get(FACING).unwrap_or(Direction::North);
             let behaviour = if dropper {
                 Behaviour::Default
             } else {
@@ -155,7 +156,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
             return;
         }
     }
-    let facing = state.direction("facing").unwrap_or(Direction::North);
+    let facing = state.get(FACING).unwrap_or(Direction::North);
     let source = Source { pos, facing, slot };
     let remaining = if dropper {
         // `HopperBlockEntity.getContainerAt`: the block container in front, else a random
@@ -750,7 +751,7 @@ fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bo
         return true;
     }
     if can_light(state) {
-        level.set_block_and_update(target, state.set_flag("lit", true));
+        level.set_block_and_update(target, state.set(LIT, true));
         level.game_event_at(None, events().block_change, target);
         return true;
     }
@@ -769,22 +770,22 @@ fn flint_and_steel(level: &mut Level, target: BlockPos, facing: Direction) -> bo
 /// `CampfireBlock.canLight`, `CandleBlock.canLight` and `CandleCakeBlock.canLight`.
 fn can_light(state: BlockState) -> bool {
     let tags = block_tags();
-    let lit = state.flag("lit");
-    let waterlogged = state.flag("waterlogged");
-    let has = |p: &str| state.value(p).is_some();
+    let lit = state.flag(LIT);
+    let waterlogged = state.flag(WATERLOGGED);
+    let has_lit = state.has_property(LIT);
     ((tags.campfires.contains(state) || tags.candles.contains(state))
-        && has("lit")
-        && has("waterlogged")
+        && has_lit
+        && state.has_property(WATERLOGGED)
         && !lit
         && !waterlogged)
-        || (tags.candle_cakes.contains(state) && has("lit") && !lit)
+        || (tags.candle_cakes.contains(state) && has_lit && !lit)
 }
 
 /// The honey level of a full beehive or bee nest at `pos`, if it is one.
 fn full_beehive(state: BlockState) -> bool {
     block_tags().beehives.contains(state)
         && state.block().info().kind == BlockKind::BeehiveBlock
-        && state.int("honey_level").is_some_and(|h| h >= 5)
+        && state.get(HONEY_LEVEL).is_some_and(|h| h >= 5)
 }
 
 /// `BeehiveBlock.releaseBeesAndResetHoneyLevel(level, state, pos, null, BEE_RELEASED)`.
@@ -862,7 +863,7 @@ pub(crate) fn waxed(state: BlockState) -> Option<BlockState> {
     let waxed = BlockId::by_name(&format!("minecraft:waxed_{path}"))?;
     let mut out = waxed.default_state();
     for (key, value) in state.properties() {
-        out = out.with(key, value).unwrap_or(out);
+        out = out.with_by_name(key, value).unwrap_or(out);
     }
     Some(out)
 }

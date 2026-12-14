@@ -2,9 +2,11 @@
 //! axes scrape it back), turn into a statue when fully oxidized, lose their antenna item to
 //! shears and sort items between chests with their brain (in [`super::ai`]).
 
-use soulshale_base::BlockPos;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{COPPER_GOLEM_POSE, FACING};
+use soulshale_data::block::values::CopperGolemPose;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
@@ -232,19 +234,19 @@ fn can_turn_to_statue(t: &mut Tick<'_, '_>) -> bool {
 /// `turnToStatue`: an oxidized statue in a random pose facing the golem's way, keeping its
 /// name; the golem is gone.
 fn turn_to_statue(t: &mut Tick<'_, '_>) {
-    const POSES: [&str; 4] = ["standing", "sitting", "running", "star"];
     let pos = t.block_pos();
     let Some(block) = soulshale_data::registry::BLOCK.id("minecraft:oxidized_copper_golem_statue")
     else {
         return;
     };
     let mut state = soulshale_data::block::BlockId(block).default_state();
-    let pose = POSES[usize::try_from(t.mob().random.next_int_bounded(4)).unwrap_or(0)];
-    if let Some(s) = state.with("copper_golem_pose", pose) {
+    let pose =
+        CopperGolemPose::ALL[usize::try_from(t.mob().random.next_int_bounded(4)).unwrap_or(0)];
+    if let Some(s) = state.with(COPPER_GOLEM_POSE, pose) {
         state = s;
     }
     let facing = facing_of(t.core().rot().y_rot);
-    if let Some(s) = state.with("facing", facing) {
+    if let Some(s) = state.with(FACING, facing) {
         state = s;
     }
     t.cx.actions
@@ -268,13 +270,13 @@ fn turn_to_statue(t: &mut Tick<'_, '_>) {
 }
 
 /// `Direction.fromYRot`.
-fn facing_of(y_rot: f32) -> &'static str {
+fn facing_of(y_rot: f32) -> Direction {
     let i = jcast::d2i((f64::from(y_rot) / 90.0 + 0.5).floor()).rem_euclid(4);
     match i {
-        0 => "south",
-        1 => "west",
-        2 => "north",
-        _ => "east",
+        0 => Direction::South,
+        1 => Direction::West,
+        2 => Direction::North,
+        _ => Direction::East,
     }
 }
 
@@ -536,9 +538,9 @@ mod tests {
 
     #[test]
     fn statue_facing() {
-        assert_eq!(facing_of(0.0), "south");
-        assert_eq!(facing_of(90.0), "west");
-        assert_eq!(facing_of(180.0), "north");
-        assert_eq!(facing_of(-90.0), "east");
+        assert_eq!(facing_of(0.0), Direction::South);
+        assert_eq!(facing_of(90.0), Direction::West);
+        assert_eq!(facing_of(180.0), Direction::North);
+        assert_eq!(facing_of(-90.0), Direction::East);
     }
 }

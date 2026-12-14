@@ -12,7 +12,11 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
-use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{
+    BOTTOM, DISTANCE, FACING, LAYERS, THICKNESS, VERTICAL_DIRECTION, WATERLOGGED,
+};
+use soulshale_data::block::values::DripstoneThickness;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
@@ -91,11 +95,9 @@ pub fn scaffolding_on_place(
 pub fn scaffolding_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let distance = soulshale_worldgen::behaviour::scaffolding_distance(level, pos);
     let bottom = distance > 0 && !level.block(pos.below()).is(ids::SCAFFOLDING);
-    let new = state
-        .set_int("distance", distance)
-        .set_flag("bottom", bottom);
+    let new = state.set(DISTANCE, distance).set(BOTTOM, bottom);
     if distance == 7 {
-        if state.int("distance") == Some(7) {
+        if state.get(DISTANCE) == Some(7) {
             fall(level, pos, new, true);
         } else {
             level.destroy_block(pos, true, None);
@@ -116,7 +118,7 @@ pub fn is_free(state: BlockState) -> bool {
 /// `FallingBlockEntity.fall(level, pos, state)`: the block becomes its fluid and an entity
 /// takes its place.
 pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool) -> EntityId {
-    let falling = state.with("waterlogged", "false").unwrap_or(state);
+    let falling = state.with(WATERLOGGED, false).unwrap_or(state);
     let below = state.fluid_state().block_state();
     let spawn_pos = Vec3::new(
         f64::from(pos.x) + 0.5,
@@ -223,8 +225,8 @@ fn falling_block_fall_on(level: &mut Level, on: BlockState, distance: f64) -> Op
         b if b == ids::FARMLAND => Landing::Farmland,
         b if b == ids::POWDER_SNOW => Landing::PowderSnow,
         b if (b == ids::POINTED_DRIPSTONE || b == ids::ICICLE)
-            && on.value("vertical_direction") == Some("up")
-            && on.value("thickness") == Some("tip") =>
+            && on.get(VERTICAL_DIRECTION) == Some(Direction::Up)
+            && on.get(THICKNESS) == Some(DripstoneThickness::Tip) =>
         {
             Landing::Stalagmite
         }
@@ -315,10 +317,10 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
             };
             match next {
                 Some(next) => {
-                    let facing = d.state.value("facing").unwrap_or("north");
+                    let facing = d.state.get(FACING).unwrap_or(Direction::North);
                     d.state = next
                         .default_state()
-                        .with("facing", facing)
+                        .with(FACING, facing)
                         .unwrap_or_else(|| next.default_state());
                 }
                 None => d.cancel_drop = true,
@@ -691,7 +693,7 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
             if may_replace && would_survive {
                 let mut state = data.state;
                 if level.fluid(block_pos).is_source_of(fluid::WATER)
-                    && let Some(waterlogged) = state.with("waterlogged", "true")
+                    && let Some(waterlogged) = state.with(WATERLOGGED, true)
                 {
                     state = waterlogged;
                 }
@@ -852,7 +854,7 @@ pub fn frogspawn_entity_inside(level: &mut Level, _: BlockState, pos: BlockPos, 
 fn can_be_replaced_by_falling(state: BlockState) -> bool {
     if state.is(ids::SNOW) {
         // `SnowLayerBlock.canBeReplaced`: without the snow item only a single layer.
-        return state.value("layers") == Some("1");
+        return state.get(LAYERS) == Some(1);
     }
     can_be_replaced(state)
 }

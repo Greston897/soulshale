@@ -8,6 +8,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::EGGS;
 use soulshale_world::entity::Rotation;
 
 use super::{Goal, block_tags, bright_enough, closer_to_center, rotlerp, st, st_mut};
@@ -476,7 +477,7 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 let eggs = t.mob().random.next_int_bounded(4) + 1;
                 let egg_pos = BlockPos::new(b.x, b.y + 1, b.z);
                 let state = soulshale_data::block::ids::TURTLE_EGG.default_state();
-                let state = state.with("eggs", &eggs.to_string()).unwrap_or(state);
+                let state = state.with(EGGS, eggs).unwrap_or(state);
                 if !t.may_change_block(egg_pos, state) {
                     return;
                 }

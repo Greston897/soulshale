@@ -2,6 +2,7 @@
 //! `PlayerBucketFillEvent`.
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{LEVEL, WATERLOGGED};
 use soulshale_data::block::{BlockKind, BlockState, ids as blocks};
 use soulshale_data::item::ids as items;
 use soulshale_protocol::packets::play::serverbound::Hand;
@@ -232,18 +233,16 @@ pub(crate) fn release_mob(
 /// The bucket `pickup_block` would fill from `state`, without taking it.
 fn fill_result(state: BlockState, creative: bool) -> Option<soulshale_data::item::ItemId> {
     match state.block().info().kind {
-        BlockKind::LiquidBlock if state.int("level") == Some(0) => {
-            Some(if state.is(blocks::LAVA) {
-                items::LAVA_BUCKET
-            } else {
-                items::WATER_BUCKET
-            })
-        }
+        BlockKind::LiquidBlock if state.get(LEVEL) == Some(0) => Some(if state.is(blocks::LAVA) {
+            items::LAVA_BUCKET
+        } else {
+            items::WATER_BUCKET
+        }),
         BlockKind::LiquidBlock => None,
         BlockKind::PowderSnowBlock => Some(items::POWDER_SNOW_BUCKET),
         BlockKind::BubbleColumnBlock => Some(items::WATER_BUCKET),
         _ if state.is(blocks::BARRIER) && !creative => None,
-        _ if state.flag("waterlogged") => Some(items::WATER_BUCKET),
+        _ if state.flag(WATERLOGGED) => Some(items::WATER_BUCKET),
         _ => None,
     }
 }

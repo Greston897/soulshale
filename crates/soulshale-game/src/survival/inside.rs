@@ -12,9 +12,9 @@
 
 use soulshale_base::math::floor;
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::property::LEVEL;
 use soulshale_data::block::{BlockKind, BlockState};
 use soulshale_world::entity::Dimensions;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::blocks::{BlockAccess, BlockFacts, fluid_height};
 
@@ -275,7 +275,7 @@ impl Walker<'_> {
             BlockKind::TripWireBlock | BlockKind::EndPortalBlock => shapes(None),
             BlockKind::LavaCauldronBlock => shapes(Some(content(15.0))),
             BlockKind::LayeredCauldronBlock => {
-                let level = state.int("level").unwrap_or(1);
+                let level = state.get(LEVEL).unwrap_or(1);
                 shapes(Some(content(f64::from(6 + level * 3))))
             }
             BlockKind::PowderSnowBlock if self.fast_fall => self.collided(

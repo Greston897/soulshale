@@ -2,6 +2,8 @@
 
 use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::ids;
+use soulshale_data::block::property::{AGE, CHARGES, DOUBLE_BLOCK_HALF, FACING, HONEY_LEVEL};
+use soulshale_data::block::values::DoubleBlockHalf;
 use soulshale_data::item::ids as items;
 use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
@@ -22,9 +24,7 @@ fn stack(item: soulshale_data::item::ItemId, count: i32) -> ItemStack {
 /// A flat level with an east-facing dispenser holding `contents` from slot 0 on.
 fn level_with(contents: &[ItemStack]) -> Level {
     let mut level = flat_level();
-    let state = ids::DISPENSER
-        .default_state()
-        .set_direction("facing", Direction::East);
+    let state = ids::DISPENSER.default_state().set(FACING, Direction::East);
     assert!(level.set_block(DISPENSER, state, update::ALL));
     let items = container::items_mut(&mut level, DISPENSER).expect("dispenser block entity");
     for (slot, stack) in items.iter_mut().zip(contents) {
@@ -156,7 +156,7 @@ fn bone_meal_grows_crops_and_fails_on_stone() {
     level.set_block(TARGET.below(), ids::FARMLAND.default_state(), update::ALL);
     level.set_block(TARGET, ids::WHEAT.default_state(), update::ALL);
     fire(&mut level);
-    let age = level.block(TARGET).int("age").unwrap_or(0);
+    let age = level.block(TARGET).get(AGE).unwrap_or(0);
     assert!((2..=5).contains(&age), "age {age}");
     assert_eq!(contents(&level), vec![stack(items::BONE_MEAL, 1)]);
     assert!(events(&mut level).contains(&1505));
@@ -175,7 +175,10 @@ fn bone_meal_turns_grass_into_tall_grass() {
     fire(&mut level);
     assert!(level.block(TARGET).is(ids::TALL_GRASS));
     assert!(level.block(TARGET.above()).is(ids::TALL_GRASS));
-    assert_eq!(level.block(TARGET.above()).value("half"), Some("upper"));
+    assert_eq!(
+        level.block(TARGET.above()).get(DOUBLE_BLOCK_HALF),
+        Some(DoubleBlockHalf::Upper)
+    );
 }
 
 #[test]
@@ -190,10 +193,10 @@ fn flint_and_steel_lights_fire_and_wears_out() {
 #[test]
 fn shears_harvest_a_full_beehive() {
     let mut level = level_with(&[stack(items::SHEARS, 1)]);
-    let hive = ids::BEEHIVE.default_state().set_int("honey_level", 5);
+    let hive = ids::BEEHIVE.default_state().set(HONEY_LEVEL, 5);
     level.set_block(TARGET, hive, update::ALL);
     fire(&mut level);
-    assert_eq!(level.block(TARGET).int("honey_level"), Some(0));
+    assert_eq!(level.block(TARGET).get(HONEY_LEVEL), Some(0));
     assert_eq!(items_on_ground(&level), 1);
     assert_eq!(item::damage(&contents(&level)[0]), 1);
     // An empty hive: the shears fail and keep their durability.
@@ -208,19 +211,19 @@ fn honeycomb_waxes_copper_and_glowstone_charges_anchors() {
     let mut level = level_with(&[stack(items::HONEYCOMB, 1)]);
     let stairs = ids::EXPOSED_CUT_COPPER_STAIRS
         .default_state()
-        .set_direction("facing", Direction::South);
+        .set(FACING, Direction::South);
     level.set_block(TARGET, stairs, update::ALL);
     fire(&mut level);
     let got = &contents(&level);
     assert!(got.is_empty(), "{got:?}");
     let waxed = level.block(TARGET);
     assert!(waxed.is(ids::WAXED_EXPOSED_CUT_COPPER_STAIRS));
-    assert_eq!(waxed.direction("facing"), Some(Direction::South));
+    assert_eq!(waxed.get(FACING), Some(Direction::South));
 
     let mut level = level_with(&[stack(items::GLOWSTONE, 1)]);
     level.set_block(TARGET, ids::RESPAWN_ANCHOR.default_state(), update::ALL);
     fire(&mut level);
-    assert_eq!(level.block(TARGET).int("charges"), Some(1));
+    assert_eq!(level.block(TARGET).get(CHARGES), Some(1));
     let got = &contents(&level);
     assert!(got.is_empty(), "{got:?}");
 }
@@ -257,7 +260,7 @@ fn shulker_box_is_placed_with_its_name() {
     let placed = level.block(TARGET);
     assert!(placed.is(ids::BLUE_SHULKER_BOX));
     // The block below the target is not empty: the box is placed on the up face.
-    assert_eq!(placed.direction("facing"), Some(Direction::Up));
+    assert_eq!(placed.get(FACING), Some(Direction::Up));
     let got = &contents(&level);
     assert!(got.is_empty(), "{got:?}");
     match level.block_entity(TARGET) {

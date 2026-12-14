@@ -29,6 +29,8 @@ use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, ChunkPos, SectionPos};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::PART;
+use soulshale_data::block::values::BedPart;
 use soulshale_nbt::{Compound, List, Tag};
 
 mod sections;
@@ -173,7 +175,7 @@ fn by_state() -> &'static [u8] {
             };
             for s in info.first_state..info.first_state + info.state_count {
                 let state = BlockState(s);
-                if ty == PoiType::Home && state.value("part") != Some("head") {
+                if ty == PoiType::Home && state.get(PART) != Some(BedPart::Head) {
                     continue;
                 }
                 table[usize::from(s)] = ty as u8;
@@ -979,8 +981,8 @@ mod tests {
         assert_eq!(PoiType::of_state(state("composter")), Some(PoiType::Farmer));
         assert_eq!(PoiType::of_state(state("bell")), Some(PoiType::Meeting));
         let bed = state("red_bed");
-        let head = bed.with("part", "head").expect("head");
-        let foot = bed.with("part", "foot").expect("foot");
+        let head = bed.with(PART, BedPart::Head).expect("head");
+        let foot = bed.with(PART, BedPart::Foot).expect("foot");
         assert_eq!(PoiType::of_state(head), Some(PoiType::Home));
         assert_eq!(PoiType::of_state(foot), None);
         assert_eq!(PoiType::of_state(state("stone")), None);

@@ -8,6 +8,7 @@
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::AGE;
 use soulshale_world::entity::EntityId;
 
 use super::{G, Goal as FamGoal, MeleeKind, SpawnContext, TemptItems, common, fam, st, st_mut};
@@ -368,7 +369,7 @@ fn raid_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
         return false;
     }
     let crop = t.level.block(BlockPos::new(pos.x, pos.y + 1, pos.z));
-    crop.block().name() == "minecraft:carrots" && crop.value("age") == Some("7")
+    crop.block().name() == "minecraft:carrots" && crop.get(AGE) == Some(7)
 }
 
 pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
@@ -466,11 +467,11 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             if base.reached_target {
                 let crop = t.level.block(target);
                 if *can_raid && crop.block().name() == "minecraft:carrots" {
-                    let age: i32 = crop.value("age").and_then(|a| a.parse().ok()).unwrap_or(0);
+                    let age: i32 = crop.get(AGE).unwrap_or(0);
                     let eaten = if age == 0 {
                         Some(soulshale_data::block::BlockState::AIR)
                     } else {
-                        crop.with("age", &(age - 1).to_string())
+                        crop.with(AGE, age - 1)
                     };
                     if eaten.is_some_and(|s| !t.may_change_block(target, s)) {
                         // a plugin keeps the carrots
@@ -482,7 +483,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                             soulshale_data::block::BlockState::AIR,
                             2,
                         ));
-                    } else if let Some(s) = crop.with("age", &(age - 1).to_string()) {
+                    } else if let Some(s) = crop.with(AGE, age - 1) {
                         t.cx.actions
                             .push(crate::mob::WorldAction::SetBlock(target, s, 2));
                         let block_change = crate::level::game_event::events().block_change;

@@ -2,9 +2,10 @@
 //! ([`crate::hooks::GameHooks::event_level`]): a hopper or dropper move goes on only on what
 //! is still there, and never puts a stack copied before the event back.
 
+use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::FACING;
 use std::sync::Arc;
 
-use soulshale_base::BlockPos;
 use soulshale_data::block::ids;
 use soulshale_data::item::ids as items;
 
@@ -111,7 +112,7 @@ fn emptied_suck_source_moves_nothing() {
 fn dropper_keeps_what_the_handler_left() {
     let mut level = flat_level();
     place(&mut level, BELOW, ids::CHEST);
-    let facing_down = ids::DROPPER.default_state().with("facing", "down");
+    let facing_down = ids::DROPPER.default_state().with(FACING, Direction::Down);
     level.set_block(HOPPER, facing_down.expect("state"), update::ALL);
     put(&mut level, HOPPER, 0, 5);
     level.set_hooks(Arc::new(OnMove(|level| put(level, HOPPER, 0, 0))));

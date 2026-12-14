@@ -1,6 +1,8 @@
 //! `StructureTemplate`: a template loaded from a data pack's `.nbt` file and its placement.
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::ORIENTATION;
+use soulshale_data::block::values::FrontAndTop;
 use std::sync::OnceLock;
 
 use rustc_hash::FxHashSet;
@@ -11,9 +13,7 @@ use soulshale_nbt::{Compound, List, Tag};
 use super::bounding_box::BoundingBox;
 use super::liquid::{is_liquid_block_container, is_source, place_liquid};
 use super::settings::{StructurePlaceSettings, TemplateRandom};
-use super::transform::{
-    Mirror, Rotation, direction_by_name, mirror_state, rotate_state, transform, transform_vec3,
-};
+use super::transform::{Mirror, Rotation, mirror_state, rotate_state, transform, transform_vec3};
 use super::voxel::BitSetVoxelShape;
 use crate::Error;
 use crate::behaviour;
@@ -89,10 +89,7 @@ pub struct JigsawBlockInfo {
 
 /// `JigsawBlock.getFrontFacing(state)`: the front of the `orientation` property.
 pub fn jigsaw_front(state: BlockState) -> Option<Direction> {
-    state
-        .value("orientation")
-        .and_then(|o| o.split_once('_'))
-        .and_then(|(front, _)| direction_by_name(front))
+    state.get(ORIENTATION).map(FrontAndTop::front)
 }
 
 impl JigsawBlockInfo {
@@ -478,7 +475,7 @@ fn read_block_state(tag: &Compound) -> BlockState {
     if let Some(Tag::Compound(properties)) = tag.get("properties") {
         for (name, value) in properties.iter() {
             if let Some(value) = value.as_str() {
-                state = state.with(name, value).unwrap_or(state);
+                state = state.with_by_name(name, value).unwrap_or(state);
             }
         }
     }

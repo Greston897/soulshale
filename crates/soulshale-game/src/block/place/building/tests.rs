@@ -1,4 +1,6 @@
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{FACING, LAYERS, SLAB_TYPE};
+use soulshale_data::block::values::SlabType;
 
 use super::super::tests::*;
 use super::super::{can_survive, destroy_extra, placed_extra, state_for_placement};
@@ -82,7 +84,7 @@ fn stairs_form_corners_with_neighbours() {
     // A stair facing east north of the new one, the new one facing north: outer corner.
     let east_stair = block("oak_stairs")
         .default_state()
-        .set_dir("facing", Direction::East);
+        .set(FACING, Direction::East);
     level.set(BlockPos::new(0, 65, -1), east_stair);
     let c = ctx(&level, "oak_stairs", GROUND, Direction::Up, 180.0, 30.0);
     assert_state(
@@ -130,7 +132,9 @@ fn slabs_go_top_bottom_and_double() {
     let slab_pos = BlockPos::new(0, 65, 0);
     level.set(
         slab_pos,
-        block("oak_slab").default_state().set("type", "bottom"),
+        block("oak_slab")
+            .default_state()
+            .set(SLAB_TYPE, SlabType::Bottom),
     );
     let hit = Vec3::new(0.5, 65.5, 0.5);
     let c = ctx_at(
@@ -382,9 +386,7 @@ fn chests_pair_with_a_neighbour() {
     let mut level = stone_floor();
     // Looking north: the chest faces south; a south-facing chest to the west (its clockwise
     // side) pairs as left.
-    let neighbour = block("chest")
-        .default_state()
-        .set_dir("facing", Direction::South);
+    let neighbour = block("chest").default_state().set(FACING, Direction::South);
     level.set(BlockPos::new(-1, 65, 0), neighbour);
     let c = ctx(&level, "chest", GROUND, Direction::Up, 180.0, 30.0);
     assert_state(
@@ -423,7 +425,7 @@ fn lanterns_hang_or_stand() {
 fn snow_layers_stack() {
     let mut level = stone_floor();
     let pos = BlockPos::new(0, 65, 0);
-    level.set(pos, block("snow").default_state().set_int("layers", 3));
+    level.set(pos, block("snow").default_state().set(LAYERS, 3));
     let c = ctx(&level, "snow", pos, Direction::Up, 0.0, 60.0);
     assert!(c.replace_clicked);
     assert_state(state_for_placement(&c, &level), "snow", &[("layers", "4")]);

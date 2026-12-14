@@ -89,7 +89,8 @@ impl StateMatcher {
         use crate::loot::{property_key, property_values};
         let block = state.block();
         self.0.iter().all(|(name, matcher)| {
-            let (Some(values), Some(actual)) = (property_values(block, name), state.value(name))
+            let (Some(values), Some(actual)) =
+                (property_values(block, name), state.value_by_name(name))
             else {
                 return false;
             };

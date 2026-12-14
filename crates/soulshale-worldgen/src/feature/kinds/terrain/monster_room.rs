@@ -4,10 +4,11 @@ use serde_json::Value;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::FACING;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, List, Tag};
 
-use super::{HORIZONTAL, direction_name, is, safe_set_block};
+use super::{HORIZONTAL, is, safe_set_block};
 use crate::Error;
 use crate::behaviour::{is_solid, is_solid_render};
 use crate::blocks::BlockSet;
@@ -166,20 +167,14 @@ fn reorient(level: &WorldGenRegion<'_>, pos: BlockPos, state: BlockState) -> Blo
         }
         lock
     };
-    state
-        .with("facing", direction_name(facing))
-        .unwrap_or(state)
+    state.set(FACING, facing)
 }
 
 /// The `facing` property of a horizontally facing state.
 fn horizontal_facing(state: BlockState) -> Option<Direction> {
-    Some(match state.value("facing")? {
-        "north" => Direction::North,
-        "south" => Direction::South,
-        "west" => Direction::West,
-        "east" => Direction::East,
-        _ => return None,
-    })
+    state
+        .get(FACING)
+        .filter(|d| !matches!(d, Direction::Up | Direction::Down))
 }
 
 /// `Direction.getClockWise()` for horizontal directions.

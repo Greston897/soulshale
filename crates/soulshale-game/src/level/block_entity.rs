@@ -10,6 +10,7 @@ use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::slots::BlockEntityData;
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::TRIGGERED;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_worldgen::behaviour::StateExt;
 
@@ -706,7 +707,7 @@ pub fn new_block_entity(state: BlockState) -> Option<BlockEntity> {
     } else if block == ids::CRAFTER {
         Some(BlockEntity::Crafter(Box::new(
             crate::block::crafter::Crafter {
-                triggered: state.value("triggered") == Some("true"),
+                triggered: state.get(TRIGGERED) == Some(true),
                 ..Default::default()
             },
         )))

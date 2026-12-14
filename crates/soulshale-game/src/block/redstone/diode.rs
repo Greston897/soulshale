@@ -3,6 +3,11 @@
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{
+    BITES, CHARGES, COMPARATOR_MODE, COPPER_GOLEM_POSE, DELAY, EYE, FACING, HONEY_LEVEL, LEVEL,
+    POWERED,
+};
+use soulshale_data::block::values::{ComparatorMode, CopperGolemPose};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::ticks::TickPriority;
 use soulshale_worldgen::behaviour::StateExt;
@@ -13,7 +18,7 @@ use crate::level::signal::{DIRECTIONS, is_diode, powered, wire_power};
 use crate::level::{Level, SOUND_BLOCKS, update};
 
 fn facing(state: BlockState) -> Direction {
-    state.direction("facing").unwrap_or(Direction::North)
+    state.get(FACING).unwrap_or(Direction::North)
 }
 
 fn is_comparator(state: BlockState) -> bool {
@@ -25,7 +30,7 @@ fn delay(state: BlockState) -> i32 {
     if is_comparator(state) {
         2
     } else {
-        state.int("delay").unwrap_or(1) * 2
+        state.get(DELAY).unwrap_or(1) * 2
     }
 }
 
@@ -155,7 +160,7 @@ fn clockwise(direction: Direction) -> Direction {
 }
 
 fn is_subtract(state: BlockState) -> bool {
-    state.value("mode") == Some("subtract")
+    state.get(COMPARATOR_MODE) == Some(ComparatorMode::Subtract)
 }
 
 /// `shouldTurnOn`.
@@ -206,9 +211,9 @@ pub(super) fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     let on = powered(state);
     let should = should_turn_on(level, pos, state);
     if on && !should {
-        level.set_block(pos, state.set_flag("powered", false), update::CLIENTS);
+        level.set_block(pos, state.set(POWERED, false), update::CLIENTS);
     } else if !on {
-        level.set_block(pos, state.set_flag("powered", true), update::CLIENTS);
+        level.set_block(pos, state.set(POWERED, true), update::CLIENTS);
         if !should {
             level.schedule_block_tick_with(
                 pos,
@@ -292,9 +297,9 @@ fn refresh_output_state(level: &mut Level, pos: BlockPos, state: BlockState) {
         let source_on = should_turn_on(level, pos, state);
         let is_on = powered(state);
         if is_on && !source_on {
-            level.set_block(pos, state.set_flag("powered", false), update::CLIENTS);
+            level.set_block(pos, state.set(POWERED, false), update::CLIENTS);
         } else if !is_on && source_on {
-            level.set_block(pos, state.set_flag("powered", true), update::CLIENTS);
+            level.set_block(pos, state.set(POWERED, true), update::CLIENTS);
         }
         update_neighbors_in_front(level, pos, state);
     }
@@ -351,16 +356,16 @@ pub(super) fn use_without_item(
         return Interaction::Pass;
     }
     if !is_comparator(state) {
-        let next = state.int("delay").unwrap_or(1) % 4 + 1;
-        level.set_block_and_update(pos, state.set_int("delay", next));
+        let next = state.get(DELAY).unwrap_or(1) % 4 + 1;
+        level.set_block_and_update(pos, state.set(DELAY, next));
         return Interaction::Success;
     }
     let new = state.set(
-        "mode",
+        COMPARATOR_MODE,
         if is_subtract(state) {
-            "compare"
+            ComparatorMode::Compare
         } else {
-            "subtract"
+            ComparatorMode::Subtract
         },
     );
     let pitch = if is_subtract(new) { 0.55 } else { 0.5 };
@@ -377,30 +382,29 @@ pub(super) fn use_without_item(
 pub(super) fn state_analog_output(block: BlockId) -> Option<AnalogFn> {
     let name = block.name();
     let f: AnalogFn = if block == ids::CAKE {
-        |_, s, _, _| (7 - s.int("bites").unwrap_or(0)) * 2
+        |_, s, _, _| (7 - s.get(BITES).unwrap_or(0)) * 2
     } else if name.ends_with("candle_cake") {
         |_, _, _, _| 14
     } else if block == ids::COMPOSTER
         || block == ids::WATER_CAULDRON
         || block == ids::POWDER_SNOW_CAULDRON
     {
-        |_, s, _, _| s.int("level").unwrap_or(0)
+        |_, s, _, _| s.get(LEVEL).unwrap_or(0)
     } else if block == ids::LAVA_CAULDRON {
         |_, _, _, _| 3
     } else if block == ids::END_PORTAL_FRAME {
-        |_, s, _, _| if s.flag("eye") { 15 } else { 0 }
+        |_, s, _, _| if s.flag(EYE) { 15 } else { 0 }
     } else if block == ids::RESPAWN_ANCHOR {
-        |_, s, _, _| jcast::f2i((jcast::i2f(s.int("charges").unwrap_or(0)) / 4.0 * 15.0).floor())
+        |_, s, _, _| jcast::f2i((jcast::i2f(s.get(CHARGES).unwrap_or(0)) / 4.0 * 15.0).floor())
     } else if block == ids::BEEHIVE || block == ids::BEE_NEST {
-        |_, s, _, _| s.int("honey_level").unwrap_or(0)
+        |_, s, _, _| s.get(HONEY_LEVEL).unwrap_or(0)
     } else if name.ends_with("copper_golem_statue") {
         |_, s, _, _| {
-            let pose = match s.value("copper_golem_pose") {
-                Some("standing") => 0,
-                Some("sitting") => 1,
-                Some("running") => 2,
-                Some("star") => 3,
-                _ => 0,
+            let pose = match s.get(COPPER_GOLEM_POSE) {
+                Some(CopperGolemPose::Standing) | None => 0,
+                Some(CopperGolemPose::Sitting) => 1,
+                Some(CopperGolemPose::Running) => 2,
+                Some(CopperGolemPose::Star) => 3,
             };
             pose + 1
         }

@@ -95,8 +95,8 @@ pub fn place(level: &mut Level, pos: BlockPos, input: &BlockStateArg, flags: u32
     // `overwriteWithDefinedProperties`.
     if placed != state {
         for (property, _) in &input.properties {
-            if let Some(value) = state.value(property) {
-                placed = placed.with(property, value).unwrap_or(placed);
+            if let Some(value) = state.value_by_name(property) {
+                placed = placed.with_by_name(property, value).unwrap_or(placed);
             }
         }
     }

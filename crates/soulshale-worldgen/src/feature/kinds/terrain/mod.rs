@@ -225,19 +225,6 @@ pub(crate) fn shuffled_directions<R: RandomSource>(random: &mut R) -> [Direction
     directions
 }
 
-/// The serialized name of a direction (`Direction.getSerializedName`).
-#[inline]
-pub(crate) const fn direction_name(direction: Direction) -> &'static str {
-    match direction {
-        Direction::Down => "down",
-        Direction::Up => "up",
-        Direction::North => "north",
-        Direction::South => "south",
-        Direction::West => "west",
-        Direction::East => "east",
-    }
-}
-
 /// Axis index of a direction (x = 0, y = 1, z = 2).
 #[inline]
 pub(crate) const fn axis(direction: Direction) -> usize {

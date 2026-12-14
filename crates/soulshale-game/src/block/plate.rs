@@ -8,10 +8,11 @@
 
 use soulshale_base::jcast;
 use soulshale_base::{Aabb, BlockPos, Direction};
+use soulshale_data::block::property::POWERED;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_worldgen::behaviour::PosExt;
 
 use super::{BlockBehaviour, sound_id};
 use crate::level::signal::{power, powered, with_power};
@@ -75,7 +76,7 @@ fn signal_for_state(state: BlockState) -> i32 {
 fn set_signal_for_state(state: BlockState, signal: i32) -> BlockState {
     match kind_of(state.block()) {
         Some(Kind::Weighted(_)) => with_power(state, signal),
-        _ => state.set_flag("powered", signal > 0),
+        _ => state.set(POWERED, signal > 0),
     }
 }
 

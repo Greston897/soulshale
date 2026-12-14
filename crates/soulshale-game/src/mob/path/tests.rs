@@ -2,6 +2,8 @@ use super::super::is_water;
 use super::*;
 use soulshale_base::RandomSource;
 use soulshale_data::block::ids;
+use soulshale_data::block::property::DOUBLE_BLOCK_HALF;
+use soulshale_data::block::values::DoubleBlockHalf;
 
 struct Flat;
 impl Blocks for Flat {
@@ -51,8 +53,12 @@ impl Blocks for Door {
         if pos.x == 3 && pos.y <= 66 {
             if pos.z == 0 && pos.y <= 65 {
                 let door = ids::OAK_DOOR.default_state();
-                let half = if pos.y == 64 { "lower" } else { "upper" };
-                return door.with("half", half).unwrap_or(door);
+                let half = if pos.y == 64 {
+                    DoubleBlockHalf::Lower
+                } else {
+                    DoubleBlockHalf::Upper
+                };
+                return door.set(DOUBLE_BLOCK_HALF, half);
             }
             return ids::STONE.default_state();
         }

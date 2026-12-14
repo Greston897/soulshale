@@ -21,6 +21,8 @@ mod shape;
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{EXTENDED, FACING, PISTON_TYPE};
+use soulshale_data::block::values::PistonType;
 use soulshale_data::block::{BlockId, BlockState, PushReaction, flags, ids};
 use soulshale_world::entity::EntityId;
 use soulshale_worldgen::behaviour::{PosExt, StateExt};
@@ -85,7 +87,7 @@ pub fn is_piston_base(state: BlockState) -> bool {
 
 #[inline]
 fn facing(state: BlockState) -> Direction {
-    state.direction("facing").unwrap_or(Direction::North)
+    state.get(FACING).unwrap_or(Direction::North)
 }
 
 /// `state.getPistonPushReaction()`.
@@ -130,7 +132,7 @@ pub fn is_pushable(
             PushReaction::Push => return direction == connection_direction,
             PushReaction::PushPull => {}
         }
-    } else if state.flag("extended") {
+    } else if state.flag(EXTENDED) {
         return false;
     }
     !state.has(flags::HAS_BLOCK_ENTITY)
@@ -165,7 +167,7 @@ fn can_move(level: &mut Level, pos: BlockPos, direction: Direction, extending: b
 fn check_if_extend(level: &mut Level, pos: BlockPos, state: BlockState) {
     let direction = facing(state);
     let extend = neighbor_signal(level, pos, direction);
-    let extended = state.flag("extended");
+    let extended = state.flag(EXTENDED);
     let data = direction as i32;
     if extend && !extended {
         if can_move(level, pos, direction, true) {
@@ -176,7 +178,7 @@ fn check_if_extend(level: &mut Level, pos: BlockPos, state: BlockState) {
         let pushed_state = level.block(pushed);
         let mut event = TRIGGER_CONTRACT;
         if pushed_state.is(ids::MOVING_PISTON)
-            && pushed_state.direction("facing") == Some(direction)
+            && pushed_state.get(FACING) == Some(direction)
             && let Some(BlockEntity::MovingPiston(m)) = level.block_entity(pushed)
             && m.extending
             && (m.progress(0.0) < 0.5
@@ -214,7 +216,7 @@ fn base_trigger_event(
 ) -> bool {
     let direction = facing(state);
     let sticky = state.is(ids::STICKY_PISTON);
-    let extended_state = state.set_flag("extended", true);
+    let extended_state = state.set(EXTENDED, true);
     let extend = neighbor_signal(level, pos, direction);
     if extend && (b0 == TRIGGER_CONTRACT || b0 == TRIGGER_DROP) {
         level.set_block(pos, extended_state, update::CLIENTS);
@@ -223,7 +225,11 @@ fn base_trigger_event(
     if !extend && b0 == TRIGGER_EXTEND {
         return false;
     }
-    let piston_type = if sticky { "sticky" } else { "normal" };
+    let piston_type = if sticky {
+        PistonType::Sticky
+    } else {
+        PistonType::Normal
+    };
     // Bukkit's `BlockPistonExtendEvent` / `BlockPistonRetractEvent`: a cancelled piston stays.
     if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::BlockPiston) {
         // Bukkit names the blocks the piston moves or breaks.
@@ -266,17 +272,14 @@ fn base_trigger_event(
         }
         let moving_state = ids::MOVING_PISTON
             .default_state()
-            .set_direction("facing", direction)
-            .set("type", piston_type);
+            .set(FACING, direction)
+            .set(PISTON_TYPE, piston_type);
         level.set_block(
             pos,
             moving_state,
             update::KNOWN_SHAPE | update::INVISIBLE | update::SKIP_BLOCK_ENTITY_SIDEEFFECTS,
         );
-        let base = state
-            .block()
-            .default_state()
-            .set_direction("facing", from_3d(b1 & 7));
+        let base = state.block().default_state().set(FACING, from_3d(b1 & 7));
         level.set_block_entity(
             pos,
             BlockEntity::MovingPiston(Box::new(MovingPiston::new(base, direction, false, true))),
@@ -388,9 +391,7 @@ fn move_blocks(
         let state = level.block(from);
         let pos = from.relative(push_direction);
         unmark(&mut delete, pos);
-        let moving = ids::MOVING_PISTON
-            .default_state()
-            .set_direction("facing", direction);
+        let moving = ids::MOVING_PISTON.default_state().set(FACING, direction);
         level.set_block(pos, moving, moving_flags);
         // The TNT duplication switch (D1) decides what a primed TNT block moves as.
         let moved = crate::block::tnt::piston_moved_state(level, shapes[i], state);
@@ -403,15 +404,19 @@ fn move_blocks(
         to_update.push(state);
     }
     if extending {
-        let piston_type = if sticky { "sticky" } else { "normal" };
+        let piston_type = if sticky {
+            PistonType::Sticky
+        } else {
+            PistonType::Normal
+        };
         let head = ids::PISTON_HEAD
             .default_state()
-            .set_direction("facing", direction)
-            .set("type", piston_type);
+            .set(FACING, direction)
+            .set(PISTON_TYPE, piston_type);
         let moving = ids::MOVING_PISTON
             .default_state()
-            .set_direction("facing", direction)
-            .set("type", piston_type);
+            .set(FACING, direction)
+            .set(PISTON_TYPE, piston_type);
         unmark(&mut delete, arm);
         level.set_block(arm, moving, moving_flags);
         level.set_block_entity(
@@ -485,12 +490,12 @@ fn java_hash_order(entries: &mut [(BlockPos, BlockState, bool)], max_size: usize
 
 /// `PistonHeadBlock.isFittingBase(armState, potentialBase)`.
 fn is_fitting_base(arm: BlockState, base: BlockState) -> bool {
-    let block = if arm.value("type") == Some("sticky") {
+    let block = if arm.get(PISTON_TYPE) == Some(PistonType::Sticky) {
         ids::STICKY_PISTON
     } else {
         ids::PISTON
     };
-    base.is(block) && base.flag("extended") && base.direction("facing") == arm.direction("facing")
+    base.is(block) && base.flag(EXTENDED) && base.get(FACING) == arm.get(FACING)
 }
 
 fn head_affect_neighbors_after_removal(
@@ -540,7 +545,7 @@ pub fn head_player_will_destroy(
 pub fn moving_destroyed(level: &mut Level, pos: BlockPos, state: BlockState) {
     let base = pos.relative(facing(state).opposite());
     let base_state = level.block(base);
-    if is_piston_base(base_state) && base_state.flag("extended") {
+    if is_piston_base(base_state) && base_state.flag(EXTENDED) {
         level.remove_block(base, false);
     }
 }
@@ -573,8 +578,8 @@ fn moving_affect_neighbors_after_removal(
     let base = pos.relative(direction.opposite());
     let base_state = level.block(base);
     if is_piston_base(base_state)
-        && base_state.flag("extended")
-        && base_state.direction("facing") == Some(direction)
+        && base_state.flag(EXTENDED)
+        && base_state.get(FACING) == Some(direction)
     {
         level.destroy_block(base, true, None);
     }

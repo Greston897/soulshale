@@ -2,6 +2,7 @@
 //! as component values (`profile`, `note_block_sound`, `banner_patterns`, `custom_name`).
 
 use soulshale_data::block::BlockId;
+use soulshale_data::block::property::POWERED;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::components::ids;
 use soulshale_protocol::text::Component;
@@ -149,12 +150,11 @@ pub(super) fn skull_neighbor_changed(
     _source: BlockId,
     _moved: bool,
 ) {
-    use soulshale_worldgen::behaviour::StateExt;
     let signal = level.has_neighbor_signal(pos);
-    if state.flag("powered") != signal {
+    if state.flag(POWERED) != signal {
         level.set_block(
             pos,
-            state.set_flag("powered", signal),
+            state.set(POWERED, signal),
             crate::level::update::CLIENTS,
         );
     }

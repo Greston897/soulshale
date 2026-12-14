@@ -6,6 +6,8 @@ use crate::level::{BlockEntity, Level};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::CHEST_TYPE;
+use soulshale_data::block::values::ChestType;
 
 /// A block container as `HopperBlockEntity.getContainerAt` sees it: one block entity or a
 /// double chest (`CompoundContainer`, first half first).
@@ -33,7 +35,7 @@ impl ContainerRef {
             Some(Kind::Chest | Kind::TrappedChest)
         ) && let Some(other) = double_chest_partner(level, state, pos)
         {
-            return Some(if state.value("type") == Some("right") {
+            return Some(if state.get(CHEST_TYPE) == Some(ChestType::Right) {
                 ContainerRef::Double(pos, other)
             } else {
                 ContainerRef::Double(other, pos)

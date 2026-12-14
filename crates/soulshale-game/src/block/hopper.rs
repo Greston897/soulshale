@@ -7,6 +7,7 @@
 
 use crate::hooks::EventKind;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{ENABLED, FACING};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_worldgen::behaviour::StateExt;
 
@@ -93,7 +94,7 @@ fn entity_inside(
     let Some(BlockEntity::Hopper(hopper)) = level.block_entity(pos) else {
         return;
     };
-    if hopper.cooldown_time > 0 || !state.flag("enabled") {
+    if hopper.cooldown_time > 0 || !state.flag(ENABLED) {
         return;
     }
     let changed = transfer_with(level, pos, state, |level| {
@@ -129,12 +130,8 @@ fn neighbor_changed(
 /// `HopperBlock.checkPoweredState`: enabled without a signal.
 fn check_powered_state(level: &mut Level, pos: BlockPos, state: BlockState) {
     let should_be_on = !level.has_neighbor_signal(pos);
-    if should_be_on != state.flag("enabled") {
-        level.set_block(
-            pos,
-            state.set_flag("enabled", should_be_on),
-            update::CLIENTS,
-        );
+    if should_be_on != state.flag(ENABLED) {
+        level.set_block(pos, state.set(ENABLED, should_be_on), update::CLIENTS);
     }
 }
 
@@ -158,7 +155,7 @@ pub fn push_items_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     hopper.cooldown_time = 0;
     let sleeping = hopper.sleep.is_asleep();
     // `tryMoveItems`.
-    if state.flag("enabled")
+    if state.flag(ENABLED)
         && !(sleeping && sleep::asleep(level, pos, state))
         && try_move(level, pos, state)
     {
@@ -225,7 +222,7 @@ fn hopper_items(level: &Level, pos: BlockPos) -> Option<&[ItemStack]> {
 
 /// `ejectItems`: one item of the first slot that fits goes into the container in front.
 fn eject_items(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
-    let facing = state.direction("facing").unwrap_or(Direction::Down);
+    let facing = state.get(FACING).unwrap_or(Direction::Down);
     let front = pos.relative(facing);
     let target = ContainerRef::at_point(level, center(front));
     let Some(target) = search_event(level, pos, front, true, target) else {

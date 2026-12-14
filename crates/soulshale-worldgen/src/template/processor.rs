@@ -1,7 +1,9 @@
 //! Structure processors (`StructureProcessor`, registry `worldgen/structure_processor`) and
 //! processor lists (`StructureProcessorList`, registry `worldgen/processor_list`).
 
-use soulshale_base::jcast;
+use soulshale_base::{Direction, jcast};
+use soulshale_data::block::property::{FACING, HALF};
+use soulshale_data::block::values::Half;
 use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
@@ -412,13 +414,18 @@ impl BlockAge<'_> {
 
 /// `BlockAgeProcessor.getRandomFacingStairs`: a random horizontal facing, then a random half.
 fn random_facing_stairs(random: &mut dyn TemplateRandom, stairs: BlockId) -> BlockState {
-    const FACINGS: [&str; 4] = ["north", "east", "south", "west"];
-    const HALVES: [&str; 2] = ["top", "bottom"];
+    const FACINGS: [Direction; 4] = [
+        Direction::North,
+        Direction::East,
+        Direction::South,
+        Direction::West,
+    ];
+    const HALVES: [Half; 2] = [Half::Top, Half::Bottom];
     let state = stairs.default_state();
     let facing = FACINGS[jcast::index(random.next_int(4))];
-    let state = state.with("facing", facing).unwrap_or(state);
+    let state = state.set(FACING, facing);
     let half = HALVES[jcast::index(random.next_int(2))];
-    state.with("half", half).unwrap_or(state)
+    state.set(HALF, half)
 }
 
 /// `Block.withPropertiesOf(source)`: the block's default state with every property of `source`
@@ -427,7 +434,7 @@ pub fn with_properties_of(block: BlockId, source: BlockState) -> BlockState {
     source
         .properties()
         .fold(block.default_state(), |state, (name, value)| {
-            state.with(name, value).unwrap_or(state)
+            state.with_by_name(name, value).unwrap_or(state)
         })
 }
 
@@ -464,8 +471,8 @@ fn blackstone_replace(info: StructureBlockInfo) -> StructureBlockInfo {
     let old = info.state;
     let mut state = replacement.default_state();
     for property in ["facing", "half", "type"] {
-        if let Some(value) = old.value(property) {
-            state = state.with(property, value).unwrap_or(state);
+        if let Some(value) = old.value_by_name(property) {
+            state = state.with_by_name(property, value).unwrap_or(state);
         }
     }
     StructureBlockInfo { state, ..info }

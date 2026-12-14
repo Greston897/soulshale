@@ -5,9 +5,11 @@
 use soulshale_base::BlockPos;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
+use soulshale_data::block::property::{INSTRUMENT, NOTE, POWERED};
+use soulshale_data::block::values::NoteBlockInstrument;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_worldgen::behaviour::PosExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::ItemStack;
@@ -47,7 +49,9 @@ fn use_item_on(
 
 /// The instrument of a note block state.
 fn instrument(state: BlockState) -> &'static str {
-    state.value("instrument").unwrap_or("harp")
+    state
+        .get(INSTRUMENT)
+        .map_or("harp", NoteBlockInstrument::name)
 }
 
 /// `NoteBlockInstrument.worksAboveNoteBlock()`: mob heads and custom heads.
@@ -66,11 +70,11 @@ pub fn pitch_from_note(note: i32) -> f32 {
 /// `NoteBlock.neighborChanged`: a rising signal plays the note.
 fn neighbor_changed(level: &mut Level, state: BlockState, pos: BlockPos, _: BlockId, _: bool) {
     let signal = level.has_neighbor_signal(pos);
-    if signal != state.flag("powered") {
+    if signal != state.flag(POWERED) {
         if signal {
             play_note(level, None, state, pos);
         }
-        level.set_block_and_update(pos, state.set_flag("powered", signal));
+        level.set_block_and_update(pos, state.set(POWERED, signal));
     }
 }
 
@@ -79,7 +83,7 @@ fn play_note(level: &mut Level, source: Option<EntityId>, state: BlockState, pos
     if works_above_note_block(instrument(state)) || level.block(pos.above()).is_air() {
         // `NOTE_PLAY` (Bukkit's `NotePlayEvent`): a plugin may cancel or retune it; a
         // changed note travels as the block event's parameter (note + 1).
-        let note = i32::from(state.value_index("note").unwrap_or(0));
+        let note = state.get(NOTE).unwrap_or(0);
         let mut param = 0;
         if let Some(ev) =
             crate::block::hook_events::fire(level, crate::hooks::EventKind::NotePlay, |base| {
@@ -110,8 +114,8 @@ fn use_without_item(
     pos: BlockPos,
     context: &UseContext,
 ) -> Interaction {
-    let note = state.value_index("note").unwrap_or(0);
-    let state = state.with_index("note", (note + 1) % 25).unwrap_or(state);
+    let note = state.get(NOTE).unwrap_or(0);
+    let state = state.set(NOTE, (note + 1) % 25);
     level.set_block_and_update(pos, state);
     play_note(level, Some(context.player), state, pos);
     level.award_stat(context.player, crate::stats::custom::TUNE_NOTEBLOCK, 1);
@@ -126,7 +130,7 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, pa
     } else if param > 0 {
         pitch_from_note(param - 1)
     } else {
-        pitch_from_note(i32::from(state.value_index("note").unwrap_or(0)))
+        pitch_from_note(state.get(NOTE).unwrap_or(0))
     };
     let mut direct = None;
     let sound = match instrument {

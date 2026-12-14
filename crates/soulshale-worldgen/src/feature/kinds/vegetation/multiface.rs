@@ -5,12 +5,12 @@
 use serde_json::Value;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::WATERLOGGED;
 use soulshale_data::block::{BlockId, BlockState, Shape, flags as block_flags, ids};
 
-use super::util::{
-    axis, bool_value, dist_manhattan, is_water_fluid, is_water_source, shuffle, with_bool,
-};
+use super::util::{axis, dist_manhattan, is_water_fluid, is_water_source, shuffle};
 use crate::Error;
+use crate::behaviour::direction_property;
 use crate::behaviour::{SupportType, can_be_replaced, is_face_sturdy};
 use crate::blocks::BlockSet;
 use crate::feature::region::WorldGenRegion;
@@ -20,11 +20,9 @@ use crate::feature::{
 use soulshale_data::registry::qualify;
 
 /// `PipeBlock.PROPERTY_BY_DIRECTION` names, indexed by `Direction` ordinal.
-const FACE_PROPERTY: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
-
 /// `MultifaceBlock.hasFace(state, direction)`.
 fn has_face(state: BlockState, direction: Direction) -> bool {
-    bool_value(state, FACE_PROPERTY[direction as usize])
+    state.flag(direction_property(direction))
 }
 
 /// `Block.isFaceFull(shape, face)`: the shape's slice at the `face` side of the block covers
@@ -193,11 +191,11 @@ impl SpreadableBlock {
         let state = if old.block() == self.block {
             old
         } else if is_water_source(old.fluid_state()) {
-            with_bool(self.block.default_state(), "waterlogged", true)
+            self.block.default_state().set(WATERLOGGED, true)
         } else {
             self.block.default_state()
         };
-        Some(with_bool(state, FACE_PROPERTY[direction as usize], true))
+        Some(state.set(direction_property(direction), true))
     }
 
     /// `SpreadConfig.isOtherBlockValidAsSource(state)`.

@@ -6,6 +6,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::LIT;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::EntityId;
 
@@ -388,7 +389,7 @@ fn nearest_repellent(t: &Tick<'_, '_>) -> Option<BlockPos> {
         let state = t.level.block(p);
         let mut ok = tags.piglin_repellents.contains(state);
         if ok && state.block().name() == "minecraft:soul_campfire" {
-            ok = state.value("lit") == Some("true");
+            ok = state.get(LIT) == Some(true);
         }
         if ok {
             found = Some(p);

@@ -32,6 +32,7 @@
 use soulshale_base::hash::FxHashSet;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::LIT;
 use soulshale_data::block::{BlockKind, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::EntityId;
@@ -817,13 +818,9 @@ impl Level {
             BlockKind::BellBlock => {
                 crate::block::bell::attempt_to_ring(self, None, pos, None);
             }
-            BlockKind::CandleBlock | BlockKind::CandleCakeBlock if state.flag("lit") => {
+            BlockKind::CandleBlock | BlockKind::CandleCakeBlock if state.flag(LIT) => {
                 // `AbstractCandleBlock.extinguish(null, ...)`; the smoke is the client's.
-                self.set_block(
-                    pos,
-                    state.set_flag("lit", false),
-                    update::ALL | update::IMMEDIATE,
-                );
+                self.set_block(pos, state.set(LIT, false), update::ALL | update::IMMEDIATE);
                 let sound = crate::block::sound_id("block.candle.extinguish");
                 self.play_block_sound(None, pos, sound, crate::level::SOUND_BLOCKS, 1.0, 1.0);
                 let event = super::game_event::events().block_change;

@@ -8,6 +8,7 @@
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{POWER, POWERED};
 use soulshale_data::block::{BlockState, flags, ids};
 use soulshale_worldgen::behaviour::StateExt;
 
@@ -263,14 +264,14 @@ pub fn wire_power(state: BlockState) -> i32 {
                 .index(state),
         );
     }
-    i32::from(state.value_index("power").unwrap_or(0))
+    state.get(POWER).unwrap_or(0)
 }
 
 /// `state.getValue(POWER)` of any block with a `power` property (wire, daylight detectors,
 /// weighted plates, sculk sensors, target blocks).
 #[inline]
 pub fn power(state: BlockState) -> i32 {
-    i32::from(state.value_index("power").unwrap_or(0))
+    state.get(POWER).unwrap_or(0)
 }
 
 /// `state.setValue(POWER, power)`.
@@ -280,13 +281,11 @@ pub fn with_power(state: BlockState, power: i32) -> BlockState {
         let property = soulshale_worldgen::behaviour::wire_properties().power;
         return property.with_index(state, jcast::i2c(power.clamp(0, 15)));
     }
-    state
-        .with_index("power", jcast::i2c(power.clamp(0, 15)))
-        .unwrap_or(state)
+    state.set(POWER, power.clamp(0, 15))
 }
 
 /// `state.getValue(POWERED)`.
 #[inline]
 pub fn powered(state: BlockState) -> bool {
-    state.flag("powered")
+    state.flag(POWERED)
 }

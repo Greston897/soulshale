@@ -15,6 +15,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use soulshale_data::block::property::{AXIS, CREAKING_HEART_STATE, LEVEL, NATURAL, WATERLOGGED};
+use soulshale_data::block::values::CreakingHeartState;
 use std::collections::VecDeque;
 
 use soulshale_base::hash::FxHashSet;
@@ -123,24 +125,22 @@ fn heart_mut(level: &mut Level, pos: BlockPos) -> Option<&mut CreakingHeart> {
     }
 }
 
-fn heart_state(state: BlockState) -> &'static str {
-    match state.value("creaking_heart_state") {
-        Some("awake") => "awake",
-        Some("dormant") => "dormant",
-        _ => "uprooted",
-    }
+fn heart_state(state: BlockState) -> CreakingHeartState {
+    state
+        .get(CREAKING_HEART_STATE)
+        .unwrap_or(CreakingHeartState::Uprooted)
 }
 
 /// `CreakingHeartBlock.hasRequiredLogs`: pale oak logs of the heart's axis on both sides.
 pub fn has_required_logs(level: &Level, state: BlockState, pos: BlockPos) -> bool {
-    let Some(axis) = util::StateExt::get_axis(state, "axis") else {
+    let Some(axis) = state.get(AXIS) else {
         return false;
     };
     [util::from_axis(axis, false), util::from_axis(axis, true)]
         .into_iter()
         .all(|d| {
             let n = level.block(pos.relative(d));
-            tags::PALE_OAK_LOGS.has(n) && util::StateExt::get_axis(n, "axis") == Some(axis)
+            tags::PALE_OAK_LOGS.has(n) && n.get(AXIS) == Some(axis)
         })
 }
 
@@ -155,13 +155,13 @@ fn creaking_active(level: &Level, pos: BlockPos) -> bool {
 
 /// `CreakingHeartBlock.updateState`: an uprooted heart between logs becomes awake or dormant.
 fn update_state(level: &Level, state: BlockState, pos: BlockPos) -> BlockState {
-    if has_required_logs(level, state, pos) && heart_state(state) == "uprooted" {
+    if has_required_logs(level, state, pos) && heart_state(state) == CreakingHeartState::Uprooted {
         state.set(
-            "creaking_heart_state",
+            CREAKING_HEART_STATE,
             if creaking_active(level, pos) {
-                "awake"
+                CreakingHeartState::Awake
             } else {
-                "dormant"
+                CreakingHeartState::Dormant
             },
         )
     } else {
@@ -172,10 +172,10 @@ fn update_state(level: &Level, state: BlockState, pos: BlockPos) -> BlockState {
 /// `CreakingHeartBlock.getStateForPlacement` after the shape: awake at night.
 pub fn placement_state(level: &Level, state: BlockState, pos: BlockPos) -> BlockState {
     if state.is(ids::CREAKING_HEART)
-        && heart_state(state) == "dormant"
+        && heart_state(state) == CreakingHeartState::Dormant
         && creaking_active(level, pos)
     {
-        state.set("creaking_heart_state", "awake")
+        state.set(CREAKING_HEART_STATE, CreakingHeartState::Awake)
     } else {
         state
     }
@@ -191,7 +191,7 @@ fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
 
 /// `CreakingHeartBlock.getAnalogOutputSignal`.
 fn analog_output(level: &Level, state: BlockState, pos: BlockPos, _: Direction) -> i32 {
-    if heart_state(state) == "uprooted" {
+    if heart_state(state) == CreakingHeartState::Uprooted {
         return 0;
     }
     heart(level, pos).map_or(0, |h| h.output_signal)
@@ -297,7 +297,7 @@ fn compute_output(level: &mut Level, pos: BlockPos) -> i32 {
 /// `CreakingHeartBlockEntity.serverTick`. An uprooted heart has no ticker in Vanilla
 /// (`getTicker`); here it skips the tick.
 pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
-    if heart_state(state) == "uprooted" {
+    if heart_state(state) == CreakingHeartState::Uprooted {
         return;
     }
     let Some(h) = heart_mut(level, pos) else {
@@ -328,14 +328,14 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     let updated = update_creaking_state(level, state, pos);
     if updated != state {
         level.set_block_and_update(pos, updated);
-        if heart_state(updated) == "uprooted" {
+        if heart_state(updated) == CreakingHeartState::Uprooted {
             return;
         }
     }
     let has_info = heart(level, pos).is_some_and(|h| h.creaking.is_some());
     if !has_info {
         let env = level.spawner_env;
-        if heart_state(updated) == "awake"
+        if heart_state(updated) == CreakingHeartState::Awake
             && env.spawn_mobs
             && env.spawn_monsters
             && env.difficulty != crate::survival::rules::Difficulty::Peaceful
@@ -486,14 +486,14 @@ fn tick_emitter(level: &mut Level, pos: BlockPos) {
 fn update_creaking_state(level: &Level, state: BlockState, pos: BlockPos) -> BlockState {
     let no_info = heart(level, pos).is_none_or(|h| h.creaking.is_none());
     if !has_required_logs(level, state, pos) && no_info {
-        state.set("creaking_heart_state", "uprooted")
+        state.set(CREAKING_HEART_STATE, CreakingHeartState::Uprooted)
     } else {
         state.set(
-            "creaking_heart_state",
+            CREAKING_HEART_STATE,
             if creaking_active(level, pos) {
-                "awake"
+                CreakingHeartState::Awake
             } else {
-                "dormant"
+                CreakingHeartState::Dormant
             },
         )
     }
@@ -646,7 +646,7 @@ pub fn creaking_hurt(level: &mut Level, pos: BlockPos) {
     }
     emit_particles(level, pos, 20, false);
     let state = level.block(pos);
-    if heart_state(state) == "awake" {
+    if heart_state(state) == CreakingHeartState::Awake {
         let clumps = level.random().next_int_between_inclusive(2, 3);
         for _ in 0..clumps {
             if let Some(placed) = spread_resin(level, pos) {
@@ -702,14 +702,12 @@ fn spread_resin(level: &mut Level, start: BlockPos) -> Option<BlockPos> {
                 let opposite = dir.opposite();
                 if neighbour.is_air() {
                     neighbour = ids::RESIN_CLUMP.default_state();
-                } else if neighbour.is(ids::WATER) && neighbour.int("level") == Some(0) {
-                    neighbour = ids::RESIN_CLUMP
-                        .default_state()
-                        .set_flag("waterlogged", true);
+                } else if neighbour.is(ids::WATER) && neighbour.get(LEVEL) == Some(0) {
+                    neighbour = ids::RESIN_CLUMP.default_state().set(WATERLOGGED, true);
                 }
-                let face = util::DirExt::name(opposite);
+                let face = util::direction_property(opposite);
                 if neighbour.is(ids::RESIN_CLUMP) && !neighbour.flag(face) {
-                    level.set_block_and_update(n, neighbour.set_flag(face, true));
+                    level.set_block_and_update(n, neighbour.set(face, true));
                     return Some(n);
                 }
             }
@@ -849,7 +847,7 @@ fn creaking_sound(level: &mut Level, id: EntityId, sound: &str) {
 /// `CreakingHeartBlock.tryAwardExperience`: 20 to 24 experience for a natural heart, unless
 /// the player prevents drops or spectates.
 fn try_award_experience(level: &mut Level, state: BlockState, pos: BlockPos, prevents: bool) {
-    if prevents || !state.flag("natural") {
+    if prevents || !state.flag(NATURAL) {
         return;
     }
     let amount = level.random().next_int_between_inclusive(20, 24);
