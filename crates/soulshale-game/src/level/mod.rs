@@ -11,39 +11,40 @@
 //! - [`Level::tick`] runs the world's simulation phases in Vanilla's order (scheduled block and
 //!   fluid ticks, random ticks, block events); entities tick in the world's entity phase.
 
-pub mod attributes;
-pub mod block_entity;
-pub mod border;
-pub mod difficulty;
+pub(crate) mod attributes;
+pub(crate) mod block_entity;
+pub(crate) mod border;
+pub(crate) mod difficulty;
 mod entity_storage;
 pub use entity_storage::load_detached;
 use soulshale_base::jcast;
-pub mod explosion;
-pub mod fluid_shapes;
-pub mod forced;
-pub mod game_event;
+pub(crate) mod explosion;
+pub(crate) mod fluid_shapes;
+pub(crate) mod forced;
+pub(crate) mod game_event;
 mod generation;
-pub mod live;
-pub mod locate;
-pub mod mob_env;
+pub(crate) mod live;
+pub(crate) mod locate;
+pub(crate) mod mob_env;
 mod neighbors;
 pub use soulshale_gamedata::particle_options;
-pub mod particles;
-pub mod place;
+pub(crate) mod particles;
+pub(crate) mod place;
 pub(crate) mod redstone_memo;
 #[cfg(test)]
 pub(crate) use neighbors::STEPS as NEIGHBOR_STEPS;
-pub mod signal;
-pub mod structure_refs;
+pub(crate) mod signal;
+pub(crate) mod structure_refs;
 pub(super) mod tick;
-pub mod tiles;
-pub mod timings;
+pub(crate) mod tiles;
+pub(crate) mod timings;
 pub mod update;
-pub mod view;
+pub(crate) mod view;
 
 pub use crate::random_sequences::RandomSequences;
 
 mod block_changes;
+mod block_level;
 
 /// The loot random sequences the levels of a server share.
 pub type SharedRandomSequences = Arc<std::sync::Mutex<RandomSequences>>;
@@ -58,7 +59,6 @@ use std::sync::Arc;
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, SectionPos};
-use soulshale_block::BlockLevel;
 use soulshale_chunk::ProtoChunk;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::fluid::FluidState;
@@ -74,6 +74,31 @@ pub use block_entity::{BlockEntities, BlockEntity};
 pub use neighbors::NeighborUpdater;
 
 mod settings;
+
+pub use attributes::{LevelEnvironment, center as attributes_center};
+pub use block_entity::{
+    collect_component_with, foreign_key, read_state_codec, save_full as block_entity_save_full,
+    update_packet as block_entity_update_packet, update_tag as block_entity_update_tag,
+};
+pub use border::{MAX_CENTER_COORDINATE, MAX_SIZE, Settings, WorldBorder, initialize_packet};
+pub use explosion::{BlockInteraction, BlockResistance, ExplosionEvent, ExplosionStyle};
+pub use fluid_shapes::FluidShapes;
+pub use forced::{
+    FORCED_TICKET_LEVEL, PortalTicket, SAVED_DATA as FORCED_SAVED_DATA, SavedTickets,
+};
+pub use game_event::{GameEventContext, frequency, notification_radius};
+pub use live::{
+    EVENT_RANGE, level_event_packet, particles_reach, sound_packet, sound_range,
+    within as live_within,
+};
+pub use locate::{
+    MAX_STRUCTURE_SEARCH_RADIUS, Search, StructuresLocate, claim_structure_at, search_with_event,
+};
+pub use particles::LevelParticles;
+pub use place::PlaceArea;
+pub use structure_refs::{SAVED_DATA as STRUCTURE_REFS_SAVED_DATA, StructureReferences};
+pub use tiles::{MIN_CHUNKS, Phases, TileCosts, TileRun};
+pub use timings::{BlockCost, BlockTimings};
 
 pub use generation::Generation;
 pub use settings::{
@@ -1426,59 +1451,6 @@ impl Level {
     /// Whether `pos` lies in a chunk where blocks tick.
     pub fn is_block_ticking(&self, chunk: ChunkPos) -> bool {
         self.chunks.is_block_ticking(chunk)
-    }
-}
-
-impl BlockLevel for Level {
-    #[inline]
-    fn block(&self, pos: BlockPos) -> BlockState {
-        Level::block(self, pos)
-    }
-
-    /// While reads are pure, a read only stamps its chunk ([`Chunks::note_reads`]).
-    fn skip_neighbour_reads(&self, pos: BlockPos) -> bool {
-        if !self.chunks.reads_are_pure() {
-            return false;
-        }
-        let neighbours = soulshale_base::Direction::ALL.map(|direction| pos.relative(direction));
-        self.chunks.note_reads(
-            neighbours.into_iter().filter(|p| self.in_height(p.y)),
-            false,
-        );
-        true
-    }
-
-    fn moving_piston_boxes(&self, pos: BlockPos, out: &mut Vec<[f64; 6]>) {
-        block::piston::collision_boxes_at(&self.block_entities, pos, || self.block(pos), out);
-    }
-
-    fn min_y(&self) -> i32 {
-        Level::min_y(self)
-    }
-
-    fn raw_brightness(&self, pos: BlockPos) -> i32 {
-        Level::raw_brightness(self, pos)
-    }
-
-    fn random_int(&mut self, bound: i32) -> i32 {
-        self.random.next_int_bounded(bound)
-    }
-
-    fn schedule_block_tick(&mut self, pos: BlockPos, block: BlockId, delay: i32) {
-        Level::schedule_block_tick(self, pos, block, delay);
-    }
-
-    fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: u16) {
-        let delay = block::fluid::tick_delay(self, fluid);
-        Level::schedule_fluid_tick(self, pos, fluid, delay);
-    }
-
-    fn has_block_tick(&self, pos: BlockPos, block: BlockId) -> bool {
-        self.chunks.has_block_tick(pos, block.0)
-    }
-
-    fn comparator_output(&self, pos: BlockPos) -> i32 {
-        Level::comparator_output(self, pos)
     }
 }
 

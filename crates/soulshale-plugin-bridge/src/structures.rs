@@ -15,7 +15,7 @@ use soulshale_abi::structures::{
 };
 use soulshale_abi::{BlockBox, WorldHandle};
 use soulshale_base::BlockPos;
-use soulshale_game::block::technical::templates::PlaceSettings;
+use soulshale_game::block::PlaceSettings;
 use soulshale_plugin_host::api::{
     Caller, Error, Result, StructuresGlobal, StructuresRead, StructuresWrite,
 };

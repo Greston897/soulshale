@@ -19,7 +19,7 @@ use std::sync::mpsc;
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_chunk::ProtoChunk;
-use soulshale_game::player::chunks::PlayerChunks;
+use soulshale_game::player::PlayerChunks;
 use soulshale_protocol::SharedPacket;
 
 use super::{BlockEntityTag, Encoder, add_stored_tags, encode_packet};

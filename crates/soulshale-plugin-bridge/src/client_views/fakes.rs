@@ -249,8 +249,7 @@ fn spawn_packets(stage: &Entities, fake: &Fake) -> Vec<Arc<SharedPacket>> {
             y_head_rot: pack_degrees(p.yaw),
         },
     );
-    let mut packets =
-        soulshale_game::player::encode::encode_update(&spawn, stage).unwrap_or_default();
+    let mut packets = soulshale_game::player::encode_update(&spawn, stage).unwrap_or_default();
     equipment_packet(fake, &mut packets);
     packets
 }
@@ -475,7 +474,7 @@ pub(super) fn merge_data(
     fake.entity = entity;
     fake.nbt = merged;
     if let Some(items) =
-        entity.and_then(|e| soulshale_game::player::encode::all_entity_data(&fakes.stage, e))
+        entity.and_then(|e| soulshale_game::player::all_entity_data(&fakes.stage, e))
     {
         let packet = SharedPacket::of(&SetEntityData {
             entity_id: fake.network_id,

@@ -24,7 +24,7 @@ use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::entity::ids;
 use soulshale_game::level::{Level, update};
 use soulshale_game::mob::Environment;
-use soulshale_game::survival::rules::Difficulty;
+use soulshale_game::survival::Difficulty;
 use soulshale_server::{Server, ServerBuilder, WorldId};
 use soulshale_world::chunks::Visibility;
 use soulshale_world::entity::EntityId;
@@ -77,7 +77,7 @@ impl Capture {
     }
 }
 
-impl soulshale_game::player::sink::PacketSink for Capture {
+impl soulshale_game::player::PacketSink for Capture {
     fn send_body(&self, body: Vec<u8>) -> bool {
         self.push(body)
     }
@@ -134,7 +134,7 @@ pub struct ServerWorld {
 /// A sink for packets nobody reads.
 struct Discard;
 
-impl soulshale_game::player::sink::PacketSink for Discard {
+impl soulshale_game::player::PacketSink for Discard {
     fn send_body(&self, _: Vec<u8>) -> bool {
         true
     }
@@ -544,7 +544,7 @@ impl ServerWorld {
 
     fn add_player(&mut self, spec: &EntitySpec, index: usize) -> Result<(), String> {
         let uuid = spec.uuid(index);
-        let sink: Option<Arc<dyn soulshale_game::player::sink::PacketSink>> =
+        let sink: Option<Arc<dyn soulshale_game::player::PacketSink>> =
             if self.spec.client_view || !self.spec.client_classes.is_empty() {
                 let capture = Arc::new(Capture::default());
                 self.captures
@@ -615,7 +615,7 @@ impl ServerWorld {
                 .entities
                 .store
                 .get(id)
-                .map(|e| soulshale_game::player::movement::Body {
+                .map(|e| soulshale_game::player::Body {
                     pos: e.pos(),
                     velocity: e.velocity(),
                     y_rot: e.rot().y_rot,
@@ -632,7 +632,7 @@ impl ServerWorld {
             // to the scenario's (`setGameMode`, `previousPlayerGameType`): a creative one
             // keeps no previous mode.
             let mode = spec.game_mode()?;
-            soulshale_game::player::join::set_game_mode(p, mode, false, || {});
+            soulshale_game::player::set_game_mode(p, mode, false, || {});
             p.previous_game_mode = (mode != soulshale_config::GameMode::Creative)
                 .then_some(soulshale_config::GameMode::Creative);
             for (slot, item, count) in &spec.inventory {
@@ -969,7 +969,7 @@ impl ScenarioWorld for ServerWorld {
             }
         }
         self.seed_levels(true);
-        let inputs = soulshale_game::level::attributes::LevelEnvironment {
+        let inputs = soulshale_game::level::LevelEnvironment {
             dimension_type: "minecraft:overworld".to_owned(),
             clock_ticks: vec![self.spec.time.unwrap_or(0); 8],
             weather: Some((0.0, 0.0)),

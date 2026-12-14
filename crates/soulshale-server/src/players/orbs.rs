@@ -9,7 +9,7 @@ use super::*;
 pub(super) fn touch_orb(
     level: &mut Level,
     id: EntityId,
-    survival: &mut soulshale_game::survival::player::Survival,
+    survival: &mut soulshale_game::survival::Survival,
     inventory: &mut soulshale_game::inventory::PlayerInventory,
     reach: &soulshale_base::Aabb,
     global: &Global,

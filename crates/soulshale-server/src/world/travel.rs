@@ -18,8 +18,8 @@ use std::sync::Arc;
 
 use crate::player_list::Uuid;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
-use soulshale_game::block::portal as portal_blocks;
-use soulshale_game::mob::fam::wildlife::ender_pearl;
+use soulshale_game::block;
+use soulshale_game::mob;
 use soulshale_game::player::PlayerData;
 use soulshale_game::portal::{self, EntryPortal, PearlArrival};
 
@@ -111,7 +111,7 @@ pub(crate) struct Traveller {
     attributes: Vec<soulshale_protocol::packets::play::clientbound::UpdateAttributes>,
     /// What was sent of its synched data in `from` (none after a respawn, whose player is
     /// new): values not sent there yet go out after the arrival.
-    sent_data: Option<soulshale_game::player::data_sync::SentData>,
+    sent_data: Option<soulshale_game::player::SentData>,
 }
 
 /// Where a traveller goes in its new world.
@@ -228,13 +228,13 @@ impl ServerWorld {
     /// `getPortalPosition` and the teleport for `wait`, or tickets for the chunks that are
     /// missing; whether the wait is over.
     fn use_gateway(&mut self, wait: &mut GatewayWait) -> bool {
-        let Some(gateway) = portal_blocks::gateway(&self.level, wait.entry) else {
+        let Some(gateway) = block::portal_gateway(&self.level, wait.entry) else {
             return true;
         };
         let exit = gateway.exit;
         let needed = match (exit, gateway.exact) {
             (None, _) if self.dimension == END_DIMENSION => {
-                portal_blocks::gateway_exit_chunks(&self.level, wait.entry)
+                block::gateway_exit_chunks(&self.level, wait.entry)
             }
             (None, _) => return true,
             (Some(_), true) => Vec::new(),
@@ -257,10 +257,10 @@ impl ServerWorld {
             return false;
         }
         if exit.is_none() {
-            portal_blocks::create_gateway_exit(&mut self.level, wait.entry);
+            block::create_gateway_exit(&mut self.level, wait.entry);
         }
-        let destination = portal_blocks::gateway(&self.level, wait.entry)
-            .and_then(|gateway| portal_blocks::gateway_destination(&self.level, gateway));
+        let destination = block::portal_gateway(&self.level, wait.entry)
+            .and_then(|gateway| block::gateway_destination(&self.level, gateway));
         if let Some(pos) = destination {
             match self.gateway_event(wait.entity, pos) {
                 GatewayExit::Cancelled => {}
@@ -334,7 +334,7 @@ impl ServerWorld {
             {
                 let hooks: &dyn soulshale_game::hooks::GameHooks = &**hooks;
                 let to = soulshale_game::hooks::Place::looking(pos, rot.y_rot, rot.x_rot);
-                let Some(place) = soulshale_game::player::movement::teleport_event(
+                let Some(place) = soulshale_game::player::teleport_event(
                     Some(hooks),
                     soulshale_game::hooks::HookWorld::of(&self.level),
                     id,
@@ -348,7 +348,7 @@ impl ServerWorld {
                     turn = (place.yaw - rot.y_rot, place.pitch - rot.x_rot);
                 }
             }
-            let Some(pos) = soulshale_game::player::movement::teleport_within_world(
+            let Some(pos) = soulshale_game::player::teleport_within_world(
                 &mut self.level.entities,
                 id,
                 pos,
@@ -411,7 +411,7 @@ impl ServerWorld {
                 ..soulshale_game::hooks::Place::looking(arrival.pos, rot.y_rot, rot.x_rot)
             };
             let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
-            let Some(place) = soulshale_game::player::movement::teleport_event(
+            let Some(place) = soulshale_game::player::teleport_event(
                 Some(hooks),
                 soulshale_game::hooks::HookWorld::of(&self.level),
                 id,
@@ -501,7 +501,7 @@ impl ServerWorld {
         {
             p.survival.portal.cooldown = portal::PLAYER_PORTAL_COOLDOWN;
         }
-        ender_pearl::land(entities, &mut env, id);
+        mob::ender_pearl_land(entities, &mut env, id);
         self.level.restore_random(random);
         self.survival.deliver(&mut self.level, global, frame);
     }

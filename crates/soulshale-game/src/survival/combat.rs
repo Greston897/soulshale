@@ -349,6 +349,7 @@ fn localized_death_message(
 }
 
 /// `CombatRules.getDamageAfterAbsorb` without weapon enchantments.
+#[cfg(test)]
 pub fn damage_after_absorb(damage: f32, total_armor: f32, armor_toughness: f32) -> f32 {
     damage_after_absorb_with(damage, total_armor, armor_toughness, None)
 }

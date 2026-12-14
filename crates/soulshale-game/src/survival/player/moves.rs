@@ -701,6 +701,7 @@ pub fn shelf_mushroom_bounce(seeds: &crate::seeds::Seeds, out: &mut Vec<Effect>,
 }
 
 /// `calculateFallDamage`.
+#[cfg(test)]
 pub fn fall_damage(fall_distance: f64, multiplier: f32) -> i32 {
     fall_damage_with(fall_distance, multiplier, SAFE_FALL_DISTANCE)
 }

@@ -3,7 +3,7 @@
 //! portals, a bee's rolling override, a cube's wandering, a falling block's expiry, a
 //! phantom's spawning player, why an experience orb was added, a piglin's own items) and the
 //! states of guardians, skeletons, sulfur cubes, sniffers and witches. The game keeps them
-//! where Vanilla or Paper does; see [`soulshale_game::plugin_state::more`].
+//! where Vanilla or Paper does; see `soulshale_game::plugin_state::more`.
 
 use soulshale_abi::entities::{ActionSpec, entity_action as action, prop};
 use soulshale_abi::status;
@@ -11,12 +11,8 @@ use soulshale_abi::{Value, value_tag};
 use soulshale_base::BlockPos;
 use soulshale_data::item::ItemId;
 use soulshale_game::entities::Entities;
-use soulshale_game::mob::Kind;
-use soulshale_game::mob::boss::guardian;
-use soulshale_game::mob::fam::brainy::sniffer;
-use soulshale_game::mob::fam::illager::witch;
-use soulshale_game::mob::fam::undead::{cubes, skeletons};
-use soulshale_game::plugin_state::more::PiglinItems;
+use soulshale_game::mob::{self, Kind};
+use soulshale_game::plugin_state::PiglinItems;
 use soulshale_world::entity::EntityId;
 
 use super::entity_gaps::{block, bobber, boolean, flag, float, int, number, uuid, value, whole};
@@ -39,7 +35,7 @@ fn is_cube(k: Kind) -> bool {
 /// The mob kinds a mob property belongs to; `None` for the properties of other entities.
 fn kind_has(p: u32, k: Kind) -> Option<bool> {
     Some(match p {
-        prop::GUARDIAN_LASER_TICKS => guardian::is_guardian(k),
+        prop::GUARDIAN_LASER_TICKS => mob::is_guardian(k),
         prop::PHANTOM_SPAWNER => k == Kind::Phantom,
         prop::SKELETON_POWDER_SNOW_TICKS => k == Kind::Skeleton,
         prop::SULFUR_CUBE_FUSE => k == Kind::SulfurCube,
@@ -94,12 +90,12 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
         prop::HOOK_MAX_DISTANCE => float(f64::from(hook.max_distance)),
         prop::HOOK_RAIN_INFLUENCED => flag(hook.rain),
         prop::HOOK_SKY_INFLUENCED => flag(hook.sky),
-        prop::GUARDIAN_LASER_TICKS => int(i64::from(guardian::laser_ticks(mob()?).unwrap_or(0))),
+        prop::GUARDIAN_LASER_TICKS => int(i64::from(mob::laser_ticks(mob()?).unwrap_or(0))),
         prop::PHANTOM_SPAWNER => uuid(ents.phantom_spawner(id).unwrap_or(0)),
-        prop::SKELETON_POWDER_SNOW_TICKS => int(i64::from(
-            skeletons::powder_snow_ticks(mob()?).unwrap_or(-1),
-        )),
-        prop::SULFUR_CUBE_FUSE => int(i64::from(cubes::sulfur_fuse(mob()?).unwrap_or(-1))),
+        prop::SKELETON_POWDER_SNOW_TICKS => {
+            int(i64::from(mob::powder_snow_ticks(mob()?).unwrap_or(-1)))
+        }
+        prop::SULFUR_CUBE_FUSE => int(i64::from(mob::sulfur_fuse(mob()?).unwrap_or(-1))),
         prop::TRADER_DRINKS_MILK => flag(more.trader_milk),
         prop::TRADER_DRINKS_POTION => flag(more.trader_potion),
         prop::WITHER_PORTALS => flag(more.wither_portals),
@@ -152,14 +148,14 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
         prop::GUARDIAN_LASER_TICKS => {
             let ticks = whole(v)?;
             let m = ents.mob_mut(id).ok_or(status::NOT_FOUND)?;
-            if ticks < LASER_START || !guardian::set_laser_ticks(m, ticks) {
+            if ticks < LASER_START || !mob::set_laser_ticks(m, ticks) {
                 return Err(status::INVALID_ARGUMENT);
             }
         }
         prop::SULFUR_CUBE_FUSE => {
             let ticks = whole(v)?;
             let m = ents.mob_mut(id).ok_or(status::NOT_FOUND)?;
-            if !cubes::set_sulfur_fuse(m, ticks) {
+            if !mob::set_sulfur_fuse(m, ticks) {
                 return Err(status::INVALID_ARGUMENT);
             }
             dirty(ents, id);
@@ -261,13 +257,15 @@ pub(super) fn act(
                     1 => true,
                     _ => return Err(status::INVALID_ARGUMENT),
                 };
-                flag(sniffer::explore(t, BlockPos::new(pos.x, pos.y, pos.z), add))
+                flag(mob::sniffer_explore(
+                    t,
+                    BlockPos::new(pos.x, pos.y, pos.z),
+                    add,
+                ))
             }
             action::SNIFFER_DIG_POSITION => match arg {
-                0 => {
-                    sniffer::calculate_dig_position(t).map_or_else(|| value(value_tag::NONE), block)
-                }
-                1 => flag(sniffer::can_dig_here(t)),
+                0 => mob::calculate_dig_position(t).map_or_else(|| value(value_tag::NONE), block),
+                1 => flag(mob::can_dig_here(t)),
                 _ => return Err(status::INVALID_ARGUMENT),
             },
             action::SULFUR_CUBE_IGNITE => {
@@ -276,15 +274,15 @@ pub(super) fn act(
                     1 => true,
                     _ => return Err(status::INVALID_ARGUMENT),
                 };
-                flag(cubes::ignite(t, imminent))
+                flag(mob::cubes_ignite(t, imminent))
             }
             action::SULFUR_CUBE_SWALLOW => {
                 if stack.is_empty() {
                     return Err(status::INVALID_ARGUMENT);
                 }
-                flag(cubes::swallow(t, &stack))
+                flag(mob::cubes_swallow(t, &stack))
             }
-            _ => flag(witch::drink(t, stack)),
+            _ => flag(mob::witch_drink(t, stack)),
         })
     }))
 }
@@ -327,7 +325,7 @@ pub(super) fn act_text(
             if t.mob_ref().kind != Kind::Sniffer {
                 return Err(status::INVALID_ARGUMENT);
             }
-            let lines: Vec<String> = sniffer::explored_positions(t)
+            let lines: Vec<String> = mob::explored_positions(t)
                 .iter()
                 .map(|g| format!("{} {} {} {}", g.dimension, g.pos.x, g.pos.y, g.pos.z))
                 .collect();

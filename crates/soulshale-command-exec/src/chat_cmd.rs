@@ -5,7 +5,7 @@
 use crate::syntax::{CommandId, TitleOp, TriggerOp};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, GameValue, InlineOrId, Parsed};
-use soulshale_game::player::chat::ChatMessage;
+use soulshale_game::player::ChatMessage;
 use soulshale_game::scoreboard::CriteriaKind;
 use soulshale_protocol::chat::ChatTypeBound;
 use soulshale_protocol::packets::play::clientbound::{

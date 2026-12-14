@@ -16,7 +16,7 @@ pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
     let spectator = player.unseen();
     let mut inv = std::mem::take(&mut player.inventory);
     let mut drops = Vec::new();
-    soulshale_game::menu::container::close_on_leave(&mut inv, level, spectator, &mut drops);
+    soulshale_game::menu::close_on_leave(&mut inv, level, spectator, &mut drops);
     let Some(player) = level.entities.player_mut(id) else {
         return;
     };
@@ -27,11 +27,11 @@ pub(crate) fn drop_menus_on_leave(level: &mut Level, id: EntityId) {
         .into_iter()
         .map(|drop| {
             let (from, velocity) =
-                soulshale_game::player::play::throw_motion(pos, eye, rot.y_rot, rot.x_rot, random);
+                soulshale_game::player::throw_motion(pos, eye, rot.y_rot, rot.x_rot, random);
             (from, velocity, drop.stack)
         })
         .collect();
     for (from, velocity, stack) in throws {
-        soulshale_game::block::drops::spawn_item(level, from, stack, velocity, 40, None);
+        soulshale_game::block::spawn_item(level, from, stack, velocity, 40, None);
     }
 }

@@ -218,7 +218,7 @@ pub(super) fn damage(
         .or(direct)
         .and_then(|id| entities.store.get(id))
         .and_then(|e| soulshale_game::mob::Kind::by_name(e.kind().name()));
-    let source = soulshale_game::survival::damage::DamageSource {
+    let source = soulshale_game::survival::DamageSource {
         kind,
         cause: cause.or(direct),
         direct,
@@ -229,7 +229,7 @@ pub(super) fn damage(
         }),
         cause_is_mob: cause_kind.is_some(),
         cause_name: cause_kind.map(soulshale_game::mob::Kind::translation_key),
-        ..soulshale_game::survival::damage::DamageSource::of(kind)
+        ..soulshale_game::survival::DamageSource::of(kind)
     };
     let dimension = global
         .parts()

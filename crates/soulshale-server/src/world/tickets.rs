@@ -224,7 +224,7 @@ pub(super) fn spectators_generate_chunks(global: &crate::global::Global) -> bool
         .world
         .level
         .rules()
-        .bool(soulshale_game::survival::rules::Rule::SPECTATORS_GENERATE_CHUNKS)
+        .bool(soulshale_game::survival::Rule::SPECTATORS_GENERATE_CHUNKS)
 }
 
 impl super::ServerWorld {

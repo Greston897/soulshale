@@ -14,7 +14,7 @@ use soulshale_data::registry::qualify;
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::menu::container::{self, SharedContainer};
+use soulshale_game::menu::{self, SharedContainer};
 use soulshale_plugin_host::api::{
     Caller, Error, InventoriesGlobal, InventoriesRead, InventoriesWrite, Result, generate,
 };
@@ -161,10 +161,10 @@ pub(super) fn open_menu(
         return Err(Error::invalid("the title is too long"));
     }
     let name = qualify(menu_type);
-    let kind = container::plugin_kind(&name)
+    let kind = menu::plugin_kind(&name)
         .ok_or_else(|| Error::invalid(format!("{menu_type} is no plugin menu type")))?;
     if let Some(shared) = shared {
-        if kind.is_workstation() || kind == container::MenuKind::Crafting {
+        if kind.is_workstation() || kind == menu::MenuKind::Crafting {
             return Err(Error::invalid("a workstation menu has its own slots"));
         }
         if shared.size() != kind.container_slots() {
@@ -172,7 +172,7 @@ pub(super) fn open_menu(
         }
         let id = player(w.0.entities(), uuid)?;
         let title = super::component(title);
-        let container = container::open_shared(w.0.level_mut(), id, kind, title, shared)
+        let container = menu::open_shared(w.0.level_mut(), id, kind, title, shared)
             .ok_or_else(|| Error::not_found("the player cannot open a menu now"))?;
         return u32::try_from(container).map_err(|_| Error::code(status::ERROR));
     }
@@ -184,7 +184,7 @@ pub(super) fn open_menu(
     }
     let id = player(w.0.entities(), uuid)?;
     let title = super::component(title);
-    let container = container::open_plugin(w.0.level_mut(), id, kind, title, stacks)
+    let container = menu::open_plugin(w.0.level_mut(), id, kind, title, stacks)
         .ok_or_else(|| Error::not_found("the player cannot open a menu now"))?;
     u32::try_from(container).map_err(|_| Error::code(status::ERROR))
 }
@@ -193,7 +193,7 @@ pub(super) fn open_menu(
 pub(super) fn menu_stack(level: &Level, uuid: u128, slot: u32) -> Result<ItemStack> {
     let id = player(&level.entities, uuid)?;
     let slot = usize::try_from(slot).map_err(|_| Error::invalid("slot out of range"))?;
-    container::open_menu_item(level, id, slot)
+    menu::open_menu_item(level, id, slot)
         .ok_or_else(|| Error::invalid("the open menu has no such slot"))
 }
 
@@ -207,7 +207,7 @@ pub(super) fn set_menu_stack(
     let w_data = crate::game_data_of(&*w);
     let id = player(w.0.entities(), uuid)?;
     let slot = usize::try_from(slot).map_err(|_| Error::invalid("slot out of range"))?;
-    let set = container::with_open_menu(w.0.level_mut(), id, |slots, sink| {
+    let set = menu::with_open_menu(w.0.level_mut(), id, |slots, sink| {
         if slot >= slots.slot_count() {
             return false;
         }
@@ -233,7 +233,7 @@ pub(super) fn set_menu_stack(
     // `PrepareItemCraftEvent` of the new result comes within the call.
     let dimension = w.0.dimension().to_owned();
     let hooks = w.1.hooks(&dimension);
-    container::craft_prepare_now(w.0.level_mut(), id, &hooks, uuid);
+    menu::craft_prepare_now(w.0.level_mut(), id, &hooks, uuid);
     Ok(())
 }
 
@@ -261,14 +261,14 @@ fn set_menu_title(
         return Err(Error::invalid("the title is too long"));
     }
     let id = player(w.0.entities(), uuid)?;
-    container::set_title(w.0.level_mut(), id, super::component(title))
+    menu::set_title(w.0.level_mut(), id, super::component(title))
         .ok_or_else(|| Error::not_found("the player has no open menu"))
 }
 
 /// `HumanEntity.setItemOnCursor`.
 fn set_menu_cursor(w: &mut PluginWorld<'_>, uuid: u128, stack: ItemStack) -> Result<()> {
     let id = player(w.0.entities(), uuid)?;
-    container::set_cursor(w.0.level_mut(), id, stack)
+    menu::set_cursor(w.0.level_mut(), id, stack)
         .ok_or_else(|| Error::not_found("no such player in this world"))
 }
 
@@ -276,15 +276,15 @@ fn set_menu_cursor(w: &mut PluginWorld<'_>, uuid: u128, stack: ItemStack) -> Res
 fn cursor_handle(stacks: &Stacks, w: &impl ReadWorld, uuid: Uuid) -> Result<Handle> {
     let level = w.level()?;
     let id = player(&level.entities, uuid.to_u128())?;
-    let stack = container::cursor(level, id)
-        .ok_or_else(|| Error::not_found("no such player in this world"))?;
+    let stack =
+        menu::cursor(level, id).ok_or_else(|| Error::not_found("no such player in this world"))?;
     stacks.insert(stack)
 }
 
 /// `ServerPlayer.closeContainer` of a player's open container menu.
 pub(super) fn close_menu(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
     let id = player(w.0.entities(), uuid)?;
-    if container::close_any_for(w.0.level_mut(), id) {
+    if menu::close_any_for(w.0.level_mut(), id) {
         Ok(())
     } else {
         Err(Error::not_found("the player has no open menu"))
@@ -295,10 +295,10 @@ pub(super) fn close_menu(w: &mut PluginWorld<'_>, uuid: u128) -> Result<()> {
 fn menu_data(w: &impl ReadWorld, uuid: Uuid, index: u32) -> Result<i32> {
     let level = w.level()?;
     let id = player(&level.entities, uuid.to_u128())?;
-    if container::open_container(level, id).is_none() {
+    if menu::open_container(level, id).is_none() {
         return Err(Error::not_found("the player has no open menu"));
     }
-    container::open_menu_data(level, id, index as usize)
+    menu::open_menu_data(level, id, index as usize)
         .ok_or_else(|| Error::invalid("the open menu has no such data slot"))
 }
 
@@ -306,14 +306,14 @@ fn menu_data(w: &impl ReadWorld, uuid: Uuid, index: u32) -> Result<i32> {
 fn anvil_text(w: &impl ReadWorld, uuid: Uuid) -> Result<String> {
     let level = w.level()?;
     let id = player(&level.entities, uuid.to_u128())?;
-    container::anvil_text(level, id).ok_or_else(|| Error::not_found("the player has no open anvil"))
+    menu::anvil_text(level, id).ok_or_else(|| Error::not_found("the player has no open anvil"))
 }
 
 /// The anvil fields of a player's open anvil menu.
 fn anvil_state(w: &impl ReadWorld, uuid: Uuid) -> Result<AnvilState> {
     let level = w.level()?;
     let id = player(&level.entities, uuid.to_u128())?;
-    let f = container::anvil_fields(level, id)
+    let f = menu::anvil_fields(level, id)
         .ok_or_else(|| Error::not_found("the player has no open anvil"))?;
     Ok(AnvilState {
         size: u32::try_from(size_of::<AnvilState>()).unwrap_or(u32::MAX),
@@ -497,7 +497,7 @@ impl InventoriesWrite for PluginWorld<'_> {
 
     fn set_menu_data(&mut self, player: Uuid, index: u32, value: i32) -> Result<()> {
         let id = self::player(self.0.entities(), player.to_u128())?;
-        match container::set_open_menu_data(self.0.level_mut(), id, index as usize, value) {
+        match menu::set_open_menu_data(self.0.level_mut(), id, index as usize, value) {
             Some(true) => Ok(()),
             Some(false) => Err(Error::invalid("the open menu has no such data slot")),
             None => Err(Error::not_found("the player has no open menu")),
@@ -548,12 +548,12 @@ impl InventoriesWrite for PluginWorld<'_> {
             return Err(Error::invalid("the anvil record is too small"));
         }
         let id = self::player(self.0.entities(), player.to_u128())?;
-        let fields = container::AnvilFields {
+        let fields = menu::AnvilFields {
             repair_item_count_cost: state.repair_item_count_cost,
             maximum_repair_cost: state.maximum_repair_cost,
             bypass_enchantment_level_restriction: state.bypass_enchantment_level_restriction != 0,
         };
-        container::set_anvil_fields(self.0.level_mut(), id, fields)
+        menu::set_anvil_fields(self.0.level_mut(), id, fields)
             .ok_or_else(|| Error::not_found("the player has no open anvil"))
     }
 }

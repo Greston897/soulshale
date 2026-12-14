@@ -76,6 +76,19 @@ everything in the top crate. Any other module cycle fails the check. A module th
 cycle, or leaves it, is moved between the two lists in the check by hand, so the cycle can only
 grow by a visible decision.
 
+The other crates use `soulshale-game` through its facade: the top-level modules. A top-level
+module keeps its child modules `pub(crate)` and re-exports by name what the other crates use, so
+`soulshale_game::mob::Kind` or `soulshale_game::player::joined_message` names an item wherever
+it lives inside `mob` or `player`. Where two children use the same name, or a name only reads
+well next to its module (`tick`, `get`, `apply`), the re-export carries the child's name in
+front (`mob::spawn_tick`, `player::spectator_tick`). No glob re-exports: an item defined in the
+top-level module would hide a glob's item of the same name without a word. A few children stay
+public namespaces because their items are a family named by the module (`hooks::codes`,
+`level::update`, `effect::attribute_map`, `player::using`), and some deeper ones are re-exported
+as such (`block::test_instance`, `mob::plugin_goals`, `mob::plugin_state`). `cargo xtask lints`
+(`xtask/src/facade_check.rs`) fails on a public child that is not one of these namespaces and on
+a path of another crate through a child module (`soulshale_game::mob::fam::…`).
+
 ## Crates
 
 The table is the documented layering. `cargo xtask lints` checks that it names every crate in

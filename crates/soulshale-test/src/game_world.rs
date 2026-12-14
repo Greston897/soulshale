@@ -33,21 +33,18 @@ use soulshale_chunk::slots::{
     FlatGenerator, LightEngine, LightEngineProvider, MemoryStore, Neighbours, WorldInfo,
 };
 use soulshale_data::block::{BlockId, BlockState};
-use soulshale_game::block::Behaviours;
-use soulshale_game::block::weather::Climate;
+use soulshale_game::block::{Behaviours, Climate};
 use soulshale_game::entities::Entities;
 use soulshale_game::level::{Level, LevelSettings};
 use soulshale_game::mob::{Environment, MobContext};
-use soulshale_game::player::chat::{ChatInbox, ChatSettings};
-use soulshale_game::player::connection::Connection;
-use soulshale_game::player::sink::PacketSink;
-use soulshale_game::player::{ChunkView, ClientInformation, GameProfile, PlayerData};
-use soulshale_game::survival::Effect;
-use soulshale_game::survival::blocks::{BlockAccess, BlockFacts};
-use soulshale_game::survival::damage::DamageTypes;
-use soulshale_game::survival::player::Env;
-use soulshale_game::survival::rules::{Difficulty, GameRules, Rule};
-use soulshale_game::survival::weather::{LevelWeather, WeatherData};
+use soulshale_game::player::{
+    ChatInbox, ChatSettings, ChunkView, ClientInformation, Connection, GameProfile, PacketSink,
+    PlayerData,
+};
+use soulshale_game::survival::{
+    BlockAccess, BlockFacts, DamageTypes, Difficulty, Effect, Env, GameRules, LevelWeather, Rule,
+    WeatherData,
+};
 use soulshale_protocol::SharedPacket;
 use soulshale_storage::{AnvilCodec, Compression};
 use soulshale_world::chunks::{ChunkSettings, ChunkSlots, Chunks, InlineExecutor, Visibility};
@@ -113,10 +110,7 @@ impl PacketSink for NoSink {
 }
 
 /// Blocks of the level's chunks (and the moving pistons' block entities) for survival code.
-struct ChunkBlocks<'a>(
-    &'a Chunks,
-    &'a soulshale_game::level::block_entity::BlockEntities,
-);
+struct ChunkBlocks<'a>(&'a Chunks, &'a soulshale_game::level::BlockEntities);
 
 impl BlockAccess for ChunkBlocks<'_> {
     fn block_state(&self, pos: BlockPos) -> Option<BlockState> {
@@ -128,7 +122,7 @@ impl BlockAccess for ChunkBlocks<'_> {
         pos: BlockPos,
         out: &mut Vec<[f64; 6]>,
     ) -> Option<&'static soulshale_data::block::CollisionGrid> {
-        soulshale_game::block::piston::collision_boxes_at(
+        soulshale_game::block::collision_boxes_at(
             self.1,
             pos,
             || self.0.block(pos).map_or(BlockState::AIR, BlockState),
@@ -144,7 +138,7 @@ static BIOMES: OnceLock<soulshale_worldgen::biome::BiomeRegistry> = OnceLock::ne
 /// The biome ids by protocol id.
 static BIOME_NAMES: OnceLock<Arc<[String]>> = OnceLock::new();
 /// The trees saplings grow into (they do not depend on the seed).
-static TREES: OnceLock<Arc<soulshale_game::block::tree::TreeFeatures>> = OnceLock::new();
+static TREES: OnceLock<Arc<soulshale_game::block::TreeFeatures>> = OnceLock::new();
 
 /// Sea level of Vanilla's flat worlds (`FlatLevelSource.getSeaLevel`).
 pub(crate) const FLAT_SEA_LEVEL: i32 = -63;
@@ -290,7 +284,7 @@ pub(crate) fn install() {
         let _ = BIOMES
             .set(soulshale_worldgen::biome::BiomeRegistry::load(&packs).expect("Vanilla biomes"));
         let _ = TREES.set(Arc::new(
-            soulshale_game::block::tree::TreeFeatures::load(
+            soulshale_game::block::TreeFeatures::load(
                 &packs,
                 BIOMES.get().expect("biomes first"),
                 0,
@@ -308,7 +302,7 @@ pub(crate) fn install() {
         );
         // The biomes' spawn settings and gameplay attributes, as the server installs them.
         if let Some(table) = soulshale_server::spawn_table(Some(&packs)) {
-            soulshale_game::mob::spawn::install_table(Arc::new(table));
+            soulshale_game::mob::install_table(Arc::new(table));
         }
         // Loot tables and item tags (block drops), as the server installs them.
         let _ = GAME_DATA.set(Arc::new(soulshale_server::game_data(Some(&packs))));
@@ -481,7 +475,7 @@ impl GameWorld {
         let weather = level.weather();
         let env = environment(spec, spec.time.unwrap_or(0), weather, &mut level);
         // What spawner blocks and creaking hearts read when the block entities tick.
-        level.spawner_env = soulshale_game::block::spawner::SpawnerEnv {
+        level.spawner_env = soulshale_game::block::SpawnerEnv {
             env,
             difficulty,
             spawn_mobs: rules.bool(Rule::SPAWN_MOBS),
@@ -670,7 +664,7 @@ impl GameWorld {
             ),
             inventory: soulshale_game::inventory::PlayerInventory::default(),
             last_equipment: std::array::from_fn(|_| soulshale_game::item::ItemStack::EMPTY),
-            survival: soulshale_game::survival::player::Survival::default(),
+            survival: soulshale_game::survival::Survival::default(),
             post_effects: Vec::new(),
             stats: soulshale_game::stats::StatsCounter::default(),
             advancements: soulshale_game::advancements::PlayerAdvancements::load(

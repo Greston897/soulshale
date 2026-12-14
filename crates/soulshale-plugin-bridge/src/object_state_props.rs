@@ -6,7 +6,7 @@ use soulshale_abi::Value;
 use soulshale_abi::entities::prop;
 use soulshale_abi::status;
 use soulshale_game::entities::Entities;
-use soulshale_game::mob::missile::{MissileData, MissileKind};
+use soulshale_game::mob::{MissileData, MissileKind};
 use soulshale_world::entity::EntityId;
 
 use super::entity_gaps::{boolean, flag, int, uuid_of, whole};

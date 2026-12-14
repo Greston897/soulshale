@@ -143,7 +143,7 @@ const GAME_RULE_ORDER: [&str; 58] = [
 /// `GameRuleCommand`: every rule by its plain and its qualified name, queried without and set
 /// with a value.
 pub(super) fn register_game_rule(d: &mut Dispatcher<CommandId>) {
-    use soulshale_game::survival::rules::{RULES, Rule, RuleType};
+    use soulshale_game::survival::{RULES, Rule, RuleType};
     let mut base = literal("gamerule").requires(level::GAMEMASTERS);
     for name in GAME_RULE_ORDER {
         let Some(rule) = Rule::by_name(name) else {

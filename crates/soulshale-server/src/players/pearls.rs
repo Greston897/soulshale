@@ -2,7 +2,7 @@
 //! `loadAndSpawnEnderPearls`).
 
 use soulshale_game::level::Level;
-use soulshale_game::mob::fam::wildlife::ender_pearl;
+use soulshale_game::mob;
 
 use super::WorldPlayers;
 use crate::global::Global;
@@ -21,7 +21,7 @@ impl WorldPlayers {
         uuid: u128,
     ) {
         let dimension = self.level.dimension.as_str().to_owned();
-        let pearls = ender_pearl::take_owned(&mut level.entities, uuid, &dimension);
+        let pearls = mob::take_owned(&mut level.entities, uuid, &dimension);
         self.store.update(uuid, move |data| {
             if pearls.is_empty() {
                 data.other.remove(PEARLS_TAG);
@@ -50,7 +50,7 @@ impl WorldPlayers {
     /// file.
     pub(crate) fn add_pearls(&self, level: &mut Level, uuid: u128) {
         let dimension = self.level.dimension.as_str();
-        let pearls = ender_pearl::take_owned(&mut level.entities, uuid, dimension);
+        let pearls = mob::take_owned(&mut level.entities, uuid, dimension);
         if pearls.is_empty() {
             return;
         }

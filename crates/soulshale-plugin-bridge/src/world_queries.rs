@@ -133,7 +133,7 @@ pub(super) fn structure_at(w: &PluginWorld<'_>, pos: AbiPos, structure: &str) ->
         return Err(Error::new(status::NOT_LOADED, "the chunk is not loaded"));
     }
     let mut found = false;
-    soulshale_game::mob::structures::StructureIndex::default().structures_at_of(
+    soulshale_game::mob::StructureIndex::default().structures_at_of(
         level,
         pos,
         None,

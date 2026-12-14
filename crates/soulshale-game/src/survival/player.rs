@@ -68,8 +68,7 @@ use freeze::{player_can_freeze, tick_freezing};
 mod lend;
 pub(crate) use lend::event_world_if;
 pub use lend::{
-    LendSpares, PlayerLend, event_world, forget_last_hurt_by_mob, lend_player, lends, regain,
-    with_player,
+    LendSpares, PlayerLend, event_world, forget_last_hurt_by_mob, lend_player, regain, with_player,
 };
 use lend::{apply_item_damage, exhaust_now, fire_stats, item_damage, lend_world};
 mod body;
@@ -85,20 +84,20 @@ mod kept;
 mod totem;
 pub mod velocity;
 use hurt::{HurtStage, HurtTail, is_invulnerable_to};
-pub use hurt::{PlayerHurt, armor_values, hurt, hurt_with, kill_credit, wants_attackers};
+pub use hurt::{PlayerHurt, hurt, hurt_with, kill_credit, wants_attackers};
 mod death;
 use death::{DeathDrops, DeathStart, combat_packets, die_drops, die_end, die_start};
 mod tick;
 pub use tick::{
-    TickResult, base_tick_after_portal, do_tick, do_tick_ai, do_tick_base, do_tick_end,
-    start_swing, tick_entity,
+    TickResult, base_tick_after_portal, do_tick_ai, do_tick_base, do_tick_end, start_swing,
+    tick_entity,
 };
 mod surroundings;
 pub use surroundings::thunder_hit;
 use surroundings::{apply_block_effects, enter_portals, update_fluids};
 mod moves;
 pub(crate) use moves::passenger_fall;
-pub use moves::{apply_moves, fall_damage, fall_damage_with, on_move, shelf_mushroom_bounce};
+pub use moves::{apply_moves, shelf_mushroom_bounce};
 use moves::{emits_movement, movement_emission};
 mod travel;
 pub use travel::lift_player;

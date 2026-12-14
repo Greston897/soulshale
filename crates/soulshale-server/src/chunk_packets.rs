@@ -14,9 +14,7 @@ use std::sync::Arc;
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_chunk::packet::BlockEntityWire;
-use soulshale_game::player::ChunkSource;
-use soulshale_game::player::PacketSink;
-use soulshale_game::player::chunks::PlayerChunks;
+use soulshale_game::player::{ChunkSource, PacketSink, PlayerChunks};
 use soulshale_protocol::packets::play::clientbound::LevelChunkWithLight;
 use soulshale_protocol::{Packet, SharedPacket};
 use soulshale_world::chunks::{Chunks, ReadyChanges};
@@ -627,7 +625,7 @@ impl Encoder<'_> {
             }
             let mut nbt = Vec::new();
             // An empty update tag goes out as no tag at all (`BlockEntityInfo.create`).
-            match soulshale_game::level::block_entity::update_tag(entity, state) {
+            match soulshale_game::level::block_entity_update_tag(entity, state) {
                 Some(tag) if !tag.is_empty() => {
                     if soulshale_nbt::write::write_network_compound(&tag, &mut nbt).is_err() {
                         nbt = vec![0];
@@ -790,8 +788,7 @@ mod tests {
 
     use soulshale_base::ChunkPos;
     use soulshale_config::RuleSet;
-    use soulshale_game::player::PacketSink;
-    use soulshale_game::player::chunks::PlayerChunks;
+    use soulshale_game::player::{PacketSink, PlayerChunks};
     use soulshale_protocol::SharedPacket;
     use soulshale_world::chunks::ReadyChanges;
 

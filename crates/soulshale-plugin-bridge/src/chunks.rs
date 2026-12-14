@@ -40,11 +40,8 @@ fn structures(
     out: &mut dyn FnMut(&StructureRef),
 ) -> Result<()> {
     loaded_chunk(level, x, z)?;
-    let found = soulshale_game::mob::structures::chunk_structures(
-        level,
-        soulshale_base::ChunkPos::new(x, z),
-    )
-    .unwrap_or_default();
+    let found = soulshale_game::mob::chunk_structures(level, soulshale_base::ChunkPos::new(x, z))
+        .unwrap_or_default();
     let pos = |p: soulshale_base::BlockPos| AbiPos {
         x: p.x,
         y: p.y,

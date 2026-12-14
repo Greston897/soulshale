@@ -62,6 +62,10 @@ pub fn tick_entity(player: &mut PlayerData) {
 /// and experience packets. Without `updatingUsingItem`, which needs the other entities: the
 /// worlds run [`do_tick_base`], [`crate::player::using::tick`], [`do_tick_ai`] and
 /// [`do_tick_end`] themselves.
+#[allow(
+    dead_code,
+    reason = "the whole tick in one place, as the parts describe it; the worlds run the parts"
+)]
 pub fn do_tick(
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,

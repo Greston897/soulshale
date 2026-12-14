@@ -26,10 +26,9 @@ use crate::survival::{Effect, play_sound};
 
 mod names;
 
-pub use names::{attacker_name, custom_name_of, own_type_name_key, source_names, type_name_key};
+pub use names::{attacker_name, custom_name_of, own_type_name_key, source_names};
 pub(crate) use names::{custom_named_item, mob_name};
 mod knock;
-pub use knock::apply_knockback;
 pub use knock::apply_knockback_by;
 pub use knock::knockback;
 use knock::knockback_event;

@@ -737,8 +737,7 @@ pub(super) fn state(w: &impl ReadWorld, player: AbiUuid) -> Result<PlayerState> 
             state.flags |= player_flag::CLIENT_LOADED;
         }
         state.fall_distance = p.survival.fall_distance;
-        state.attack_strength =
-            soulshale_game::mob::attack::attack_strength_scale(entities, id, 0.5);
+        state.attack_strength = soulshale_game::mob::attack_strength_scale(entities, id, 0.5);
         state.input = input_bits(p.connection.vehicle.input);
     } else if let Some(lent) = w.lent_attributes(player.to_u128()) {
         // The acting player, its data out of the level while its packets are handled: its
@@ -812,7 +811,7 @@ const MAX_ENTITY_OVERRIDES: usize = 65_536;
 /// drops the override; the player's views are checked again with the next tracker update.
 /// `HumanEntity.openMerchant(villager, force)`.
 fn open_merchant(w: &mut PluginWorld<'_>, player: u128, merchant: u128, force: bool) -> Result<()> {
-    use soulshale_game::mob::fam::village::merchant::{OpenTradeError, open_for_plugin};
+    use soulshale_game::mob::{OpenTradeError, open_for_plugin};
     let entities = w.0.entities();
     let player = entities
         .player_by_uuid(player)
@@ -1023,7 +1022,7 @@ impl PlayersWrite for PluginWorld<'_> {
 
     fn chat(&mut self, player: AbiUuid, text: &str) -> Result<()> {
         if text.chars().count() > 256
-            || soulshale_game::player::chat::is_chat_message_illegal(text)
+            || soulshale_game::player::is_chat_message_illegal(text)
             || text.starts_with('/')
         {
             return Err(Error::invalid(

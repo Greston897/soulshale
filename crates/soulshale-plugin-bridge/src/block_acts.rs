@@ -4,7 +4,6 @@
 
 use soulshale_abi::blocks::{BlockActionSpec, block_action};
 use soulshale_abi::{BlockPos, Value, status};
-use soulshale_game::block::{creaking_heart, jukebox, pot, sculk_catalyst, sculk_shrieker};
 use soulshale_game::level::BlockEntity;
 use soulshale_plugin_host::api::{Error, Result};
 
@@ -30,17 +29,19 @@ pub(super) fn act(w: &mut impl LevelWrite, pos: BlockPos, spec: &BlockActionSpec
         return Err(Error::new(status::NOT_LOADED, "the chunk is not loaded"));
     }
     match spec.action {
-        block_action::JUKEBOX_START => jukebox::start_playing(level, pos)
+        block_action::JUKEBOX_START => soulshale_game::block::start_playing(level, pos)
             .map(flag)
             .ok_or_else(wrong_block),
-        block_action::JUKEBOX_EJECT => jukebox::eject(level, pos).map(flag).ok_or_else(wrong_block),
+        block_action::JUKEBOX_EJECT => soulshale_game::block::jukebox_eject(level, pos)
+            .map(flag)
+            .ok_or_else(wrong_block),
         block_action::POT_WOBBLE => {
             let negative = match spec.arg {
                 0 => false,
                 1 => true,
                 _ => return Err(Error::invalid("unknown wobble style")),
             };
-            pot::wobble(level, pos, negative)
+            soulshale_game::block::pot_wobble(level, pos, negative)
                 .then(|| flag(true))
                 .ok_or_else(wrong_block)
         }
@@ -49,7 +50,7 @@ pub(super) fn act(w: &mut impl LevelWrite, pos: BlockPos, spec: &BlockActionSpec
                 .ok()
                 .filter(|c| *c >= 0)
                 .ok_or_else(|| Error::invalid("the charge must be within 0 and i32::MAX"))?;
-            sculk_catalyst::plugin_bloom(level, pos, at(spec.at), charge)
+            soulshale_game::block::plugin_bloom(level, pos, at(spec.at), charge)
                 .then(|| flag(true))
                 .ok_or_else(wrong_block)
         }
@@ -68,18 +69,19 @@ pub(super) fn act(w: &mut impl LevelWrite, pos: BlockPos, spec: &BlockActionSpec
                     .ok_or_else(|| Error::invalid("the player is not in this world"))?;
                 Some(id)
             };
-            sculk_shrieker::try_shriek(level, pos, player);
+            soulshale_game::block::try_shriek(level, pos, player);
             Ok(flag(true))
         }
         block_action::CREAKING_HEART_SPAWN => {
-            let id = creaking_heart::spawn_creaking(level, pos).ok_or_else(wrong_block)?;
+            let id = soulshale_game::block::spawn_creaking(level, pos).ok_or_else(wrong_block)?;
             Ok(match id.and_then(|id| level.entities.store.get(id)) {
                 Some(e) => uuid(e.uuid()),
                 None => value(soulshale_abi::value_tag::NONE),
             })
         }
         block_action::CREAKING_HEART_SPREAD => {
-            let placed = creaking_heart::plugin_spread_resin(level, pos).ok_or_else(wrong_block)?;
+            let placed =
+                soulshale_game::block::plugin_spread_resin(level, pos).ok_or_else(wrong_block)?;
             Ok(placed.map_or_else(|| value(soulshale_abi::value_tag::NONE), block))
         }
         _ => Err(Error::invalid("unknown block action")),

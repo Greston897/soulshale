@@ -64,19 +64,7 @@ pub(super) fn knockback_event(
     (!f.cancelled).then(|| velocity + f.to)
 }
 
-/// `knockback(power, xd, zd)` of a mob.
-pub fn apply_knockback(
-    data: Option<&soulshale_gamedata::GameData>,
-    ents: &mut Entities,
-    target: EntityId,
-    power: f64,
-    xd: f64,
-    zd: f64,
-) {
-    apply_knockback_by(data, ents, target, power, xd, zd, None);
-}
-
-/// [`apply_knockback`] by the attacker `by`.
+/// `knockback(power, xd, zd)` of a mob, by the attacker `by`.
 pub fn apply_knockback_by(
     data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,

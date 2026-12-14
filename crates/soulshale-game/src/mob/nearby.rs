@@ -218,17 +218,6 @@ impl NearbyPlayers {
         self.chunks.keys().copied()
     }
 
-    /// The chunks of [`Self::chunks`] with a player close enough for spawning
-    /// ([`Self::any_close_for_spawning`]).
-    pub fn chunks_close_for_spawning(&self) -> impl Iterator<Item = ChunkPos> + '_ {
-        self.chunks.iter().filter_map(|(&chunk, slots)| {
-            slots
-                .iter()
-                .any(|&s| self.is_close_for_spawning(s, chunk))
-                .then_some(chunk)
-        })
-    }
-
     /// One more than the highest slot in use: the length of per-slot arrays.
     pub fn slot_count(&self) -> usize {
         self.players.len()

@@ -58,13 +58,13 @@ pub(super) fn act(
 ) -> Option<Result<Value>> {
     Some(match spec.action {
         action::WARDEN_DISTURB => in_world(w, entity, |_, ents, env, _, id| {
-            soulshale_game::mob::boss::warden::disturb(ents, env, id, pos_of(spec))
+            soulshale_game::mob::disturb(ents, env, id, pos_of(spec))
         }),
         action::ENDERMAN_TELEPORT | action::ENDERMAN_TELEPORT_TOWARDS => {
             enderman_teleport(w, entity, spec)
         }
         action::EXPLODE => in_world(w, entity, |level, ents, env, cx, id| {
-            soulshale_game::mob::fam::mount::wind::explode_now(level, ents, env, cx, id)
+            soulshale_game::mob::explode_now(level, ents, env, cx, id)
                 || soulshale_game::minecart::explode_tnt_now(ents, env, cx, id)
         }),
         action::RANGED_ATTACK => ranged_attack(w, entity, spec),
@@ -102,7 +102,7 @@ pub(super) fn in_world(
     f: impl FnOnce(
         &soulshale_game::level::Level,
         &mut Entities,
-        &mut soulshale_game::survival::player::Env<'_>,
+        &mut soulshale_game::survival::Env<'_>,
         &mut soulshale_game::mob::MobContext,
         EntityId,
     ) -> bool,
@@ -134,10 +134,10 @@ fn enderman_teleport(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -
             return Err(status::INVALID_ARGUMENT);
         }
         let moved = if let Some((to, eye)) = towards {
-            soulshale_game::mob::kinds::teleport_towards(t, to, eye)
+            soulshale_game::mob::teleport_towards(t, to, eye)
         } else {
             let id = t.id;
-            soulshale_game::mob::kinds::teleport_randomly(t.level, t.ents, t.env, t.cx, id)
+            soulshale_game::mob::teleport_randomly(t.level, t.ents, t.env, t.cx, id)
         };
         Ok(flag(moved))
     })
@@ -154,7 +154,7 @@ fn ranged_attack(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Re
     with_mob(w, entity, |t| {
         match t.mob_ref().kind {
             Kind::Skeleton | Kind::Stray | Kind::Bogged | Kind::Parched | Kind::WitherSkeleton => {
-                soulshale_game::mob::projectile::skeleton_shoot(t, target, power);
+                soulshale_game::mob::skeleton_shoot(t, target, power);
             }
             Kind::Drowned
             | Kind::Illusioner
@@ -163,7 +163,7 @@ fn ranged_attack(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Re
             | Kind::Piglin
             | Kind::Pillager
             | Kind::SnowGolem
-            | Kind::Witch => soulshale_game::mob::fam::perform_ranged_attack(t, target, power),
+            | Kind::Witch => soulshale_game::mob::perform_ranged_attack(t, target, power),
             _ => return Err(status::INVALID_ARGUMENT),
         }
         Ok(flag(true))
@@ -201,7 +201,7 @@ fn shoulder(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Result<
                     return Err(status::INVALID_ARGUMENT);
                 }
                 let kind = ents.store.get(target).ok_or(status::NOT_FOUND)?.kind();
-                let mut tag = soulshale_game::mob::entity_nbt::save_full(
+                let mut tag = soulshale_game::mob::nbt_save_full(
                     crate::game_data_of(&*w).as_deref(),
                     ents,
                     target,
@@ -251,8 +251,7 @@ fn release_shoulder(
         &crate::seeds_of(&*w),
         RandomSource::next_long,
     );
-    let mut loaded =
-        soulshale_game::mob::nbt::load_mob(tag, seed).ok_or(status::INVALID_ARGUMENT)?;
+    let mut loaded = soulshale_game::mob::load_mob(tag, seed).ok_or(status::INVALID_ARGUMENT)?;
     loaded.data.owner = Some(owner);
     let pos = GameVec3::new(p.x, p.y + f64::from(0.7_f32), p.z);
     let new =
@@ -336,7 +335,7 @@ fn allay_duplicate(w: &mut PluginWorld<'_>, entity: u128) -> Result<Value> {
     let dimension = w.0.dimension().to_owned();
     let (w_level, w_frame) = w.0.level_and_frame();
     let new = w_frame.with_entities(w_level, &dimension, |level, ents, _, _| {
-        soulshale_game::mob::fam::mount::allay::duplicate_allay(level, ents, id)
+        soulshale_game::mob::duplicate_allay(level, ents, id)
             .and_then(|n| ents.store.get(n).map(|e| e.uuid()))
     });
     Ok(uuid(new.unwrap_or(0)))
@@ -377,7 +376,7 @@ fn hanging_refresh(w: &mut PluginWorld<'_>, entity: u128, check: bool) -> Result
         y_head_rot: soulshale_base::math::pack_degrees(rot.y_head_rot),
         data,
     });
-    let items = soulshale_game::player::encode::all_entity_data(ents, id);
+    let items = soulshale_game::player::all_entity_data(ents, id);
     let data = items.map(|items| {
         soulshale_protocol::SharedPacket::of(&SetEntityData {
             entity_id: network_id,
@@ -409,11 +408,9 @@ fn can_use_slot(ents: &Entities, entity: u128, slot: i64) -> Result<Value> {
         )));
     }
     let m = ents.mob(id).ok_or(status::INVALID_ARGUMENT)?;
-    Ok(flag(
-        if soulshale_game::decoration::stand::is_stand(m.kind) {
-            soulshale_game::decoration::stand::can_use_slot(m, slot)
-        } else {
-            soulshale_game::mob::animal::can_use_slot(m, slot)
-        },
-    ))
+    Ok(flag(if soulshale_game::decoration::is_stand(m.kind) {
+        soulshale_game::decoration::can_use_slot(m, slot)
+    } else {
+        soulshale_game::mob::can_use_slot(m, slot)
+    }))
 }

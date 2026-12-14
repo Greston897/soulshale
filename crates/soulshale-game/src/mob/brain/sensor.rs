@@ -355,11 +355,6 @@ pub fn in_entity_tag(
         .is_some_and(|d| d.tags.entity(kind, tag))
 }
 
-/// Whether an entity is a baby (players never are).
-pub fn is_baby(t: &Tick<'_, '_>, id: EntityId) -> bool {
-    t.ents.mob(id).is_some_and(|m| m.baby)
-}
-
 /// `AdultSensor` / `AdultSensorAnyType`.
 fn nearest_adult(t: &mut Tick<'_, '_>, any_type: bool) {
     if !brain_ref(t).has(MemoryType::NearestVisibleLivingEntities) {

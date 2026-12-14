@@ -15,7 +15,7 @@ use soulshale_abi::{game_mode, status};
 use soulshale_base::Vec3;
 use soulshale_config::GameMode;
 use soulshale_game::entities::Entities;
-use soulshale_game::survival::player::MAX_AIR;
+use soulshale_game::survival::MAX_AIR;
 use soulshale_world::entity::EntityId;
 
 use super::PluginWorld;
@@ -147,7 +147,7 @@ fn set_player_time(
     }
     let offset = value as i64;
     let time = (!relative || offset != 0)
-        .then_some(soulshale_game::survival::player::PlayerTime { offset, relative });
+        .then_some(soulshale_game::survival::PlayerTime { offset, relative });
     let uuid =
         w.0.entities()
             .store
@@ -233,7 +233,7 @@ pub(super) fn player_set(
             let entities = w.0.entities_mut();
             let p = entities.player_mut(id).ok_or(status::NOT_FOUND)?;
             p.survival.abilities.walking_speed = speed;
-            soulshale_game::player::join::send_abilities(p.connection.sink.as_ref(), &p.survival);
+            soulshale_game::player::send_abilities(p.connection.sink.as_ref(), &p.survival);
             return soulshale_game::effect::attribute_map::set_base(
                 entities,
                 id,
@@ -256,7 +256,7 @@ pub(super) fn player_set(
             data_changed = true;
         }
         prop::PLAYER_FOOD => {
-            s.food.food_level = whole(value, 0..=soulshale_game::survival::food::MAX_FOOD)?;
+            s.food.food_level = whole(value, 0..=soulshale_game::survival::MAX_FOOD)?;
         }
         prop::PLAYER_SATURATION => {
             // `FoodData.setSaturation`'s cap is the food level.
@@ -280,18 +280,18 @@ pub(super) fn player_set(
                 return Err(status::INVALID_ARGUMENT);
             }
             s.flying = flying;
-            soulshale_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
+            soulshale_game::player::send_abilities(p.connection.sink.as_ref(), s);
         }
         prop::PLAYER_MAY_FLY => {
             // CraftBukkit's `setAllowFlight`: taking flight away lands the player.
             let mayfly = whole(value, 0..=1)? == 1;
             s.abilities.mayfly = mayfly;
             s.flying &= mayfly;
-            soulshale_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
+            soulshale_game::player::send_abilities(p.connection.sink.as_ref(), s);
         }
         prop::PLAYER_FLY_SPEED => {
             s.abilities.flying_speed = float(value, -1.0..=1.0)?;
-            soulshale_game::player::join::send_abilities(p.connection.sink.as_ref(), s);
+            soulshale_game::player::send_abilities(p.connection.sink.as_ref(), s);
         }
         prop::PLAYER_SELECTED_SLOT => {
             let slot = whole(value, 0..=8)?;

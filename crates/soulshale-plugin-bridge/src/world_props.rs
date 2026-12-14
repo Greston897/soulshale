@@ -28,7 +28,7 @@ fn invalid() -> Error {
 /// The rain or thunder flag of `prop` ([`world_prop::RAINING`], [`world_prop::THUNDERING`]);
 /// `None` for other properties.
 pub(super) fn weather_flag(
-    weather: &soulshale_game::survival::weather::WeatherData,
+    weather: &soulshale_game::survival::WeatherData,
     prop: u32,
 ) -> Option<Value> {
     match prop {
@@ -104,7 +104,7 @@ fn parse_tnt_limit(value: &Value) -> Result<Option<u32>> {
 /// [`world_prop::THUNDERING`]) as Paper's `setStorm` and `setThundering`: the flag's duration and
 /// the clear weather's start at 0, the other flag stays.
 pub(super) fn set_weather_flag(
-    weather: &mut soulshale_game::survival::weather::WeatherData,
+    weather: &mut soulshale_game::survival::WeatherData,
     prop: u32,
     value: &Value,
 ) -> Result<()> {
@@ -162,7 +162,7 @@ fn set_difficulty(w: &mut PluginWorld<'_>, value: &Value) -> Result<()> {
         return Err(Error::invalid("not a difficulty"));
     }
     #[allow(clippy::cast_possible_truncation, reason = "checked to be 0 to 3")]
-    let difficulty = soulshale_game::survival::rules::Difficulty::from_id(id as i32);
+    let difficulty = soulshale_game::survival::Difficulty::from_id(id as i32);
     let global = w.1;
     let previous = global.parts().world.level.difficulty();
     if previous == difficulty {
@@ -237,7 +237,7 @@ pub(super) fn respawn_position(
         reason = "a block coordinate, Java's (int) floor"
     )]
     let block = |v: f64| v.floor() as i32;
-    let config = soulshale_game::survival::player::RespawnConfig {
+    let config = soulshale_game::survival::RespawnConfig {
         dimension: String::new(),
         pos: soulshale_base::BlockPos::new(block(at.pos.x), block(at.pos.y), block(at.pos.z)),
         yaw: at.yaw,
@@ -245,7 +245,7 @@ pub(super) fn respawn_position(
         forced,
     };
     let level = w.0.level_mut();
-    soulshale_game::survival::respawn::find_respawn_and_use_spawn_block(level, &config, false)
+    soulshale_game::survival::find_respawn_and_use_spawn_block(level, &config, false)
         .map(|(p, yaw, pitch)| soulshale_abi::Location {
             world,
             pos: soulshale_abi::Vec3 {

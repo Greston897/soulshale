@@ -8,9 +8,9 @@ impl ServerWorld {
     /// the dimension's clock moves to its `wake_up_from_sleep` marker (with `advance_time`)
     /// and rain stops (with `advance_weather`).
     pub(super) fn skip_night(&mut self, global: &Global) {
-        use soulshale_game::survival::rules::Rule;
+        use soulshale_game::survival::Rule;
         let hooks = crate::plugins::hooks(global, &self.dimension);
-        if !soulshale_game::survival::sleep::skip_night(&mut self.level, &hooks) {
+        if !soulshale_game::survival::skip_night(&mut self.level, &hooks) {
             return;
         }
         let (advance_time, advance_weather) = {
@@ -29,7 +29,7 @@ impl ServerWorld {
                 .plugins
                 .wants(soulshale_abi::events::event::TIME_SKIP)
             {
-                self.time_skip(global, clock) == soulshale_game::survival::clock::MoveResult::Moved
+                self.time_skip(global, clock) == soulshale_game::survival::MoveResult::Moved
             } else {
                 global
                     .world
@@ -62,8 +62,8 @@ impl ServerWorld {
         &mut self,
         global: &Global,
         clock: usize,
-    ) -> soulshale_game::survival::clock::MoveResult {
-        use soulshale_game::survival::clock::MoveResult;
+    ) -> soulshale_game::survival::MoveResult {
+        use soulshale_game::survival::MoveResult;
         /// The most ticks a plugin may skip at once (a thousand days).
         const MAX_SKIP: i64 = 24_000_000;
         let skip = {

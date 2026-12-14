@@ -1159,11 +1159,6 @@ pub fn can_attack(t: &Tick<'_, '_>, target: EntityId) -> bool {
 
 // --- Behaviour bodies -----------------------------------------------------------------------
 
-/// Whether two `Behavior` values are of the same variant (tests).
-pub fn same_variant(a: &Behavior, b: &Behavior) -> bool {
-    std::mem::discriminant(a) == std::mem::discriminant(b)
-}
-
 #[cfg(test)]
 mod tests;
 

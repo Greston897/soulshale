@@ -9,9 +9,8 @@ use soulshale_abi::status;
 use soulshale_base::Vec3;
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
-use soulshale_game::mob::MobContext;
-use soulshale_game::mob::projectile::plugin_hit;
-use soulshale_game::survival::player::Env;
+use soulshale_game::mob::{self, MobContext};
+use soulshale_game::survival::Env;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
@@ -29,7 +28,7 @@ pub(super) fn act(
 ) -> Option<Result<Value>> {
     Some(match spec.action {
         action::POTION_SPLASH => run(w, entity, |level, ents, env, cx, id| {
-            plugin_hit::splash_now(level, ents, env, cx, id).then_some(flag(true))
+            mob::splash_now(level, ents, env, cx, id).then_some(flag(true))
         }),
         action::EXPLODE_POWER => explode_power(w, entity, spec.arg),
         action::PROJECTILE_HIT => projectile_hit(w, entity, spec),
@@ -97,7 +96,7 @@ fn projectile_hit(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> R
     let at = hit_at(data(spec)?)?;
     let target = target_of(w, spec)?;
     run(w, entity, |level, ents, env, cx, id| {
-        plugin_hit::plugin_hit(level, ents, env, cx, id, target, at).map(flag)
+        mob::plugin_hit(level, ents, env, cx, id, target, at).map(flag)
     })
 }
 
@@ -105,7 +104,7 @@ fn projectile_hit(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> R
 fn can_hit(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Result<Value> {
     let id = any_entity(w.0.entities(), entity)?;
     let target = target_of(w, spec)?;
-    plugin_hit::plugin_can_hit(w.0.entities(), id, target)
+    mob::plugin_can_hit(w.0.entities(), id, target)
         .map(flag)
         .ok_or(status::INVALID_ARGUMENT)
 }

@@ -276,9 +276,7 @@ fn boss(w: &PluginWorld<'_>, entity: AbiUuid) -> Result<(EntityId, Option<(u128,
         .store
         .by_uuid(entity.to_u128())
         .ok_or_else(|| Error::not_found("no such entity"))?;
-    let seed = ents
-        .mob(id)
-        .and_then(soulshale_game::mob::boss::wither::bar_seed);
+    let seed = ents.mob(id).and_then(soulshale_game::mob::bar_seed);
     Ok((id, seed))
 }
 
@@ -305,7 +303,7 @@ impl BossBarsRead for PluginWorld<'_> {
             (Some(bar), _) => bar,
             (None, Some(seed)) => {
                 let mut cx = soulshale_game::mob::MobContext::default();
-                made = soulshale_game::mob::boss::wither::plugin_bar(&mut cx, id, seed).clone();
+                made = soulshale_game::mob::plugin_bar(&mut cx, id, seed).clone();
                 &made
             }
             (None, None) => return Err(Error::not_found("the entity has no boss bar")),

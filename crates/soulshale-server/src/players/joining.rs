@@ -14,21 +14,17 @@ use soulshale_base::hash::FxHashSet;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_config::{GameMode, WorldRules};
 use soulshale_game::advancements::PlayerAdvancements;
-use soulshale_game::entities::Entities;
-use soulshale_game::entities::PERSISTENT_DATA;
-use soulshale_game::hooks::stat_events::StatEventsExt as _;
+use soulshale_game::entities::{Entities, PERSISTENT_DATA};
+use soulshale_game::hooks::StatEventsExt as _;
 use soulshale_game::inventory::{Drop, PlayerInventory};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::player::encode::EQUIPMENT_SLOTS;
-use soulshale_game::player::join;
-use soulshale_game::player::play::{Actor, PlayContext, Swing, throw_item};
 use soulshale_game::player::{
-    Body, ChatContext, ChunkView, Connection, Handled, MoveContext, PacketSink, PlayerData,
-    PlayerState, effective_view_distance,
+    self, Actor, Body, ChatContext, ChunkView, Connection, EQUIPMENT_SLOTS, Handled, MoveContext,
+    PacketSink, PlayContext, PlayerData, PlayerState, Swing, effective_view_distance, throw_item,
 };
 use soulshale_game::stats::{Stat, StatType, StatsCounter, custom};
-use soulshale_game::survival::player::Survival;
+use soulshale_game::survival::Survival;
 use soulshale_nbt::Tag;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{SetHeldSlot, SwingAnimation};
@@ -50,7 +46,7 @@ impl WorldPlayers {
         arrival: Arrival,
         fresh_spawn: Option<Vec3>,
         weather: &[soulshale_protocol::packets::play::clientbound::GameEvent],
-        state: &join::LevelPackets,
+        state: &player::LevelPackets,
     ) {
         let mut arrival = arrival;
         // Visitors of the former creative forks get their game mode from before back.
@@ -207,7 +203,7 @@ impl WorldPlayers {
             &player.client,
         );
         let rules = global.world.level.rules().clone();
-        join::send_login(
+        player::send_login(
             info.sink.as_ref(),
             &self.level,
             network_id,
@@ -217,7 +213,7 @@ impl WorldPlayers {
         );
         info.sink
             .send(&crate::survival::change_difficulty(&global.world.level));
-        join::send_abilities(info.sink.as_ref(), &player.survival);
+        player::send_abilities(info.sink.as_ref(), &player.survival);
     }
 
     /// The rest of `placeNewPlayer` ([`WorldPlayers::join`]) after the login: commands,
@@ -282,7 +278,7 @@ impl WorldPlayers {
                 .wants(soulshale_abi::events::event::PLAYER_JOIN)
         {
             global.roster.players.broadcast_system(
-                join::joined_message(crate::scoreboard::display_name(
+                player::joined_message(crate::scoreboard::display_name(
                     &global.parts(),
                     info.name,
                     info.uuid,
@@ -305,14 +301,14 @@ impl WorldPlayers {
         }
         // The tab list: everyone to the new player (itself included), the new player to everyone else.
         let entries = global.roster.players.info_entries_for(Uuid(info.uuid));
-        info.sink.send(&join::player_info_add(&entries));
+        info.sink.send(&player::player_info_add(&entries));
         if let Some(own) = entries.iter().find(|e| e.uuid == info.uuid) {
             global
                 .roster
                 .players
-                .broadcast_info(&join::player_info_add([own]), Some(Uuid(info.uuid)));
+                .broadcast_info(&player::player_info_add([own]), Some(Uuid(info.uuid)));
         }
-        join::send_level_info(
+        player::send_level_info(
             info.sink.as_ref(),
             &self.level,
             info.state,
@@ -346,7 +342,7 @@ impl WorldPlayers {
         // The first `collectEquipmentChanges`: the equipment's attribute modifiers.
         player.survival.equipment_modifiers =
             soulshale_game::effect::attribute::Modifiers::default();
-        if let Some(update) = soulshale_game::effect::living::player_equipment_update(
+        if let Some(update) = soulshale_game::effect::player_equipment_update(
             Some(&*global.world.game()),
             info.network_id,
             player,
@@ -380,7 +376,7 @@ impl WorldPlayers {
     ) {
         self.waiting = false;
         let (movement_check, elytra_movement_check) = {
-            use soulshale_game::survival::rules::Rule;
+            use soulshale_game::survival::Rule;
             let game_rules = global.world.level.rules();
             (
                 game_rules.bool(Rule::PLAYER_MOVEMENT_CHECK),
@@ -464,18 +460,18 @@ impl WorldPlayers {
         level.output().live.end();
         let swings = tick.swings;
         level.entities.restore_players(players);
-        soulshale_game::block::contact::push_up_deferred(level);
+        soulshale_game::block::push_up_deferred(level);
         // The bed and anchor clicks, then `STOP_SLEEPING`.
         {
             let hooks = crate::plugins::hooks(global, dimension_name);
-            soulshale_game::survival::sleep::run_block_uses(level, &hooks);
+            soulshale_game::survival::run_block_uses(level, &hooks);
             let leaving: Vec<EntityId> = level
                 .entities
                 .all_players_mut()
                 .filter_map(|(id, p)| std::mem::take(&mut p.connection.leave_bed).then_some(id))
                 .collect();
             for id in leaving {
-                soulshale_game::survival::sleep::stop_sleep_in_bed(level, id, false, true, &hooks);
+                soulshale_game::survival::stop_sleep_in_bed(level, id, false, true, &hooks);
             }
         }
         let entities = &mut level.entities;
@@ -585,7 +581,7 @@ impl WorldPlayers {
             .map(|r| r.pos);
         actor.leads_mobs = t.lead_holders.contains(&id);
         let (aabb, dims) = (entity.aabb(), entity.dims());
-        let may_fly = soulshale_game::player::floating::may_fly(player);
+        let may_fly = soulshale_game::player::may_fly(player);
         let me = PacketPlayer {
             row,
             id,
@@ -807,7 +803,7 @@ impl WorldPlayers {
     /// as with one thread. Only with several threads and enough players; returns whether it
     /// ran.
     ///
-    /// [`Connection::take_ahead`]: soulshale_game::player::connection::Connection::take_ahead
+    /// [`Connection::take_ahead`]: soulshale_game::player::Connection::take_ahead
     fn collide_ahead(
         &mut self,
         players: &mut soulshale_world::entity::Dense<soulshale_game::player::PlayerData>,
@@ -822,10 +818,8 @@ impl WorldPlayers {
             return false;
         }
         self.moves_ahead.clear();
-        self.moves_ahead.resize(
-            players.len(),
-            soulshale_game::player::movement::MovesAhead::default(),
-        );
+        self.moves_ahead
+            .resize(players.len(), soulshale_game::player::MovesAhead::default());
         let store = &level.entities.store;
         let (ids, rows) = players.rows_mut();
         if let Some(moves) = self.moves_ahead.get_mut(..rows.len()) {
@@ -868,7 +862,7 @@ fn handle_drops(
             )
         {
             let (item, count) = (drop.stack.item, drop.stack.count);
-            match soulshale_game::player::play::throw_item_event(
+            match soulshale_game::player::throw_item_event(
                 level.level,
                 hooks,
                 &player.inventory,
@@ -882,7 +876,7 @@ fn handle_drops(
                     // As Paper: the statistic events right after the drop's.
                     if let Some(mut events) = player
                         .stats
-                        .prepare_new(soulshale_game::hooks::stat_events::listened(hooks))
+                        .prepare_new(soulshale_game::hooks::listened(hooks))
                     {
                         let world = soulshale_game::hooks::HookWorld::of(level.level)
                             .with_player(player_uuid, &player.inventory);
@@ -967,8 +961,7 @@ fn send_swings(
             } else {
                 (1, 6)
             };
-            soulshale_game::survival::player::start_swing(&mut p.survival, animation.1)
-                .then_some(animation)
+            soulshale_game::survival::start_swing(&mut p.survival, animation.1).then_some(animation)
         }) else {
             continue;
         };
@@ -1029,7 +1022,7 @@ fn collide_players(
     ctx: MoveContext<'_>,
     ids: &[EntityId],
     rows: &mut [soulshale_game::player::PlayerData],
-    moves: &mut [soulshale_game::player::movement::MovesAhead],
+    moves: &mut [soulshale_game::player::MovesAhead],
 ) {
     compute.parts_zip(rows, moves, AHEAD_PART, |offset, rows, out| {
         for (i, (player, out)) in rows.iter_mut().zip(out).enumerate() {
@@ -1082,7 +1075,7 @@ struct JoinInfo<'a> {
     transferred: bool,
     center: ChunkPos,
     view_distance: i32,
-    state: &'a join::LevelPackets,
+    state: &'a player::LevelPackets,
     weather: &'a [soulshale_protocol::packets::play::clientbound::GameEvent],
 }
 

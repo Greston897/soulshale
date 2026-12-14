@@ -37,9 +37,6 @@ pub const SENSOR_MEMORIES: &[M] = &[
     M::HasHuntingCooldown,
 ];
 
-/// The variant names by id (`Axolotl.Variant`).
-pub const VARIANTS: [&str; 5] = ["lucy", "wild", "gold", "cyan", "blue"];
-
 /// The axolotl behaviours.
 #[derive(Clone, Copy, Debug)]
 pub enum Behavior {

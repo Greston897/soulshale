@@ -26,7 +26,7 @@ use crate::mob::brain::{
     brain_ref, sensing,
 };
 use crate::mob::{Kind, MobData, Tick};
-use crate::survival::damage::{DamageSource, tag};
+use crate::survival::damage::tag;
 
 mod behaviors;
 pub use behaviors::*;
@@ -773,11 +773,6 @@ pub fn sensor_tick(t: &mut Tick<'_, '_>, s: Sensor) {
     }
     b.set(M::NearestVisibleLivingEntities, MemValue::Visible(visible));
     b.set_opt(M::NearestAttackable, found.map(MemValue::Entity));
-}
-
-/// The breeze wind charge's damage source kind.
-pub fn wind_charge_source(t: &Tick<'_, '_>) -> DamageSource {
-    DamageSource::of(t.env.types.named("minecraft:wind_charge"))
 }
 
 #[cfg(test)]

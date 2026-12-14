@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use soulshale_data::entity::{ENTITY_TYPES, EntityTypeId, ids};
 use soulshale_game::entities::{Entities, EntityCallbacks, Pairing};
-use soulshale_game::player::encode::encode_update;
+use soulshale_game::player::encode_update;
 use soulshale_world::entity::{EntityFlags, EntityId};
 use soulshale_world::tracking::{EntityTracker, EntityUpdate, Message, Viewer, spawn_of};
 

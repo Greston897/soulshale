@@ -7,11 +7,9 @@ use soulshale_data::entity::ids;
 use soulshale_game::entities::{Entities, is_mob_kind};
 use soulshale_game::level::Level;
 use soulshale_game::minecart::{self, MinecartKind};
-use soulshale_game::mob::activation::Decision;
-use soulshale_game::mob::boss::special::{self, is_special_kind};
-use soulshale_game::mob::{self, projectile};
+use soulshale_game::mob::{self, Decision, is_special_kind};
 use soulshale_game::portal;
-use soulshale_game::survival::rules::GameRules;
+use soulshale_game::survival::GameRules;
 use soulshale_game::vehicle::{self, BoatKind};
 use soulshale_world::chunks::Visibility;
 use soulshale_world::entity::EntityId;
@@ -94,7 +92,7 @@ impl WorldMobs {
                 return;
             }
             std::mem::swap(&mut level.entities, ents);
-            soulshale_game::block::trial_spawner::tick_item_spawner(level, id);
+            soulshale_game::block::tick_item_spawner(level, id);
             std::mem::swap(&mut level.entities, ents);
             return;
         }
@@ -164,7 +162,7 @@ impl WorldMobs {
         let is_special = is_special_kind(kind);
         let is_boat = BoatKind::of(kind).is_some();
         let is_minecart = MinecartKind::of(kind).is_some();
-        let is_missile = soulshale_game::mob::missile::is_missile_kind(kind);
+        let is_missile = soulshale_game::mob::is_missile_kind(kind);
         let is_decor = soulshale_game::decoration::ticks(kind);
         if !is_mob
             && !is_special
@@ -172,7 +170,7 @@ impl WorldMobs {
             && !is_minecart
             && !is_missile
             && !is_decor
-            && !projectile::is_arrow_kind(kind)
+            && !mob::is_arrow_kind(kind)
             && kind != ids::EXPERIENCE_ORB
             && kind != ids::AREA_EFFECT_CLOUD
         {
@@ -208,7 +206,7 @@ impl WorldMobs {
                         return;
                     }
                     if let Some(m) = ents.mob_mut(id) {
-                        soulshale_game::mob::activation::age(m);
+                        soulshale_game::mob::activation_age(m);
                     }
                     return;
                 }
@@ -258,15 +256,15 @@ impl WorldMobs {
             } else if is_mob {
                 mob::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
             } else if is_special {
-                special::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
+                mob::special_tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
             } else if is_boat {
                 vehicle::tick_boat(level_ref, &mut *ents, &mut env, &mut self.cx, id);
             } else if is_minecart {
                 minecart::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
-            } else if projectile::is_arrow_kind(kind) {
-                projectile::tick_arrow(level_ref, &mut *ents, &mut env, &mut self.cx, id);
+            } else if mob::is_arrow_kind(kind) {
+                mob::tick_arrow(level_ref, &mut *ents, &mut env, &mut self.cx, id);
             } else if is_missile {
-                soulshale_game::mob::missile::tick(
+                soulshale_game::mob::missile_tick(
                     level_ref,
                     &mut *ents,
                     &mut env,
@@ -274,7 +272,7 @@ impl WorldMobs {
                     id,
                 );
             } else if kind == ids::AREA_EFFECT_CLOUD {
-                soulshale_game::effect::cloud::tick(
+                soulshale_game::effect::cloud_tick(
                     level_ref,
                     &mut *ents,
                     &mut env,
@@ -306,10 +304,10 @@ impl WorldMobs {
     fn despawn_idle(
         &mut self,
         ents: &mut Entities,
-        difficulty: soulshale_game::survival::rules::Difficulty,
+        difficulty: soulshale_game::survival::Difficulty,
         id: EntityId,
     ) -> bool {
-        if !mob::living::check_despawn_idle(ents, &self.cx, difficulty, id) {
+        if !mob::check_despawn_idle(ents, &self.cx, difficulty, id) {
             return false;
         }
         ents.despawn_removed_mob(id);

@@ -353,14 +353,6 @@ impl std::fmt::Debug for PlayContext<'_> {
     }
 }
 
-/// `Direction.from3DDataValue(abs(v % 6))`.
-pub fn direction_from_byte(v: u8) -> Direction {
-    Direction::ALL
-        .get(usize::from(v % 6))
-        .copied()
-        .unwrap_or(Direction::Down)
-}
-
 /// `Direction.BY_ID` with `WRAP`.
 pub fn direction_wrapped(v: i32) -> Direction {
     Direction::ALL

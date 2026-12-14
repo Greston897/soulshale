@@ -79,6 +79,7 @@ mod data;
 mod devenv;
 mod docker;
 mod egg;
+mod facade_check;
 mod golden;
 mod host_locks;
 mod ident_check;

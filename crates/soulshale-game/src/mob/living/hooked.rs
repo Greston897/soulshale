@@ -8,11 +8,6 @@ use soulshale_world::entity::EntityId;
 use crate::hook_events::Combuster;
 use crate::mob::Tick;
 
-/// `LivingEntity.heal(amount)` (Bukkit's `RegainReason.CUSTOM`).
-pub fn heal(t: &mut Tick<'_, '_>, amount: f32) {
-    heal_for(t, amount, crate::hook_events::regain_reason::CUSTOM);
-}
-
 /// `LivingEntity.heal(amount, reason)` with Bukkit's `EntityRegainHealthEvent`
 /// (`crate::hook_events::regain_reason`).
 pub fn heal_for(t: &mut Tick<'_, '_>, amount: f32, reason: u32) {

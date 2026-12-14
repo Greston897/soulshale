@@ -182,7 +182,7 @@ pub struct ServerWorld {
     leads: lead::Leads,
     scratch: Vec<ChunkPos>,
     /// `performance.region-threading`: the busy tiles' measured costs (empty while it is off).
-    tile_costs: soulshale_game::level::tiles::TileCosts,
+    tile_costs: soulshale_game::level::TileCosts,
     /// Weather, lightning and the players' survival.
     pub(crate) survival: crate::survival::WorldSurvival,
     /// Mobs: their tick, the players' attacks and spawning.
@@ -192,7 +192,7 @@ pub struct ServerWorld {
     player_scratch: Vec<soulshale_world::entity::EntityId>,
     /// The players' walks for [`ServerWorld::players_inside_blocks`] worked out ahead on the
     /// tick phase threads (by position in `player_scratch`; empty with one thread).
-    plates_ahead: Vec<soulshale_game::block::plate::PlatesAhead>,
+    plates_ahead: Vec<soulshale_game::block::PlatesAhead>,
     /// The dimension's saved data (`<dimension>/data/`: world border, chunk tickets, raids,
     /// ...); systems register here when they come.
     pub(crate) data: soulshale_storage::saved_data::SavedDataStore,
@@ -293,7 +293,7 @@ impl ServerWorld {
             }
         }
         for (id, event, pos, affected) in pending {
-            let context = soulshale_game::level::game_event::GameEventContext {
+            let context = soulshale_game::level::GameEventContext {
                 source: Some(id),
                 affected,
                 owner: None,
@@ -381,7 +381,7 @@ impl ServerWorld {
             center_tickets: FxHashMap::default(),
             reported: RuleCounters::default(),
             scratch: Vec::new(),
-            tile_costs: soulshale_game::level::tiles::TileCosts::default(),
+            tile_costs: soulshale_game::level::TileCosts::default(),
             survival,
             mobs,
             player_scratch: Vec::new(),
@@ -871,7 +871,7 @@ impl ServerWorld {
     /// first; each player takes its walk only while the blocks are unchanged and walks anew
     /// otherwise, so the outcome is the same as with one thread.
     fn players_inside_blocks(&mut self, compute: &Compute) {
-        use soulshale_game::block::plate;
+        use soulshale_game::block;
         self.player_scratch.clear();
         self.player_scratch
             .extend(self.level.entities.all_players().map(|(id, _)| id));
@@ -885,7 +885,7 @@ impl ServerWorld {
                 crate::players::AHEAD_PART,
                 |offset, part| {
                     for (out, &id) in part.iter_mut().zip(&ids[offset..]) {
-                        plate::plates_ahead(level, id, out);
+                        block::plates_ahead(level, id, out);
                     }
                 },
             );
@@ -894,7 +894,7 @@ impl ServerWorld {
         }
         for (i, &id) in self.player_scratch.iter().enumerate() {
             let ahead = self.plates_ahead.get(i).filter(|_| ahead);
-            plate::check_inside_blocks(&mut self.level, id, ahead);
+            block::check_inside_blocks(&mut self.level, id, ahead);
         }
     }
 
@@ -1143,7 +1143,7 @@ impl ServerWorld {
             }
             if self.level.structure_refs().take_dirty() {
                 self.data.write(
-                    soulshale_game::level::structure_refs::SAVED_DATA,
+                    soulshale_game::level::STRUCTURE_REFS_SAVED_DATA,
                     self.level.structure_refs().to_nbt(),
                 );
             }

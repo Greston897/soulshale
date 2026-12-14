@@ -59,7 +59,7 @@ fn block_flags(block: BlockId) -> u32 {
             block_type_flag::FLAMMABLE,
         ),
         (
-            soulshale_game::block::fire::ignite_odds(state) > 0,
+            soulshale_game::block::ignite_odds(state) > 0,
             block_type_flag::BURNABLE,
         ),
         (falls, block_type_flag::GRAVITY),

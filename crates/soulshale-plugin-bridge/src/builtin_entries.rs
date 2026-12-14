@@ -7,12 +7,11 @@ use serde_json::{Value, json};
 use soulshale_data::block::{BlockId, BlockState, INSTRUMENTS, STATE_COUNT};
 use soulshale_data::item::ItemId;
 use soulshale_data::registry::{DATA_COMPONENT_TYPE, GAME_EVENT};
-use soulshale_game::effect::attribute::Attribute;
-use soulshale_game::effect::{Category, MobEffect, Operation};
-use soulshale_game::level::game_event;
+use soulshale_game::effect::{Category, MobEffect, Operation, attribute::Attribute};
+use soulshale_game::level;
 use soulshale_game::poi::PoiType;
 use soulshale_game::recipe::crafting_remainder;
-use soulshale_game::survival::rules::{Rule, RuleType};
+use soulshale_game::survival::{Rule, RuleType};
 use soulshale_protocol::components_nbt::is_transient;
 
 /// The entry's facts as JSON, `None` for other registries or unknown entries.
@@ -76,8 +75,8 @@ fn mob_effect(name: &str) -> Option<Value> {
 fn event(name: &str) -> Option<Value> {
     let id = GAME_EVENT.id(name)?;
     Some(json!({
-        "notification_radius": game_event::notification_radius(id),
-        "vibration_frequency": game_event::frequency(id),
+        "notification_radius": level::notification_radius(id),
+        "vibration_frequency": level::frequency(id),
     }))
 }
 

@@ -1110,6 +1110,6 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
 }
 
 mod spawn;
-pub use spawn::{check_spawn_rules, is_slime_chunk};
+pub use spawn::check_spawn_rules;
 #[cfg(test)]
 mod tests;

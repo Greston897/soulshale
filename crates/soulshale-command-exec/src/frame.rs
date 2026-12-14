@@ -55,7 +55,7 @@ pub enum UnknownCommand {
 pub type SurvivalAction<'f> = &'f mut dyn FnMut(
     &Level,
     &mut Entities,
-    &mut soulshale_game::survival::player::Env<'_>,
+    &mut soulshale_game::survival::Env<'_>,
     &mut soulshale_game::mob::MobContext,
 );
 
@@ -110,7 +110,7 @@ pub trait CommandFrame: Send + Sync + 'static {
     /// `log_key` as the log line's translation.
     fn broadcast_chat(
         &self,
-        message: &soulshale_game::player::chat::ChatMessage,
+        message: &soulshale_game::player::ChatMessage,
         chat_type: &soulshale_protocol::chat::ChatTypeBound,
         log_key: &str,
     );
@@ -247,7 +247,7 @@ pub trait CommandFrame: Send + Sync + 'static {
         level: &mut Level,
         dimension: &str,
         id: EntityId,
-        source: soulshale_game::survival::damage::DamageSource,
+        source: soulshale_game::survival::DamageSource,
         amount: f32,
     ) -> bool;
 
@@ -291,7 +291,7 @@ impl dyn CommandFrame {
         f: impl FnOnce(
             &Level,
             &mut Entities,
-            &mut soulshale_game::survival::player::Env<'_>,
+            &mut soulshale_game::survival::Env<'_>,
             &mut soulshale_game::mob::MobContext,
         ) -> R,
     ) -> R {

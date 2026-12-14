@@ -10,7 +10,7 @@
 use crate::syntax::WorldBorderOp;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args};
-use soulshale_game::level::border::{MAX_CENTER_COORDINATE, MAX_SIZE};
+use soulshale_game::level::{MAX_CENTER_COORDINATE, MAX_SIZE};
 use soulshale_protocol::Packet;
 use soulshale_protocol::packets::play::clientbound::{
     SetBorderCenter, SetBorderLerpSize, SetBorderSize, SetBorderWarningDelay,
@@ -116,7 +116,7 @@ fn set_size(
     // changes; plugins may change the size and the time.
     let (mut distance, mut ticks) = (distance, ticks);
     let (cx, cz) = (env.level.border.center_x(), env.level.border.center_z());
-    if let Some(ev) = soulshale_game::block::hook_events::fire(
+    if let Some(ev) = soulshale_game::block::hook_events_fire(
         env.level,
         soulshale_game::hooks::EventKind::BorderSizeChange,
         |base| soulshale_game::hooks::Event {
@@ -332,13 +332,13 @@ fn center_event(level: &soulshale_game::level::Level, x: f64, z: f64) -> Option<
         ..soulshale_game::hooks::Place::default()
     };
     let kind = soulshale_game::hooks::EventKind::BorderCenterChange;
-    let Some(ev) = soulshale_game::block::hook_events::fire(level, kind, |base| {
-        soulshale_game::hooks::Event {
+    let Some(ev) =
+        soulshale_game::block::hook_events_fire(level, kind, |base| soulshale_game::hooks::Event {
             from: place(old_x, old_z),
             to: place(x, z),
             ..base
-        }
-    }) else {
+        })
+    else {
         return Some((x, z));
     };
     let clamp = |v: f64| v.clamp(-MAX_CENTER_COORDINATE, MAX_CENTER_COORDINATE);

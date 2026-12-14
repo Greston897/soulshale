@@ -244,7 +244,7 @@ pub fn test_predicate(
     let data = &*global.world.game();
     let no_level = |_: &str| 0;
     let entity = this
-        .and_then(|id| soulshale_game::mob::attack::facts(game_data, entities, id))
+        .and_then(|id| soulshale_game::mob::attack_facts(game_data, entities, id))
         .map(|facts| EntityLootContext {
             this: facts,
             attacker: None,
@@ -447,14 +447,14 @@ fn mine_drops(
     let entity = env.level.block_entity(pos).cloned();
     let kept = env.level.block_entities.kept_components(pos).cloned();
     let components = |id: u16| {
-        entity.as_ref().and_then(|e| {
-            soulshale_game::level::block_entity::collect_component_with(e, kept.as_ref(), id)
-        })
+        entity
+            .as_ref()
+            .and_then(|e| soulshale_game::level::collect_component_with(e, kept.as_ref(), id))
     };
     let block_entity_nbt = || {
         entity
             .as_ref()
-            .map(|e| soulshale_game::level::block_entity::save_full(e, kept.as_ref(), state, pos))
+            .map(|e| soulshale_game::level::block_entity_save_full(e, kept.as_ref(), state, pos))
     };
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let tool_level = |name: &str| data.enchantment_level(&tool, name);
@@ -514,7 +514,7 @@ fn kill_drops(
         ));
     };
     let ents = &env.level.entities;
-    let Some(this_facts) = soulshale_game::mob::attack::facts(env.level.game_data(), ents, id)
+    let Some(this_facts) = soulshale_game::mob::attack_facts(env.level.game_data(), ents, id)
     else {
         return Err(CommandError::new(
             "commands.drop.no_loot_table.entity",
@@ -522,14 +522,14 @@ fn kill_drops(
         ));
     };
     let killer =
-        this.and_then(|k| soulshale_game::mob::attack::facts(env.level.game_data(), ents, k));
+        this.and_then(|k| soulshale_game::mob::attack_facts(env.level.game_data(), ents, k));
     let player = this
         .filter(|&k| ents.player(k).is_some())
-        .and_then(|k| soulshale_game::mob::attack::facts(env.level.game_data(), ents, k));
+        .and_then(|k| soulshale_game::mob::attack_facts(env.level.game_data(), ents, k));
     let types = &env.global.world.level.damage_types;
     // `ATTACKING_ENTITY` is the command's entity: its Looting counts.
     let killer_equipment = this
-        .map(|k| soulshale_game::mob::attack::equipment(ents, k))
+        .map(|k| soulshale_game::mob::attack_equipment(ents, k))
         .unwrap_or_default();
     let killer_level = |name: &str| data.equipment_enchantment_level(&killer_equipment, name);
     let entity = EntityLootContext {
@@ -586,14 +586,14 @@ fn center(pos: BlockPos) -> Vec3 {
 fn container(
     env: &Env<'_>,
     pos: BlockPos,
-) -> Result<soulshale_game::block::container::ContainerRef, CommandError> {
-    if soulshale_game::block::container::ContainerRef::at(env.level, pos).is_none() {
+) -> Result<soulshale_game::block::ContainerRef, CommandError> {
+    if soulshale_game::block::ContainerRef::at(env.level, pos).is_none() {
         return Err(CommandError::new(
             "commands.item.target.not_a_container",
             vec![ErrArg::Int(pos.x), ErrArg::Int(pos.y), ErrArg::Int(pos.z)],
         ));
     }
-    Ok(soulshale_game::block::container::ContainerRef::Block(pos))
+    Ok(soulshale_game::block::ContainerRef::Block(pos))
 }
 
 /// `canMergeItems`.
@@ -661,7 +661,7 @@ fn output(
                 }
                 // `new ItemEntity(level, x, y, z, stack)`: the motion comes from the item's own
                 // random, not the level's.
-                soulshale_game::block::drops::spawn_item_moving(
+                soulshale_game::block::spawn_item_moving(
                     env.level,
                     pos,
                     drop.clone(),

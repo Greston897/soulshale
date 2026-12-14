@@ -3,8 +3,8 @@
 use soulshale_platform::time::Instant;
 use std::sync::Arc;
 
-use soulshale_game::level::tiles::{Phases, TileRun};
-use soulshale_game::survival::rules::{Difficulty, Rule};
+use soulshale_game::level::{Phases, TileRun};
+use soulshale_game::survival::{Difficulty, Rule};
 
 use super::{ServerWorld, TickContext, effective_spawn, tickets};
 use crate::players::WorldBlocks;
@@ -109,7 +109,7 @@ impl ServerWorld {
     /// as Vanilla handles each packet in order, with what they leave in turn.
     fn apply_player_actions(&mut self, ctx: &mut TickContext<'_>) {
         self.apply_player_actions_once(ctx);
-        for _ in 0..soulshale_game::player::connection::RESUME_ROUNDS {
+        for _ in 0..soulshale_game::player::RESUME_ROUNDS {
             if !self.players.waiting() {
                 break;
             }
@@ -302,7 +302,7 @@ impl ServerWorld {
             let region = &self.rules.region_threading;
             let tiles = (region.enabled && compute.phase_threads() > 1).then(|| TileRun {
                 size: i32::from(region.tile_size),
-                min_chunks: soulshale_game::level::tiles::MIN_CHUNKS,
+                min_chunks: soulshale_game::level::MIN_CHUNKS,
                 fork: &fork,
                 threads: compute.phase_threads(),
                 costs: Some(&self.tile_costs),
@@ -358,7 +358,7 @@ impl ServerWorld {
                 for uuid in self.level.entities.take_npcs_gone() {
                     crate::border::broadcast_world(
                         self.level.entities.all_players(),
-                        &soulshale_game::player::join::player_info_remove(uuid),
+                        &soulshale_game::player::player_info_remove(uuid),
                     );
                 }
             }
@@ -410,8 +410,8 @@ impl ServerWorld {
             // `Player.tick`'s sleep part; the sleeping player list follows joins, leaves and
             // game mode changes.
             let hooks = crate::plugins::hooks(ctx.global, &self.dimension);
-            soulshale_game::survival::sleep::update_sleeping_player_list(&mut self.level);
-            soulshale_game::survival::sleep::tick_players(&mut self.level, &hooks);
+            soulshale_game::survival::update_sleeping_player_list(&mut self.level);
+            soulshale_game::survival::tick_players(&mut self.level, &hooks);
         }
         // `applyEffectsFromBlocks` in the players' `aiStep`: Vanilla ticks the players in the
         // connection tick after the level tick, on the new game time.
@@ -445,7 +445,7 @@ impl ServerWorld {
         self.start_pending_raids(ctx.global);
         for pos in portals.gateways.drain(..) {
             let state = self.level.block(pos);
-            soulshale_game::block::portal::trigger_gateway_cooldown(&mut self.level, pos, state);
+            soulshale_game::block::trigger_gateway_cooldown(&mut self.level, pos, state);
         }
         for (id, kind, entry) in portals.travels.drain(..) {
             self.go_through_portal(ctx, id, kind, entry);

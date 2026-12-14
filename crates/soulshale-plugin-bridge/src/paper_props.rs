@@ -2,7 +2,7 @@
 //! `INCENDIARY`, `MAX_AIR` and the collidable exemptions (`COLLIDABLE_EXEMPT`), a horse's
 //! maximum temper, an item's mob pickup, an armor stand's ticking and moving and a minecart's
 //! speed and motion factors, and whether an entity is saved with its chunk (`SAVED`, 2.9). The
-//! game keeps them in [`soulshale_game::plugin_state::entity`] and gives each its behaviour.
+//! game keeps them in `soulshale_game::plugin_state::entity` and gives each its behaviour.
 
 use soulshale_abi::Value;
 use soulshale_abi::entities::{ActionSpec, prop};
@@ -10,8 +10,8 @@ use soulshale_abi::status;
 use soulshale_data::entity::ids;
 use soulshale_game::entities::Entities;
 use soulshale_game::mob::{Family, Kind};
-use soulshale_game::plugin_state::entity::CartMods;
-use soulshale_game::survival::player::MAX_AIR;
+use soulshale_game::plugin_state::CartMods;
+use soulshale_game::survival::MAX_AIR;
 use soulshale_world::entity::EntityId;
 
 use super::PluginWorld;
@@ -154,10 +154,9 @@ fn max_air(entities: &Entities, id: EntityId) -> Result<i32> {
     }
     let kind = entities.store.get(id).map(|e| e.kind());
     match kind {
-        Some(kind) if entities.mob(id).is_some() => Ok(entities.max_air(
-            id,
-            soulshale_game::plugin_state::entity::default_max_air(kind),
-        )),
+        Some(kind) if entities.mob(id).is_some() => {
+            Ok(entities.max_air(id, soulshale_game::plugin_state::default_max_air(kind)))
+        }
         _ => Err(status::INVALID_ARGUMENT),
     }
 }

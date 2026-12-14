@@ -3,8 +3,7 @@
 //! `portal` tickets with their remaining ticks; tickets of other types are kept as they were
 //! read and written back.
 
-use soulshale_game::level::Level;
-use soulshale_game::level::forced::{SAVED_DATA, SavedTickets};
+use soulshale_game::level::{FORCED_SAVED_DATA as SAVED_DATA, Level, SavedTickets};
 use soulshale_storage::saved_data::SavedDataStore;
 
 /// Loads the forced tickets into `level` and returns the other saved tickets.

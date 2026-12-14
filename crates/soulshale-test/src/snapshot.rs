@@ -13,7 +13,7 @@ pub(crate) fn predecorate(
 ) -> Result<Vec<soulshale_world::chunks::TicketId>, String> {
     use soulshale_base::ChunkPos;
     use soulshale_chunk::slots::ChunkStatus;
-    use soulshale_game::level::forced::FORCED_TICKET_LEVEL;
+    use soulshale_game::level::FORCED_TICKET_LEVEL;
     use soulshale_world::chunks::{MAX_LEVEL, required_status};
     let (Some(min_x), Some(max_x), Some(min_z), Some(max_z)) = (
         forced.iter().map(|c| c.x).min(),

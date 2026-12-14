@@ -9,7 +9,7 @@ use soulshale_abi::players::{
 };
 use soulshale_abi::{BlockPos as AbiPos, ItemStack as Handle, Items, Text as AbiText};
 use soulshale_base::SectionPos;
-use soulshale_game::block::sign::{DYE_COLORS, Sign, SignText};
+use soulshale_game::block::{DYE_COLORS, Sign, SignText};
 use soulshale_game::level::BlockEntity;
 use soulshale_plugin_host::Text;
 use soulshale_plugin_host::api::{Error, Result};
@@ -266,7 +266,7 @@ pub(super) fn set_list_entry(
         global.parts().roster.players.broadcast_info(
             &PlayerInfoUpdate {
                 actions,
-                ..soulshale_game::player::join::player_info_add([&entry])
+                ..soulshale_game::player::player_info_add([&entry])
             },
             None,
         );
@@ -295,7 +295,7 @@ pub(super) fn set_player_listed(w: &PluginWorld<'_>, viewer: u128, other: u128, 
             });
         }
         (false, Some(entry)) => {
-            sink.send(&soulshale_game::player::join::player_info_add([&entry]));
+            sink.send(&soulshale_game::player::player_info_add([&entry]));
         }
         _ => {}
     }

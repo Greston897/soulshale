@@ -1045,14 +1045,6 @@ pub fn can_see_sky_from_below_water(level: &Level, pos: BlockPos) -> bool {
     true
 }
 
-/// `SpawnPlacementTypes.IN_WATER.isSpawnPositionOk`.
-pub fn in_water_spawn_position_ok(level: &Level, pos: BlockPos) -> bool {
-    crate::mob::is_water(level.block(pos))
-        && !level
-            .block(BlockPos::new(pos.x, pos.y + 1, pos.z))
-            .has(flags::REDSTONE_CONDUCTOR)
-}
-
 /// `Math.sin` and `Math.cos` of `yRot * (float)(Math.PI / 180.0)`.
 fn java_sin_cos(y_rot: f32) -> (f64, f64) {
     let rad = f64::from(y_rot * (std::f64::consts::PI / 180.0) as f32);

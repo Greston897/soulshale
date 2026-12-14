@@ -48,7 +48,7 @@ pub(super) fn merge_into(
     // A foreign key (Bukkit's persistent data) is the plugin's whole value: it replaces the old
     // one, so a removed persistent data key goes; an empty compound removes the key.
     for (key, value) in nbt.iter() {
-        if soulshale_game::level::block_entity::foreign_key(key) {
+        if soulshale_game::level::foreign_key(key) {
             merged.insert(key, value.clone());
         }
     }

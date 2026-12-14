@@ -445,7 +445,7 @@ fn on_relation(relation: Relation, source: &CommandSource, env: &Env<'_>) -> Vec
             .entities
             .mob(own)
             .and_then(|m| m.target)
-            .or_else(|| soulshale_game::decoration::display::target(&level.entities, own))
+            .or_else(|| soulshale_game::decoration::display_target(&level.entities, own))
             .into_iter()
             .collect(),
         // `LivingEntity.getLastAttacker`.
@@ -458,7 +458,7 @@ fn on_relation(relation: Relation, source: &CommandSource, env: &Env<'_>) -> Vec
                         .and_then(|p| p.survival.last_hurt_by_mob)
                         .map(|(id, _)| id)
                 })
-                .or_else(|| soulshale_game::decoration::display::last_attacker(ents, own))
+                .or_else(|| soulshale_game::decoration::last_attacker(ents, own))
                 .into_iter()
                 .collect()
         }
@@ -648,8 +648,8 @@ fn summon_one(
         return Err(CommandError::new("commands.summon.invalidPosition", vec![]));
     }
     let path = id.strip_prefix("minecraft:").unwrap_or(id);
-    if env.global.world.level.difficulty() == soulshale_game::survival::rules::Difficulty::Peaceful
-        && !soulshale_game::mob::spawn::allowed_in_peaceful(path)
+    if env.global.world.level.difficulty() == soulshale_game::survival::Difficulty::Peaceful
+        && !soulshale_game::mob::allowed_in_peaceful(path)
     {
         return Err(CommandError::new("commands.summon.failed.peaceful", vec![]));
     }
@@ -660,9 +660,9 @@ fn summon_one(
     // Decorations, armor stands, mannequins and mobs take their seed when their data is
     // created.
     let decor = soulshale_game::decoration::is_decor_kind(kind)
-        || soulshale_game::mob::kinds::Kind::by_name(id)
+        || soulshale_game::mob::Kind::by_name(id)
             .is_some_and(|k| k.family() == soulshale_game::mob::Family::Decor);
-    let own_seed = decor || soulshale_game::mob::kinds::Kind::by_name(id).is_some();
+    let own_seed = decor || soulshale_game::mob::Kind::by_name(id).is_some();
     // The seed a fresh UUID's new entity took (its own random).
     let mut fresh_seed = None;
     let mut fresh_uuid = || {
@@ -688,7 +688,7 @@ fn summon_one(
     if select::find_uuid(&env.level.entities, uuid).is_some() {
         return Err(duplicate());
     }
-    if let Some(mob) = soulshale_game::mob::kinds::Kind::by_name(id)
+    if let Some(mob) = soulshale_game::mob::Kind::by_name(id)
         .filter(|k| k.family() != soulshale_game::mob::Family::Decor)
     {
         // Mobs with behaviour: `finalizeSpawn` with the command reason.
@@ -711,7 +711,7 @@ fn summon_one(
             );
         };
         // The constructor's seed is the one the fresh UUID's entity took.
-        let id = soulshale_game::mob::spawn::summon_seeded(
+        let id = soulshale_game::mob::summon_seeded(
             env.level, table, mob, pos, difficulty, reason, finalize, fresh_seed, load,
         );
         if !env.level.entities.store.contains(id) {
@@ -721,7 +721,7 @@ fn summon_one(
         applied?;
         return select::local(&env.level.entities, env.world, id).ok_or_else(failed);
     }
-    if soulshale_game::mob::kinds::Kind::by_name(id)
+    if soulshale_game::mob::Kind::by_name(id)
         .is_some_and(|k| k.family() == soulshale_game::mob::Family::Decor)
     {
         let given_uuid = nbt.get_uuid("UUID").is_some();
@@ -745,7 +745,7 @@ fn summon_one(
         let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
         let network_ids = Arc::clone(env.level.network_ids_arc());
         let entities = &mut env.level.entities;
-        let id = soulshale_game::mob::tame::new_knot(entities, &network_ids, block, uuid);
+        let id = soulshale_game::mob::new_knot(entities, &network_ids, block, uuid);
         return spawned(env, id, reason);
     }
     if kind != ids::ITEM
@@ -820,7 +820,7 @@ fn summon_decor(
     let seed = soulshale_game::seeds::new_entity_seed(&env.level.seeds);
     let uuid = uuid.unwrap_or_else(|| env.level.seeds.uuid());
     full.insert("UUID", Tag::uuid(uuid));
-    let loaded = soulshale_game::mob::nbt::load_mob(&full, seed).ok_or_else(failed)?;
+    let loaded = soulshale_game::mob::load_mob(&full, seed).ok_or_else(failed)?;
     let network_ids = Arc::clone(env.level.network_ids_arc());
     let id = soulshale_game::mob::spawn(
         &mut env.level.entities,
@@ -842,7 +842,7 @@ fn summon_decor(
         e.set_velocity(loaded.velocity);
     }
     env.level.entities.set_tags(id, tags);
-    soulshale_game::mob::entity_nbt::load_base(&mut env.level.entities, id, &full, true);
+    soulshale_game::mob::load_base(&mut env.level.entities, id, &full, true);
     spawned(env, id, reason)
 }
 
@@ -871,7 +871,7 @@ fn summon_with_data(
     );
     full.insert("UUID", Tag::uuid(uuid));
     // An arrow's own random starts from the seed its constructor took.
-    let seed = fresh_seed.filter(|_| soulshale_game::mob::projectile::is_arrow_kind(kind));
+    let seed = fresh_seed.filter(|_| soulshale_game::mob::is_arrow_kind(kind));
     if !env.level.load_entity_seeded(full, seed) {
         return Err(failed());
     }
@@ -910,7 +910,7 @@ fn summon_plain(
     // `BlockState.CODEC`: a block id or `{id, properties}` (`{Name, Properties}` too).
     let block_state = |key: &str, default: BlockState| {
         nbt.get(key)
-            .and_then(soulshale_game::level::block_entity::read_state_codec)
+            .and_then(soulshale_game::level::read_state_codec)
             .unwrap_or(default)
     };
     // The level's allocator (the server's shared one).
@@ -961,7 +961,7 @@ fn summon_plain(
             .and_then(|v| i32::try_from(v).ok())
             .unwrap_or(0);
         data.hurt_entities = nbt.get_bool("HurtEntities").unwrap_or_else(|| {
-            soulshale_game::block::falling::is_anvil(level_data.as_deref(), data.state.block())
+            soulshale_game::block::is_anvil(level_data.as_deref(), data.state.block())
         });
         if let Some(Tag::Float(v)) = nbt.get("FallHurtAmount") {
             data.fall_hurt_amount = *v;

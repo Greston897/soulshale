@@ -45,7 +45,6 @@ mod server;
 mod session_recording;
 pub mod slot;
 mod spawn_speed;
-use soulshale_game::player::spectator;
 mod startup;
 mod survival;
 mod test_bot;
@@ -82,7 +81,7 @@ pub use session_recording::{
     FORMAT as SESSION_FORMAT, Untracked, bedrock_players, dimension_folder,
 };
 pub use slot::{Origin, Slot, SlotError};
-pub use soulshale_game::player::actor::player_actor;
+pub use soulshale_game::player::player_actor;
 pub use soulshale_net::{Inherited, SleepHandover, VirtualConnection, VirtualOpener};
 pub use systems::{CommandStorage, swap_command_storage};
 pub use tick_rate::TickRateManager;

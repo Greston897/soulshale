@@ -62,8 +62,7 @@ use std::sync::Arc;
 use crate::syntax::CommandId;
 use soulshale_command::error::CommandError;
 use soulshale_game::entities::Entities;
-use soulshale_game::player::chat::{ChainError, ChatMessage, MessageBody};
-use soulshale_game::player::{PacketSink, SignedCommand};
+use soulshale_game::player::{ChainError, ChatMessage, MessageBody, PacketSink, SignedCommand};
 use soulshale_protocol::packets::play::clientbound::{Commands, SystemChat};
 use soulshale_protocol::text::{Arg, ClickEvent, Color, Component, NamedColor};
 use soulshale_world::entity::EntityId;
@@ -434,7 +433,7 @@ pub fn local_offset(secs: i64) -> i64 {
 /// Installs the local time zone of the command block output stamps.
 pub fn install_local_time() {
     #[cfg(unix)]
-    soulshale_game::block::technical::command_block::install_local_offset(local_offset);
+    soulshale_game::block::install_local_offset(local_offset);
 }
 
 /// Where a written book to resolve is.
@@ -955,7 +954,7 @@ fn command_spam(
 /// `collectSignedArguments`: every signed argument must be one the command has, and every
 /// signable argument must be signed.
 fn collect_signed_arguments(
-    chain: &mut soulshale_game::player::chat::MessageChain,
+    chain: &mut soulshale_game::player::MessageChain,
     uuid: u128,
     signed: &SignedCommand,
     signable: &[(String, String)],

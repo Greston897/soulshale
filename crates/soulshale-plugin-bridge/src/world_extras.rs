@@ -6,16 +6,16 @@ use soulshale_abi::worlds::{
     BiomeHit, BiomeSearch, DragonFightInfo, StructureHit, dragon_fight_action, spawn_flag,
 };
 use soulshale_abi::{BlockPos as AbiPos, Uuid, Vec3};
-use soulshale_game::mob::boss::dragon::fight::PluginAct;
+use soulshale_game::mob::PluginAct;
 use soulshale_plugin_host::api::{Error, Result, keys};
 
 use super::PluginWorld;
 
-/// A `spawn_category` as an index of `soulshale_game::mob::spawn::Category::ALL`.
+/// A `spawn_category` as an index of `soulshale_game::mob::Category::ALL`.
 fn category(c: u32) -> Result<usize> {
     usize::try_from(c)
         .ok()
-        .filter(|&c| c < soulshale_game::mob::spawn::Category::ALL.len())
+        .filter(|&c| c < soulshale_game::mob::Category::ALL.len())
         .ok_or_else(|| Error::invalid("unknown spawn category"))
 }
 
@@ -81,7 +81,7 @@ pub(super) fn game_event(
                 .ok_or_else(|| Error::not_found("no such entity in this world"))?,
         ),
     };
-    let context = soulshale_game::level::game_event::GameEventContext {
+    let context = soulshale_game::level::GameEventContext {
         source,
         affected: None,
         owner: None,

@@ -34,8 +34,8 @@ mod kind;
 pub mod plugin;
 
 pub use data::{
-    AnvilFields, DEFAULT_MAXIMUM_REPAIR_COST, anvil_fields, anvil_text, open_container,
-    open_menu_data, set_anvil_fields, set_open_menu_data,
+    AnvilFields, anvil_fields, anvil_text, open_container, open_menu_data, set_anvil_fields,
+    set_open_menu_data,
 };
 pub use kind::MenuKind;
 pub use plugin::{

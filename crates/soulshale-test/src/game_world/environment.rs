@@ -2,7 +2,7 @@
 
 use soulshale_game::level::Level;
 use soulshale_game::mob::Environment;
-use soulshale_game::survival::weather::LevelWeather;
+use soulshale_game::survival::LevelWeather;
 
 use super::sea_level;
 use crate::scenario::WorldSpec;

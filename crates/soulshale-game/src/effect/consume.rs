@@ -147,6 +147,7 @@ pub fn apply_status_by(
 /// `kind`: the stack's listeners, then the status effects of its `on_consume_effects`.
 /// `random` is the entity's `nextFloat` for the probabilities; `drinker` is the source of
 /// instant potion damage.
+#[cfg(test)]
 pub fn on_consume(
     data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,

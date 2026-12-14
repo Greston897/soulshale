@@ -12,8 +12,7 @@ use soulshale_abi::{self as abi, status};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_game::entities::Entities;
 use soulshale_game::hooks::{GoalAction, GoalMob, HookWorld, PluginGoal as GamePluginGoal};
-use soulshale_game::mob::goals::plugin;
-use soulshale_game::mob::{Family, Kind, Tick};
+use soulshale_game::mob::{Family, Kind, Tick, plugin_goals as plugin};
 use soulshale_plugin_host::PluginGoal;
 use soulshale_world::entity::EntityId;
 
@@ -99,7 +98,7 @@ pub(super) fn navigate(w: &mut PluginWorld<'_>, mob: u128, to: [f64; 3], speed: 
             cx,
             id,
         };
-        t.exists() && soulshale_game::mob::nav::move_to_pos(&mut t, pos, speed)
+        t.exists() && soulshale_game::mob::move_to_pos(&mut t, pos, speed)
     });
     if found {
         Ok(())
@@ -393,7 +392,7 @@ pub(super) fn goals(w: &impl ReadWorld, mob: u128) -> Result<Vec<plugin::GoalEnt
 }
 
 /// A path's points with their `path_point` marks.
-pub(super) fn points(path: &soulshale_game::mob::path::Path) -> Vec<(BlockPos, u32)> {
+pub(super) fn points(path: &soulshale_game::mob::Path) -> Vec<(BlockPos, u32)> {
     use soulshale_abi::ai::path_point;
     let reaches = if path.reached { path_point::REACHES } else { 0 };
     path.nodes
@@ -427,7 +426,7 @@ pub(super) fn find_path(
     let to = position(to)?;
     with_mob(w, mob, |t| {
         let block = BlockPos::containing(to.x, to.y, to.z);
-        soulshale_game::mob::nav::create_path_to(t, block, reach)
+        soulshale_game::mob::create_path_to(t, block, reach)
             .map(|p| points(&p))
             .ok_or(status::NOT_FOUND)
     })
@@ -472,7 +471,7 @@ pub(super) fn look_at(
             yaw_speed
         };
         let pitch_max = if pitch_max < 0.0 {
-            soulshale_game::mob::kinds::max_head_x_rot(t.mob_ref())
+            soulshale_game::mob::max_head_x_rot(t.mob_ref())
         } else {
             pitch_max
         };
@@ -530,7 +529,7 @@ pub(super) fn navigate_in_goal(
         if speed <= 0.0 {
             t.mob().nav.stop();
             Ok(())
-        } else if soulshale_game::mob::nav::move_to_pos(t, pos, speed) {
+        } else if soulshale_game::mob::move_to_pos(t, pos, speed) {
             Ok(())
         } else {
             Err(status::NOT_FOUND)
@@ -557,7 +556,7 @@ pub(super) fn attack_in_goal(w: &mut LevelView<'_>, mob: u128, target: u128) -> 
     let w_data = crate::game_data_of(&*w);
     with_mob(w, mob, |t| {
         let target = any_entity(t.ents, target)?;
-        soulshale_game::mob::brain::behavior::swing(t, false);
-        Ok(t.exists() && soulshale_game::mob::combat::mob_attack(w_data.as_deref(), t, target))
+        soulshale_game::mob::behavior_swing(t, false);
+        Ok(t.exists() && soulshale_game::mob::mob_attack(w_data.as_deref(), t, target))
     })
 }

@@ -686,62 +686,6 @@ fn load_entity(tag: &Compound) -> Option<LoadedEntity> {
     })
 }
 
-/// An item entity as entity NBT (`ItemEntity.addAdditionalSaveData`).
-pub fn save_item(core: &EntityRef<'_>, d: &crate::item_entity::ItemData) -> Compound {
-    let mut out = Compound::new();
-    save_entity(core, &mut out);
-    out.insert("fall_distance", 0.0_f64);
-    out.insert("Fire", d.fire_ticks.clamp(-32768, 32767) as i16);
-    out.insert("Air", 300_i16);
-    out.insert("Health", d.health);
-    out.insert("Age", d.age);
-    out.insert("PickupDelay", d.pickup_delay);
-    if let Some(name) = d.custom_name.as_deref()
-        && let Some(tag) = component_tag(name)
-    {
-        out.insert("CustomName", tag);
-    }
-    if let Some(t) = d.thrower {
-        out.insert("Thrower", Tag::uuid(t));
-    }
-    if let Some(t) = d.target {
-        out.insert("Owner", Tag::uuid(t));
-    }
-    out.insert("Item", crate::inventory::stack_to_nbt(&d.stack));
-    out
-}
-
-/// An item entity from entity NBT; `None` without a valid item.
-pub fn load_item(
-    tag: &Compound,
-    seed: i64,
-) -> Option<(LoadedEntity, crate::item_entity::ItemData)> {
-    if type_of(tag)? != ids::ITEM {
-        return None;
-    }
-    let e = load_entity(tag)?;
-    let stack = match tag.get("Item") {
-        Some(Tag::Compound(c)) => crate::inventory::stack_from_nbt(c),
-        _ => return None,
-    };
-    if stack.is_empty() {
-        return None;
-    }
-    let short = |k: &str| int(tag, k).map_or(0, |v| i16::try_from(v).unwrap_or(0));
-    let mut d = crate::item_entity::ItemData::new(
-        stack,
-        short("PickupDelay"),
-        tag.get_uuid("Thrower"),
-        crate::item_entity::loaded_random(seed),
-    );
-    d.age = short("Age");
-    d.health = int(tag, "Health").map_or(5, |v| i16::try_from(v).unwrap_or(5));
-    d.fire_ticks = int(tag, "Fire").unwrap_or(0).max(0);
-    d.target = tag.get_uuid("Owner");
-    d.custom_name = tag.get("CustomName").and_then(tag_component);
-    Some((e, d))
-}
-
 /// An arrow as entity NBT (`AbstractArrow.addAdditionalSaveData`); `owner` is the owner's
 /// UUID.
 pub fn save_arrow(

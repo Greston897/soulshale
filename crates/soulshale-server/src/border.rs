@@ -1,8 +1,8 @@
 //! The world border of a world on the server: loaded from and saved as the dimension's saved
 //! data, and its packets (`PlayerList.addWorldborderListener`, `sendLevelInfo`).
 
-use soulshale_game::level::border::{Settings, WorldBorder};
-use soulshale_game::player::join::LevelPackets;
+use soulshale_game::level::{Settings, WorldBorder};
+use soulshale_game::player::LevelPackets;
 use soulshale_protocol::Packet;
 use soulshale_protocol::packets::play::clientbound::{TickingState, TickingStep};
 use soulshale_storage::saved_data::SavedDataStore;
@@ -29,7 +29,7 @@ pub(crate) fn load(data: &SavedDataStore, game_time: i64, max_world_size: i32) -
     border
 }
 
-pub(crate) use soulshale_game::level::border::initialize_packet as initialize;
+pub(crate) use soulshale_game::level::initialize_packet as initialize;
 
 /// The tick state packets (`ClientboundTickingStatePacket.from`, `ClientboundTickingStepPacket.from`).
 pub(crate) fn ticking(global: &Global) -> (TickingState, TickingStep) {

@@ -28,7 +28,7 @@ pub(super) fn player_entity_event(
         return false;
     };
     let hand = interact.map_or(Hand::MainHand, |(hand, _)| hand);
-    let stack = soulshale_game::mob::animal::held(ents, player, hand);
+    let stack = soulshale_game::mob::held(ents, player, hand);
     let mut ev = soulshale_game::hooks::Event {
         entity: pe.uuid(),
         entity_type: "minecraft:player".to_owned(),

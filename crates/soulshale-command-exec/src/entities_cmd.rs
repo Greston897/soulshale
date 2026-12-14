@@ -17,10 +17,9 @@ use soulshale_command::error::{Arg as ErrArg, CommandError};
 use soulshale_command::game_values::{GameValue, ResourceOrTag};
 use soulshale_command::selector::EntitySelector;
 use soulshale_command::values::Anchor;
-use soulshale_game::effect::MobEffect;
-use soulshale_game::effect::living::{add_queued, add_queued_from, remove_queued};
+use soulshale_game::effect::{MobEffect, add_queued, add_queued_from, remove_queued};
 use soulshale_game::entities::Entities;
-use soulshale_game::survival::damage::DamageSource;
+use soulshale_game::survival::DamageSource;
 use soulshale_nbt::Compound;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{
@@ -599,7 +598,7 @@ pub fn hurt_any(
 ) -> bool {
     if level.entities.player(id).is_none() {
         return frame.with_entities(level, dimension, |level, ents, e, cx| {
-            soulshale_game::mob::combat::hurt(level, ents, e, cx, id, source, amount)
+            soulshale_game::mob::combat_hurt(level, ents, e, cx, id, source, amount)
         });
     }
     // `resolvePlayerResponsibleForDamage`: a causing player.
@@ -625,13 +624,13 @@ pub fn kill_any(
         .is_some_and(|m| m.kind == soulshale_game::mob::Kind::EnderDragon)
     {
         frame.with_entities(level, dimension, |_, ents, _, cx| {
-            soulshale_game::mob::boss::dragon::kill(ents, cx, id)
+            soulshale_game::mob::dragon_kill(ents, cx, id)
         });
     } else if level.entities.mob(id).is_some() {
         let source = DamageSource::of(global.world.level.damage_types.generic_kill);
         hurt_any(level, frame, dimension, id, source, f32::MAX);
     } else if !frame.with_entities(level, dimension, |_, ents, e, cx| {
-        soulshale_game::mob::boss::dragon::crystal::kill_crystal(ents, e, cx, id)
+        soulshale_game::mob::kill_crystal(ents, e, cx, id)
     }) {
         level.entities.despawn(id);
     }

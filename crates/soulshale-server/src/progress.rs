@@ -14,21 +14,20 @@ use soulshale_config::GameMode;
 use soulshale_data::block::BlockState;
 use std::cell::{OnceCell, RefCell};
 
-use soulshale_game::advancements::predicate::{EffectView, EntityView, IdSet, PlayerFacts, World};
-use soulshale_game::advancements::trigger::{Event, Snapshot, TriggerContext, TriggerKind};
-use soulshale_game::advancements::view;
+use soulshale_game::advancements::{
+    self, Event, Snapshot, TriggerContext, TriggerKind,
+    predicate::{EffectView, EntityView, IdSet, PlayerFacts, World},
+};
 use soulshale_game::hooks::GameHooks as _;
 use soulshale_game::inventory::PlayerInventory;
 use soulshale_game::inventory_events::PlayerHooks;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::mob::structures::StructureIndex;
-use soulshale_game::player::join::display_name;
-use soulshale_game::player::{PlayerData, with_player_hooks};
+use soulshale_game::mob::StructureIndex;
+use soulshale_game::player::{PlayerData, display_name, with_player_hooks};
 use soulshale_game::scoreboard::CriteriaKind;
 use soulshale_game::stats::{ScoreChange, Stat, StatEvents, StatType, StatsCounter};
-use soulshale_game::survival::player::Survival;
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::survival::{Rule, Survival};
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityRef, Pose};
 
@@ -36,7 +35,7 @@ use crate::commands::Env;
 use crate::global::Global;
 use crate::systems::RegistryTags;
 use crate::world::WorldId;
-use soulshale_game::hooks::stat_events::StatEventsExt as _;
+use soulshale_game::hooks::StatEventsExt as _;
 
 /// The world as the advancement predicates of one player read it.
 struct LevelWorld<'a> {
@@ -91,7 +90,7 @@ impl World for LevelWorld<'_> {
     }
 
     fn smokey(&self, pos: BlockPos) -> bool {
-        soulshale_game::block::beehive::is_smokey_pos(self.level, pos)
+        soulshale_game::block::is_smokey_pos(self.level, pos)
     }
 
     fn block_entity_nbt(&self, pos: BlockPos) -> Option<soulshale_nbt::Compound> {
@@ -114,8 +113,7 @@ impl World for LevelWorld<'_> {
         Some(
             (0..types)
                 .filter_map(|t| {
-                    soulshale_game::level::block_entity::collect_component_with(entity, kept, t)
-                        .map(|v| (t, v))
+                    soulshale_game::level::collect_component_with(entity, kept, t).map(|v| (t, v))
                 })
                 .collect(),
         )
@@ -161,8 +159,10 @@ impl World for LevelWorld<'_> {
             .get_or_init(|| {
                 let spectator = |id: EntityId| self.spectators.contains(&id);
                 self.player
-                    .and_then(|p| view::looked_at(self.level, p, &spectator))
-                    .and_then(|id| view::snapshot(self.level.game_data(), &self.level.entities, id))
+                    .and_then(|p| advancements::looked_at(self.level, p, &spectator))
+                    .and_then(|id| {
+                        advancements::snapshot(self.level.game_data(), &self.level.entities, id)
+                    })
             })
             .as_deref()
     }
@@ -230,11 +230,8 @@ fn player_view<'a>(
         })
         .collect();
     if let Some(vehicle) = level.entities.vehicle_of(id)
-        && let Some(view) = soulshale_game::advancements::view::snapshot(
-            level.game_data(),
-            &level.entities,
-            vehicle,
-        )
+        && let Some(view) =
+            soulshale_game::advancements::snapshot(level.game_data(), &level.entities, vehicle)
     {
         v.vehicle = Some(view);
     }
@@ -298,8 +295,8 @@ pub(crate) fn tick(
     // triggers need the entities.
     let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
     for id in ids {
-        soulshale_game::advancements::tracking::tick(&mut level.entities, id);
-        soulshale_game::advancements::view::resolve_combat(
+        soulshale_game::advancements::tracking_tick(&mut level.entities, id);
+        soulshale_game::advancements::resolve_combat(
             level_data.as_deref(),
             &mut level.entities,
             &global.world.level.damage_types,
@@ -446,7 +443,7 @@ pub(crate) fn tick_location(
     // The damage and effects of the connection tick whose triggers need the entities.
     let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
     for id in ids {
-        soulshale_game::advancements::view::resolve_combat(
+        soulshale_game::advancements::resolve_combat(
             level_data.as_deref(),
             &mut level.entities,
             &global.world.level.damage_types,
@@ -755,10 +752,10 @@ fn take_scores(
     if changes.is_empty() {
         return;
     }
-    if let Some(events) = player.stats.prepare_increases(
-        &mut changes,
-        soulshale_game::hooks::stat_events::listened(hooks),
-    ) {
+    if let Some(events) = player
+        .stats
+        .prepare_increases(&mut changes, soulshale_game::hooks::listened(hooks))
+    {
         fire.push((id, scores.len(), events));
     }
     scores.push((player.profile.name.clone(), uuid, changes));
@@ -1089,24 +1086,22 @@ impl LootLevel<'_> {
                 team,
             );
             v.tags = self.entities.tags_of(id).to_vec();
-            v.nbt = soulshale_game::mob::entity_nbt::save_full(
-                self.world.level.game_data(),
-                self.entities,
-                id,
-            )
-            .map(Box::new);
+            v.nbt =
+                soulshale_game::mob::nbt_save_full(self.world.level.game_data(), self.entities, id)
+                    .map(Box::new);
             if v.vehicle.is_none()
                 && let Some(vehicle) = self.entities.vehicle_of(id)
             {
-                v.vehicle = view::snapshot(self.world.level.game_data(), self.entities, vehicle);
+                v.vehicle =
+                    advancements::snapshot(self.world.level.game_data(), self.entities, vehicle);
             }
-            let world = soulshale_game::advancements::trigger::WithProgress {
+            let world = soulshale_game::advancements::WithProgress {
                 world: &self.world,
                 progress: &p.advancements,
             };
             return test(&v, &world);
         }
-        view::snapshot(self.world.level.game_data(), self.entities, id)
+        advancements::snapshot(self.world.level.game_data(), self.entities, id)
             .is_some_and(|v| test(&v, &self.world))
     }
 }
@@ -1152,15 +1147,11 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     }
 
     fn entity_component(&self, entity: EntityId, component: u16) -> Option<Box<[u8]>> {
-        soulshale_game::mob::item_components::entity_component(self.entities, entity, component)
+        soulshale_game::mob::entity_component(self.entities, entity, component)
     }
 
     fn entity_nbt(&self, entity: EntityId) -> Option<soulshale_nbt::Compound> {
-        soulshale_game::mob::entity_nbt::save_full(
-            self.world.level.game_data(),
-            self.entities,
-            entity,
-        )
+        soulshale_game::mob::nbt_save_full(self.world.level.game_data(), self.entities, entity)
     }
 
     fn storage(&self, id: &str) -> Option<soulshale_nbt::Compound> {

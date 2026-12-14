@@ -10,74 +10,120 @@
 //! [`place`] has Vanilla-exact placement states, survival and replacement rules, and the
 //! blocks that placing or breaking one block adds or removes.
 
-pub mod beacon;
-pub mod bed;
-pub mod beehive;
-pub mod bell;
-pub mod bonemeal;
-pub mod bookshelf;
-pub mod break_hooks;
-pub mod brewing;
-pub mod brushable;
+pub(crate) mod beacon;
+pub(crate) mod bed;
+pub(crate) mod beehive;
+pub(crate) mod bell;
+pub(crate) mod bonemeal;
+pub(crate) mod bookshelf;
+pub(crate) mod break_hooks;
+pub(crate) mod brewing;
+pub(crate) mod brushable;
 pub(crate) mod bubble;
-pub mod cake;
-pub mod campfire;
-pub mod cauldron;
-pub mod chest_loot;
-pub mod composter;
-pub mod contact;
-pub mod container;
-pub mod crafter;
-pub mod creaking_heart;
-pub mod decor;
-pub mod dispenser;
+pub(crate) mod cake;
+pub(crate) mod campfire;
+pub(crate) mod cauldron;
+pub(crate) mod chest_loot;
+pub(crate) mod composter;
+pub(crate) mod contact;
+pub(crate) mod container;
+pub(crate) mod crafter;
+pub(crate) mod creaking_heart;
+pub(crate) mod decor;
+pub(crate) mod dispenser;
 mod dripleaf;
 mod dripstone;
-pub mod drops;
-pub mod eggs;
+pub(crate) mod drops;
+pub(crate) mod eggs;
 mod eyeblossom;
-pub mod falling;
-pub mod fire;
-pub mod fluid;
-pub mod furnace;
-pub mod geyser;
+pub(crate) mod falling;
+pub(crate) mod fire;
+pub(crate) mod fluid;
+pub(crate) mod furnace;
+pub(crate) mod geyser;
 pub(crate) mod growth;
-pub mod hook_events;
-pub mod hopper;
-pub mod interact;
-pub mod jukebox;
-pub mod lectern;
-pub mod lock;
-pub mod note;
-pub mod piston;
-pub mod place;
-pub mod plate;
+pub(crate) mod hook_events;
+pub(crate) mod hopper;
+pub(crate) mod interact;
+pub(crate) mod jukebox;
+pub(crate) mod lectern;
+pub(crate) mod lock;
+pub(crate) mod note;
+pub(crate) mod piston;
+pub(crate) mod place;
+pub(crate) mod plate;
 #[cfg(test)]
 mod plugin_data_tests;
-pub mod portal;
-pub mod pot;
-pub mod projectile_hit;
-pub mod rail;
-pub mod redstone;
-pub mod sculk;
-pub mod sculk_catalyst;
-pub mod sculk_shrieker;
-pub mod sculk_vibration;
-pub mod sensor;
-pub mod shelf;
-pub mod sign;
-pub mod spawner;
+pub(crate) mod portal;
+pub(crate) mod pot;
+pub(crate) mod projectile_hit;
+pub(crate) mod rail;
+pub(crate) mod redstone;
+pub(crate) mod sculk;
+pub(crate) mod sculk_catalyst;
+pub(crate) mod sculk_shrieker;
+pub(crate) mod sculk_vibration;
+pub(crate) mod sensor;
+pub(crate) mod shelf;
+pub(crate) mod sign;
+pub(crate) mod spawner;
 #[cfg(test)]
 pub(crate) mod spawner_tests;
 mod spread;
-pub mod technical;
-pub mod tnt;
+pub(crate) mod technical;
+pub(crate) mod tnt;
 pub use soulshale_gamedata::transformer;
-pub mod tree;
-pub mod trial_spawner;
-pub mod tripwire;
-pub mod vault;
-pub mod weather;
+pub(crate) mod tree;
+pub(crate) mod trial_spawner;
+pub(crate) mod tripwire;
+pub(crate) mod vault;
+pub(crate) mod weather;
+
+pub use bed::BedRule;
+pub use beehive::{hive, is_smokey_pos, release_bees_forced};
+pub use bell::attempt_to_ring;
+pub use bonemeal::{apply as bonemeal_apply, grow_crop};
+pub use brewing::{BREW_TIME, RECIPE_TIME_KEY};
+pub use campfire::STOPPED_KEY;
+pub use composter::load_providers;
+pub use contact::push_up_deferred;
+pub use container::{
+    ContainerRef, chest_blocked, items as container_items, plugin_open,
+    set_changed as container_set_changed, set_plugin_open,
+};
+pub use creaking_heart::{creaking_of, plugin_spread_resin, set_creaking, spawn_creaking};
+pub use dispenser::{blocks_building, dispense_from};
+pub use drops::{block_loot, break_naturally, spawn_item, spawn_item_moving};
+pub use falling::{
+    apply_falling_hurts, is_anvil, load_data as falling_load_data, resume_tick, tick_until_hurt,
+};
+pub use fire::{Infiniburn, ignite_odds};
+pub use furnace::COOK_SPEED_KEY;
+pub use hook_events::fire as hook_events_fire;
+pub use jukebox::{JukeboxSong, eject as jukebox_eject, start_playing, stop_playing};
+pub use piston::collision_boxes_at;
+pub use plate::{PlatesAhead, check_inside_blocks, count_entities, is_living, plates_ahead};
+pub use portal::{
+    create_gateway_exit, find_end_portal, gateway as portal_gateway, gateway_destination,
+    gateway_exit_chunks, lights_portal, open_end_portal, trigger_gateway_cooldown,
+};
+pub use pot::wobble as pot_wobble;
+pub use rail::is_minecart;
+pub use redstone::alternate_current::install as alternate_current_install;
+pub use redstone::set_door_open;
+pub use sculk_catalyst::plugin_bloom;
+pub use sculk_shrieker::{tick_player_tracker, try_shriek};
+pub use sign::{DYE_COLORS, Sign, SignText};
+pub use spawner::SpawnerEnv;
+pub use technical::command_block::{
+    CommandOutcome, CommandRun, CommandRunner, install_local_offset,
+};
+pub use technical::templates::PlaceSettings;
+pub use technical::test_block::{BlockBasedTest, Failure};
+pub use technical::test_instance;
+pub use tree::{TreeFeatures, place_feature};
+pub use trial_spawner::{TrialConfig, TrialConfigs, tick_item_spawner};
+pub use weather::Climate;
 
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_block::{self as shared, Class, class_of_block, tags};

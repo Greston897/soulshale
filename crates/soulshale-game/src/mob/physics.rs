@@ -1277,12 +1277,6 @@ pub fn clip_source_fluids(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<(
     clip_with(blocks, from, to, Fluids::Source, Shapes::Collider)
 }
 
-/// `Level.clip` with `ClipContext.Block.FALLDAMAGE_RESETTING` and `Fluid.WATER` (the fast fall
-/// check of `Entity.move`): a full block for `#fall_damage_resetting`, the surface of water.
-pub fn clip_fall_resetting(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> Option<(BlockPos, Vec3)> {
-    clip_with(blocks, from, to, Fluids::Water, Shapes::FallResetting)
-}
-
 /// `onInsideBlock` (26.4): the centre's way passes through a `#fall_damage_resetting` block.
 pub fn passes_fall_resetting(blocks: &dyn Blocks, from: Vec3, to: Vec3) -> bool {
     clip_with(blocks, from, to, Fluids::None, Shapes::FallResetting).is_some()
@@ -1297,6 +1291,7 @@ enum Fluids {
     None,
     Source,
     Any,
+    #[allow(dead_code, reason = "Vanilla's `Fluid.WATER`; no clip asks for it yet")]
     Water,
 }
 

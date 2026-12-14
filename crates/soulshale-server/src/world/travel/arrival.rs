@@ -12,11 +12,11 @@ use placement::{containing, free_position};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_block::HorizontalAxis;
 use soulshale_config::GameMode;
-use soulshale_game::level::forced::SavedTickets;
-use soulshale_game::mob::fam::wildlife::ender_pearl;
-use soulshale_game::player::{Body, ChunkView, PacketSink, effective_view_distance, join};
+use soulshale_game::level::SavedTickets;
+use soulshale_game::mob;
+use soulshale_game::player::{self, Body, ChunkView, PacketSink, effective_view_distance};
 use soulshale_game::portal::{self, EntryPortal};
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::survival::Rule;
 use soulshale_protocol::packets::play::clientbound::{
     RemoveEntities, Respawn, SetChunkCacheRadius, SetExperience, SetHeldSlot,
     SetSimulationDistance, relative,
@@ -36,7 +36,7 @@ impl ServerWorld {
         pearls: Vec<soulshale_nbt::Compound>,
     ) {
         for tag in pearls {
-            let dimension = match tag.get(ender_pearl::DIMENSION_TAG) {
+            let dimension = match tag.get(mob::DIMENSION_TAG) {
                 Some(soulshale_nbt::Tag::String(d)) => d.clone(),
                 _ => continue,
             };
@@ -66,7 +66,7 @@ impl ServerWorld {
                 .is_some_and(|p| p.survival.is_dead_or_dying() && !p.survival.portal.won_game)
         });
         if dead {
-            ender_pearl::take_owned(&mut self.level.entities, uuid, "");
+            mob::take_owned(&mut self.level.entities, uuid, "");
         }
     }
 
@@ -78,7 +78,7 @@ impl ServerWorld {
     fn load_pearl(&mut self, tag: &soulshale_nbt::Compound) {
         let level_data = self.level.game_data_arc().cloned();
         let network_ids = Arc::clone(self.level.network_ids_arc());
-        match ender_pearl::spawn_saved(
+        match mob::spawn_saved(
             &self.level.seeds,
             level_data.as_deref(),
             &mut self.level.entities,
@@ -96,12 +96,12 @@ impl ServerWorld {
     /// `ServerPlayer.placeEnderPearlTicket`: the chunks within 2 of `chunk` stay loaded and
     /// ticking for 40 ticks (`TicketType.ENDER_PEARL`); placing it again extends it.
     pub(super) fn place_pearl_ticket(&mut self, chunk: ChunkPos) {
-        let until = self.ticks + ender_pearl::TICKET_TICKS;
+        let until = self.ticks + mob::TICKET_TICKS;
         if let Some(entry) = self.pearl_tickets.get_mut(&chunk) {
             entry.0 = until;
             return;
         }
-        let level = FULL_LEVEL - u8::try_from(ender_pearl::TICKET_RADIUS).unwrap_or(0);
+        let level = FULL_LEVEL - u8::try_from(mob::TICKET_RADIUS).unwrap_or(0);
         let chunks = &mut self.level.chunks;
         let ticket = chunks.add_ticket(chunk, level);
         let simulation = chunks.add_simulation_ticket(chunk, level);
@@ -297,7 +297,7 @@ impl ServerWorld {
         send_arrival_sounds(&sink, anchor, landing.sound);
         // `handleClientCommand(PERFORM_RESPAWN)`: a hardcore death respawns as a spectator.
         if keep_all == Some(false) && self.players.level.hardcore {
-            join::set_game_mode(player, GameMode::Spectator, false, || {
+            player::set_game_mode(player, GameMode::Spectator, false, || {
                 crate::commands::exec::broadcast_game_mode(
                     &global.parts(),
                     uuid,
@@ -357,7 +357,7 @@ impl ServerWorld {
             };
             crate::progress::settle(global, &mut env, dimension);
             if let Some(player) = self.level.entities.player(id) {
-                join::send_abilities(sink.as_ref(), &player.survival);
+                player::send_abilities(sink.as_ref(), &player.survival);
             }
         }
         // `sendPlayerPermissionLevel` of a respawn: the operator level and the command tree
@@ -379,7 +379,7 @@ impl ServerWorld {
         };
         if keep_all.is_none() {
             // `sendLevelInfo`, `sendAllPlayerInfo`, then the transition's own effects.
-            join::send_level_info(
+            player::send_level_info(
                 sink.as_ref(),
                 &self.players.level,
                 &crate::border::level_packets(&self.level.border, global),
@@ -401,7 +401,7 @@ impl ServerWorld {
         if keep_all != Some(true) {
             player.survival.equipment_modifiers =
                 soulshale_game::effect::attribute::Modifiers::default();
-            if let Some(update) = soulshale_game::effect::living::player_equipment_update(
+            if let Some(update) = soulshale_game::effect::player_equipment_update(
                 Some(&*global.world.game()),
                 network_id,
                 player,
@@ -436,7 +436,7 @@ impl ServerWorld {
                 global.world.dimensions.name(self.id),
             )
         {
-            use soulshale_game::advancements::trigger::{Event, TriggerKind};
+            use soulshale_game::advancements::{Event, TriggerKind};
             let tracking = &mut data.survival.tracking;
             if from == "minecraft:overworld" && to == "minecraft:the_nether" {
                 tracking.entered_nether = Some(traveller.pos);
@@ -461,12 +461,11 @@ impl ServerWorld {
             if keep_all {
                 data.survival.portal.won_game = false;
                 // `handleClientCommand(PERFORM_RESPAWN)` after the credits.
-                data.advancements.trigger(
-                    soulshale_game::advancements::trigger::Event::ChangedDimension(
+                data.advancements
+                    .trigger(soulshale_game::advancements::Event::ChangedDimension(
                         "minecraft:the_end".to_owned(),
                         "minecraft:overworld".to_owned(),
-                    ),
-                );
+                    ));
             } else {
                 data.restore_after_death(rules.bool(Rule::KEEP_INVENTORY));
                 // `restoreFrom` → `setGameModeForPlayer`: the new player's abilities.
@@ -506,7 +505,7 @@ impl ServerWorld {
             fall_flying: false,
         };
         let respawn = Respawn {
-            spawn: join::spawn_info(info, data),
+            spawn: player::spawn_info(info, data),
             data_to_keep: keep_all.map_or(KEEP_ALL_DATA, u8::from),
         };
         let difficulty = crate::survival::change_difficulty(&global.world.level);
@@ -517,7 +516,7 @@ impl ServerWorld {
         if keep_all.is_some() {
             // `PlayerList.respawn`'s order: `restoreFrom` sets the game mode of the new player
             // (its abilities) first.
-            join::send_abilities(sink.as_ref(), &data.survival);
+            player::send_abilities(sink.as_ref(), &data.survival);
             if respawn_missing {
                 sink.send(&missing);
             }
@@ -530,7 +529,7 @@ impl ServerWorld {
                 landing.relatives,
                 sink.as_ref(),
             );
-            join::send_spawn_position(sink.as_ref(), info);
+            player::send_spawn_position(sink.as_ref(), info);
             sink.send(&difficulty);
             sink.send(&SetExperience {
                 progress: data.survival.xp.progress,
@@ -538,7 +537,7 @@ impl ServerWorld {
                 total: data.survival.xp.total,
             });
             crate::commands::send_post_effects(data);
-            join::send_level_info(
+            player::send_level_info(
                 sink.as_ref(),
                 info,
                 &crate::border::level_packets(&self.level.border, global),
@@ -776,7 +775,7 @@ impl ServerWorld {
                     .as_ref()
                     .filter(|r| r.dimension == self.dimension);
                 let found = config.map(|r| {
-                    soulshale_game::survival::respawn::find_respawn_and_use_spawn_block(
+                    soulshale_game::survival::find_respawn_and_use_spawn_block(
                         &mut self.level,
                         r,
                         consume,
@@ -801,8 +800,8 @@ impl ServerWorld {
                     .world
                     .level
                     .rules()
-                    .get(soulshale_game::survival::rules::Rule::RESPAWN_RADIUS);
-                let pos = soulshale_game::survival::respawn::find_spawn(
+                    .get(soulshale_game::survival::Rule::RESPAWN_RADIUS);
+                let pos = soulshale_game::survival::find_spawn(
                     &mut self.level,
                     BlockPos::containing(spawn.x, spawn.y, spawn.z),
                     radius,
@@ -974,7 +973,7 @@ impl ServerWorld {
         let portal = self
             .portal_tickets
             .iter()
-            .map(|t| soulshale_game::level::forced::PortalTicket {
+            .map(|t| soulshale_game::level::PortalTicket {
                 pos: t.pos,
                 level: t.level,
                 ticks_left: i64::try_from(t.until.saturating_sub(self.ticks)).unwrap_or(i64::MAX),
@@ -1002,7 +1001,7 @@ fn send_arrival_sounds(sink: &Arc<dyn PacketSink>, anchor: Option<(BlockPos, i64
         ));
     }
     if sound {
-        sink.send_shared(&Arc::new(soulshale_game::level::live::level_event_packet(
+        sink.send_shared(&Arc::new(soulshale_game::level::level_event_packet(
             PORTAL_TRAVEL_SOUND,
             BlockPos::new(0, 0, 0),
             0,

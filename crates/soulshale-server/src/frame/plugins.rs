@@ -8,7 +8,7 @@ use soulshale_abi::{Status, status};
 use soulshale_base::Vec3;
 use soulshale_game::boss_bar::BossBar;
 use soulshale_game::level::{Level, VoidDamage};
-use soulshale_game::mob::boss::dragon::fight::{DragonFight, PluginAct};
+use soulshale_game::mob::{DragonFight, PluginAct};
 use soulshale_plugin_bridge::{
     GlobalTask, MobPorts, PluginFrame, PluginParts, PluginPorts, PluginTask, PluginTickets,
 };

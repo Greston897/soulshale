@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use soulshale_game::player::chat::ChatSettings;
+use soulshale_game::player::ChatSettings;
 use soulshale_world::entity::NetworkIds;
 
 use crate::access::Access;

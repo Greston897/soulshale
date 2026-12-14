@@ -40,8 +40,8 @@ pub(super) fn command_limits(config: &Config) -> soulshale_command::limits::Limi
 pub(super) fn chat_settings(
     config: &Config,
     services_keys: Option<JoinHandle<Result<Vec<Vec<u8>>, String>>>,
-) -> soulshale_game::player::chat::ChatSettings {
-    use soulshale_game::player::chat::{ChatSettings, ServicesKeys};
+) -> soulshale_game::player::ChatSettings {
+    use soulshale_game::player::{ChatSettings, ServicesKeys};
     let keys = match services_keys.map(JoinHandle::join) {
         Some(Ok(Ok(keys))) => ServicesKeys::from_der(keys.iter().map(Vec::as_slice)),
         Some(Ok(Err(e))) => {

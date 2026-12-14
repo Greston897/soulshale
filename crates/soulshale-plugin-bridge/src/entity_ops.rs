@@ -308,8 +308,7 @@ fn merge_player_data(
     let respawn = match nbt.get("respawn") {
         Some(Tag::Compound(c)) if c.is_empty() => Some(None),
         Some(Tag::Compound(c)) => Some(Some(
-            soulshale_game::survival::player::RespawnConfig::load(c)
-                .ok_or(status::INVALID_ARGUMENT)?,
+            soulshale_game::survival::RespawnConfig::load(c).ok_or(status::INVALID_ARGUMENT)?,
         )),
         Some(_) => return Err(status::INVALID_ARGUMENT),
         None => None,
@@ -413,7 +412,7 @@ pub(super) fn add_effect(
         flags & effect_flag::HIDE_PARTICLES == 0,
         flags & effect_flag::HIDE_ICON == 0,
     );
-    soulshale_game::effect::living::add_queued_by_plugin(w_data.as_deref(), entities, id, instance);
+    soulshale_game::effect::add_queued_by_plugin(w_data.as_deref(), entities, id, instance);
     Ok(())
 }
 

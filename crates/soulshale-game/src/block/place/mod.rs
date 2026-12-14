@@ -33,6 +33,10 @@ use soulshale_base::jcast;
 mod functional;
 mod plants;
 mod signal;
+#[allow(
+    dead_code,
+    reason = "the generated table lists every tag placement reads, also those no rule reads yet"
+)]
 pub mod tags;
 pub mod util;
 
@@ -76,6 +80,10 @@ pub struct PlaceContext {
     /// Where the block goes (`BlockPlaceContext.getClickedPos`: the clicked block if it is
     /// replaceable (`replace_clicked`), else clicked + face).
     pub pos: BlockPos,
+    #[allow(
+        dead_code,
+        reason = "`BlockPlaceContext` keeps the clicked block; no rule reads it yet"
+    )]
     pub clicked_pos: BlockPos,
     pub face: Direction,
     /// Absolute click location (`BlockHitResult.getLocation`).
@@ -152,24 +160,6 @@ impl PlaceContext {
     /// `BlockPlaceContext.canPlace()`.
     pub fn can_place(&self, level: &dyn BlockReader) -> bool {
         self.replace_clicked || can_be_replaced(level.state(self.pos), self)
-    }
-
-    /// `getClickedFace()`.
-    #[inline]
-    pub fn clicked_face(&self) -> Direction {
-        self.face
-    }
-
-    /// `getClickLocation()`.
-    #[inline]
-    pub fn click_location(&self) -> Vec3 {
-        self.hit
-    }
-
-    /// `isSecondaryUseActive()`.
-    #[inline]
-    pub fn is_secondary_use_active(&self) -> bool {
-        self.sneaking
     }
 
     /// `getRotation()`: the player's yaw.
@@ -683,6 +673,7 @@ pub fn destroy_extra(
 }
 
 /// Air, for removals.
+#[cfg(test)]
 pub const AIR: BlockState = BlockState::AIR;
 
 /// The water source block state (for halves that leave water behind).

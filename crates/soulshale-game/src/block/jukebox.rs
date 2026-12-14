@@ -26,9 +26,7 @@ use crate::item::ItemStack;
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{BlockEntity, Level, update};
 use soulshale_gamedata::jukebox_song::song_id;
-pub use soulshale_gamedata::jukebox_song::{
-    JukeboxSong, inline_song, is_playable, song_from_stack, song_of,
-};
+pub use soulshale_gamedata::jukebox_song::{JukeboxSong, is_playable, song_from_stack};
 
 /// The data of a `JukeboxBlockEntity` with its `JukeboxSongPlayer`.
 #[derive(Clone, Debug, Default, PartialEq)]

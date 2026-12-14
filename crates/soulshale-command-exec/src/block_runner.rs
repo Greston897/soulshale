@@ -33,14 +33,14 @@ impl BlockCommands {
     }
 }
 
-impl soulshale_game::block::technical::command_block::CommandRunner for BlockCommands {
+impl soulshale_game::block::CommandRunner for BlockCommands {
     fn run(
         &self,
         level: &mut soulshale_game::level::Level,
-        run: &soulshale_game::block::technical::command_block::CommandRun<'_>,
-    ) -> soulshale_game::block::technical::command_block::CommandOutcome {
+        run: &soulshale_game::block::CommandRun<'_>,
+    ) -> soulshale_game::block::CommandOutcome {
         let Some(frame) = self.frame.upgrade() else {
-            return soulshale_game::block::technical::command_block::CommandOutcome::default();
+            return soulshale_game::block::CommandOutcome::default();
         };
         let global = frame.parts();
         let output = Arc::new(source::BlockOutput::new(run.track_output, run.name.clone()));
@@ -95,7 +95,7 @@ impl soulshale_game::block::technical::command_block::CommandRunner for BlockCom
         }
         drop(env);
         drop(lent);
-        soulshale_game::block::technical::command_block::CommandOutcome {
+        soulshale_game::block::CommandOutcome {
             successes: successes.load(std::sync::atomic::Ordering::Relaxed),
             last_message: output.take(),
         }

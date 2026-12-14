@@ -3,8 +3,8 @@
 
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
-use soulshale_game::mob::tame;
-use soulshale_game::survival::rules::GameRules;
+use soulshale_game::mob;
+use soulshale_game::survival::GameRules;
 
 use super::WorldMobs;
 use crate::global::Global;
@@ -49,7 +49,7 @@ impl WorldMobs {
                     &teams,
                 );
                 for (player, only_if_seen) in anger {
-                    soulshale_game::mob::fam::brainy::piglin::anger_nearby_piglins(
+                    soulshale_game::mob::anger_nearby_piglins(
                         level,
                         &mut ents,
                         &mut env,
@@ -126,7 +126,7 @@ pub(super) fn tick_leashes(
         );
         // Leads of knots and loaded mobs.
         let mut discarded = Vec::new();
-        tame::tick_leashes(level, ents, &mut env, &mut discarded);
+        mob::tick_leashes(level, ents, &mut env, &mut discarded);
         for d in discarded {
             ents.despawn(d);
         }

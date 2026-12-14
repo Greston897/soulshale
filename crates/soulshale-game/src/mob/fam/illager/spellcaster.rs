@@ -26,6 +26,10 @@ use crate::effect::{EffectInstance, MobEffect};
 use crate::survival::rules::Rule;
 
 /// `SpellcasterIllager.IllagerSpell` ids.
+#[allow(
+    dead_code,
+    reason = "the complete id table of the registry, also ids no code names yet"
+)]
 pub mod spell {
     pub const NONE: u8 = 0;
     pub const SUMMON_VEX: u8 = 1;

@@ -6,8 +6,7 @@ use soulshale_command::error::CommandError;
 use soulshale_command::selector::EntitySelector;
 use soulshale_command::values::Anchor;
 use soulshale_command::{GameProfileArg, Message, Parsed, Source as _};
-use soulshale_game::player::chat::ChatMessage;
-use soulshale_game::player::join::display_name;
+use soulshale_game::player::{ChatMessage, display_name};
 use soulshale_protocol::packets::play::clientbound::{LookAtEntity, PlayerLookAt};
 use soulshale_protocol::text::Component;
 
@@ -16,7 +15,7 @@ use super::select::{self, Target};
 use super::source::CommandSource;
 use super::survival;
 use super::{Env, SignedArguments};
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::survival::Rule;
 
 fn missing(name: &str) -> CommandError {
     CommandError::new(

@@ -584,19 +584,19 @@ fn behaviours_and_spawns(
     phases: &mut crate::startup::StartupPhases,
 ) -> (
     Arc<soulshale_game::block::Behaviours>,
-    Option<Arc<soulshale_game::mob::spawn::SpawnTable>>,
+    Option<Arc<soulshale_game::mob::SpawnTable>>,
 ) {
     let mut behaviours = soulshale_game::block::Behaviours::vanilla();
     if config.server.redstone.implementation
         == soulshale_config::RedstoneImplementation::AlternateCurrent
     {
-        soulshale_game::block::redstone::alternate_current::install(&mut behaviours);
+        soulshale_game::block::alternate_current_install(&mut behaviours);
     }
     let behaviours = Arc::new(behaviours);
     phases.lap("block behaviours");
     let spawn_table = crate::world_setup::spawn_table(packs).map(Arc::new);
     if let Some(t) = &spawn_table {
-        soulshale_game::mob::spawn::install_table(Arc::clone(t));
+        soulshale_game::mob::install_table(Arc::clone(t));
     }
     phases.lap("spawn table");
     (behaviours, spawn_table)
@@ -908,7 +908,7 @@ fn fill_slots(
 
 /// What [`Global`] is made of besides the configuration.
 struct GlobalParts<'a> {
-    chat: soulshale_game::player::chat::ChatSettings,
+    chat: soulshale_game::player::ChatSettings,
     chat_types: crate::global::ChatTypes,
     registries: &'a std::collections::BTreeMap<String, Vec<String>>,
     language: soulshale_protocol::text::Language,
@@ -925,7 +925,7 @@ struct GlobalParts<'a> {
     version: &'a str,
     host: &'a crate::Host,
     level_setup: &'a crate::level::LevelSetup,
-    spawn_table: Option<&'a Arc<soulshale_game::mob::spawn::SpawnTable>>,
+    spawn_table: Option<&'a Arc<soulshale_game::mob::SpawnTable>>,
 }
 
 /// The shared random sequences of the worlds and `/random`.
@@ -1060,7 +1060,7 @@ fn new_global(
             server_icon,
             language: {
                 let language = Arc::new(parts.language);
-                soulshale_game::player::language::install_language(Arc::clone(&language));
+                soulshale_game::player::install_language(Arc::clone(&language));
                 language
             },
             broadcast_console_to_ops: config.properties.broadcast_console_to_ops,
@@ -1184,7 +1184,7 @@ struct FactoryParts<'a> {
     parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::seeds::ParitySeeds>>>,
     behaviours: Arc<soulshale_game::block::Behaviours>,
     random_sequences: RandomSequences,
-    spawn_table: Option<Arc<soulshale_game::mob::spawn::SpawnTable>>,
+    spawn_table: Option<Arc<soulshale_game::mob::SpawnTable>>,
     seed: i64,
     format: WorldFormat,
     dimensions: &'a crate::dimensions::Dimensions,

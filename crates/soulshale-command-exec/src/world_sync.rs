@@ -1,7 +1,7 @@
 //! The packets that tell the clients a world's difficulty, time and weather, shared by the
 //! commands that change them and the server's tick.
 
-use soulshale_game::survival::rules::Rule;
+use soulshale_game::survival::Rule;
 use soulshale_protocol::packets::play::clientbound::{ChangeDifficulty, SetTime};
 use soulshale_server_state::level::LevelState;
 

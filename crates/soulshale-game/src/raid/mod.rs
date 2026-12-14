@@ -11,7 +11,7 @@
 //!   it is distribution-equal like Vanilla's.
 
 mod events;
-pub mod siege;
+pub(crate) mod siege;
 mod snapshot;
 mod tick;
 
@@ -1391,3 +1391,5 @@ pub fn update_omen_views(ents: &mut Entities) {
 
 #[cfg(test)]
 mod tests;
+
+pub use siege::{SiegeInput, VillageSiege, tick as siege_tick};

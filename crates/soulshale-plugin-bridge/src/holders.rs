@@ -8,10 +8,10 @@
 
 use soulshale_abi::inventories::{Holder, MerchantOffer, holder};
 use soulshale_abi::{ItemStack as Handle, Uuid, item_stack};
-use soulshale_game::block::container::{ContainerRef, items as block_items};
+use soulshale_game::block::{ContainerRef, container_items as block_items};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::menu::container;
+use soulshale_game::menu;
 use soulshale_gamedata::trading::{ItemCost, MerchantOffer as Offer, MerchantOffers};
 use soulshale_plugin_host::api::{Error, Result};
 use soulshale_world::entity::EntityId;
@@ -81,7 +81,7 @@ pub(super) fn size(level: &Level, stacks: &Stacks, h: &Holder) -> Result<usize> 
         },
         holder::BLOCK | holder::BLOCK_ENTITY => block(level, h)?.size(level),
         holder::CONTAINER => stacks.containers.get(h.container)?.size(),
-        holder::MENU => container::open_menu_size(level, player(level, h.entity)?)
+        holder::MENU => menu::open_menu_size(level, player(level, h.entity)?)
             .ok_or_else(|| Error::not_found("no such player in this world"))?,
         _ => return Err(Error::invalid("unknown holder kind")),
     })
@@ -134,7 +134,7 @@ pub(super) fn read(
         _ => {
             let id = player(level, h.entity)?;
             slots
-                .map(|i| container::open_menu_item(level, id, i).unwrap_or_default())
+                .map(|i| menu::open_menu_item(level, id, i).unwrap_or_default())
                 .collect()
         }
     })
@@ -230,15 +230,13 @@ pub(super) fn offers(level: &Level, h: &Holder) -> Result<MerchantOffers> {
     match h.kind {
         holder::ENTITY => {
             let id = inventories::entity(&level.entities, h.entity.to_u128())?;
-            let offers = soulshale_game::mob::fam::village::merchant::offers_of(level, id)
+            let offers = soulshale_game::mob::offers_of(level, id)
                 .ok_or_else(|| Error::not_found("the entity is no merchant"))?;
             Ok(offers.cloned().unwrap_or_default())
         }
-        holder::MENU => {
-            soulshale_game::menu::merchant::open_offers(level, player(level, h.entity)?)
-                .cloned()
-                .ok_or_else(|| Error::not_found("the player has no open merchant menu"))
-        }
+        holder::MENU => soulshale_game::menu::open_offers(level, player(level, h.entity)?)
+            .cloned()
+            .ok_or_else(|| Error::not_found("the player has no open merchant menu")),
         _ => Err(Error::invalid("only entities and menus trade")),
     }
 }
@@ -333,7 +331,7 @@ pub(super) fn set_offers(
     match h.kind {
         holder::ENTITY => {
             let id = inventories::entity(&level.entities, h.entity.to_u128())?;
-            if soulshale_game::mob::fam::village::merchant::set_offers_in_level(level, id, offers) {
+            if soulshale_game::mob::set_offers_in_level(level, id, offers) {
                 Ok(())
             } else {
                 Err(Error::not_found("the entity is no merchant"))
@@ -341,7 +339,7 @@ pub(super) fn set_offers(
         }
         holder::MENU => {
             let id = player(level, h.entity)?;
-            container::plugin::set_own_offers(level, id, offers)
+            menu::set_own_offers(level, id, offers)
                 .ok_or_else(|| Error::not_found("the player has no open plugin merchant"))
         }
         _ => Err(Error::invalid("only entities and menus trade")),

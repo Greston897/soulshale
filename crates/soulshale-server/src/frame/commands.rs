@@ -81,7 +81,7 @@ impl CommandFrame for Frame {
 
     fn broadcast_chat(
         &self,
-        message: &soulshale_game::player::chat::ChatMessage,
+        message: &soulshale_game::player::ChatMessage,
         chat_type: &soulshale_protocol::chat::ChatTypeBound,
         log_key: &str,
     ) {
@@ -290,7 +290,7 @@ impl CommandFrame for Frame {
         level: &mut Level,
         dimension: &str,
         id: EntityId,
-        source: soulshale_game::survival::damage::DamageSource,
+        source: soulshale_game::survival::DamageSource,
         amount: f32,
     ) -> bool {
         let mut events = Vec::new();

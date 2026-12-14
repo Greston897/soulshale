@@ -21,9 +21,9 @@ use serde_json::Value;
 use soulshale_base::{Aabb, BlockPos};
 use soulshale_data::registry::qualify;
 
-use soulshale_game::block::technical::test_instance::{self, Action, BlockBox, TestShape, action};
+use soulshale_game::block::test_instance::{self, Action, BlockBox, TestShape, action};
 use soulshale_game::level::Level;
-use soulshale_game::survival::rules::{Difficulty, Rule};
+use soulshale_game::survival::{Difficulty, Rule};
 use soulshale_protocol::packets::play::clientbound::{SystemChat, TestInstanceBlockStatus};
 use soulshale_protocol::text::{Arg, Color, Component, NamedColor};
 use soulshale_worldgen::template::transform::Rotation;

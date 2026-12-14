@@ -149,6 +149,10 @@ macro_rules! access {
         }
 
         #[doc = concat!("The `", stringify!($variant), "` state, mutably, if the mob has it.")]
+        #[allow(
+            dead_code,
+            reason = "every kind gets the same accessors; not every kind needs each"
+        )]
         pub fn $try_mut(m: &mut MobData) -> Option<&mut $variant> {
             match &mut m.ext {
                 Ext::Classic(State::$variant(s)) => Some(s),

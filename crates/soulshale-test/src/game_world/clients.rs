@@ -5,11 +5,8 @@ use soulshale_base::BlockPos;
 use soulshale_data::entity::ids;
 use soulshale_game::entities::Entities;
 use soulshale_game::mob;
-use soulshale_game::player::PlayerData;
-use soulshale_game::player::chat::ChatSettings;
-use soulshale_game::player::connection::PlayerState;
-use soulshale_game::player::movement::Body;
-use soulshale_game::survival::player::{self as survival_player};
+use soulshale_game::player::{Body, ChatSettings, PlayerData, PlayerState};
+use soulshale_game::survival;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityMut, EntityRef, Rotation};
 use std::sync::Arc;
 
@@ -84,7 +81,7 @@ impl GameWorld {
             .ok_or("no player data")?;
         let entity = entity.as_ref();
         let rot = entity.rot();
-        let mut body = soulshale_game::player::movement::Body {
+        let mut body = soulshale_game::player::Body {
             pos: entity.pos(),
             velocity: entity.velocity(),
             y_rot: rot.y_rot,
@@ -109,7 +106,7 @@ impl GameWorld {
             return Ok(());
         }
         self.client_round(false)?;
-        for _ in 0..soulshale_game::player::connection::RESUME_ROUNDS {
+        for _ in 0..soulshale_game::player::RESUME_ROUNDS {
             let waiting = self.clients.iter().any(|c| {
                 self.level
                     .entities
@@ -127,10 +124,8 @@ impl GameWorld {
     /// One round of [`GameWorld::handle_clients`]; `resume`: only the packets that waited.
     fn client_round(&mut self, resume: bool) -> Result<(), String> {
         use soulshale_config::{GameMode, Profile, RuleSet, WorldRules};
-        use soulshale_game::player::connection::{ChatContext, Handled};
-        use soulshale_game::player::movement::MoveContext;
-        use soulshale_game::player::play::PlayContext;
-        use soulshale_game::survival::rules::Rule;
+        use soulshale_game::player::{ChatContext, Handled, MoveContext, PlayContext};
+        use soulshale_game::survival::Rule;
         let data = self.level.game_data_arc().cloned().ok_or("no game data")?;
         // The scenario world runs the `vanilla` profile.
         let ctx = MoveContext {
@@ -253,7 +248,7 @@ impl GameWorld {
                 };
                 let actor = play.actor;
                 for (i, drop) in drops.into_iter().enumerate() {
-                    soulshale_game::player::play::throw_item(
+                    soulshale_game::player::throw_item(
                         &mut world,
                         &player.connection.drop_actor(&actor, i),
                         drop,
@@ -290,7 +285,7 @@ impl GameWorld {
                 let Some((mut entity, data)) = ents.player_entity_mut(id) else {
                     continue;
                 };
-                survival_player::apply_moves(&mut entity, data, env);
+                survival::apply_moves(&mut entity, data, env);
             }
         });
         self.post_player_game_events();
@@ -328,10 +323,7 @@ impl GameWorld {
             }
         });
         self.apply_actions();
-        soulshale_game::menu::container::open_requests(
-            &mut self.level,
-            std::mem::take(&mut self.mobs.menus),
-        );
+        soulshale_game::menu::open_requests(&mut self.level, std::mem::take(&mut self.mobs.menus));
         self.finish_removals();
         self.spawn_drops();
     }
@@ -363,7 +355,7 @@ impl GameWorld {
             }
         }
         for (id, event, pos, affected) in pending {
-            let context = soulshale_game::level::game_event::GameEventContext {
+            let context = soulshale_game::level::GameEventContext {
                 source: Some(id),
                 affected,
                 owner: None,
@@ -415,7 +407,7 @@ impl GameWorld {
                 let mut swings = Vec::new();
                 let protected = |pos: BlockPos| protection.protects(id, pos);
                 let hooks = soulshale_game::hooks::NoHooks;
-                let mut play = soulshale_game::player::play::PlayContext {
+                let mut play = soulshale_game::player::PlayContext {
                     level: &mut world,
                     inventory: &mut player.inventory,
                     xp: Some(&mut player.survival.xp),
@@ -472,7 +464,7 @@ impl GameWorld {
                 let entities = &mut self.level.entities;
                 let step = player.survival.server_step;
                 let own = aabb.offset(step.x, step.y, step.z);
-                let reach = soulshale_game::mob::living::player_touch_area(entities, id, own);
+                let reach = soulshale_game::mob::player_touch_area(entities, id, own);
                 let mut near = Vec::new();
                 entities
                     .store
@@ -502,7 +494,7 @@ impl GameWorld {
         self.level.entities.restore_players(players);
         let entities = &mut self.level.entities;
         for (picker, thrower, stack) in thrown {
-            mob::animal::item_picked_up(level_data.as_deref(), entities, picker, thrower, &stack);
+            mob::item_picked_up(level_data.as_deref(), entities, picker, thrower, &stack);
         }
         for item_id in taken {
             if entities.item(item_id).is_none_or(|i| i.stack.is_empty()) {
@@ -516,7 +508,7 @@ impl GameWorld {
             };
             let entity = entity.as_ref();
             let rot = entity.rot();
-            let body = soulshale_game::player::movement::Body {
+            let body = soulshale_game::player::Body {
                 pos: entity.pos(),
                 velocity: entity.velocity(),
                 y_rot: rot.y_rot,

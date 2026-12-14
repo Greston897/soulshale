@@ -20,8 +20,6 @@ use soulshale_data::fluid::{FLUID_STATES, FluidState};
 use super::{block_tags, drops, is_liquid, is_solid};
 use crate::level::{Level, update};
 
-/// `Fluids.EMPTY`.
-pub const EMPTY: u16 = 0;
 /// `Fluids.WATER` (source and flowing states).
 pub const WATER: u16 = 1;
 /// `Fluids.LAVA` (source and flowing states).

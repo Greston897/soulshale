@@ -2,10 +2,9 @@
 
 use soulshale_base::BlockPos;
 use soulshale_game::entities::Entities;
-use soulshale_game::level::block_entity::BlockEntity;
+use soulshale_game::level::BlockEntity;
 use soulshale_game::portal::PortalKind;
-use soulshale_game::survival::Effect;
-use soulshale_game::survival::player::{self, Env, TickResult};
+use soulshale_game::survival::{self, Effect, Env, TickResult};
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::RemoveEntities;
 use soulshale_protocol::types::VarIntList;
@@ -21,8 +20,8 @@ use crate::global::Global;
 fn work_ahead(
     compute: &Compute,
     entities: &Entities,
-    world: player::AheadWorld<'_>,
-    out: &mut Vec<player::PlayerAhead>,
+    world: survival::AheadWorld<'_>,
+    out: &mut Vec<survival::PlayerAhead>,
 ) {
     let store = &entities.store;
     let (ids, rows) = entities.kinds().players.rows();
@@ -37,7 +36,7 @@ fn work_ahead(
                 out.inside.clear();
                 continue;
             };
-            player::client_travel::server_step_solids(entities, *id, &mut solid);
+            survival::server_step_solids(entities, *id, &mut solid);
             out.work_out(world, &e, player, &solid);
         }
     });
@@ -147,7 +146,7 @@ impl WorldSurvival {
                 .filter(|c| crate::players::works_ahead(c, world_mut.entities.player_count()))
         {
             let blocks = WorldBlocks(&world_mut.chunks);
-            let world = player::AheadWorld {
+            let world = survival::AheadWorld {
                 blocks: &blocks,
                 facts: &global.world.level.block_facts,
                 border: Some(&world_mut.border),
@@ -198,7 +197,8 @@ impl WorldSurvival {
             // The plugins' damage and death events of a ticking player see the world.
             let mut spares = self.lend_spares.take();
             {
-                let mut lend = player::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
+                let mut lend =
+                    survival::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
                 let mut env = self.env(
                     world_mut.game_data(),
                     &world_mut.seeds,
@@ -300,14 +300,14 @@ fn tick_player(
     solids: &mut Vec<soulshale_base::Aabb>,
 ) -> Option<TickResult> {
     if let Some(lend) = env.lend.as_deref_mut() {
-        player::forget_last_hurt_by_mob(lend.entities(), id, !after_portal);
+        survival::forget_last_hurt_by_mob(lend.entities(), id, !after_portal);
     }
     // The base tick with the effects.
-    let base = player::with_player(env, id, |entity, data, env| {
+    let base = survival::with_player(env, id, |entity, data, env| {
         if after_portal {
-            std::ops::ControlFlow::Continue(player::base_tick_after_portal(entity, data, env))
+            std::ops::ControlFlow::Continue(survival::base_tick_after_portal(entity, data, env))
         } else {
-            player::do_tick_base(entity, data, env)
+            survival::do_tick_base(entity, data, env)
         }
     })?;
     let result = match base {
@@ -316,31 +316,24 @@ fn tick_player(
             // `updatingUsingItem`, then `aiStep` and the rest of the tick.
             lent(env, |entities, env| {
                 soulshale_game::player::using::tick(entities, env, id);
-                player::client_travel::server_step_solids(entities, id, solids);
+                survival::server_step_solids(entities, id, solids);
             });
-            let result = player::with_player(env, id, |entity, data, env| {
-                player::do_tick_ai(entity, data, env, result, solids)
+            let result = survival::with_player(env, id, |entity, data, env| {
+                survival::do_tick_ai(entity, data, env, result, solids)
             })?;
             // `pushEntities` and `touch` at the end of the player's `aiStep`; the world picks
             // up items, arrows and orbs in the connection tick.
             lent(env, |entities, env| {
-                soulshale_game::mob::living::player_ai_step_end(
-                    world,
-                    entities,
-                    env,
-                    cx,
-                    id,
-                    |_, _| {},
-                );
+                soulshale_game::mob::player_ai_step_end(world, entities, env, cx, id, |_, _| {});
             });
-            player::with_player(env, id, |entity, data, env| {
+            survival::with_player(env, id, |entity, data, env| {
                 tick_end(entity, data, env, result)
             })?
         }
     };
     // A death protection used in the tick teleports (`teleport_randomly`).
     lent(env, |entities, env| {
-        soulshale_game::player::chorus::apply_pending_teleports(entities, env, id);
+        soulshale_game::player::apply_pending_teleports(entities, env, id);
     });
     Some(result)
 }
@@ -353,12 +346,12 @@ fn tick_end(
     result: TickResult,
 ) -> TickResult {
     let before = entity.as_ref().pose();
-    let result = player::do_tick_end(entity, data, env, result);
+    let result = survival::do_tick_end(entity, data, env, result);
     let pose = entity.as_ref().pose();
     let action = soulshale_game::gameplay_actions::action::POSE_CHANGE;
     if pose != before && soulshale_game::gameplay_actions::wants(env.hooks, action) {
         let uuid = entity.as_ref().uuid();
-        player::event_world(env, entity, data, |hooks, world| {
+        survival::event_world(env, entity, data, |hooks, world| {
             soulshale_game::gameplay_actions::player_pose_changed(hooks, world, uuid, pose);
         });
     }

@@ -1033,32 +1033,6 @@ pub fn spawn_for_chunk_generation(
     }
 }
 
-/// Spawns a mob by command (`/summon`): loaded facing south (`Rotation` defaults to zero),
-/// then `finalizeSpawn` with `COMMAND` when `finalize` (`/summon` without NBT). `reason` is the
-/// plugins' `crate::hooks::codes::spawn_reason` (`COMMAND`, or `PLUGIN` for `entity_spawn`); a
-/// plugin may cancel the spawn (the returned mob is then gone).
-pub fn summon(
-    level: &mut Level,
-    table: Option<&SpawnTable>,
-    kind: Kind,
-    pos: Vec3,
-    difficulty: Difficulty,
-    reason: u32,
-    finalize_spawn: bool,
-) -> EntityId {
-    summon_seeded(
-        level,
-        table,
-        kind,
-        pos,
-        difficulty,
-        reason,
-        finalize_spawn,
-        None,
-        |_, _| {},
-    )
-}
-
 /// [`summon`] of a mob whose constructor already took its seed from the entity seed stream
 /// (`seed`), else it takes the next one. `loaded` gives the mob the command's data
 /// (`EntityType.loadEntityRecursive`) before it is added fresh: its spawn event and its pairing
@@ -1248,15 +1222,6 @@ fn spawn_cat(
     );
     let look = (0.0, (crate::mob::constructor_y_rot(seed), 0.0));
     add_mob_looking(level, cat, at, look, extra, SpawnReason::Event);
-}
-
-/// Counts the mobs per kind (for `/soulshale` style statistics and tests).
-pub fn count_by_kind(level: &Level) -> FxHashMap<Kind, usize> {
-    let mut out = FxHashMap::default();
-    for (_, m) in level.entities.all_mobs() {
-        *out.entry(m.kind).or_insert(0) += 1;
-    }
-    out
 }
 
 #[cfg(test)]

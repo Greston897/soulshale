@@ -26,7 +26,7 @@ use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::entities::Entities;
 use crate::level::Level;
 use crate::mob::animal::Interaction;
-use crate::mob::missile::{MissileData, MissileKind, MissileTick};
+use crate::mob::missile::{MissileData, MissileTick};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
@@ -700,14 +700,6 @@ impl FamilyHooks for Hooks {
             ghast::goal_tick(t, g);
         }
     }
-}
-
-/// Whether a missile kind belongs to this family.
-pub fn owns_missile(kind: MissileKind) -> bool {
-    matches!(
-        kind,
-        MissileKind::WindCharge | MissileKind::BreezeWindCharge
-    )
 }
 
 // --- Brain plug-ins (`brain::behavior::FamBehavior`, `brain::sensor::FamSensor`) ---------

@@ -115,6 +115,7 @@ pub struct TileReply<T> {
     /// The tile.
     pub tile: TilePos,
     /// Who worked it out.
+    #[allow(dead_code, reason = "shown in the reply's debug output")]
     pub owner: OwnerId,
     /// What the tile wants to change.
     pub changes: T,

@@ -6,39 +6,39 @@
 //! readable for blocks and light); what changes blocks (explosions, a sheep eating grass) is
 //! queued as a [`WorldAction`] and applied by the world right after that mob's tick.
 
-pub mod activation;
-pub mod age_lock;
-pub mod animal;
-pub mod arrow_pickup;
-pub mod attack;
-pub mod boss;
-pub mod brain;
-pub mod combat;
-pub mod common;
-pub mod conversion;
-pub mod entity_nbt;
-pub mod equipment;
-pub mod fam;
-pub mod goals;
-pub mod golem_build;
-pub mod item_components;
-pub mod kinds;
-pub mod living;
-pub mod missile;
-pub mod movement;
-pub mod nav;
-pub mod nbt;
-pub mod nearby;
-pub mod path;
-pub mod physics;
-pub mod projectile;
-pub mod randompos;
-pub mod spawn;
-pub mod structures;
-pub mod supporting;
-pub mod tame;
-pub mod teleport;
-pub mod variants;
+pub(crate) mod activation;
+pub(crate) mod age_lock;
+pub(crate) mod animal;
+pub(crate) mod arrow_pickup;
+pub(crate) mod attack;
+pub(crate) mod boss;
+pub(crate) mod brain;
+pub(crate) mod combat;
+pub(crate) mod common;
+pub(crate) mod conversion;
+pub(crate) mod entity_nbt;
+pub(crate) mod equipment;
+pub(crate) mod fam;
+pub(crate) mod goals;
+pub(crate) mod golem_build;
+pub(crate) mod item_components;
+pub(crate) mod kinds;
+pub(crate) mod living;
+pub(crate) mod missile;
+pub(crate) mod movement;
+pub(crate) mod nav;
+pub(crate) mod nbt;
+pub(crate) mod nearby;
+pub(crate) mod path;
+pub(crate) mod physics;
+pub(crate) mod projectile;
+pub(crate) mod randompos;
+pub(crate) mod spawn;
+pub(crate) mod structures;
+pub(crate) mod supporting;
+pub(crate) mod tame;
+pub(crate) mod teleport;
+pub(crate) mod variants;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -60,6 +60,130 @@ pub use soulshale_world::entity::Dimensions;
 
 mod tick_access;
 mod world_action;
+
+pub use activation::{
+    Activation, ActivationSettings, Decision, Dynamic, WakeUp, age as activation_age,
+};
+pub use animal::{Interaction, can_use_slot, held, interact_on, item_picked_up};
+pub use arrow_pickup::take as arrow_pickup_take;
+pub use attack::{
+    attack_strength_delay, attack_strength_scale, equipment as attack_equipment,
+    facts as attack_facts, hit_block_effects, player_attack, with_attack_pose,
+};
+pub use boss::dragon::crystal::kill_crystal;
+pub use boss::dragon::fight::{DragonFight, PluginAct, use_end_crystal};
+pub use boss::dragon::{kill as dragon_kill, part_of, podium_origin};
+pub use boss::guardian::{GuardianGoal, is_guardian, laser_ticks, set_laser_ticks};
+pub use boss::special::{
+    SpecialData, apply as special_apply, is_special_kind, tick as special_tick,
+};
+pub use boss::warden::disturb;
+pub use boss::wither::{
+    WitherGoal, bar_seed, check_spawn, is_wither_skull, plugin_bar, sweep_boss_bars,
+};
+pub use brain::behavior::swing as behavior_swing;
+pub use brain::{MemValue, MemoryType, brain};
+pub use combat::{
+    attacker_name, blame_and_die, combat_tracker, custom_name_of, entity_source,
+    hurt as combat_hurt, mob_attack, own_type_name_key, source_names,
+};
+pub use common::{CommonGoal, target_anger_on_load, tell_neutral_mobs_player_died};
+pub use entity_nbt::{
+    get_float as nbt_get_float, get_int as nbt_get_int, last_hurt_by_mob_uuid, load_base,
+    motion as nbt_motion, rotation as nbt_rotation, save_full as nbt_save_full, vec3 as nbt_vec3,
+};
+pub use equipment::tracking_update;
+pub use fam::brainy::armadillo::{is_scared as armadillo_is_scared, roll_out, roll_up};
+pub use fam::brainy::piglin::anger_nearby_piglins;
+pub use fam::brainy::sniffer::{
+    calculate_dig_position, can_dig_here, explore as sniffer_explore, explored_positions,
+    transition_to,
+};
+pub use fam::brainy::{state as brainy_state, state_mut as brainy_state_mut};
+pub use fam::classic::{creeper, creeper_mut, enderman};
+pub use fam::companion::llama::leave_caravan;
+pub use fam::companion::panda::{PandaState, is_scared as panda_is_scared};
+pub use fam::companion::{st as companion_st, st_mut as companion_st_mut};
+pub use fam::illager::patrol::{PatrolInput, PatrolSpawner, patrol_spawner_tick};
+pub use fam::illager::witch::drink as witch_drink;
+pub use fam::illager::{is_raider, st as illager_st, st_mut as illager_st_mut};
+pub use fam::mount::allay::{allay, duplicate_allay, force_dancing, set_jukebox_playing};
+pub use fam::mount::copper_golem::{GolemState, Weather, golem, golem_mut};
+pub use fam::mount::creaking::{
+    activate as creaking_activate, creaking, deactivate as creaking_deactivate,
+};
+pub use fam::mount::wind::explode_now;
+pub use fam::plugin_state;
+pub use fam::shear::{ready as shear_ready, shear};
+pub use fam::undead::cubes::{
+    can_explode, ignite as cubes_ignite, set_sulfur_fuse, sulfur_fuse, swallow as cubes_swallow,
+};
+pub use fam::undead::phantom::{PhantomSpawner, phantom_spawner_tick};
+pub use fam::undead::set_baby;
+pub use fam::undead::skeletons::powder_snow_ticks;
+pub use fam::village::conversions::zombify as conversions_zombify;
+pub use fam::village::merchant::{
+    OpenTradeError, offers_of, open_for_plugin, restock as merchant_restock, set_offers_in_level,
+    set_unhappy, update_demand, update_trades,
+};
+pub use fam::village::state as village_state;
+pub use fam::village::trader::spawner::{
+    TraderData, TraderInput, TraderSpawner, tick as spawner_tick,
+};
+pub use fam::village::villager::{
+    start_sleeping, stop_sleeping, vs as villager_vs, vs_mut as villager_vs_mut,
+};
+pub use fam::wildlife::bee::enter_hive;
+pub use fam::wildlife::ender_pearl::{
+    DIMENSION_TAG, TICKET_RADIUS, TICKET_TICKS, arrived as ender_pearl_arrived,
+    land as ender_pearl_land, land_after, spawn_saved, take_owned,
+};
+pub use fam::wildlife::eye_of_ender::signal_to;
+pub use fam::wildlife::fish::max_school_size;
+pub use fam::wildlife::{st as wildlife_st, st_mut as wildlife_st_mut};
+pub use fam::{FamGoal, SpawnContext, SpawnReason, perform_ranged_attack};
+pub use goals::plugin as plugin_goals;
+pub use goals::{Goal, MeleeKind, Slot};
+pub use item_components::entity_component;
+pub use kinds::{
+    FarmClimate, experience_reward, explode_creeper, finalize_spawn, max_head_x_rot,
+    mob_dimensions, teleport_randomly, teleport_towards,
+};
+pub use living::sun_burn::is_sun_burn_tick;
+pub use living::{
+    check_despawn_idle, despawns_in_peaceful, fluid_currents, player_ai_step_end, player_touch_area,
+};
+pub use missile::{
+    MissileData, MissileKind, apply as missile_apply, is_missile_kind, resolve_owner,
+    tick as missile_tick,
+};
+pub use movement::{MoveGoal, RemoveSounds};
+pub use nav::{create_path_to, move_to_pos};
+pub use nbt::{
+    apply_arrow, apply_boat, apply_minecart, apply_mob, apply_orb, component_tag, load_mob,
+    tag_component, uuid_of,
+};
+pub use path::{Path, PathType};
+pub use physics::{
+    Blocks, Collider, block_boxes, border_boxes, clip, collide, collision_offset,
+    contains_any_liquid, fluid_shape_height, moved_shape, no_collision, shape_offset,
+};
+pub use projectile::plugin_hit::{plugin_can_hit, plugin_hit, splash_now};
+pub use projectile::{
+    StuckArrows, aabb_clip, is_arrow_kind, run_projectile_spawned, skeleton_shoot, tick_arrow,
+    try_pickup,
+};
+pub use spawn::{
+    BiomeSpawns, CatSpawner, Category, SpawnEntry, SpawnInput, SpawnLimits, SpawnTable, Spawner,
+    StructureOverride, allowed_in_peaceful, cat_spawner_tick, due_categories, install_table,
+    spawn_for_chunk_generation, summon_seeded, tick as spawn_tick, tick_tiled,
+};
+pub use structures::{StructureIndex, chunk_structures};
+pub use tame::{
+    bind_player_mobs, drop_leash, knot_interact, leash_holder, new_knot, set_leashed_to,
+    tick_leashes,
+};
+pub use variants::Variants;
 pub use world_action::*;
 
 /// The attribute values a mob uses (`AttributeMap` with the base values and the spawn

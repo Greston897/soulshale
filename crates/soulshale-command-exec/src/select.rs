@@ -135,10 +135,10 @@ pub fn local(entities: &Entities, world: WorldId, id: EntityId) -> Option<Target
     let custom = if entities.player(id).is_some() {
         None
     } else {
-        soulshale_game::mob::combat::custom_name_of(entities, id).map(Box::new)
+        soulshale_game::mob::custom_name_of(entities, id).map(Box::new)
     };
     // `getTypeName` of villagers: their profession.
-    let type_key = soulshale_game::mob::combat::own_type_name_key(entities, id);
+    let type_key = soulshale_game::mob::own_type_name_key(entities, id);
     // `ItemEntity.getName`: the item's name (`/summon item` says "Summoned new Stone").
     let item_key = entities
         .item(id)

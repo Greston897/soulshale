@@ -32,7 +32,6 @@ use crate::mob::missile::{MissileData, MissileTick};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, MobData, Tick};
 use crate::player::encode::{DataWriter, serializer};
-use crate::survival::damage::DamageSource;
 
 /// The family's hooks.
 #[derive(Debug)]
@@ -308,11 +307,6 @@ pub fn owned_by(ix: &Interact<'_, '_>) -> bool {
 /// The UUID of the interacting player.
 pub fn player_uuid(ix: &Interact<'_, '_>) -> Option<u128> {
     ix.ents.store.get(ix.player).map(|e| e.uuid())
-}
-
-/// Whether the interacting player is sneaking (`isSecondaryUseActive`).
-pub fn sneaking(ix: &Interact<'_, '_>) -> bool {
-    ix.sneaking
 }
 
 /// Uses up one item of the held stack (`usePlayerItem` / `consume(1, player)`).
@@ -1303,17 +1297,6 @@ pub fn in_water_or_rain(t: &Tick<'_, '_>) -> bool {
     t.mob_ref().fluids.in_water()
         || (t.env.raining_at)(BlockPos::containing(p.x, p.y, p.z))
         || (t.env.raining_at)(BlockPos::containing(p.x, t.aabb().max_y, p.z))
-}
-
-/// `random.nextGaussian` stand-in for particles is not needed server-side; the helper picks a
-/// random point near the mob for drops.
-pub fn drop_at(t: &mut Tick<'_, '_>, stack: ItemStack) {
-    crate::mob::equipment::spawn_at_location(t, stack, 0.0);
-}
-
-/// A damage source of `kind` caused by the ticking mob.
-pub fn mob_source(t: &Tick<'_, '_>, kind: crate::survival::damage::DamageKind) -> DamageSource {
-    crate::mob::combat::entity_source(t.ents, kind, t.id, t.id)
 }
 
 /// Shorthand for the goal selector constructors.

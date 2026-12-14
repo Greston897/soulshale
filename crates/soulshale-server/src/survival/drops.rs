@@ -28,7 +28,7 @@ pub(super) fn spawn_drops(
                 .world
                 .level
                 .rules()
-                .bool(soulshale_game::survival::rules::Rule::ENDER_PEARLS_VANISH_ON_DEATH)
+                .bool(soulshale_game::survival::Rule::ENDER_PEARLS_VANISH_ON_DEATH)
         {
             for index in global.world.dimensions.worlds().map(|w| w.0) {
                 frame.run_in_world(crate::world::WorldId(index), move |world| {
@@ -64,7 +64,7 @@ pub(super) fn spawn_drops(
             // `EntityType.create(tag, LOAD)`, `setOwner`, `setPos`, `addWithUUID`.
             let seed =
                 soulshale_game::experience_orb::with_entity_random(seeds, RandomSource::next_long);
-            if let Some(mut loaded) = soulshale_game::mob::nbt::load_mob(tag, seed) {
+            if let Some(mut loaded) = soulshale_game::mob::load_mob(tag, seed) {
                 loaded.data.owner = Some(*owner);
                 let id = soulshale_game::mob::spawn(
                     entities,
@@ -125,7 +125,7 @@ pub(super) fn spawn_drops(
     // Where Paper's tracker sends the motion: after the deaths.
     for effect in effects {
         if let Effect::DyingVelocity { player, velocity } = *effect {
-            soulshale_game::survival::player::velocity::dying_velocity(entities, player, velocity);
+            soulshale_game::survival::dying_velocity(entities, player, velocity);
         }
     }
     // Then the dead player's `broadcastChanges`: the slots its drops emptied
