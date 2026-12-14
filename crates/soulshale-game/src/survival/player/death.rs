@@ -130,7 +130,13 @@ pub(super) fn die_drops(
     };
     // `dropAllDeathLoot` → `dropEquipment` and `dropExperience`.
     if !death.keep_inventory && player.game_mode != GameMode::Spectator {
-        let pos = entity.as_ref().pos();
+        // A player that dies after its travel in `aiStep` drops where the travel took it.
+        let pos = entity.as_ref().pos()
+            + if player.survival.at_server_step {
+                player.survival.server_step
+            } else {
+                Vec3::ZERO
+            };
         // `getEyeY()` with the pose's float eye height.
         let eye = match entity.as_ref().pose() {
             Pose::Crouching => 1.27f32,

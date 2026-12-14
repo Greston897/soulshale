@@ -1,3 +1,0 @@
-tick = 21
-cause = "Random parity scenario seed 20801003: a snowball thrown by a moving player who is not on the ground has vertical motion -0.052 at tick 21, Vanilla +0.022 (the thrower's motion added to the projectile differs); not analysed"
-owner = "gameplay-developer #1367"

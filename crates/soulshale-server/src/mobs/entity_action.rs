@@ -114,13 +114,19 @@ fn entity_action(
             known_movement,
             pos,
             rot,
+            on_ground,
             ..
         } => {
             if usable {
                 // Thrown projectiles start where the packet came.
-                as_at_packet(ents, player, (known_movement, pos, rot), |ents| {
-                    item_use::use_item(level, ents, env, cx, network_ids, player, hand);
-                });
+                as_at_packet(
+                    ents,
+                    player,
+                    (known_movement, pos, rot, on_ground),
+                    |ents| {
+                        item_use::use_item(level, ents, env, cx, network_ids, player, hand);
+                    },
+                );
             }
         }
         EntityAction::UseItemOn {
@@ -180,12 +186,18 @@ fn entity_action(
             known_movement,
             pos,
             rot,
+            on_ground,
             ..
         } => {
             // A bow shoots from where the packet came.
-            as_at_packet(ents, player, (known_movement, pos, rot), |ents| {
-                using::release(ents, env, network_ids, player);
-            });
+            as_at_packet(
+                ents,
+                player,
+                (known_movement, pos, rot, on_ground),
+                |ents| {
+                    using::release(ents, env, network_ids, player);
+                },
+            );
         }
         EntityAction::Spectate(network_id) => {
             if let Some(target) = in_reach_bordered(level, ents, player, network_id) {
@@ -551,21 +563,30 @@ fn pick_item_from_entity(
 }
 
 /// The player's position and rotation now, and moves it to those of a packet's time.
-/// Runs `f` with the player's known movement, position and rotation of a packet's time, then
-/// puts back the later ones of the tick.
+/// Runs `f` with the player's known movement, position, rotation and ground contact of a
+/// packet's time, then puts back the later ones of the tick.
 fn as_at_packet(
     ents: &mut Entities,
     player: EntityId,
-    (known_movement, pos, rot): (Vec3, Vec3, (f32, f32)),
+    (known_movement, pos, rot, on_ground): (Vec3, Vec3, (f32, f32), bool),
     f: impl FnOnce(&mut Entities),
 ) {
+    use soulshale_world::entity::EntityFlags;
     let known = ents
         .player_mut(player)
         .map(|p| std::mem::replace(&mut p.connection.movement.known_movement, known_movement));
+    let later_ground = ents.store.get_mut(player).map(|mut e| {
+        let later = e.as_ref().flags().contains(EntityFlags::ON_GROUND);
+        e.set_flags(EntityFlags::ON_GROUND, on_ground);
+        later
+    });
     let later = at_packet_time(ents, player, pos, rot);
     f(ents);
     if let (Some(k), Some(p)) = (known, ents.player_mut(player)) {
         p.connection.movement.known_movement = k;
+    }
+    if let (Some(g), Some(mut e)) = (later_ground, ents.store.get_mut(player)) {
+        e.set_flags(EntityFlags::ON_GROUND, g);
     }
     if let Some(later) = later {
         back_to_later(ents, player, (pos, rot), later);
