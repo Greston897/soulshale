@@ -544,7 +544,7 @@ fn spawn_death_drops(
     if experience > 0 {
         let uuid =
             |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
-        let cause = crate::paper_more::orb_cause(
+        let cause = crate::plugin_state::more::orb_cause(
             crate::hooks::codes::xp_orb_reason::ENTITY_DEATH,
             uuid(Some(target)),
             uuid(killer),
@@ -606,6 +606,6 @@ pub fn create_wither_rose(
 
 /// `ExperienceOrb.award`: the world splits `amount` into orbs from the [`Effect::Experience`].
 pub fn award_experience(env: &mut Env<'_>, pos: Vec3, amount: i32) {
-    let cause = crate::paper_more::OrbCause::default();
+    let cause = crate::plugin_state::more::OrbCause::default();
     env.out.push(Effect::Experience { pos, amount, cause });
 }

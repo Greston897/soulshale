@@ -976,7 +976,7 @@ fn catch_orb(
 ) {
     let owner_uuid = ents.store.get(owner).map_or(0, |e| e.uuid());
     let reason = crate::hooks::codes::xp_orb_reason::FISHING;
-    let cause = crate::paper_more::orb_cause(reason, 0, owner_uuid);
+    let cause = crate::plugin_state::more::orb_cause(reason, 0, owner_uuid);
     ents.with_orb_cause(cause, |ents| {
         crate::experience_orb::spawn(
             &level.seeds,

@@ -610,7 +610,7 @@ fn egg_or_bottle_hit(
         let uuid =
             |id: Option<EntityId>| id.and_then(|i| t.ents.store.get(i)).map_or(0, |e| e.uuid());
         let owner = t.ents.missile(t.id).and_then(|d| d.owner);
-        let cause = crate::paper_more::orb_cause(
+        let cause = crate::plugin_state::more::orb_cause(
             crate::hooks::codes::xp_orb_reason::EXP_BOTTLE,
             uuid(Some(t.id)),
             uuid(owner),

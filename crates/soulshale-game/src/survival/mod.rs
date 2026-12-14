@@ -89,7 +89,7 @@ pub enum Effect {
     Experience {
         pos: Vec3,
         amount: i32,
-        cause: crate::paper_more::OrbCause,
+        cause: crate::plugin_state::more::OrbCause,
     },
     /// A mob an effect releases (`EntityType.create(level, TRIGGERED)` + `addFreshEntity`):
     /// silverfish of Infested, slimes of Oozing. Kinds the mob system does not simulate yet

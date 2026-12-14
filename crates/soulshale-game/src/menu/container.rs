@@ -547,12 +547,14 @@ impl ContainerView<'_> {
             hooks.event(crate::hooks::HookWorld::of(self.level), &mut ev);
             rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
             let at = self.player_pos;
-            let cause = crate::paper_more::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
+            let cause =
+                crate::plugin_state::more::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
             for xp in rewards {
                 self.level.award_experience_by(at, xp, cause);
             }
         } else {
-            let cause = crate::paper_more::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
+            let cause =
+                crate::plugin_state::more::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
             let player_pos = self.player_pos;
             self.level.with_orb_cause(cause, |level| {
                 crate::block::furnace::award_experience(level, pos, player_pos);

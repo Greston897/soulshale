@@ -3,7 +3,7 @@
 //! strider's boost, a mob's despawning in peaceful and burning in the sun, the movement input
 //! of a living entity and whether a player counts for spawning. The game keeps them where
 //! Vanilla or Paper does ([`soulshale_game::mob::projectile::StuckArrows`],
-//! [`soulshale_game::paper_entity::PaperState`]).
+//! [`soulshale_game::plugin_state::entity::PaperState`]).
 
 use soulshale_abi::Value;
 use soulshale_abi::entities::prop;
@@ -116,7 +116,7 @@ fn air_drag(w: &impl ReadWorld, ents: &Entities, id: EntityId, entity: u128) -> 
             reason = "Vanilla reads the attribute as a float"
         )]
         let modifier = m.attrs.air_drag_modifier as f32;
-        return Ok(soulshale_game::paper_extra::living_air_drag(
+        return Ok(soulshale_game::plugin_state::extra::living_air_drag(
             Some(m),
             modifier,
         ));
@@ -129,10 +129,12 @@ fn air_drag(w: &impl ReadWorld, ents: &Entities, id: EntityId, entity: u128) -> 
             reason = "Vanilla reads the attribute as a float"
         )]
         let modifier = modifier as f32;
-        return Ok(soulshale_game::paper_extra::living_air_drag(None, modifier));
+        return Ok(soulshale_game::plugin_state::extra::living_air_drag(
+            None, modifier,
+        ));
     }
     let kind = ents.store.get(id).ok_or(status::NOT_FOUND)?.kind();
-    Ok(soulshale_game::paper_extra::default_air_drag(kind))
+    Ok(soulshale_game::plugin_state::extra::default_air_drag(kind))
 }
 
 /// `xxa`, `yya`, `zza` of a living entity: a mob's own; a player's are 0, as the server takes

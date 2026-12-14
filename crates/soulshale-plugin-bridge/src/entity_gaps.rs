@@ -5,7 +5,7 @@
 //! vehicle's damage, a dragon's podium, a merchant's customer and the per-player settings
 //! (experience cooldown, idle time, transfer, death score, flying fall damage, view and
 //! simulation distance, fishing hook). The game keeps them where Vanilla or Paper does; see
-//! [`soulshale_game::paper_extra`].
+//! [`soulshale_game::plugin_state::extra`].
 
 use soulshale_abi::entities::prop;
 use soulshale_abi::status;
@@ -256,7 +256,7 @@ fn default_gravity(w: &impl ReadWorld, ents: &Entities, id: EntityId, entity: u1
         return super::entity_props::attribute(w, entity, "minecraft:gravity").map(|(_, v)| v);
     }
     let kind = ents.store.get(id).ok_or(status::NOT_FOUND)?.kind();
-    Ok(soulshale_game::paper_extra::default_gravity(kind))
+    Ok(soulshale_game::plugin_state::extra::default_gravity(kind))
 }
 
 /// The properties of single kinds.

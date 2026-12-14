@@ -732,7 +732,7 @@ impl ContainerView<'_> {
             MenuKind::Grindstone => {
                 let xp = grindstone_experience(game_data, self);
                 let at = crate::block::furnace::center(pos);
-                let cause = crate::paper_more::orb_cause(
+                let cause = crate::plugin_state::more::orb_cause(
                     crate::hooks::codes::xp_orb_reason::GRINDSTONE,
                     0,
                     self.menu.player,

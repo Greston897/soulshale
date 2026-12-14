@@ -889,7 +889,7 @@ impl Level {
                     }
                     if let BlockEntity::Furnace(_) = entity {
                         let at = crate::block::furnace::center(pos);
-                        let cause = crate::paper_more::orb_cause(
+                        let cause = crate::plugin_state::more::orb_cause(
                             crate::hooks::codes::xp_orb_reason::FURNACE,
                             0,
                             0,

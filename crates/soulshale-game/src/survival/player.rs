@@ -860,7 +860,7 @@ impl Survival {
             resend: false,
         };
         s.score = int(data, "Score").unwrap_or(0);
-        s.origin = crate::paper_extra::load_origin(data);
+        s.origin = crate::plugin_state::extra::load_origin(data);
         if let Some(Tag::Compound(abilities)) = data.get("abilities") {
             (s.abilities, s.flying) = Abilities::load(abilities);
             // `Player.readAdditionalSaveData`: the walking speed is the movement speed base.
@@ -963,7 +963,7 @@ impl Survival {
         out.insert("XpTotal", Tag::Int(self.xp.total));
         out.insert("XpSeed", Tag::Int(self.xp.seed));
         out.insert("Score", Tag::Int(self.score));
-        crate::paper_extra::save_origin(self.origin, out);
+        crate::plugin_state::extra::save_origin(self.origin, out);
         out.insert(
             "warden_spawn_tracker",
             Tag::Compound(self.warden_spawn_tracker.save()),

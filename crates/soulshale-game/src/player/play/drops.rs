@@ -124,8 +124,8 @@ pub(super) fn drop_resources(
 }
 
 /// The cause of the orbs of a block the player `player` broke.
-fn break_cause(player: u128) -> crate::paper_more::OrbCause {
-    crate::paper_more::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, player)
+fn break_cause(player: u128) -> crate::plugin_state::more::OrbCause {
+    crate::plugin_state::more::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, player)
 }
 
 /// The world's random source for loot rolls.

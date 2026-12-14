@@ -162,7 +162,11 @@ fn pop_experience(level: &mut Level, pos: BlockPos, amount: i32) {
         );
         // A player's break names the player (set around it), others no one.
         let cause = level.entities.orb_cause.unwrap_or_else(|| {
-            crate::paper_more::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, 0)
+            crate::plugin_state::more::orb_cause(
+                crate::hooks::codes::xp_orb_reason::BLOCK_BREAK,
+                0,
+                0,
+            )
         });
         level.award_experience_by(at, amount, cause);
     }

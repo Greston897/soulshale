@@ -223,7 +223,7 @@ pub struct Entities {
     /// The UUIDs of the player NPCs removed since [`Entities::take_npcs_gone`].
     pub(crate) npcs_gone: Vec<u128>,
     /// The cause of the orbs added now ([`Entities::with_orb_cause`]).
-    pub(crate) orb_cause: Option<crate::paper_more::OrbCause>,
+    pub(crate) orb_cause: Option<crate::plugin_state::more::OrbCause>,
     /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
     /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
     destroyed: Vec<u128>,

@@ -1158,7 +1158,7 @@ pub fn tick(
         return;
     }
     living::check_despawn(&mut t);
-    if t.mob_ref().removed || crate::paper_entity::frozen_stand(&mut t) {
+    if t.mob_ref().removed || crate::plugin_state::entity::frozen_stand(&mut t) {
         return;
     }
     nav::take_moved_path(&mut t);

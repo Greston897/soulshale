@@ -66,7 +66,7 @@ pub struct PaperState {
     /// Paper's `setRiptiding`: the riptide spin flag (living flag 4) without a spin.
     pub riptide: bool,
     /// A fishing hook's wait times and lure angles.
-    pub hook: crate::paper_extra::HookMods,
+    pub hook: crate::plugin_state::extra::HookMods,
     /// `Entity.persist`: false, it is not saved with its chunk.
     pub saved: bool,
     /// `Mob.despawnInPeacefulOverride`, `None`: the type's (`shouldDespawnInPeaceful`).
@@ -81,7 +81,7 @@ pub struct PaperState {
     pub friction: Option<bool>,
     /// More of Paper's state (entities 1.13): wandering traders, withers, bees, cubes,
     /// falling blocks, phantoms and piglins.
-    pub more: crate::paper_more::PaperMore,
+    pub more: crate::plugin_state::more::PaperMore,
 }
 
 /// The speed and motion factors Bukkit adds to a minecart; the default is Vanilla's.
@@ -126,13 +126,13 @@ impl Default for PaperState {
             cart: CartMods::default(),
             no_physics: false,
             riptide: false,
-            hook: crate::paper_extra::HookMods::default(),
+            hook: crate::plugin_state::extra::HookMods::default(),
             saved: true,
             peaceful_despawn: None,
             burns_in_day: true,
             affects_spawning: true,
             friction: None,
-            more: crate::paper_more::PaperMore::default(),
+            more: crate::plugin_state::more::PaperMore::default(),
         }
     }
 }
@@ -331,12 +331,12 @@ impl Entities {
         };
         let ticks = foreign.get_bool_or(CAN_TICK_KEY, true);
         self.load_piglin_items(id, foreign);
-        let more = crate::paper_more::PaperMore::load(foreign);
+        let more = crate::plugin_state::more::PaperMore::load(foreign);
         if aware
             && max_air.is_none()
             && max_domestication.is_none()
             && ticks
-            && more == crate::paper_more::PaperMore::default()
+            && more == crate::plugin_state::more::PaperMore::default()
         {
             return;
         }

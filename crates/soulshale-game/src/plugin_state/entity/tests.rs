@@ -324,7 +324,7 @@ fn unsaved_entity_is_not_written() {
 /// state and are saved again; back at the default the key is gone.
 #[test]
 fn trader_drinks_and_piglin_items_round_trip() {
-    use crate::paper_more::{DRINK_MILK_KEY, INTEREST_KEY, PiglinItems};
+    use crate::plugin_state::more::{DRINK_MILK_KEY, INTEREST_KEY, PiglinItems};
     let mut level = flat_level();
     let trader = load(
         &mut level,

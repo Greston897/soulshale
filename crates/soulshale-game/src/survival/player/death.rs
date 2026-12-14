@@ -200,7 +200,7 @@ pub(super) fn die_end(
         let (pos, dead) = (entity.as_ref().pos(), entity.as_ref().uuid());
         throw_drops(drops, &mut player.survival.random, from, env);
         if amount > 0 && !consumed {
-            crate::paper_more::player_death_orbs(env, pos, amount, dead, source.cause);
+            crate::plugin_state::more::player_death_orbs(env, pos, amount, dead, source.cause);
         }
     }
     // `getKillCredit`: `ENTITY_KILLED_BY`, `awardKillScore` (`entity_killed_player`).

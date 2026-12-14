@@ -814,7 +814,7 @@ pub fn notify_trade_in_level(
 
 /// `addFreshEntity(new ExperienceOrb(level, x, y, z, popXp))`: one orb of the whole value, not
 /// split or merged like `ExperienceOrb.award`.
-fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::paper_more::OrbCause) {
+fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::plugin_state::more::OrbCause) {
     let seeds = level.seeds.clone();
     level.with_spawn_world(|entities, level, network_ids| {
         entities.with_orb_cause(cause, |entities| {
@@ -832,13 +832,13 @@ fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::paper_more::O
 }
 
 /// The cause of a trade's orbs: the merchant and its trading player.
-fn trade_orb_cause(ents: &Entities, id: EntityId) -> crate::paper_more::OrbCause {
+fn trade_orb_cause(ents: &Entities, id: EntityId) -> crate::plugin_state::more::OrbCause {
     let uuid = |e: EntityId| ents.store.get(e).map_or(0, |e| e.uuid());
     let player = ents
         .mob(id)
         .and_then(|m| state(m).merchant.trading_player)
         .map_or(0, uuid);
-    crate::paper_more::orb_cause(
+    crate::plugin_state::more::orb_cause(
         crate::hooks::codes::xp_orb_reason::VILLAGER_TRADE,
         uuid(id),
         player,

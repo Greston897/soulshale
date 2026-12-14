@@ -4,7 +4,7 @@
 //! (`setWander`), whether a falling block expires (`shouldAutoExpire`), the player whose
 //! insomnia brought a phantom (`getSpawningEntity`), a piglin's own barter and interest items
 //! and why an experience orb was added (`getSpawnReason`, `getSourceEntityId`,
-//! `getTriggerEntityId`). The first ones live in [`crate::paper_entity::PaperState`] (only
+//! `getTriggerEntityId`). The first ones live in [`crate::plugin_state::entity::PaperState`] (only
 //! for entities a plugin changed), the piglin items in the piglin's state, the orb causes in
 //! their own map while plugins are loaded. What Paper saves is saved under its keys with the
 //! other keys of another server.
