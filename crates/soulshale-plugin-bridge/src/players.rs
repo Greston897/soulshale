@@ -773,6 +773,9 @@ fn stat(name: &str) -> Result<soulshale_game::stats::Stat> {
 /// A statistic of a player of this world.
 pub(super) fn statistic(w: &impl ReadWorld, player: u128, name: &str) -> Result<i32> {
     let stat = stat(name)?;
+    if let Some(stats) = w.lent_attributes(player).and_then(|a| a.stats) {
+        return Ok(stats.get(stat));
+    }
     let entities = w.entities()?;
     let p = entities
         .player_by_uuid(player)
@@ -1054,4 +1057,16 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 }
 
-impl PlayersWrite for LevelView<'_> {}
+impl PlayersWrite for LevelView<'_> {
+    fn set_statistic(&mut self, player: AbiUuid, name: &str, value: i32) -> Result<()> {
+        let stats = self
+            .lent_attributes(player.to_u128())
+            .and_then(|a| a.stats)
+            .ok_or_else(Error::wrong_owner)?;
+        if value < 0 {
+            return Err(Error::invalid("a statistic is never negative"));
+        }
+        stats.set(stat(name)?, value);
+        Ok(())
+    }
+}

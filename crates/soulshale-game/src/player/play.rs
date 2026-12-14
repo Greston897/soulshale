@@ -216,7 +216,7 @@ pub struct PlayContext<'a> {
     /// Plugin hooks (block breaking and placing).
     pub hooks: &'a dyn crate::hooks::GameHooks,
     /// The player's statistics (`None` in tests).
-    pub stats: Option<&'a mut crate::stats::StatsCounter>,
+    pub stats: Option<std::cell::RefCell<&'a mut crate::stats::StatsCounter>>,
     /// The player's advancements (`None` in tests).
     pub advancements: Option<&'a mut crate::advancements::PlayerAdvancements>,
     /// The player's item cooldowns (`None` in tests).
@@ -232,7 +232,7 @@ impl PlayContext<'_> {
         self.level
             .hook_world()
             .with_player(self.actor.uuid, self.inventory)
-            .with_attributes(self.attributes)
+            .with_attributes(self.attributes.map(|a| a.with_stats(self.stats.as_ref())))
     }
 
     /// `PLAYER_INTERACT` of this player's action with the item in `hand`: `false` when a
@@ -250,12 +250,13 @@ impl PlayContext<'_> {
             Hand::OffHand => &self.inventory.offhand,
         };
         let player = self.actor.uuid;
+        let attributes = self.attributes.map(|a| a.with_stats(self.stats.as_ref()));
         let Some(level) = self.level.level_mut() else {
             let world = self
                 .level
                 .hook_world()
                 .with_player(player, self.inventory)
-                .with_attributes(self.attributes);
+                .with_attributes(attributes);
             return self.hooks.player_interact(
                 world,
                 player,
@@ -269,7 +270,7 @@ impl PlayContext<'_> {
             level,
             writes: crate::hooks::LentWrites::World,
             player: Some((player, &*self.inventory)),
-            attributes: self.attributes,
+            attributes,
         };
         self.hooks
             .player_interact_level(&mut lent, player, action, hand_index(hand), item, block)
@@ -278,7 +279,7 @@ impl PlayContext<'_> {
     /// `ServerPlayer.awardStat`.
     /// Bukkit's `PlayerStatisticIncrementEvent` fires at once, as Paper fires it.
     pub fn award_stat(&mut self, stat: Stat, count: i32) {
-        let Some(stats) = self.stats.as_deref_mut() else {
+        let Some(stats) = self.stats.as_mut().map(std::cell::RefCell::get_mut) else {
             return;
         };
         stats.award(stat, count);
@@ -287,7 +288,7 @@ impl PlayContext<'_> {
             return;
         };
         events.fire(self.hooks, self.hook_world(), self.actor.uuid);
-        if let Some(stats) = self.stats.as_deref_mut() {
+        if let Some(stats) = self.stats.as_mut().map(std::cell::RefCell::get_mut) {
             stats.apply_new(events);
         }
     }

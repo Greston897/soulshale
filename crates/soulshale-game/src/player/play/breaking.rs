@@ -447,7 +447,7 @@ impl Digging {
         let before = break_event_stack(ctx.hooks, tool);
         let broke = crate::advancements::view::apply_damage(
             ctx.advancements.as_deref_mut(),
-            ctx.stats.as_deref_mut(),
+            ctx.stats.as_mut().map(|s| &mut **s.get_mut()),
             tool,
             new_damage,
         );

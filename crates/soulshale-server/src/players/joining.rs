@@ -670,10 +670,11 @@ impl WorldPlayers {
             drops: &mut drops,
             swings: &mut hands,
             hooks: &hooks,
-            stats: Some(&mut player.stats),
+            stats: Some(std::cell::RefCell::new(&mut player.stats)),
             advancements: Some(&mut player.advancements),
             cooldowns: Some(&mut player.survival.cooldowns),
             attributes: Some(soulshale_game::hooks::LentAttributes {
+                stats: None,
                 uuid: player_uuid,
                 own: &player.survival.effects.modifiers,
                 equipment: &player.survival.equipment_modifiers,
