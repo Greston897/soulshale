@@ -25,8 +25,10 @@ use crate::noise::Noise;
 use crate::volume::DensityVolume;
 use wide::f32x4;
 
+mod cells;
 mod upscale;
 mod volume;
+use cells::InterpolationCell;
 #[allow(
     unused_imports,
     reason = "re-exports the split-off items to the sibling modules"
@@ -108,6 +110,8 @@ pub struct SamplerContext {
     slots: Vec<Scratch>,
     /// Free point masks of the branches ([`Self::acquire_mask`]).
     masks: Vec<Vec<bool>>,
+    /// The branch masks being sampled, innermost last ([`Self::enter_mask`]).
+    mask_scopes: Vec<cells::MaskScope>,
     /// Per-point spline coordinate values, as a stack.
     scratch: Vec<f32>,
     /// The bound `beardifier` field, if any.
@@ -258,6 +262,7 @@ impl SamplerContext {
         for cell in &mut self.cells {
             cell.reset();
         }
+        self.mask_scopes.clear();
     }
 
     /// `acquireBuffer(volume)`: a scratch buffer of `len` values (contents unspecified).
@@ -527,14 +532,27 @@ fn needed(mask: Mask<'_>, index: usize) -> bool {
     mask.is_none_or(|mask| mask[index])
 }
 
-/// The needed points of `mask` where `values` satisfies `test` (into `chosen`), with their
-/// number and the number of needed points. Written without branches, so the loops vectorise.
+/// Which needed points a branch is read at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Choice {
+    /// There are no needed points.
+    Empty,
+    /// None of the needed points.
+    None,
+    /// All needed points (at least one).
+    All,
+    /// Some needed points, not all.
+    Some,
+}
+
+/// The needed points of `mask` where `values` satisfies `test` (into `chosen`), and how many
+/// of the needed points that is. Written without branches, so the loops vectorise.
 fn refine(
     chosen: &mut Vec<bool>,
     mask: Mask<'_>,
     values: &[f32],
     test: impl Fn(f32) -> bool,
-) -> (usize, usize) {
+) -> Choice {
     chosen.clear();
     let needed = if let Some(mask) = mask {
         chosen.extend(mask.iter().zip(values).map(|(&m, &x)| m & test(x)));
@@ -543,8 +561,33 @@ fn refine(
         chosen.extend(values.iter().map(|&x| test(x)));
         values.len()
     };
-    let count = chosen.iter().map(|&c| usize::from(c)).sum();
-    (count, needed)
+    let count: usize = chosen.iter().map(|&c| usize::from(c)).sum();
+    match (count > 0, count < needed) {
+        (false, false) => Choice::Empty,
+        (false, true) => Choice::None,
+        (true, false) => Choice::All,
+        (true, true) => Choice::Some,
+    }
+}
+
+/// Turns `chosen` (of [`refine`]) into the needed points of `mask` it does not hold.
+#[allow(
+    clippy::needless_bitwise_bool,
+    reason = "without branches, so it vectorises"
+)]
+fn complement(chosen: &mut [bool], mask: Mask<'_>) {
+    match mask {
+        Some(mask) => {
+            for (c, &m) in chosen.iter_mut().zip(mask) {
+                *c = m & !*c;
+            }
+        }
+        None => {
+            for c in chosen {
+                *c = !*c;
+            }
+        }
+    }
 }
 
 /// Whether enough of `values` satisfy `skipped` (an eighth) that sampling the other operand
