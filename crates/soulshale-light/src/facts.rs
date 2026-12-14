@@ -20,7 +20,16 @@ pub(crate) struct LightFacts {
     shape: Box<[u16]>,
     /// The six faces (in `Direction` order) per distinct shape.
     faces: Vec<[Face; 6]>,
+    /// Per state: [`DAMPENS`] and [`SHAPED`].
+    flags: Box<[u8]>,
+    /// Per state id: its emission (0 beyond the states); every `u16` is an index.
+    emission: Box<[u8]>,
 }
+
+/// The state's dampening is not 0.
+const DAMPENS: u8 = 1;
+/// The state has an occlusion shape for light.
+const SHAPED: u8 = 2;
 
 impl LightFacts {
     pub(crate) fn get() -> &'static LightFacts {
@@ -45,8 +54,22 @@ impl LightFacts {
                     u16::try_from(faces.len() - 1).unwrap_or(0)
                 })
             })
+            .collect::<Box<[u16]>>();
+        let flags = shape
+            .iter()
+            .enumerate()
+            .map(|(id, &shape)| {
+                let dampens = Self::light(u16::try_from(id).unwrap_or(0)).1 != 0;
+                (u8::from(dampens) * DAMPENS) | (u8::from(shape != 0) * SHAPED)
+            })
             .collect();
-        LightFacts { shape, faces }
+        let emission = (0..=u16::MAX).map(|state| Self::light(state).0).collect();
+        LightFacts {
+            shape,
+            faces,
+            flags,
+            emission,
+        }
     }
 
     /// `(emission, dampening)` of a state.
@@ -54,6 +77,19 @@ impl LightFacts {
     pub(crate) fn light(state: u16) -> (u8, u8) {
         let packed = STATE_LIGHT.get(usize::from(state)).copied().unwrap_or(0);
         (packed >> 4, packed & 15)
+    }
+
+    /// Whether a state of `states` emits light.
+    #[inline]
+    pub(crate) fn any_emits(&self, states: &[u16]) -> bool {
+        // As an array, the table takes any `u16` without a bounds check.
+        let Ok(table) = <&[u8; 1 << 16]>::try_from(&self.emission[..]) else {
+            return true;
+        };
+        states
+            .iter()
+            .fold(0, |any, &state| any | table[usize::from(state)])
+            != 0
     }
 
     /// `LightEngine.getOpacity`: at least 1.
@@ -85,7 +121,12 @@ impl LightFacts {
     /// `top` into `bottom`.
     #[inline]
     pub(crate) fn edge_occluded(&self, top: u16, bottom: u16) -> bool {
-        Self::light(bottom).1 != 0 || self.occludes(top, bottom, Direction::Down)
+        let flags = |state: u16| self.flags.get(usize::from(state)).copied().unwrap_or(0);
+        let below = flags(bottom);
+        if below & DAMPENS != 0 {
+            return true;
+        }
+        (below | flags(top)) & SHAPED != 0 && self.occludes(top, bottom, Direction::Down)
     }
 }
 
