@@ -101,33 +101,20 @@ impl OreConfig {
     /// `y_max` of a [`Self::plain`] configuration, bottom up as `doPlace` visits them: the
     /// first passing target replaces the block (no air check: it is never discarded, and the
     /// check draws nothing then). Returns the blocks replaced.
-    #[allow(
-        clippy::cast_sign_loss,
-        reason = "sections inside the build height are not negative"
-    )]
     fn replace_plain(
         &self,
         chunk: &mut ProtoChunk,
         table: &[u8],
-        (x, z): (i32, i32),
-        (y_min, y_max): (i32, i32),
-        min_section: i32,
+        column: (i32, i32),
+        rows: (i32, i32),
     ) -> i32 {
-        let mut placed = 0;
-        for y in y_min..=y_max {
-            let section = ((y >> 4) - min_section) as usize;
-            let state = chunk.section_block(section, x, y, z);
+        chunk.replace_in_column(column, rows, |state| {
             let passing = table
                 .get(usize::from(state.block().0))
                 .copied()
                 .unwrap_or(0);
-            if passing != 0 {
-                let replacement = self.targets[passing.trailing_zeros() as usize].state;
-                chunk.set_section_block(section, x, y, z, replacement);
-                placed += 1;
-            }
-        }
-        placed
+            (passing != 0).then(|| self.targets[passing.trailing_zeros() as usize].state)
+        })
     }
 
     /// The replacement for `state` at `pos`: the first target whose test passes, kept when
@@ -315,7 +302,6 @@ impl OreFeature {
                         table,
                         (x, z),
                         (y_min, y_max),
-                        min_section,
                     );
                     continue;
                 }

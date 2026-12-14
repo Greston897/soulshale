@@ -80,6 +80,13 @@ fn installed() -> &'static Installed {
         .expect("soulshale_chunk::facts::install must be called at startup")
 }
 
+/// The flag bytes of all block states, indexed by [`BlockStateId`] ([`block_flags`] of many
+/// states without a check per state that the tables are installed).
+#[inline]
+pub fn block_flag_table() -> &'static [u8] {
+    installed().block_flags
+}
+
 /// Flag byte of a block state; unknown ids have no flags.
 #[inline]
 pub fn block_flags(state: BlockStateId) -> u8 {
