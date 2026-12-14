@@ -114,11 +114,9 @@ impl Args {
     /// artifact of the bench target counts: `cargo bench` also builds the package's binaries.
     pub(super) fn remote_script(&self) -> String {
         format!(
-            "set -o pipefail; cargo {} | grep -F '\"kind\":[\"bench\"]' \
-             | grep -F '\"name\":\"{}\"' \
-             | sed -n 's/.*\"executable\":\"\\([^\"]*\\)\".*/\\1/p' | tail -n 1",
+            "set -o pipefail; cargo {} | {}",
             self.cargo_args().join(" "),
-            self.bench
+            remote_filter(&self.bench)
         )
     }
 
@@ -134,15 +132,7 @@ impl Args {
         if !out.status.success() {
             return Err(format!("building the bench {} failed", self.bench));
         }
-        String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-            .filter(|m| {
-                m["target"]["kind"] == json!(["bench"])
-                    && m["target"]["name"] == self.bench.as_str()
-            })
-            .filter_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .next_back()
+        bench_executable(&String::from_utf8_lossy(&out.stdout), &self.bench)
             .ok_or_else(|| format!("cargo named no binary of the bench {}", self.bench))
     }
 
@@ -241,4 +231,77 @@ fn ssh(host: &str, command: &str, input: Option<&Path>) -> Result<()> {
         None => Stdio::null(),
     };
     crate::devenv::run(Command::new("ssh").args([host, command]).stdin(stdin))
+}
+
+/// The shell filter on the build box's cargo messages: the executable of the bench target
+/// `bench`, like [`bench_executable`].
+fn remote_filter(bench: &str) -> String {
+    format!(
+        "grep -F '\"kind\":[\"bench\"]' | grep -F '\"name\":\"{bench}\"' \
+         | sed -n 's/.*\"executable\":\"\\([^\"]*\\)\".*/\\1/p' | tail -n 1"
+    )
+}
+
+/// The executable of the bench target `bench` in cargo's JSON messages: `cargo bench` also
+/// builds the package's binaries, whose artifacts may come later.
+fn bench_executable(messages: &str, bench: &str) -> Option<PathBuf> {
+    messages
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|m| m["target"]["kind"] == json!(["bench"]) && m["target"]["name"] == bench)
+        .filter_map(|m| m["executable"].as_str().map(PathBuf::from))
+        .next_back()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    use super::{bench_executable, remote_filter};
+
+    /// Artifacts as `cargo bench --no-run` reports them, the package's binary after the bench.
+    const MESSAGES: &str = concat!(
+        r#"{"reason":"compiler-artifact","target":{"kind":["lib"],"crate_types":["lib"],"name":"soulshale_test"},"executable":null}"#,
+        "\n",
+        r#"{"reason":"compiler-artifact","target":{"kind":["bench"],"crate_types":["bin"],"name":"tick"},"executable":"/t/release-fast/deps/tick-1a2b"}"#,
+        "\n",
+        r#"{"reason":"compiler-artifact","target":{"kind":["bench"],"crate_types":["bin"],"name":"ticks"},"executable":"/t/release-fast/deps/ticks-3c4d"}"#,
+        "\n",
+        r#"{"reason":"compiler-artifact","target":{"kind":["bin"],"crate_types":["bin"],"name":"parity-fuzz"},"executable":"/t/release-fast/parity-fuzz"}"#,
+        "\n",
+        r#"{"reason":"build-finished","success":true}"#,
+        "\n",
+    );
+
+    #[test]
+    fn the_local_build_picks_the_bench_not_a_later_binary() {
+        let exe = bench_executable(MESSAGES, "tick");
+        assert_eq!(
+            exe.as_deref(),
+            Some("/t/release-fast/deps/tick-1a2b".as_ref())
+        );
+        assert!(bench_executable(MESSAGES, "parity-fuzz").is_none());
+    }
+
+    #[test]
+    fn the_build_box_filter_picks_the_same_binary() {
+        let mut child = Command::new("bash")
+            .args(["-c", &remote_filter("tick")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("bash runs");
+        child
+            .stdin
+            .take()
+            .expect("stdin is piped")
+            .write_all(MESSAGES.as_bytes())
+            .expect("the messages are written");
+        let out = child.wait_with_output().expect("bash ends");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "/t/release-fast/deps/tick-1a2b"
+        );
+    }
 }
