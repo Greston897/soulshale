@@ -208,7 +208,7 @@ pub fn shoot(
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot_arrow(
     seeds: &crate::mob::Seeds,
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     level: Option<&Level>,
     network_ids: &soulshale_world::entity::NetworkIds,

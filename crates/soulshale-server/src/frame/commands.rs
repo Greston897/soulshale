@@ -7,11 +7,11 @@ use std::sync::Arc;
 use soulshale_base::Vec3;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Args, Parsed, SuggestionsBuilder};
+use soulshale_command_exec::syntax::{CommandId, suggest};
 use soulshale_command_exec::{
     CommandFrame, CommandSource, Env, Parts, SourceKind, SurvivalAction, UnknownCommand,
     WorldPorts, WorldTask,
 };
-use soulshale_game::commands::{CommandId, suggest};
 use soulshale_game::entities::Entities;
 use soulshale_game::level::Level;
 use soulshale_nbt::Compound;

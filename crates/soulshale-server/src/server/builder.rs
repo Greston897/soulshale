@@ -955,7 +955,7 @@ fn new_global(
     crate::plugins::command_tree::register(
         &mut commands,
         &parts.plugins.command_trees(),
-        soulshale_game::commands::CommandId::Plugin,
+        soulshale_command_exec::syntax::CommandId::Plugin,
     );
     phases.lap("commands");
     let game = Arc::new(crate::packs::checked_game_data(packs, parts.opened_packs)?);

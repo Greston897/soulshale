@@ -190,7 +190,7 @@ pub fn populate_default_armor(m: &mut MobData, difficulty: Difficulty, special_m
 /// `populateDefaultEquipmentEnchantments`: the weapon (25 %) and each armour piece (50 %),
 /// scaled by the special multiplier.
 pub fn populate_default_enchantments(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     special_multiplier: f32,
 ) {
@@ -207,7 +207,7 @@ pub fn populate_default_enchantments(
 
 /// `enchantSpawnedEquipment`.
 pub fn enchant_spawned(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     slot: EquipmentSlot,
     chance: f32,
@@ -231,7 +231,7 @@ pub fn enchant_spawned(
 /// The value of an attribute with the item's modifiers on a mob's base value
 /// (`getApproximateAttributeWith`).
 fn approximate(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     base: f64,
     stack: &ItemStack,
     slot: EquipmentSlot,
@@ -245,7 +245,7 @@ fn approximate(
 /// `getAttributeValue(name)` of a mob: `base` with the attribute modifiers of its equipment
 /// (and their enchantments), clamped to `min..=max`.
 pub fn attribute(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &crate::mob::MobData,
     name: &str,
     base: f64,
@@ -288,7 +288,7 @@ pub fn can_replace_equal_item(new: &ItemStack, current: &ItemStack) -> bool {
 
 /// `canReplaceCurrentItem` with the preferred weapon tag of the mob (`getPreferredWeaponType`).
 pub fn can_replace_current_item(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     new: &ItemStack,
     current: &ItemStack,
@@ -359,7 +359,7 @@ pub fn can_replace_current_item(
 #[derive(Clone, Copy, Debug)]
 pub struct PickupRules {
     /// `canHoldItem` / `wantsToPickUp` of the stack.
-    pub wants: fn(Option<&crate::player::play::GameData>, &MobData, &ItemStack) -> bool,
+    pub wants: fn(Option<&soulshale_gamedata::GameData>, &MobData, &ItemStack) -> bool,
     /// `getPreferredWeaponType`.
     pub preferred_weapon: Option<soulshale_data::tags::ItemTag>,
 }
@@ -643,14 +643,14 @@ pub fn take(t: &mut Tick<'_, '_>, item: EntityId, amount: i32) {
 }
 
 /// `EnchantmentHelper.has(stack, PREVENT_EQUIPMENT_DROP)`: Curse of Vanishing.
-pub fn prevents_drop(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn prevents_drop(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     data.is_some_and(|d| d.prevents_equipment_drop(stack))
 }
 
 /// `Mob.dropCustomDeathLoot`'s equipment part: each slot drops with its chance when a player
 /// killed the mob (preserved slots always), damaged unless preserved.
 pub fn death_drops(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     killed_by_player: bool,
     modified: &[f32; 8],

@@ -170,7 +170,7 @@ fn pop_experience(level: &mut Level, pos: BlockPos, amount: i32) {
 
 /// `EnchantmentHelper.hasTag(stack, tag)`.
 pub fn has_enchantment_tag(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     tag: &str,
 ) -> bool {

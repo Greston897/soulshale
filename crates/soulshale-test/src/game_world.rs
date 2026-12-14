@@ -153,7 +153,7 @@ const OVERWORLD_SEA_LEVEL: i32 = 63;
 /// The Vanilla data pack, for the noise generator of snapshot worlds.
 static PACKS: OnceLock<soulshale_datapack::LoadedPacks> = OnceLock::new();
 /// The game data of the Vanilla packs (loot tables, recipes, tags) the levels get.
-static GAME_DATA: OnceLock<Arc<soulshale_game::player::play::GameData>> = OnceLock::new();
+static GAME_DATA: OnceLock<Arc<soulshale_gamedata::GameData>> = OnceLock::new();
 
 /// The sea level of a scenario world.
 fn sea_level(spec: &WorldSpec) -> i32 {

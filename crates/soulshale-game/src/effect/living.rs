@@ -80,7 +80,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     fn effects(&mut self) -> &mut ActiveEffects {
         &mut self.player.survival.effects
     }
-    fn freeze_for_ticks(&mut self, data: Option<&crate::player::play::GameData>, ticks: i32) {
+    fn freeze_for_ticks(&mut self, data: Option<&soulshale_gamedata::GameData>, ticks: i32) {
         crate::survival::player::freeze_for_ticks(data, self.entity, self.player, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
@@ -190,7 +190,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
             self.entity.mark_data_dirty();
         }
     }
-    fn inverted_heal_and_harm(&self, _data: Option<&crate::player::play::GameData>) -> bool {
+    fn inverted_heal_and_harm(&self, _data: Option<&soulshale_gamedata::GameData>) -> bool {
         false
     }
     fn tick_count(&self) -> i32 {
@@ -285,7 +285,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn effects(&mut self) -> &mut ActiveEffects {
         &mut self.t.mob().effects
     }
-    fn freeze_for_ticks(&mut self, _data: Option<&crate::player::play::GameData>, ticks: i32) {
+    fn freeze_for_ticks(&mut self, _data: Option<&soulshale_gamedata::GameData>, ticks: i32) {
         crate::mob::living::freeze_for_ticks(self.t, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
@@ -380,7 +380,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
         let amount = amount.clamp(0.0, max as f32);
         m.absorption = amount;
     }
-    fn inverted_heal_and_harm(&self, data: Option<&crate::player::play::GameData>) -> bool {
+    fn inverted_heal_and_harm(&self, data: Option<&soulshale_gamedata::GameData>) -> bool {
         super::inverted_heal_and_harm(data, self.t.core().kind())
     }
     fn tick_count(&self) -> i32 {
@@ -1467,7 +1467,7 @@ pub fn apply_mob_effect(
 /// and apply with the mob's next effect tick (`InstantenousMobEffect.shouldApplyEffectTickThisTick`),
 /// as `addEffect` does. Returns whether the effect changed.
 pub fn add_to_mob(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut crate::mob::MobData,
     new: EffectInstance,
 ) -> bool {

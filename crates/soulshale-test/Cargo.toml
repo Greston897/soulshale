@@ -11,6 +11,7 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
+soulshale-gamedata.workspace = true
 soulshale-item.workspace = true
 soulshale-block.workspace = true
 serde.workspace = true

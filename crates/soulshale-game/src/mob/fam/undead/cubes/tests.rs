@@ -17,7 +17,7 @@ fn sizes_set_health_and_dimensions() {
 
 #[test]
 fn spawn_sizes_are_powers_of_two() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     for seed in 0..32 {
         let mut m = MobData::new(Kind::Slime, seed);
         let mut ctx = SpawnContext::simple(Difficulty::Hard, SpawnReason::Command);
@@ -33,7 +33,7 @@ fn spawn_sizes_are_powers_of_two() {
 
 #[test]
 fn size_round_trip() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut m = MobData::new(Kind::MagmaCube, 1);
     set_size(&mut m, 4, true);
     let mut out = Compound::new();
@@ -54,7 +54,7 @@ fn slime_chunks_are_one_in_ten() {
 
 #[test]
 fn sulfur_cubes_are_size_two_adults() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut m = MobData::new(Kind::SulfurCube, 1);
     let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Command);
     kinds::finalize_spawn(

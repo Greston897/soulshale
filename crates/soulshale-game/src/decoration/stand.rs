@@ -347,7 +347,7 @@ fn create_stand(level: &mut Level, pos: Vec3, yaw: f32, stack: &ItemStack) -> En
 /// `EntityType.updateCustomEntityTag`: the `entity_data` component of the item merged into the
 /// new entity's data.
 pub fn apply_entity_data_component(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     stack: &ItemStack,
@@ -399,13 +399,13 @@ pub fn apply_entity_data_component(
 }
 
 /// `PREVENT_EQUIPMENT_DROP` (Curse of Vanishing).
-fn prevents_drop(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+fn prevents_drop(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     data.is_some_and(|d| d.prevents_equipment_drop(stack))
 }
 
 /// The stored data of a decoration or decor family mob (for merging).
 fn save_any(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> Option<Compound> {

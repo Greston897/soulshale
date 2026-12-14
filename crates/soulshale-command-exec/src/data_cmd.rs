@@ -6,10 +6,10 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::syntax::{DataOp, ModifyOp, ModifySource, TagOp};
 use soulshale_command::error::CommandError;
 use soulshale_command::nbt_path::NbtPath;
 use soulshale_command::{Arg as ErrArg, ArgValue, Args};
-use soulshale_game::commands::{DataOp, ModifyOp, ModifySource, TagOp};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::text::{Arg, Color, Component, NamedColor, java_double, java_float};
 use std::fmt::Write as _;

@@ -116,7 +116,7 @@ pub fn block_loot(
     state: BlockState,
     tool: &ItemStack,
     breaker: Option<EntityId>,
-    data: &crate::player::play::GameData,
+    data: &soulshale_gamedata::GameData,
     random: &mut dyn crate::loot::LootRandom,
     out: &mut Vec<ItemStack>,
 ) {

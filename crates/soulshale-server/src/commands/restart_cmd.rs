@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use soulshale_command::Parsed;
 use soulshale_command::error::CommandError;
-use soulshale_game::commands::{CommandId, SoulshaleOp};
+use soulshale_command_exec::syntax::{CommandId, SoulshaleOp};
 use soulshale_net::handover;
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{ClickEvent, Component};

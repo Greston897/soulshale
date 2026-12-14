@@ -571,17 +571,17 @@ impl FamilyHooks for Hooks {
     }
 
     fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         by_group!(m.kind, ambient_sound(m), None)
     }
 
-    fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         by_group!(m.kind, hurt_sound(data, m), "")
     }
 
-    fn death_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         by_group!(m.kind, death_sound(data, m), "")
     }
 
@@ -629,7 +629,7 @@ impl FamilyHooks for Hooks {
         )
     }
 
-    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&soulshale_gamedata::GameData>, kind: Kind, item: u16) -> bool {
         kind == Kind::SulfurCube && cubes::sulfur_is_food(game_data, item)
     }
 
@@ -644,7 +644,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn finalize_spawn(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
         ctx: &mut SpawnContext<'_>,
     ) {
@@ -748,7 +748,7 @@ impl FamilyHooks for Hooks {
         u8::from(m.using_item >= 0)
     }
 
-    fn save(data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         by_group!(m.kind, save(data, m, out), ());
     }
 
@@ -771,7 +771,7 @@ impl FamilyHooks for Hooks {
 
     fn missile_load(
         seeds: &crate::mob::Seeds,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         d: &mut MissileData,
         tag: &Compound,
     ) {
@@ -836,7 +836,7 @@ pub fn living_cause(h: &Hurt<'_, '_>, source: &DamageSource) -> Option<EntityId>
 
 /// Adds an effect to a living target (mob or player) from `source`.
 pub fn add_effect(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut crate::entities::Entities,
     target: EntityId,
     effect: crate::effect::EffectInstance,

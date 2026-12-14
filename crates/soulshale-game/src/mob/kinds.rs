@@ -337,7 +337,7 @@ impl Kind {
     }
 
     /// `#burn_in_daylight` (the built-in lists without data packs).
-    pub fn burns_in_daylight(self, game_data: Option<&crate::player::play::GameData>) -> bool {
+    pub fn burns_in_daylight(self, game_data: Option<&soulshale_gamedata::GameData>) -> bool {
         use crate::tags::entity_known as has;
         use soulshale_data::tags::entity_type as bit;
         if let Some(b) = has(game_data, self.type_id(), bit::BURN_IN_DAYLIGHT) {
@@ -353,7 +353,7 @@ impl Kind {
     }
 
     /// `#can_breathe_under_water` (the built-in lists without data packs).
-    pub fn breathes_underwater(self, game_data: Option<&crate::player::play::GameData>) -> bool {
+    pub fn breathes_underwater(self, game_data: Option<&soulshale_gamedata::GameData>) -> bool {
         use crate::tags::entity_known as has;
         use soulshale_data::tags::entity_type as bit;
         if let Some(b) = has(game_data, self.type_id(), bit::CAN_BREATHE_UNDER_WATER) {
@@ -374,7 +374,7 @@ impl Kind {
     }
 
     /// `#fall_damage_immune` (the built-in lists without data packs).
-    pub fn fall_damage_immune(self, data: Option<&crate::player::play::GameData>) -> bool {
+    pub fn fall_damage_immune(self, data: Option<&soulshale_gamedata::GameData>) -> bool {
         use crate::tags::entity_known as has;
         use soulshale_data::tags::entity_type as bit;
         if let Some(b) = has(data, self.type_id(), bit::FALL_DAMAGE_IMMUNE) {
@@ -570,7 +570,7 @@ pub fn classic_sound_variant(kind: Kind) -> u8 {
 
 /// The sound event of a pig, cow or chicken of its sound variant.
 pub fn farm_sound(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     sound: DefaultSound,
 ) -> &'static str {
@@ -583,12 +583,12 @@ pub fn farm_sound(
 }
 
 /// `playEatingSound` of a pig: the eat sound of its sound variant.
-pub fn pig_eat_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn pig_eat_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     farm_sound_set(data, m)[3]
 }
 
 pub fn ambient_sound(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
 ) -> Option<&'static str> {
     if !m.kind.classic() {
@@ -607,7 +607,7 @@ pub fn ambient_sound(
 /// parrot draws its imitation chance from the level's `random`, the others are
 /// [`ambient_sound`].
 pub fn ambient_sound_with(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     difficulty: crate::survival::rules::Difficulty,
     random: &mut impl soulshale_base::random::RandomSource,
@@ -619,7 +619,7 @@ pub fn ambient_sound_with(
 }
 
 /// `getHurtSound` of a mob.
-pub fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn hurt_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     if matches!(m.kind, Kind::Pig | Kind::Cow | Kind::Chicken) {
         farm_sound(data, m, DefaultSound::Hurt)
     } else if m.kind.classic() {
@@ -630,7 +630,7 @@ pub fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> 
 }
 
 /// `getDeathSound` of a mob.
-pub fn death_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn death_sound(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     if matches!(m.kind, Kind::Pig | Kind::Cow | Kind::Chicken) {
         farm_sound(data, m, DefaultSound::Death)
     } else if m.kind.classic() {
@@ -1109,7 +1109,7 @@ pub fn after_attack(t: &mut Tick<'_, '_>, target: EntityId) {
 }
 
 /// `#edible_for_sheep`.
-pub fn edible_for_sheep(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+pub fn edible_for_sheep(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     crate::block::place::tags::EDIBLE_FOR_SHEEP.has(data, state)
 }
 

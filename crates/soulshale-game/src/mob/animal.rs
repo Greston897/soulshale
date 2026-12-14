@@ -63,7 +63,7 @@ pub fn food_tag(kind: Kind) -> Option<soulshale_data::tags::ItemTag> {
 }
 
 /// `Animal.isFood(item)`.
-pub fn is_food(data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+pub fn is_food(data: Option<&soulshale_gamedata::GameData>, kind: Kind, item: u16) -> bool {
     if kind.family() != super::Family::Classic {
         return super::fam::is_food(data, kind, item);
     }
@@ -356,7 +356,7 @@ pub fn player_by_uuid(ents: &Entities, uuid: Option<u128>) -> Option<EntityId> {
 /// the love cause of `parent`, else of `partner`, gets `animals_bred` and `bred_animals`.
 /// Called before the love is reset.
 pub fn award_breeding(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     parent: EntityId,
     partner: EntityId,
@@ -413,7 +413,7 @@ pub fn entity_by_uuid(ents: &Entities, uuid: u128) -> Option<EntityId> {
 /// `thrown_item_picked_up_by_player` (`ServerPlayer.onItemPickup`). `stack` is the item
 /// entity's stack after the pickup (`getItem()`).
 pub fn item_picked_up(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     picker: EntityId,
     thrower: u128,
@@ -440,7 +440,7 @@ pub fn item_picked_up(
 
 /// `SUMMONED_ENTITY.trigger(player, entity)` for each of `players`.
 pub fn award_summoned(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     players: &[EntityId],
     entity: EntityId,

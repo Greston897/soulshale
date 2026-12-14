@@ -21,7 +21,7 @@ const KINDS: [Kind; 10] = [
     Kind::Sniffer,
 ];
 
-fn spawned(data: Option<&crate::player::play::GameData>, kind: Kind, seed: i64) -> MobData {
+fn spawned(data: Option<&soulshale_gamedata::GameData>, kind: Kind, seed: i64) -> MobData {
     let mut m = MobData::new(kind, seed);
     let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
     // `finalizeSpawn` draws from the level random: one per seed here.
@@ -53,7 +53,7 @@ fn every_kind_builds_a_brain_with_its_default_activity() {
 
 #[test]
 fn finalize_spawn_is_deterministic_per_seed() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     for kind in KINDS {
         let a = spawned(data, kind, 42);
         let b = spawned(data, kind, 42);
@@ -65,8 +65,8 @@ fn finalize_spawn_is_deterministic_per_seed() {
 
 #[test]
 fn adult_piglins_spawn_with_a_weapon_and_brutes_with_an_axe() {
-    let game_data: Option<&crate::player::play::GameData> = None;
-    let data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut weapons = 0;
     for seed in 0..64 {
         let m = spawned(game_data, Kind::Piglin, seed);
@@ -85,7 +85,7 @@ fn adult_piglins_spawn_with_a_weapon_and_brutes_with_an_axe() {
 
 #[test]
 fn goats_get_cooldowns_and_horns() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let g = spawned(data, Kind::Goat, 9);
     let b = g.brain.as_deref().expect("brain");
     assert!(
@@ -102,8 +102,8 @@ fn goats_get_cooldowns_and_horns() {
 
 #[test]
 fn nbt_round_trips_kind_data_and_memories() {
-    let game_data: Option<&crate::player::play::GameData> = None;
-    let data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut g = spawned(data, Kind::Goat, 5);
     state_mut(&mut g).screaming = true;
     state_mut(&mut g).left_horn = false;
@@ -143,7 +143,7 @@ fn nbt_round_trips_kind_data_and_memories() {
 
 #[test]
 fn synched_data_uses_the_class_ids() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut out = Vec::new();
     let m = spawned(data, Kind::Sniffer, 1);
     {

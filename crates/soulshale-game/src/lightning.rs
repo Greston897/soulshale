@@ -402,7 +402,7 @@ pub fn tick(level: &mut Level, id: EntityId, hits: &mut Vec<EntityId>) {
 /// The `lightning_strike` trigger when the bolt goes: the players closer than 256 blocks, with
 /// the alive entities around that no flash struck.
 fn strike_triggers(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     pos: Vec3,

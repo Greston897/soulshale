@@ -11,9 +11,9 @@
 use soulshale_command::SuggestionsBuilder;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Parsed};
+use soulshale_command_exec::syntax::{CommandId, SoulshaleOp, suggest};
 use soulshale_config::edit::{self, KeyPath, Source};
 use soulshale_config::{Config, SOULSHALE_FILE, toml};
-use soulshale_game::commands::{CommandId, SoulshaleOp, suggest};
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{ClickEvent, Component};
 

@@ -8,7 +8,7 @@ use soulshale_protocol::components::ids;
 /// The `attribute_modifiers` of a stack for `attribute` while worn in `slot`, as
 /// `(operation, amount)`, followed by those of its enchantments (`minecraft:attributes`).
 pub fn attribute_modifiers(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     slot: EquipmentSlot,
     attribute: &str,
@@ -44,7 +44,7 @@ pub fn attribute_modifiers(
 
 /// [`attribute_modifiers`] with the modifiers' ids, as `(id, operation, amount)`.
 pub fn attribute_modifier_ids(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     slot: EquipmentSlot,
     attribute: &str,
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn sword_attack_damage_and_speed() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let sword = ItemStack::new(soulshale_data::item::ids::DIAMOND_SWORD.0, 1);
         let mut damage = Vec::new();
         attribute_modifiers(
@@ -119,7 +119,7 @@ mod tests {
     #[test]
     fn patched_modifiers_weapon_and_damage() {
         use soulshale_data::item::ids as items;
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut stick = ItemStack::new(items::STICK.0, 1);
         let attack = attribute_id("minecraft:attack_damage").unwrap();
         // One modifier: attribute, id, amount, add_value, mainhand, default display.

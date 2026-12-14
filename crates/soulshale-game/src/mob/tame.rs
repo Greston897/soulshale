@@ -61,7 +61,7 @@ pub fn tame_event(ents: &Entities, animal: EntityId, owner: u128) -> bool {
 /// The `tame_animal` trigger of `TamableAnimal.tame(player)` and
 /// `AbstractHorse.tameWithName(player)`.
 pub fn award_tame(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     animal: EntityId,
     player: EntityId,
@@ -737,7 +737,7 @@ pub fn leash_interact(
 
 /// Whether a block holds leash knots (`#minecraft:fences`).
 pub fn is_knot_block(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: soulshale_data::block::BlockState,
 ) -> bool {
     crate::block::place::tags::FENCES.has(data, state)

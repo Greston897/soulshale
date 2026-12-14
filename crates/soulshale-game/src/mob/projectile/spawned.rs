@@ -12,7 +12,7 @@ use crate::survival::player::Env;
 /// `ignite`: the ammo's enchantments, then the weapon's if it is another item; queued for
 /// [`run_projectile_spawned`].
 pub(super) fn queue_projectile_spawned(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     arrow: EntityId,
     ammo: &crate::item::ItemStack,

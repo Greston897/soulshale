@@ -79,7 +79,7 @@ fn every_kind_has_goals_and_state() {
 
 #[test]
 fn finalize_spawn_equips_weapons() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
     let mut p = MobData::new(Kind::Pillager, 1);
     super::super::super::kinds::finalize_spawn(
@@ -124,7 +124,7 @@ fn finalize_spawn_equips_weapons() {
 
 #[test]
 fn captains_carry_the_banner() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     // Some seed rolls the 6 % captain chance.
     let mut found = false;
     // The captain roll draws from the level random, shared by the spawns.
@@ -158,7 +158,7 @@ fn captains_carry_the_banner() {
 
 #[test]
 fn patrol_spawns_make_patrollers_and_witches_stay_out_of_raids() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut p = MobData::new(Kind::Pillager, 4);
     let mut ctx = SpawnContext::simple(Difficulty::Hard, SpawnReason::Patrol);
     super::super::super::kinds::finalize_spawn(
@@ -182,7 +182,7 @@ fn patrol_spawns_make_patrollers_and_witches_stay_out_of_raids() {
 
 #[test]
 fn nbt_round_trip() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut s = MobData::new(Kind::Shulker, 9);
     {
         let x = st_mut(&mut s);
@@ -346,8 +346,8 @@ fn fireball_flight_and_bullet_shapes() {
 
 #[test]
 fn kind_properties() {
-    let game_data: Option<&crate::player::play::GameData> = None;
-    let data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let g = MobData::new(Kind::Ghast, 13);
     assert_eq!(Hooks::sound_volume(Kind::Ghast), 5.0);
     assert_eq!(st(&g).explosion_power, 1);
@@ -371,7 +371,7 @@ fn kind_properties() {
 fn ominous_banner_goes_out_decodable() {
     use soulshale_protocol::codec::Encode;
     use soulshale_protocol::packets::play::clientbound::SetEquipment;
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let banner = super::raider::ominous_banner(data);
     let reg = &soulshale_data::registry::DATA_COMPONENT_TYPE;
     let display = reg

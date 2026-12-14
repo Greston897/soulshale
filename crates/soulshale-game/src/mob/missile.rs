@@ -547,7 +547,7 @@ pub enum HitWhat {
 /// `Entity.deflection(projectile)`: a breeze (`#deflects_projectiles`) reverses every
 /// projectile but wind charges.
 pub fn deflects(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     target: EntityId,
     projectile: EntityTypeId,
@@ -780,7 +780,7 @@ pub fn save(core: &EntityRef<'_>, d: &MissileData, owner: Option<u128>) -> Compo
 /// A projectile from entity NBT; `None` for other types.
 pub fn load(
     seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     tag: &Compound,
 ) -> Option<(super::nbt::LoadedEntity, MissileData)> {
     let kind = MissileKind::of(super::nbt::type_of(tag)?)?;
@@ -793,7 +793,7 @@ pub fn load(
 /// What [`save`] writes, read into `d`.
 fn read(
     seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     d: &mut MissileData,
     tag: &Compound,
 ) {
@@ -828,7 +828,7 @@ fn default_item(kind: MissileKind) -> Option<&'static str> {
 /// stay, and the owner and the bullet's target while their UUIDs stay.
 pub fn apply(
     seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     d: &mut MissileData,
     tag: &Compound,
 ) {

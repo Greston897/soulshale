@@ -412,7 +412,7 @@ pub fn set_disturbance_location(
 /// `Warden.applyDarknessAround` (`MobEffectUtil.addEffectToPlayersAround` with darkness for
 /// 260 ticks, refreshed when less than 200 are left).
 pub fn apply_darkness_around(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     env: Option<&Env<'_>>,
     position: Vec3,

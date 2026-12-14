@@ -186,7 +186,7 @@ pub fn ambient_sound(_m: &MobData) -> Option<&'static str> {
     None
 }
 
-pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     match (m.kind, is_tiny(m)) {
         (Kind::Slime, true) => "minecraft:entity.slime.hurt_small",
         (Kind::Slime, false) => "minecraft:entity.slime.hurt",
@@ -197,7 +197,7 @@ pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) ->
     }
 }
 
-pub fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     match (m.kind, is_tiny(m)) {
         (Kind::Slime, true) => "minecraft:entity.slime.death_small",
         (Kind::Slime, false) => "minecraft:entity.slime.death",
@@ -331,7 +331,7 @@ pub fn register_goals(m: &mut MobData) {
 
 /// `AbstractCubeMob.finalizeSpawn`: the babies of sulfur cube groups, then the spawn size.
 pub fn finalize_spawn(
-    _data: Option<&crate::player::play::GameData>,
+    _data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -712,7 +712,7 @@ pub fn sulfur_persistent(m: &MobData) -> bool {
 }
 
 fn in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     item: u16,
     tag: soulshale_data::tags::ItemTag,
 ) -> bool {
@@ -720,12 +720,12 @@ fn in_tag(
 }
 
 /// `#sulfur_cube_food` (what babies eat).
-pub fn sulfur_is_food(data: Option<&crate::player::play::GameData>, item: u16) -> bool {
+pub fn sulfur_is_food(data: Option<&soulshale_gamedata::GameData>, item: u16) -> bool {
     in_tag(data, item, soulshale_data::tags::item::SULFUR_CUBE_FOOD)
 }
 
 /// `isSwallowableItem`.
-pub(crate) fn swallowable(data: Option<&crate::player::play::GameData>, s: &ItemStack) -> bool {
+pub(crate) fn swallowable(data: Option<&soulshale_gamedata::GameData>, s: &ItemStack) -> bool {
     !s.is_empty()
         && in_tag(
             data,
@@ -805,7 +805,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     }
 }
 
-pub fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+pub fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
     let c = cs(m).cloned().unwrap_or_default();
     out.insert("Size", c.size - 1);
     out.insert("wasOnGround", c.was_on_ground);

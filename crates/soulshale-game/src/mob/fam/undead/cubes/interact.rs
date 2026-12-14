@@ -368,7 +368,7 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
 // --- Sulfur cube archetypes ---------------------------------------------------------------
 
 /// `matchingArchetypes`: the archetypes (of the game data) whose items hold the stack.
-fn archetypes_of(data: &crate::player::play::GameData, stack: &ItemStack) -> Vec<usize> {
+fn archetypes_of(data: &soulshale_gamedata::GameData, stack: &ItemStack) -> Vec<usize> {
     if stack.is_empty() {
         return Vec::new();
     }
@@ -385,7 +385,7 @@ fn archetypes_of(data: &crate::player::play::GameData, stack: &ItemStack) -> Vec
 /// The traits and the attribute modifiers of the archetypes of `body`, applied to the base
 /// values (`collectEquipmentChanges`: the old modifiers removed, the new ones added).
 fn apply_archetypes(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     body: &ItemStack,
 ) {

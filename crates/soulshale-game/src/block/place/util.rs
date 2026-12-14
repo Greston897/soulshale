@@ -33,7 +33,7 @@ pub fn can_support_rigid_block(level: &dyn BlockReader, below: BlockPos) -> bool
 
 /// `Block.canSupportCenter(level, belowPos, direction)`.
 pub fn can_support_center(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     level: &dyn BlockReader,
     pos: BlockPos,
     direction: Direction,
@@ -47,7 +47,7 @@ pub fn can_support_center(
 
 /// `Block.isExceptionForConnection`.
 pub fn is_exception_for_connection(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
 ) -> bool {
     let block = state.block();

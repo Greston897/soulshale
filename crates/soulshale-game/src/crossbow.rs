@@ -47,7 +47,7 @@ fn is_firework(stack: &ItemStack) -> bool {
 }
 
 /// `ARROW_ONLY`: the `#minecraft:arrows` items.
-pub fn is_arrow(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_arrow(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     !stack.is_empty()
         && data.map_or_else(
             || item::item_id(stack).name() == "minecraft:arrow",
@@ -56,7 +56,7 @@ pub fn is_arrow(data: Option<&crate::player::play::GameData>, stack: &ItemStack)
 }
 
 /// `ARROW_OR_FIREWORK`: what a crossbow takes from the hands.
-pub fn is_held_projectile(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_held_projectile(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     is_arrow(data, stack) || (!stack.is_empty() && is_firework(stack))
 }
 
@@ -69,7 +69,7 @@ pub fn is_charged(stack: &ItemStack) -> bool {
 
 /// `CrossbowItem.getChargeDuration`: 25 ticks, shortened by Quick Charge.
 pub fn charge_duration(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     crossbow: &ItemStack,
     random: &mut dyn FloatRandom,
 ) -> i32 {
@@ -91,7 +91,7 @@ pub struct Sounds {
 }
 
 /// `getChargingSounds`: the sounds of the highest enchantment that has some, else the default.
-pub fn sounds(data: Option<&crate::player::play::GameData>, crossbow: &ItemStack) -> Sounds {
+pub fn sounds(data: Option<&soulshale_gamedata::GameData>, crossbow: &ItemStack) -> Sounds {
     if let Some(d) = data
         && let Some(s) = d.enchants.crossbow_charging_sounds(crossbow)
     {
@@ -157,7 +157,7 @@ pub fn is_intangible(stack: &ItemStack) -> bool {
 
 /// `ProjectileWeaponItem.useAmmo`: what one projectile takes from `projectile`.
 fn use_ammo(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     weapon: &ItemStack,
     projectile: &mut ItemStack,
     infinite: bool,
@@ -185,7 +185,7 @@ fn use_ammo(
 /// `ProjectileWeaponItem.draw`: the projectiles one load takes from `projectile`; the first
 /// costs ammo (unless the holder has infinite materials), Multishot's extra ones are free.
 pub fn draw(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     weapon: &ItemStack,
     projectile: &mut ItemStack,
     infinite: bool,
@@ -213,7 +213,7 @@ pub fn draw(
 /// `Monster.getProjectile(crossbow)`: an arrow or rocket in a hand (off hand first), else a
 /// new arrow.
 pub fn mob_projectile(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     main: &ItemStack,
     off: &ItemStack,
 ) -> ItemStack {
@@ -391,7 +391,7 @@ pub struct Target {
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot(
     seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,

@@ -309,7 +309,7 @@ pub struct Level {
     behaviours: Arc<Behaviours>,
     /// The server's game data (loot tables, recipes, tags), replaced by `/reload`; `None`
     /// without data packs ([`Level::set_game_data`]).
-    game_data: Option<Arc<crate::player::play::GameData>>,
+    game_data: Option<Arc<soulshale_gamedata::GameData>>,
     /// The seeds of new entities, their UUIDs and sounds (not the level random).
     pub seeds: crate::mob::Seeds,
     network_ids: Arc<NetworkIds>,
@@ -841,17 +841,17 @@ impl Level {
 
     /// The server's game data (loot tables, recipes, tags); `None` without data packs.
     #[inline]
-    pub fn game_data(&self) -> Option<&crate::player::play::GameData> {
+    pub fn game_data(&self) -> Option<&soulshale_gamedata::GameData> {
         self.game_data.as_deref()
     }
 
     /// The server's game data as a shared handle, for work handed to other threads.
-    pub fn game_data_arc(&self) -> Option<&Arc<crate::player::play::GameData>> {
+    pub fn game_data_arc(&self) -> Option<&Arc<soulshale_gamedata::GameData>> {
         self.game_data.as_ref()
     }
 
     /// Installs the server's game data (at start and after `/reload`, before the next tick).
-    pub fn set_game_data(&mut self, data: Option<Arc<crate::player::play::GameData>>) {
+    pub fn set_game_data(&mut self, data: Option<Arc<soulshale_gamedata::GameData>>) {
         let same = match (&self.game_data, &data) {
             (Some(a), Some(b)) => Arc::ptr_eq(a, b),
             (None, None) => true,

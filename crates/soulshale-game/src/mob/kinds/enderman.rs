@@ -250,7 +250,7 @@ fn teleport_to(
 }
 
 /// `#entities_can_teleport_to` (`#blocks_motion`).
-fn can_teleport_onto(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+fn can_teleport_onto(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     crate::tags::block_known(
         data,
         state.block().0,
@@ -260,7 +260,7 @@ fn can_teleport_onto(data: Option<&crate::player::play::GameData>, state: BlockS
 }
 
 /// `#enderman_does_not_teleport_to`: `#dangerous_for_teleportation` and bedrock.
-fn enderman_avoids(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+fn enderman_avoids(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     super::super::spawn::in_block_tag(
         data,
         state,

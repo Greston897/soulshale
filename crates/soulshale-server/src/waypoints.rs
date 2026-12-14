@@ -379,7 +379,7 @@ fn untrack(sink: Option<&Arc<dyn PacketSink>>, uuid: u128) {
 /// `waypoint_transmit_range` of a player: the default with the modifiers of its equipment
 /// (heads, carved pumpkins), sneaking and its effects (invisibility).
 fn transmit_range(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &soulshale_game::player::PlayerData,
     crouching: bool,
 ) -> f64 {

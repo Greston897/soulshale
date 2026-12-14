@@ -100,7 +100,7 @@ fn can_use_slot(m: &MobData, slot: EquipmentSlot) -> bool {
 /// `isEquippableInSlot(stack, slot)`: the item's `equippable` slot, the mount can use it and
 /// the item allows the mount's type.
 pub fn is_equippable(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     stack: &ItemStack,
     slot: EquipmentSlot,
@@ -206,7 +206,7 @@ impl ContainerView<'_> {
     /// `ArmorSlot.mayPlace`; chest slots take anything.
     pub(super) fn mount_may_place(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         id: EntityId,
         i: usize,
         stack: &ItemStack,
@@ -224,7 +224,7 @@ impl ContainerView<'_> {
     /// `ArmorSlot.mayPickup`: Curse of Binding keeps the item unless the player is creative.
     pub(super) fn mount_may_pickup(
         &self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         i: usize,
     ) -> bool {
         equipment_slot(i).is_none() || !self.inv.armor_locked(data, self.mount_slot_item(i))
@@ -240,7 +240,7 @@ impl ContainerView<'_> {
     /// `AbstractMountInventoryMenu.quickMoveStack`.
     pub(super) fn mount_quick_move(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         _ctx: ClickContext,
         _drops: &mut Vec<Drop>,

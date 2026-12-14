@@ -15,9 +15,9 @@ use soulshale_world::entity::EntityId;
 
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::player::play::GameData;
 use crate::survival::play_sound;
 use crate::survival::player::Env;
+use soulshale_gamedata::GameData;
 use soulshale_item::consumable::{Consumable, ConsumeEffect};
 
 /// The item a player uses (`useItem`, `useItemRemaining`).

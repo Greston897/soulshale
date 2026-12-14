@@ -2,7 +2,7 @@
 //! `/help` output and abuse cases (SEC-04, SEC-11).
 
 use soulshale_command::{CommandError, Dispatcher, Parsed, Source};
-use soulshale_game::commands::{self, CommandId};
+use soulshale_command_exec::syntax::{self, CommandId};
 
 struct Level(u8);
 
@@ -29,20 +29,20 @@ fn parse(
 }
 
 fn command(input: &str) -> Option<CommandId> {
-    parse(&commands::dispatcher(), input, 4)
+    parse(&syntax::dispatcher(), input, 4)
         .ok()
         .map(|p| p.command)
 }
 
 fn error(input: &str, level: u8) -> Option<(&'static str, Option<usize>)> {
-    parse(&commands::dispatcher(), input, level)
+    parse(&syntax::dispatcher(), input, level)
         .err()
         .map(|e| (e.key, e.cursor))
 }
 
 #[test]
 fn commands_resolve_like_vanilla() {
-    use soulshale_game::commands::{DataPackOp, PackPosition};
+    use soulshale_command_exec::syntax::{DataPackOp, PackPosition};
     assert_eq!(command("gamemode creative"), Some(CommandId::GameModeSelf));
     assert_eq!(
         command("gamemode survival Bob"),
@@ -107,7 +107,7 @@ fn commands_resolve_like_vanilla() {
 
 #[test]
 fn redirects_carry_arguments_and_signable_messages() {
-    let d = commands::dispatcher();
+    let d = syntax::dispatcher();
     let p = parse(&d, "tell Bob psst now", 0).expect("tell");
     assert_eq!(p.command, CommandId::Msg);
     assert!(p.args.selector("targets").is_some());
@@ -220,7 +220,7 @@ const GAMERULE_HELP: &str = concat!(
 
 #[test]
 fn help_lines_like_vanilla() {
-    let d = commands::dispatcher();
+    let d = syntax::dispatcher();
     let op = d.help_lines(None, &Level(4)).expect("help");
     assert_eq!(
         op,
@@ -351,7 +351,7 @@ fn help_lines_like_vanilla() {
 
 #[test]
 fn hostile_input_fails_cleanly() {
-    let d = commands::dispatcher();
+    let d = syntax::dispatcher();
     let deep_nbt = format!("tp @e[nbt={}] 0 0 0", "{a:".repeat(50_000));
     assert!(parse(&d, &deep_nbt, 4).is_err());
     let nested = format!("tp @e[{}", "[".repeat(50_000));

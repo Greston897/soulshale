@@ -635,7 +635,7 @@ fn check_player(
 /// The first checks of [`check_player`]: the awards and crafts of the tick and the inventory
 /// (`events`: for Bukkit's events of recipe unlocks and inventory slot changes).
 fn inventory_checks(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &mut PlayerData,
     events: Option<PlayerHooks<'_>>,
 ) {
@@ -1011,7 +1011,7 @@ pub(crate) fn grant_rewards(global: &Global, env: &mut Env<'_>, id: EntityId) {
             ) {
                 // `withSuppressedOutput().withPermission(GAMEMASTER)`.
                 source.silent = true;
-                source.level = soulshale_game::commands::level::GAMEMASTERS;
+                source.level = soulshale_command_exec::syntax::level::GAMEMASTERS;
                 crate::commands::functions::run_function(f, &source, env);
             }
         }

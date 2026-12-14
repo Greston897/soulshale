@@ -5,8 +5,8 @@
 
 use std::sync::{Arc, PoisonError};
 
+use crate::syntax::{SoulshaleOp, suggest};
 use soulshale_command::{Requirement, Source as _};
-use soulshale_game::commands::{SoulshaleOp, suggest};
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{Arg, Component, NamedColor};
 

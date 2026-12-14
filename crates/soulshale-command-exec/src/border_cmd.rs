@@ -7,9 +7,9 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::syntax::WorldBorderOp;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args};
-use soulshale_game::commands::WorldBorderOp;
 use soulshale_game::level::border::{MAX_CENTER_COORDINATE, MAX_SIZE};
 use soulshale_protocol::Packet;
 use soulshale_protocol::packets::play::clientbound::{

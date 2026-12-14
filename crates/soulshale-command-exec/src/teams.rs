@@ -1,9 +1,9 @@
 //! `/team` (Vanilla's `TeamCommand`) and the team packets of `ServerScoreboard`; the changes
 //! go out with [`flush`] right away.
 
+use crate::syntax::TeamOp;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, GameValue};
-use soulshale_game::commands::TeamOp;
 use soulshale_game::scoreboard::{COLOR_NAMES, CollisionRule, Team, Visibility};
 use soulshale_protocol::packets::play::clientbound::{SetPlayerTeam, TeamAction, TeamParameters};
 use soulshale_protocol::text::{Arg, Color, Component, HoverEvent, NamedColor};

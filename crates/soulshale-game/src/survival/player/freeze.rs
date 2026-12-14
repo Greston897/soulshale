@@ -11,7 +11,7 @@ const POWDER_SNOW_SPEED: &str = "minecraft:powder_snow";
 
 /// `LivingEntity.canFreeze` of a player: not a spectator, not on fire, no leather armor.
 pub(super) fn player_can_freeze(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &PlayerData,
 ) -> bool {
     use crate::item::EquipmentSlot;
@@ -91,7 +91,7 @@ pub(super) fn tick_freezing(
 
 /// `Entity.freezeForTicks` of a player (`FreezingMobEffect`).
 pub(crate) fn freeze_for_ticks(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     entity: &EntityMut<'_>,
     player: &mut PlayerData,
     ticks: i32,

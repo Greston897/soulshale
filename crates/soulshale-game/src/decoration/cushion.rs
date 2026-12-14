@@ -96,7 +96,7 @@ pub fn placed_color(stack: &ItemStack) -> Option<u8> {
 /// `BlockState.isSuffocating` without the world's block facts: `#causes_suffocation` blocks
 /// with a full collision cube.
 fn suffocating(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: soulshale_data::block::BlockState,
 ) -> bool {
     let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);

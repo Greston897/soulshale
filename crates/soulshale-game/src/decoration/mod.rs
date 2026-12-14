@@ -145,7 +145,7 @@ pub fn ticks(kind: EntityTypeId) -> bool {
 /// Adds a decoration entity with its bounding box (`setPos` of the kind).
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     kind: EntityTypeId,
@@ -163,7 +163,7 @@ pub fn spawn(
 
 /// `recalculateBoundingBox` / `refreshDimensions` after the kind data changed.
 pub fn refresh_box(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
 ) {
@@ -784,7 +784,7 @@ fn kind_keys(kind: EntityTypeId) -> &'static [&'static str] {
 /// `/data` and `/summon` on a live decoration: the stored data is read again from `tag` (the
 /// whole compound, as `Entity.load`), the entity keeps its id.
 pub fn apply_nbt(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     tag: &Compound,

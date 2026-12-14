@@ -480,7 +480,7 @@ pub fn is_rail(block: BlockId) -> bool {
 }
 
 /// `state.is(BlockTags.FIRE)`.
-pub fn is_fire(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+pub fn is_fire(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     place::tags::FIRE.has(data, state)
 }
 

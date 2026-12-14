@@ -394,7 +394,7 @@ fn eye_of(ents: &Entities, player: EntityId) -> Option<Vec3> {
 
 /// The player's `entityInteractionRange()`.
 fn entity_range(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     player: EntityId,
 ) -> f64 {
@@ -416,7 +416,7 @@ fn in_border(level: &Level, ents: &Entities, target: EntityId) -> bool {
 /// The entity with `network_id` if `player` can reach it (`isWithinEntityInteractionRange`
 /// with a buffer of 3: the entity interaction range plus 3 from the eyes to its box).
 fn in_reach(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     player: EntityId,
     network_id: i32,

@@ -15,7 +15,7 @@ impl PathFinder {
     /// `getNeighbors` of the search's evaluator.
     pub(super) fn neighbors(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         out: &mut [u32; 32],
         pos: u32,
@@ -40,7 +40,7 @@ impl PathFinder {
     )]
     pub(super) fn start(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
     ) -> Option<u32> {
         let mob = eval.mob;
@@ -92,7 +92,7 @@ impl PathFinder {
 
     pub(super) fn start_node(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -108,7 +108,7 @@ impl PathFinder {
 
     pub(super) fn can_start_at(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -124,7 +124,7 @@ impl PathFinder {
     /// The jump size of `getNeighbors`: the step height when the block above is passable.
     pub(super) fn jump_size(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         px: i32,
         py: i32,
@@ -141,7 +141,7 @@ impl PathFinder {
 
     pub(super) fn walk_neighbors(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         out: &mut [u32; 32],
         pos: u32,
@@ -323,7 +323,7 @@ impl PathFinder {
     #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub(super) fn find_accepted_node(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -425,7 +425,7 @@ impl PathFinder {
     #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn try_jump_on(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -481,7 +481,7 @@ impl PathFinder {
 
     fn try_first_non_water_below(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         mut y: i32,
@@ -502,7 +502,7 @@ impl PathFinder {
 
     fn try_first_ground_below(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -574,7 +574,7 @@ impl PathFinder {
 
     pub(super) fn cached_type(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -612,7 +612,7 @@ impl PathFinder {
 
     /// `getPathType(context, x, y, z)` of one block for the search's evaluator.
     fn block_type(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,
@@ -644,7 +644,7 @@ impl PathFinder {
 
     /// `getPathTypeOfMob`.
     fn type_of_mob(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         eval: &Eval<'_>,
         x: i32,
         y: i32,

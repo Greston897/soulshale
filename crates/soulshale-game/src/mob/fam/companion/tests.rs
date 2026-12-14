@@ -41,7 +41,7 @@ fn every_kind_has_goals_and_state() {
 
 #[test]
 fn finalize_spawn_is_deterministic_per_seed() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     for kind in KINDS {
         let run = || {
             let mut m = MobData::new(kind, 42);
@@ -65,7 +65,7 @@ fn finalize_spawn_is_deterministic_per_seed() {
 
 #[test]
 fn horse_variant_and_attributes_are_in_range() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     for seed in 0..50 {
         let mut m = MobData::new(Kind::Horse, seed);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
@@ -145,8 +145,8 @@ fn panda_child_genes_come_from_the_parents() {
 
 #[test]
 fn nbt_round_trips() {
-    let game_data: Option<&crate::player::play::GameData> = None;
-    let data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     for kind in KINDS {
         let mut m = MobData::new(kind, 11);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);

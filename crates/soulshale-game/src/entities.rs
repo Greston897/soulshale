@@ -680,7 +680,7 @@ impl Entities {
     /// attributes follow with the entity's next tick. Returns whether it was added or changed.
     pub fn add_effect(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         id: EntityId,
         effect: crate::effect::EffectInstance,
         can_be_affected: bool,

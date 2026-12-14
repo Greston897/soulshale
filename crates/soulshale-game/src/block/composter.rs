@@ -29,7 +29,7 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 
 /// The compostable provider of a stack's item, if any.
 pub(crate) fn compostable(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
 ) -> Option<IntProvider> {
     // The stack's own `compostable` (patched or removed): a number or a provider id.

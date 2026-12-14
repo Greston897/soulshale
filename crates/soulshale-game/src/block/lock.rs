@@ -82,7 +82,7 @@ pub fn can_open(level: &Level, pos: BlockPos, main_hand: &ItemStack) -> bool {
 /// are compared with the stack's components (defaults included); the sub-predicates
 /// (`predicates`) are those of the advancement item predicates.
 pub fn unlocks_with(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     lock: &Tag,
     stack: &ItemStack,
 ) -> bool {
@@ -117,7 +117,7 @@ pub fn unlocks_with(
 }
 
 /// A holder set of items: `"id"`, `"#tag"` or a list of ids.
-fn holder_set_contains(data: Option<&crate::player::play::GameData>, set: &Tag, item: u16) -> bool {
+fn holder_set_contains(data: Option<&soulshale_gamedata::GameData>, set: &Tag, item: u16) -> bool {
     let one = |name: &str| match HolderSetRef::parse(name) {
         HolderSetRef::Tag(tag) => data.is_some_and(|d| d.item_in_tag(item, &tag)),
         HolderSetRef::Id(id) => soulshale_data::registry::ITEM.id(&id) == Some(item),
@@ -168,7 +168,7 @@ fn nbt_to_json(tag: &Tag) -> serde_json::Value {
 /// `DataComponentPredicates` (`predicates`): every sub-predicate the advancement item
 /// predicates know (`custom_data`, `enchantments`, `damage`, `potion_contents`, …).
 fn sub_predicates_match(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     predicates: &soulshale_nbt::Compound,
 ) -> bool {
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn custom_data_predicate_unlocks() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let lock = soulshale_nbt::snbt::parse_compound(
             "{items:\"tripwire_hook\",predicates:{\"minecraft:custom_data\":\"{key:1b}\"}}",
         )

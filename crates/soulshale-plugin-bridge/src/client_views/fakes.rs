@@ -128,7 +128,7 @@ fn saved_data(kind: EntityTypeId, uuid: u128, place: &Place, mut nbt: Compound) 
 /// Makes the fake's entity in the stage under `network_id`; none for a fake player.
 fn make(
     seeds: &soulshale_game::mob::Seeds,
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     stage: &mut Entities,
     kind: EntityTypeId,
     network_id: i32,

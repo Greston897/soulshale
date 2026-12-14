@@ -3,7 +3,7 @@
 //! (level 0), and the answers to `command_suggestion` requests.
 
 use soulshale_command::{Args, Source, SuggestionsBuilder};
-use soulshale_game::commands::{self, suggest};
+use soulshale_command_exec::syntax::{self, suggest};
 use soulshale_protocol::codec::{Decode, Reader};
 use soulshale_protocol::commands::{CommandTree, NodeKind};
 use soulshale_protocol::packets::play::clientbound::CommandSuggestions;
@@ -250,7 +250,7 @@ fn subtree(t: &CommandTree, command: &str) -> String {
 #[test]
 fn operator_tree_matches_vanilla() {
     let vanilla = tree("commands_op4.bin");
-    let ours = commands::dispatcher().to_tree(&source(4));
+    let ours = syntax::dispatcher().to_tree(&source(4));
     let vanilla_order: Vec<String> = root_children(&vanilla)
         .into_iter()
         .filter(|c| OUR_COMMANDS.contains(&c.as_str()))
@@ -268,7 +268,7 @@ fn operator_tree_matches_vanilla() {
 #[test]
 fn player_tree_matches_vanilla() {
     let vanilla = tree("commands_level0.bin");
-    let ours = commands::dispatcher().to_tree(&source(0));
+    let ours = syntax::dispatcher().to_tree(&source(0));
     let vanilla_ours: Vec<String> = root_children(&vanilla)
         .into_iter()
         .filter(|c| OUR_COMMANDS.contains(&c.as_str()))
@@ -311,7 +311,7 @@ fn answer(p: &CommandSuggestions, only: Option<&[&str]>) -> Answer {
 }
 
 fn ours(input: &str, source: &TestSource) -> CommandSuggestions {
-    let d = commands::dispatcher();
+    let d = syntax::dispatcher();
     d.suggest(input, source).to_packet(1, input, 1000)
 }
 
@@ -368,7 +368,7 @@ fn root_and_type_suggestions_match_vanilla() {
 #[test]
 fn players_get_nothing_of_operator_commands() {
     let player = source(0);
-    let d = commands::dispatcher();
+    let d = syntax::dispatcher();
     for input in [
         "/stop",
         "/op ",

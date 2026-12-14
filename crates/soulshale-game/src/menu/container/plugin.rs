@@ -110,7 +110,7 @@ fn locked<R>(view: &mut ContainerView<'_>, f: impl FnOnce(&mut ContainerView<'_>
 /// [`crate::menu::click`] on an open container menu; on a plugin container's menu with the
 /// container locked.
 pub fn click(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     view: &mut ContainerView<'_>,
     slot: i16,
     button: i8,

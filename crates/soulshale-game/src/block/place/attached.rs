@@ -16,7 +16,7 @@ use super::{BlockReader, PlaceContext};
 
 /// `getStateForPlacement` of the kinds of this group (no survival check).
 pub(super) fn state_for_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -133,7 +133,7 @@ pub(super) fn state_for_placement(
 /// `state_for_placement` of cocoa, tripwires, shelf mushrooms, speleothems, multiface blocks,
 /// vines, growing plants, candles, sea pickles and the plain kinds.
 fn state_for_placement_more(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -240,7 +240,7 @@ fn state_for_placement_more(
 
 /// `canSurvive` of the kinds of this group.
 pub(super) fn can_survive(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -404,7 +404,7 @@ pub(super) fn destroy_extra(
 
 /// `WallHangingSignBlock.canPlace(state, level, pos)`.
 pub(super) fn wall_hanging_sign_can_place(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -477,7 +477,7 @@ fn bell_connected_direction(state: BlockState) -> Direction {
 
 /// `BellBlock.getStateForPlacement`.
 fn bell_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     default: BlockState,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -531,7 +531,7 @@ fn bell_placement(
 
 /// `CeilingHangingSignBlock.getStateForPlacement`.
 fn ceiling_hanging_sign_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     default: BlockState,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -584,7 +584,7 @@ fn tripwire_connects_to(state: BlockState, direction: Direction) -> bool {
 
 /// `SpeleothemBlock.isSpeleothemWithDirection`.
 fn speleothem_with_direction(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     tip: Direction,
 ) -> bool {
@@ -593,7 +593,7 @@ fn speleothem_with_direction(
 
 /// `SpeleothemBlock.isValidSpeleothemPlacement`.
 fn speleothem_valid_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     level: &dyn BlockReader,
     pos: BlockPos,
@@ -607,7 +607,7 @@ fn speleothem_valid_placement(
 
 /// `SpeleothemBlock.getStateForPlacement`.
 fn speleothem_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     default: BlockState,
     ctx: &PlaceContext,
@@ -834,7 +834,7 @@ fn growing_plant_placement(
 
 /// `GrowingPlantBlock.canSurvive`.
 fn growing_plant_survives(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -863,7 +863,7 @@ mod tests {
 
     #[test]
     fn torch_on_top_is_a_standing_torch() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "stone");
@@ -873,7 +873,7 @@ mod tests {
 
     #[test]
     fn torch_on_a_side_is_a_wall_torch() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let wall = BlockPos::new(0, 64, 0);
         level.set_block(wall, "stone");
@@ -895,7 +895,7 @@ mod tests {
 
     #[test]
     fn torch_on_air_does_not_survive() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let level = TestLevel::new();
         let pos = BlockPos::new(0, 64, 0);
         assert!(!can_survive(
@@ -926,7 +926,7 @@ mod tests {
 
     #[test]
     fn sign_rotation_follows_the_yaw() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "stone");
@@ -959,7 +959,7 @@ mod tests {
 
     #[test]
     fn skull_rotation_does_not_add_half_a_turn() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "stone");
@@ -979,7 +979,7 @@ mod tests {
 
     #[test]
     fn candles_stack() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "stone");
@@ -1014,7 +1014,7 @@ mod tests {
 
     #[test]
     fn buttons_attach_to_the_clicked_face() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let wall = BlockPos::new(0, 64, 0);
         level.set_block(wall, "stone");
@@ -1034,7 +1034,7 @@ mod tests {
 
     #[test]
     fn vines_and_lichen_attach() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let wall = BlockPos::new(0, 64, 0);
         level.set_block(wall, "stone");
@@ -1054,7 +1054,7 @@ mod tests {
 
     #[test]
     fn dripstone_hangs_from_a_ceiling() {
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut level = TestLevel::new();
         let ceiling = BlockPos::new(0, 70, 0);
         level.set_block(ceiling, "stone");

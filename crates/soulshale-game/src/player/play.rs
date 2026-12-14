@@ -133,7 +133,7 @@ pub fn own_mining(own: &crate::effect::attribute::Modifiers) -> Option<OwnMining
 /// player: its equipment's modifiers and the creative mode ones (+0.5 / +2,
 /// `Player.updatePlayerAttributes`).
 pub fn interaction_ranges(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     inventory: &PlayerInventory,
     game_mode: GameMode,
 ) -> (f64, f64) {
@@ -586,7 +586,7 @@ fn destroy_progress(ctx: &PlayContext<'_>, state: BlockState) -> f32 {
 /// `getAttributeValue(name)` of a player whose attribute `name` has the base value `base`:
 /// the modifiers of its equipment and of their enchantments (`minecraft:attributes`).
 pub fn equipment_attribute(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     inventory: &PlayerInventory,
     name: &str,
     base: f64,

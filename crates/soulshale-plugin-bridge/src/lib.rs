@@ -442,7 +442,7 @@ impl Services {
     /// The server's current game data; `WRONG_PHASE` while the server is not running.
     pub(crate) fn game_data(
         &self,
-    ) -> soulshale_plugin_host::api::Result<Arc<soulshale_game::player::play::GameData>> {
+    ) -> soulshale_plugin_host::api::Result<Arc<soulshale_gamedata::GameData>> {
         self.frame
             .upgrade()
             .map(|f| f.parts().world.game())
@@ -459,7 +459,7 @@ impl Services {
 /// writes while it is in use.
 pub(crate) fn game_data_of<W: ReadWorld + ?Sized>(
     w: &W,
-) -> Option<Arc<soulshale_game::player::play::GameData>> {
+) -> Option<Arc<soulshale_gamedata::GameData>> {
     w.level().ok().and_then(|l| l.game_data_arc().cloned())
 }
 

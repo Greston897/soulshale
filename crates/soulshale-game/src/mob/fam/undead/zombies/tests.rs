@@ -21,7 +21,7 @@ fn variants_construct_with_goals() {
 
 #[test]
 fn finalize_is_deterministic() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let run = || {
         let mut m = MobData::new(Kind::Husk, 42);
         let mut ctx = SpawnContext::simple(Difficulty::Hard, SpawnReason::Command);
@@ -43,7 +43,7 @@ fn finalize_is_deterministic() {
 
 #[test]
 fn spawn_group_shares_baby_status() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     // `ZombieGroupData`: the first member rolls, the others take it over.
     for seed in 0..40 {
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
@@ -61,7 +61,7 @@ fn spawn_group_shares_baby_status() {
 
 #[test]
 fn zombified_piglins_hold_gold() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut m = MobData::new(Kind::ZombifiedPiglin, 3);
     let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Command);
     kinds::finalize_spawn(
@@ -77,7 +77,7 @@ fn zombified_piglins_hold_gold() {
 
 #[test]
 fn nbt_round_trip() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut m = MobData::new(Kind::ZombieVillager, 9);
     start_curing(data, &mut m, Some(5), 4000, Difficulty::Normal);
     super::super::set_baby(&mut m, true);
@@ -149,7 +149,7 @@ fn synched_data_ids() {
 
 #[test]
 fn drowning_conversion_round_trip() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut m = MobData::new(Kind::Zombie, 1);
     let z = zs_mut(&mut m);
     z.drowning.converting = true;

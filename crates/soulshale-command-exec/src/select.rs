@@ -270,7 +270,7 @@ struct Ctx<'a> {
 
 /// Whether a target passes the selector's predicates (`EntitySelector.getPredicate`).
 fn matches(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     selector: &EntitySelector,
     target: &Target,
     ctx: &Ctx<'_>,
@@ -327,7 +327,7 @@ fn matches(
 }
 
 fn filter_matches(
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     filter: &Filter,
     target: &Target,
     ctx: &Ctx<'_>,

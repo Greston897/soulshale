@@ -403,7 +403,7 @@ pub fn villager_food(item: u16) -> Option<i32> {
 }
 
 fn item_in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     item: u16,
     tag: soulshale_data::tags::ItemTag,
 ) -> bool {
@@ -431,7 +431,7 @@ pub fn wants_more_food(m: &MobData) -> bool {
 }
 
 /// `hasFarmSeeds`.
-pub fn has_farm_seeds(data: Option<&crate::player::play::GameData>, m: &MobData) -> bool {
+pub fn has_farm_seeds(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> bool {
     state(m).merchant.inventory.iter().any(|s| {
         !s.is_empty()
             && item_in_tag(
@@ -474,7 +474,7 @@ pub fn eat_and_digest(m: &mut MobData) {
 
 /// `wantsToPickUp`.
 pub fn wants_to_pick_up(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     stack: &ItemStack,
 ) -> bool {
@@ -925,7 +925,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
 // --- Sleeping -----------------------------------------------------------------------------
 
 /// `#villagers_can_sleep_on_bed`.
-pub fn is_villager_bed(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+pub fn is_villager_bed(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     crate::block::place::tags::VILLAGERS_CAN_SLEEP_ON_BED.has(data, state)
 }
 
@@ -1189,7 +1189,7 @@ pub fn throw_item(t: &mut Tick<'_, '_>, stack: ItemStack, target: Vec3) {
 /// data, gossip, offers, experience, nausea.
 #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
 pub fn cured(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     villager_type: u16,
     profession: u16,

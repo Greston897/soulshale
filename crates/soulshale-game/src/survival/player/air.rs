@@ -9,7 +9,7 @@ use soulshale_base::random::RandomSource;
 /// `LivingEntity.decreaseAirSupply`: with `OXYGEN_BONUS` (Respiration) a tick may keep the air,
 /// drawing from the player's random.
 pub(super) fn decrease(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &mut PlayerData,
     air: i32,
 ) -> i32 {

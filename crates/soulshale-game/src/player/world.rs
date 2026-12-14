@@ -118,7 +118,7 @@ pub trait PlayLevel {
     /// The seeds of new entities and sounds: the level's.
     fn seeds(&self) -> &crate::mob::Seeds;
     /// The server's game data (loot tables, recipes, tags): the level's.
-    fn game_data(&self) -> Option<&crate::player::play::GameData> {
+    fn game_data(&self) -> Option<&soulshale_gamedata::GameData> {
         self.level().and_then(crate::level::Level::game_data)
     }
     /// `BaseFireBlock.isPortal`: fire at `pos` would light a nether portal (`forward` is the

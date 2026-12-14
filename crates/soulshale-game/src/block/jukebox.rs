@@ -45,7 +45,7 @@ pub struct Jukebox {
 
 impl Jukebox {
     /// `loadAdditional` (on a fresh block entity).
-    pub fn load(&mut self, game_data: Option<&crate::player::play::GameData>, nbt: &Compound) {
+    pub fn load(&mut self, game_data: Option<&soulshale_gamedata::GameData>, nbt: &Compound) {
         self.item = match nbt.get("RecordItem") {
             Some(Tag::Compound(c)) => crate::inventory::stack_from_nbt(c),
             _ => ItemStack::EMPTY,
@@ -86,7 +86,7 @@ impl Jukebox {
     }
 
     /// `getComparatorOutput`: the comparator output of the disc's song.
-    pub fn comparator_output(&self, data: Option<&crate::player::play::GameData>) -> i32 {
+    pub fn comparator_output(&self, data: Option<&soulshale_gamedata::GameData>) -> i32 {
         song_from_stack(data, &self.item).map_or(0, |s| s.comparator_output)
     }
 }
@@ -508,8 +508,8 @@ mod tests {
     #[test]
     fn inline_song_plays() {
         use soulshale_protocol::components::ids::JUKEBOX_PLAYABLE;
-        let game_data: Option<&crate::player::play::GameData> = None;
-        let data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut v = vec![0, 1, 8, 0, 1, b'x'];
         v.extend_from_slice(&10.0f32.to_be_bytes());
         v.push(7);

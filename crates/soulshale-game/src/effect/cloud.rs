@@ -710,7 +710,7 @@ impl Pass<'_> {
     /// by one of the effects, and within `radius` horizontally.
     fn eligible(
         &self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         ents: &Entities,
         target: EntityId,
         radius: f32,

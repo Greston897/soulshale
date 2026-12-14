@@ -254,7 +254,7 @@ impl ContainerView<'_> {
     /// cancelled it: the caller skips the click and resends the menu.
     pub fn click_events(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         hooks: &dyn crate::hooks::GameHooks,
         player: u128,
         slot: i16,
@@ -376,7 +376,7 @@ impl ContainerView<'_> {
     }
 
     /// `slotChangedCraftingGrid` of the crafting table.
-    fn craft_changed(&mut self, data: Option<&crate::player::play::GameData>) {
+    fn craft_changed(&mut self, data: Option<&soulshale_gamedata::GameData>) {
         let result = data.map_or(ItemStack::EMPTY, |d| {
             let grid = self.menu.local.get(1..10).unwrap_or_default();
             let input = CraftingInput::of(3, 3, grid);
@@ -401,7 +401,7 @@ impl ContainerView<'_> {
     /// as it is now. The result as they leave it.
     fn craft_prepare(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         result: ItemStack,
     ) -> ItemStack {
         if self.menu.plugin || self.menu.preparing {
@@ -432,14 +432,14 @@ impl ContainerView<'_> {
         }
     }
 
-    fn can_smelt(&self, data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    fn can_smelt(&self, data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
         let MenuKind::Furnace(kind) = self.menu.kind else {
             return false;
         };
         data.is_some_and(|d| d.recipes.is_cooking_input(kind, stack))
     }
 
-    fn is_fuel(&self, data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    fn is_fuel(&self, data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
         let MenuKind::Furnace(kind) = self.menu.kind else {
             return false;
         };
@@ -482,7 +482,7 @@ impl ContainerView<'_> {
     /// `clickMenuButton`: whether the button did something.
     pub fn button(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         id: i32,
         drops: &mut Vec<Drop>,
     ) -> bool {
@@ -497,7 +497,7 @@ impl ContainerView<'_> {
     /// `recipe_crafted` for each with the furnace's items.
     fn furnace_take(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         item: u16,
         count: i32,
     ) {
@@ -571,7 +571,7 @@ impl ContainerView<'_> {
     /// `ResultSlot.onTake` of the crafting table.
     fn take_crafted(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         taken: &ItemStack,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,

@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use crate::syntax::CommandId;
 use soulshale_base::Vec3;
 use soulshale_command::Args;
 use soulshale_command::coords::Coordinates;
@@ -16,7 +17,6 @@ use soulshale_command::error::{Arg as ErrArg, CommandError};
 use soulshale_command::game_values::{GameValue, ResourceOrTag};
 use soulshale_command::selector::EntitySelector;
 use soulshale_command::values::Anchor;
-use soulshale_game::commands::CommandId;
 use soulshale_game::effect::MobEffect;
 use soulshale_game::effect::living::{add_queued, add_queued_from, remove_queued};
 use soulshale_game::entities::Entities;
@@ -150,7 +150,7 @@ pub fn run(
 /// The `effect` argument (`ResourceOrTagArgument` of `minecraft:mob_effect`, 26.4): the effect
 /// or the effects of the tag.
 fn effect_arg(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     args: &Args,
 ) -> Result<Vec<MobEffect>, CommandError> {
     let by_name = |name: &str| {

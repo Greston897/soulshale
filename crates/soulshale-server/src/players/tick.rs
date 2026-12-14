@@ -781,7 +781,7 @@ fn tick_play(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, m
 /// events) before `aiStep`, so what the player picks up after it counts next tick.
 #[inline]
 fn equipment_updates(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ctx: &TickShared<'_>,
     player: &mut PlayerData,
     me: &Ticking,

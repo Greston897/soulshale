@@ -270,7 +270,7 @@ pub fn register_goals(m: &mut MobData) {
 
 /// `finalizeSpawn` of cats and ocelots.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -295,7 +295,7 @@ pub fn finalize_spawn(
 /// A cat sound of its sound variant (`entity.cat.*`, `entity.cat_royal.*`,
 /// `entity.baby_cat.*`).
 pub fn cat_sound(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     which: &str,
 ) -> &'static str {
@@ -343,7 +343,7 @@ pub fn cat_sound(
 
 /// `Cat.getAmbientSound`.
 pub fn cat_ambient_sound(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
 ) -> Option<&'static str> {
     Some(if m.tame {

@@ -48,7 +48,7 @@ pub fn ignite_self(t: &mut Tick<'_, '_>, ticks: i32, by: Combuster) {
 
 /// `igniteForTicks` of `id` set by the entity `by` (Bukkit's `EntityCombustByEntityEvent`).
 pub fn ignite_by(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut crate::entities::Entities,
     id: EntityId,
     ticks: i32,

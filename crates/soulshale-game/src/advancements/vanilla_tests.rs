@@ -139,7 +139,7 @@ impl Run {
     /// as `advancement#criterion`.
     fn fire(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         pos: Vec3,
         vehicle: Option<Box<EntityView<'static>>>,
         event: Event,
@@ -179,7 +179,7 @@ impl Run {
 
 #[test]
 fn vanilla_advancements_through_scripted_events() {
-    let game_data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
     let pack = pack();
     let files = json_files(&pack.join("data/minecraft/advancement"));
     let set = Arc::new(Advancements::load(&files));
@@ -199,7 +199,7 @@ fn vanilla_advancements_through_scripted_events() {
 }
 
 /// Combat: kills and blocked arrows.
-fn combat_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
+fn combat_events(data: Option<&soulshale_gamedata::GameData>, run: &mut Run, at: Vec3) {
     let player = || Some(entity("minecraft:player", at));
     let zombie = entity("minecraft:zombie", Vec3::new(3.0, 64.0, 0.0));
     let hit = damage("minecraft:player_attack", 0, player());
@@ -235,7 +235,7 @@ fn combat_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at
 }
 
 /// Mob interactions: summons, breeding, taming, leads, riding, lightning.
-fn mob_interaction_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
+fn mob_interaction_events(data: Option<&soulshale_gamedata::GameData>, run: &mut Run, at: Vec3) {
     let golem = entity("minecraft:iron_golem", at);
     let summoned = run.fire(
         data,
@@ -311,7 +311,7 @@ fn mob_interaction_events(data: Option<&crate::player::play::GameData>, run: &mu
 }
 
 /// Player state: travel, levitation, falls, totems, vibrations.
-fn player_state_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
+fn player_state_events(data: Option<&soulshale_gamedata::GameData>, run: &mut Run, at: Vec3) {
     let far = Vec3::new(7000.5, 64.0, 0.5);
     let travelled = run.fire(
         data,
@@ -360,7 +360,7 @@ fn player_state_events(data: Option<&crate::player::play::GameData>, run: &mut R
 }
 
 /// Blocks and menus: beacons, brewing, enchanting, targets, honey, loot.
-fn block_and_menu_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
+fn block_and_menu_events(data: Option<&soulshale_gamedata::GameData>, run: &mut Run, at: Vec3) {
     let beacon = run.fire(data, at, None, Event::ConstructBeacon(4));
     assert!(beacon.contains(&"minecraft:nether/create_beacon#beacon".to_owned()));
     assert!(beacon.contains(&"minecraft:nether/create_full_beacon#beacon".to_owned()));
@@ -405,7 +405,7 @@ fn block_and_menu_events(data: Option<&crate::player::play::GameData>, run: &mut
 }
 
 /// Villages, raids and weapons.
-fn village_events(data: Option<&crate::player::play::GameData>, run: &mut Run, at: Vec3) {
+fn village_events(data: Option<&soulshale_gamedata::GameData>, run: &mut Run, at: Vec3) {
     let villager = || entity("minecraft:villager", at);
     let traded = run.fire(
         data,

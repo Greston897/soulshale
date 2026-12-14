@@ -10,7 +10,7 @@ use soulshale_nbt::{Compound, Tag};
 
 /// `BlockEntity.loadWithComponents`: the live block entity of `state` from its stored data.
 pub(super) fn load(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     nbt: &Compound,
 ) -> Option<BlockEntity> {

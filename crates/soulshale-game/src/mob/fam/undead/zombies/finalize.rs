@@ -12,7 +12,7 @@ use soulshale_data::item::ids as items;
 
 /// `Zombie.finalizeSpawn` (after `Mob.finalizeSpawn`) of every zombie, the classic one too.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -32,7 +32,7 @@ pub fn finalize_spawn(
 
 /// `Zombie.finalizeSpawn`.
 pub fn zombie_finalize(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -41,7 +41,7 @@ pub fn zombie_finalize(
 
 /// `Zombie.finalizeSpawn`; `roll_baby` false for a given `ZombieGroupData(false, true)`.
 fn zombie_finalize_with(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
     roll_baby: bool,
@@ -89,7 +89,7 @@ fn zombie_finalize_with(
 /// from a villager: `Mob.finalizeSpawn` and the zombie part without a baby roll, drawing from
 /// the level's `random`.
 pub fn finalize_converted(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
     random: &mut LegacyRandom,
@@ -258,7 +258,7 @@ pub fn villager_type_of_biome(biome: &str) -> &'static str {
 
 /// `Husk.finalizeSpawn`: the loot roll again and the camel husk with its parched rider.
 fn husk_finalize(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {
@@ -309,7 +309,7 @@ fn husk_finalize(
 
 /// `Drowned.finalizeSpawn`: the nautilus shell and the zombie nautilus jockey.
 fn drowned_finalize(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {

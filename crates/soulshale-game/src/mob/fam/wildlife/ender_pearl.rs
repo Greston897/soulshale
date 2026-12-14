@@ -528,7 +528,7 @@ pub fn arrived(ents: &mut Entities, id: EntityId, is_player: impl FnOnce(u128) -
 /// chunk for the ender pearl ticket.
 pub fn spawn_saved(
     seeds: &crate::mob::Seeds,
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     tag: &Compound,

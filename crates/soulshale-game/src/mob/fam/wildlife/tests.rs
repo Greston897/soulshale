@@ -61,7 +61,7 @@ fn bat_starts_resting_and_squid_has_a_tentacle_speed() {
 
 #[test]
 fn finalize_spawn_rolls_variants_like_the_seed() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let roll = |kind, seed| {
         let mut m = MobData::new(kind, seed);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
@@ -140,7 +140,7 @@ fn iron_golem_flings_by_resistance() {
     assert_eq!(golem::crackiness(0.1), 3);
 }
 
-fn round_trip(data: Option<&crate::player::play::GameData>, m: &MobData) -> MobData {
+fn round_trip(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> MobData {
     let mut out = Compound::new();
     Hooks::save(data, m, &mut out);
     let mut n = MobData::new(m.kind, 99);
@@ -150,7 +150,7 @@ fn round_trip(data: Option<&crate::player::play::GameData>, m: &MobData) -> MobD
 
 #[test]
 fn nbt_round_trips() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut salmon = MobData::new(Kind::Salmon, 1);
     st_mut(&mut salmon).variant = 2;
     st_mut(&mut salmon).from_bucket = true;

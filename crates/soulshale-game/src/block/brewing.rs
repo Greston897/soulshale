@@ -78,7 +78,7 @@ impl Default for BrewingStand {
 }
 
 /// `PotionIngredient.isPotionInput`: a bottle a brewing stand takes.
-pub fn is_potion_input(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_potion_input(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     data.is_some_and(|d| {
         d.recipes.brewing.iter().any(|r| r.input.test(stack))
             || d.tags.item(
@@ -156,7 +156,7 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
 }
 
 /// Whether the stack is a reagent of some brewing recipe.
-pub fn is_reagent(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_reagent(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     data.is_some_and(|d| d.recipes.is_brewing_reagent(stack))
 }
 
@@ -175,7 +175,7 @@ impl BrewingStand {
     /// `canPlaceItem`.
     pub fn can_place_item(
         &self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         stack: &ItemStack,
     ) -> bool {
@@ -238,7 +238,7 @@ impl BrewingStand {
     reason = "None: absent; Some(None): present but empty, like Vanilla's optional of an optional"
 )]
 fn brew_event(
-    data: &crate::player::play::GameData,
+    data: &soulshale_gamedata::GameData,
     hooks: &dyn crate::hooks::GameHooks,
     pos: BlockPos,
     state: BlockState,

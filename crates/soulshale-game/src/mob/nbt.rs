@@ -158,7 +158,7 @@ pub fn load_special(
 
 /// A mob as entity NBT.
 pub fn save_mob(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     core: &EntityRef<'_>,
     m: &MobData,
 ) -> Compound {

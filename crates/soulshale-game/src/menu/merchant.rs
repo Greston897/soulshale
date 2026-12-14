@@ -248,7 +248,7 @@ impl ContainerView<'_> {
     /// `PLAYER_TRADE` takes the result (`taken`) back.
     pub(super) fn merchant_take_result(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         taken: &mut ItemStack,
     ) {
         use crate::advancements::trigger::{Event, TriggerKind};
@@ -334,7 +334,7 @@ impl ContainerView<'_> {
     /// `MerchantMenu.quickMoveStack`.
     pub(super) fn merchant_quick_move(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -407,7 +407,7 @@ impl ContainerView<'_> {
     }
 
     /// `handleSelectTrade`: `setSelectionHint` and `tryMoveItems`.
-    pub fn merchant_select(&mut self, data: Option<&crate::player::play::GameData>, index: i32) {
+    pub fn merchant_select(&mut self, data: Option<&soulshale_gamedata::GameData>, index: i32) {
         if self.merchant_id().is_none() && self.menu.merchant.own.is_none() {
             return;
         }

@@ -137,7 +137,7 @@ fn cube_sound(
 }
 
 /// The sound settings of the cube's archetypes (`soundSettings`).
-fn sound_settings(game_data: Option<&crate::player::play::GameData>, m: &MobData) -> SoundSettings {
+fn sound_settings(game_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> SoundSettings {
     cs(m)
         .and_then(|c| c.traits.sounds)
         .and_then(|i| {
@@ -148,7 +148,7 @@ fn sound_settings(game_data: Option<&crate::player::play::GameData>, m: &MobData
 }
 
 fn archetype_sound(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     which: &str,
 ) -> String {

@@ -3,7 +3,7 @@
 use soulshale_command::{ArgumentType, Builder, Dispatcher, StringKind, argument, literal};
 
 use super::{CommandId, TeamOp, TitleOp, TriggerOp, level, suggest};
-use crate::scoreboard::{CollisionRule, Visibility};
+use soulshale_game::scoreboard::{CollisionRule, Visibility};
 
 fn players() -> ArgumentType {
     ArgumentType::Entity {

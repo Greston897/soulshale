@@ -329,7 +329,7 @@ fn init_memories(m: &mut MobData, random: &mut impl RandomSource) {
 
 /// `finalizeSpawn`: the variant of the biome, then the jump cooldown.
 pub fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {

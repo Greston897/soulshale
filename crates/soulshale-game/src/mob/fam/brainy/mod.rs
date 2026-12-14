@@ -125,7 +125,7 @@ pub enum Goal {
 
 /// Whether an item is in an item tag of the data packs.
 pub fn item_in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     item: u16,
     tag: soulshale_data::tags::ItemTag,
 ) -> bool {
@@ -511,7 +511,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn ambient_sound(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
     ) -> Option<&'static str> {
         match m.kind {
@@ -529,7 +529,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Goat => goat::sound(m, "hurt"),
             Kind::Tadpole => "minecraft:entity.tadpole.hurt",
@@ -538,7 +538,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Goat => goat::sound(m, "death"),
             _ => m.kind.default_sound(DefaultSound::Death),
@@ -655,7 +655,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&soulshale_gamedata::GameData>, kind: Kind, item: u16) -> bool {
         let tag = match kind {
             Kind::Hoglin => soulshale_data::tags::item::HOGLIN_FOOD,
             Kind::Goat => soulshale_data::tags::item::GOAT_FOOD,
@@ -683,7 +683,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn finalize_spawn(
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         m: &mut MobData,
         ctx: &mut SpawnContext<'_>,
     ) {
@@ -871,7 +871,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn breed_offspring(
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         parent: &MobData,
         partner: &MobData,
         child: &mut MobData,
@@ -925,7 +925,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
         if let Some(b) = m.brain.as_deref() {
             brain::save(b, out);
         }

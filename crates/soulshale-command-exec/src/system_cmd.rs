@@ -8,12 +8,10 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::syntax::{CommandId, FetchProfileOp, RandomOp, StopwatchOp, TestOp, WaypointOp};
 use soulshale_base::random::RandomSource;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, GameValue, Parsed};
-use soulshale_game::commands::{
-    CommandId, FetchProfileOp, RandomOp, StopwatchOp, TestOp, WaypointOp,
-};
 use soulshale_game::scoreboard::{COLOR_NAMES, named_color};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::clientbound::{SetCamera, Transfer};

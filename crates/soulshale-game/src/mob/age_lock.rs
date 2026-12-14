@@ -19,7 +19,7 @@ const COOLDOWN: u8 = 40;
 
 /// `AgeableMob.canUseGoldenDandelion(item, isBaby, ageLockParticleTimer, mob)`.
 pub fn can_use(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     stack: &ItemStack,
     baby: bool,

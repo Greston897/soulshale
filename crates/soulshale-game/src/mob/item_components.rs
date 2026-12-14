@@ -12,7 +12,7 @@ use crate::mob::{Kind, MobData};
 /// `appendDefaultStackConfig` after the mob was created and `finalizeSpawn` ran: its
 /// components, then the `entity_data` of the item.
 pub fn apply_spawn_item(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     stack: &ItemStack,

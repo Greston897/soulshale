@@ -438,10 +438,7 @@ pub(crate) fn shear(
 }
 
 /// `readyForShearing`: the antenna slot holds `#shearable_from_copper_golem`.
-pub(crate) fn ready_for_shearing(
-    data: Option<&crate::player::play::GameData>,
-    m: &MobData,
-) -> bool {
+pub(crate) fn ready_for_shearing(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> bool {
     let s = m.equipment.get(EquipmentSlot::Saddle);
     !s.is_empty()
         && data.is_some_and(|d| {

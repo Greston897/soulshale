@@ -105,9 +105,9 @@ fn nitwits_have_no_offers() {
 #[test]
 fn a_trade_pays_uses_the_offer_and_gives_experience() {
     let installed = crate::menu::tests::install_data();
-    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     let installed = crate::menu::tests::install_data();
-    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let data: Option<&soulshale_gamedata::GameData> = Some(&installed);
     install_data();
     let mut level = crate::level::tests::flat_level();
     level.set_game_data(Some(install_data()));

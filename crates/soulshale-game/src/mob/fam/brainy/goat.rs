@@ -1123,7 +1123,7 @@ fn clear_transition(t: &Tick<'_, '_>, dims: crate::mob::Dimensions, a: Vec3, b: 
 /// `Goat.createHorn`: a goat horn with an instrument of `#regular_goat_horns` or
 /// `#screaming_goat_horns`, picked by a random seeded from the goat's UUID hash.
 fn create_horn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     uuid: u128,
     screaming: bool,
 ) -> crate::item::ItemStack {

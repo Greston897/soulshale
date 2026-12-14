@@ -37,7 +37,7 @@ pub fn holds(c: &Condition, ctx: &SpawnContext<'_>) -> bool {
 
 /// [`Variants::pick`] of the installed game data (`None` without data packs).
 pub fn pick(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     v: Variant,
     ctx: &SpawnContext<'_>,
     random: &mut LegacyRandom,

@@ -9,9 +9,9 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::syntax::CommandId;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Parsed};
-use soulshale_game::commands::CommandId;
 use soulshale_protocol::text::Component;
 
 use super::functions::Instantiated;
@@ -881,9 +881,7 @@ impl Engine {
         let mut tracker = super::tracker::Tracker::<String>::default();
         let mut function_source = source.clone();
         function_source.silent = true;
-        function_source.level = function_source
-            .level
-            .min(soulshale_game::commands::level::GAMEMASTERS);
+        function_source.level = function_source.level.min(crate::syntax::level::GAMEMASTERS);
         let function_source = function_source.with_callback(Callback::Empty);
         for function in &found {
             match function.instantiate(None, env.global, &*source.frame) {

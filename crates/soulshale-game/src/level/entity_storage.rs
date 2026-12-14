@@ -1052,7 +1052,7 @@ impl Base {
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn load_one(
     seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
@@ -1091,7 +1091,7 @@ fn load_one(
 /// the data makes no entity.
 pub fn load_detached(
     seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
@@ -1123,7 +1123,7 @@ pub fn load_detached(
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn create_entity_in(
     seeds: &crate::mob::Seeds,
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,

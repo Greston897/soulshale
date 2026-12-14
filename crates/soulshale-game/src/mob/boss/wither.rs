@@ -91,7 +91,7 @@ fn state_mut(m: &mut MobData) -> Option<&mut State> {
 /// Whether an entity type is in `#wither_friends` (`#undead`: `#skeletons`, `#zombies`, the
 /// wither and the phantom).
 pub fn is_wither_friend(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     kind: soulshale_data::entity::EntityTypeId,
 ) -> bool {
     static IDS: OnceLock<Vec<u16>> = OnceLock::new();

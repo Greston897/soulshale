@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use soulshale_datapack::repository::Pack;
 use soulshale_datapack::{LoadedPacks, OpenedPack};
-use soulshale_game::player::play::GameData;
+use soulshale_gamedata::GameData;
 use soulshale_gamedata::registry_errors::{self, ElementError};
 use soulshale_protocol::packets::common::RegistryTags;
 use soulshale_protocol::text::Component;
@@ -29,7 +29,7 @@ struct Reloaded {
     functions: FunctionLibrary,
     /// Loot tables, predicates, item modifiers, recipes and the item and block data read
     /// from tags.
-    game: Option<Arc<soulshale_game::player::play::GameData>>,
+    game: Option<Arc<soulshale_gamedata::GameData>>,
     advancements: Arc<soulshale_game::advancements::Advancements>,
     advancement_roots: Vec<std::path::PathBuf>,
 }

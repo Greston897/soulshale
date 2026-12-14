@@ -9,6 +9,9 @@
 
 use std::sync::Arc;
 
+use crate::syntax::{
+    CommandId, CompareOp, DataKind, ExecuteCondition, ExecuteOp, NumType, Relation, StoreTarget,
+};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_command::error::CommandError;
 use soulshale_command::nbt_path::NbtPath;
@@ -17,9 +20,6 @@ use soulshale_command::{Arg as ErrArg, Args, GameValue, HeightmapKind, ResourceO
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_data::registry::qualify;
-use soulshale_game::commands::{
-    CommandId, CompareOp, DataKind, ExecuteCondition, ExecuteOp, NumType, Relation, StoreTarget,
-};
 use soulshale_nbt::Tag;
 use soulshale_protocol::text::{Arg, Component};
 use soulshale_world::entity::NewEntity;
@@ -763,7 +763,7 @@ fn summon_one(
 /// of what the mob has (like `data merge`).
 fn load_summoned(
     seeds: &soulshale_game::mob::Seeds,
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     entities: &mut soulshale_game::entities::Entities,
     id: soulshale_world::entity::EntityId,
     uuid: Option<u128>,

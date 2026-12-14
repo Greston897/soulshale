@@ -194,7 +194,7 @@ impl EffectHost for BareHost<'_> {
             p.survival.absorption = amount.clamp(0.0, max);
         }
     }
-    fn inverted_heal_and_harm(&self, _data: Option<&crate::player::play::GameData>) -> bool {
+    fn inverted_heal_and_harm(&self, _data: Option<&soulshale_gamedata::GameData>) -> bool {
         false
     }
     fn tick_count(&self) -> i32 {
@@ -252,7 +252,7 @@ impl EffectHost for BareMobHost<'_> {
             m.absorption = amount.clamp(0.0, max as f32);
         }
     }
-    fn inverted_heal_and_harm(&self, data: Option<&crate::player::play::GameData>) -> bool {
+    fn inverted_heal_and_harm(&self, data: Option<&soulshale_gamedata::GameData>) -> bool {
         crate::effect::inverted_heal_and_harm(data, self.kind)
     }
     fn tick_count(&self) -> i32 {

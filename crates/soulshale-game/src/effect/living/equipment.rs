@@ -12,7 +12,7 @@ use crate::player::PlayerData;
 /// player's equipment (item and enchantment modifiers per slot) with those of the active
 /// location-based enchantments (Soul Speed).
 pub fn player_equipment_modifiers(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     player: &PlayerData,
 ) -> attribute::Modifiers {
     let mut out = attribute::Modifiers::default();
@@ -33,7 +33,7 @@ pub fn player_equipment_modifiers(
 
 /// `ItemStack.forEachModifier` of the item in `slot` into `out`.
 fn item_modifiers(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &crate::item::ItemStack,
     slot: crate::item::EquipmentSlot,
     out: &mut attribute::Modifiers,
@@ -64,7 +64,7 @@ fn item_modifiers(
 /// modifiers of the items of changed `slots` and adds them again at the end, those of the other
 /// slots keep their place in `old`.
 fn insertion_order(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     old: &attribute::Modifiers,
     fresh: &attribute::Modifiers,
     player: &PlayerData,
@@ -106,7 +106,7 @@ fn insertion_order(
 /// and adds the modifiers of their items again, which marks those attributes dirty even when
 /// the modifiers stay the same (a worn item that lost durability).
 pub fn player_equipment_update(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     network_id: i32,
     player: &mut PlayerData,
     full: bool,

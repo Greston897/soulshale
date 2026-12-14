@@ -42,8 +42,8 @@ pub use mace::*;
 
 /// Entity type tags when no data packs are loaded.
 /// The loaded game data with the enchantments and entity tags (empty without data packs).
-pub fn combat_data(data: Option<&crate::player::play::GameData>) -> &crate::player::play::GameData {
-    static EMPTY: std::sync::OnceLock<crate::player::play::GameData> = std::sync::OnceLock::new();
+pub fn combat_data(data: Option<&soulshale_gamedata::GameData>) -> &soulshale_gamedata::GameData {
+    static EMPTY: std::sync::OnceLock<soulshale_gamedata::GameData> = std::sync::OnceLock::new();
     data.unwrap_or_else(|| EMPTY.get_or_init(Default::default))
 }
 
@@ -60,7 +60,7 @@ pub(crate) fn game_mode_id(mode: soulshale_config::GameMode) -> i32 {
 
 /// The facts predicates test of a living entity.
 pub fn facts(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> Option<EntityFacts> {
@@ -162,7 +162,7 @@ pub fn facts(
 
 /// `Enchantment.damageContext(victim, source)`.
 pub fn damage_context<'a>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     types: &'a crate::survival::damage::DamageTypes,
     tags: &'a dyn EntityTags,
@@ -1204,7 +1204,7 @@ pub(crate) fn inventory_slot(selected: usize, index: usize) -> EquipmentSlot {
 /// not change it.
 pub fn armor_effectiveness<'t>(
     seeds: &'t crate::mob::Seeds,
-    data: Option<&'t crate::player::play::GameData>,
+    data: Option<&'t soulshale_gamedata::GameData>,
     ents: &Entities,
     types: &'t crate::survival::damage::DamageTypes,
     victim: EntityId,
@@ -1258,7 +1258,7 @@ pub fn armor_effectiveness<'t>(
 
 /// `igniteForTicks`: burns at least `ticks` more ticks.
 pub fn ignite(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     id: EntityId,
     ticks: i32,
@@ -1290,7 +1290,7 @@ pub fn burning_ticks(ticks: i32, burning_time: f64) -> i32 {
 /// `Entity.igniteForTicks` with `clearFreeze`. Returns whether the synched frozen ticks
 /// changed.
 pub fn ignite_mob(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut crate::mob::MobData,
     ticks: i32,
 ) -> bool {

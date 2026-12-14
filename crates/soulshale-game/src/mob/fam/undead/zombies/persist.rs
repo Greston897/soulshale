@@ -30,7 +30,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
 /// The conversion data of a zombie: each tracker of its kind
 /// (`ConversionTracker.addAdditionalSaveData`).
 pub fn save_conversion(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &MobData,
     out: &mut Compound,
 ) {
@@ -78,7 +78,7 @@ pub fn load_conversion(m: &mut MobData, tag: &Compound) {
     }
 }
 
-pub fn save(game_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+pub fn save(game_data: Option<&soulshale_gamedata::GameData>, m: &MobData, out: &mut Compound) {
     if m.kind == Kind::Giant {
         return;
     }

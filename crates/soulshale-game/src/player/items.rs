@@ -23,7 +23,7 @@ pub use soulshale_gamedata::instrument::Instrument;
 /// The `instrument` of a stack: a registry entry or a direct one; a goat horn without a patch
 /// has its default `ponder_goat_horn`.
 pub fn instrument(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
 ) -> Option<Instrument> {
     let Some(value) = stack.component(ids::INSTRUMENT) else {
@@ -71,10 +71,7 @@ pub fn instrument(
 }
 
 /// `InstrumentItem.getUseDuration`: `floor(use_duration * 20)`.
-pub fn instrument_use_ticks(
-    data: Option<&crate::player::play::GameData>,
-    stack: &ItemStack,
-) -> i32 {
+pub fn instrument_use_ticks(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> i32 {
     #[allow(
         clippy::as_conversions,
         clippy::cast_possible_truncation,
@@ -249,7 +246,7 @@ pub fn use_item(
 
 /// `KnowledgeBookItem.use`: consumed; its recipes are unlocked when all exist.
 fn use_knowledge_book(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     player: EntityId,
     hand: Hand,

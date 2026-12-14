@@ -66,7 +66,7 @@ pub(super) fn knockback_event(
 
 /// `knockback(power, xd, zd)` of a mob.
 pub fn apply_knockback(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     target: EntityId,
     power: f64,
@@ -78,7 +78,7 @@ pub fn apply_knockback(
 
 /// [`apply_knockback`] by the attacker `by`.
 pub fn apply_knockback_by(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     target: EntityId,
     power: f64,

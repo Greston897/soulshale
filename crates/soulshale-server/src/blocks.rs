@@ -15,8 +15,8 @@ use soulshale_game::item::{ItemStack, ToolTable};
 use soulshale_game::item_entity;
 use soulshale_game::level::Level;
 use soulshale_game::loot::LootTables;
-use soulshale_game::player::play::GameData;
 use soulshale_game::player::world::{PlayLevel, SoundSource};
+use soulshale_gamedata::GameData;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityStore};
 
 /// Builds the gameplay data from the loaded data packs and installs the registry sizes and

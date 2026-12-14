@@ -52,7 +52,7 @@ pub fn only_op_can_set_nbt(ty: EntityTypeId) -> bool {
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn load_egg_entity(
     seeds: &crate::mob::Seeds,
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     ty: EntityTypeId,

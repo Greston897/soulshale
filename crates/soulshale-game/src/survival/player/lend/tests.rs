@@ -198,7 +198,7 @@ fn every_damage_path_event_reads_the_hurt_player() {
 /// in (the inside and enter events), then a beacon's effect from outside its tick. The events
 /// seen, with whether the player was readable.
 fn tick_path(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     kind: Option<crate::hooks::EventKind>,
 ) -> Vec<(crate::hooks::EventKind, bool)> {
     use soulshale_world::entity::EntityFlags;
@@ -264,7 +264,7 @@ fn tick_path(
 #[test]
 fn every_tick_path_event_reads_the_ticking_player() {
     use crate::gameplay_actions::{action, kind_of};
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut fired: Vec<crate::hooks::EventKind> =
         tick_path(data, None).iter().map(|(k, _)| *k).collect();
     fired.sort_unstable();

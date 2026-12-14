@@ -97,7 +97,7 @@ impl PacketSink for Sink {
     }
 }
 
-fn actor(data: Option<&crate::player::play::GameData>, game_mode: GameMode) -> Actor {
+fn actor(data: Option<&soulshale_gamedata::GameData>, game_mode: GameMode) -> Actor {
     Actor {
         entity: None,
         network_id: 1,
@@ -129,7 +129,7 @@ fn actor(data: Option<&crate::player::play::GameData>, game_mode: GameMode) -> A
 
 /// Runs `f` with a play context over `level` for a player in `game_mode` holding `held`.
 fn with_ctx(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     level: &mut TestLevel,
     game_mode: GameMode,
     held: ItemStack,
@@ -140,7 +140,7 @@ fn with_ctx(
 
 /// [`with_ctx`] with plugin hooks.
 fn with_hooks(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     level: &mut TestLevel,
     game_mode: GameMode,
     held: ItemStack,
@@ -189,7 +189,7 @@ fn profile_rule(profile: Profile) -> bool {
 /// the block breaks once the whole dig time is over.
 #[test]
 fn stopped_dig_finishes_like_vanilla() {
-    let game_data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
     for profile in Profile::ALL {
         assert!(!profile_rule(profile), "{profile}");
     }
@@ -246,7 +246,7 @@ fn stopped_dig_finishes_like_vanilla() {
 /// complete.
 #[test]
 fn fast_break_check_rejects_start_stop() {
-    let game_data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = TestLevel::default();
     let sink = Sink::default();
     let mut digging = Digging::new();
@@ -321,7 +321,7 @@ fn fast_break_check_rejects_start_stop() {
 /// Once the block is gone, a new block at the same place needs its whole dig time again.
 #[test]
 fn fast_break_check_accepts_dig_resumed_after_abort() {
-    let game_data: Option<&crate::player::play::GameData> = None;
+    let game_data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = TestLevel::default();
     let sink = Sink::default();
     let mut digging = Digging::new();
@@ -371,7 +371,7 @@ fn fast_break_check_accepts_dig_resumed_after_abort() {
 /// Reach hacks: blocks beyond the interaction range can be neither broken nor used.
 #[test]
 fn out_of_reach_blocks_are_untouched() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let far = BlockPos::new(9, -1, 0);
     let mut level = TestLevel::default();
     let sink = Sink::default();
@@ -423,7 +423,7 @@ fn use_on(pos: BlockPos, cursor_y: f32) -> UseItemOn {
 /// a NaN one) is rejected; a real hit places the block and survival players lose the item.
 #[test]
 fn forged_hit_locations_are_rejected() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 2);
     let above = BlockPos::new(1, 0, 0);
     for cursor_y in [3.0, f32::NAN, f32::INFINITY] {
@@ -448,7 +448,7 @@ fn forged_hit_locations_are_rejected() {
 /// Creative stacks above the item's stack size are refused (`handleSetCreativeModeSlot`).
 #[test]
 fn oversized_creative_stacks_are_refused() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = TestLevel::default();
     let mut digging = Digging::new();
     let inventory = with_ctx(
@@ -483,7 +483,7 @@ fn oversized_creative_stacks_are_refused() {
 /// Creative slots are refused in survival (creative inventory packets from hacked clients).
 #[test]
 fn creative_slots_need_creative_mode() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = TestLevel::default();
     let mut digging = Digging::new();
     let inventory = with_ctx(
@@ -506,7 +506,7 @@ fn creative_slots_need_creative_mode() {
 /// and plays `item.bucket.empty_powder_snow`, not the block's place sound (#119).
 #[test]
 fn powder_snow_bucket_leaves_an_empty_bucket() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let bucket = ItemStack::new(soulshale_data::item::ids::POWDER_SNOW_BUCKET.0, 1);
     let above = BlockPos::new(1, 0, 0);
     for (mode, left) in [
@@ -538,7 +538,7 @@ fn powder_snow_bucket_leaves_an_empty_bucket() {
 #[test]
 fn game_master_blocks_need_creative_and_op() {
     use soulshale_data::item::ids as items;
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let above = BlockPos::new(1, 0, 0);
     for item in [
         items::COMMAND_BLOCK,
@@ -599,7 +599,7 @@ impl crate::hooks::GameHooks for DenyLeftClick {
 /// the block in creative (instant break) and in survival, and the client gets it back.
 #[test]
 fn cancelled_left_click_keeps_the_block() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let axe = ItemStack::new(soulshale_data::item::ids::WOODEN_AXE.0, 1);
     for mode in [GameMode::Creative, GameMode::Survival] {
         let hooks = DenyLeftClick::default();
@@ -685,7 +685,7 @@ fn inventory_resends(sink: &Sink) -> usize {
 /// the client does not keep the predicted stack.
 #[test]
 fn denied_placements_keep_the_stack() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 2);
     let above = BlockPos::new(1, 0, 0);
     let cases = [

@@ -2,9 +2,9 @@
 //! `TellRawCommand`, `TitleCommand`, `EmoteCommands`, `TeamMsgCommand`, `TriggerCommand`,
 //! `DialogCommand`).
 
+use crate::syntax::{CommandId, TitleOp, TriggerOp};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, GameValue, InlineOrId, Parsed};
-use soulshale_game::commands::{CommandId, TitleOp, TriggerOp};
 use soulshale_game::player::chat::ChatMessage;
 use soulshale_game::scoreboard::CriteriaKind;
 use soulshale_protocol::chat::ChatTypeBound;

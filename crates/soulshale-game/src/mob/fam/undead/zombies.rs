@@ -173,7 +173,7 @@ pub fn ambient_sound(m: &MobData) -> Option<&'static str> {
     })
 }
 
-pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::Husk => "minecraft:entity.husk.hurt",
         Kind::Frostbite => "minecraft:entity.frostbite.hurt",
@@ -187,7 +187,7 @@ pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) ->
     }
 }
 
-pub fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::Husk => "minecraft:entity.husk.death",
         Kind::Frostbite => "minecraft:entity.frostbite.death",
@@ -1035,7 +1035,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 
 /// `startConverting`: weakness goes, strength for the cure time.
 fn start_curing(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     starter: Option<u128>,
     time: i32,
@@ -1108,7 +1108,7 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
 }
 
 fn in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &ItemStack,
     tag: soulshale_data::tags::ItemTag,
 ) -> bool {
@@ -1117,7 +1117,7 @@ fn in_tag(
 
 /// `Zombie.canHoldItem`: babies riding something do not take eggs.
 fn zombie_can_hold(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     riding_baby: bool,
     s: &ItemStack,
 ) -> bool {
@@ -1126,7 +1126,7 @@ fn zombie_can_hold(
 
 /// `Zombie.wantsToPickUp`: never glow ink sacs.
 fn zombie_wants(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     riding_baby: bool,
     s: &ItemStack,
 ) -> bool {

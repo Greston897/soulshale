@@ -721,7 +721,7 @@ pub fn goal_every_tick(g: &GhastGoal) -> bool {
 
 /// The items that tempt a happy ghast: `#happy_ghast_tempt_items` for adults without a
 /// harness, else the food.
-fn tempts(data: Option<&crate::player::play::GameData>, m: &MobData, item: u16) -> bool {
+fn tempts(data: Option<&soulshale_gamedata::GameData>, m: &MobData, item: u16) -> bool {
     let tag = if !harnessed(m) && !m.baby {
         soulshale_data::tags::item::HAPPY_GHAST_TEMPT_ITEMS
     } else {

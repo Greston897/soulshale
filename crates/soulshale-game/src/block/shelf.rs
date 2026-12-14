@@ -107,7 +107,7 @@ fn facing(state: BlockState) -> Direction {
 }
 
 /// `isConnectable`: a powered wooden shelf.
-fn connectable(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+fn connectable(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     WOODEN_SHELVES.contains(data, state.block()) && state.flag(POWERED)
 }
 

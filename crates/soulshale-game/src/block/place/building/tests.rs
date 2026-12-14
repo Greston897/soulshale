@@ -22,7 +22,7 @@ fn stone_floor() -> TestLevel {
 
 #[test]
 fn stairs_take_facing_and_half_from_the_click() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     // On top of a block, looking north (yaw 180): bottom half facing north.
     let c = ctx(&level, "oak_stairs", GROUND, Direction::Up, 180.0, 30.0);
@@ -81,7 +81,7 @@ fn stairs_take_facing_and_half_from_the_click() {
 
 #[test]
 fn stairs_form_corners_with_neighbours() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     // A stair facing east north of the new one, the new one facing north: outer corner.
     let east_stair = block("oak_stairs")
@@ -98,7 +98,7 @@ fn stairs_form_corners_with_neighbours() {
 
 #[test]
 fn slabs_go_top_bottom_and_double() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     let c = ctx(&level, "oak_slab", GROUND, Direction::Up, 0.0, 30.0);
     assert_state(
@@ -187,7 +187,7 @@ fn slabs_go_top_bottom_and_double() {
 
 #[test]
 fn slabs_in_water_are_waterlogged() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     level.set_block(BlockPos::new(0, 65, 0), "water");
     let c = ctx(&level, "oak_slab", GROUND, Direction::Up, 0.0, 30.0);
@@ -201,7 +201,7 @@ fn slabs_in_water_are_waterlogged() {
 
 #[test]
 fn logs_follow_the_clicked_face() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     level.set_block(PILLAR, "stone");
     for (face, axis) in [
@@ -220,7 +220,7 @@ fn logs_follow_the_clicked_face() {
 
 #[test]
 fn doors_face_the_player_and_add_the_upper_half() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     // Looking south, the hinge follows the click: east part left, west part right.
     let hit = Vec3::new(0.8, 65.0, 0.5);
@@ -310,7 +310,7 @@ fn doors_face_the_player_and_add_the_upper_half() {
 
 #[test]
 fn beds_add_the_head() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     let c = ctx(&level, "red_bed", GROUND, Direction::Up, 270.0, 30.0);
     let state = state_for_placement(data, &c, &level);
@@ -340,7 +340,7 @@ fn beds_add_the_head() {
 
 #[test]
 fn fences_connect_to_sturdy_neighbours() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     level.set_block(BlockPos::new(1, 65, 0), "stone");
     level.set_block(BlockPos::new(0, 65, -1), "oak_fence");
@@ -360,7 +360,7 @@ fn fences_connect_to_sturdy_neighbours() {
 
 #[test]
 fn walls_and_panes_connect() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     level.set_block(BlockPos::new(1, 65, 0), "stone");
     level.set_block(BlockPos::new(-1, 65, 0), "stone");
@@ -392,7 +392,7 @@ fn walls_and_panes_connect() {
 
 #[test]
 fn chests_pair_with_a_neighbour() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     // Looking north: the chest faces south; a south-facing chest to the west (its clockwise
     // side) pairs as left.
@@ -408,7 +408,7 @@ fn chests_pair_with_a_neighbour() {
 
 #[test]
 fn lanterns_hang_or_stand() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     let c = ctx(&level, "lantern", GROUND, Direction::Up, 0.0, 60.0);
     assert_state(
@@ -434,7 +434,7 @@ fn lanterns_hang_or_stand() {
 
 #[test]
 fn snow_layers_stack() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     let pos = BlockPos::new(0, 65, 0);
     level.set(pos, block("snow").default_state().set(LAYERS, 3));
@@ -465,7 +465,7 @@ fn concrete_of_matches_names() {
 
 #[test]
 fn leaves_are_persistent_with_a_distance() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     let mut level = stone_floor();
     level.set_block(BlockPos::new(1, 65, 0), "oak_log");
     let c = ctx(&level, "oak_leaves", GROUND, Direction::Up, 0.0, 60.0);

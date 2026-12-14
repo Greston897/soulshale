@@ -55,7 +55,7 @@ impl Affliction {
     }
 
     /// `isAfflicted`.
-    pub fn afflicted(self, data: Option<&crate::player::play::GameData>, m: &MobData) -> bool {
+    pub fn afflicted(self, data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> bool {
         match self {
             Affliction::Drowning => m.fluids.eye_in_water,
             Affliction::Freezing => {

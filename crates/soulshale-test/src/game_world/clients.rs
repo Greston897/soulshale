@@ -535,7 +535,7 @@ impl GameWorld {
 /// `ExperienceOrb.playerTouch` of the orb `Util.getRandom` picks among those `reach` touches
 /// (as the server's player tick does it).
 pub(super) fn touch_orb(
-    game_data: Option<&soulshale_game::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     player: &mut soulshale_game::player::PlayerData,
     reach: &soulshale_base::Aabb,

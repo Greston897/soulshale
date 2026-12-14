@@ -732,7 +732,7 @@ pub enum CommandId {
     GameModeSelf,
     /// `gamemode <gamemode> <target>`.
     GameModeTargets,
-    /// `gamerule <rule>`: the index into [`RULES`](crate::survival::rules::RULES).
+    /// `gamerule <rule>`: the index into [`RULES`](soulshale_game::survival::rules::RULES).
     GameRuleQuery(u16),
     /// `gamerule <rule> <value>`.
     GameRuleSet(u16),

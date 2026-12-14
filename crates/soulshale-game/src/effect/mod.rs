@@ -27,7 +27,7 @@ pub use soulshale_item::effect::*;
 /// Whether an entity type is in an entity type tag of the loaded data packs (`false` before
 /// the game data is installed).
 pub fn entity_in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     kind: soulshale_data::entity::EntityTypeId,
     tag: soulshale_data::tags::EntityTypeTag,
 ) -> bool {
@@ -36,7 +36,7 @@ pub fn entity_in_tag(
 
 /// [`entity_in_tag`] of a tag named by data (qualified, without `#`).
 pub fn entity_in_named_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     kind: soulshale_data::entity::EntityTypeId,
     tag: &str,
 ) -> bool {
@@ -45,7 +45,7 @@ pub fn entity_in_named_tag(
 
 /// `LivingEntity.canBeAffected`: the `#immune_to_<effect>` entity type tags.
 pub fn can_be_affected(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     kind: soulshale_data::entity::EntityTypeId,
     effect: MobEffect,
 ) -> bool {
@@ -64,7 +64,7 @@ pub fn can_be_affected(
 
 /// `isInvertedHealAndHarm`.
 pub fn inverted_heal_and_harm(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     kind: soulshale_data::entity::EntityTypeId,
 ) -> bool {
     entity_in_tag(

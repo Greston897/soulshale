@@ -10,11 +10,11 @@ use super::{
     is_block, item_block, item_entities, item_with_source, missing, slot_get, slot_range, slot_set,
     slots_arg, source_items, sync_inventory,
 };
+use crate::syntax::ItemOp;
 use select::Target;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args};
 use soulshale_data::registry::{DATA_COMPONENT_TYPE, ITEM};
-use soulshale_game::commands::ItemOp;
 use soulshale_protocol::codec::{Reader, write_varint};
 use soulshale_protocol::components::ids as component_ids;
 use soulshale_protocol::text::{Arg, Color, Component, NamedColor};

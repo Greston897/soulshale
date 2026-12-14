@@ -234,7 +234,7 @@ pub struct CommandSource {
     pub feedback: Option<Arc<std::sync::Mutex<Vec<String>>>>,
     /// The game data of the packs a reload compiles functions for (their loot tables and
     /// predicates), before the server takes it; `None`: the server's current data.
-    pub game: Option<Arc<soulshale_game::player::play::GameData>>,
+    pub game: Option<Arc<soulshale_gamedata::GameData>>,
     /// The registry tags of the packs a reload compiles functions for; `None`: the server's.
     pub tags: Option<Arc<crate::systems::RegistryTags>>,
     /// The advancements of the packs a reload compiles functions for (a reloadable registry
@@ -304,7 +304,7 @@ impl soulshale_command::Source for CommandSource {
         args: &soulshale_command::Args,
         builder: &mut soulshale_command::SuggestionsBuilder<'_>,
     ) {
-        use soulshale_game::commands::suggest;
+        use crate::syntax::suggest;
         // The plugins' providers and those of the server's own commands.
         if self.frame.suggest_server(provider, self, args, builder) {
             return;
@@ -507,8 +507,8 @@ impl CommandSource {
         args: &soulshale_command::Args,
         builder: &mut soulshale_command::SuggestionsBuilder<'_>,
     ) -> Option<Vec<String>> {
+        use crate::syntax::suggest;
         use soulshale_command::Source as _;
-        use soulshale_game::commands::suggest;
         let access = &self.global().roster.access;
         let names: Vec<String> = match provider {
             suggest::TRIGGERS => {

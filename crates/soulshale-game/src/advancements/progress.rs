@@ -481,7 +481,7 @@ impl PlayerAdvancements {
     /// Evaluates the queued events, then `extra`.
     pub fn process(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         extra: impl IntoIterator<Item = Event>,
         ctx: &TriggerContext<'_>,
     ) {
@@ -493,7 +493,7 @@ impl PlayerAdvancements {
     /// `SimpleCriterionTrigger.trigger`: awards every listening criterion the event meets.
     pub fn fire(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         event: &Event,
         ctx: &TriggerContext<'_>,
     ) {

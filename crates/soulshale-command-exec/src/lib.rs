@@ -41,6 +41,7 @@ pub mod soulshale_help;
 pub mod sound;
 pub mod source;
 pub mod survival;
+pub mod syntax;
 pub mod system_cmd;
 pub mod teams;
 pub mod text;
@@ -58,8 +59,8 @@ pub mod world_sync;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::syntax::CommandId;
 use soulshale_command::error::CommandError;
-use soulshale_game::commands::CommandId;
 use soulshale_game::entities::Entities;
 use soulshale_game::player::chat::{ChainError, ChatMessage, MessageBody};
 use soulshale_game::player::{PacketSink, SignedCommand};
@@ -130,11 +131,11 @@ pub fn build_dispatcher(
     let mut dispatcher = CommandDispatcher::new();
     dispatcher.set_limits(limits);
     let server = &config.server;
-    let options = soulshale_game::commands::ServerCommands {
+    let options = crate::syntax::ServerCommands {
         bukkit: server.commands.bukkit_commands,
         session: server.debug.session_recording,
     };
-    soulshale_game::commands::register_server(&mut dispatcher, options);
+    crate::syntax::register_server(&mut dispatcher, options);
     blocked::block(&mut dispatcher, &server.commands.blocked);
     dispatcher
 }

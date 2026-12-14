@@ -1,10 +1,9 @@
-//! Gameplay: the Vanilla level tick, block behaviours, entities, physics, items, inventories, players and commands.
+//! Gameplay: the Vanilla level tick, block behaviours, entities, physics, items, inventories and players.
 //!
 //! - [`advancements`] and [`stats`]: advancements and statistics of the players.
 //! - [`block`]: block behaviours: fluids, falling blocks, growth and spreading; placement rules.
 //! - [`level`]: the game state of a world and Vanilla's level operations (`setBlock`, neighbour
 //!   and shape updates, scheduled and random ticks).
-//! - [`commands`]: the syntax of the commands and the keys they are executed by.
 //! - [`entities`]: the entities of a world, the core store plus one kind store per kind.
 //! - [`player`]: the player kind, its connection and packet handlers.
 //! - [`survival`]: health, damage, hunger, death, clocks, weather and game rules.
@@ -18,7 +17,6 @@ pub mod blocking;
 pub mod book;
 pub mod boss_bar;
 pub mod carried;
-pub mod commands;
 pub mod crossbow;
 pub mod decoration;
 pub mod durability;

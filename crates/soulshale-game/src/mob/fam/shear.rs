@@ -12,7 +12,7 @@ use crate::mob::{Kind, MobContext, MobData};
 use crate::survival::player::Env;
 
 /// `Shearable.readyForShearing` of a living mob; false for one that is no `Shearable`.
-pub fn ready(data: Option<&crate::player::play::GameData>, m: &MobData) -> bool {
+pub fn ready(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> bool {
     m.is_alive()
         && match m.kind {
             Kind::Sheep => !m.sheared && !m.baby,

@@ -108,7 +108,7 @@ pub fn scaffolding_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
 }
 
 /// `FallingBlock.isFree(state)`.
-pub fn is_free(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+pub fn is_free(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     state.is_air()
         || is_fire(data, state)
         || state.has(soulshale_data::block::flags::LIQUID)
@@ -148,7 +148,7 @@ pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool
 }
 
 /// `state.is(BlockTags.ANVIL)`.
-pub fn is_anvil(data: Option<&crate::player::play::GameData>, block: BlockId) -> bool {
+pub fn is_anvil(data: Option<&soulshale_gamedata::GameData>, block: BlockId) -> bool {
     crate::block::place::tags::ANVIL.contains(data, block)
 }
 
@@ -1032,7 +1032,7 @@ pub fn save_data(d: &FallingBlockData, out: &mut soulshale_nbt::Compound) {
 /// writes, with Vanilla's defaults for missing keys. The start, the random and the movement
 /// state are not saved and stay.
 pub fn load_data(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     d: &mut FallingBlockData,
     tag: &soulshale_nbt::Compound,
 ) {

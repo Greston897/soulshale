@@ -12,7 +12,7 @@ use soulshale_world::entity::EntityId;
 /// The equipment slot a player wears the item in, if players can wear it
 /// (`canUseSlot(equippable.slot())`; body and saddle slots are for mobs).
 fn player_slot(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
 ) -> Option<EquipmentSlot> {
     item::equippable(stack)
@@ -135,7 +135,7 @@ pub(super) fn dispense_equipment(level: &mut Level, source: Source, stack: &mut 
 /// item's `equippable` usable and empty, the item allows the mob's type and
 /// `canDispenserEquipIntoSlot`.
 fn mob_can_equip(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &crate::mob::MobData,
     stack: &ItemStack,
     slot: EquipmentSlot,

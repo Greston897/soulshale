@@ -250,7 +250,7 @@ pub fn encode_component(
 /// The registry names of this server: its enchantments (data packs can add some), the
 /// installed registries otherwise. The installed ones are the first server's of the process,
 /// which differ from this one's when parity scenarios load other packs.
-struct ServerNames(std::sync::Arc<soulshale_game::player::play::GameData>);
+struct ServerNames(std::sync::Arc<soulshale_gamedata::GameData>);
 
 impl soulshale_protocol::components::Registries for ServerNames {
     fn size(&self, registry: &str) -> Option<usize> {

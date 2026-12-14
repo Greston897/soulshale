@@ -22,7 +22,7 @@ const MAX_PATTERNS: usize = 6;
 
 /// The patterns of the `provides_banner_patterns` component (patched or the item's default).
 fn provided_patterns(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
 ) -> Option<Vec<u32>> {
     let v =
@@ -42,7 +42,7 @@ fn provided_patterns(
 }
 
 fn in_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
     tag: soulshale_data::tags::ItemTag,
 ) -> bool {
@@ -50,13 +50,13 @@ fn in_tag(
 }
 
 /// `LoomMenu.isPatternItem`.
-pub fn is_pattern_item(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_pattern_item(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     in_tag(data, stack, soulshale_data::tags::item::LOOM_PATTERNS)
         && provided_patterns(data, stack).is_some()
 }
 
 /// `LoomMenu.isDyeItem`.
-pub fn is_dye_item(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+pub fn is_dye_item(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
     in_tag(data, stack, soulshale_data::tags::item::LOOM_DYES) && dye_color(stack).is_some()
 }
 
@@ -122,7 +122,7 @@ impl ContainerView<'_> {
 
     /// `Slot.mayPlace` of the loom's and cartography table's inputs.
     pub(super) fn station_may_place(
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         kind: MenuKind,
         i: usize,
         stack: &ItemStack,
@@ -144,7 +144,7 @@ impl ContainerView<'_> {
 
     /// `LoomMenu.getSelectablePatterns`.
     fn selectable_patterns(
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         pattern: &ItemStack,
     ) -> Vec<u32> {
         if pattern.is_empty() {
@@ -161,13 +161,13 @@ impl ContainerView<'_> {
     }
 
     /// `LoomMenu.slotsChanged` with `PREPARE_RESULT`.
-    pub(super) fn loom_changed(&mut self, game_data: Option<&crate::player::play::GameData>) {
+    pub(super) fn loom_changed(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         self.loom_update(game_data);
         self.prepare_result();
     }
 
     /// `LoomMenu.slotsChanged`.
-    fn loom_update(&mut self, game_data: Option<&crate::player::play::GameData>) {
+    fn loom_update(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         let banner = self.station_local(0);
         let dye = self.station_local(1);
         let pattern = self.station_local(2);
@@ -238,7 +238,7 @@ impl ContainerView<'_> {
     /// `LoomMenu.clickMenuButton`.
     pub(super) fn loom_button(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         id: i32,
     ) -> bool {
         if !usize::try_from(id).is_ok_and(|i| i < self.menu.recipes.len()) {
@@ -260,7 +260,7 @@ impl ContainerView<'_> {
     }
 
     /// The loom result slot's `onTake`.
-    pub(super) fn loom_take(&mut self, game_data: Option<&crate::player::play::GameData>) {
+    pub(super) fn loom_take(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         for i in 0..2 {
             let mut s = self.station_local(i);
             s.shrink(1);
@@ -291,7 +291,7 @@ impl ContainerView<'_> {
     )]
     pub(super) fn loom_quick_move(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -327,16 +327,13 @@ impl ContainerView<'_> {
     // --- Cartography table ---------------------------------------------------------------
 
     /// `CartographyTableMenu.slotsChanged` with `PREPARE_RESULT`.
-    pub(super) fn cartography_changed(
-        &mut self,
-        game_data: Option<&crate::player::play::GameData>,
-    ) {
+    pub(super) fn cartography_changed(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         self.cartography_update(game_data);
         self.prepare_result();
     }
 
     /// `CartographyTableMenu.slotsChanged`.
-    fn cartography_update(&mut self, game_data: Option<&crate::player::play::GameData>) {
+    fn cartography_update(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         let map = self.station_local(0);
         let additional = self.station_local(1);
         let result = self.station_local(2);
@@ -375,7 +372,7 @@ impl ContainerView<'_> {
     /// The cartography result slot's `onTake`: the inputs shrink, the map is post-processed.
     pub(super) fn cartography_take(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         taken: &mut ItemStack,
     ) {
         for i in 0..2 {
@@ -395,7 +392,7 @@ impl ContainerView<'_> {
     )]
     pub(super) fn cartography_quick_move(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -444,7 +441,7 @@ impl ContainerView<'_> {
     }
 
     /// `CrafterMenu.refreshRecipeResult` when the grid changed.
-    pub(super) fn crafter_changed(&mut self, data: Option<&crate::player::play::GameData>) {
+    pub(super) fn crafter_changed(&mut self, data: Option<&soulshale_gamedata::GameData>) {
         let Storage::Block(pos) = self.menu.storage else {
             return;
         };

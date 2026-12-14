@@ -39,7 +39,7 @@ pub struct ServerDiagnostics {
     /// `debug.session-recording`: the running session of every world.
     pub(crate) session: crate::session_recording::Recorder,
     /// A count of the own commands run that may change what a session replay compares
-    /// ([`soulshale_game::commands::SoulshaleOp::changes_replay`]), for session recordings.
+    /// ([`soulshale_command_exec::syntax::SoulshaleOp::changes_replay`]), for session recordings.
     pub(crate) own_interventions: std::sync::atomic::AtomicU64,
 }
 

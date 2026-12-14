@@ -122,7 +122,7 @@ impl ConfigRef {
     }
 
     /// The configuration; unknown ids fall back to the default.
-    pub fn get(&self, data: Option<&crate::player::play::GameData>) -> TrialConfig {
+    pub fn get(&self, data: Option<&soulshale_gamedata::GameData>) -> TrialConfig {
         match self {
             ConfigRef::Inline(c, _) => (**c).clone(),
             ConfigRef::Named(id) => data
@@ -294,7 +294,7 @@ impl TrialSpawner {
     }
 
     /// `activeConfig`.
-    pub fn active_config(&self, game_data: Option<&crate::player::play::GameData>) -> TrialConfig {
+    pub fn active_config(&self, game_data: Option<&soulshale_gamedata::GameData>) -> TrialConfig {
         if self.ominous {
             self.ominous_config.get(game_data)
         } else {
@@ -314,7 +314,7 @@ impl TrialSpawner {
     /// configurations spawn only `entity` with `extra` merged in, and the data is reset.
     pub fn override_entity(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         entity: &str,
         extra: &Compound,
     ) {

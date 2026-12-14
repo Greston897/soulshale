@@ -389,7 +389,7 @@ fn walk(grid: &Grid, recipe: &Placement, mut out: impl FnMut(Option<usize>, usiz
 /// already holds this recipe).
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn place<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     grid: &Grid,
     recipe: &Placement,
@@ -418,7 +418,7 @@ pub fn place<S: MenuSlots + ?Sized>(
 
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn place_inner<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     grid: &Grid,
     recipe: &Placement,
@@ -462,7 +462,7 @@ fn place_inner<S: MenuSlots + ?Sized>(
 
 #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 fn place_recipe<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     grid: &Grid,
     recipe: &Placement,
@@ -534,7 +534,7 @@ fn place_recipe<S: MenuSlots + ?Sized>(
 
 /// `moveItemToGrid`: the count still to move, `None` if no inventory slot has the item.
 fn move_item_to_grid<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     grid: &Grid,
     target: usize,
@@ -565,7 +565,7 @@ fn move_item_to_grid<S: MenuSlots + ?Sized>(
 }
 
 fn set_grid<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     grid: &Grid,
     slot: usize,
@@ -575,7 +575,7 @@ fn set_grid<S: MenuSlots + ?Sized>(
 }
 
 fn set_slot<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     direct: bool,
     slot: usize,
@@ -592,7 +592,7 @@ fn set_slot<S: MenuSlots + ?Sized>(
 
 /// `clearGrid`: the slots to clear go back into the inventory, then `clearCraftingContent`.
 fn clear_grid<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     grid: &Grid,
     creative: bool,
@@ -658,7 +658,7 @@ mod tests {
     }
 
     fn place_table(
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         inv: &mut PlayerInventory,
         use_max: bool,
     ) -> bool {
@@ -694,7 +694,7 @@ mod tests {
     #[test]
     fn every_display_encodes() {
         let installed = crate::menu::tests::install_data();
-        let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+        let game_data: Option<&soulshale_gamedata::GameData> = Some(&installed);
         let data = crate::menu::tests::install_data();
         let book = &data.recipes.book;
         assert!(book.contains("minecraft:crafting_table"));

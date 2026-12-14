@@ -79,7 +79,7 @@ pub(super) fn spawn_rules(level: &Level, pos: BlockPos) -> bool {
 
 /// `Strider.finalizeSpawn`: jockeys (a zombified piglin or a baby strider) and babies.
 pub(super) fn finalize_spawn(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &mut SpawnContext<'_>,
 ) {

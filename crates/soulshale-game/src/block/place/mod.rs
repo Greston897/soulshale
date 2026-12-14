@@ -401,7 +401,7 @@ pub fn can_be_replaced(existing: BlockState, ctx: &PlaceContext) -> bool {
 
 /// `Block.getStateForPlacement(context)` of `block` (no survival check).
 fn block_state_for_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -432,7 +432,7 @@ pub fn draws_growing_plant_age(ctx: &PlaceContext, level: &dyn BlockReader) -> b
 /// `BaseFireBlock.getState(level, pos)`: soul fire on soul fire bases, else fire facing its
 /// flammable neighbours.
 pub fn fire_state(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     level: &dyn BlockReader,
     pos: BlockPos,
 ) -> BlockState {
@@ -440,7 +440,7 @@ pub fn fire_state(
 }
 
 pub fn can_survive(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -567,7 +567,7 @@ pub fn update_placement_context_checked(
 /// block's state for placement (with wall variants for standing-and-wall items) if it can
 /// survive there. `None` = the item cannot place here. Entity collision is not checked.
 pub fn state_for_placement(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
 ) -> Option<BlockState> {
@@ -640,7 +640,7 @@ pub fn placed_extra(
 /// `BaseFireBlock.getState(level, pos)`: soul fire on soul fire bases, else fire with its
 /// faces.
 pub fn base_fire_state(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     level: &dyn BlockReader,
     pos: BlockPos,
 ) -> BlockState {

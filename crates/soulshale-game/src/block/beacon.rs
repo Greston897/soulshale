@@ -142,7 +142,7 @@ impl Beacon {
 
 /// Whether a block is in a block tag of the loaded data packs.
 fn in_block_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     tag: soulshale_data::tags::BlockTag,
 ) -> bool {

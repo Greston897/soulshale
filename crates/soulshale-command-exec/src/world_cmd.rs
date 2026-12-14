@@ -9,12 +9,12 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::syntax::{ForceLoadOp, TickOp};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args};
 use soulshale_data::block::BlockState;
-use soulshale_game::commands::{ForceLoadOp, TickOp};
 use soulshale_game::level::Level;
 use soulshale_game::player::join::display_name;
 use soulshale_game::survival::player::RespawnConfig;

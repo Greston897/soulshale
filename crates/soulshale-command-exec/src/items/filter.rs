@@ -283,11 +283,7 @@ pub fn effective_component(stack: &ItemStack, type_id: u16) -> Option<Box<[u8]>>
 }
 
 impl ItemCheck {
-    fn matches(
-        &self,
-        data: Option<&soulshale_game::player::play::GameData>,
-        stack: &ItemStack,
-    ) -> bool {
+    fn matches(&self, data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
         match self {
             ItemCheck::Not(t) => !t.matches(data, stack),
             ItemCheck::Count(b) => b.matches(i64::from(stack.count)),
@@ -341,11 +337,7 @@ impl ItemCheck {
 
 impl ItemFilter {
     /// Whether a non-empty stack matches.
-    pub fn matches(
-        &self,
-        data: Option<&soulshale_game::player::play::GameData>,
-        stack: &ItemStack,
-    ) -> bool {
+    pub fn matches(&self, data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> bool {
         !stack.is_empty()
             && self.items.as_ref().is_none_or(|a| a.contains(&stack.item))
             && self
@@ -394,7 +386,7 @@ pub fn accepted_items_of(
 /// `Inventory.clearOrCountMatchingItems`: the inventory, the crafting grid and the carried
 /// stack; `max` < 0 removes all.
 fn clear_player(
-    data: Option<&soulshale_game::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     entities: &mut Entities,
     id: EntityId,
     accepted: &ItemFilter,

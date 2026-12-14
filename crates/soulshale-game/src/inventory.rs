@@ -534,14 +534,14 @@ impl PlayerInventory {
     /// player is in creative.
     pub(crate) fn armor_locked(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         stack: &ItemStack,
     ) -> bool {
         !self.menu.creative && game_data.is_some_and(|d| d.prevents_armor_change(stack))
     }
 
     /// `slotChangedCraftingGrid`: the result of the 2×2 grid; the client gets it at once.
-    fn craft_changed(&mut self, game_data: Option<&crate::player::play::GameData>) {
+    fn craft_changed(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         let result = game_data.map_or(ItemStack::EMPTY, |d| {
             let input = crate::recipe::CraftingInput::of(2, 2, &self.craft);
             d.recipes
@@ -561,7 +561,7 @@ impl PlayerInventory {
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub fn click_events(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         hooks: &dyn crate::hooks::GameHooks,
         world: crate::hooks::HookWorld<'_>,
         player: u128,
@@ -593,7 +593,7 @@ impl PlayerInventory {
     /// [`Self::flush_result_updates`]: plugins may replace it before it is sent.
     pub fn craft_prepare_event(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         hooks: &dyn crate::hooks::GameHooks,
         player: u128,
     ) {
@@ -639,7 +639,7 @@ impl PlayerInventory {
     /// go to the inventory.
     fn take_crafted(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         taken: &ItemStack,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
@@ -672,7 +672,7 @@ impl PlayerInventory {
     /// `handleSetCreativeModeSlot` for a valid menu slot (1–45).
     pub fn set_creative_slot(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         menu_slot: usize,
         stack: &ItemStack,
     ) {
@@ -699,7 +699,7 @@ impl PlayerInventory {
     /// `doClick` on the inventory menu.
     pub fn click(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         slot: i16,
         button: i8,
         input: ContainerInput,
@@ -753,7 +753,7 @@ pub(crate) fn quick_crafted(
 
 /// `ResultSlot.checkTakeAchievements` of crafting recipe `recipe` from `grid`.
 pub(crate) fn crafted(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     taken: &ItemStack,
     recipe: Option<usize>,
     grid: Vec<ItemStack>,
@@ -769,7 +769,7 @@ pub(crate) fn crafted(
 /// One cell of `ResultSlot.onTake`: removes one item from crafting slot `slot` of `s` and puts
 /// the recipe's remainder for it back into the grid, the inventory or the world.
 pub(crate) fn take_ingredient<S: MenuSlots + ?Sized>(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     s: &mut S,
     slot: usize,
     mut replacement: ItemStack,
@@ -846,7 +846,7 @@ impl MenuSlots for PlayerInventory {
 
     fn set_item(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         stack: ItemStack,
     ) {
@@ -867,13 +867,13 @@ impl MenuSlots for PlayerInventory {
         matches!(slot_ref(slot), Some(SlotRef::Result))
     }
 
-    fn inventory_slots_changed(&mut self, game_data: Option<&crate::player::play::GameData>) {
+    fn inventory_slots_changed(&mut self, game_data: Option<&soulshale_gamedata::GameData>) {
         self.craft_changed(game_data);
     }
 
     fn slot_contents_changed(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
     ) {
         if let Some(SlotRef::Craft(_)) = slot_ref(slot) {
@@ -889,7 +889,7 @@ impl MenuSlots for PlayerInventory {
 
     fn may_place(
         &self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         stack: &ItemStack,
     ) -> bool {
@@ -903,7 +903,7 @@ impl MenuSlots for PlayerInventory {
         }
     }
 
-    fn may_pickup(&self, game_data: Option<&crate::player::play::GameData>, slot: usize) -> bool {
+    fn may_pickup(&self, game_data: Option<&soulshale_gamedata::GameData>, slot: usize) -> bool {
         if armor_slot(slot).is_some() {
             let stack = self.item(slot);
             return stack.is_empty() || !self.armor_locked(game_data, stack);
@@ -921,7 +921,7 @@ impl MenuSlots for PlayerInventory {
 
     fn on_take(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         taken: &mut ItemStack,
         ctx: ClickContext,
@@ -935,7 +935,7 @@ impl MenuSlots for PlayerInventory {
     /// `ResultSlot.onQuickCraft`: the crafted statistic of what a shift-click moved.
     fn on_quick_craft(
         &mut self,
-        _data: Option<&crate::player::play::GameData>,
+        _data: Option<&soulshale_gamedata::GameData>,
         slot: usize,
         count: i32,
     ) {
@@ -947,7 +947,7 @@ impl MenuSlots for PlayerInventory {
 
     fn quick_move(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         index: usize,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,

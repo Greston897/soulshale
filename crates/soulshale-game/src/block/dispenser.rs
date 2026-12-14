@@ -269,7 +269,7 @@ pub enum Behaviour {
 
 /// `DispenserBlock.getDispenseMethod`: the registered behaviour of the stack's item, else
 /// `getDefaultDispenseMethod`.
-pub fn behaviour_of(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> Behaviour {
+pub fn behaviour_of(data: Option<&soulshale_gamedata::GameData>, stack: &ItemStack) -> Behaviour {
     let id = item::item_id(stack);
     if let Some(b) = registered(id) {
         return b;

@@ -27,7 +27,7 @@ use super::{BlockReader, PlaceContext};
     reason = "same signature as its siblings; Vanilla's counterpart may return null"
 )]
 pub(super) fn state_for_placement(
-    game_data: Option<&crate::player::play::GameData>,
+    game_data: Option<&soulshale_gamedata::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -149,7 +149,7 @@ pub(super) fn state_for_placement(
 
 /// `canSurvive` of the kinds of this group.
 pub(super) fn can_survive(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -356,7 +356,7 @@ fn fire_state(level: &dyn BlockReader, pos: BlockPos) -> BlockState {
 
 /// `BaseFireBlock.getState(level, pos)`: soul fire on soul fire bases, else fire.
 pub(crate) fn base_fire_state(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     level: &dyn BlockReader,
     pos: BlockPos,
 ) -> BlockState {
@@ -551,7 +551,7 @@ mod tests {
 
     #[test]
     fn furnace_faces_the_player() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let (level, pos) = ground();
         for (yaw, facing) in [
             (0.0, "north"),
@@ -573,7 +573,7 @@ mod tests {
 
     #[test]
     fn piston_faces_the_player() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let (level, pos) = ground();
         // Looking down: the nearest direction is down, the piston faces up.
         let c = ctx(&level, "piston", pos, Direction::Up, 10.0, 80.0);
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn observer_faces_away() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let (level, pos) = ground();
         let c = ctx(&level, "observer", pos, Direction::Up, 0.0, 10.0);
         assert_state(
@@ -605,7 +605,7 @@ mod tests {
 
     #[test]
     fn redstone_wire_connects_to_wire() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let (mut level, pos) = ground();
         // A lone wire is a cross.
         let c = ctx(&level, "redstone", pos, Direction::Up, 0.0, 60.0);
@@ -656,7 +656,7 @@ mod tests {
 
     #[test]
     fn repeater_faces_away_and_locks() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let (mut level, pos) = ground();
         let c = ctx(&level, "repeater", pos, Direction::Up, 90.0, 60.0);
         assert_state(
@@ -681,7 +681,7 @@ mod tests {
 
     #[test]
     fn lamp_lit_by_a_redstone_block() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let (mut level, pos) = ground();
         level.set_block(BlockPos::new(1, 65, 0), "redstone_block");
         let c = ctx(&level, "redstone_lamp", pos, Direction::Up, 0.0, 60.0);
@@ -707,7 +707,7 @@ mod tests {
 
     #[test]
     fn hopper_rail_campfire_shulker() {
-        let game_data: Option<&crate::player::play::GameData> = None;
+        let game_data: Option<&soulshale_gamedata::GameData> = None;
         let (mut level, pos) = ground();
         let c = ctx(&level, "hopper", pos, Direction::Up, 0.0, 60.0);
         assert_state(
@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn note_block_instrument_from_neighbours() {
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let (mut level, pos) = ground();
         let c = ctx(&level, "note_block", pos, Direction::Up, 0.0, 60.0);
         assert_state(

@@ -42,7 +42,7 @@ impl Infiniburn {
         }
     }
 
-    fn contains(&self, data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    fn contains(&self, data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
         let blocks = &tags().blocks;
         match self {
             Infiniburn::Overworld => blocks.infiniburn_overworld.contains(state),

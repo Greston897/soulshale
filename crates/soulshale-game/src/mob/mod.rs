@@ -706,7 +706,7 @@ impl Environment {
     /// weather, and which attributes a biome changes.
     pub fn set_attributes(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         inputs: &crate::level::attributes::LevelEnvironment,
     ) {
         use soulshale_gamedata::environment::attr;
@@ -1041,7 +1041,7 @@ impl std::fmt::Debug for Tick<'_, '_> {
 /// is a mob that can control vehicles (not in `#non_controlling_rider`). Player controllers
 /// (saddled horses, pigs, striders) are not mobs and never steer through the AI.
 pub fn controlling_mob_passenger(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     vehicle: EntityId,
 ) -> Option<EntityId> {
@@ -1064,7 +1064,7 @@ pub fn controlling_mob_passenger(
 
 /// `hasControllingPassenger`: a player steers `vehicle` or a mob rider does.
 pub fn has_controlling_passenger(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     vehicle: EntityId,
 ) -> bool {
@@ -1076,7 +1076,7 @@ pub fn has_controlling_passenger(
 
 /// `getControlledVehicle() instanceof Mob`: the mob vehicle `id` steers.
 pub fn controlled_mob_vehicle(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> Option<EntityId> {
@@ -1095,7 +1095,7 @@ pub fn root_vehicle(ents: &Entities, id: EntityId) -> EntityId {
 
 /// The end of the [`controlled_mob_vehicle`] chain from `id` (`getNavigation` recurses).
 pub fn nav_owner(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
     id: EntityId,
 ) -> EntityId {

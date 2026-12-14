@@ -124,7 +124,7 @@ pub fn check_spawn_rules(level: &Level, env: &Environment, pos: BlockPos) -> boo
 
 /// `finalizeSpawn`: the attack cooldown memory and the zombie variant by biome.
 pub fn finalize(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     m: &mut MobData,
     ctx: &SpawnContext<'_>,
 ) {
@@ -311,7 +311,7 @@ pub fn handle_start_jump(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, s
 }
 
 /// `isFood`: taming items for wild adults, the food else.
-fn is_food(data: Option<&crate::player::play::GameData>, m: &MobData, item: u16) -> bool {
+fn is_food(data: Option<&soulshale_gamedata::GameData>, m: &MobData, item: u16) -> bool {
     let tag = if !m.tame && !m.baby {
         soulshale_data::tags::item::NAUTILUS_TAMING_ITEMS
     } else {

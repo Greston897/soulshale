@@ -537,7 +537,7 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
 /// `Some(hurts)`, true for a potion in `#hurts_water_sensitive_entities` (water); `None` for
 /// any other damage.
 pub(crate) fn enderman_potion_hurts(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &crate::entities::Entities,
     direct: Option<EntityId>,
 ) -> Option<bool> {

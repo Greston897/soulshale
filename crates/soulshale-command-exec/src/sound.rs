@@ -6,10 +6,10 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::syntax::{PostEffectOp, SOUND_SOURCES};
 use soulshale_base::RandomSource as _;
 use soulshale_command::Args;
 use soulshale_command::error::CommandError;
-use soulshale_game::commands::{PostEffectOp, SOUND_SOURCES};
 use soulshale_game::player::PlayerData;
 use soulshale_protocol::packets::play::clientbound::{
     PostEffects, SoundDirect, SoundSource, StopSound,

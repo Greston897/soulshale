@@ -444,7 +444,7 @@ impl WorldSurvival {
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn env<'a>(
         &'a mut self,
-        data: Option<&'a soulshale_game::player::play::GameData>,
+        data: Option<&'a soulshale_gamedata::GameData>,
         seeds: &'a soulshale_game::mob::Seeds,
         random: &'a mut LegacyRandom,
         level: &'a LevelState,

@@ -63,7 +63,7 @@ fn items_on_ground(level: &Level) -> usize {
 
 #[test]
 fn registry_matches_bootstrap() {
-    let data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&soulshale_gamedata::GameData> = None;
     assert_eq!(
         behaviour_of(data, &stack(items::ARROW, 1)),
         Behaviour::Projectile

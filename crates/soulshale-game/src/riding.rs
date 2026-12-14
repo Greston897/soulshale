@@ -677,7 +677,7 @@ fn is_animal(kind: soulshale_data::entity::EntityTypeId) -> bool {
 
 /// `positionRider` of every passenger of `vehicle`.
 pub fn position_riders_of(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     vehicle: EntityId,
 ) {
@@ -686,7 +686,7 @@ pub fn position_riders_of(
 
 /// `vehicle.positionRider(passenger)` of one passenger (`Entity.rideTick`).
 pub fn position_rider(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     vehicle: EntityId,
     passenger: EntityId,
@@ -696,7 +696,7 @@ pub fn position_rider(
 
 /// `positionRider` of the passengers of `vehicle` (only `only` when given).
 fn position_riders(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     vehicle: EntityId,
     only: Option<EntityId>,
@@ -775,7 +775,7 @@ fn position_riders(
 /// faces its body and yaw where the boat looks (an animal in a full boat sideways, by the
 /// parity of its id) and `clampHeadRotationToBody`.
 fn boat_turn_mob(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     p: EntityId,
     boat_y_rot: f32,
@@ -824,7 +824,7 @@ fn boat_turn_mob(
 /// Places the passengers of every vehicle after the vehicles moved (`rideTick`): from the
 /// lowest vehicle up (`tickPassenger` places a passenger before its own passengers), so a
 /// stack of riders sits on where its vehicles are now.
-pub fn position_all_riders(data: Option<&crate::player::play::GameData>, ents: &mut Entities) {
+pub fn position_all_riders(data: Option<&soulshale_gamedata::GameData>, ents: &mut Entities) {
     if ents.riding_is_empty() {
         return;
     }
@@ -885,7 +885,7 @@ impl TickWalk {
     /// The next thing to do, `None` when the walk is through.
     pub fn next(
         &mut self,
-        game_data: Option<&crate::player::play::GameData>,
+        game_data: Option<&soulshale_gamedata::GameData>,
         ents: &mut Entities,
         cursor: &mut TickCursor,
     ) -> Option<Walk> {
@@ -911,7 +911,7 @@ impl TickWalk {
     /// walk).
     fn step(
         &mut self,
-        data: Option<&crate::player::play::GameData>,
+        data: Option<&soulshale_gamedata::GameData>,
         ents: &mut Entities,
         cursor: &mut TickCursor,
     ) -> Option<Walk> {

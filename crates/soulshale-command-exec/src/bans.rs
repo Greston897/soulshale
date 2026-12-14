@@ -1,9 +1,9 @@
 //! The ban commands (Vanilla's `BanPlayerCommands`, `BanIpCommands`, `BanListCommands`,
 //! `PardonCommand`, `PardonIpCommand`) and the ban check at login (`canPlayerLogin`).
 
+use crate::syntax::{BanListKind, CommandId};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Parsed};
-use soulshale_game::commands::{BanListKind, CommandId};
 use soulshale_protocol::text::{Arg, Component};
 
 use super::Env;

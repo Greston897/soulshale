@@ -991,7 +991,7 @@ fn memory_poi(t: &Tick<'_, '_>, memory: M, ty: PoiType) -> bool {
 }
 
 /// `#mob_interactable_doors`: wooden and copper doors.
-fn is_mob_door(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+fn is_mob_door(data: Option<&soulshale_gamedata::GameData>, state: BlockState) -> bool {
     crate::block::place::tags::MOB_INTERACTABLE_DOORS.has(data, state)
 }
 

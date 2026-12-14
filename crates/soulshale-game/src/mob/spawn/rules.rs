@@ -161,7 +161,7 @@ fn immune_to(type_id: EntityTypeId, state: BlockState) -> bool {
 
 /// `isValidEmptySpawnBlock` with an empty fluid state.
 fn valid_empty_spawn_block_ignoring_fluid(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     type_id: EntityTypeId,
 ) -> bool {
@@ -333,7 +333,7 @@ pub fn valid_spawn_floor(state: BlockState, type_id: EntityTypeId) -> bool {
 
 /// `NaturalSpawner.isValidEmptySpawnBlock`.
 pub fn valid_empty_spawn_block(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     type_id: EntityTypeId,
 ) -> bool {
@@ -509,7 +509,7 @@ pub fn check_animal_spawn_rules(
 /// Whether a block is in a block tag of the data packs (`false` without data packs, except
 /// the grass block for `#animals_spawnable_on`).
 pub fn in_block_tag(
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     state: BlockState,
     tag: soulshale_data::tags::BlockTag,
 ) -> bool {

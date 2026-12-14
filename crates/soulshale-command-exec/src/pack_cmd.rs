@@ -9,10 +9,10 @@
     clippy::as_conversions
 )]
 
+use crate::syntax::{CommandId, DataPackOp, PackPosition};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, GameValue, Parsed};
 use soulshale_datapack::repository::{self, Pack, PackSource, Position};
-use soulshale_game::commands::{CommandId, DataPackOp, PackPosition};
 use soulshale_protocol::text::{Arg, Color, Component, HoverEvent, NamedColor};
 
 use super::Env;

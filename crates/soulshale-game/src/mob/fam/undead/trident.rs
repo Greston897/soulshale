@@ -51,7 +51,7 @@ pub fn has_foil(item: &ItemStack) -> bool {
 /// The return acceleration of a trident (`getTridentReturnToOwnerAcceleration`: Loyalty).
 pub fn loyalty(
     seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     item: &ItemStack,
 ) -> i32 {
     let combat = crate::mob::attack::combat_data(data);
@@ -655,7 +655,7 @@ pub fn save(d: &MissileData, out: &mut Compound) {
 /// Reads `ThrownTrident` NBT.
 pub fn load(
     seeds: &crate::mob::Seeds,
-    data: Option<&crate::player::play::GameData>,
+    data: Option<&soulshale_gamedata::GameData>,
     d: &mut MissileData,
     tag: &Compound,
 ) {
@@ -764,7 +764,7 @@ mod tests {
     #[test]
     fn trident_nbt_keeps_arrow_state() {
         let seeds = &crate::mob::Seeds::default();
-        let data: Option<&crate::player::play::GameData> = None;
+        let data: Option<&soulshale_gamedata::GameData> = None;
         let mut d = MissileData::new(MissileKind::Trident);
         d.shake = 5;
         d.arrow_hit_sound = true;
