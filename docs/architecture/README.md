@@ -43,29 +43,38 @@ own (not part of the server, loaded only when placed in `plugins/`) in `plugins/
 
 ## Layers
 
-Dependencies point down only. A crate never reaches up or sideways into a crate of its own layer
-that the table below does not name.
+Dependencies point down only: a crate may use crates of its own layer or of lower ones, never of
+a higher one. `cargo xtask lints` checks this against the layer table in
+`xtask/src/layer_check.rs`; a new crate names its layer there.
 
 ```mermaid
 flowchart TB
-    shell["Program shells: soulshale, soulshale-proxy, soulshale-web"]
-    server["Server: soulshale-server (tick loop, world threads, wiring), soulshale-command-exec, soulshale-plugin-bridge, soulshale-server-state"]
-    game["Game: soulshale-game, soulshale-command"]
-    world["World model: soulshale-world, soulshale-worldgen, soulshale-light, soulshale-storage, soulshale-datafix"]
-    edge["Edge: soulshale-net, soulshale-multiversion, soulshale-bedrock"]
-    plugins["Plugins: soulshale-plugin-host, soulshale-abi, soulshale-plugin (SDK)"]
-    formats["Formats and data: soulshale-chunk, soulshale-protocol, soulshale-datapack, soulshale-config, soulshale-nbt, soulshale-data"]
-    base["Foundation: soulshale-base, soulshale-platform, soulshale-macros"]
-    shell --> server
-    server --> game
+    server["Server: soulshale-server (tick loop, world threads, wiring), soulshale-command-exec, soulshale-plugin-bridge, soulshale-server-state, the shells soulshale and soulshale-web, the harness soulshale-test"]
+    edge["Edge: soulshale-net, soulshale-multiversion, soulshale-bedrock, soulshale-proxy"]
+    game["Simulation: soulshale-game"]
+    gamedata["Game data: soulshale-gamedata"]
+    rules["Rules: soulshale-block, soulshale-item, soulshale-worldgen"]
+    data["Data and formats: soulshale-world, soulshale-chunk, soulshale-light, soulshale-storage, soulshale-datafix, soulshale-protocol, soulshale-datapack, soulshale-config, soulshale-data, soulshale-command, soulshale-plugin-host"]
+    base["Foundation: soulshale-base, soulshale-platform, soulshale-macros, soulshale-nbt, soulshale-datagen, soulshale-abi, soulshale-plugin (SDK)"]
     server --> edge
-    server --> plugins
-    game --> world
-    world --> formats
-    edge --> formats
-    plugins --> formats
-    formats --> base
+    server --> game
+    game --> gamedata
+    gamedata --> rules
+    rules --> data
+    data --> base
 ```
+
+The network edge sits above the simulation so that the game can never reach a connection.
+
+Inside `soulshale-game` the same check keeps two kinds of top-level modules apart. The base
+modules (`item`, `tags`, `recipe`, `stats`, `scoreboard`, `seeds`, `poi`, `blocking`,
+`random_sequences`, `item_obfuscation`) use only each other. The simulation modules (`level`,
+`entities`, `block`, `mob`, `player`, `survival`, `menu`, `hooks` and the rest) form one module
+cycle, as Vanilla's own domain does: a block spawns a mob, a mob changes blocks, a player uses
+both. Splitting them into crates would need dynamic calls in the tick or generics that compile
+everything in the top crate. Any other module cycle fails the check. A module that joins the
+cycle, or leaves it, is moved between the two lists in the check by hand, so the cycle can only
+grow by a visible decision.
 
 ## Crates
 
@@ -134,10 +143,11 @@ never split between owning threads.
 | Entities, players included | The world's owner | `Level::entities` (`soulshale_game::entities::Entities` over `soulshale_world::entity`) | Through the level. An entity changing worlds is handed over after the world phase, in world order. |
 | Stored files | The storage service | `soulshale-storage` (`IoPool`, `RegionStore`) | Asynchronous requests from any thread; one owner per region file at a time. |
 | Sockets and connection state | The network runtime | `soulshale-net` | Decoded packets are queued for the player's world; the world writes encoded packets to the connection's sink. |
-| Game data: typed tags, loot tables, enchantments, recipes, trades, mob variants | The server; replaced as a whole on a data pack reload | `GameSlot` in `WorldState::game_data` (`soulshale-server-state`), an `Arc<GameData>` | Each world's owner copies the current `Arc` into its level before it handles a world message (`Level::game_data`); code outside a level gets `&GameData` as an argument or in its context (`Env`, `PlayContext`). Tags are resolved once at load into typed handles and bit sets (`GameData::tags`). |
+| Game data: typed tags, loot tables, enchantments, recipes, trades, mob variants | The server; replaced as a whole on a data pack reload | `GameSlot` in `WorldState::game_data` (`soulshale-server-state`), an `Arc<GameData>` (`soulshale_gamedata::GameData`) | Each world's owner copies the current `Arc` into its level before it handles a world message (`Level::game_data`); code outside a level gets `&GameData` as an argument or in its context (`Env`, `PlayContext`). Tags are resolved once at load into typed handles and bit sets (`GameData::tags`). |
 | Entity, sound and parity seeds | The world's owner | `Level::seeds` (`soulshale_game::seeds::Seeds`) | Through the level and the contexts. Unique seeds come from a lock-free counter; the parity stream of recorded runs is one shared instance the harness hands to all levels of a world. |
 | Configuration | The server | `Config` (`soulshale-config`) | World rules are an `Arc` swapped between ticks on a reload. |
 | Plugin state | Each plugin | `soulshale-plugin-host` | Callbacks run on the owner of their subject with a context ([plugin concepts](../plugins-concepts.md)). |
+| Entity state plugins set (Paper/Bukkit API) | The world's owner | Side tables of `Level::entities`, types in `soulshale_game::plugin_state` | Through the plugin bridge on the world's owner. Only entities that have any keep an entry. |
 
 `Global` is split into named parts, each with the one owner its doc comment names:
 `roster` (login and the player handling), `world` (the level and world handling), `systems`
@@ -248,8 +258,10 @@ fork that uses them merges new versions easily.
 1. **Start from Vanilla.** Find the Vanilla code it models and keep its order of reads, writes
    and random calls. Name the Vanilla method in the doc comment (`ServerLevel.tickChunk`).
 2. **Put it with its owner.** Game logic goes into `soulshale-game`, in the module of its kind
-   (`block/`, `mob/`, `item.rs`, `survival/`, ...), and its state into what owns it: the level, the
-   chunk, the entity's kind store. Wiring into the world's tick (a new step in a phase, packets
+   (`block/`, `mob/`, `survival/`, ...), and its state into what owns it: the level, the
+   chunk, the entity's kind store. What needs no level goes below: item values into
+   `soulshale-item`, data pack definitions and their evaluation into `soulshale-gamedata`, block
+   rules that world generation shares into `soulshale-block`. Wiring into the world's tick (a new step in a phase, packets
    to players) goes into `soulshale-server/src/world/`. Generic world infrastructure without
    gameplay goes into `soulshale-world`.
 3. **Follow the world access rules.** Entity ticks queue their world changes; reads take the
@@ -271,7 +283,8 @@ fork that uses them merges new versions easily.
    crate does not do.
 2. Create `crates/<name>/` with the workspace package fields, `publish = false` and
    `[lints] workspace = true`, and add it to `[workspace.dependencies]` in the root `Cargo.toml`.
-3. Pick its layer: it depends only on crates below it. It reaches the operating system only
+3. Pick its layer and add it to the layer table of `xtask/src/layer_check.rs`: it depends only
+   on crates of its layer or below. It reaches the operating system only
    through `soulshale-platform` (checked by `cargo xtask lints`), and it forbids `unsafe` unless
    `unsafe-baseline.toml` names it.
 4. Add its row to the [crate table](#crates) and, when it is a new kind of seam, to the
