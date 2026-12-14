@@ -1,5 +1,10 @@
 //! The `minecraft:jukebox_song` registry and the songs of music disc items.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_item::ItemStack;
 
 /// A `minecraft:jukebox_song` registry entry (`JukeboxSong`).

@@ -1,6 +1,11 @@
 //! Running the world effects of enchantments ([`soulshale_gamedata::enchant::world`]) on the
 //! level: block changes, summons, explosions, particles and sounds.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 pub use soulshale_gamedata::enchant::world::*;
 
 use crate::level::Level;

@@ -1,6 +1,12 @@
 //! The trial spawner configurations (`TrialSpawnerConfig`, the `minecraft:trial_spawner`
 //! registry): read from the data packs and from block entity NBT.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use std::collections::HashMap;
 
 use serde_json::Value;

@@ -1,5 +1,10 @@
 //! Spawn data of spawners (`SpawnData`, `WeightedList<SpawnData>`): kept as NBT.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use soulshale_base::random::RandomSource;
 use soulshale_data::entity::EntityTypeId;
 use soulshale_item::EquipmentSlot;

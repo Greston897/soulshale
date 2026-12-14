@@ -1,5 +1,10 @@
 //! Game data of the Vanilla data pack for tests (feature `test-support`).
 
+#![allow(
+    clippy::expect_used,
+    reason = "test support: tests fail on a missing Vanilla data pack"
+)]
+
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -11,11 +16,11 @@ use crate::recipe::Recipes;
 pub fn vanilla_data() -> std::sync::Arc<GameData> {
     static DATA: OnceLock<Arc<GameData>> = OnceLock::new();
     let data = DATA.get_or_init(|| {
-        let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
+        let cache = soulshale_platform::env::var_os("SOULSHALE_CACHE").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
             PathBuf::from,
         );
-        let jar = std::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
+        let jar = soulshale_platform::env::var_os("SOULSHALE_SERVER_JAR").map(PathBuf::from);
         let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
             .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
         let packs = soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");

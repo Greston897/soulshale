@@ -19,6 +19,7 @@ soulshale-data.workspace = true
 soulshale-datapack.workspace = true
 soulshale-item.workspace = true
 soulshale-nbt = { workspace = true, features = ["json"] }
+soulshale-platform = { workspace = true, optional = true }
 soulshale-protocol.workspace = true
 soulshale-world.workspace = true
 soulshale-worldgen.workspace = true
@@ -27,7 +28,7 @@ serde_json.workspace = true
 
 [features]
 # The Vanilla game data for the tests of the crates above (`test_support`).
-test-support = []
+test-support = ["dep:soulshale-platform"]
 
 [dev-dependencies]
 soulshale-platform.workspace = true

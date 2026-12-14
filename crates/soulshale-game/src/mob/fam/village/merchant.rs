@@ -353,7 +353,7 @@ fn replenish_offers(level: &Level, ents: &mut Entities, id: EntityId) {
                 None => continue,
                 Some(new) => {
                     replaced =
-                        new.and_then(|n| soulshale_gamedata::trading::nbt::offer_from_snbt(&n))
+                        new.and_then(|n| soulshale_gamedata::trading::nbt::offer_from_snbt(&n));
                 }
             }
         }

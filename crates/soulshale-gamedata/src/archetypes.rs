@@ -1,6 +1,11 @@
 //! The `minecraft:sulfur_cube_archetype` registry (`SulfurCubeArchetype`), read from the data
 //! packs (with the entries and changes of data packs and plugins).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
+)]
+
 use serde_json::Value;
 use soulshale_data::registry::{HolderSetRef, ITEM};
 
