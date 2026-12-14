@@ -554,10 +554,15 @@ impl<S: Strategy> PalettedContainer<S> {
 
     /// The global-palette form of `values`.
     fn direct(values: &[u16]) -> Self {
+        Self::direct_fn(&|i| values[i])
+    }
+
+    /// The global-palette form of the values `value_at` gives.
+    fn direct_fn(value_at: &impl Fn(usize) -> u16) -> Self {
         let bits = S::global_bits();
         Self::wrap(ContainerData::Direct {
             bits,
-            data: bits::pack(S::ENTRIES, bits, |i| u32::from(values[i])),
+            data: bits::pack(S::ENTRIES, bits, |i| u32::from(value_at(i))),
         })
     }
 
@@ -817,6 +822,201 @@ impl<S: Strategy> PalettedContainer<S> {
         *input = rest;
         let (data, _) = head.as_chunks::<8>();
         Self::from_parts(bits, &palette, data)
+    }
+}
+
+impl PalettedContainer<BlockStates> {
+    /// [`Self::from_values`] of a section stored column by column: `column(c)` gives the 16
+    /// states of column `c` (`x + z * 16`) bottom up. Reads the columns in order, where the
+    /// runs of equal states are long, and puts the palette into the order the states first
+    /// occur in index order afterwards. `counts` (zeroed) gets how often each palette entry
+    /// occurs for the single and the indirect form.
+    pub fn from_columns_counted<'a>(
+        column: impl Fn(usize) -> &'a [u16; 16],
+        counts: &mut [u32; 256],
+    ) -> Self {
+        if let Some(container) = Self::nibbles_from_columns(&column, counts) {
+            return container;
+        }
+        counts.fill(0);
+        Self::wide_from_columns(&column, counts)
+    }
+
+    /// [`Self::from_columns_counted`] for at most 16 states: per row of 16 columns (one Z),
+    /// each column's 4-bit indices go straight into the 16 words of the row (one per Y); a
+    /// column of one state is written in one step. `None` for more than 16 states.
+    fn nibbles_from_columns<'a>(
+        column: &impl Fn(usize) -> &'a [u16; 16],
+        counts: &mut [u32; 256],
+    ) -> Option<Self> {
+        // Palette in the order found, the lowest index each entry occurs at, and the current
+        // run of equal states (palette index, length).
+        let mut found: Vec<u16> = Vec::with_capacity(16);
+        let mut first = [u16::MAX; 16];
+        let mut last = column(0)[0];
+        found.push(last);
+        let (mut last_id, mut run) = (0usize, 0u32);
+        let mut words = [0u64; 256];
+        for z in 0..16 {
+            let mut row = [0u64; 16];
+            for x in 0..16 {
+                let c = z << 4 | x;
+                let states = column(c);
+                let shift = x * 4;
+                let bottom = states[0];
+                if states
+                    .iter()
+                    .fold(0, |differ, &state| differ | (state ^ bottom))
+                    == 0
+                {
+                    if bottom != last {
+                        counts[last_id] += run;
+                        run = 0;
+                        last = bottom;
+                        last_id = nibble_id(&mut found, bottom)?;
+                    }
+                    run += 16;
+                    first[last_id] = first[last_id].min(c as u16);
+                    let bits = (last_id as u64) << shift;
+                    for word in &mut row {
+                        *word |= bits;
+                    }
+                    continue;
+                }
+                for (y, &state) in states.iter().enumerate() {
+                    // A run's lowest index is where it starts, or where it enters a column.
+                    if state != last {
+                        counts[last_id] += run;
+                        run = 0;
+                        last = state;
+                        last_id = nibble_id(&mut found, state)?;
+                        first[last_id] = first[last_id].min((y << 8 | c) as u16);
+                    } else if y == 0 {
+                        first[last_id] = first[last_id].min(c as u16);
+                    }
+                    run += 1;
+                    row[y] |= (last_id as u64) << shift;
+                }
+            }
+            for (y, word) in row.into_iter().enumerate() {
+                words[y << 4 | z] = word;
+            }
+        }
+        counts[last_id] += run;
+        if found.len() == 1 {
+            return Some(Self::new(found[0]));
+        }
+        // Vanilla's palette order: by first occurrence in index order.
+        let mut order: Vec<usize> = (0..found.len()).collect();
+        order.sort_unstable_by_key(|&id| first[id]);
+        let mut remap = [0u8; 16];
+        let found_counts: [u32; 16] = std::array::from_fn(|id| counts[id]);
+        for (new, &old) in order.iter().enumerate() {
+            remap[old] = new as u8;
+            counts[new] = found_counts[old];
+        }
+        let palette: Vec<u16> = order.iter().map(|&old| found[old]).collect();
+        let data: Box<[Word]> = if order.iter().enumerate().all(|(new, &old)| new == old) {
+            words.iter().map(|word| word.to_be_bytes()).collect()
+        } else {
+            let pairs: [u8; 256] = std::array::from_fn(|b| remap[b & 15] | remap[b >> 4] << 4);
+            words
+                .iter()
+                .map(|word| {
+                    let bytes = word.to_le_bytes().map(|b| pairs[usize::from(b)]);
+                    u64::from_le_bytes(bytes).to_be_bytes()
+                })
+                .collect()
+        };
+        Some(Self::wrap(ContainerData::Indirect {
+            bits: 4,
+            palette,
+            data,
+        }))
+    }
+
+    /// [`Self::from_columns_counted`] for any number of states.
+    fn wide_from_columns<'a>(
+        column: &impl Fn(usize) -> &'a [u16; 16],
+        counts: &mut [u32; 256],
+    ) -> Self {
+        const ENTRIES: usize = 4096;
+        // Palette indices in index order (`(y << 8) | column`), palette in the order found,
+        // and the lowest index each entry occurs at.
+        let mut indices = [0u8; ENTRIES];
+        let mut found: Vec<u16> = Vec::with_capacity(16);
+        let mut first = [u16::MAX; 256];
+        let mut last = column(0)[0];
+        found.push(last);
+        let mut last_id = 0usize;
+        let mut run = 0usize;
+        for c in 0..256 {
+            let states = column(c);
+            for (y, &value) in states.iter().enumerate() {
+                let index = (y << 8) | c;
+                if value != last {
+                    counts[last_id] += ((c << 4 | y) - run) as u32;
+                    run = c << 4 | y;
+                    last = value;
+                    last_id = match find(&found, value) {
+                        Some(id) => id,
+                        None if found.len() < 256 => {
+                            found.push(value);
+                            found.len() - 1
+                        }
+                        None => {
+                            counts.fill(0);
+                            return Self::direct_fn(&|i| column(i & 255)[i >> 8]);
+                        }
+                    };
+                    // A run's lowest index is where it starts, or where it enters a column.
+                    first[last_id] = first[last_id].min(index as u16);
+                } else if y == 0 {
+                    first[last_id] = first[last_id].min(index as u16);
+                }
+                indices[index] = last_id as u8;
+            }
+        }
+        counts[last_id] += (ENTRIES - run) as u32;
+        if found.len() == 1 {
+            return Self::new(found[0]);
+        }
+        // Vanilla's palette order: by first occurrence in index order.
+        let mut order: Vec<u8> = (0..=u8::MAX).take(found.len()).collect();
+        order.sort_unstable_by_key(|&id| first[usize::from(id)]);
+        let mut remap = [0u8; 256];
+        let mut sorted = [0u32; 256];
+        let palette: Vec<u16> = order
+            .iter()
+            .enumerate()
+            .map(|(new, &old)| {
+                remap[usize::from(old)] = new as u8;
+                sorted[new] = counts[usize::from(old)];
+                found[usize::from(old)]
+            })
+            .collect();
+        *counts = sorted;
+        let needed = (palette.len() - 1).bit_width() as u8;
+        let bits = BlockStates::indirect_bits(needed).unwrap_or(8).max(needed);
+        Self::wrap(ContainerData::Indirect {
+            bits,
+            data: bits::pack(ENTRIES, bits, |i| u32::from(remap[usize::from(indices[i])])),
+            palette,
+        })
+    }
+}
+
+/// The index of `value` in a palette of at most 16 entries, added if missing; `None` if it
+/// would need a 17th.
+#[inline]
+fn nibble_id(palette: &mut Vec<u16>, value: u16) -> Option<usize> {
+    match find(palette, value) {
+        Some(id) => Some(id),
+        None if palette.len() < 16 => {
+            palette.push(value);
+            Some(palette.len() - 1)
+        }
+        None => None,
     }
 }
 

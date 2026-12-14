@@ -138,6 +138,37 @@ impl Section {
         Ok(section)
     }
 
+    /// A section of block states stored column by column (`column(c)`: the 16 states of column
+    /// `x + z * 16` bottom up, [`PalettedContainer::from_columns_counted`]) and `biomes`; the
+    /// summary is counted while the palette is built.
+    #[inline]
+    pub fn from_columns<'a>(
+        column: impl Fn(usize) -> &'a [BlockStateId; 16],
+        biomes: PalettedContainer<BlockBiomes>,
+    ) -> Self {
+        let mut counts = [0u32; 256];
+        let blocks = PalettedContainer::from_columns_counted(column, &mut counts);
+        let mut section = Self {
+            blocks,
+            biomes,
+            summary: SectionSummary::default(),
+        };
+        match section.blocks.data() {
+            ContainerData::Indirect { palette, .. } => {
+                for (&state, &count) in palette.iter().zip(&counts) {
+                    if count > 0 {
+                        section.summary.add(
+                            facts::block_flags(state),
+                            u16::try_from(count).unwrap_or(u16::MAX),
+                        );
+                    }
+                }
+            }
+            _ => section.recalculate_summary(),
+        }
+        section
+    }
+
     /// A section from containers; the summary is computed.
     pub fn from_containers(
         blocks: PalettedContainer<BlockStates>,

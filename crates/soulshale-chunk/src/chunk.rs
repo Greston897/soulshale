@@ -6,6 +6,7 @@
 use soulshale_base::jcast;
 use std::sync::Arc;
 
+use crate::container::PalettedContainer;
 use crate::dense::{DenseBlocks, SectionBlocks};
 use crate::facts::{self, BiomeId, BlockStateId};
 use crate::heightmap::{Heightmap, HeightmapKind, Heightmaps};
@@ -281,8 +282,14 @@ impl Chunk {
             return false;
         };
         for (index, section) in self.sections.iter_mut().enumerate() {
-            let blocks = dense.pack_section(index);
-            *section = Arc::new(Section::from_containers(blocks, section.biomes().clone()));
+            // The biomes move over unless a snapshot shares the section.
+            match Arc::get_mut(section) {
+                Some(own) => {
+                    let biomes = std::mem::replace(own.biomes_mut(), PalettedContainer::new(0));
+                    *own = dense.pack_section(index, biomes);
+                }
+                None => *section = Arc::new(dense.pack_section(index, section.biomes().clone())),
+            }
         }
         self.hot = HotSections::of(&self.sections);
         true

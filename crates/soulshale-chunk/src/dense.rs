@@ -17,7 +17,7 @@ use soulshale_base::jcast;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use crate::container::{BlockStates, PalettedContainer};
+use crate::container::{BlockBiomes, PalettedContainer};
 use crate::facts::{self, BlockStateId};
 use crate::section::Section;
 
@@ -322,14 +322,14 @@ impl DenseBlocks {
         }
     }
 
-    /// The paletted block container of `section` (palette in entry order of first occurrence).
-    pub fn pack_section(&self, section: usize) -> PalettedContainer<BlockStates> {
+    /// `section` paletted with `biomes` (palette in entry order of first occurrence), read
+    /// column by column ([`Section::from_columns`]).
+    pub fn pack_section(&self, section: usize, biomes: PalettedContainer<BlockBiomes>) -> Section {
         if self.is_air(section) {
-            return PalettedContainer::new(AIR);
+            return Section::from_containers(PalettedContainer::new(AIR), biomes);
         }
-        let mut scratch = [AIR; ENTRIES];
-        self.copy_section(section, &mut scratch);
-        PalettedContainer::from_values(&scratch)
+        let columns = self.sections[section].as_chunks::<16>().0;
+        Section::from_columns(|c| &columns[c], biomes)
     }
 
     /// A read view of `section`.
