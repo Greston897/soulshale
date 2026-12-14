@@ -10,7 +10,7 @@
 //   zip.exportTo(id, writable, { what }) / exportFile(id, { what }) / importFrom(id, file)
 //   folder.attach(id, handle) / detach(id) / sync(id) / status(id) / permit(id) / resolve(id, keep, { backup })
 //   tunnel.captcha(id)                     null, or { url, ticket, solved() } before a start
-//   start(id, { eulaAccepted, memoryMiB, tunnelTicket, onOutput, onEvent, onExit }) → session
+//   start(id, { eulaAccepted, memoryMiB, tunnelTicket, relay, onOutput, onEvent, onExit }) → session
 //   session.send(line) / complete(text) / stop() / save() / kill() / running
 //   defaults({ memoryMiB })                the memory (512/1024/1536/2048), cores, view distance
 //
@@ -54,6 +54,10 @@ const PRODUCTION = {
   // The relay's captcha page and its state (served by its gateway).
   captcha: 'https://tunnel.soulshale.org:25581',
 };
+// The production relay's domain, and the certificate names of its relays (`<id>.relays.<domain>`):
+// the only gateways a page may prefer (`start({ relay })`).
+const RELAY_DOMAIN = 'tunnel.soulshale.org';
+const RELAY_NODE = /^[a-z0-9](?:[a-z0-9-]{0,14}[a-z0-9])?\.relays\.tunnel\.soulshale\.org$/;
 const DEVELOPER = ['localhost', '127.0.0.1', '[::1]'].includes(globalThis.location?.hostname);
 let endpoints = { ...PRODUCTION };
 let developerEnv = {};
@@ -337,7 +341,15 @@ export const servers = {
 // ----- runs -----
 
 // The storage, mounts and environment of a run of the server `value`.
-function runOptions(value, { memoryMiB, env = {} }) {
+// The gateway of the relay the page chose for the tunnel, tried before the domain's (see
+// kernel.js); only one of the production relay's own names, and not when a developer page
+// changed the gateway.
+function preferredGateway(relay) {
+  if (typeof relay !== 'string' || !RELAY_NODE.test(relay) || endpoints.gateway !== PRODUCTION.gateway) return null;
+  return { host: RELAY_DOMAIN, url: `wss://${relay}:25581/` };
+}
+
+function runOptions(value, { memoryMiB, env = {}, relay }) {
   const { pages, cores, budgetMiB } = defaults({ memoryMiB });
   return {
     maximum: pages,
@@ -358,6 +370,7 @@ function runOptions(value, { memoryMiB, env = {} }) {
       ...env,
     },
     gateway: endpoints.gateway,
+    preferredGateway: preferredGateway(relay),
     apiRelay: endpoints.apiRelay,
     spawn: (kind) => new Worker(new URL(`./${kind}.js`, import.meta.url), { type: 'module' }),
     channel: () => {
@@ -418,9 +431,11 @@ export const settings = {
 // like Vanilla when it does not hold that yet; without it a server whose `eula.txt` does not
 // accept the EULA is refused (`eula`), as Vanilla refuses to start. Calls `onOutput(text, stream)`, `onEvent(event)` (the web shell's status events and
 // the runtime's own: { event: 'storage', ...estimate }, { event: 'folder', state, ... }) and
-// `onExit(code, error)`. Throws a RuntimeError: `busy` (another tab), `another-running`
-// (another server runs in this browser), `folder-conflict` (see folder.resolve).
-export async function start(id, { eulaAccepted = false, memoryMiB, tunnelTicket, onOutput = () => {}, onEvent = () => {}, onExit = () => {} } = {}) {
+// `onExit(code, error)`. `relay`: the certificate name of the relay the page measured best
+// (`<id>.relays.tunnel.soulshale.org`); the tunnel goes through its gateway while that answers.
+// Throws a RuntimeError: `busy` (another tab), `another-running` (another server runs in this
+// browser), `folder-conflict` (see folder.resolve).
+export async function start(id, { eulaAccepted = false, memoryMiB, tunnelTicket, relay, onOutput = () => {}, onEvent = () => {}, onExit = () => {} } = {}) {
   if (sessions.has(id)) throw new RuntimeError('running', 'The server is already running.');
   const value = await meta(id);
   const running = await hold('soulshale:running');
@@ -570,7 +585,7 @@ async function launch(value, { memoryMiB, tunnelTicket, compiledModule, limits, 
   server = await startServer({
     module: compiledModule,
     limits,
-    ...runOptions(value, { memoryMiB, env: tunnelTicket ? { SOULSHALE_TUNNEL_TICKET: tunnelTicket } : {} }),
+    ...runOptions(value, { memoryMiB, env: tunnelTicket ? { SOULSHALE_TUNNEL_TICKET: tunnelTicket } : {}, relay }),
     onOutput: (text, stream) => {
       notify('output', text);
       onOutput(text, stream);

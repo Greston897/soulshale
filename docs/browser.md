@@ -84,7 +84,10 @@ Errors are `RuntimeError`s with a `code` (`eula`, `busy`, `another-running`, `ru
   `folder-conflict`; `folder.resolve` keeps the other side (`world-conflict-<time>/` in the
   folder, or a ZIP backup). A file the mirror never wrote is never removed.
 - **Endpoints:** the relay is fixed; `rt.configure({ gateway, apiRelay, env })` works only on
-  `localhost` (the developer page's `?gateway=` and `?api-relay=`).
+  `localhost` (the developer page's `?gateway=` and `?api-relay=`). `rt.start(id, { relay })`
+  may name one relay of the production cluster (`<id>.relays.tunnel.soulshale.org`, the page
+  measures them through the gateway's `/relays` and `/ping`): the tunnel and its streams go
+  through that relay's gateway, and through the domain's once it fails to open.
 
 ## How it works
 

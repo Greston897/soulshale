@@ -23,6 +23,9 @@ const SEND_LIMIT = 4 << 20;
 let memory;
 let storage;
 let gateway = 'wss://{host}:25581/';
+// The gateway of the relay chosen for streams to `host` (`{ host, url }`), tried before
+// `gateway`; dropped for the session once it fails, so a stream then goes the usual way.
+let preferred = null;
 // Mojang's APIs answer browsers without CORS headers: their requests go through the relay's
 // gateway (`<apiRelay><encoded URL>`, a plain GET) when `apiRelay` is set.
 const CORS_LESS = new Set(['sessionserver.mojang.com', 'api.minecraftservices.com', 'api.mojang.com']);
@@ -47,6 +50,7 @@ onMessage(port, async (message) => {
     const init = message.init;
     memory = init.memory;
     gateway = init.gateway || gateway;
+    preferred = init.preferredGateway?.url ? init.preferredGateway : null;
     apiRelay = init.apiRelay || '';
     storage = await mounted(init.storage, init.mounts ?? []);
     fds.set(0, { kind: 'stdin' });
@@ -533,6 +537,18 @@ const CONNECT_RETRY_MS = 1000;
 function connect(hostPtr, hostLen, portNumber, fdPtr) {
   const host = readString(hostPtr, hostLen);
   const url = gateway.replaceAll('{host}', host).replaceAll('{port}', String(u32(portNumber)));
+  if (preferred?.host !== host) return dial(url, fdPtr);
+  return dial(preferred.url, fdPtr, PREFERRED_TIMEOUT_MS).then((errno) => {
+    if (errno === E.SUCCESS) return errno;
+    preferred = null;
+    return dial(url, fdPtr);
+  });
+}
+
+// How long the preferred gateway may take before the usual one is tried.
+const PREFERRED_TIMEOUT_MS = 8000;
+
+function dial(url, fdPtr, timeoutMs = 15000) {
   return new Promise((done) => {
     let ws = null;
     let ended = false;
@@ -545,7 +561,7 @@ function connect(hostPtr, hostLen, portNumber, fdPtr) {
     const timer = setTimeout(() => {
       ws?.close();
       end(E.TIMEDOUT);
-    }, 15000);
+    }, timeoutMs);
     const open = (retries) => {
       try {
         ws = new WebSocket(url);
