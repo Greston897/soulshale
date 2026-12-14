@@ -438,7 +438,8 @@ struct Task {
     joins: Arc<AtomicU64>,
     /// Id of the relay used last.
     previous: Mutex<String>,
-    /// The control protocol version of the hello ([`VERSION`] after a relay refused the newer).
+    /// The control protocol version of the hello ([`VERSION`] after a relay refused the newer,
+    /// until the next attempt).
     version: AtomicU16,
     /// The last relay connection that came online (streams carry it, see
     /// [`crate::ClientDetails::tunnel`]).
@@ -615,7 +616,15 @@ impl Task {
             return End::Next("no other relay takes it".into(), Duration::ZERO);
         }
         for candidate in list {
-            match self.attempt(&candidate, &config, moving.as_ref()).await {
+            // The newer protocol first, every time: a relay that refused it may have been
+            // updated since (else the tunnel could never move again until a restart).
+            self.version.store(VERSION_MOVE, Ordering::Relaxed);
+            let mut end = self.attempt(&candidate, &config, moving.as_ref()).await;
+            if self.version.load(Ordering::Relaxed) == VERSION && matches!(end, End::Next(..)) {
+                // A relay before the Move message refused the newer hello: at once the older.
+                end = self.attempt(&candidate, &config, moving.as_ref()).await;
+            }
+            match end {
                 End::Next(error, wait) => {
                     log::info!("Tunnel: relay {}: {error}", candidate.label());
                     failure = End::Retry(error, wait);
