@@ -1251,48 +1251,6 @@ pub fn teleport_to_owner_if_far(t: &mut Tick<'_, '_>) {
     }
 }
 
-/// The nearest live, non-spectator player within `range` of the mob that `test` accepts
-/// (`getNearestPlayer(forNonCombat().range(range))`).
-pub fn nearest_player(
-    t: &mut Tick<'_, '_>,
-    range: f64,
-    test: impl Fn(&crate::player::PlayerData) -> bool,
-) -> Option<EntityId> {
-    let p = t.pos();
-    let area = soulshale_base::Aabb::new(
-        p.x - range,
-        p.y - range,
-        p.z - range,
-        p.x + range,
-        p.y + range,
-        p.z + range,
-    );
-    let mut ids = std::mem::take(&mut t.cx.ids);
-    ids.clear();
-    t.ents.store.for_each_in(&area, true, |id| ids.push(id));
-    let mut best: Option<(EntityId, f64)> = None;
-    for &id in &ids {
-        let Some(pd) = t.ents.player(id) else {
-            continue;
-        };
-        if pd.survival.is_dead_or_dying()
-            || pd.game_mode == soulshale_config::GameMode::Spectator
-            || !test(pd)
-        {
-            continue;
-        }
-        let Some(e) = t.ents.store.get(id) else {
-            continue;
-        };
-        let d = e.pos().distance_to_sqr(p);
-        if d <= range * range && best.is_none_or(|(_, b)| d < b) {
-            best = Some((id, d));
-        }
-    }
-    t.cx.ids = ids;
-    best.map(|(id, _)| id)
-}
-
 /// Whether a player holds a matching stack in either hand.
 pub fn holds(pd: &crate::player::PlayerData, test: impl Fn(&ItemStack) -> bool) -> bool {
     [

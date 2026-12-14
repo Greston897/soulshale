@@ -708,17 +708,41 @@ fn jump_from_ground(t: &mut Tick<'_, '_>) {
     };
     let mut power = t.mob_ref().attrs.jump_strength as f32 * multiplier * block_jump_factor(t)
         + t.mob_ref().effects.jump_boost_power();
-    if power <= 1.0e-5 {
+    // `AbstractCubeMob.jumpFromGround` (and `MagmaCube`'s): the jump power replaces the
+    // vertical motion, even a faster upward one (a knock-up just before the jump), and
+    // jumps however weak it is.
+    let cube = matches!(
+        t.mob_ref().kind,
+        super::Kind::Slime | super::Kind::MagmaCube | super::Kind::SulfurCube
+    );
+    if power <= 1.0e-5 && !cube {
         return;
     }
     if t.mob_ref().kind.family() != super::Family::Classic {
         power += super::fam::jump_power_bonus(t.mob_ref());
     }
     let v = t.velocity();
-    t.set_velocity(Vec3::new(v.x, f64::from(power).max(v.y), v.z));
+    let y = if cube {
+        f64::from(power)
+    } else {
+        f64::from(power).max(v.y)
+    };
+    t.set_velocity(Vec3::new(v.x, y, v.z));
     t.core_mut().set_flags(EntityFlags::HAS_IMPULSE, true);
     if rabbit {
         super::fam::companion::rabbit::after_jump(t);
+    } else if t.mob_ref().kind == super::Kind::Sniffer {
+        sniffer_after_jump(t);
+    }
+}
+
+/// `Sniffer.jumpFromGround` after the jump: a push forwards when it jumps from standing.
+fn sniffer_after_jump(t: &mut Tick<'_, '_>) {
+    if t.mob_ref().move_ctl.speed_modifier > 0.0 {
+        let v = t.velocity();
+        if v.x * v.x + v.z * v.z < 0.01 {
+            move_relative(t, 0.1, Vec3::new(0.0, 0.0, 1.0));
+        }
     }
 }
 

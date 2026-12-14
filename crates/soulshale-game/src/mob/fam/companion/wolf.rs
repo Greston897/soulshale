@@ -590,7 +590,9 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             !t.mob_ref().tame && strength >= t.mob().random.next_int_bounded(5)
         }
         Goal::Beg { player, .. } => {
-            *player = super::nearest_player(t, 8.0, |_| true);
+            // `getNearestPlayer(TargetingConditions.forNonCombat().range(8), wolf)`: the
+            // visibility and the line of sight count.
+            *player = crate::mob::goals::nearest_player(t, false, 8.0, true);
             player.is_some_and(|p| t.ents.player(p).is_some_and(interesting))
         }
     }

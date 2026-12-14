@@ -101,10 +101,13 @@ pub fn stream(
             apply_in(world.as_mut(), scenario, op, true, &mut feedback)?;
             acted = true;
         }
+        world.client_end()?;
+        // Vanilla handles a packet action at once, before the light of the tick's actions
+        // settles; this world handles the packets with the clients' tick end, so their block
+        // changes (a placed torch) settle after it.
         if acted {
             world.settle_light();
         }
-        world.client_end()?;
         world.step();
         let mut frame = observe(
             world.as_mut(),

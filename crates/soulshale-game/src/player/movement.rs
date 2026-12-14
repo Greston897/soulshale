@@ -1006,6 +1006,7 @@ impl Movement {
             movement: answer.movement,
             vertical: moved_vertically,
             below: answer.below,
+            delta: answer.delta,
         };
         (
             answer.allowed,

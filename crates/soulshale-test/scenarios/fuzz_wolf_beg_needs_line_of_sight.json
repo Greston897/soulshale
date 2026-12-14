@@ -1,0 +1,94 @@
+{
+  "description": "Random parity scenario (#132), seed 18041: a player takes food in hand behind a sand block; a wolf only begs at a player it can see (BegGoal targeting conditions).",
+  "tier": "fast",
+  "time": 13000,
+  "difficulty": "hard",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 30,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        5,
+        -58,
+        1
+      ],
+      "block": "minecraft:sand"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        3.5,
+        -60.0,
+        3.5
+      ],
+      "rot": [
+        225.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:oak_log",
+          8
+        ],
+        [
+          1,
+          "minecraft:cooked_beef",
+          4
+        ],
+        [
+          2,
+          "minecraft:bone_meal",
+          8
+        ],
+        [
+          25,
+          "minecraft:stone_pickaxe",
+          1
+        ]
+      ],
+      "food": 18
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:wolf",
+      "pos": [
+        5.5,
+        -60,
+        0.5
+      ],
+      "rot": [
+        270.0,
+        0.0
+      ],
+      "seed": 876467,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 29,
+      "op": "packet",
+      "entity": "p",
+      "packet": "set_carried_item",
+      "data": "0001",
+      "what": "SetCarriedItem { slot: 1 }"
+    }
+  ]
+}

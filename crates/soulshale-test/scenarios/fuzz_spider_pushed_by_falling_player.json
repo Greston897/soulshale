@@ -1,0 +1,118 @@
+{
+  "description": "Random parity scenario (#132), seed 18006: a player steps off a sand pillar next to a leaping spider; the server motion stops at the move collision, so the player's server-side step still reaches the spider and pushes it.",
+  "tier": "fast",
+  "time": 18000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 61,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -60,
+        5
+      ],
+      "block": "minecraft:sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -59,
+        5
+      ],
+      "block": "minecraft:sand"
+    },
+    {
+      "op": "set",
+      "pos": [
+        10,
+        -58,
+        5
+      ],
+      "block": "minecraft:sand"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        10.5,
+        -56.0,
+        5.5
+      ],
+      "rot": [
+        135.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:wheat",
+          8
+        ],
+        [
+          10,
+          "minecraft:torch",
+          16
+        ]
+      ],
+      "food": 11
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:spider",
+      "pos": [
+        9.5,
+        -60,
+        1.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 802363,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 32,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4025000000000000c04c800000000000401600000000000001",
+      "what": "MovePlayerPos { x: 10.5, y: -57.0, z: 5.5, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 56,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "40232cf859560fd2c04c8a0902de00d2401259f0b2ac1fa400",
+      "what": "MovePlayerPos { x: 9.587832252269354, y: -57.0784, z: 4.587832252269354, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 61,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4021a7c74e731d01c04d4bda76fc9b9e400e9f1d39cc740400",
+      "what": "MovePlayerPos { x: 8.827692462493816, y: -58.59260451635713, z: 3.8276924624938164, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    }
+  ]
+}

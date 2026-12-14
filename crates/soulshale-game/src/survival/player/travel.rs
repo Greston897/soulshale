@@ -368,57 +368,14 @@ fn simulate_move(
     }
     // `isLocalInstanceAuthoritative` is false for players on the server: their fall damage
     // comes with their movement packets only.
-    let crouching = entity.as_ref().flags().contains(EntityFlags::CROUCHING);
-    if moved_vertically && vertical || horizontal {
-        let mut v = entity.as_ref().velocity();
-        // `restituteMovementAfterCollisions` (Java's signed zeros): players bounce on the
-        // blocks below them (beds, slime) unless they sneak.
-        let current = v;
-        if x_collision {
-            v.x = -v.x * 0.0;
-        }
-        if z_collision {
-            v.z = -v.z * 0.0;
-        }
-        if vertical {
-            let gravity = player_gravity(entity, player);
-            let below = entity.as_ref().pos();
-            let effect_state = env.blocks.block_state(on_pos(env, player, below, 0.2));
-            let restitution = match effect_state {
-                Some(state)
-                    if delta.y < 0.0
-                        && -current.y > gravity
-                        && !crouching
-                        && !crate::block::block_tags().suppresses_bounce.contains(state) =>
-                {
-                    bounce_restitution(state)
-                }
-                _ => 0.0,
-            };
-            v.y = if restitution > 0.0 {
-                let portion = movement.y / current.y;
-                let drag = 1.0 + portion * (f64::from(0.98_f32) - 1.0);
-                (portion * gravity - current.y) * drag * restitution
-            } else {
-                // `(0.0 - y) * 1.0 * 0.0`: a resting `+0.0` stays `+0.0`.
-                (0.0 - current.y) * 0.0
-            };
-            if restitution > 0.0 {
-                if effect_state
-                    .is_some_and(|s| s.block() == soulshale_data::block::ids::SHELF_MUSHROOM)
-                {
-                    shelf_mushroom_bounce(env.out, below);
-                }
-                player.survival.game_events.push((
-                    crate::level::game_event::events().bounce,
-                    below,
-                    None,
-                ));
-            }
-        }
-        entity.set_velocity(v);
-    }
+    let collided = Collided {
+        x: x_collision,
+        z: z_collision,
+        vertical: moved_vertically && vertical,
+        below: delta.y < 0.0,
+    };
     let to = entity.as_ref().pos();
+    restitute_after_collisions(entity, player, env, collided, (to, movement));
     if emits_movement(player, entity.as_ref().flags(), on_ground) {
         let mv = MoveRecord {
             from,
@@ -451,6 +408,88 @@ fn simulate_move(
     entity.set_velocity(v.multiply(f64::from(factor), 1.0, f64::from(factor)));
 }
 
+/// The axes `Entity.move` of a player collided on.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Collided {
+    /// `xCollision` and `zCollision`.
+    pub(super) x: bool,
+    pub(super) z: bool,
+    /// `movedVertically && verticalCollision`.
+    pub(super) vertical: bool,
+    /// The move went down (with `vertical`: `verticalCollisionBelow`).
+    pub(super) below: bool,
+}
+
+/// `Entity.restituteMovementAfterCollisions` at the end of a player's `Entity.move` (the
+/// server's own move or a client's move packet, `MoverType.PLAYER`), with `pos` where
+/// `movement` took the player: the colliding axes stop, or bounce back by the player's
+/// bounciness (none while sneaking); landing fast enough on a bed, slime block or shelf
+/// mushroom bounces it up (not on `suppresses_bounce` blocks). Java's signed zeros stay.
+pub(super) fn restitute_after_collisions(
+    entity: &mut EntityMut<'_>,
+    player: &mut PlayerData,
+    env: &mut Env<'_>,
+    c: Collided,
+    (pos, movement): (Vec3, Vec3),
+) {
+    if !(c.vertical || c.x || c.z) {
+        return;
+    }
+    let crouching = entity.as_ref().flags().contains(EntityFlags::CROUCHING);
+    let own = if crouching {
+        0.0
+    } else {
+        crate::mob::attack::player_data_attribute(player, "minecraft:bounciness", 0.0, 0.0, 1.0)
+    };
+    let current = entity.as_ref().velocity();
+    let mut v = current;
+    if c.x {
+        v.x = -current.x * own;
+    }
+    if c.z {
+        v.z = -current.z * own;
+    }
+    let effect = on_pos(env, player, pos, 0.2);
+    let effect_state = env.blocks.block_state(effect);
+    let mut bounced = own > 0.0 && (c.x || c.z);
+    if c.vertical {
+        let gravity = player_gravity(entity, player);
+        let restitution = if c.below {
+            match effect_state {
+                Some(state)
+                    if -current.y > gravity
+                        && !crouching
+                        && !crate::block::block_tags().suppresses_bounce.contains(state) =>
+                {
+                    own.max(bounce_restitution(state))
+                }
+                _ => 0.0,
+            }
+        } else {
+            own
+        };
+        v.y = if restitution > 0.0 {
+            bounced = true;
+            let portion = movement.y / current.y;
+            let drag = 1.0 + portion * (f64::from(0.98_f32) - 1.0);
+            (portion * gravity - current.y) * drag * restitution
+        } else {
+            // `(0.0 - y) * 1.0 * 0.0`: a resting `+0.0` stays `+0.0`.
+            (0.0 - current.y) * 0.0
+        };
+    }
+    if bounced {
+        if effect_state.is_some_and(|s| s.block() == soulshale_data::block::ids::SHELF_MUSHROOM) {
+            shelf_mushroom_bounce(env.out, pos);
+        }
+        player
+            .survival
+            .game_events
+            .push((crate::level::game_event::events().bounce, pos, None));
+    }
+    entity.set_velocity(v);
+}
+
 /// `Block.getBounceRestitution` of the block a living entity lands on.
 fn bounce_restitution(state: soulshale_data::block::BlockState) -> f64 {
     use soulshale_data::block::ids;
@@ -467,7 +506,7 @@ fn bounce_restitution(state: soulshale_data::block::BlockState) -> f64 {
 }
 
 /// `Math.abs(a - b) < 1.0E-5F` as `Mth.equal`.
-fn java_equal(a: f64, b: f64) -> bool {
+pub(super) fn java_equal(a: f64, b: f64) -> bool {
     (b - a).abs() < f64::from(1.0e-5_f32)
 }
 

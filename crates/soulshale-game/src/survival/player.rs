@@ -756,6 +756,8 @@ pub struct MoveCollision {
     pub vertical: bool,
     /// `verticalCollisionBelow`: the move landed on something.
     pub below: bool,
+    /// The motion `Entity.move` collided (after `maybeBackOffFromEdge`).
+    pub delta: Vec3,
 }
 
 pub(crate) fn block_pos(v: Vec3) -> BlockPos {
