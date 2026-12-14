@@ -126,8 +126,7 @@ impl GameWorld {
 
     /// One round of [`GameWorld::handle_clients`]; `resume`: only the packets that waited.
     fn client_round(&mut self, resume: bool) -> Result<(), String> {
-        use soulshale_config::GameMode;
-        use soulshale_config::{Profile, RuleSet, WorldRules};
+        use soulshale_config::{GameMode, Profile, RuleSet, WorldRules};
         use soulshale_game::player::connection::{ChatContext, Handled};
         use soulshale_game::player::movement::MoveContext;
         use soulshale_game::player::play::PlayContext;
@@ -143,6 +142,7 @@ impl GameWorld {
             dims: soulshale_world::entity::Dimensions::of(ids::PLAYER),
             blocks: None,
             movement_check: self.rules.bool(Rule::PLAYER_MOVEMENT_CHECK),
+            too_fast_exempt: false,
             fall_distance: 0.0,
             staying_on_surface: false,
             elytra_movement_check: self.rules.bool(Rule::ELYTRA_MOVEMENT_CHECK),

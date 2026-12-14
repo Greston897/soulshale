@@ -106,6 +106,9 @@ pub struct MoveContext<'a> {
     pub blocks: Option<&'a dyn crate::mob::physics::Blocks>,
     /// The `player_movement_check` game rule.
     pub movement_check: bool,
+    /// The player is in `movement.too-fast-exempt`: no "moved too quickly" check, like
+    /// Vanilla's `isSingleplayerOwner`.
+    pub too_fast_exempt: bool,
     /// The player's `fallDistance` before this tick's moves.
     pub fall_distance: f64,
     /// `isStayingOnGroundSurface` and not `abilities.flying`: the player's moves back off
@@ -700,10 +703,12 @@ impl Movement {
             })
     }
 
-    /// `shouldCheckPlayerMovement`: not while changing dimension, then the
-    /// `player_movement_check` and `elytra_movement_check` game rules.
+    /// `shouldCheckPlayerMovement`: not for an exempt player (`isSingleplayerOwner`), not
+    /// while changing dimension, then the `player_movement_check` and `elytra_movement_check`
+    /// game rules.
     fn should_check_movement(&self, ctx: MoveContext<'_>, fall_flying: bool) -> bool {
-        !self.changing_dimension
+        !ctx.too_fast_exempt
+            && !self.changing_dimension
             && ctx.movement_check
             && (!fall_flying || ctx.elytra_movement_check)
     }

@@ -32,19 +32,18 @@ fn send_back(ents: &Entities, player: EntityId, vehicle: EntityId, old: Vec3) {
 /// `handleMoveVehicle`: the vehicle the player steers moves to where its client put it, unless
 /// that is too far or into blocks; then the client gets the server's position back. The
 /// target comes clamped ([`crate::player::movement::Movement::vehicle_target`]), which also
-/// notes whether floating is allowed.
-#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+/// notes whether floating is allowed. `target`: position, yaw, pitch, on ground and whether
+/// the "vehicle moved too quickly" check applies (not for `movement.too-fast-exempt`, Vanilla's
+/// `isSingleplayerOwner`).
 pub fn move_vehicle(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
     player: EntityId,
-    target: Vec3,
-    y_rot: f32,
-    x_rot: f32,
-    on_ground: bool,
+    target: (Vec3, f32, f32, bool, bool),
 ) {
+    let (target, y_rot, x_rot, on_ground, too_fast_check) = target;
     let Some(vehicle) = ents.vehicle_of(player) else {
         return;
     };
@@ -60,7 +59,7 @@ pub fn move_vehicle(
     let velocity = v.velocity();
     let x_rot = x_rot.clamp(-90.0, 90.0);
     let delta = target - old;
-    if delta.length_sqr() - velocity.length_sqr() > 100.0 {
+    if delta.length_sqr() - velocity.length_sqr() > 100.0 && too_fast_check {
         send_back(ents, player, vehicle, old);
         return;
     }

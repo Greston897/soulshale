@@ -170,6 +170,13 @@ rules! {
             /// that sends more is still counted like Vanilla.
             too_fast_lag_compensation: bool = "too-fast-lag-compensation", Fix,
                 vanilla = false, balanced = true, spigot = true;
+            /// Players (names or UUIDs) the "moved too quickly" and "vehicle moved too
+            /// quickly" checks skip, like Vanilla skips them for the owner of a singleplayer
+            /// world: a player on a slow computer hosting a server for themselves is not
+            /// teleported back. Names match regardless of case; the environment variable takes
+            /// a comma-separated list. Example: `too-fast-exempt = ["Alex",
+            /// "0f6d4b52-3b1e-4c7a-9a52-3d8c1e5f7a21"]`. Empty checks every player.
+            too_fast_exempt: Vec<String> = "too-fast-exempt", Gameplay, vanilla = Vec::new();
             /// Players whose movement does not match the server's collision result ("moved
             /// wrongly") or that move into a block are teleported back, like Vanilla's
             /// `handleMovePlayer`. Off accepts every move that passes the other checks.
@@ -811,4 +818,24 @@ rules! {
             hide_item_meta: bool = "hide-item-meta", Limit, vanilla = false;
         }
     }
+}
+
+impl MovementRules {
+    /// The player with this name and UUID is in `too-fast-exempt`: the "moved too quickly"
+    /// checks skip it. Entries are names (any case) or UUIDs (with or without hyphens).
+    #[must_use]
+    pub fn too_fast_exempts(&self, name: &str, uuid: u128) -> bool {
+        self.too_fast_exempt
+            .iter()
+            .any(|entry| entry.eq_ignore_ascii_case(name) || parse_uuid(entry) == Some(uuid))
+    }
+}
+
+/// A UUID written as 32 hex digits, with or without hyphens.
+fn parse_uuid(text: &str) -> Option<u128> {
+    let digits: String = text.chars().filter(|c| *c != '-').collect();
+    if digits.len() != 32 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    u128::from_str_radix(&digits, 16).ok()
 }

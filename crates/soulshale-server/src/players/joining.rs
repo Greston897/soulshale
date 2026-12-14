@@ -394,6 +394,7 @@ impl WorldPlayers {
             dims: Dimensions::of(soulshale_data::entity::ids::PLAYER),
             blocks: None,
             movement_check,
+            too_fast_exempt: false,
             fall_distance: 0.0,
             staying_on_surface: false,
             elytra_movement_check,
@@ -694,6 +695,10 @@ impl WorldPlayers {
             may_fly,
             sleeping: player.survival.sleeping_pos.is_some(),
             fall_distance: player.survival.fall_distance,
+            too_fast_exempt: t
+                .ctx
+                .rules
+                .too_fast_exempts(&player.profile.name, player_uuid),
             ..t.ctx
         };
         let handled = if t.resume {

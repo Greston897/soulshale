@@ -213,6 +213,8 @@ pub struct VehicleInput {
     pub paddles: (bool, bool),
     /// The last `move_vehicle` since the world took it: position, yaw, pitch, on ground.
     pub moved: Option<(Vec3, f32, f32, bool)>,
+    /// The player is in `movement.too-fast-exempt`: no "vehicle moved too quickly" check.
+    pub too_fast_exempt: bool,
     /// `player_command` `START_RIDING_JUMP` with its strength, taken by the world.
     pub jump: Option<i32>,
 }
@@ -648,6 +650,7 @@ impl Connection {
                 let target = self.movement.vehicle_target(&p, ctx)?;
                 if self.movement.has_client_loaded() {
                     self.vehicle.moved = Some((target.0, target.1, target.2, p.on_ground));
+                    self.vehicle.too_fast_exempt = ctx.too_fast_exempt;
                 }
             }
             ServerboundPlay::PaddleBoat(p) => self.vehicle.paddles = (p.left, p.right),
