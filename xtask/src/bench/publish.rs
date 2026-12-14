@@ -223,10 +223,13 @@ pub(super) fn metrics_of(name: &str) -> Vec<Metric> {
                 "MSPT p95 at the last step",
                 "ms",
                 Better::Lower,
+                // A last step that measured the load bots ([`loadtest::step_invalid`]) has
+                // no server MSPT to compare.
                 |r| {
                     r["steps"]
                         .as_array()
                         .and_then(|s| s.last())
+                        .filter(|s| loadtest::step_invalid(s, None).is_none())
                         .map_or(Value::Null, |s| s["mspt"]["p95"].clone())
                 },
             ),
