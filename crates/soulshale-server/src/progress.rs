@@ -705,7 +705,7 @@ fn process_events(
             looking_at: OnceCell::new(),
             global,
             random: RefCell::new(soulshale_base::random::LegacyRandom::new(
-                global.world.level.game_time() ^ (entity.uuid() as i64),
+                level.game_time() ^ (entity.uuid() as i64),
             )),
         };
         advancements.process(extra, &TriggerContext::new(&world, &view, inventory));
@@ -1111,7 +1111,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
     fn clock_ticks(&self, clock: &str) -> Option<i64> {
         let clocks = self.world.global.world.level.clocks();
         let i = clocks.index(clock)?;
-        clocks.clocks.get(i).map(|c| c.total_ticks)
+        clocks.ticks(i)
     }
 
     fn profile(&self, entity: EntityId) -> Option<soulshale_nbt::Tag> {
@@ -1227,7 +1227,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
                 .map(|c| c.biomes.get(level.biome(p)).name.clone())
         });
         let clocks = global.world.level.clocks();
-        let clock_ticks = |clock: usize| clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
+        let clock_ticks = |clock: usize| clocks.total_ticks(clock);
         Some(global.world.game().environment.discrete_value(
             attribute,
             &soulshale_game::environment::Sample {
@@ -1305,7 +1305,7 @@ pub(crate) fn with_loot_world<R>(
         .get("minecraft:worldgen/biome")
         .unwrap_or(&no_biomes);
     let structures = RefCell::new(StructureIndex::default());
-    let seed = global.world.level.game_time()
+    let seed = entities.game_time
         ^ this
             .and_then(|id| entities.store.get(id))
             .map_or(0, |e| e.uuid() as i64);

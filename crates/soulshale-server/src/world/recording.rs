@@ -67,14 +67,7 @@ impl ServerWorld {
 
     /// The state of the world a session recording keeps besides its chunks.
     pub(super) fn session_start(&self, global: &Global) -> crate::session_recording::SessionStart {
-        let day_time = global
-            .world
-            .level
-            .clocks()
-            .clocks
-            .iter()
-            .find(|c| c.id == "minecraft:overworld")
-            .map_or(0, |c| c.total_ticks);
+        let day_time = global.world.level.clocks().overworld_ticks();
         let weather = &self.survival.weather;
         crate::session_recording::SessionStart {
             seed: self.level.chunks.info().seed,

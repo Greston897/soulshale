@@ -764,7 +764,7 @@ fn activate(def: &EnvDef, registry: &Registry, step: &mut Step<'_, '_>) -> Activ
             let Some(index) = clocks.index(clock) else {
                 return Activation::None;
             };
-            let previous = clocks.clocks.get(index).map_or(0, |c| c.total_ticks);
+            let previous = clocks.total_ticks(index);
             clocks.set_total_ticks(index, i64::from(*time));
             drop(clocks);
             clock_changed(global, index);

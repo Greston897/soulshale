@@ -92,7 +92,7 @@ impl ServerWorld {
             return MoveResult::NotMoved;
         }
         let mut clocks = global.world.level.clocks();
-        let Some(total) = clocks.clocks.get(clock).map(|c| c.total_ticks) else {
+        let Some(total) = clocks.ticks(clock) else {
             return MoveResult::NoTimeMarkerFound;
         };
         let skip = ev.value.clamp(0, MAX_SKIP);

@@ -136,6 +136,24 @@ impl Clocks {
         self.timelines.iter().find(|t| t.id == id)
     }
 
+    /// The total ticks of the clock `clock`; `None` when there is none.
+    pub fn ticks(&self, clock: usize) -> Option<i64> {
+        self.clocks.get(clock).map(|c| c.total_ticks)
+    }
+
+    /// The total ticks of the clock `clock`, 0 when there is none.
+    pub fn total_ticks(&self, clock: usize) -> i64 {
+        self.ticks(clock).unwrap_or(0)
+    }
+
+    /// `getOverworldClockTime`: the total ticks of the overworld's clock, 0 without one.
+    pub fn overworld_ticks(&self) -> i64 {
+        self.clocks
+            .iter()
+            .find(|c| c.id == "minecraft:overworld")
+            .map_or(0, |c| c.total_ticks)
+    }
+
     /// `tick`: all clocks advance when `advance_time` is on.
     pub fn tick(&mut self, advance_time: bool) {
         if advance_time {
@@ -308,5 +326,23 @@ mod tests {
         assert_eq!(clocks.clocks[0].total_ticks, 1);
         clocks.tick(false);
         assert_eq!(clocks.clocks[0].total_ticks, 1);
+    }
+
+    #[test]
+    fn clock_ticks_by_index_and_the_overworld_clock() {
+        let mut clocks = Clocks {
+            clocks: vec![
+                Clock::new("minecraft:the_end"),
+                Clock::new("minecraft:overworld"),
+            ],
+            timelines: Vec::new(),
+        };
+        clocks.set_total_ticks(1, 1234);
+        assert_eq!(clocks.ticks(1), Some(1234));
+        assert_eq!(clocks.total_ticks(0), 0);
+        assert_eq!(clocks.ticks(2), None);
+        assert_eq!(clocks.total_ticks(2), 0);
+        assert_eq!(clocks.overworld_ticks(), 1234);
+        assert_eq!(Clocks::default().overworld_ticks(), 0);
     }
 }

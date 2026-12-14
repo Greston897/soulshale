@@ -982,16 +982,7 @@ pub(super) fn world_time(global: &dyn PluginFrame, world: u32) -> Option<i64> {
     let Some(clock) = world_clock(global, world) else {
         return Some(0);
     };
-    Some(
-        global
-            .parts()
-            .world
-            .level
-            .clocks()
-            .clocks
-            .get(clock)
-            .map_or(0, |c| c.total_ticks),
-    )
+    Some(global.parts().world.level.clocks().total_ticks(clock))
 }
 
 /// `/time set` on a world's default clock.
