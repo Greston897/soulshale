@@ -121,6 +121,26 @@ fn geode_noise(seed: i64) -> Noise {
     parameters.create(&mut AnyRandom::Legacy(LegacyRandom::new(seed)))
 }
 
+impl GeodeFeature {
+    /// The noise of the geode's whole box at `origin` in one batch: the same values as `get`
+    /// per block, in the returned volume's index order.
+    fn box_noise(&self, origin: BlockPos) -> (DensityVolume, Vec<f32>) {
+        let (min, max) = (self.min_gen_offset, self.max_gen_offset);
+        let size = max - min + 1;
+        let volume = DensityVolume::new(
+            size,
+            size,
+            size,
+            origin.x + min,
+            origin.y + min,
+            origin.z + min,
+        );
+        let mut noise = vec![0.0_f32; volume.len()];
+        self.noise.add_to_volume(&mut noise, &volume, 1.0, 1.0, 1.0);
+        (volume, noise)
+    }
+}
+
 impl FeatureType for GeodeFeature {
     fn parse(json: &Value, parser: &mut FeatureParser<'_>) -> Result<Self, Error> {
         let blocks_json = field(json, "blocks")?;
@@ -253,19 +273,7 @@ impl FeatureType for GeodeFeature {
         let cannot_replace = &self.blocks.cannot_replace;
         let can_replace = |s: BlockState| !cannot_replace.contains(s);
         let (min, max) = (self.min_gen_offset, self.max_gen_offset);
-        // The noise of the whole box in one batch: the same values as `get` per block.
-        let size = max - min + 1;
-        let volume = DensityVolume::new(
-            size,
-            size,
-            size,
-            origin.x + min,
-            origin.y + min,
-            origin.z + min,
-        );
-        let mut box_noise = vec![0.0_f32; volume.len()];
-        self.noise
-            .add_to_volume(&mut box_noise, &volume, 1.0, 1.0, 1.0);
+        let (volume, box_noise) = self.box_noise(origin);
         for z in origin.z + min..=origin.z + max {
             for y in origin.y + min..=origin.y + max {
                 for x in origin.x + min..=origin.x + max {
