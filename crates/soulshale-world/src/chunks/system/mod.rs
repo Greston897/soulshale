@@ -25,7 +25,7 @@ use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{CompletionTarget, Token, WorldInfo};
-use soulshale_chunk::{ChunkStatus, ProtoChunk};
+use soulshale_chunk::{BlockStateId, ChunkStatus, ProtoChunk};
 
 use super::levels::required_status;
 use super::order::urgency;
@@ -290,6 +290,9 @@ pub(super) struct ChunkSystem {
     /// before left. Light updates do not count against the job budget of loading and
     /// generation.
     pub(super) relighting: FxHashSet<ChunkPos>,
+    /// Blocks a features job wrote into finished chunks below full that another job held
+    /// when it ended: they go in when that job is done ([`Self::patch_finished`]).
+    deferred_patches: FxHashMap<ChunkPos, Vec<(BlockPos, BlockStateId, BlockStateId)>>,
     /// Light updates after block changes.
     pub(super) relights: Relights,
     /// Chunk work for nothing in the system ([`super::Chunks::waste`]).
@@ -333,6 +336,7 @@ impl ChunkSystem {
             promote_now: FxHashSet::default(),
             unload_candidates: FxHashSet::default(),
             relighting: FxHashSet::default(),
+            deferred_patches: FxHashMap::default(),
             relights: Relights::default(),
             waste: ChunkWaste::default(),
             recent_unloads: RecentUnloads::default(),
@@ -620,6 +624,7 @@ impl ChunkSystem {
         port: &mut impl LivePort,
     ) -> usize {
         let now = port.tick();
+        let queue = port.relight_queue();
         let ready: Vec<ChunkPos> = self
             .unload_candidates
             .iter()
@@ -632,6 +637,7 @@ impl ChunkSystem {
                         && (save_allowed || !holder.unsaved())
                 })
             })
+            .filter(|&pos| !self.relight_reaches(pos, queue))
             .collect();
         let mut unloaded = 0;
         for pos in ready {
@@ -668,6 +674,25 @@ impl ChunkSystem {
         }
         self.recent_unloads.expire(now);
         unloaded
+    }
+
+    /// Whether a light update that is queued (`queue`) or running can write the light of the
+    /// chunk at `pos`: it stays loaded until the update is applied, so the light it stores is
+    /// the light of its blocks.
+    pub(super) fn relight_reaches(
+        &self,
+        pos: ChunkPos,
+        queue: &FxHashMap<ChunkPos, Vec<BlockPos>>,
+    ) -> bool {
+        if queue.is_empty() && self.relighting.is_empty() {
+            return false;
+        }
+        (-1..=1).any(|dz| {
+            (-1..=1).any(|dx| {
+                let center = ChunkPos::new(pos.x + dx, pos.z + dz);
+                queue.contains_key(&center) || self.relighting.contains(&center)
+            })
+        })
     }
 
     /// Unloads a chunk early on a plugin's request ([`super::Chunks::request_unload`]):

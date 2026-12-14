@@ -142,8 +142,21 @@ impl Chunks {
         if !flush {
             return;
         }
-        // Jobs that write chunks finish first, so no changed chunk is busy.
-        self.wait_until(|_, system| system.in_flight == 0 && system.relighting.is_empty());
+        // Jobs that write chunks finish first, so no changed chunk is busy; so do the light
+        // updates still queued, so the light saved is the light of the blocks saved.
+        loop {
+            self.wait_until(|_, system| system.in_flight == 0 && system.relighting.is_empty());
+            if self.relight.is_empty() {
+                break;
+            }
+            let started = self.with_system(|system, world| {
+                system.start_relights(world);
+                !system.relighting.is_empty()
+            });
+            if started != Some(true) {
+                break;
+            }
+        }
         // Relights applied while waiting changed chunks too.
         self.start_save_round(None);
         let pending = self.save.take_round();

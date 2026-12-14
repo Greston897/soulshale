@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use soulshale_base::{BlockPos, ChunkPos};
-use soulshale_chunk::light::ChunkLight;
+use soulshale_chunk::light::{ChunkLight, LightNibbles};
 use soulshale_chunk::slots::{Decoded, RecordMeta, StoreResult, TooOldRecord};
 use soulshale_chunk::{ChunkStatus, ProtoChunk};
 
@@ -238,6 +238,9 @@ impl ChunkSystem {
         if chunk.status > ChunkStatus::Features && (!chunk.light_on || chunk.biome_retrogen) {
             relit_from = Some(chunk.status);
             chunk.status = ChunkStatus::Features;
+            // Its light is initialised again: the light the lit chunks around carried into it
+            // before it was stored is gone, its light step gathers it.
+            chunk.chunk.light_mut().set_gathers_lit_neighbours(true);
             dirty = true;
         }
         let lit = chunk.status >= ChunkStatus::InitializeLight;
@@ -303,6 +306,23 @@ impl ChunkSystem {
 
     /// Applies a finished job.
     pub(in crate::chunks) fn apply_done(&mut self, done: SystemDone, port: &mut impl LivePort) {
+        self.apply_job(done, port);
+        if !self.deferred_patches.is_empty() {
+            let free: Vec<ChunkPos> = self
+                .deferred_patches
+                .keys()
+                .copied()
+                .filter(|pos| self.protos.get(pos).is_none_or(|holder| !holder.busy))
+                .collect();
+            for pos in free {
+                if let Some(blocks) = self.deferred_patches.remove(&pos) {
+                    self.patch_finished(vec![(pos, blocks)], port);
+                }
+            }
+        }
+    }
+
+    fn apply_job(&mut self, done: SystemDone, port: &mut impl LivePort) {
         match done {
             SystemDone::Loaded(pos, Ok(Some(chunk)), entities)
                 if self.between_ticks
@@ -374,6 +394,7 @@ impl ChunkSystem {
                         let current = Arc::make_mut(current);
                         let light = current.chunk.light_mut();
                         light.merge_max(target.chunk.light());
+                        light.set_gathers_lit_neighbours(false);
                         // The chunk keeps the layers the step found from the whole area
                         // around it.
                         light.adopt_layers(target.chunk.light(), true);
@@ -452,7 +473,23 @@ impl ChunkSystem {
         let Some(current) = holder.chunk.as_mut() else {
             return;
         };
-        let light = Arc::make_mut(current).chunk.light_mut();
+        let current = Arc::make_mut(current);
+        let unlit = !current.light_on;
+        let light = current.chunk.light_mut();
+        if unlit {
+            // Sky layers its blocks need that the step created in its copy: the light the lit
+            // chunks around carried into them before is missing, its own light step adds it.
+            let mut created = false;
+            for (layer, from) in light.sky_mut().iter_mut().zip(from.chunk.light().sky()) {
+                if *layer == LightNibbles::Absent && *from != LightNibbles::Absent {
+                    *layer = LightNibbles::Uniform(0);
+                    created = true;
+                }
+            }
+            if created {
+                light.set_gathers_lit_neighbours(true);
+            }
+        }
         light.merge_max(from.chunk.light());
         // Layers the blocks of the chunk lit next to it added (a copy from before the
         // neighbour's own light step keeps the layers it started with).
@@ -480,7 +517,8 @@ impl ChunkSystem {
     }
 
     /// Blocks a features job wrote into finished chunks: below full (lit again from a stored
-    /// full chunk) they go in here, into full chunks through the world.
+    /// full chunk) they go in here, into full chunks through the world. One that another job
+    /// holds (its own light steps) gets them when that job is done: the job puts its copy back.
     fn patch_finished(&mut self, patches: Vec<finished::Patch>, port: &mut impl LivePort) {
         for (pos, blocks) in patches {
             let Some(holder) = self.protos.get_mut(&pos) else {
@@ -488,6 +526,7 @@ impl ChunkSystem {
                 continue;
             };
             if holder.busy {
+                self.deferred_patches.entry(pos).or_default().extend(blocks);
                 continue;
             }
             let Some(chunk) = holder.chunk.as_mut() else {
