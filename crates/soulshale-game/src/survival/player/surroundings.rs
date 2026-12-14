@@ -210,18 +210,19 @@ pub(super) fn enter_portals(
 
 /// `HoneyBlock.entityInside` of a player sliding down the side of a honey block:
 /// `HONEY_BLOCK_SLIDE` every 20 game ticks, the slide motion, the reset fall distance and the
-/// slide sound and particles.
+/// slide sound and particles. `p` is where the player is for the block effects: where the
+/// server's own step took it ([`apply_block_effects`]).
 fn honey_slide(
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,
     env: &mut Env<'_>,
-    block: BlockPos,
-    state: soulshale_data::block::BlockState,
+    (block, state): (BlockPos, soulshale_data::block::BlockState),
+    p: Vec3,
 ) {
     let old_dy = |dy: f64| dy / f64::from(0.98_f32) + 0.08;
     let new_dy = |dy: f64| (dy - 0.08) * f64::from(0.98_f32);
     let e = entity.as_ref();
-    let (p, v, id) = (e.pos(), e.velocity(), e.id());
+    let (v, id) = (e.velocity(), e.id());
     // `isSlidingDown`.
     if e.flags().contains(EntityFlags::ON_GROUND)
         || p.y > f64::from(block.y) + 0.9375 - 1.0e-7
@@ -579,8 +580,8 @@ pub(super) fn apply_block_effects(
     }
     path.clear();
     player.connection.movement.path = path;
-    for (block, state) in honey {
-        honey_slide(entity, player, env, block, state);
+    for cell in honey {
+        honey_slide(entity, player, env, cell, pos);
     }
     // `Player.makeStuckInBlock`: the fall so far does not count, unless flying.
     if let Some(stuck) = stuck
