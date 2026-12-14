@@ -1108,7 +1108,10 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #   load                           prints the host load averages, this machine's CPU pressure
 #                                  counter (/proc/pressure/cpu) and the CPU time stolen by the
 #                                  hypervisor (/proc/stat) as JSON
-#   start <target> [<profile>]     start it (Soulshale: rule profile, default vanilla) and wait
+#   start <target> [<profile> [<NAME=value>...]]
+#                                  start it (Soulshale: rule profile, default vanilla, and
+#                                  environment variables for this start, e.g.
+#                                  SOULSHALE_PERFORMANCE__THREADS__COMPUTE=1) and wait
 #                                  for a status ping answered by its own process (fails when
 #                                  another process holds the port);
 #                                  prints {"ready_s", "version", "protocol"}
@@ -1116,8 +1119,8 @@ write_if_changed /usr/local/bin/soulshale-bench 755 <<'EOF'
 #   cmds <target>                  console commands from stdin, one per line; prints
 #                                  {"sent", "failed", "errors"}; exit 3 when it has no console
 #   timed <target> <timeout s> <regex|-> <command...>
-#                                  runs a command and prints {"seconds"} until a log line matches
-#                                  (-: until RCON answers)
+#                                  runs a command and prints {"seconds", "line"} until a log line
+#                                  matches (the line; -: until RCON answers, no line)
 #   cpu <target>                   prints {"cpu_s"}: CPU time of the server process so far
 #   chunks <target>                prints {"chunks"}: chunks in the overworld region files
 #   idle <target> <seconds>        prints {"rss_mib", "rss_max_mib", "cpu_percent"} over the time
@@ -1432,7 +1435,9 @@ print(json.dumps({"jar": sys.argv[1].rsplit("/", 1)[-1], "channel": sys.argv[2] 
             systemctl daemon-reload
         fi
         "$0" props "$target"
-        rm -rf "$(dir_of "$target")"/world* "$(dir_of "$target")/tick.log"
+        # A pregeneration left unfinished would go on at the next start (it survives restarts).
+        rm -rf "$(dir_of "$target")"/world* "$(dir_of "$target")/tick.log" \
+            "$(dir_of "$target")/soulshale-pregen.json"
         ;;
     start)
         unit=$(unit_of "$target")
@@ -1440,7 +1445,14 @@ print(json.dumps({"jar": sys.argv[1].rsplit("/", 1)[-1], "channel": sys.argv[2] 
         if [ "$target" = soulshale ]; then
             # Always explicit (#319): without a profile argument the run uses vanilla.
             install -d "$(dirname "$dropin")"
-            printf '[Service]\nEnvironment=SOULSHALE_PROFILE=%s\n' "${2:-vanilla}" > "$dropin"
+            {
+                printf '[Service]\nEnvironment=SOULSHALE_PROFILE=%s\n' "${2:-vanilla}"
+                for env in "${@:3}"; do
+                    [[ $env =~ ^SOULSHALE_[A-Z0-9_]+=[A-Za-z0-9._-]*$ ]] \
+                        || { echo "start: $env is no SOULSHALE_<NAME>=<value>" >&2; exit 2; }
+                    printf 'Environment=%s\n' "$env"
+                done
+            } > "$dropin"
             systemctl daemon-reload
             rm -f /opt/soulshale/30901/tick.log
         fi
@@ -1606,8 +1618,10 @@ print(json.dumps({
         # deadline up to ~5000 s in the past.
         deadline=$(awk -v a="$t0" -v t="$timeout" 'BEGIN { printf "%.3f", a + t }')
         while awk -v d="$deadline" -v n="$(now)" 'BEGIN { exit !(n < d) }'; do
-            if journalctl -q -u "$unit" --since "$start" -o cat | grep -qE "$regex"; then
-                jq -n -c --argjson s "$(since "$t0")" '{seconds: $s}'
+            # grep reads everything (no -q, -m): an early exit would fail journalctl (pipefail).
+            line=$(journalctl -q -u "$unit" --since "$start" -o cat | grep -E "$regex" || true)
+            if [ -n "$line" ]; then
+                jq -n -c --argjson s "$(since "$t0")" --arg line "${line%%$'\n'*}" '{seconds: $s, line: $line}'
                 exit 0
             fi
             sleep 0.1
@@ -2139,7 +2153,7 @@ exec /usr/bin/ssh "$@"
 EOF
 write_if_changed /usr/local/bin/soulshale-bench-auto 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: soulshale-bench-auto [status | run [--force] | tick]
+# Usage: soulshale-bench-auto [status | run [--force [--every-night]] | tick]
 # The benchmark series of the newest green dev (#232), without agents, one part per night (#896):
 # - tick (soulshale-bench-auto.timer, every 10 minutes): resumes the unfinished run, or starts a
 #   new one with the newest dev commit whose CI passed when no run has finished yet this night
@@ -2157,7 +2171,10 @@ write_if_changed /usr/local/bin/soulshale-bench-auto 755 <<'EOF'
 #   the bench (/run/soulshale-bench.series): `soulshale-bench lock` lets only the series' own
 #   steps through, everybody else waits until the run is done (a run that started earlier gets
 #   the lock first, then the series waits for it). So a run is never split over two nights.
-# - run [--force]: starts a tick now (--force: a new run even when this code was benchmarked).
+#   Every run also measures the scenarios of $every_night, whatever its sections.
+# - run [--force [--every-night]]: starts a tick now (--force: a new run even when this code was
+#   benchmarked; --every-night: a run of only the $every_night scenarios, which neither moves the
+#   rotation on nor counts as the night's run).
 # - status: the green dev commit, the last finished run, the current one, the sections and the lock.
 # Results: /opt/soulshale/bench/auto/runs/<time>-<code commit>/ (results.json: the whole run as
 # `cargo xtask bench` writes it; README.md, latest.json, history.json: rendered by `cargo xtask
@@ -2199,6 +2216,9 @@ sections=(
     "world startup save pregen weak *"
     "1c1g 1c1g"
 )
+# Scenarios measured every night on top of the night's sections (#1361: Soulshale's chunk
+# throughput and teleport arrival, gated against its last published nights; ~15 min).
+every_night=" chunks "
 # Sections per night; set in /etc/soulshale-bench-auto.conf (read at the start of every run).
 sections_per_night=2
 conf=/etc/soulshale-bench-auto.conf
@@ -2264,13 +2284,14 @@ case "${1:-status}" in
         ;;
     run)
         [ "${2:-}" = --force ] && touch "$state/force"
+        [ "${2:-}" = --force ] && [ "${3:-}" = --every-night ] && touch "$state/force-every-night"
         systemctl start --no-block soulshale-bench-auto.service
         echo "started: soulshale-bench-auto status, journalctl -fu soulshale-bench-auto"
         exit 0
         ;;
     tick) ;;
     *)
-        echo "usage: soulshale-bench-auto [status | run [--force] | tick]" >&2
+        echo "usage: soulshale-bench-auto [status | run [--force [--every-night]] | tick]" >&2
         exit 2
         ;;
 esac
@@ -2317,9 +2338,14 @@ if [ ! -s "$state/current" ]; then
     install -d "$dir/steps" "$dir/logs"
     echo "$sha" > "$dir/sha"
     echo "$code" > "$dir/code"
-    next_sections > "$dir/sections.txt"
+    if [ -e "$state/force-every-night" ]; then
+        # A section name no rotation knows: the run measures only $every_night.
+        echo every-night > "$dir/sections.txt"
+    else
+        next_sections > "$dir/sections.txt"
+    fi
     echo "$dir" > "$state/current"
-    rm -f "$state/force"
+    rm -f "$state/force" "$state/force-every-night"
     echo "new run ${dir##*/} for dev ${sha:0:12}, sections $(paste -sd ' ' "$dir/sections.txt")"
 fi
 soulshale-bench yield || { echo "the background work does not stop: no run now"; exit 0; }
@@ -2386,9 +2412,9 @@ esac
 # sections.txt, from before #896, measures all of them).
 if [ ! -s "$dir/steps.txt" ]; then
     want=" * 1c1g loadtest "
-    named=" "
+    named="$every_night"
     if [ -s "$dir/sections.txt" ]; then
-        want=" "
+        want="$every_night"
         for s in "${sections[@]}"; do
             named+="${s#* } "
             grep -qx -- "${s%% *}" "$dir/sections.txt" && want+="${s#* } "
@@ -2480,7 +2506,8 @@ else
 fi
 echo "$code" > "$state/last-code"
 date +%s > "$state/last-finished"
-night_of "$(date -u -d "${stamp:0:4}-${stamp:4:2}-${stamp:6:2} ${stamp:9:2}:${stamp:11:2}:${stamp:13:2}" +%s)" > "$state/last-night"
+[ "$(cat "$dir/sections.txt" 2> /dev/null)" = every-night ] \
+    || night_of "$(date -u -d "${stamp:0:4}-${stamp:4:2}-${stamp:6:2} ${stamp:9:2}:${stamp:11:2}:${stamp:13:2}" +%s)" > "$state/last-night"
 # The rotation goes on after the run's last section.
 if [ -s "$dir/sections.txt" ]; then
     last=$(tail -n 1 "$dir/sections.txt")

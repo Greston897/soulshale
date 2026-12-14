@@ -230,6 +230,7 @@ fn run_one(ctx: &mut Ctx, scenario: &Scenario, server: &str) -> Result<Value> {
         Kind::Built { setup, cycle } => built(ctx, server, target, *setup, *cycle),
         Kind::Pregen => pregen(ctx, target),
         Kind::Save => save(ctx, server, target),
+        Kind::Chunks => super::chunks::chunks(ctx, server, target, profile),
         Kind::Weak {
             limits,
             steps,
@@ -305,12 +306,26 @@ pub(super) fn reset(ctx: &mut Ctx, name: &str, limits: &str) -> Result<()> {
 /// asked for: a run in another profile measures another configuration under this one's name
 /// (#656: `soulshale-paper` rows that ran the `vanilla` profile).
 fn start(host: &str, target: Target, profile: Option<&str>) -> Result<Value> {
+    start_with(host, target, profile, &[])
+}
+
+/// [`start`] with environment variables for this start of Soulshale (`NAME=value`).
+pub(super) fn start_with(
+    host: &str,
+    target: Target,
+    profile: Option<&str>,
+    env: &[&str],
+) -> Result<Value> {
     if target == Target::Soulshale {
         // A load test's rules drop-in sorts after the bench's profile drop-in and would win.
         crate::loadtest::clear_rules(host)?;
     }
     let mut args = vec!["start", target.name()];
-    args.extend(profile);
+    if profile.is_some() || !env.is_empty() {
+        // `start` reads the environment after the profile.
+        args.push(profile.unwrap_or("vanilla"));
+        args.extend(env);
+    }
     let started = bench_json(host, &args)?;
     if let (Target::Soulshale, Some(want)) = (target, profile) {
         let used = used_profile(host)?;

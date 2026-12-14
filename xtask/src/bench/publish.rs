@@ -181,6 +181,36 @@ pub(super) fn metrics_of(name: &str) -> Vec<Metric> {
                 r["peak_rss_mib"].clone()
             }),
         ],
+        "chunks" => vec![
+            m(
+                "pregen_chunks_per_s_1",
+                "chunks generated per second, 1 worker",
+                "chunks/s",
+                Better::Higher,
+                |r| r["pregen_chunks_per_s_1"].clone(),
+            ),
+            m(
+                "flight_load_chunks_per_s",
+                "chunks loaded per second in fast flight",
+                "chunks/s",
+                Better::Higher,
+                |r| r["flight_load_chunks_per_s"].clone(),
+            ),
+            m(
+                "teleport_first_chunk_ms",
+                "first chunk after a teleport",
+                "ms",
+                Better::Lower,
+                |r| r["teleport_first_chunk_ms"].clone(),
+            ),
+            m(
+                "teleport_full_view_ms",
+                "whole view after a teleport",
+                "ms",
+                Better::Lower,
+                |r| r["teleport_full_view_ms"].clone(),
+            ),
+        ],
         "save" => vec![m(
             "flight_mspt_p95",
             "MSPT p95 while flying",

@@ -25,6 +25,8 @@
 //! dives speed it up (13 to 54 blocks per second, 20 s a dive); `hop:<blocks>:<s>` sends
 //! `/tp @s ~<dx> ~ ~<dz>` (`<blocks>` in a random direction) every `<s>` seconds, like a
 //! teleport, an ender pearl or a nether portal, and hovers in between (the bots must be op);
+//! `to:<speed>:<dx>:<dz>` flies to the point `<dx>`, `<dz>` blocks from where the mode started
+//! and hovers there (`to_ms`: from the start until it is there with its whole view);
 //! `look` stands and turns its head all the time; `mix` gives each bot one of four: a random
 //! walk, creative flight (21.6 blocks per second), a glide or a zigzag at boat speed (by its
 //! index). Flight cruises at y = 300, above all overworld
@@ -161,6 +163,9 @@ pub enum Movement {
     /// A `/tp` of `distance` blocks in a random direction every `every` seconds; hovering in
     /// between.
     Hop { distance: f64, every: f64 },
+    /// Flight at `speed` to the point `dx`, `dz` blocks from where the mode started, then
+    /// hovering there.
+    To { speed: f64, dx: f64, dz: f64 },
     /// Standing and looking around.
     Look,
     /// Per bot one of a random walk, creative flight, a glide and a zigzag at boat speed
@@ -250,6 +255,7 @@ impl Movement {
                 | Movement::Circle { .. }
                 | Movement::BackForth { .. }
                 | Movement::Glide
+                | Movement::To { .. }
         )
     }
 
@@ -265,14 +271,16 @@ impl Movement {
 
     /// `random`, `still`, `survival`, `spread:<radius>`, `straight:<speed or preset>[:<turn s>]`,
     /// `zigzag:<speed>:<s>`, `circle:<speed>:<radius>`, `backforth:<speed>:<blocks>`, `glide`,
-    /// `hop:<blocks>:<s>`, `look`, `mix` or `cheat:<fly|speed|reach|killaura|nofall|timer>`.
+    /// `hop:<blocks>:<s>`, `to:<speed>:<dx>:<dz>`, `look`, `mix` or
+    /// `cheat:<fly|speed|reach|killaura|nofall|timer>`.
     pub fn parse(spec: &str) -> Result<Self, String> {
         let bad = || {
             format!(
                 "movement {spec:?}: expected random, still, survival, spread:<radius>, \
                  straight:<blocks per s|walk|sprint|elytra|boat>[:<turn s>] with a speed up to {}, \
                  zigzag:<speed>:<s>, circle:<speed>:<radius>, backforth:<speed>:<blocks>, glide, \
-                 hop:<blocks>:<s>, look, mix or cheat:<fly|speed|reach|killaura|nofall|timer>",
+                 hop:<blocks>:<s>, to:<speed>:<dx>:<dz>, look, mix or \
+                 cheat:<fly|speed|reach|killaura|nofall|timer>",
                 Self::MAX_SPEED
             )
         };
@@ -305,6 +313,19 @@ impl Movement {
                 distance: positive(distance)?.min(Self::MAX_HOP),
                 every: positive(every)?,
             }),
+            ["to", speed, dx, dz] => {
+                let offset = |text: &str| {
+                    text.parse()
+                        .ok()
+                        .filter(|v: &f64| v.is_finite() && v.abs() <= Self::MAX_HOP)
+                        .ok_or_else(bad)
+                };
+                Ok(Self::To {
+                    speed: Self::speed(speed).ok_or_else(bad)?,
+                    dx: offset(dx)?,
+                    dz: offset(dz)?,
+                })
+            }
             ["survival"] => Ok(Self::Survival),
             ["cheat", kind] => Cheat::NAMES
                 .iter()
@@ -402,9 +423,16 @@ pub struct Metrics {
     /// Chunks that arrived while a chunk within [`ORDER_NEAR`] of the bot was missing and at
     /// least [`ORDER_SLACK`] chunks nearer than them: a far chunk before a near one it needed.
     pub chunks_out_of_order: AtomicU64,
-    /// Times from a hop (`hop`) until every chunk within 2 of the bot arrived, in milliseconds
-    /// since the last report.
+    /// Times from a hop (`hop`, or a `/tp` sent with `say`) until every chunk within 2 of the
+    /// bot arrived, in milliseconds since the last report.
     pub hop_ms: Mutex<Vec<f64>>,
+    /// The same until the first chunk within the view distance of the new position arrived,
+    /// and until every chunk within it (a circle) arrived.
+    pub hop_first_ms: Mutex<Vec<f64>>,
+    pub hop_view_ms: Mutex<Vec<f64>>,
+    /// `to`: times from the start of the mode until the bot was at its point with every chunk
+    /// within the view distance, in milliseconds since the last report.
+    pub to_ms: Mutex<Vec<f64>>,
     /// Round trips of `ping_request` in milliseconds since the last report.
     pub rtt_ms: Mutex<Vec<f64>>,
     /// Failure and disconnect reasons since the last report.
@@ -435,7 +463,7 @@ impl Metrics {
             .map(|mut e| std::mem::take(&mut *e))
             .unwrap_or_default();
         let load = |c: &AtomicU64| c.load(Ordering::Relaxed);
-        serde_json::json!({
+        let mut report = serde_json::json!({
             "t": start.elapsed().as_secs_f64(),
             "target": target,
             "online": load(&self.online),
@@ -476,7 +504,12 @@ impl Metrics {
             "hop_ms": take(&self.hop_ms),
             "rtt_ms": take(&self.rtt_ms),
             "errors": errors,
-        })
+        });
+        // Apart from the rest: one more key would exceed `json!`'s recursion limit.
+        report["hop_first_ms"] = take(&self.hop_first_ms).into();
+        report["hop_view_ms"] = take(&self.hop_view_ms).into();
+        report["to_ms"] = take(&self.to_ms).into();
+        report
     }
 }
 

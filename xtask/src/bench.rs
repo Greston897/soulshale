@@ -31,6 +31,7 @@ mod servers;
 use crate::loadtest::{self, Session, Target, bench_cmd, bench_json, round};
 use servers::{WORLD_SERVERS, target_of};
 
+mod chunks;
 mod gate;
 mod pins;
 pub use pins::pin_paper;
@@ -100,6 +101,9 @@ enum Kind {
     Pregen,
     /// `save-all flush` after bots flew through new terrain.
     Save,
+    /// Soulshale's chunk throughput: pre-generation, teleports and flight over an existing
+    /// world ([`chunks`]).
+    Chunks,
     /// Small container (a hardware profile of `soulshale-bench limit`); idle RSS, then one bot
     /// through the steps with the movement checks on.
     Weak {
@@ -302,6 +306,28 @@ const SCENARIOS: &[Scenario] = &[
         servers: WORLD_SERVERS,
         headline: ("chunks generated per second", "chunks/s", Better::Higher),
         kind: Kind::Pregen,
+    },
+    Scenario {
+        name: "chunks",
+        title: "Chunk throughput: pre-generation, teleports, flight over an existing world",
+        what: "Soulshale only, measured every night. A fresh world: `/soulshale pregen` of the \
+               square of radius 512 blocks around 0, 0 (warm-up), then of the square of radius \
+               1 024 blocks around 1 000 000, 1 000 000 (16 641 chunks), once with 1 and once \
+               with 4 compute workers: chunks per second from the start until it is finished. \
+               Then, after a restart (the area is generated, nothing loaded), one bot teleports \
+               (`/tp`) to 9 points of the area 600 blocks apart: from the command until the \
+               first chunk of its new view arrived and until all of them did (median). Then 3 \
+               times, after a restart each: 5 bots in lanes 416 blocks apart fly 1 664 blocks \
+               east through the area at up to 1 000 blocks/s, waiting at every chunk they do \
+               not have yet like the game client: chunks received per second until the last \
+               one is at its end with its whole view (median of the 3).",
+        servers: &["soulshale", "soulshale-paper"],
+        headline: (
+            "chunks generated per second, 4 workers",
+            "chunks/s",
+            Better::Higher,
+        ),
+        kind: Kind::Chunks,
     },
     Scenario {
         name: "weak",
@@ -1053,6 +1079,7 @@ fn headline(scenario: &Scenario, r: &Value) -> Value {
         "save" => r["save_s"].clone(),
         "weak" => r["max_mspt"].clone(),
         "pregen" => r["chunks_per_s"].clone(),
+        "chunks" => r["pregen_chunks_per_s_4"].clone(),
         "proxy" => step(500).map_or(Value::Null, |s| s["cpu_percent"].clone()),
         "flight" => step(100).map_or(Value::Null, |s| s["near_missing_percent"].clone()),
         "paths" => r["steps"]
