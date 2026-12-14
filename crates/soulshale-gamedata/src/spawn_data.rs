@@ -12,6 +12,7 @@ pub struct SpawnData(pub Compound);
 
 impl Default for SpawnData {
     /// `new SpawnData()`: an empty entity.
+    #[inline]
     fn default() -> Self {
         let mut c = Compound::new();
         c.insert("entity", Compound::new());
@@ -21,6 +22,7 @@ impl Default for SpawnData {
 
 impl SpawnData {
     /// Spawn data from its NBT; a missing `entity` becomes an empty one.
+    #[inline]
     pub fn from_nbt(mut c: Compound) -> SpawnData {
         if !matches!(c.get("entity"), Some(Tag::Compound(_))) {
             c.insert("entity", Compound::new());
@@ -38,16 +40,19 @@ impl SpawnData {
     }
 
     /// `getEntityToSpawn`.
+    #[inline]
     pub fn entity(&self) -> Option<&Compound> {
         self.0.get("entity").and_then(Tag::as_compound)
     }
 
     /// The `id` of the entity to spawn.
+    #[inline]
     pub fn entity_name(&self) -> Option<&str> {
         self.entity()?.get("id").and_then(Tag::as_str)
     }
 
     /// The entity type to spawn (`EntityType.by`).
+    #[inline]
     pub fn entity_type(&self) -> Option<EntityTypeId> {
         self.entity()?
             .get("id")
@@ -97,6 +102,7 @@ impl SpawnData {
     }
 
     /// The entity compound holds only its `id`: the mob gets `finalizeSpawn`.
+    #[inline]
     pub fn has_no_configuration(&self) -> bool {
         self.entity()
             .is_some_and(|e| e.len() == 1 && e.get("id").and_then(Tag::as_str).is_some())
@@ -114,6 +120,7 @@ pub struct SpawnPotentials(pub Vec<(SpawnData, i32)>);
 
 impl SpawnPotentials {
     /// `isEmpty`.
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

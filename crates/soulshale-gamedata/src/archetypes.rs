@@ -162,11 +162,13 @@ impl Archetypes {
     }
 
     #[must_use]
+    #[inline]
     pub fn get(&self, index: usize) -> Option<&Archetype> {
         self.list.get(index)
     }
 
     /// The archetypes with their index.
+    #[inline]
     pub fn iter(&self) -> impl Iterator<Item = (usize, &Archetype)> {
         self.list.iter().enumerate()
     }

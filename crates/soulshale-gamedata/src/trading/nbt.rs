@@ -131,11 +131,13 @@ pub fn offer_from_nbt(c: &Compound) -> Option<MerchantOffer> {
 }
 
 /// An offer as SNBT (the plugin events' form of [`offer_to_nbt`]).
+#[inline]
 pub fn offer_snbt(o: &MerchantOffer) -> String {
     soulshale_nbt::snbt::to_string(&Tag::Compound(offer_to_nbt(o)))
 }
 
 /// Reads [`offer_snbt`]; `None` for bad SNBT or an invalid offer.
+#[inline]
 pub fn offer_from_snbt(snbt: &str) -> Option<MerchantOffer> {
     offer_from_nbt(&soulshale_nbt::snbt::parse_compound(snbt).ok()?)
 }

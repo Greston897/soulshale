@@ -28,6 +28,7 @@ impl Fraction {
     pub const ONE: Fraction = Fraction { num: 1, den: 1 };
 
     /// `getFraction(num, den)`.
+    #[inline]
     pub fn new(num: i64, den: i64) -> Fraction {
         Fraction::reduced(i128::from(num), i128::from(den))
     }
@@ -68,6 +69,7 @@ impl Fraction {
     }
 
     /// `compareTo(ONE) >= 0`.
+    #[inline]
     pub fn is_full(self) -> bool {
         self.num >= self.den
     }
@@ -158,6 +160,7 @@ fn weight_of(stack: &ItemStack, depth: u32) -> Option<Fraction> {
 }
 
 /// `BundleContents.getWeight(item)` of one item.
+#[inline]
 pub fn item_weight(stack: &ItemStack) -> Option<Fraction> {
     weight_of(stack, 0)
 }
@@ -172,6 +175,7 @@ fn content_weight(items: &[ItemStack], depth: u32) -> Option<Fraction> {
 }
 
 /// The weight of a bundle's contents, `ONE` on an error (`getWeightSafe`).
+#[inline]
 pub fn weight(stack: &ItemStack) -> Fraction {
     items(stack)
         .and_then(|i| content_weight(&i, 0))
@@ -179,11 +183,13 @@ pub fn weight(stack: &ItemStack) -> Fraction {
 }
 
 /// `BundleContents.Mutable.canInsertNewSlots`: the contents weigh less than one bundle.
+#[inline]
 pub fn fits_more(items: &[ItemStack]) -> bool {
     content_weight(items, 0).is_some_and(|w| !w.is_full())
 }
 
 /// `canItemBeInBundle`: not empty and not a shulker box (`canFitInsideContainerItems`).
+#[inline]
 pub fn can_be_in_bundle(stack: &ItemStack) -> bool {
     !stack.is_empty()
         && !item::item_id(stack)
@@ -242,6 +248,7 @@ impl Contents {
     }
 
     /// Writes the contents back to `stack` (`toImmutable` + `set`); the selection to keep.
+    #[inline]
     pub fn store(&self, stack: &mut ItemStack) -> Option<(u64, i32)> {
         set_items(stack, &self.items);
         (self.selected >= 0).then(|| (key(stack), self.selected))
@@ -261,6 +268,7 @@ impl Contents {
     }
 
     /// `getMaxAmountToAdd(weight)`.
+    #[inline]
     pub fn max_amount(&self, item_weight: Fraction) -> i32 {
         self.weight.max_amount(item_weight)
     }

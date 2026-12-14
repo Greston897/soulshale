@@ -423,6 +423,7 @@ pub(crate) fn diode_can_survive_on(
 }
 
 /// `RedstoneWireBlock.canSurviveOn` on the block `below` at `below_pos`.
+#[inline]
 pub fn redstone_wire_can_survive_on(
     level: &impl BlockLevel,
     below_pos: BlockPos,

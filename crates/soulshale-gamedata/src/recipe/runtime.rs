@@ -34,11 +34,13 @@ pub(super) fn add_extra(parsed: &mut Vec<(String, Value)>, extra: &[(String, Val
 impl Recipes {
     /// Loads every recipe of the packs in `roots` (later packs override earlier ones).
     /// `tag` resolves an item tag id (without `#`) to item ids.
+    #[inline]
     pub fn load(roots: &[std::path::PathBuf], tag: &dyn Fn(&str) -> Option<Vec<u16>>) -> Recipes {
         Recipes::load_with(roots, tag, &[])
     }
 
     /// Whether a recipe file loads, as [`Recipes::load`] reads it; the reason when it does not.
+    #[inline]
     pub fn check(
         id: &str,
         json: &Value,
@@ -48,6 +50,7 @@ impl Recipes {
     }
 
     /// Whether a recipe of this id is loaded.
+    #[inline]
     pub fn contains(&self, id: &str) -> bool {
         self.info.contains_key(id)
     }
@@ -55,11 +58,13 @@ impl Recipes {
 
 impl TransmuteResult {
     /// The item the input turns into (`None`: the input's item).
+    #[inline]
     pub fn item(&self) -> Option<u16> {
         self.item
     }
 
     /// The count of the result.
+    #[inline]
     pub fn count(&self) -> i32 {
         self.count
     }
@@ -69,6 +74,7 @@ impl GameData {
     /// The same data with other recipes (plugin recipes added or removed); the other tables
     /// are shared.
     #[must_use]
+    #[inline]
     pub fn with_recipes(&self, recipes: Arc<Recipes>) -> GameData {
         GameData {
             recipes,

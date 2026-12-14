@@ -316,6 +316,7 @@ pub enum Discrete {
 
 impl Discrete {
     /// The value codec of the attribute `index`.
+    #[inline]
     pub fn parse(index: u16, v: &Value) -> Option<Discrete> {
         let def = DISCRETE_ATTRIBUTES.get(usize::from(index))?;
         Self::parse_kind(def.kind, v)
@@ -1194,12 +1195,14 @@ impl EnvironmentAttributes {
 
     /// The attributes a timeline or the weather changes: the others keep the dimension type's
     /// constant value where no biome changes them.
+    #[inline]
     pub fn time_based(&self) -> u64 {
         self.time_based
     }
 
     /// The attributes some biome changes, as [`discrete_bit`]s and [`float_bit`]s: the others
     /// have their dimension value at every position.
+    #[inline]
     pub fn positional(&self) -> u64 {
         self.positional
     }
@@ -1207,11 +1210,13 @@ impl EnvironmentAttributes {
     /// `EnvironmentAttributeSystem.getValue` (with a biome) or `getDimensionValue` (without)
     /// of the discrete attribute `attribute`: the dimension type's value, the biome's, the
     /// timelines' and the weather's (`bees_stay_in_hive` once it fully rains).
+    #[inline]
     pub fn discrete_value(&self, attribute: u16, at: &Sample<'_>) -> Discrete {
         self.discrete_ref(attribute, at).to_owned()
     }
 
     /// [`Self::discrete_value`] of a boolean attribute (false for other attributes).
+    #[inline]
     pub fn bool_value(&self, attribute: u16, at: &Sample<'_>) -> bool {
         matches!(self.discrete_ref(attribute, at), DiscreteRef::Bool(true))
     }
@@ -1327,6 +1332,7 @@ impl EnvironmentAttributes {
 }
 
 /// The bit of the discrete attribute `attribute` in [`EnvironmentAttributes::positional`].
+#[inline]
 pub const fn discrete_bit(attribute: u16) -> u64 {
     if attribute < 32 { 1 << attribute } else { 0 }
 }

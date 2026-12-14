@@ -68,6 +68,7 @@ pub fn sherds_of(value: &[u8]) -> Vec<ItemStack> {
 }
 
 /// The `dye` component of a stack (patched or the item's default), as a `DyeColor` id.
+#[inline]
 pub fn dye_color(stack: &ItemStack) -> Option<i32> {
     let v = crate::item_nbt::effective_component(stack, ids::DYE)?;
     Reader::new(&v).varint().ok()
@@ -86,6 +87,7 @@ pub enum PostProcessing {
 }
 
 /// The `map_id` of a stack.
+#[inline]
 pub fn map_id(stack: &ItemStack) -> Option<i32> {
     stack
         .component(ids::MAP_ID)
@@ -93,6 +95,7 @@ pub fn map_id(stack: &ItemStack) -> Option<i32> {
 }
 
 /// Sets the `map_id` of a stack.
+#[inline]
 pub fn set_map_id(stack: &mut ItemStack, id: i32) {
     let mut out = Vec::with_capacity(5);
     write_varint(&mut out, id);

@@ -35,6 +35,7 @@ impl TypeSet {
     }
 
     /// Whether `kind` is in the set.
+    #[inline]
     pub fn contains(&self, kind: EntityTypeId, tags: &dyn EntityTags) -> bool {
         match self {
             TypeSet::Tag(t) => tags.entity_in_tag(kind, t),

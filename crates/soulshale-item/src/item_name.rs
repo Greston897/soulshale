@@ -137,6 +137,7 @@ fn profile_name(bytes: &[u8]) -> Option<String> {
 }
 
 /// `ItemStack.getHoverName`: the custom name, else the item's name.
+#[inline]
 pub fn hover_name(stack: &ItemStack) -> Component {
     custom_name(stack).unwrap_or_else(|| item_name(stack))
 }

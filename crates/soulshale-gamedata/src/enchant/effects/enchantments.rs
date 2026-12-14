@@ -8,6 +8,7 @@ use soulshale_item::item::{EquipmentSlot, ItemStack};
 
 impl Enchantments {
     /// The enchantments of `stack` with their definitions.
+    #[inline]
     pub fn of<'a>(
         &'a self,
         stack: &ItemStack,
@@ -153,6 +154,7 @@ impl Enchantments {
     }
 
     /// `EnchantmentHelper.getFishingLuckBonus` (Luck of the Sea).
+    #[inline]
     pub fn fishing_luck_bonus(
         &self,
         game_data: Option<&crate::GameData>,
@@ -269,6 +271,7 @@ impl Enchantments {
 
     /// Whether any enchantment has a `mob_experience` effect (skips the killer's equipment
     /// walk when none does).
+    #[inline]
     pub fn has_mob_experience(&self) -> bool {
         self.list.iter().any(|e| !e.mob_experience.is_empty())
     }
@@ -305,6 +308,7 @@ impl Enchantments {
     }
 
     /// Whether any enchantment has an `equipment_drops` effect.
+    #[inline]
     pub fn has_equipment_drops(&self) -> bool {
         self.list.iter().any(|e| !e.equipment_drops.is_empty())
     }
@@ -421,6 +425,7 @@ impl Enchantments {
     }
 
     /// `EnchantmentHelper.modifyDamage`.
+    #[inline]
     pub fn modify_damage(
         &self,
         game_data: Option<&crate::GameData>,
@@ -433,6 +438,7 @@ impl Enchantments {
     }
 
     /// `EnchantmentHelper.modifyKnockback`.
+    #[inline]
     pub fn modify_knockback(
         &self,
         game_data: Option<&crate::GameData>,
@@ -596,6 +602,7 @@ impl Enchantments {
     }
 
     /// Whether any enchantment of `stack` has `tick` or `location_changed` effects.
+    #[inline]
     pub fn has_location_effects(&self, stack: &ItemStack) -> bool {
         !stack.is_empty()
             && self

@@ -28,6 +28,7 @@ impl ElementError {
 }
 
 impl fmt::Display for ElementError {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}/{}: {}", self.registry, self.id, self.message)
     }

@@ -22,17 +22,20 @@ const OLD_LEGACY_KEY: &str = "vanillite:patch";
 
 /// The persistent NBT form of one component value in its wire form; `None` for transient
 /// types and values without a persistent form.
+#[inline]
 pub fn component_to_nbt(type_id: u16, wire: &[u8]) -> Option<Tag> {
     conv::to_nbt(type_id, wire, &InstalledRegistries).ok()
 }
 
 /// The registry name of a component type (`minecraft:item_name`).
+#[inline]
 pub fn component_type_name(type_id: u16) -> Option<&'static str> {
     conv::type_name(type_id)
 }
 
 /// The wire form of one component value from its persistent NBT form; `None` if the tag does
 /// not fit the component's codec.
+#[inline]
 pub fn component_from_nbt(type_id: u16, tag: &Tag) -> Option<Box<[u8]>> {
     conv::from_nbt(type_id, tag, &InstalledRegistries).ok()
 }
@@ -41,6 +44,7 @@ pub use soulshale_nbt::json::to_nbt as json_to_nbt;
 pub use soulshale_protocol::item_defaults::{component_json_to_nbt, components_json_to_nbt};
 
 /// The wire value of an item type's default component, if it has one.
+#[inline]
 pub fn default_component(item: u16, type_id: u16) -> Option<std::borrow::Cow<'static, [u8]>> {
     soulshale_protocol::item_defaults::default_component(item, type_id)
 }
@@ -79,6 +83,7 @@ pub fn compare_nbt(expected: &Tag, actual: &Tag) -> bool {
 }
 
 /// [`compare_nbt`] of two compounds.
+#[inline]
 pub fn compare_compounds(expected: &Compound, actual: &Compound) -> bool {
     expected
         .iter()

@@ -119,6 +119,7 @@ pub enum SupportType {
 }
 
 /// `state.canSurvive(level, pos)`.
+#[inline]
 pub fn can_survive(level: &impl BlockLevel, state: BlockState, pos: BlockPos) -> bool {
     survive::can_survive(level, state, pos)
 }
@@ -144,6 +145,7 @@ pub fn post_process_pos(
 /// `state.updateShape(level, ticks, pos, direction, neighbourPos, neighbourState, random)`: the
 /// state after its neighbour in `direction` changed. Ticks it schedules go to the region, the
 /// random it uses is the region's (`level.getRandom()`, as all generation callers pass).
+#[inline]
 pub fn update_shape(
     level: &mut impl BlockLevel,
     state: BlockState,
@@ -229,6 +231,7 @@ pub fn can_support_center(level: &impl BlockLevel, pos: BlockPos, direction: Dir
 /// `MultifaceBlock.canAttachTo(level, direction, neighbourPos, neighbourState)`: whether a
 /// face towards `direction` can attach to `neighbour` (its opposite face is full in the support
 /// or the collision shape).
+#[inline]
 pub fn can_attach_multiface(neighbour: BlockState, direction: Direction) -> bool {
     let face = direction.opposite();
     is_face_sturdy(neighbour, face, SupportType::Full)
@@ -236,26 +239,31 @@ pub fn can_attach_multiface(neighbour: BlockState, direction: Direction) -> bool
 }
 
 /// `Block.isFaceFull(state.getCollisionShape(level, pos), direction)`.
+#[inline]
 pub fn is_collision_face_full(state: BlockState, direction: Direction) -> bool {
     geometry::is_face_full(state.collision_shape(), direction)
 }
 
 /// `level.getRawBrightness(pos, 0)`.
+#[inline]
 pub fn raw_brightness(level: &impl BlockLevel, pos: BlockPos) -> i32 {
     level.raw_brightness(pos)
 }
 
 /// `state.isSolid()` (the legacy "solid" flag).
+#[inline]
 pub fn is_solid(state: BlockState) -> bool {
     state.has(flags::SOLID)
 }
 
 /// `state.canBeReplaced()`.
+#[inline]
 pub fn can_be_replaced(state: BlockState) -> bool {
     state.has(flags::REPLACEABLE)
 }
 
 /// `state.isSolidRender()`.
+#[inline]
 pub fn is_solid_render(state: BlockState) -> bool {
     state.has(flags::SOLID_RENDER)
 }

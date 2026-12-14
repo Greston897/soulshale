@@ -157,6 +157,7 @@ pub fn merged_face_occludes(shape: Shape, occluder: Shape, direction: Direction)
 }
 
 /// Whether a shape is the full block (`shape == Shapes.block()`).
+#[inline]
 pub fn is_full_block(shape: Shape) -> bool {
     shape == [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]
 }

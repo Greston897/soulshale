@@ -74,6 +74,7 @@ fn rects_cover(rects: &[[f64; 4]], x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
 
 /// `Block.isFaceFull(shape, direction)`: the face of `shape` towards `direction` covers the whole
 /// block face.
+#[inline]
 pub fn face_full(shape: Shape, direction: Direction) -> bool {
     let rects: Vec<[f64; 4]> = face_boxes(shape, direction).collect();
     !rects.is_empty() && rects_cover(&rects, 0.0, 0.0, 1.0, 1.0)
@@ -82,6 +83,7 @@ pub fn face_full(shape: Shape, direction: Direction) -> bool {
 /// Whether the face of `shape` towards `direction` covers the rectangle
 /// `[u0, v0, u1, v1]` of that face (`!Shapes.joinIsNotEmpty(rect, face, ONLY_FIRST)`; u/v are the
 /// two other axes in x, y, z order).
+#[inline]
 pub fn face_covers(shape: Shape, direction: Direction, rect: [f64; 4]) -> bool {
     let rects: Vec<[f64; 4]> = face_boxes(shape, direction).collect();
     rects_cover(&rects, rect[0], rect[1], rect[2], rect[3])

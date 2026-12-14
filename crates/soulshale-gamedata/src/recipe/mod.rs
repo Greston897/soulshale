@@ -72,22 +72,26 @@ impl Ingredient {
     }
 
     /// The exact stacks of a plugin's recipe, `None` for an item set.
+    #[inline]
     pub fn exact(&self) -> Option<&[ItemStack]> {
         self.exact.as_deref()
     }
 
     /// `Ingredient.isEmpty`: an existing but empty tag; recipes with one are
     /// `NOT_PLACEABLE` and never match.
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
     /// The items.
+    #[inline]
     pub fn items(&self) -> &[u16] {
         &self.items
     }
 
     /// The holder set as sent to clients.
+    #[inline]
     pub fn wire(&self) -> soulshale_protocol::recipe_display::ItemSet {
         soulshale_protocol::recipe_display::ItemSet {
             tag: self.tag.clone(),
@@ -439,6 +443,7 @@ impl CraftingInput {
     }
 
     /// `getItem(x, y)`.
+    #[inline]
     pub fn get(&self, x: usize, y: usize) -> &ItemStack {
         self.items
             .get(x + y * self.width)
@@ -446,6 +451,7 @@ impl CraftingInput {
     }
 
     /// Number of non-empty stacks.
+    #[inline]
     pub fn ingredient_count(&self) -> usize {
         self.ingredient_count
     }
@@ -945,6 +951,7 @@ impl Recipes {
 
     /// `getRecipeFor(CRAFTING, input)`: the first crafting recipe that matches, with its
     /// index.
+    #[inline]
     pub fn crafting_for(&self, input: &CraftingInput) -> Option<usize> {
         self.crafting_for_in(input, &|_| None)
     }
@@ -972,6 +979,7 @@ impl Recipes {
     }
 
     /// `assemble` of the crafting recipe `index`.
+    #[inline]
     pub fn assemble(
         &self,
         data: Option<&crate::GameData>,
@@ -1034,6 +1042,7 @@ impl Recipes {
     }
 
     /// Whether any cooking recipe of `kind` takes `input` (`isValidInput`).
+    #[inline]
     pub fn is_cooking_input(&self, kind: CookingKind, input: &ItemStack) -> bool {
         self.cooking_for(kind, input).is_some()
     }
@@ -1130,6 +1139,7 @@ impl Recipes {
     }
 
     /// `PotionBrewing.isIngredient`: whether any recipe takes `stack` as its reagent.
+    #[inline]
     pub fn is_brewing_reagent(&self, stack: &ItemStack) -> bool {
         // The `brewing_reagent` property set: the reagent items only.
         self.brewing.iter().any(|r| r.reagent.test(stack))
@@ -1216,6 +1226,7 @@ impl Recipes {
     }
 
     /// The stonecutter recipes for `input`, in id order.
+    #[inline]
     pub fn stonecutting_for<'a>(
         &'a self,
         input: &'a ItemStack,

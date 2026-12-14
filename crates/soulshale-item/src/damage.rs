@@ -351,6 +351,7 @@ impl DamageTypes {
     }
 
     /// The type of a kind.
+    #[inline]
     pub fn get(&self, kind: DamageKind) -> &DamageType {
         self.types
             .get(usize::from(kind.0))

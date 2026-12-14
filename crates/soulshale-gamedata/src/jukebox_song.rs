@@ -24,11 +24,13 @@ impl JukeboxSong {
     }
 
     /// `lengthInTicks`.
+    #[inline]
     pub fn length_in_ticks(&self) -> i64 {
         (self.length_in_seconds * 20.0).ceil() as i64
     }
 
     /// `hasFinished(ticksElapsed)`.
+    #[inline]
     pub fn has_finished(&self, ticks: i64) -> bool {
         ticks >= self.length_in_ticks() + 20
     }

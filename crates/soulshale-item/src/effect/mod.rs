@@ -128,27 +128,32 @@ impl MobEffect {
     }
 
     /// The effect of a network / registry id.
+    #[inline]
     pub fn from_id(id: i32) -> Option<MobEffect> {
         let id = u8::try_from(id).ok()?;
         (usize::from(id) < EFFECTS.len()).then_some(MobEffect(id))
     }
 
     /// The static facts of the effect.
+    #[inline]
     pub fn info(self) -> &'static EffectInfo {
         EFFECTS.get(usize::from(self.0)).unwrap_or(&EFFECTS[0])
     }
 
     /// The registry name with namespace.
+    #[inline]
     pub fn key(self) -> String {
         soulshale_data::registry::qualify(self.info().name).into_owned()
     }
 
     /// `isBeneficial`.
+    #[inline]
     pub fn is_beneficial(self) -> bool {
         self.info().category == Category::Beneficial
     }
 
     /// `isInstantaneous`.
+    #[inline]
     pub fn is_instantaneous(self) -> bool {
         self.info().instantaneous
     }
@@ -352,12 +357,14 @@ static EFFECTS: [EffectInfo; 41] = [
 ];
 
 /// The effect table, for the tests and the command layer.
+#[inline]
 pub fn all() -> impl Iterator<Item = MobEffect> {
     (0..EFFECTS.len()).filter_map(|i| u8::try_from(i).ok().map(MobEffect))
 }
 
 /// `WitherBoss.addEffect` and `EnderDragon.addEffect`: these kinds refuse every effect (after
 /// `canBeAffected`, which still reports the effects they would take).
+#[inline]
 pub fn refuses_all_effects(kind: soulshale_data::entity::EntityTypeId) -> bool {
     kind == soulshale_data::entity::ids::WITHER || kind == soulshale_data::entity::ids::ENDER_DRAGON
 }

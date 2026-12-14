@@ -30,6 +30,7 @@ pub struct EffectInstance {
 
 impl EffectInstance {
     /// `new MobEffectInstance(effect, duration, amplifier)`: not ambient, visible, with icon.
+    #[inline]
     pub fn new(effect: MobEffect, duration: i32, amplifier: i32) -> EffectInstance {
         EffectInstance::with_flags(effect, duration, amplifier, false, true, true)
     }
@@ -56,21 +57,25 @@ impl EffectInstance {
     }
 
     /// The amplifier as Vanilla's `int`.
+    #[inline]
     pub fn amplifier(&self) -> i32 {
         i32::from(self.amplifier)
     }
 
     /// `isInfiniteDuration`.
+    #[inline]
     pub fn is_infinite(&self) -> bool {
         self.duration == INFINITE
     }
 
     /// `endsWithin(ticks)`.
+    #[inline]
     pub fn ends_within(&self, ticks: i32) -> bool {
         !self.is_infinite() && self.duration <= ticks
     }
 
     /// `hasRemainingDuration`.
+    #[inline]
     pub fn has_remaining_duration(&self) -> bool {
         self.is_infinite() || self.duration > 0
     }
@@ -145,6 +150,7 @@ impl EffectInstance {
 
     /// `withScaledDuration(scale)`: at least one tick.
     #[must_use]
+    #[inline]
     pub fn with_scaled_duration(&self, scale: f32) -> EffectInstance {
         let mut copy = self.copy_details();
         let d = self.map_duration(|d| ((d as f32 * scale).floor() as i32).max(1));
@@ -153,6 +159,7 @@ impl EffectInstance {
     }
 
     /// `tickDownDuration`, with the hidden chain.
+    #[inline]
     pub fn tick_down(&mut self) {
         if let Some(hidden) = &mut self.hidden {
             hidden.tick_down();
@@ -175,6 +182,7 @@ impl EffectInstance {
     }
 
     /// `MobEffectInstance.CODEC` as NBT: `id` plus the details.
+    #[inline]
     pub fn to_nbt(&self) -> Compound {
         let mut c = Compound::new();
         c.insert("id", self.effect.key());
@@ -205,6 +213,7 @@ impl EffectInstance {
     }
 
     /// An instance from its NBT; `None` for an unknown effect id.
+    #[inline]
     pub fn from_nbt(c: &Compound) -> Option<EffectInstance> {
         let effect = MobEffect::by_name(c.get("id")?.as_str()?)?;
         Some(EffectInstance::details_from_nbt(effect, c, 0))
@@ -239,6 +248,7 @@ impl EffectInstance {
     }
 
     /// `MobEffectInstance.STREAM_CODEC`: effect id, then the details with the hidden chain.
+    #[inline]
     pub fn encode(&self, out: &mut Vec<u8>) {
         write_varint(out, i32::from(self.effect.0));
         self.encode_details(out);
@@ -260,6 +270,7 @@ impl EffectInstance {
     }
 
     /// Reads a wire instance (component values were validated when they came in).
+    #[inline]
     pub fn decode(r: &mut Reader<'_>) -> Option<EffectInstance> {
         let effect = MobEffect::from_id(r.varint().ok()?)?;
         EffectInstance::decode_details(effect, r, 0)
@@ -288,6 +299,7 @@ impl EffectInstance {
 }
 
 /// The `active_effects` list of an entity.
+#[inline]
 pub fn list_to_nbt<'a>(effects: impl Iterator<Item = &'a EffectInstance>) -> Tag {
     Tag::List(List(effects.map(|e| Tag::Compound(e.to_nbt())).collect()))
 }

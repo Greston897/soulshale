@@ -92,14 +92,17 @@ pub trait LootRandom {
 }
 
 impl<R: RandomSource> LootRandom for R {
+    #[inline]
     fn next_int(&mut self, bound: i32) -> i32 {
         self.next_int_bounded(bound)
     }
 
+    #[inline]
     fn next_float(&mut self) -> f32 {
         RandomSource::next_float(self)
     }
 
+    #[inline]
     fn next_boolean(&mut self) -> bool {
         RandomSource::next_boolean(self)
     }
@@ -477,6 +480,7 @@ pub struct LootEntities {
 }
 
 impl fmt::Debug for EntityLootContext<'_> {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EntityLootContext")
             .field("this", &self.this)
@@ -1187,6 +1191,7 @@ pub struct LootEval<'a> {
 }
 
 impl fmt::Debug for LootEval<'_> {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LootEval")
             .field("additional_cost_allowed", &self.additional_cost_allowed)
@@ -1211,11 +1216,13 @@ impl<'a> LootEval<'a> {
 
 impl LootFunction {
     /// Parses a modifier object, a list of them or (failing) a reference.
+    #[inline]
     pub fn parse(v: &Value, what: &str) -> Result<LootFunction, String> {
         Self::parse_in(v, what, None)
     }
 
     /// [`Self::parse`] resolving references to the named entries of `tables`.
+    #[inline]
     pub fn parse_in(
         v: &Value,
         what: &str,
@@ -1228,6 +1235,7 @@ impl LootFunction {
     }
 
     /// `apply(stack, context)`.
+    #[inline]
     pub fn apply(
         &self,
         data: Option<&crate::GameData>,
@@ -1242,11 +1250,13 @@ impl LootFunction {
 
 impl LootCondition {
     /// Parses a condition object.
+    #[inline]
     pub fn parse(v: &Value, what: &str) -> Result<LootCondition, String> {
         Self::parse_in(v, what, None)
     }
 
     /// [`Self::parse`] resolving references to the named entries of `tables`.
+    #[inline]
     pub fn parse_in(
         v: &Value,
         what: &str,
@@ -1259,6 +1269,7 @@ impl LootCondition {
     }
 
     /// `test(context)`.
+    #[inline]
     pub fn test(&self, data: Option<&crate::GameData>, eval: &mut LootEval<'_>) -> bool {
         let mut out = Vec::new();
         eval.eval(&mut out).test(data, &self.0)
@@ -1267,21 +1278,25 @@ impl LootCondition {
 
 impl LootInt {
     /// A constant.
+    #[inline]
     pub fn constant(v: i32) -> LootInt {
         LootInt(IntProvider::Const(v))
     }
 
     /// Parses a number or a provider object.
+    #[inline]
     pub fn parse(v: &Value) -> Result<LootInt, String> {
         Self::parse_in(v, None)
     }
 
     /// [`Self::parse`] resolving `context_int_provider` ids of `tables`.
+    #[inline]
     pub fn parse_in(v: &Value, tables: Option<&LootTables>) -> Result<LootInt, String> {
         names_parser(tables).int_provider(v).map(LootInt)
     }
 
     /// `getInt(context)`.
+    #[inline]
     pub fn sample(&self, data: Option<&crate::GameData>, eval: &mut LootEval<'_>) -> i32 {
         let mut out = Vec::new();
         eval.eval(&mut out).int(data, &self.0)
@@ -1290,21 +1305,25 @@ impl LootInt {
 
 impl LootFloat {
     /// A constant.
+    #[inline]
     pub fn constant(v: f32) -> LootFloat {
         LootFloat(FloatProvider::Const(v))
     }
 
     /// Parses a number or a provider object.
+    #[inline]
     pub fn parse(v: &Value) -> Result<LootFloat, String> {
         Self::parse_in(v, None)
     }
 
     /// [`Self::parse`] resolving `context_float_provider` ids of `tables`.
+    #[inline]
     pub fn parse_in(v: &Value, tables: Option<&LootTables>) -> Result<LootFloat, String> {
         names_parser(tables).float_provider(v).map(LootFloat)
     }
 
     /// `getFloat(context)`.
+    #[inline]
     pub fn sample(&self, data: Option<&crate::GameData>, eval: &mut LootEval<'_>) -> f32 {
         let mut out = Vec::new();
         eval.eval(&mut out).float(data, &self.0)

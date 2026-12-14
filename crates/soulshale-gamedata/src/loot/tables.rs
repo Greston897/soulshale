@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 impl LootTables {
     /// Sets the block tags of the packs these tables came from ([`BlockSet::Tag`]).
+    #[inline]
     pub fn set_block_tags(&mut self, tags: std::sync::Arc<crate::tags::TagIndex>) {
         self.block_tags = Some(tags);
     }
@@ -129,6 +130,7 @@ impl LootTables {
     }
 
     /// An empty set (tests).
+    #[inline]
     pub fn empty() -> LootTables {
         LootTables {
             by_block: vec![u32::MAX; BLOCKS.len()].into_boxed_slice(),
@@ -137,22 +139,26 @@ impl LootTables {
     }
 
     /// Number of loaded tables.
+    #[inline]
     pub fn len(&self) -> usize {
         self.tables.len()
     }
 
     /// Whether no table is loaded.
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.tables.is_empty()
     }
 
     /// The files that failed to parse, with the reason (registry loading errors).
+    #[inline]
     pub fn broken(&self) -> &[ElementError] {
         &self.broken
     }
 
     /// The unsupported features the tables use, with the first file using each (already
     /// logged).
+    #[inline]
     pub fn unsupported(&self) -> &[String] {
         &self.unsupported
     }
@@ -168,6 +174,7 @@ impl LootTables {
 
     /// Drops of breaking `ctx.state` (table `minecraft:blocks/<block path>`; no table → nothing).
     /// Appends to `out`, with emptied stacks as empty stacks.
+    #[inline]
     pub fn block_drops(
         &self,
         game_data: Option<&crate::GameData>,
@@ -219,6 +226,7 @@ impl LootTables {
     }
 
     /// Whether the table `table_id` (e.g. `minecraft:chests/simple_dungeon`) is loaded.
+    #[inline]
     pub fn contains(&self, table_id: &str) -> bool {
         self.by_name.contains_key(table_id)
     }
@@ -226,6 +234,7 @@ impl LootTables {
     /// `LootTable.getRandomItems(context)`: the stacks of the table `table_id`, split by max
     /// stack size, appended to `out` (an unknown table gives nothing, as Vanilla's empty
     /// table).
+    #[inline]
     pub fn roll(
         &self,
         game_data: Option<&crate::GameData>,
@@ -240,6 +249,7 @@ impl LootTables {
     /// [`Self::roll`] that keeps discarded results as empty stacks, as `/loot` gets them from
     /// `LootTable.getRandomItems` (an empty dropped item still takes an entity seed, an empty
     /// replaced slot is cleared).
+    #[inline]
     pub fn roll_keeping_empty(
         &self,
         game_data: Option<&crate::GameData>,
@@ -284,6 +294,7 @@ impl LootTables {
     /// `LootTable.getRandomItems` of the table `name` (e.g. `minecraft:spawners/trial_chamber/key`)
     /// with an empty context (no block, no tool, no entity). Appends to `out`; unknown tables
     /// drop nothing.
+    #[inline]
     pub fn random_items(
         &self,
         game_data: Option<&crate::GameData>,
@@ -295,6 +306,7 @@ impl LootTables {
     }
 
     /// [`Self::random_items`] with a context.
+    #[inline]
     pub fn random_items_in(
         &self,
         game_data: Option<&crate::GameData>,
@@ -399,16 +411,19 @@ impl LootTables {
     }
 
     /// Whether the named predicate is loaded.
+    #[inline]
     pub fn has_predicate(&self, id: &str) -> bool {
         self.predicate_ids.contains_key(id)
     }
 
     /// Whether the named item modifier is loaded.
+    #[inline]
     pub fn has_modifier(&self, id: &str) -> bool {
         self.modifier_ids.contains_key(id)
     }
 
     /// The JSON of the named predicate `id` (`data/<ns>/predicate/`).
+    #[inline]
     pub fn predicate_json(&self, id: &str) -> Option<&Value> {
         self.predicate_json.get(id)
     }
@@ -464,11 +479,13 @@ impl LootTables {
     }
 
     /// Whether a `context_int_provider` of the packs has this id.
+    #[inline]
     pub fn has_int_provider(&self, id: &str) -> bool {
         self.int_ids.contains_key(id)
     }
 
     /// Whether a `context_float_provider` of the packs has this id.
+    #[inline]
     pub fn has_float_provider(&self, id: &str) -> bool {
         self.float_ids.contains_key(id)
     }
@@ -623,6 +640,7 @@ impl LootTables {
     }
 
     /// Whether a table with this id is loaded.
+    #[inline]
     pub fn has_table(&self, table: &str) -> bool {
         self.by_name.contains_key(table)
     }
@@ -797,11 +815,13 @@ impl LootTables {
     }
 
     /// The JSON of the slot source `id` (`data/<ns>/slot_source/`).
+    #[inline]
     pub fn slot_source(&self, id: &str) -> Option<&Value> {
         self.slot_sources.get(id)
     }
 
     /// The slot sources of the tag `tag` (without `#`), in the tag's order.
+    #[inline]
     pub fn slot_source_tag(&self, tag: &str) -> Option<&[String]> {
         self.slot_source_tags.get(tag).map(Vec::as_slice)
     }

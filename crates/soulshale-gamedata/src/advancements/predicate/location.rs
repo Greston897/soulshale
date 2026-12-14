@@ -163,6 +163,7 @@ impl BlockPredicate {
 
     /// `matchesState` (a predicate with `nbt` or components needs the block entity:
     /// [`Self::matches`]).
+    #[inline]
     pub fn matches_state(&self, state: BlockState, world: &dyn World) -> bool {
         self.supported
             && self.nbt.is_none()

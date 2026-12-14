@@ -252,6 +252,7 @@ impl TradeData {
     }
 
     /// The trade with registry id `id`.
+    #[inline]
     pub fn trade(&self, id: u32) -> Option<&VillagerTrade> {
         self.trades
             .get(usize::try_from(id).ok()?)

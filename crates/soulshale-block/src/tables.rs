@@ -292,6 +292,7 @@ pub fn init(packs: &LoadedPacks) {
 }
 
 /// The resolved tags; empty tags (as Vanilla treats unknown tags) before [`init`].
+#[inline]
 pub fn tags() -> &'static Tags {
     static EMPTY: OnceLock<Tags> = OnceLock::new();
     TAGS.get()

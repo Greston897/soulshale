@@ -64,6 +64,7 @@ impl soulshale_item::TagSource for GameData {
 }
 
 impl crate::predicate::EntityTags for GameData {
+    #[inline]
     fn entity_in_tag(&self, kind: soulshale_data::entity::EntityTypeId, tag: &str) -> bool {
         self.tags.entity_named(kind, tag)
     }
@@ -126,11 +127,13 @@ impl GameData {
     }
 
     /// `EnchantmentHelper.has(stack, PREVENT_ARMOR_CHANGE)` (Curse of Binding).
+    #[inline]
     pub fn prevents_armor_change(&self, stack: &ItemStack) -> bool {
         self.enchants.of(stack).any(|(e, _)| e.prevent_armor_change)
     }
 
     /// `EnchantmentHelper.has(stack, PREVENT_EQUIPMENT_DROP)` (Curse of Vanishing).
+    #[inline]
     pub fn prevents_equipment_drop(&self, stack: &ItemStack) -> bool {
         self.enchants
             .of(stack)
@@ -138,18 +141,21 @@ impl GameData {
     }
 
     /// The `minecraft:enchantment` id of the enchantment `name` (qualified).
+    #[inline]
     pub fn enchantment_id(&self, name: &str) -> Option<u32> {
         self.enchanting.id(name)
     }
 
     /// Whether a block (by block id) is in the block tag `tag` (qualified, without `#`), a tag
     /// named by data; code tests built-in tags by handle ([`crate::tags::GameTags::block`]).
+    #[inline]
     pub fn block_in_tag(&self, block: u16, tag: &str) -> bool {
         self.tags.block_named(block, tag)
     }
 
     /// Whether an item is in the item tag `tag` (qualified, without `#`), a tag named by data;
     /// code tests built-in tags by handle ([`crate::tags::GameTags::item`]).
+    #[inline]
     pub fn item_in_tag(&self, item: u16, tag: &str) -> bool {
         self.tags.item_named(item, tag)
     }

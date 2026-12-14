@@ -64,6 +64,7 @@ fn vec3i(v: Option<&Value>) -> Option<[i32; 3]> {
     }
 }
 
+#[inline]
 pub fn offset(pos: BlockPos, o: [i32; 3]) -> BlockPos {
     pos.offset(o[0], o[1], o[2])
 }
@@ -147,6 +148,7 @@ impl Entry {
             .collect()
     }
 
+    #[inline]
     pub fn has_block(data: Option<&crate::GameData>, entries: &[Entry], block: u16) -> bool {
         entries.iter().any(|e| match e {
             Entry::Id(id) => *id == block,
@@ -206,6 +208,7 @@ fn direction(name: &str) -> Option<Direction> {
 
 impl BlockTest {
     /// Parses `BlockPredicate.CODEC`.
+    #[inline]
     pub fn parse(v: &Value) -> BlockTest {
         Self::try_parse(v).unwrap_or(BlockTest::Unsupported)
     }
@@ -262,6 +265,7 @@ impl BlockTest {
 pub struct NoiseState(pub Arc<NoiseProvider>);
 
 impl PartialEq for NoiseState {
+    #[inline]
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }

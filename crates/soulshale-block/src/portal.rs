@@ -26,6 +26,7 @@ pub enum HorizontalAxis {
 impl HorizontalAxis {
     /// The other horizontal axis.
     #[must_use]
+    #[inline]
     pub fn other(self) -> Self {
         match self {
             Self::X => Self::Z,
@@ -34,6 +35,7 @@ impl HorizontalAxis {
     }
 
     /// The property value (`x` or `z`).
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
             Self::X => "x",
@@ -42,6 +44,7 @@ impl HorizontalAxis {
     }
 
     /// The axis as a `Direction.Axis`.
+    #[inline]
     pub const fn axis(self) -> Axis {
         match self {
             Self::X => Axis::X,
@@ -68,6 +71,7 @@ impl HorizontalAxis {
     }
 
     /// `Direction.get(POSITIVE, axis)`.
+    #[inline]
     pub fn positive(self) -> Direction {
         match self {
             Self::X => Direction::East,
@@ -76,6 +80,7 @@ impl HorizontalAxis {
     }
 
     /// The coordinate of `pos` along this axis.
+    #[inline]
     pub fn coord(self, pos: BlockPos) -> i32 {
         match self {
             Self::X => pos.x,
@@ -85,12 +90,14 @@ impl HorizontalAxis {
 }
 
 /// `pos.relative(direction, distance)`.
+#[inline]
 pub fn relative_n(pos: BlockPos, direction: Direction, distance: i32) -> BlockPos {
     let [x, y, z] = direction.normal();
     pos.offset(x * distance, y * distance, z * distance)
 }
 
 /// `PortalShape.FRAME`: `#minecraft:nether_portal_frame`.
+#[inline]
 pub fn is_frame(state: BlockState) -> bool {
     tags().blocks.nether_portal_frame.contains(state)
 }
@@ -187,17 +194,20 @@ impl PortalShape {
     }
 
     /// `isValid`.
+    #[inline]
     pub fn is_valid(&self) -> bool {
         (MIN_WIDTH..=MAX_PORTAL_SIZE).contains(&self.width)
             && (MIN_HEIGHT..=MAX_PORTAL_SIZE).contains(&self.height)
     }
 
     /// `isComplete`: valid and filled with portal blocks.
+    #[inline]
     pub fn is_complete(&self) -> bool {
         self.is_valid() && self.portal_blocks == self.width * self.height
     }
 
     /// The portal state of this frame.
+    #[inline]
     pub fn portal_state(&self) -> BlockState {
         ids::NETHER_PORTAL
             .default_state()

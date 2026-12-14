@@ -440,26 +440,31 @@ impl Book {
     }
 
     /// The ids of the recipes in the book.
+    #[inline]
     pub fn recipe_ids(&self) -> impl Iterator<Item = &str> {
         self.by_recipe.keys().map(|k| &**k)
     }
 
     /// Whether `id` is a recipe with displays (the ids a book may hold).
+    #[inline]
     pub fn contains(&self, id: &str) -> bool {
         self.by_recipe.contains_key(id)
     }
 
     /// The display ids of recipe `id`.
+    #[inline]
     pub fn displays(&self, id: &str) -> &[i32] {
         self.by_recipe.get(id).map_or(&[], Vec::as_slice)
     }
 
     /// The entry of display id `id`.
+    #[inline]
     pub fn entry(&self, id: i32) -> Option<&BookEntry> {
         self.entries.get(usize::try_from(id).ok()?)
     }
 
     /// The recipe id of a display id.
+    #[inline]
     pub fn recipe_of(&self, display: i32) -> Option<&str> {
         self.entry(display).map(|e| &*e.id)
     }
@@ -537,11 +542,13 @@ pub struct PlayerRecipeBook {
 
 impl PlayerRecipeBook {
     /// Whether the player knows recipe `id`.
+    #[inline]
     pub fn contains(&self, id: &str) -> bool {
         self.known_set.contains(id)
     }
 
     /// The known recipe ids.
+    #[inline]
     pub fn known(&self) -> impl Iterator<Item = &str> {
         self.known.iter().map(|s| &**s)
     }
@@ -560,6 +567,7 @@ impl PlayerRecipeBook {
     }
 
     /// `removeHighlight` (`recipe_book_seen_recipe`).
+    #[inline]
     pub fn remove_highlight(&mut self, book: &Book, display: i32) {
         if let Some(id) = book.recipe_of(display) {
             self.highlight.remove(id);

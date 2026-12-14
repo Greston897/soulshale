@@ -47,6 +47,7 @@ impl Attribute {
     pub const WAYPOINT_RECEIVE_RANGE: Attribute = Attribute(39);
 
     /// The registry name.
+    #[inline]
     pub fn name(self) -> &'static str {
         ATTRIBUTES
             .get(usize::from(self.0))
@@ -54,6 +55,7 @@ impl Attribute {
     }
 
     /// `Attribute.isClientSyncable`.
+    #[inline]
     pub fn syncable(self) -> bool {
         ATTRIBUTES
             .get(usize::from(self.0))
@@ -61,6 +63,7 @@ impl Attribute {
     }
 
     /// The attribute's own default (`Attribute.getDefaultValue`).
+    #[inline]
     pub fn default_value(self) -> f64 {
         ATTRIBUTES
             .get(usize::from(self.0))
@@ -68,6 +71,7 @@ impl Attribute {
     }
 
     /// `Attribute.Sentiment` in lower case: `positive`, `neutral` or `negative`.
+    #[inline]
     pub fn sentiment(self) -> &'static str {
         ATTRIBUTES
             .get(usize::from(self.0))
@@ -84,6 +88,7 @@ impl Attribute {
     }
 
     /// `RangedAttribute` minimum and maximum.
+    #[inline]
     pub fn range(self) -> (f64, f64) {
         RANGES
             .get(usize::from(self.0))
@@ -183,6 +188,7 @@ pub struct Modifiers {
 
 impl Modifiers {
     /// Whether no modifier and no own base value is set (every value is the default's).
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.list.is_empty() && self.bases.is_none()
     }
@@ -197,6 +203,7 @@ impl Modifiers {
     }
 
     /// The own base values.
+    #[inline]
     pub fn bases(&self) -> impl Iterator<Item = (Attribute, f64)> + '_ {
         self.bases.iter().flat_map(|b| b.iter().copied())
     }
@@ -229,11 +236,13 @@ impl Modifiers {
     }
 
     /// Whether only own base values are set, no modifier.
+    #[inline]
     pub fn has_modifiers(&self) -> bool {
         !self.list.is_empty()
     }
 
     /// All modifiers.
+    #[inline]
     pub fn iter(&self) -> impl Iterator<Item = &Modifier> {
         self.list.iter()
     }
@@ -249,6 +258,7 @@ impl Modifiers {
     }
 
     /// Prefetches the modifier list ([`soulshale_base::prefetch::lines`]).
+    #[inline]
     pub fn prefetch(&self) {
         soulshale_base::prefetch::lines(self.list.as_slice());
     }
@@ -264,6 +274,7 @@ impl Modifiers {
     }
 
     /// Marks an attribute whose base value changed for `onAttributeUpdated` and the sync.
+    #[inline]
     pub fn touch(&mut self, attribute: Attribute) {
         self.mark(attribute);
     }
@@ -384,6 +395,7 @@ impl Modifiers {
     }
 
     /// Whether any attribute changed since the last [`Self::take_dirty`].
+    #[inline]
     pub fn is_dirty(&self) -> bool {
         self.dirty != 0
     }

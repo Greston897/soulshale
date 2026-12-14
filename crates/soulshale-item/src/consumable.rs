@@ -52,11 +52,13 @@ pub struct Consumable {
 
 impl Consumable {
     /// `consumeTicks`.
+    #[inline]
     pub fn consume_ticks(&self) -> i32 {
         (self.consume_seconds * 20.0) as i32
     }
 
     /// `shouldEmitParticlesAndSounds(useItemRemainingTicks)`.
+    #[inline]
     pub fn should_emit(&self, remaining: i32) -> bool {
         let total = self.consume_ticks();
         let wait = (total as f32 * 0.218_75) as i32;
@@ -86,6 +88,7 @@ pub fn patched(stack: &ItemStack, id: u16) -> Patched<'_> {
     }
 }
 
+#[inline]
 pub fn read_bool(r: &mut Reader<'_>) -> Option<bool> {
     r.u8().ok().map(|b| b != 0)
 }

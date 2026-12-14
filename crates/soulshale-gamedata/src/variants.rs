@@ -213,18 +213,21 @@ impl Variants {
     }
 
     /// The number of entries of a sound variant registry (`None` without data).
+    #[inline]
     pub fn sound_count(&self, v: SoundVariant) -> Option<usize> {
         let n = self.sounds[v as usize].len();
         (n > 0).then_some(n)
     }
 
     /// `*SoundVariants.pickRandomSoundVariant` (`Registry.getRandom`): any entry.
+    #[inline]
     pub fn random_sound(&self, v: SoundVariant, random: &mut LegacyRandom) -> Option<u8> {
         let n = i32::try_from(self.sound_count(v)?).ok()?;
         u8::try_from(random.next_int_bounded(n)).ok()
     }
 
     /// The sound event `key` (see [`SoundVariant::keys`]) of sound variant `index`.
+    #[inline]
     pub fn sound(&self, v: SoundVariant, index: u8, baby: bool, key: &str) -> Option<&'static str> {
         let keys = v.keys();
         let k = keys.iter().position(|x| *x == key)?;
@@ -359,6 +362,7 @@ pub fn entry_id(
 
 /// [`Variants::random_sound`] of the installed game data; without data packs one of
 /// `built_in` entries.
+#[inline]
 pub fn random_sound(
     data: Option<&crate::GameData>,
     v: SoundVariant,
@@ -372,6 +376,7 @@ pub fn random_sound(
 }
 
 /// [`Variants::sound`] of the installed game data (`None` without data packs).
+#[inline]
 pub fn sound(
     data: Option<&crate::GameData>,
     v: SoundVariant,

@@ -91,6 +91,7 @@ pub struct PotionContents {
 
 impl PotionContents {
     /// The contents of a potion.
+    #[inline]
     pub fn of(potion: u16) -> PotionContents {
         PotionContents {
             potion: Some(potion),
@@ -99,6 +100,7 @@ impl PotionContents {
     }
 
     /// A stack's `potion_contents` (`EMPTY` without the component).
+    #[inline]
     pub fn of_stack(stack: &ItemStack) -> PotionContents {
         stack
             .component(ids::POTION_CONTENTS)
@@ -221,6 +223,7 @@ impl PotionContents {
     }
 
     /// `getAllEffects`: the potion's effects, then the custom ones.
+    #[inline]
     pub fn all_effects(&self) -> Vec<EffectInstance> {
         let mut out = self.potion.map(potion_effects).unwrap_or_default();
         out.extend(self.custom_effects.iter().cloned());
@@ -228,6 +231,7 @@ impl PotionContents {
     }
 
     /// `forEachEffect(consumer, durationScale)`.
+    #[inline]
     pub fn scaled_effects(&self, scale: f32) -> Vec<EffectInstance> {
         self.all_effects()
             .iter()
@@ -236,6 +240,7 @@ impl PotionContents {
     }
 
     /// `hasEffects`.
+    #[inline]
     pub fn has_effects(&self) -> bool {
         !self.custom_effects.is_empty()
             || self
@@ -244,11 +249,13 @@ impl PotionContents {
     }
 
     /// `getColor()`: the custom colour, the mix of the visible effects or the base colour.
+    #[inline]
     pub fn color(&self) -> i32 {
         self.color_or(BASE_COLOR)
     }
 
     /// `getColorOr(default)`.
+    #[inline]
     pub fn color_or(&self, default: i32) -> i32 {
         if let Some(c) = self.custom_color {
             return c;
@@ -257,6 +264,7 @@ impl PotionContents {
     }
 
     /// Whether this is the water potion without custom effects (`is(Potions.WATER)`).
+    #[inline]
     pub fn is_water(&self) -> bool {
         self.potion == water_id() && self.custom_effects.is_empty()
     }
@@ -277,6 +285,7 @@ impl PotionContents {
 }
 
 /// The registry id of `minecraft:water`.
+#[inline]
 pub fn water_id() -> Option<u16> {
     soulshale_data::registry::POTION.id("minecraft:water")
 }

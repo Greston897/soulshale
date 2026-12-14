@@ -103,6 +103,7 @@ impl MerchantOffer {
     }
 
     /// `getCostA`: the first cost with the modified price.
+    #[inline]
     pub fn cost_a(&self) -> ItemStack {
         self.base_cost_a
             .item_stack()
@@ -110,6 +111,7 @@ impl MerchantOffer {
     }
 
     /// `getCostB`.
+    #[inline]
     pub fn cost_b(&self) -> ItemStack {
         self.cost_b
             .as_ref()
@@ -117,41 +119,49 @@ impl MerchantOffer {
     }
 
     /// `updateDemand`.
+    #[inline]
     pub fn update_demand(&mut self) {
         self.demand = self.demand + self.uses - (self.max_uses - self.uses);
     }
 
     /// `resetUses`.
+    #[inline]
     pub fn reset_uses(&mut self) {
         self.uses = 0;
     }
 
     /// `increaseUses`.
+    #[inline]
     pub fn increase_uses(&mut self) {
         self.uses += 1;
     }
 
     /// `addToSpecialPriceDiff`.
+    #[inline]
     pub fn add_to_special_price_diff(&mut self, add: i32) {
         self.special_price_diff += add;
     }
 
     /// `resetSpecialPriceDiff`.
+    #[inline]
     pub fn reset_special_price_diff(&mut self) {
         self.special_price_diff = 0;
     }
 
     /// `isOutOfStock`.
+    #[inline]
     pub fn is_out_of_stock(&self) -> bool {
         self.uses >= self.max_uses
     }
 
     /// `setToOutOfStock`.
+    #[inline]
     pub fn set_to_out_of_stock(&mut self) {
         self.uses = self.max_uses;
     }
 
     /// `needsRestock`.
+    #[inline]
     pub fn needs_restock(&self) -> bool {
         self.uses > 0
     }

@@ -57,11 +57,13 @@ impl EquipmentSlot {
     }
 
     /// The ordinal (wire id).
+    #[inline]
     pub fn ordinal(self) -> u8 {
         self as u8
     }
 
     /// Whether this is a humanoid armour slot.
+    #[inline]
     pub fn is_armor(self) -> bool {
         matches!(
             self,
@@ -130,6 +132,7 @@ pub fn is_damageable(stack: &ItemStack) -> bool {
 
 /// `isBroken`: a damageable stack whose damage reached its maximum. `Entity.spawnAtLocation`
 /// drops no such stack.
+#[inline]
 pub fn is_broken(stack: &ItemStack) -> bool {
     is_damageable(stack) && damage(stack) >= max_damage(stack)
 }
@@ -172,11 +175,13 @@ pub fn can_be_hurt_by(
 }
 
 /// `isStackable`.
+#[inline]
 pub fn is_stackable(stack: &ItemStack) -> bool {
     max_stack_size(stack) > 1 && (!is_damageable(stack) || damage(stack) == 0)
 }
 
 /// Sets the `damage` component.
+#[inline]
 pub fn set_damage(stack: &mut ItemStack, value: i32) {
     let mut bytes = Vec::with_capacity(5);
     soulshale_protocol::codec::write_varint(&mut bytes, value.max(0));
@@ -185,6 +190,7 @@ pub fn set_damage(stack: &mut ItemStack, value: i32) {
 
 /// The equipment slot a player puts the item in (`Player.getEquipmentSlotForItem`: the
 /// `equippable` slot where players can use it, else the main hand).
+#[inline]
 pub fn equipment_slot(stack: &ItemStack) -> EquipmentSlot {
     equippable(stack)
         .map(|e| e.slot)
@@ -194,6 +200,7 @@ pub fn equipment_slot(stack: &ItemStack) -> EquipmentSlot {
 
 /// `LivingEntity.getEquipmentSlotForItem` of a mob that can use every slot (all loot
 /// pickers): the `equippable` slot, body and saddle included, else the main hand.
+#[inline]
 pub fn mob_equipment_slot(stack: &ItemStack) -> EquipmentSlot {
     equippable(stack).map_or(EquipmentSlot::MainHand, |e| e.slot)
 }
@@ -201,6 +208,7 @@ pub fn mob_equipment_slot(stack: &ItemStack) -> EquipmentSlot {
 /// `LivingEntity.isEquippableInSlot` of a mob of type `entity_type` that can use every slot:
 /// items without `equippable` go in the main hand only, the others in their slot when the
 /// component allows the type.
+#[inline]
 pub fn is_equippable_in_slot<D: TagSource + ?Sized>(
     data: Option<&D>,
     stack: &ItemStack,
@@ -456,11 +464,13 @@ pub fn block_transformer(stack: &ItemStack) -> Option<TransformerRef> {
 }
 
 /// Enchantments of a stack: `(minecraft:enchantment id, level)`.
+#[inline]
 pub fn enchantments(stack: &ItemStack) -> Vec<(u32, i32)> {
     enchantment_list(stack, ids::ENCHANTMENTS)
 }
 
 /// The stored enchantments of a stack (enchanted books), like [`enchantments`].
+#[inline]
 pub fn stored_enchantments(stack: &ItemStack) -> Vec<(u32, i32)> {
     enchantment_list(stack, ids::STORED_ENCHANTMENTS)
 }
@@ -593,6 +603,7 @@ impl ToolTable {
     }
 
     /// Sets the block tags patched tool rules are resolved with.
+    #[inline]
     pub fn set_block_tags(&mut self, tags: std::sync::Arc<crate::tags::TagIndex>) {
         self.tags = tags;
     }
@@ -655,6 +666,7 @@ impl ToolTable {
     }
 
     /// Whether the stack has a `minecraft:tool` component.
+    #[inline]
     pub fn is_tool(&self, stack: &ItemStack) -> bool {
         self.tool(stack).is_some()
     }
@@ -686,6 +698,7 @@ pub fn matches(a: &ItemStack, b: &ItemStack) -> bool {
 }
 
 /// The attribute id of `name` (index into `ATTRIBUTES`).
+#[inline]
 pub fn attribute_id(name: &str) -> Option<u16> {
     soulshale_data::entity::ATTRIBUTES
         .iter()

@@ -30,6 +30,7 @@ pub struct Cost {
 
 impl Cost {
     /// `calculate(level)`.
+    #[inline]
     pub fn at(self, level: i32) -> i32 {
         self.base
             .saturating_add(self.per_level.saturating_mul(level.saturating_sub(1)))
@@ -71,11 +72,13 @@ pub struct Info {
 
 impl Info {
     /// Whether the enchantment has `minecraft:repair_with_xp` effects.
+    #[inline]
     pub fn repairs_with_xp(&self) -> bool {
         self.repair_with_xp.is_some()
     }
 
     /// `Enchantment.matchingSlot(slot)`.
+    #[inline]
     pub fn matches_slot(&self, slot: soulshale_item::item::EquipmentSlot) -> bool {
         self.slots & (1 << slot.ordinal()) != 0
     }
@@ -599,11 +602,13 @@ impl Enchanting {
     }
 
     /// The `trim_pattern` id of a pattern name.
+    #[inline]
     pub fn trim_pattern(&self, name: &str) -> Option<u32> {
         self.trim_patterns.get(name).copied()
     }
 
     /// The enchantment with id `id`.
+    #[inline]
     pub fn get(&self, id: u32) -> Option<&Info> {
         self.list.get(usize::try_from(id).ok()?)
     }
@@ -619,6 +624,7 @@ impl Enchanting {
     }
 
     /// `Enchantment.canEnchant(stack)`: the item is supported.
+    #[inline]
     pub fn can_enchant(&self, id: u32, stack: &ItemStack) -> bool {
         self.get(id)
             .is_some_and(|e| e.supported.binary_search(&stack.item).is_ok())
@@ -635,6 +641,7 @@ impl Enchanting {
     }
 
     /// `Enchantment.areCompatible(a, b)`.
+    #[inline]
     pub fn compatible(&self, a: u32, b: u32) -> bool {
         a != b
             && !self.get(a).is_some_and(|e| e.exclusive.contains(&b))
@@ -642,6 +649,7 @@ impl Enchanting {
     }
 
     /// Whether the enchantment is a curse.
+    #[inline]
     pub fn is_curse(&self, id: u32) -> bool {
         self.get(id).is_some_and(|e| e.curse)
     }
@@ -909,11 +917,13 @@ pub fn write(list: &[(u32, i32)]) -> Box<[u8]> {
 }
 
 /// An integer component (`repair_cost`).
+#[inline]
 pub fn read_int(data: Option<&[u8]>) -> i32 {
     data.and_then(|d| Reader::new(d).varint().ok()).unwrap_or(0)
 }
 
 /// Encodes an integer component.
+#[inline]
 pub fn write_int(value: i32) -> Box<[u8]> {
     let mut out = Vec::new();
     write_varint(&mut out, value);
@@ -950,6 +960,7 @@ pub fn enchant_with_levels(
 }
 
 /// `EnchantmentHelper.getEnchantmentsForCrafting`: the stored enchantments of books.
+#[inline]
 pub fn crafting_enchantments(stack: &ItemStack) -> Vec<(u32, i32)> {
     read(stack.component(enchantment_component(stack)))
 }

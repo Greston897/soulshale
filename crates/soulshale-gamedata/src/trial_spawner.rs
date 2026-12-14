@@ -57,15 +57,18 @@ pub fn num(tag: Option<&Tag>) -> Option<f64> {
     }
 }
 
+#[inline]
 pub fn num_i32(tag: Option<&Tag>, default: i32) -> i32 {
     num(tag).map_or(default, |v| v as i32)
 }
 
+#[inline]
 pub fn num_f32(tag: Option<&Tag>, default: f32) -> f32 {
     num(tag).map_or(default, |v| v as f32)
 }
 
 /// `Codec.floatRange(0, MAX)`: a negative value takes the default.
+#[inline]
 pub fn non_negative(v: f32, default: f32) -> f32 {
     if v >= 0.0 { v } else { default }
 }
@@ -183,12 +186,14 @@ impl TrialConfig {
     }
 
     /// `calculateTargetTotalMobs`.
+    #[inline]
     pub fn target_total_mobs(&self, additional_players: i32) -> i32 {
         (self.total_mobs + self.total_mobs_added_per_player * additional_players as f32).floor()
             as i32
     }
 
     /// `calculateTargetSimultaneousMobs`.
+    #[inline]
     pub fn target_simultaneous_mobs(&self, additional_players: i32) -> i32 {
         (self.simultaneous_mobs
             + self.simultaneous_mobs_added_per_player * additional_players as f32)
@@ -196,6 +201,7 @@ impl TrialConfig {
     }
 
     /// `ticksBetweenItemSpawners`.
+    #[inline]
     pub fn ticks_between_item_spawners(&self) -> i64 {
         160
     }

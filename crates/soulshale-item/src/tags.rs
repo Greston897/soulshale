@@ -29,6 +29,7 @@ impl TagSource for GameTags {
         self
     }
 
+    #[inline]
     fn registry_tags(&self) -> &RegistryTags {
         static EMPTY: std::sync::OnceLock<RegistryTags> = std::sync::OnceLock::new();
         EMPTY.get_or_init(RegistryTags::new)
@@ -206,6 +207,7 @@ impl GameTags {
 
     /// Whether item `item` is in the tag `name` (qualified, without `#`); unknown tags hold
     /// nothing.
+    #[inline]
     pub fn item_named(&self, item: u16, name: &str) -> bool {
         self.items
             .number(name, item_number)
@@ -213,6 +215,7 @@ impl GameTags {
     }
 
     /// Whether block `block` is in the tag `name` (qualified, without `#`).
+    #[inline]
     pub fn block_named(&self, block: u16, name: &str) -> bool {
         self.blocks
             .number(name, block_number)
@@ -220,6 +223,7 @@ impl GameTags {
     }
 
     /// Whether entity type `kind` is in the tag `name` (qualified, without `#`).
+    #[inline]
     pub fn entity_named(&self, kind: EntityTypeId, name: &str) -> bool {
         self.entities
             .number(name, entity_number)
@@ -230,6 +234,7 @@ impl GameTags {
 impl TagIndex {
     /// Whether block `block` is in the tag `name` (qualified, without `#`) of this block tag
     /// index.
+    #[inline]
     pub fn block_named(&self, block: u16, name: &str) -> bool {
         self.number(name, block_number)
             .is_some_and(|t| self.has(usize::from(block), t))

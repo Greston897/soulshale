@@ -29,10 +29,12 @@ pub use sub::*;
 /// A parse result; the error names what is wrong.
 pub type Res<T> = Result<T, String>;
 
+#[inline]
 pub fn object(v: &Value) -> Res<&Map<String, Value>> {
     v.as_object().ok_or_else(|| format!("not an object: {v}"))
 }
 
+#[inline]
 pub fn string(v: &Value) -> Res<&str> {
     v.as_str().ok_or_else(|| format!("not a string: {v}"))
 }
@@ -299,11 +301,13 @@ impl Bounds {
     }
 
     /// `matches`.
+    #[inline]
     pub fn matches(self, v: f64) -> bool {
         self.min.is_none_or(|m| m <= v) && self.max.is_none_or(|m| v <= m)
     }
 
     /// `matchesSqr`: against the squared bounds.
+    #[inline]
     pub fn matches_sqr(self, v: f64) -> bool {
         self.min.is_none_or(|m| m * m <= v) && self.max.is_none_or(|m| v <= m * m)
     }
@@ -333,6 +337,7 @@ impl IdSet {
     }
 
     /// Whether `id` of `registry` is in the set.
+    #[inline]
     pub fn contains(&self, registry: &str, id: &str, world: &dyn World) -> bool {
         match self {
             IdSet::Ids(ids) => ids.iter().any(|i| i == id),
@@ -1002,6 +1007,7 @@ pub struct Context<'a> {
 }
 
 impl std::fmt::Debug for Context<'_> {
+    #[inline]
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Context")
             .field("this", &self.this)
@@ -1174,6 +1180,7 @@ impl Condition {
 }
 
 /// `blocks`/`state` of `enter_block`.
+#[inline]
 pub fn block_matches(
     blocks: Option<&IdSet>,
     state_matcher: Option<&StateMatcher>,
@@ -1190,12 +1197,15 @@ pub fn block_matches(
 pub struct LockWorld<'a>(pub Option<&'a crate::GameData>);
 
 impl World for LockWorld<'_> {
+    #[inline]
     fn dimension(&self) -> &'static str {
         ""
     }
+    #[inline]
     fn block(&self, _: BlockPos) -> Option<soulshale_data::block::BlockState> {
         None
     }
+    #[inline]
     fn biome(&self, _: BlockPos) -> Option<String> {
         None
     }

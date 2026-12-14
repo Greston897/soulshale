@@ -166,16 +166,19 @@ impl BlockTransformers {
     }
 
     /// The transforms of a transformer id.
+    #[inline]
     pub fn get(&self, id: &str) -> Option<&[TransformData]> {
         self.by_name.get(id).and_then(|&i| self.by_id(i))
     }
 
     /// The transforms of a transformer by registry id.
+    #[inline]
     pub fn by_id(&self, id: usize) -> Option<&[TransformData]> {
         self.entries.get(id).map(|(_, t)| t.as_slice())
     }
 
     /// The registry id of a transformer.
+    #[inline]
     pub fn id_of(&self, name: &str) -> Option<usize> {
         self.by_name.get(name).copied()
     }

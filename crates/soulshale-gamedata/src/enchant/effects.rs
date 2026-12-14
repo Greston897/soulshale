@@ -238,9 +238,11 @@ pub trait FloatRandom {
 }
 
 impl<R: RandomSource> FloatRandom for R {
+    #[inline]
     fn next_float(&mut self) -> f32 {
         RandomSource::next_float(self)
     }
+    #[inline]
     fn next_gaussian(&mut self) -> f64 {
         RandomSource::next_gaussian(self)
     }
@@ -253,9 +255,11 @@ impl<R: RandomSource> FloatRandom for R {
 pub struct MetChances;
 
 impl FloatRandom for MetChances {
+    #[inline]
     fn next_float(&mut self) -> f32 {
         0.0
     }
+    #[inline]
     fn next_gaussian(&mut self) -> f64 {
         0.0
     }
@@ -567,6 +571,7 @@ impl EntityEffect {
 
     /// `PlaySoundEffect`'s sound for an enchantment level: the level's entry, the last one
     /// beyond the list.
+    #[inline]
     pub fn sound_of_level(sounds: &[String], level: i32) -> Option<&str> {
         let i = usize::try_from(level.saturating_sub(1))
             .unwrap_or(0)
@@ -849,6 +854,7 @@ impl Enchantment {
     }
 
     /// Whether the enchantment works in an equipment slot (`matchingSlot`).
+    #[inline]
     pub fn works_in(&self, slot: EquipmentSlot) -> bool {
         self.slots.iter().any(|&g| slot_group_matches(g, slot))
     }
@@ -876,6 +882,7 @@ pub struct EnchantContext<'a> {
 }
 
 impl std::fmt::Debug for EnchantContext<'_> {
+    #[inline]
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("EnchantContext")
             .field("this", &self.this)

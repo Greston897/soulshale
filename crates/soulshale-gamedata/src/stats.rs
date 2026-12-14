@@ -56,6 +56,7 @@ impl StatType {
     }
 
     /// The registry name, e.g. `minecraft:mined`.
+    #[inline]
     pub fn name(self) -> &'static str {
         registry::STAT_TYPE
             .name(self.id())
@@ -73,6 +74,7 @@ impl StatType {
     }
 
     /// By registry name.
+    #[inline]
     pub fn by_name(name: &str) -> Option<StatType> {
         let id = registry::STAT_TYPE.id(name)?;
         Self::ALL.get(usize::from(id)).copied()
@@ -95,16 +97,19 @@ fn by_separator(s: &str) -> String {
 
 impl Stat {
     /// A statistic of `kind` for the registry id `value` (`StatType.get`).
+    #[inline]
     pub const fn of(kind: StatType, value: u16) -> Stat {
         Stat { kind, value }
     }
 
     /// A `minecraft:custom` statistic by its id in `minecraft:custom_stat`.
+    #[inline]
     pub const fn custom(value: u16) -> Stat {
         Stat::of(StatType::Custom, value)
     }
 
     /// A `minecraft:custom` statistic by its name, e.g. `minecraft:eat_cake_slice`.
+    #[inline]
     pub fn custom_named(name: &str) -> Stat {
         Stat::custom(StatType::Custom.registry().id(name).unwrap_or(0))
     }
@@ -120,6 +125,7 @@ impl Stat {
     }
 
     /// The statistic of a stat criterion name (`ObjectiveCriteria.byName` for `type:value`).
+    #[inline]
     pub fn by_criteria_name(name: &str) -> Option<Stat> {
         let (kind, value) = name.split_once(':')?;
         let kind = StatType::by_name(&by_separator(kind))?;
@@ -277,17 +283,20 @@ impl StatEvents {
 
 impl StatsCounter {
     /// `getValue`.
+    #[inline]
     pub fn get(&self, stat: Stat) -> i32 {
         self.values.get(&stat).copied().unwrap_or(0)
     }
 
     /// `setValue`: marks the statistic for the statistics screen.
+    #[inline]
     pub fn set(&mut self, stat: Stat, value: i32) {
         self.values.insert(stat, value);
         self.dirty.insert(stat);
     }
 
     /// Every statistic with its value (also zeros), in no particular order.
+    #[inline]
     pub fn iter(&self) -> impl Iterator<Item = (Stat, i32)> + '_ {
         self.values.iter().map(|(s, v)| (*s, *v))
     }
@@ -304,12 +313,14 @@ impl StatsCounter {
     }
 
     /// A plugin's `setStatistic`: the value, and the scores of its criterion to it.
+    #[inline]
     pub fn set_by_plugin(&mut self, stat: Stat, value: i32) {
         self.set(stat, value);
         self.scores.push((stat, ScoreChange::Set(value)));
     }
 
     /// `ServerPlayer.resetStat`.
+    #[inline]
     pub fn reset(&mut self, stat: Stat) {
         self.set(stat, 0);
         self.scores.push((stat, ScoreChange::Reset));
@@ -318,6 +329,7 @@ impl StatsCounter {
     /// [`StatsCounter::take_score_changes`] followed by [`StatsCounter::prepare_increases`]
     /// without a listening plugin, for changes nobody reads (no statistic objective): drops
     /// them and keeps the buffer for the next awards.
+    #[inline]
     pub fn discard_score_changes(&mut self) {
         self.scores.clear();
         self.fired = 0;
@@ -325,6 +337,7 @@ impl StatsCounter {
     }
 
     /// The score changes since the last call, in order.
+    #[inline]
     pub fn take_score_changes(&mut self) -> Vec<(Stat, ScoreChange)> {
         self.taken_fired = std::mem::take(&mut self.fired);
         std::mem::take(&mut self.scores)
@@ -347,6 +360,7 @@ impl StatsCounter {
 
     /// The end of [`StatsCounter::prepare_new`] after its events fired: the kept changes go
     /// back to the score changes, the cancelled increases are taken back.
+    #[inline]
     pub fn apply_new(&mut self, events: StatEvents) {
         let mut kept = self.apply(events);
         self.scores.append(&mut kept);
@@ -425,6 +439,7 @@ impl StatsCounter {
     }
 
     /// `markAllDirty` (on join).
+    #[inline]
     pub fn mark_all_dirty(&mut self) {
         self.dirty.extend(self.values.keys().copied());
     }

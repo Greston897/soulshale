@@ -518,6 +518,7 @@ fn bubble_column_can_occupy(state: BlockState) -> bool {
 }
 
 /// `ConcretePowderBlock.concrete`: the concrete a powder hardens to.
+#[inline]
 pub fn concrete_of(state: BlockState) -> Option<BlockId> {
     BlockId::by_name(state.block().name().strip_suffix("_powder")?)
 }
