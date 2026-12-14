@@ -1,0 +1,103 @@
+{
+  "description": "Random parity scenario (#132), seed 20801288, shrunk: honey slide where the server travel took the player.",
+  "tier": "fast",
+  "time": 13000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 15,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -58,
+        10
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -57,
+        10
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        11,
+        -56,
+        10
+      ],
+      "block": "minecraft:gravel"
+    },
+    {
+      "op": "set",
+      "pos": [
+        9,
+        -60,
+        7
+      ],
+      "block": "minecraft:honey_block"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        11.5,
+        -55.0,
+        10.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:ender_pearl",
+          4
+        ],
+        [
+          1,
+          "minecraft:bone_meal",
+          8
+        ]
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023f7650a093cfac04cd8e76320bbd840212e3cdb614f1e00",
+      "what": "MovePlayerPos { x: 9.983192742946347, y: -57.69456137750939, z: 8.590308051708742, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4023606d8756ba26c04d8800000000004020949f21db566601",
+      "what": "MovePlayerPos { x: 9.688335637413797, y: -59.0625, z: 8.290276582741352, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    }
+  ]
+}
