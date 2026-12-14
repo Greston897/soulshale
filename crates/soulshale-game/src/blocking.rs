@@ -9,6 +9,7 @@
 
 use std::borrow::Cow;
 
+use soulshale_data::registry::HolderSetRef;
 use soulshale_protocol::codec::Reader;
 use soulshale_protocol::components::ids;
 
@@ -33,9 +34,10 @@ impl DamageSet {
     fn of_names(names: &'static [&'static str]) -> Option<DamageSet> {
         match names {
             [] => None,
-            [one] if one.starts_with('#') => {
-                Some(DamageSet::Tag(Cow::Borrowed(one.trim_start_matches('#'))))
-            }
+            [one] => match HolderSetRef::parse(one) {
+                HolderSetRef::Tag(tag) => Some(DamageSet::Tag(tag)),
+                HolderSetRef::Id(_) => Some(DamageSet::Names(names)),
+            },
             _ => Some(DamageSet::Names(names)),
         }
     }

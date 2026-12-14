@@ -42,6 +42,7 @@ mod text;
 
 use std::borrow::Cow;
 
+use soulshale_data::registry::qualify;
 use soulshale_data::version::DATA_VERSION;
 use soulshale_nbt::{Compound, List, Tag};
 
@@ -248,11 +249,10 @@ pub fn data_version(root: &Compound) -> i64 {
 /// namespaced string type applies: `minecraft:` before any string without a namespace (`:x`
 /// becomes `minecraft:x`, `DUMMY` stays).
 pub(crate) fn ensure_namespaced(id: &str) -> Cow<'_, str> {
-    match id.find(':') {
-        _ if id == "DUMMY" => Cow::Borrowed(id),
-        Some(0) => Cow::Owned(format!("minecraft{id}")),
-        Some(_) => Cow::Borrowed(id),
-        None => Cow::Owned(format!("minecraft:{id}")),
+    if id == "DUMMY" {
+        Cow::Borrowed(id)
+    } else {
+        qualify(id)
     }
 }
 
@@ -261,7 +261,7 @@ fn ns(id: &str) -> Cow<'_, str> {
     if id.contains(':') || !valid_path(id) {
         Cow::Borrowed(id)
     } else {
-        Cow::Owned(format!("minecraft:{id}"))
+        qualify(id)
     }
 }
 

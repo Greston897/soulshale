@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::GameMode;
 use soulshale_data::block::{BlockId, BlockState};
-use soulshale_data::registry;
+use soulshale_data::registry::{self, HolderSetRef, is_identifier, qualify};
 
 use crate::item::ItemStack;
 use crate::stats::StatsCounter;
@@ -35,15 +35,6 @@ pub(crate) fn object(v: &Value) -> Res<&Map<String, Value>> {
 
 pub(crate) fn string(v: &Value) -> Res<&str> {
     v.as_str().ok_or_else(|| format!("not a string: {v}"))
-}
-
-/// `namespace:path` with the default namespace.
-pub(crate) fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
 }
 
 /// What the predicates read of the world.
@@ -334,14 +325,14 @@ impl IdSet {
     /// Parses `"id"`, `["a", "b"]` or `"#tag"`.
     pub fn parse(v: &Value) -> Res<IdSet> {
         if let Some(s) = v.as_str() {
-            return Ok(match s.strip_prefix('#') {
-                Some(tag) => IdSet::Tag(qualify(tag)),
-                None => IdSet::Ids(vec![qualify(s)]),
+            return Ok(match HolderSetRef::parse(s) {
+                HolderSetRef::Tag(tag) => IdSet::Tag(tag.into_owned()),
+                HolderSetRef::Id(id) => IdSet::Ids(vec![id.into_owned()]),
             });
         }
         let list = v.as_array().ok_or_else(|| format!("not an id list: {v}"))?;
         list.iter()
-            .map(|e| string(e).map(qualify))
+            .map(|e| string(e).map(|s| qualify(s).into_owned()))
             .collect::<Res<Vec<_>>>()
             .map(IdSet::Ids)
     }
@@ -695,7 +686,7 @@ impl ModifierTest {
         };
         Ok(ModifierTest {
             attribute: o.get("attribute").map(IdSet::parse).transpose()?,
-            id: s("id")?.map(|i| qualify(&i)),
+            id: s("id")?.map(|i| qualify(&i).into_owned()),
             amount: Bounds::field(o, "amount")?,
             operation: s("operation")?,
             slot: s("slot")?,
@@ -709,7 +700,7 @@ impl ModifierTest {
         }) && self
             .id
             .as_deref()
-            .is_none_or(|i| s("id").map(qualify).as_deref() == Some(i))
+            .is_none_or(|i| s("id").is_some_and(|id| is_identifier(i, id)))
             && self.amount.matches(match e.get("amount") {
                 Some(soulshale_nbt::Tag::Double(d)) => *d,
                 _ => 0.0,
@@ -826,7 +817,7 @@ impl DamageSourcePredicate {
                 .get("expected")
                 .and_then(Value::as_bool)
                 .ok_or("tag without expected")?;
-            tags.push((qualify(id.trim_start_matches('#')), expected));
+            tags.push((qualify(id.trim_start_matches('#')).into_owned(), expected));
         }
         Ok(DamageSourcePredicate {
             tags,
@@ -1019,7 +1010,7 @@ impl Condition {
     /// Parses a condition holder: a named predicate or an inline condition.
     pub fn parse(v: &Value) -> Res<Condition> {
         if let Some(id) = v.as_str() {
-            return Ok(Condition::Named(qualify(id)));
+            return Ok(Condition::Named(qualify(id).into_owned()));
         }
         let o = object(v)?;
         let kind = qualify(string(o.get("type").ok_or("condition without type")?)?);
@@ -1029,7 +1020,7 @@ impl Condition {
                 _ => Err(format!("{key} is not a list")),
             }
         };
-        Ok(match kind.as_str() {
+        Ok(match &*kind {
             "minecraft:entity_properties" => {
                 if o.get("entity").and_then(Value::as_str) != Some("this") {
                     return Ok(Condition::Unsupported);

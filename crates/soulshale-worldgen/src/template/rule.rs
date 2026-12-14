@@ -11,10 +11,11 @@ use soulshale_nbt::{Compound, List, Tag};
 use super::qualified_str;
 use super::settings::TemplateRandom;
 use crate::Error;
+use crate::blocks::BlockSet;
 use crate::blocks::parse_block_state;
-use crate::blocks::{BlockSet, qualify};
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{field, float_field, int_or};
+use soulshale_data::registry::qualify;
 
 /// `RuleTest` (registry `rule_test`, dispatched on `predicate_type`).
 #[derive(Clone, Debug)]

@@ -28,7 +28,7 @@
 )]
 
 use soulshale_base::jcast;
-use soulshale_data::registry::{DATA_COMPONENT_TYPE, Registry};
+use soulshale_data::registry::{DATA_COMPONENT_TYPE, Registry, qualify};
 use soulshale_nbt::{Budget, Compound, List, Tag};
 
 use crate::codec::{Error, Reader, Result, write_varint};
@@ -130,7 +130,7 @@ pub fn type_name(type_id: u16) -> Option<&'static str> {
 
 /// The component type of a persistent key (namespace optional).
 pub fn type_by_name(name: &str) -> Option<u16> {
-    DATA_COMPONENT_TYPE.id(&normalize(name))
+    DATA_COMPONENT_TYPE.id(name)
 }
 
 // ---- schema ---------------------------------------------------------------------------------
@@ -929,15 +929,6 @@ fn schema_rest(name: &str) -> Option<S> {
 
 // ---- helpers --------------------------------------------------------------------------------
 
-/// `Identifier` parsing of a name: the namespace defaults to `minecraft`.
-fn normalize(name: &str) -> String {
-    if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    }
-}
-
 fn string(tag: &Tag) -> Result<&str> {
     tag.as_str().ok_or(Error::Invalid("expected string"))
 }
@@ -1115,7 +1106,7 @@ impl<'n> Conv<'n> {
     }
 
     fn entry_id(&self, registry: &str, name: &str) -> Result<usize> {
-        let name = normalize(name);
+        let name = qualify(name);
         let id = match Registry::by_name(registry) {
             Some(r) => {
                 let id = r.id(&name).map(usize::from);

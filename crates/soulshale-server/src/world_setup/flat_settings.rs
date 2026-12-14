@@ -3,6 +3,7 @@
 //! overworld of a new `minecraft:flat` world.
 
 use serde_json::{Map, Value};
+use soulshale_data::registry::{HolderSetRef, split_identifier};
 use soulshale_datapack::LoadedPacks;
 
 /// `DimensionType.Y_SIZE`: the most block rows a layer list may have.
@@ -13,11 +14,11 @@ pub(super) fn registry_has(packs: Option<&LoadedPacks>, registry: &str, id: &str
     let Some(packs) = packs else {
         return false;
     };
-    match id.strip_prefix('#') {
-        Some(tag) => packs.tags(registry).is_some_and(|t| t.contains_key(tag)),
-        None => packs
+    match HolderSetRef::parse(id) {
+        HolderSetRef::Tag(tag) => packs.tags(registry).is_some_and(|t| t.contains_key(&*tag)),
+        HolderSetRef::Id(id) => packs
             .registry(registry)
-            .is_some_and(|r| r.get(id).is_some()),
+            .is_some_and(|r| r.get(&id).is_some()),
     }
 }
 
@@ -148,9 +149,9 @@ fn flag(settings: &Map<String, Value>, name: &str) -> bool {
 fn structure_overrides(value: &Value, exists: &dyn Fn(&str, &str) -> bool) -> Option<Value> {
     const REGISTRY: &str = "minecraft:worldgen/structure_set";
     let known = |id: &str| -> Option<String> {
-        let (tag, name) = id.strip_prefix('#').map_or((false, id), |n| (true, n));
-        let id = identifier(name)?;
-        let id = if tag { format!("#{id}") } else { id };
+        let entry = HolderSetRef::parse(id);
+        let id = identifier(entry.name())?;
+        let id = if entry.is_tag() { format!("#{id}") } else { id };
         exists(REGISTRY, &id).then_some(id)
     };
     match value {
@@ -170,7 +171,7 @@ fn structure_overrides(value: &Value, exists: &dyn Fn(&str, &str) -> bool) -> Op
 
 /// `Identifier.read`: `minecraft:` added to a bare path; `None` for invalid characters.
 fn identifier(id: &str) -> Option<String> {
-    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let (namespace, path) = split_identifier(id);
     let namespace_ok = namespace
         .bytes()
         .all(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-' | b'.'));

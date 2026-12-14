@@ -18,10 +18,11 @@ use super::structure::{StructureBlockInfo, is_shape_full_block};
 use super::{parse_state_string, qualified_str};
 use crate::Error;
 use crate::blocks::parse_block_state;
-use crate::blocks::{BlockSet, parse_block_set, qualify};
+use crate::blocks::{BlockSet, parse_block_set};
 use crate::carver::providers::IntProvider;
 use crate::feature::field;
 use crate::feature::region::WorldGenRegion;
+use soulshale_data::registry::qualify;
 
 /// A structure processor: changes or drops the blocks of a template before they are placed.
 #[derive(Clone, Debug)]
@@ -489,7 +490,7 @@ impl ProcessorLists {
         let Some(name) = json.as_str() else {
             return Ok(Arc::new(parse_direct(packs, json)?));
         };
-        let name = qualify(name);
+        let name = qualify(name).into_owned();
         if let Some(list) = self.named.get(&name) {
             return Ok(Arc::clone(list));
         }

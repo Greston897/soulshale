@@ -310,7 +310,7 @@ pub(super) fn cooldown(w: &impl ReadWorld, player: u128, group: &str) -> Result<
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
     Ok(p.survival
         .cooldowns
-        .remaining(&super::player_props::qualified(group)))
+        .remaining(&soulshale_data::registry::qualify(group)))
 }
 
 /// Starts (or with 0 ticks ends) an item cooldown group of a player.
@@ -323,7 +323,7 @@ pub(super) fn set_cooldown(
     if ticks < 0 {
         return Err(Error::invalid("a cooldown is never negative"));
     }
-    let group = super::player_props::qualified(group);
+    let group = soulshale_data::registry::qualify(group);
     if soulshale_protocol::types::Identifier::new(&group).is_err() {
         return Err(Error::invalid("the group is no resource location"));
     }

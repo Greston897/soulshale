@@ -5,6 +5,7 @@
 //! arms, decorated pot sherds, campfire items, spawner mobs and the book of lecterns.
 
 use soulshale_data::block::BlockState;
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound as JCompound, Tag};
 
 use crate::nbt::Compound;
@@ -125,7 +126,7 @@ pub fn java_pattern(code: &str) -> Option<String> {
     PATTERNS
         .iter()
         .find(|(_, b)| *b == code)
-        .map(|(j, _)| format!("minecraft:{j}"))
+        .map(|(j, _)| qualify(j).into_owned())
 }
 
 /// The dye id of a Java dye item (`minecraft:red_dye` -> 14).

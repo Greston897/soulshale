@@ -11,6 +11,7 @@
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::EntityId;
 
@@ -117,21 +118,13 @@ fn double(c: &Compound, key: &str) -> Option<f64> {
     }
 }
 
-fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 impl Vault {
     /// `VaultBlockEntity.loadAdditional`.
     pub fn load(nbt: &Compound) -> Vault {
         let mut v = Vault::default();
         if let Some(Tag::Compound(config)) = nbt.get("config") {
             if let Some(t) = config.get("loot_table").and_then(Tag::as_str) {
-                v.loot_table = qualify(t);
+                v.loot_table = qualify(t).into_owned();
             }
             v.activation_range = double(config, "activation_range").unwrap_or(4.0);
             v.deactivation_range = double(config, "deactivation_range").unwrap_or(4.5);
@@ -144,7 +137,7 @@ impl Vault {
             v.override_loot_table_to_display = config
                 .get("override_loot_table_to_display")
                 .and_then(Tag::as_str)
-                .map(qualify);
+                .map(|s| qualify(s).into_owned());
             // `VaultConfig.validate`: an activation range above the deactivation range fails
             // the codec, and the default config applies.
             if v.activation_range > v.deactivation_range {

@@ -14,6 +14,7 @@ use soulshale_base::hash::FxHashMap;
 use std::collections::HashMap;
 
 use serde_json::Value;
+use soulshale_data::registry::{HolderSetRef, qualify};
 
 /// A float attribute of `EnvironmentAttributes` (types `float` and `angle_degrees`, the ones
 /// `AttributeType.toFloat` converts; no attribute of type `integer` exists).
@@ -116,13 +117,7 @@ pub static FLOAT_ATTRIBUTES: [FloatAttribute; 18] = [
 
 /// The index of a float attribute (a name without namespace is `minecraft:`).
 pub fn float_attribute(name: &str) -> Option<u16> {
-    let full;
-    let name = if name.contains(':') {
-        name
-    } else {
-        full = format!("minecraft:{name}");
-        &full
-    };
+    let name = qualify(name);
     FLOAT_ATTRIBUTES
         .iter()
         .position(|a| a.name == name)
@@ -249,13 +244,7 @@ pub static DISCRETE_ATTRIBUTES: [DiscreteAttribute; 19] = {
 
 /// The index of a discrete attribute (a name without namespace is `minecraft:`).
 pub fn discrete_attribute(name: &str) -> Option<u16> {
-    let full;
-    let name = if name.contains(':') {
-        name
-    } else {
-        full = format!("minecraft:{name}");
-        &full
-    };
+    let name = qualify(name);
     DISCRETE_ATTRIBUTES
         .iter()
         .position(|a| a.name == name)
@@ -345,11 +334,7 @@ impl Discrete {
             },
             DiscreteKind::Activity => {
                 let s = v.as_str()?;
-                Discrete::Name(if s.contains(':') {
-                    s.into()
-                } else {
-                    format!("minecraft:{s}").into()
-                })
+                Discrete::Name(qualify(s).into())
             }
             DiscreteKind::MoonPhase => {
                 const PHASES: [&str; 8] = [
@@ -1135,15 +1120,13 @@ impl EnvironmentAttributes {
             .into_iter()
             .map(|(id, json)| {
                 let mut timelines = Vec::new();
-                let mut add = |entry: &str| match entry.strip_prefix('#') {
-                    Some(tag) => timelines.extend(
-                        timeline_tag(&crate::enchant::world::qualify(tag))
+                let mut add = |entry: &str| match HolderSetRef::parse(entry) {
+                    HolderSetRef::Tag(tag) => timelines.extend(
+                        timeline_tag(&tag)
                             .iter()
                             .filter_map(|t| ids.get(t).copied()),
                     ),
-                    None => {
-                        timelines.extend(ids.get(&crate::enchant::world::qualify(entry)).copied());
-                    }
+                    HolderSetRef::Id(id) => timelines.extend(ids.get(&*id).copied()),
                 };
                 match json.get("timelines") {
                     Some(Value::String(s)) => add(s),

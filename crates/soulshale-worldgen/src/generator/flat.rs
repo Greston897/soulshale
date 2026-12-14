@@ -59,7 +59,7 @@ impl FlatSettings {
                 .get("block")
                 .and_then(Value::as_str)
                 .ok_or_else(|| Error::new(format!("flat layer without block: {layer}")))?;
-            let block = BlockId::by_name(&crate::blocks::qualify(name))
+            let block = BlockId::by_name(name)
                 .ok_or_else(|| Error::new(format!("flat layer: unknown block {name}")))?;
             let height = layer
                 .get("height")
@@ -90,10 +90,10 @@ impl FlatSettings {
         };
         Ok(Self {
             layers,
-            biome: json
-                .get("biome")
-                .and_then(Value::as_str)
-                .map_or_else(|| "minecraft:plains".to_owned(), crate::blocks::qualify),
+            biome: json.get("biome").and_then(Value::as_str).map_or_else(
+                || "minecraft:plains".to_owned(),
+                |name| soulshale_data::registry::qualify(name).into_owned(),
+            ),
             lakes: flag("lakes"),
             features: flag("features"),
             structure_overrides,

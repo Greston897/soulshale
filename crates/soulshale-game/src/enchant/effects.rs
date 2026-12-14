@@ -536,7 +536,7 @@ impl EntityEffect {
         let attribute = o.get("attribute").and_then(Value::as_str).and_then(|name| {
             soulshale_data::entity::ATTRIBUTES
                 .iter()
-                .find(|a| a.name == super::world::qualify(name))
+                .find(|a| soulshale_data::registry::is_identifier(a.name, name))
                 .map(|a| a.name)
         });
         let operation = o.get("operation").and_then(Value::as_str).and_then(|op| {
@@ -553,7 +553,7 @@ impl EntityEffect {
         ) {
             (Some(id), Some(attribute), Some(amount), Some(operation)) => {
                 EntityEffect::Attribute(Box::new(LocationAttribute {
-                    id: super::world::qualify(id),
+                    id: soulshale_data::registry::qualify(id).into_owned(),
                     attribute,
                     amount,
                     operation,

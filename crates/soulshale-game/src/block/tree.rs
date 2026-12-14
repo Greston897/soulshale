@@ -13,6 +13,7 @@ use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
 use soulshale_data::block::{BlockId, BlockState, ids};
+use soulshale_data::registry::{HolderSetRef, is_identifier, qualify};
 use soulshale_datapack::LoadedPacks;
 use soulshale_world::chunks::Chunks;
 use soulshale_worldgen::anchor::WorldGenerationContext;
@@ -208,10 +209,14 @@ impl TreeFeatures {
             .registry("minecraft:worldgen/feature")
             .map_or(&[][..], |r| r.entries())
         {
-            let tree_like = serde_json::from_str::<serde_json::Value>(entry.json.get())
-                .ok()
-                .and_then(|json| json.get("type")?.as_str().map(qualify))
-                .is_some_and(|kind| PLUGIN_FEATURE_TYPES.contains(&kind.as_str()));
+            let tree_like =
+                serde_json::from_str::<serde_json::Value>(entry.json.get()).is_ok_and(|json| {
+                    json.get("type")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|kind| {
+                            PLUGIN_FEATURE_TYPES.iter().any(|t| is_identifier(t, kind))
+                        })
+                });
             if tree_like && !ids.contains_key(entry.id.as_str()) {
                 match parser.feature(&serde_json::Value::String(entry.id.clone())) {
                     Ok(id) => {
@@ -266,13 +271,13 @@ fn biome_flower_features(
                     .iter()
                     .filter_map(|v| v.as_str().map(str::to_owned))
                     .collect(),
-                serde_json::Value::String(s) => match s.strip_prefix('#') {
-                    Some(t) => packs
+                serde_json::Value::String(s) => match HolderSetRef::parse(s) {
+                    HolderSetRef::Tag(t) => packs
                         .tags("minecraft:worldgen/placed_feature")
-                        .and_then(|tags| tags.get(&qualify(t)))
+                        .and_then(|tags| tags.get(&*t))
                         .cloned()
                         .unwrap_or_default(),
-                    None => vec![s.clone()],
+                    HolderSetRef::Id(_) => vec![s.clone()],
                 },
                 _ => Vec::new(),
             };
@@ -284,7 +289,7 @@ fn biome_flower_features(
                     continue;
                 };
                 if let Some(feature) = json.get("feature").and_then(serde_json::Value::as_str) {
-                    let feature = qualify(feature);
+                    let feature = qualify(feature).into_owned();
                     if tag.contains(&feature)
                         && let Ok(id) = parser.feature(&serde_json::Value::String(feature))
                     {
@@ -296,15 +301,6 @@ fn biome_flower_features(
         out.push(list);
     }
     out
-}
-
-/// A resource location with the default namespace.
-fn qualify(name: &str) -> String {
-    if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    }
 }
 
 /// `Holder<Feature>.value().place(level, generator, level.random, origin)` of a bone meal
@@ -602,7 +598,7 @@ pub fn place_feature(
     capture: bool,
 ) -> Option<Vec<(BlockPos, BlockState)>> {
     let trees = level.tree_features().cloned()?;
-    let id = *trees.ids.get(qualify(name).as_str())?;
+    let id = *trees.ids.get(&*qualify(name))?;
     let Some(mut copies) = copy_area(level, origin) else {
         return Some(Vec::new());
     };

@@ -15,7 +15,6 @@ use soulshale_nbt::{Compound, List, Tag};
 
 use super::pools::{PoolId, PoolsBuilder, Symbol};
 use crate::Error;
-use crate::blocks::qualify;
 use crate::feature::{FeatureContext, PlacedFeatureId, field, place_placed};
 use crate::structure::StructureParser;
 use crate::structure::piece::PieceContext;
@@ -26,6 +25,7 @@ use crate::template::{
     BoundingBox, LiquidSettings, Mirror, Rotation, StructurePlaceSettings, StructureProcessor,
     StructureTemplate, StructureTemplateManager,
 };
+use soulshale_data::registry::qualify;
 
 /// A jigsaw block of a pool element as `getShuffledJigsawBlocks` returns it
 /// (`StructureTemplate.JigsawBlockInfo`): placed and rotated, with its names resolved.
@@ -114,7 +114,7 @@ impl PoolElement {
                 .and_then(Projection::from_name)?;
             Ok(projection_override.unwrap_or(own))
         };
-        Ok(match kind.as_str() {
+        Ok(match kind.as_ref() {
             "minecraft:empty_pool_element" => Self::Empty,
             "minecraft:single_pool_element" => Self::Single(SinglePoolElement::parse(
                 json,
@@ -139,7 +139,7 @@ impl PoolElement {
                         registry
                             .placed_id(name)
                             .ok_or_else(|| Error::new(format!("unknown placed feature {name}")))?,
-                        Tag::String(qualify(name)),
+                        Tag::String(qualify(name).into_owned()),
                     ),
                     None => (
                         registry.pool_placed_id(feature).ok_or_else(|| {
@@ -449,7 +449,7 @@ impl SinglePoolElement {
     ) -> Result<Self, Error> {
         let location = field(json, "location")?
             .as_str()
-            .map(qualify)
+            .map(|location| qualify(location).into_owned())
             .ok_or_else(|| Error::new("pool element location is not a string"))?;
         let (size, jigsaws) = pools.template_jigsaws(&location, parser)?;
         let processors_json = field(json, "processors")?;
@@ -468,7 +468,7 @@ impl SinglePoolElement {
             legacy,
             location,
             saved_processors: match processors_json.as_str() {
-                Some(id) => Tag::String(qualify(id)),
+                Some(id) => Tag::String(qualify(id).into_owned()),
                 None => json_to_tag(processors_json),
             },
             projection,

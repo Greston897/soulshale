@@ -236,7 +236,7 @@ impl GameRules {
     pub fn to_nbt(&self) -> Compound {
         let mut out = Compound::with_capacity(RULES.len());
         for (info, &v) in RULES.iter().zip(&self.values) {
-            let key = format!("minecraft:{}", info.name);
+            let key = soulshale_data::registry::qualify(info.name).into_owned();
             match info.kind {
                 RuleType::Bool => out.insert(key, Tag::Byte(i8::from(v != 0))),
                 RuleType::Int { .. } => out.insert(key, Tag::Int(v)),

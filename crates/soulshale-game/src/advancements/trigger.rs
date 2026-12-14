@@ -4,11 +4,12 @@
 use serde_json::{Map, Value};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::registry::{MINECRAFT, qualify, split_identifier};
 
 use super::predicate::{
     Bounds, Condition, Context, DamageEvent, DamagePredicate, DamageSourcePredicate, DamageView,
     DistancePredicate, EntityView, IdSet, ItemPredicate, LocationPredicate, MobEffectsPredicate,
-    Res, StateMatcher, World, block_matches, object, qualify, string,
+    Res, StateMatcher, World, block_matches, object, string,
 };
 use crate::inventory::PlayerInventory;
 use crate::item::ItemStack;
@@ -141,8 +142,9 @@ impl TriggerKind {
 
     /// By id (`minecraft:tick` or `tick`).
     pub fn by_name(name: &str) -> Option<TriggerKind> {
-        let path = qualify(name);
-        let path = path.strip_prefix("minecraft:")?;
+        let (MINECRAFT, path) = split_identifier(name) else {
+            return None;
+        };
         TRIGGERS
             .iter()
             .position(|t| *t == path)
@@ -377,8 +379,16 @@ impl Conditions {
                 ingredients: item_list(o, "ingredients")?,
             },
             K::CHANGED_DIMENSION => Data::Dimension {
-                from: o.get("from").map(string).transpose()?.map(qualify),
-                to: o.get("to").map(string).transpose()?.map(qualify),
+                from: o
+                    .get("from")
+                    .map(string)
+                    .transpose()?
+                    .map(|s| qualify(s).into_owned()),
+                to: o
+                    .get("to")
+                    .map(string)
+                    .transpose()?
+                    .map(|s| qualify(s).into_owned()),
             },
             K::CONSUME_ITEM
             | K::FILLED_BUCKET

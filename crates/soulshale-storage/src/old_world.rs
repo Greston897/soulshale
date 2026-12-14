@@ -583,12 +583,10 @@ fn generators(data: &Compound) -> BTreeMap<String, String> {
                 .and_then(|g| g.get("type"))
                 .and_then(Tag::as_str);
             if let Some(generator) = generator {
-                let generator = if generator.contains(':') {
-                    generator.to_owned()
-                } else {
-                    format!("minecraft:{generator}")
-                };
-                out.insert(key.to_owned(), generator);
+                out.insert(
+                    key.to_owned(),
+                    soulshale_data::registry::qualify(generator).into_owned(),
+                );
             }
         }
         return out;

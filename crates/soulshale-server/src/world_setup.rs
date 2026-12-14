@@ -216,8 +216,7 @@ impl WorldGen {
         let seed = crate::world_format::new_world_seed(level_dir, &properties.level_seed);
         let preset = match properties.level_type.trim().to_lowercase().as_str() {
             "" | "default" | "minecraft:default" => "minecraft:normal".to_owned(),
-            name if name.contains(':') => name.to_owned(),
-            name => format!("minecraft:{name}"),
+            name => soulshale_data::registry::qualify(name).into_owned(),
         };
         let dimensions = packs
             .and_then(|p| p.registry("minecraft:worldgen/world_preset"))

@@ -1,6 +1,7 @@
 //! The survival commands: `time` on the world clocks, `weather`, `gamerule` and `kill`.
 
 use soulshale_command::error::{Arg as ErrArg, CommandError};
+use soulshale_data::registry::qualify;
 use soulshale_game::survival::clock::MoveResult;
 use soulshale_game::survival::rules::{Rule, RuleType};
 use soulshale_game::survival::weather::{RAIN_DELAY, RAIN_DURATION, THUNDER_DURATION, sample};
@@ -30,11 +31,7 @@ pub fn clock(
 ) -> Result<(usize, String), CommandError> {
     let level = &global.world.level;
     if let Some(name) = named {
-        let id = if name.contains(':') {
-            name.to_owned()
-        } else {
-            format!("minecraft:{name}")
-        };
+        let id = qualify(name).into_owned();
         level
             .clocks()
             .index(&id)
@@ -165,11 +162,7 @@ pub fn time_set_marker(
     (clock, name): (usize, String),
     marker: &str,
 ) -> Result<i32, CommandError> {
-    let marker = if marker.contains(':') {
-        marker.to_owned()
-    } else {
-        format!("minecraft:{marker}")
-    };
+    let marker = qualify(marker).into_owned();
     let (result, before, mut total) = {
         let mut clocks = global.world.level.clocks();
         let before = clocks.clocks.get(clock).map_or(0, |c| c.total_ticks);
@@ -315,11 +308,7 @@ pub fn time_timeline(
     timeline: &str,
     repetition: bool,
 ) -> Result<i32, CommandError> {
-    let timeline = if timeline.contains(':') {
-        timeline.to_owned()
-    } else {
-        format!("minecraft:{timeline}")
-    };
+    let timeline = qualify(timeline).into_owned();
     let value = {
         let clocks = global.world.level.clocks();
         let Some(info) = clocks.timeline(&timeline) else {
@@ -484,11 +473,7 @@ pub fn game_rule_set(
             crate::source::SourceKind::Player { uuid, .. } => *uuid,
             _ => 0,
         };
-        let key = if info.name.contains(':') {
-            info.name.to_owned()
-        } else {
-            format!("minecraft:{}", info.name)
-        };
+        let key = qualify(info.name).into_owned();
         let mut ev = soulshale_game::hooks::Event {
             player,
             key,

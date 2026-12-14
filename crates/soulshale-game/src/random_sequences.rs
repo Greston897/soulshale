@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use soulshale_base::random::{Seed128, XoroshiroRandom};
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, Tag};
 
 /// The saved data id (`RandomSequences.TYPE`).
@@ -29,15 +30,6 @@ pub struct RandomSequences {
     sequences: BTreeMap<Box<str>, XoroshiroRandom>,
     /// `SavedData.isDirty`: every draw marks it (`DirtyMarkingRandomSource`), so any `get`.
     dirty: bool,
-}
-
-/// The full id of a sequence key (`Identifier.toString`).
-fn full_id(key: &str) -> std::borrow::Cow<'_, str> {
-    if key.contains(':') {
-        key.into()
-    } else {
-        format!("minecraft:{key}").into()
-    }
 }
 
 impl RandomSequences {
@@ -78,7 +70,7 @@ impl RandomSequences {
     #[allow(clippy::expect_used, reason = "inserted just above when missing")]
     pub fn get(&mut self, key: &str) -> &mut XoroshiroRandom {
         self.dirty = true;
-        let id = full_id(key);
+        let id = qualify(key);
         if !self.sequences.contains_key(&*id) {
             let random = self.create(&id, self.defaults());
             self.sequences.insert(id.as_ref().into(), random);
@@ -88,7 +80,7 @@ impl RandomSequences {
 
     /// `reset`: a new sequence with the defaults or the given options.
     pub fn reset(&mut self, key: &str, options: Option<SeedOptions>) {
-        let id = full_id(key);
+        let id = qualify(key);
         let random = self.create(&id, options.unwrap_or_else(|| self.defaults()));
         self.sequences.insert(id.as_ref().into(), random);
         self.dirty = true;
@@ -157,7 +149,7 @@ impl RandomSequences {
                 };
                 if let Some([lo, hi]) = longs.as_deref() {
                     out.sequences.insert(
-                        full_id(id).as_ref().into(),
+                        qualify(id).as_ref().into(),
                         XoroshiroRandom::from_longs(*lo, *hi),
                     );
                 }

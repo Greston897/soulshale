@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, FunctionRef, GameValue};
+use soulshale_data::registry::HolderSetRef;
 use soulshale_datapack::OpenedPack;
 use soulshale_datapack::resource::java_trim;
 use soulshale_game::commands::CommandId;
@@ -525,13 +526,13 @@ fn load_tags(
                     ),
                     _ => continue,
                 };
-                entry.push(match text.strip_prefix('#') {
-                    Some(t) => TagValue::Tag {
-                        id: normalize(t),
+                entry.push(match HolderSetRef::parse(&text) {
+                    HolderSetRef::Tag(t) => TagValue::Tag {
+                        id: t.into_owned(),
                         required,
                     },
-                    None => TagValue::Id {
-                        id: normalize(&text),
+                    HolderSetRef::Id(id) => TagValue::Id {
+                        id: id.into_owned(),
                         required,
                     },
                 });
@@ -547,14 +548,6 @@ fn load_tags(
         .into_iter()
         .filter_map(|(k, v)| v.map(|v| (k, v)))
         .collect()
-}
-
-fn normalize(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
 }
 
 fn resolve_tag(

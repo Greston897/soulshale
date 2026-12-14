@@ -17,6 +17,7 @@ pub mod sensor;
 
 use soulshale_base::BlockPos;
 use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_data::registry::qualify;
 use soulshale_world::entity::EntityId;
 
 pub use behavior::{Behavior, Spec, Status};
@@ -894,7 +895,7 @@ pub fn save(brain: &Brain, out: &mut soulshale_nbt::Compound) {
         if s.ttl != Slot::NEVER {
             entry.insert("ttl", s.ttl);
         }
-        memories.insert(format!("minecraft:{}", s.memory.name()), entry);
+        memories.insert(qualify(s.memory.name()).into_owned(), entry);
     }
     let mut c = Compound::new();
     c.insert("memories", memories);
@@ -947,7 +948,7 @@ pub fn load(brain: &mut Brain, tag: &soulshale_nbt::Compound) {
         if !m.serializable() || !brain.is_registered(m) {
             continue;
         }
-        let key = format!("minecraft:{}", m.name());
+        let key = qualify(m.name());
         let Some(Tag::Compound(entry)) = memories.get(&key) else {
             continue;
         };

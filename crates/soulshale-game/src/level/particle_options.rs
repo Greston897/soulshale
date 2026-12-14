@@ -9,6 +9,7 @@
 )]
 
 use soulshale_data::block::BlockId;
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::codec::{Encode, write_varint};
 use soulshale_protocol::packets::play::clientbound::Particle;
@@ -156,14 +157,6 @@ fn scale(tag: &Tag) -> Result<f32, OptionsError> {
     }
 }
 
-fn with_namespace(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 /// `BlockParticleOption.BLOCK_STATE_CODEC`: a state compound or a block id.
 fn block_state(tag: &Tag) -> Result<u16, OptionsError> {
     let unknown = |name: &str| {
@@ -172,7 +165,7 @@ fn block_state(tag: &Tag) -> Result<u16, OptionsError> {
         ))
     };
     match tag {
-        Tag::String(name) => BlockId::by_name(&with_namespace(name))
+        Tag::String(name) => BlockId::by_name(name)
             .map(|b| b.default_state().0)
             .ok_or_else(|| unknown(name)),
         Tag::Compound(c) => {
@@ -180,11 +173,11 @@ fn block_state(tag: &Tag) -> Result<u16, OptionsError> {
                 .get("Name")
                 .and_then(Tag::as_str)
                 .ok_or_else(|| invalid("No key Name in MapLike".to_owned()))?;
-            if BlockId::by_name(&with_namespace(name)).is_none() {
+            if BlockId::by_name(name).is_none() {
                 return Err(unknown(name));
             }
             let mut fixed = c.clone();
-            fixed.insert("Name", Tag::String(with_namespace(name)));
+            fixed.insert("Name", Tag::String(qualify(name).into_owned()));
             Ok(crate::level::block_entity::read_block_state(&fixed).0)
         }
         _ => Err(invalid(format!(
@@ -219,13 +212,11 @@ fn item(tag: &Tag, out: &mut Vec<u8>) -> Result<(), OptionsError> {
             )));
         }
     };
-    let item = soulshale_data::registry::ITEM
-        .id(&with_namespace(&id))
-        .ok_or_else(|| {
-            invalid(format!(
-                "Unknown registry key in ResourceKey[minecraft:root / minecraft:item]: {id}"
-            ))
-        })?;
+    let item = soulshale_data::registry::ITEM.id(&id).ok_or_else(|| {
+        invalid(format!(
+            "Unknown registry key in ResourceKey[minecraft:root / minecraft:item]: {id}"
+        ))
+    })?;
     write_varint(out, i32::from(item));
     write_varint(out, count);
     // An empty `DataComponentPatch`: no added, no removed components.
@@ -250,7 +241,7 @@ fn vibration(options: &Options<'_>, out: &mut Vec<u8>) -> Result<(), OptionsErro
     let kind = destination
         .get("type")
         .and_then(Tag::as_str)
-        .map(with_namespace)
+        .map(qualify)
         .ok_or_else(|| invalid("No key type in MapLike".to_owned()))?;
     if kind == "minecraft:entity" {
         return Err(invalid(

@@ -97,9 +97,15 @@ pub fn require(key: Key) -> Result<&'static str> {
     name(key).ok_or_else(|| Error::not_found("unknown key"))
 }
 
-/// `name` with the `minecraft` namespace when it has none, checked as a resource location.
+/// `name` with the `minecraft` namespace when it has none or an empty one (`Identifier.parse`,
+/// the rule of `soulshale_data::ident`, which this published crate cannot depend on), checked
+/// as a resource location.
 fn qualified(name: &str) -> Result<std::borrow::Cow<'_, str>> {
-    let (namespace, path) = name.split_once(':').unwrap_or(("minecraft", name));
+    let (namespace, path) = match name.split_once(':') {
+        Some((namespace, path)) if !namespace.is_empty() => (namespace, path),
+        Some((_, path)) => ("minecraft", path),
+        None => ("minecraft", name),
+    };
     let valid = |s: &str, extra: &[u8]| {
         !s.is_empty()
             && s.bytes().all(|b| {
@@ -112,9 +118,22 @@ fn qualified(name: &str) -> Result<std::borrow::Cow<'_, str>> {
     if name.len() > MAX_NAME || !valid(namespace, b"") || !valid(path, b"/") {
         return Err(Error::invalid(format!("{name:?} is no resource location")));
     }
-    Ok(if name.contains(':') {
+    Ok(if namespace.len() + 1 + path.len() == name.len() {
         name.into()
     } else {
-        format!("minecraft:{name}").into()
+        format!("{namespace}:{path}").into()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::qualified;
+
+    #[test]
+    fn names_take_the_minecraft_namespace_like_identifier_parse() {
+        assert_eq!(qualified("stone").ok().as_deref(), Some("minecraft:stone"));
+        assert_eq!(qualified(":stone").ok().as_deref(), Some("minecraft:stone"));
+        assert_eq!(qualified("pack:a/b").ok().as_deref(), Some("pack:a/b"));
+        assert!(qualified("Pack:a").is_err());
+    }
 }

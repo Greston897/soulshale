@@ -15,8 +15,8 @@ use soulshale_protocol::packets::play::clientbound::{
 use soulshale_protocol::text::Component;
 use soulshale_protocol::types::Identifier;
 
-use super::player_props::qualified;
 use super::{LevelView, PluginWorld, ReadWorld, Services};
+use soulshale_data::registry::qualify;
 
 impl AdvancementsGlobal for Services {
     fn list(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
@@ -35,7 +35,7 @@ impl AdvancementsGlobal for Services {
     ) -> Result<()> {
         let set = self.live()?.parts().systems.game.advancements();
         let index = set
-            .index(&qualified(key))
+            .index(&qualify(key))
             .ok_or_else(|| Error::not_found("no such advancement"))?;
         let a = set
             .get(index)
@@ -123,7 +123,7 @@ impl AdvancementsGlobal for Services {
 
     fn load(&self, _caller: &Caller<'_>, key: &str, json: &str) -> Result<bool> {
         let global = self.live()?;
-        let id = qualified(key);
+        let id = qualify(key);
         let added = global
             .parts()
             .systems
@@ -142,7 +142,7 @@ impl AdvancementsGlobal for Services {
             .parts()
             .systems
             .game
-            .remove_plugin_advancement(&qualified(key));
+            .remove_plugin_advancement(&qualify(key));
         if removed {
             global.reload_advancements();
         }
@@ -217,7 +217,7 @@ fn progress(
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
     let set = p.advancements.advancements();
     let index = set
-        .index(&qualified(key))
+        .index(&qualify(key))
         .ok_or_else(|| Error::not_found("no such advancement"))?;
     let a = set
         .get(index)

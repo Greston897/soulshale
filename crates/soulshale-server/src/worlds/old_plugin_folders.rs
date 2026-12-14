@@ -173,7 +173,7 @@ impl Places {
     }
 
     fn old_key(&self) -> String {
-        format!("minecraft:{}", self.name)
+        soulshale_data::registry::qualify(&self.name).into_owned()
     }
 
     /// Refuses an old folder with other dimension folders than its own: only part of it would

@@ -1041,7 +1041,7 @@ pub fn register_server(d: &mut Dispatcher<CommandId>, options: ServerCommands) {
         // As on Paper: every Vanilla command also as `minecraft:<name>`, Bukkit's as
         // `bukkit:<name>`, and `?` for `help`.
         for name in vanilla.iter().filter(|n| !n.contains(':')) {
-            d.alias(name, &format!("minecraft:{name}"));
+            d.alias(name, &soulshale_data::registry::qualify(name));
         }
         for (name, alias) in [
             ("help", "?"),

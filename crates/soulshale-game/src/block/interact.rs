@@ -117,7 +117,7 @@ fn potted_content(pot: BlockId) -> Option<BlockId> {
         "flowering_azalea_bush" => "flowering_azalea",
         other => other,
     };
-    BlockId::by_name(&format!("minecraft:{content}"))
+    BlockId::by_name(content)
 }
 
 /// `POTTED_BY_CONTENT.get(block)`.

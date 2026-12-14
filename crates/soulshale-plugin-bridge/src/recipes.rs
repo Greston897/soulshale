@@ -235,7 +235,10 @@ fn recipe_json(r: &Recipe, result: &ItemStack) -> Result<Value> {
     if r.recipe_type != recipe_type::SMITHING_TRIM {
         m.insert("result".to_owned(), template(result)?);
     }
-    m.insert("type".to_owned(), Value::from(format!("minecraft:{kind}")));
+    m.insert(
+        "type".to_owned(),
+        Value::from(soulshale_data::registry::qualify(kind)),
+    );
     if let Some(category) = category_name(r.category, cooking) {
         m.insert("category".to_owned(), Value::from(category));
     }

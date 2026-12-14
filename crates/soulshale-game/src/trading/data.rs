@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
+use soulshale_data::registry::{HolderSetRef, qualify, qualify_entry};
 use soulshale_nbt::{Compound, List, Tag};
 
 use super::{ItemCost, MerchantOffer, MerchantOffers};
@@ -302,9 +303,9 @@ fn parse_set(
     let o = v.as_object().ok_or("not an object")?;
     let mut trades = Vec::new();
     for entry in holder_entries(o.get("trades").ok_or("missing trades")?) {
-        match entry.strip_prefix('#') {
-            Some(t) => trades.extend(tag(t)),
-            None => trades.extend(trade_id(&entry)),
+        match HolderSetRef::parse(&entry) {
+            HolderSetRef::Tag(t) => trades.extend(tag(&t)),
+            HolderSetRef::Id(id) => trades.extend(trade_id(&id)),
         }
     }
     Ok(TradeSet {
@@ -317,34 +318,26 @@ fn parse_set(
         random_sequence: o
             .get("random_sequence")
             .and_then(Value::as_str)
-            .map(qualify),
+            .map(|s| qualify(s).into_owned()),
     })
-}
-
-/// `minecraft:` added to ids without a namespace.
-fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
 }
 
 /// A holder set: `"#tag"`, `"id"` or a list of ids, qualified.
 fn holder_entries(v: &Value) -> Vec<String> {
     match v {
-        Value::String(s) => match s.strip_prefix('#') {
-            Some(t) => vec![format!("#{}", qualify(t))],
-            None => vec![qualify(s)],
-        },
-        Value::Array(list) => list.iter().filter_map(Value::as_str).map(qualify).collect(),
+        Value::String(s) => vec![qualify_entry(s).into_owned()],
+        Value::Array(list) => list
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|s| qualify(s).into_owned())
+            .collect(),
         _ => Vec::new(),
     }
 }
 
 fn item_id(name: &str) -> Result<u16, String> {
     soulshale_data::registry::ITEM
-        .id(&qualify(name))
+        .id(name)
         .ok_or_else(|| format!("unknown item {name}"))
 }
 

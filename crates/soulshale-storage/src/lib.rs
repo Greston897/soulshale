@@ -82,9 +82,7 @@ pub fn dimension_dir(world_dir: &Path, dimension: &str) -> PathBuf {
     if !valid_dimension_key(dimension) {
         return dimensions.join("invalid").join(hex_key(dimension));
     }
-    let (namespace, path) = dimension
-        .split_once(':')
-        .unwrap_or(("minecraft", dimension));
+    let (namespace, path) = soulshale_data::registry::split_identifier(dimension);
     dimensions.join(namespace).join(path)
 }
 
@@ -92,7 +90,7 @@ pub fn dimension_dir(world_dir: &Path, dimension: &str) -> PathBuf {
 /// identifier whose folder stays below the world folder: namespace `[a-z0-9_.-]+`, path
 /// `[a-z0-9_.-/]+` of non-empty segments that are not `.` or `..`.
 pub fn valid_dimension_key(key: &str) -> bool {
-    let (namespace, path) = key.split_once(':').unwrap_or(("minecraft", key));
+    let (namespace, path) = soulshale_data::registry::split_identifier(key);
     let part = |s: &str, slash: bool| {
         !s.is_empty()
             && s.bytes().all(|b| {

@@ -5,6 +5,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, Tag};
 
 use super::item::{self, item_field, items};
@@ -428,7 +429,7 @@ fn banner_layer(layer: &mut Compound) {
     ];
     rename_and_fix(layer, "Pattern", "pattern", |pattern| match pattern {
         Tag::String(code) => match PATTERNS.iter().find(|(c, _)| *c == code) {
-            Some((_, name)) => Tag::String(format!("minecraft:{name}")),
+            Some((_, name)) => Tag::String(qualify(name).into_owned()),
             None => Tag::String(code),
         },
         other => other,

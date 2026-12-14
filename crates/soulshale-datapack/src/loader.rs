@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use serde_json::value::RawValue;
 use soulshale_data::dynamic_registries::{DIMENSION, WORLD};
-use soulshale_data::registry::Registry;
+use soulshale_data::registry::{HolderSetRef, Registry, qualify_entry};
 
 use crate::{Error, io_err};
 
@@ -463,14 +463,6 @@ fn elements_dir(registry: &str) -> String {
     }
 }
 
-fn normalize_id(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 /// Collects `data/<ns>/<dir>/**/*.json` of a pack as `ns:relative/path` → file.
 fn list_entries(pack: &Path, dir: &str, out: &mut BTreeMap<String, PathBuf>) -> Result<(), Error> {
     let data = pack.join("data");
@@ -573,11 +565,7 @@ fn read_tags(
                         other["required"].as_bool().unwrap_or(true),
                     ),
                 };
-                let id = match id.strip_prefix('#') {
-                    Some(t) => format!("#{}", normalize_id(t)),
-                    None => normalize_id(id),
-                };
-                values.push((id, required));
+                values.push((qualify_entry(id).into_owned(), required));
             }
         }
     }
@@ -619,11 +607,11 @@ fn resolve_tags(
         let mut entries: Vec<String> = Vec::new();
         let mut missing = Vec::new();
         for (value, required) in raw.get(tag).into_iter().flatten() {
-            if let Some(inner) = value.strip_prefix('#') {
-                if raw.contains_key(inner) {
-                    visit(inner, raw, exists, done, stack);
+            if let HolderSetRef::Tag(inner) = HolderSetRef::parse(value) {
+                if raw.contains_key(&*inner) {
+                    visit(&inner, raw, exists, done, stack);
                 }
-                match done.get(inner) {
+                match done.get(&*inner) {
                     Some(Ok(list)) => {
                         for e in list {
                             if !entries.contains(e) {

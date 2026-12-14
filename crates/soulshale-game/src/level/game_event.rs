@@ -74,11 +74,7 @@ macro_rules! game_events {
 
         impl GameEvents {
             fn resolve() -> Self {
-                let id = |name: &str| {
-                    GAME_EVENT
-                        .id(&format!("minecraft:{name}"))
-                        .unwrap_or(u16::MAX)
-                };
+                let id = |name: &str| GAME_EVENT.id(name).unwrap_or(u16::MAX);
                 GameEvents { $($field: id(stringify!($field)),)* }
             }
         }

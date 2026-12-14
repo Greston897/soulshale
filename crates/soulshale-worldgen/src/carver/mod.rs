@@ -24,6 +24,7 @@ use soulshale_base::math::floor;
 use soulshale_base::random::{
     LegacyPositionalFactory, LegacyRandom, PositionalRandomFactory, RandomSource,
 };
+use soulshale_data::registry::qualify;
 use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
@@ -500,17 +501,10 @@ impl CarverRegistry {
         reason = "Vanilla's (float)/(double)/(byte) casts of small counters and indices, bit for bit"
     )]
     pub fn id(&self, name: &str) -> Option<CarverId> {
-        let name = name.strip_prefix('#').unwrap_or(name);
-        let qualified;
-        let name = if name.contains(':') {
-            name
-        } else {
-            qualified = format!("minecraft:{name}");
-            &qualified
-        };
+        let name = qualify(name.strip_prefix('#').unwrap_or(name));
         self.names
             .iter()
-            .position(|n| n == name)
+            .position(|n| *n == name)
             .map(|i| CarverId(i as u32))
     }
 

@@ -38,7 +38,7 @@ impl WorldLayout {
                 format!("_invalid_{}", crate::hex_key(other))
             }
             (WorldLayout::Spigot, other) => {
-                let (namespace, path) = other.split_once(':').unwrap_or(("minecraft", other));
+                let (namespace, path) = soulshale_data::registry::split_identifier(other);
                 format!("_{namespace}_{path}")
             }
         };

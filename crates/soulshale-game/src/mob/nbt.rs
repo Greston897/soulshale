@@ -11,6 +11,7 @@
 use soulshale_base::Vec3;
 use soulshale_base::random::LegacyRandom;
 use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityRef, Rotation};
 
@@ -126,13 +127,7 @@ pub fn uuid_key_of(tag: &Compound, key: &str) -> Option<u128> {
 
 fn save_entity(core: &EntityRef<'_>, out: &mut Compound) {
     let name = core.kind().info().name;
-    out.insert(
-        "id",
-        format!(
-            "minecraft:{}",
-            name.strip_prefix("minecraft:").unwrap_or(name)
-        ),
-    );
+    out.insert("id", qualify(name).into_owned());
     out.insert("Pos", doubles(core.pos()));
     out.insert("Motion", doubles(core.velocity()));
     let rot = core.rot();
@@ -303,7 +298,7 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
                 let sv = super::variants::entry_name(sounds, i32::from(m.sound_variant), || {
                     super::kinds::sound_variant_names(m.kind)
                         .get(usize::from(m.sound_variant))
-                        .map_or_else(String::new, |v| format!("minecraft:{v}"))
+                        .map_or_else(String::new, |v| qualify(v).into_owned())
                 });
                 if !sv.is_empty() {
                     out.insert("sound_variant", sv);

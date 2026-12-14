@@ -18,7 +18,6 @@ use soulshale_chunk::HeightmapKind;
 
 use self::pools::{PoolAliasBinding, PoolAliasLookup, PoolId, PoolsBuilder, Symbol, TemplatePools};
 use crate::Error;
-use crate::blocks::qualify;
 use crate::carver::providers::HeightProvider;
 use crate::feature::field;
 use crate::structure::{
@@ -27,6 +26,7 @@ use crate::structure::{
 };
 use crate::template::processor::heightmap_by_name;
 use crate::template::{BoundingBox, LiquidSettings};
+use soulshale_data::registry::qualify;
 
 /// `JigsawStructure.MAX_TOTAL_STRUCTURE_RANGE`.
 const MAX_TOTAL_STRUCTURE_RANGE: i32 = 128;

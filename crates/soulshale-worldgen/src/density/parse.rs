@@ -24,12 +24,14 @@ const LOWER_BOUND_RANGE: (i32, i32) = (-4064, 4062);
 const DENSITY_FUNCTION_REGISTRY: &str = "minecraft:worldgen/density_function";
 const NOISE_REGISTRY: &str = "minecraft:worldgen/noise";
 
-/// `Identifier.parse`: ids without a namespace are in `minecraft`.
+/// `Identifier.parse`: ids without a namespace (or an empty one) are in `minecraft`. The rule of
+/// `soulshale_data::ident::qualify`, kept here because the build script compiles this module
+/// without `soulshale-data`.
 fn normalize_id(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
+    match id.split_once(':') {
+        Some((namespace, _)) if !namespace.is_empty() => id.to_owned(),
+        Some((_, path)) => format!("minecraft:{path}"),
+        None => format!("minecraft:{id}"),
     }
 }
 

@@ -1279,7 +1279,7 @@ impl<'a> Validator<'a, '_> {
 
 /// Whether `s` parses as Vanilla's `Identifier` (`namespace:path`, namespace optional).
 fn valid_identifier(s: &str) -> bool {
-    let (namespace, path) = s.split_once(':').unwrap_or(("minecraft", s));
+    let (namespace, path) = soulshale_data::registry::split_identifier(s);
     namespace
         .bytes()
         .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'))
@@ -1312,15 +1312,6 @@ fn number_of(tag: Option<&Tag>) -> Result<()> {
     }
 }
 
-/// The namespaced form of an identifier for registry lookups.
-fn with_namespace(id: &str) -> std::borrow::Cow<'_, str> {
-    if id.contains(':') {
-        std::borrow::Cow::Borrowed(id)
-    } else {
-        std::borrow::Cow::Owned(format!("minecraft:{id}"))
-    }
-}
-
 /// `MapDecorations.CODEC`: a map of names to `{type, x, z, rotation}` with a
 /// `minecraft:map_decoration_type` name.
 fn check_map_decorations(tag: &Tag) -> Result<()> {
@@ -1328,7 +1319,7 @@ fn check_map_decorations(tag: &Tag) -> Result<()> {
         let entry = compound_of(entry)?;
         let ty = identifier_of(entry.get("type").ok_or(Error::Invalid("map decoration"))?)?;
         soulshale_data::registry::MAP_DECORATION_TYPE
-            .id(&with_namespace(ty))
+            .id(ty)
             .ok_or(Error::Invalid("map decoration type"))?;
         number_of(entry.get("x"))?;
         number_of(entry.get("z"))?;
@@ -1344,7 +1335,7 @@ fn check_debug_stick_state(tag: &Tag) -> Result<()> {
         if !valid_identifier(block) {
             return Err(Error::Invalid("identifier"));
         }
-        let block = BlockId::by_name(&with_namespace(block)).ok_or(Error::Invalid("block"))?;
+        let block = BlockId::by_name(block).ok_or(Error::Invalid("block"))?;
         let property = property.as_str().ok_or(Error::Invalid("block property"))?;
         let known = block
             .info()

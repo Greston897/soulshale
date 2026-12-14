@@ -18,7 +18,7 @@ use super::region::WorldGenRegion;
 use crate::Error;
 use crate::anchor::{VerticalAnchor, codec_int};
 use crate::behaviour::{self, SupportType};
-use crate::blocks::{BlockSet, parse_block_state, qualify};
+use crate::blocks::{BlockSet, parse_block_state};
 
 /// A block predicate (`BlockPredicate`).
 #[derive(Clone, Debug)]
@@ -338,7 +338,7 @@ pub fn ordered_blocks(json: &Value, parser: &FeatureParser<'_>) -> Result<Vec<Bl
         .resolve_set(json, "minecraft:block")?
         .iter()
         .map(|name| {
-            soulshale_data::block::BlockId::by_name(&qualify(name))
+            soulshale_data::block::BlockId::by_name(name)
                 .map(soulshale_data::block::BlockId::default_state)
                 .ok_or_else(|| Error::new(format!("unknown block {name}")))
         })

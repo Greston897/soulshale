@@ -38,7 +38,7 @@ pub use structure::{StructureBlockInfo, StructureTemplate};
 pub use transform::{Mirror, Rotation};
 
 use crate::Error;
-use crate::blocks::qualify;
+use soulshale_data::registry::qualify;
 
 /// What parsing template users needs: the shared template cache and the processor lists.
 #[derive(Debug)]
@@ -85,7 +85,7 @@ impl TemplateLoader {
 pub(crate) fn qualified_str(json: &Value, name: &str) -> Result<String, Error> {
     json.get(name)
         .and_then(Value::as_str)
-        .map(qualify)
+        .map(|s| qualify(s).into_owned())
         .ok_or_else(|| Error::new(format!("missing string field {name}")))
 }
 
@@ -94,7 +94,7 @@ pub(crate) fn qualified_str(json: &Value, name: &str) -> Result<String, Error> {
 pub fn parse_state_string(text: &str) -> Option<BlockState> {
     let text = text.trim();
     let name_end = text.find(['[', '{']).unwrap_or(text.len());
-    let block = BlockId::by_name(&qualify(text[..name_end].trim()))?;
+    let block = BlockId::by_name(text[..name_end].trim())?;
     let mut state = block.default_state();
     let rest = &text[name_end..];
     if let Some(properties) = rest.strip_prefix('[') {

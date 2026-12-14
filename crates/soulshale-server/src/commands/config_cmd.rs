@@ -391,11 +391,7 @@ fn normalize(section: &str) -> (String, Option<String>) {
         },
         None => rest.split_once('.').unwrap_or((rest, "")),
     };
-    let dimension = if dimension.contains(':') {
-        dimension.to_owned()
-    } else {
-        format!("minecraft:{dimension}")
-    };
+    let dimension = soulshale_data::registry::qualify(dimension).into_owned();
     let mut canonical = world_section(&dimension);
     let tail = tail.trim_start_matches('.');
     if !tail.is_empty() {

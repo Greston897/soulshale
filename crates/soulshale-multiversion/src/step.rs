@@ -62,8 +62,7 @@ const SYNTHETIC_TELEPORT: i32 = -0x564c;
 /// The id of the newest version's item `name` in the version of protocol `protocol`, through
 /// every step's item table.
 fn newest_item_to(protocol: i32, name: &str) -> Option<i32> {
-    let name = name.strip_prefix("minecraft:").unwrap_or(name);
-    let id = soulshale_data::registry::ITEM.id(&format!("minecraft:{name}"))?;
+    let id = soulshale_data::registry::ITEM.id(name)?;
     let id = crate::generated::v26_3::ITEM.older(i32::from(id))?;
     let mut id = crate::generated::v26_2::ITEM.older(id)?;
     for t in crate::STEPS.iter().rev().filter(|t| t.protocol >= protocol) {

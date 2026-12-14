@@ -559,12 +559,7 @@ pub fn static_decorations(stack: &ItemStack) -> Vec<(String, u16, f64, f64, f32)
             let Some(Tag::String(kind)) = e.get("type") else {
                 return None;
             };
-            let kind = if kind.contains(':') {
-                kind.clone()
-            } else {
-                format!("minecraft:{kind}")
-            };
-            let kind = soulshale_data::registry::MAP_DECORATION_TYPE.id(&kind)?;
+            let kind = soulshale_data::registry::MAP_DECORATION_TYPE.id(kind)?;
             Some((
                 key.to_string(),
                 kind,

@@ -6,7 +6,7 @@ use soulshale_protocol::packets::play::clientbound::{ClearDialog, DialogRef, Sho
 use soulshale_protocol::types::Nbt;
 
 use super::PluginWorld;
-use super::player_props::qualified;
+use soulshale_data::registry::qualify;
 
 /// Shows the player a registered dialog by id, or a dialog definition given as SNBT.
 pub(super) fn show(w: &mut PluginWorld<'_>, player: u128, dialog: &str) -> Result<()> {
@@ -15,7 +15,7 @@ pub(super) fn show(w: &mut PluginWorld<'_>, player: u128, dialog: &str) -> Resul
             .map_err(|e| Error::invalid(format!("the dialog is no SNBT compound: {e}")))?;
         DialogRef::Direct(Nbt(Some(tag)))
     } else {
-        let id = qualified(dialog);
+        let id = qualify(dialog);
         let index =
             w.1.parts()
                 .world

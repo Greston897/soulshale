@@ -395,7 +395,7 @@ pub fn swap_with_equipment(
             env.out,
             None,
             pos,
-            &format!("minecraft:{sound}"),
+            &soulshale_data::registry::qualify(&sound),
             SoundSource::Players,
             1.0,
             1.0,

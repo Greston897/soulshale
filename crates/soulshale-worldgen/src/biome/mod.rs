@@ -24,6 +24,7 @@ pub use temperature::biome_info_noise;
 
 use serde_json::Value;
 use soulshale_chunk::BiomeId;
+use soulshale_data::registry::HolderSetRef;
 use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
@@ -118,13 +119,13 @@ impl BiomeData {
 /// A carver holder set: an id, a `#tag` or a list of ids.
 fn carver_list(json: &Value, packs: &LoadedPacks) -> Result<Vec<String>, Error> {
     match json {
-        Value::String(s) => match s.strip_prefix('#') {
-            Some(tag) => packs
+        Value::String(s) => match HolderSetRef::parse(s) {
+            HolderSetRef::Tag(tag) => packs
                 .tags(CARVER_REGISTRY)
-                .and_then(|tags| tags.get(&*soulshale_data::registry::qualify(tag)))
+                .and_then(|tags| tags.get(&*tag))
                 .cloned()
                 .ok_or_else(|| Error::new(format!("unknown carver tag #{tag}"))),
-            None => Ok(vec![s.clone()]),
+            HolderSetRef::Id(id) => Ok(vec![id.into_owned()]),
         },
         Value::Array(list) => list
             .iter()

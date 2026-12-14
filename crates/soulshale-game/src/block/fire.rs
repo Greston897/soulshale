@@ -33,7 +33,7 @@ pub enum Infiniburn {
 impl Infiniburn {
     /// The dimension type's `infiniburn` tag (`#minecraft:infiniburn_overworld`, ...).
     pub fn from_tag(tag: &str) -> Infiniburn {
-        match tag.trim_start_matches('#') {
+        match soulshale_data::registry::HolderSetRef::parse(tag).name() {
             "minecraft:infiniburn_overworld" => Infiniburn::Overworld,
             "minecraft:infiniburn_nether" => Infiniburn::Nether,
             "minecraft:infiniburn_end" => Infiniburn::End,
@@ -274,7 +274,7 @@ fn odds_table() -> &'static [(u8, u8)] {
     TABLE.get_or_init(|| {
         let mut table = vec![(0, 0); BLOCK_COUNT].into_boxed_slice();
         for &(name, ignite, burn) in ODDS {
-            if let Some(block) = BlockId::by_name(&format!("minecraft:{name}")) {
+            if let Some(block) = BlockId::by_name(name) {
                 table[usize::from(block.0)] = (ignite, burn);
             }
         }

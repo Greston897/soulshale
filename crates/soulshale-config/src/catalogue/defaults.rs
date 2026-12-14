@@ -31,7 +31,7 @@ pub(super) fn anti_xray_hidden_blocks() -> Vec<String> {
         "chest",
         "ender_chest",
     ]
-    .map(|id| format!("minecraft:{id}"))
+    .map(|id| soulshale_data::ident::qualify(id).into_owned())
     .to_vec()
 }
 
@@ -44,6 +44,6 @@ pub(super) fn anti_xray_replacement_blocks() -> Vec<String> {
         "netherrack",
         "end_stone",
     ]
-    .map(|id| format!("minecraft:{id}"))
+    .map(|id| soulshale_data::ident::qualify(id).into_owned())
     .to_vec()
 }

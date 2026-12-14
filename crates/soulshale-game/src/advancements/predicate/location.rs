@@ -1,11 +1,11 @@
 //! Block state, block, fluid, location and distance predicates.
 
-use super::{Bounds, IdSet, ItemPredicate, Res, World, object, qualify, string};
+use super::{Bounds, IdSet, ItemPredicate, Res, World, object, string};
 use crate::item::ItemStack;
 use serde_json::{Map, Value};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
-use soulshale_data::registry;
+use soulshale_data::registry::{self, qualify};
 
 /// A property value matcher of `StatePropertiesPredicate`.
 #[derive(Clone, Debug, PartialEq)]
@@ -318,7 +318,11 @@ impl LocationPredicate {
                 .map(IdSet::parse)
                 .transpose()?
                 .map(Box::new),
-            dimension: o.get("dimension").map(string).transpose()?.map(qualify),
+            dimension: o
+                .get("dimension")
+                .map(string)
+                .transpose()?
+                .map(|s| qualify(s).into_owned()),
             smokey: flag("smokey")?,
             light: o
                 .get("light")

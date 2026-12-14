@@ -8,7 +8,6 @@
 )]
 
 use super::ReadWorld;
-use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
 use soulshale_abi::entities::prop;
@@ -36,15 +35,6 @@ pub(super) fn any_entity(entities: &Entities, uuid: u128) -> Result<EntityId> {
 /// A player of this world by UUID.
 fn player_id(entities: &Entities, uuid: u128) -> Result<EntityId> {
     entities.player_by_uuid(uuid).ok_or(status::NOT_FOUND)
-}
-
-/// A namespaced id as Vanilla's `ResourceLocation` reads it: `zombie` is `minecraft:zombie`.
-pub(super) fn qualified(id: &str) -> Cow<'_, str> {
-    if id.contains(':') {
-        Cow::Borrowed(id)
-    } else {
-        Cow::Owned(format!("minecraft:{id}"))
-    }
 }
 
 /// A position with finite coordinates.

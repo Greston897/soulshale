@@ -152,7 +152,7 @@ impl MobEffect {
 
     /// The registry name with namespace.
     pub fn key(self) -> String {
-        format!("minecraft:{}", self.info().name)
+        soulshale_data::registry::qualify(self.info().name).into_owned()
     }
 
     /// `isBeneficial`.

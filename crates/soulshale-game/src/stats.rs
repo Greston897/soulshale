@@ -89,10 +89,8 @@ pub struct Stat {
 
 /// `Identifier.bySeparator(s, '.')`: the first `.` separates the namespace.
 fn by_separator(s: &str) -> String {
-    match s.split_once('.') {
-        Some((ns, path)) => format!("{ns}:{path}"),
-        None => format!("minecraft:{s}"),
-    }
+    let (ns, path) = s.split_once('.').unwrap_or(("", s));
+    registry::qualify(&format!("{ns}:{path}")).into_owned()
 }
 
 impl Stat {
@@ -585,7 +583,7 @@ mod tests {
         for (stat, name) in named {
             assert_eq!(
                 registry::CUSTOM_STAT.name(stat.value),
-                Some(format!("minecraft:{name}").as_str())
+                Some(&*registry::qualify(name))
             );
         }
     }

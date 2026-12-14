@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::registry::{HolderSetRef, qualify};
 use soulshale_datapack::LoadedPacks;
 
 use crate::Error;
@@ -55,15 +56,6 @@ pub fn default_state(name: &str) -> BlockState {
         .default_state()
 }
 
-/// `minecraft:` prefix for unqualified ids.
-pub fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 /// A set of blocks (a resolved block tag), one bit per block id.
 #[derive(Clone, Debug, Default)]
 pub struct BlockSet {
@@ -76,7 +68,7 @@ impl BlockSet {
     pub fn from_tag(packs: &LoadedPacks, tag: &str) -> Self {
         let tag = qualify(tag.trim_start_matches('#'));
         let mut set = Self::default();
-        if let Some(entries) = packs.tags("minecraft:block").and_then(|t| t.get(&tag)) {
+        if let Some(entries) = packs.tags("minecraft:block").and_then(|t| t.get(&*tag)) {
             for entry in entries {
                 if let Some(block) = BlockId::by_name(entry) {
                     set.insert(block);
@@ -119,8 +111,8 @@ impl BlockSet {
 pub fn parse_block_set(packs: &LoadedPacks, json: &Value) -> Result<BlockSet, Error> {
     let mut set = BlockSet::default();
     let mut add = |name: &str| -> Result<(), Error> {
-        if let Some(tag) = name.strip_prefix('#') {
-            let tagged = BlockSet::from_tag(packs, &qualify(tag));
+        if let HolderSetRef::Tag(tag) = HolderSetRef::parse(name) {
+            let tagged = BlockSet::from_tag(packs, &tag);
             for (i, word) in tagged.bits.iter().enumerate() {
                 if set.bits.len() <= i {
                     set.bits.resize(i + 1, 0);

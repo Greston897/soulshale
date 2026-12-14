@@ -21,6 +21,7 @@ use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_config::GameMode;
 use soulshale_data::block::BlockState;
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::EntityId;
 
@@ -157,8 +158,8 @@ impl TrialConfig {
                 l.0.iter()
                     .filter_map(|t| {
                         let e = t.as_compound()?;
-                        let id = e.get("data")?.as_str()?.to_owned();
-                        Some((qualify(&id), num_i32(e.get("weight"), 1)))
+                        let id = qualify(e.get("data")?.as_str()?).into_owned();
+                        Some((id, num_i32(e.get("weight"), 1)))
                     })
                     .filter(|(_, w)| *w > 0)
                     .collect()
@@ -198,7 +199,7 @@ impl TrialConfig {
             items_to_drop_when_ominous: c
                 .get("items_to_drop_when_ominous")
                 .and_then(Tag::as_str)
-                .map_or(d.items_to_drop_when_ominous, qualify),
+                .map_or(d.items_to_drop_when_ominous, |s| qualify(s).into_owned()),
         }
     }
 
@@ -277,14 +278,6 @@ impl TrialConfig {
     }
 }
 
-fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 /// JSON of a registry entry as NBT (numbers become ints or doubles).
 fn json_to_nbt(json: &Value) -> Tag {
     match json {
@@ -325,7 +318,7 @@ impl Default for ConfigRef {
 impl ConfigRef {
     fn load(tag: Option<&Tag>) -> ConfigRef {
         match tag {
-            Some(Tag::String(id)) => ConfigRef::Named(qualify(id)),
+            Some(Tag::String(id)) => ConfigRef::Named(qualify(id).into_owned()),
             Some(Tag::Compound(c)) => {
                 ConfigRef::Inline(Box::new(TrialConfig::from_nbt(c)), c.clone())
             }
@@ -470,7 +463,7 @@ impl TrialSpawner {
             ejecting_loot_table: c
                 .get("ejecting_loot_table")
                 .and_then(Tag::as_str)
-                .map(qualify),
+                .map(|s| qualify(s).into_owned()),
             display: false,
             ominous: false,
             dispensing: None,

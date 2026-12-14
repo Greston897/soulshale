@@ -80,9 +80,9 @@ change.
 | `soulshale-base` | `soulshale-platform` | Java-exact maths and random generators, positions, bounding boxes, slot maps, bit sets, the per-tick arena, ordered work (`order`). No Minecraft data. |
 | `soulshale-macros` | — | `#[derive(Packet)]`, the rule catalogue and behaviour tables. |
 | `soulshale-datagen` | — | Build-time generator: extracts Mojang's data from the server jar pinned in `data/vanilla/version.toml` into a per-machine cache and writes the tables of `soulshale-data`. |
-| `soulshale-data` | — | Generated tables: block states and their facts, shapes, registries, protocol ids, entity and item facts. |
+| `soulshale-data` | — | Generated tables: block states and their facts, shapes, registries, protocol ids, entity and item facts. Owns the identifier rule (`ident`: `qualify`, `qualify_entry`, `HolderSetRef`, like `Identifier.parse`); no other crate adds `minecraft:` by hand (`cargo xtask lints`). |
 | `soulshale-nbt` | — | NBT and SNBT with a budgeted streaming reader and writer. |
-| `soulshale-config` | `soulshale-platform` | `server.properties`, `soulshale.toml`, profiles and the rule catalogue. |
+| `soulshale-config` | `soulshale-data`, `soulshale-platform` | `server.properties`, `soulshale.toml`, profiles and the rule catalogue. |
 | `soulshale-protocol` | `soulshale-base`, `soulshale-data`, `soulshale-macros`, `soulshale-nbt`, `soulshale-platform` | The Java protocol without I/O: primitives, framing, packets, text components, compression. |
 | `soulshale-chunk` | `soulshale-base`, `soulshale-data` | The in-memory chunk: paletted sections, light, heightmaps, chunk packet encoding; the contracts of the chunk storage, chunk generator and light engine slots. |
 | `soulshale-datapack` | `soulshale-data`, `soulshale-platform` | Data packs: dynamic registries, tags, recipes, loot tables, advancements, world generation settings. Owns the Vanilla pack in the cache and its one-file bundle (`files`: the mount table every data pack reader lists and reads through). |

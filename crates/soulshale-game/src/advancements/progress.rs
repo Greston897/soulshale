@@ -662,7 +662,7 @@ impl PlayerAdvancements {
 /// `TriggerInstanceKey.hashCode` (a record: `31 * advancement + criterion`) of an advancement
 /// id (`namespace:path`) and a criterion name.
 fn trigger_key_hash(id: &str, criterion: &str) -> i32 {
-    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let (namespace, path) = soulshale_data::registry::split_identifier(id);
     let hash = soulshale_base::math::java_string_hash;
     let id = 31i32.wrapping_mul(hash(namespace)).wrapping_add(hash(path));
     31i32.wrapping_mul(id).wrapping_add(hash(criterion))

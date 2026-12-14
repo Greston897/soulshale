@@ -3,10 +3,11 @@
 use super::{
     ComponentEdit, CopyOp, CopySource, Eval, Formula, Func, FuncKind, NbtSource,
     all_component_types, component_nbt, container_contents, copy_state, enchantment_component,
-    merge_compound, next_int_between, qualify, read_stew_effects, set_additional_trade_cost,
+    merge_compound, next_int_between, read_stew_effects, set_additional_trade_cost,
     set_component_nbt, set_container_contents, set_enchantment, smelted, upgrade_enchantment,
 };
 use soulshale_data::item::ids as items;
+use soulshale_data::registry::qualify;
 use soulshale_protocol::codec::{Reader, write_len};
 use soulshale_protocol::components::ids;
 use soulshale_protocol::item::ItemStack;
@@ -731,7 +732,7 @@ impl<'t> Eval<'t, '_> {
                 let mut hidden: Vec<String> = list_of(c, "hidden_components")
                     .iter()
                     .filter_map(Tag::as_str)
-                    .map(qualify)
+                    .map(|h| qualify(h).into_owned())
                     .collect();
                 for (name, shown) in toggles {
                     let at = hidden.iter().position(|h| h == &**name);

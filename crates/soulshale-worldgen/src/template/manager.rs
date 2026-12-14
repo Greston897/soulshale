@@ -12,7 +12,7 @@ use soulshale_datapack::LoadedPacks;
 
 use super::structure::StructureTemplate;
 use crate::Error;
-use crate::blocks::qualify;
+use soulshale_data::registry::qualify;
 
 /// A thread safe cache of structure templates read from the world's
 /// `generated/<ns>/structure/<path>.nbt` (when it has one) and then from
@@ -159,7 +159,7 @@ impl StructureTemplateManager {
     /// or one read from the files with only its jigsaw blocks, kept as outline. Missing ids
     /// behave as in [`Self::get_or_create`].
     pub fn outline(&self, id: &str) -> Result<Arc<StructureTemplate>, Error> {
-        let id = qualify(id);
+        let id = qualify(id).into_owned();
         if let Some(entry) = self
             .cache
             .read()
@@ -265,7 +265,7 @@ impl StructureTemplateManager {
 
     /// Puts `template` into the cache as `id` (`getOrCreate(id)` filled in place).
     pub fn put(&self, id: &str, template: StructureTemplate) {
-        let id = qualify(id);
+        let id = qualify(id).into_owned();
         self.forget_outline(&id);
         self.cache
             .write()
@@ -280,7 +280,7 @@ impl StructureTemplateManager {
         self.cache
             .write()
             .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
+            .remove(&*id);
     }
 
     /// The files of `id` may have changed: its outline is read again.
@@ -300,7 +300,7 @@ impl StructureTemplateManager {
             .cache
             .read()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
+            .get(&*id)
             .and_then(|e| e.template.clone())
         else {
             return Ok(false);
@@ -410,7 +410,7 @@ impl StructureTemplateManager {
     /// `get(id)`: the template, loaded on first use; `None` if no pack has it. A file that
     /// cannot be read is an error (Vanilla logs it and treats the template as missing).
     pub fn get(&self, id: &str) -> Result<Option<Arc<StructureTemplate>>, Error> {
-        let id = qualify(id);
+        let id = qualify(id).into_owned();
         let now = self.clock.fetch_add(1, Ordering::Relaxed);
         if let Some(entry) = self
             .cache
@@ -441,7 +441,7 @@ impl StructureTemplateManager {
     /// `getOrCreate(id)`: like [`Self::get`], with an empty template for missing ids (placing it
     /// does nothing).
     pub fn get_or_create(&self, id: &str) -> Result<Arc<StructureTemplate>, Error> {
-        let id = qualify(id);
+        let id = qualify(id).into_owned();
         if let Some(template) = self.get(&id)? {
             return Ok(template);
         }

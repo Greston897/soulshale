@@ -562,7 +562,7 @@ pub fn can_burn(state: BlockState) -> bool {
     let set = SET.get_or_init(|| {
         let mut set = BlockSet::default();
         for name in FLAMMABLE {
-            if let Some(block) = BlockId::by_name(&format!("minecraft:{name}")) {
+            if let Some(block) = BlockId::by_name(name) {
                 set.insert(block);
             }
         }

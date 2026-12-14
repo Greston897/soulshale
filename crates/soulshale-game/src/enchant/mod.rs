@@ -13,7 +13,7 @@ use soulshale_base::jcast;
 use std::collections::HashMap;
 
 use serde_json::Value;
-use soulshale_data::registry::ITEM;
+use soulshale_data::registry::{HolderSetRef, ITEM, is_identifier};
 use soulshale_protocol::codec::{Reader, write_varint};
 
 use soulshale_base::random::RandomSource;
@@ -333,9 +333,9 @@ fn holder_set<T: Ord>(
     id: &dyn Fn(&str) -> Option<T>,
 ) -> Vec<T> {
     let mut out: Vec<T> = match v {
-        Some(Value::String(s)) => match s.strip_prefix('#') {
-            Some(t) => tag(&world::qualify(t)),
-            None => id(s).into_iter().collect(),
+        Some(Value::String(s)) => match HolderSetRef::parse(s) {
+            HolderSetRef::Tag(t) => tag(&t),
+            HolderSetRef::Id(i) => id(&i).into_iter().collect(),
         },
         Some(Value::Array(list)) => list
             .iter()
@@ -413,7 +413,7 @@ impl Enchanting {
             .collect();
         let table = table.clone();
         let mob_spawn = enchantment_tag("minecraft:on_mob_spawn_equipment");
-        let named = |n: &str| ITEM.id(&format!("minecraft:{n}"));
+        let named = |n: &str| ITEM.id(n);
         let enchantable = items::ENCHANTABLE
             .iter()
             .filter_map(|(n, v)| Some((named(n)?, i32::from(*v))))
@@ -445,21 +445,16 @@ impl Enchanting {
         enchantment_tag: &dyn Fn(&str) -> Vec<u32>,
     ) {
         let id = |s: &str| {
-            let s = if s.contains(':') {
-                s.to_owned()
-            } else {
-                format!("minecraft:{s}")
-            };
             (0u32..)
                 .zip(&self.list)
-                .find(|(_, e)| e.name == s)
+                .find(|(_, e)| is_identifier(&e.name, s))
                 .map(|(i, _)| i)
         };
         let set = |v: Option<&Value>| -> Vec<u32> {
             match v {
-                Some(Value::String(s)) => match s.strip_prefix('#') {
-                    Some(t) => enchantment_tag(&world::qualify(t)),
-                    None => id(s).into_iter().collect(),
+                Some(Value::String(s)) => match HolderSetRef::parse(s) {
+                    HolderSetRef::Tag(t) => enchantment_tag(&t),
+                    HolderSetRef::Id(i) => id(&i).into_iter().collect(),
                 },
                 Some(Value::Array(a)) => {
                     a.iter().filter_map(Value::as_str).filter_map(id).collect()
@@ -562,7 +557,7 @@ impl Enchanting {
 
     /// Sets the trim registries (`trim_material` and `trim_pattern` ids in protocol order).
     pub fn set_trims(&mut self, materials: &[String], patterns: &[String]) {
-        let named = |n: &str| ITEM.id(&format!("minecraft:{n}"));
+        let named = |n: &str| ITEM.id(n);
         self.trim_materials = items::TRIM_MATERIALS
             .iter()
             .filter_map(|(item, material)| {

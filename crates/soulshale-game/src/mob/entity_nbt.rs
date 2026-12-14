@@ -13,6 +13,7 @@
 use soulshale_base::Vec3;
 use soulshale_config::GameMode;
 use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
@@ -205,11 +206,7 @@ pub fn load_base(ents: &mut Entities, id: EntityId, tag: &Compound, complete: bo
         extra.attributes.read(kind, tag.get("attributes"));
         match tag.get("DeathLootTable").and_then(Tag::as_str) {
             Some(table) => {
-                extra.death_loot_table = Some(if table.contains(':') {
-                    table.to_owned()
-                } else {
-                    format!("minecraft:{table}")
-                });
+                extra.death_loot_table = Some(qualify(table).into_owned());
             }
             None if complete => extra.death_loot_table = None,
             None => {}
@@ -330,16 +327,8 @@ const OPERATIONS: [(&str, Operation); 3] = [
     ("add_multiplied_total", Operation::AddMultipliedTotal),
 ];
 
-fn namespaced(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 fn attribute_of(kind: EntityTypeId, name: &str) -> Option<Attribute> {
-    let id = soulshale_data::registry::ATTRIBUTE.id(&namespaced(name))?;
+    let id = soulshale_data::registry::ATTRIBUTE.id(name)?;
     // `AttributeMap.apply`: only the attributes the type has.
     kind.info()
         .attributes
@@ -356,7 +345,7 @@ fn read_modifier(attribute: Attribute, tag: &Tag) -> Option<Modifier> {
     let operation = c.get("operation").and_then(Tag::as_str)?;
     Some(Modifier {
         attribute,
-        id: namespaced(c.get("id").and_then(Tag::as_str)?).into(),
+        id: qualify(c.get("id").and_then(Tag::as_str)?).into(),
         amount: get_double(c, "amount")?,
         operation: OPERATIONS.iter().find(|(n, _)| *n == operation)?.1,
     })

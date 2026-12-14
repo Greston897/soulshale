@@ -12,11 +12,12 @@ use super::util::{
 };
 use crate::Error;
 use crate::behaviour::{SupportType, can_be_replaced, is_face_sturdy};
-use crate::blocks::{BlockSet, qualify};
+use crate::blocks::BlockSet;
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{
     FeatureContext, FeatureParser, FeatureType, bool_or, field, float_or, int_or,
 };
+use soulshale_data::registry::qualify;
 
 /// `PipeBlock.PROPERTY_BY_DIRECTION` names, indexed by `Direction` ordinal.
 const FACE_PROPERTY: [&str; 6] = ["down", "up", "north", "south", "west", "east"];

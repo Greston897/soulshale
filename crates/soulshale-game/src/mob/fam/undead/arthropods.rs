@@ -510,8 +510,7 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 let pos = BlockPos::new(base.x + x, base.y + y, base.z + z);
                 let state = t.level.block(pos);
                 if let Some(host) = state.block().name().strip_prefix("minecraft:infested_") {
-                    let host =
-                        soulshale_data::block::BlockId::by_name(&format!("minecraft:{host}"));
+                    let host = soulshale_data::block::BlockId::by_name(host);
                     let to = if griefing {
                         soulshale_data::block::BlockState::AIR
                     } else {

@@ -15,6 +15,7 @@ use soulshale_abi::entities::prop as p;
 use soulshale_abi::entities::{attribute_op, item_use_end};
 use soulshale_abi::{hand, status};
 use soulshale_data::entity::ATTRIBUTES;
+use soulshale_data::registry::qualify;
 use soulshale_game::effect::Operation;
 use soulshale_game::effect::attribute::Attribute;
 use soulshale_game::entities::Entities;
@@ -26,7 +27,7 @@ use soulshale_protocol::text::Component;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::PluginWorld;
-use super::player_props::{any_entity, float, qualified, whole};
+use super::player_props::{any_entity, float, whole};
 
 type Result<T> = std::result::Result<T, i32>;
 
@@ -698,7 +699,7 @@ fn lent_kind(entities: &Entities, id: EntityId) -> Result<soulshale_data::entity
 /// An attribute of the Vanilla registry by its id (`movement_speed` is
 /// `minecraft:movement_speed`).
 fn attribute_named(name: &str) -> Result<Attribute> {
-    let name = qualified(name);
+    let name = qualify(name);
     ATTRIBUTES
         .iter()
         .position(|a| a.name == name)

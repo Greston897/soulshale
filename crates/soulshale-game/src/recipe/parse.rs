@@ -3,7 +3,7 @@
 use super::{Crafting, Ingredient, PatchEntry};
 use crate::item::ItemStack;
 use serde_json::Value;
-use soulshale_data::registry::{ITEM, MOB_EFFECT};
+use soulshale_data::registry::{HolderSetRef, ITEM, MOB_EFFECT};
 use soulshale_protocol::codec::write_varint;
 use soulshale_protocol::components::ids as components;
 use std::collections::HashMap;
@@ -66,13 +66,9 @@ pub(super) fn ingredient(
     }
     let mut name = None;
     let mut items: Vec<u16> = match v {
-        Value::String(s) => match s.strip_prefix('#') {
-            Some(t) => {
-                let t: Box<str> = if t.contains(':') {
-                    Box::from(t)
-                } else {
-                    format!("minecraft:{t}").into_boxed_str()
-                };
+        Value::String(s) => match HolderSetRef::parse(s) {
+            HolderSetRef::Tag(t) => {
+                let t: Box<str> = t.into();
                 // `ExtraCodecs.nonEmptyHolderSet` only rejects empty direct lists: an existing
                 // but empty tag is an ingredient that never matches.
                 let items =
@@ -80,7 +76,7 @@ pub(super) fn ingredient(
                 name = Some(t);
                 items
             }
-            None => vec![item_id(s)?],
+            HolderSetRef::Id(_) => vec![item_id(s)?],
         },
         Value::Array(list) => list
             .iter()

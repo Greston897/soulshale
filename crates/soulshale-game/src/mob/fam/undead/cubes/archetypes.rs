@@ -2,7 +2,7 @@
 //! packs (with the entries and changes of data packs and plugins).
 
 use serde_json::Value;
-use soulshale_data::registry::ITEM;
+use soulshale_data::registry::{HolderSetRef, ITEM};
 
 use crate::enchant::world::FloatProvider;
 
@@ -64,9 +64,9 @@ impl Archetype {
     fn parse(json: &Value) -> Option<Archetype> {
         let f32_of = |v: Option<&Value>| v.and_then(Value::as_f64).map(|n| n as f32);
         let items = match json.get("items")? {
-            Value::String(s) => match s.strip_prefix('#') {
-                Some(tag) => ArchetypeItems::Tag(crate::enchant::world::qualify(tag)),
-                None => ArchetypeItems::Ids(ITEM.id(s).into_iter().collect()),
+            Value::String(s) => match HolderSetRef::parse(s) {
+                HolderSetRef::Tag(tag) => ArchetypeItems::Tag(tag.into_owned()),
+                HolderSetRef::Id(id) => ArchetypeItems::Ids(ITEM.id(&id).into_iter().collect()),
             },
             Value::Array(a) => ArchetypeItems::Ids(
                 a.iter()

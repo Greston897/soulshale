@@ -427,7 +427,7 @@ impl<'r, 'a, 's> Parser<'r, 'a, 's> {
             .source
             .registry_tags(BLOCK_REGISTRY)
             .iter()
-            .map(|t| crate::game_args::full_id(t))
+            .map(|t| soulshale_data::registry::qualify(t).into_owned())
             .collect();
         b.suggest_resources(tags.iter().map(String::as_str), "#");
     }

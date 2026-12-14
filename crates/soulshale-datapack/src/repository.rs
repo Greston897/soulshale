@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
+use soulshale_data::registry::qualify;
 
 use crate::{Error, OpenedPack, io_err};
 
@@ -673,7 +674,7 @@ fn parse_metadata(text: &str) -> Result<Option<Metadata>, String> {
                 .iter()
                 .map(|v| {
                     v.as_str()
-                        .map(normalize)
+                        .map(|id| qualify(id).into_owned())
                         .ok_or("features: not an identifier")
                 })
                 .collect::<Result<_, _>>()?;
@@ -694,14 +695,6 @@ fn parse_metadata(text: &str) -> Result<Option<Metadata>, String> {
         features,
         overlays,
     }))
-}
-
-fn normalize(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
 }
 
 /// `PackCompatibility.forVersion`.

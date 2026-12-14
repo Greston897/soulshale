@@ -191,11 +191,11 @@ pub fn song_of(stack: &ItemStack) -> Option<u32> {
     }
     // The music discs: `music_disc_<song>` plays `minecraft:<song>`.
     let name = crate::item::item_id(stack).name();
-    let song_name = format!("minecraft:{}", name.strip_prefix("minecraft:music_disc_")?);
+    let song = name.strip_prefix("minecraft:music_disc_")?;
     crate::player::play::game_data()?
         .jukebox_songs
         .iter()
-        .position(|s| s.name == song_name)
+        .position(|s| soulshale_data::registry::is_identifier(&s.name, song))
         .and_then(|i| u32::try_from(i).ok())
 }
 

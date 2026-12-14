@@ -418,7 +418,7 @@ fn mine_drops(
     let tool = tool(t, args, source, env)?;
     let state = env.level.block(pos);
     let name = state.block().info().name;
-    let (ns, path) = name.split_once(':').unwrap_or(("minecraft", name));
+    let (ns, path) = soulshale_data::registry::split_identifier(name);
     let table = format!("{ns}:blocks/{path}");
     let data = env.global.world.game();
     if state.is_air() || !data.loot.contains(&table) {
@@ -490,7 +490,7 @@ fn kill_drops(
         args.selector("target").ok_or_else(|| missing("target"))?,
     )?;
     let name = target.kind.name();
-    let (ns, path) = name.split_once(':').unwrap_or(("minecraft", name));
+    let (ns, path) = soulshale_data::registry::split_identifier(name);
     let table = format!("{ns}:entities/{path}");
     let data = env.global.world.game();
     let Some(id) = target.entity.filter(|_| data.loot.contains(&table)) else {
