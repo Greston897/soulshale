@@ -46,6 +46,24 @@ pub fn on_move(
     if let Some(c) = mv.collision.filter(|c| c.vertical) {
         check_supporting(entity, player, env, c.below, c.to, Some(c.movement));
     }
+    // Then `restituteMovementAfterCollisions` (`canSimulateMovement` holds for players on the
+    // server): a move into a block stops the server's motion of the player on that axis, so
+    // a landing starts its next server-side travel from rest.
+    if let Some(c) = mv.collision {
+        let collided = super::travel::Collided {
+            x: !super::travel::java_equal(c.delta.x, c.movement.x),
+            z: !super::travel::java_equal(c.delta.z, c.movement.z),
+            vertical: c.vertical && c.delta.y != c.movement.y,
+            below: c.delta.y < 0.0,
+        };
+        super::travel::restitute_after_collisions(
+            entity,
+            player,
+            env,
+            collided,
+            (c.to, c.movement),
+        );
+    }
     // The emission comes from inside `Entity.move(MoverType.PLAYER)`, also for a move the
     // checks after it reject: where its collision took the player, on the ground only if a
     // vertical move landed (`verticalCollisionBelow`, not the client's report).

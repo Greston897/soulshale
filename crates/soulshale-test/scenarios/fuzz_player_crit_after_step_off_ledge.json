@@ -1,0 +1,111 @@
+{
+  "description": "Random parity scenario (#132), seed 20801075: a player steps off a plank (the move collides vertically and stops the server motion) and hits a chicken while falling: a critical hit, since the server-side fall has not landed it yet.",
+  "tier": "fast",
+  "time": 6000,
+  "difficulty": "normal",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 35,
+  "setup": [
+    {
+      "op": "set",
+      "pos": [
+        6,
+        -59,
+        5
+      ],
+      "block": "minecraft:oak_planks"
+    }
+  ],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        6.5,
+        -58.0,
+        5.5
+      ],
+      "rot": [
+        315.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:leather_boots",
+          1
+        ],
+        [
+          25,
+          "minecraft:oak_planks",
+          16
+        ],
+        [
+          28,
+          "minecraft:diamond_shovel",
+          1
+        ],
+        [
+          15,
+          "minecraft:egg",
+          16
+        ]
+      ],
+      "food": 12
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:chicken",
+      "pos": [
+        9.5,
+        -60,
+        6.5
+      ],
+      "rot": [
+        180.0,
+        0.0
+      ],
+      "seed": 603441,
+      "finalize": false
+    }
+  ],
+  "actions": [
+    {
+      "tick": 29,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "401a000000000000c04d0a0902de00d2401970a3d70a3d7000",
+      "what": "MovePlayerPos { x: 6.5, y: -58.0784, z: 6.359999999999999, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 34,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos_rot",
+      "data": "401a000000000000c04dcbda76fc9b9e401d7b645a1cac07c2cf000041fa400000",
+      "what": "MovePlayerPosRot { x: 6.5, y: -59.59260451635713, z: 7.370499999999999, y_rot: -103.5, x_rot: 31.28125, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 35,
+      "op": "packet",
+      "entity": "p",
+      "packet": "attack",
+      "data": "00",
+      "what": "Attack { entity_id: 0 }",
+      "target": "m0"
+    }
+  ]
+}

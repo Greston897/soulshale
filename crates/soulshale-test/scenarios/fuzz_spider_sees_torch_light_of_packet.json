@@ -1,0 +1,136 @@
+{
+  "description": "Random parity scenario (#132), seed 20801187: a player places a torch next to an attacking spider at night; the light of a packet's block change settles before the tick, so the spider sees it (SpiderAttackGoal random draw).",
+  "tier": "fast",
+  "time": 13000,
+  "difficulty": "easy",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 119,
+  "setup": [],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        3.5,
+        -60.0,
+        1.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:bread",
+          8
+        ],
+        [
+          1,
+          "minecraft:leather_boots",
+          1
+        ],
+        [
+          2,
+          "minecraft:torch",
+          16
+        ],
+        [
+          3,
+          "minecraft:shield",
+          1
+        ],
+        [
+          4,
+          "minecraft:stone",
+          64
+        ],
+        [
+          5,
+          "minecraft:stone_pickaxe",
+          1
+        ],
+        [
+          31,
+          "minecraft:shield",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:chicken",
+      "pos": [
+        6.5,
+        -60,
+        0.5
+      ],
+      "rot": [
+        180.0,
+        0.0
+      ],
+      "seed": 435090,
+      "finalize": false
+    },
+    {
+      "name": "m1",
+      "type": "minecraft:spider",
+      "pos": [
+        0.5,
+        -60,
+        0.5
+      ],
+      "rot": [
+        90.0,
+        0.0
+      ],
+      "seed": 871094
+    }
+  ],
+  "actions": [
+    {
+      "tick": 24,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "400c000000000000c04e000000000000401093f7ced9168601",
+      "what": "MovePlayerPos { x: 3.5, y: -60.0, z: 4.144499999999999, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 90,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "400c000000000000c04e0000000000004006d604189374bc01",
+      "what": "MovePlayerPos { x: 3.5, y: -60.0, z: 2.8545, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 119,
+      "op": "packet",
+      "entity": "p",
+      "packet": "set_carried_item",
+      "data": "0002",
+      "what": "SetCarriedItem { slot: 2 }"
+    },
+    {
+      "tick": 119,
+      "op": "packet",
+      "entity": "p",
+      "packet": "use_item_on",
+      "data": "000000014000002fc404000000003f0000003f000000000006",
+      "what": "UseItemOn { hand: MainHand, pos: BlockPos { x: 5, y: -60, z: 2 }, face: 4, cursor_x: 0.0, cursor_y: 0.5, cursor_z: 0.5, inside: false, world_border_hit: false, sequence: 6 }"
+    }
+  ]
+}

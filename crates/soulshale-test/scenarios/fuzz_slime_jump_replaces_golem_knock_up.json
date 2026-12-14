@@ -1,0 +1,79 @@
+{
+  "description": "Random parity scenario (#132), seed 18055: an iron golem knocks a slime up just before it jumps; the cube jump sets the vertical motion to the jump power instead of keeping the faster upward one.",
+  "tier": "fast",
+  "time": 6000,
+  "difficulty": "hard",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 35,
+  "setup": [],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        9.5,
+        -60.0,
+        1.5
+      ],
+      "rot": [
+        225.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:shears",
+          1
+        ],
+        [
+          33,
+          "minecraft:leather_boots",
+          1
+        ]
+      ]
+    },
+    {
+      "name": "m0",
+      "type": "minecraft:iron_golem",
+      "pos": [
+        10.5,
+        -60,
+        5.5
+      ],
+      "rot": [
+        0.0,
+        0.0
+      ],
+      "seed": 470148,
+      "finalize": false
+    },
+    {
+      "name": "m1",
+      "type": "minecraft:slime",
+      "pos": [
+        9.5,
+        -60,
+        3.5
+      ],
+      "rot": [
+        270.0,
+        0.0
+      ],
+      "seed": 444751,
+      "finalize": false
+    }
+  ],
+  "actions": []
+}
