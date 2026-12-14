@@ -1,8 +1,8 @@
 """Starts soulshale.exe in a server folder, creates plot worlds with `/plotsquared setup` on its
-console, generates chunks in them, creates a world of the reentrancy test plugin when its jar
-is in plugins/ and stops the server. Fails (exit code 1) when the server ends on its own, a
-world does not load or its forced chunks are not generated, a JVM crash report appears or the
-stop does not end the process cleanly.
+console, generates chunks in them, creates a world of the reentrancy test plugin and the worlds
+of its stress test when its jar is in plugins/ and stops the server. Fails (exit code 1) when
+the server ends on its own, a world does not load or its forced chunks are not generated, a JVM
+crash report appears or the stop does not end the process cleanly.
 
 Usage: plot-worlds.py <exe> <server folder> <run name>
        plot-worlds.py <exe> <server folder> --warm   (first start: runtime and class cache)"""
@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 
 exe, srv, name = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
 warm = name == "--warm"
@@ -84,6 +85,17 @@ def chunks_ready(world):
     return False
 
 
+# Worlds of `reentrancy stress` in each run.
+STRESS_WORLDS = 4
+
+
+def stress_supported():
+    """Whether the reentrancy test plugin has `reentrancy stress` (built from the layer's newest
+    source, which may not have it yet)."""
+    with zipfile.ZipFile(srv / "plugins" / "Reentrancy.jar") as jar:
+        return b"reentrancy stress" in jar.read("plugin.yml")
+
+
 def stacks_on_hang():
     """Once the watchdog reports a hang of 20 s, writes the server's locks and the native
     stacks of all its threads to stacks-<run>.txt (with the debugger, without stopping the
@@ -143,6 +155,15 @@ else:
                         f"reentrancy check {world}: set up once: 1"]
             if not all(wait(line, 120) for line in expected):
                 problems.append(f"world {world} of the reentrancy test is not as its generator made it")
+            elif stress_supported():
+                # Server threads that asked the plugin's biome provider end (the stronghold
+                # search of each world) while Java starts threads and collects without pause: a
+                # thread that leaves the JVM under the system's loader lock hangs the server.
+                prefix = f"Stress{name}"
+                send(f"reentrancy stress {prefix} {STRESS_WORLDS}", 0)
+                if not wait(f"reentrancy stress {prefix}: done {STRESS_WORLDS}", 180):
+                    problems.append(f"the {STRESS_WORLDS} worlds of the reentrancy stress test did not "
+                                    "all load within 180 s while threads started and the JVM collected")
     time.sleep(10)
 
 if server.poll() is None:
