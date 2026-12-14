@@ -763,9 +763,9 @@ impl NoiseBasedAquifer {
             grid_y(block_y + 1),
             grid_z(block_z + -5),
         );
-        if self.anchor != Some(anchor) {
-            self.set_anchor(anchor);
-        }
+        // The cells are loaded only where they are searched: the summary of an anchor decides
+        // most blocks without them.
+        self.anchor = Some(anchor);
         if self.functions.cells_point_exact
             && let Some(summary) = self.anchor_summary(program, ctx, anchor)
         {
@@ -808,6 +808,7 @@ impl NoiseBasedAquifer {
                 }
             }
         }
+        self.load_cells();
         let (distance_sqr, closest) = self.closest_cells(block_x, block_y, block_z);
 
         let status1 = self.aquifer_status(program, ctx, closest[0]);
@@ -931,7 +932,8 @@ impl NoiseBasedAquifer {
     fn air_schedules_update(&self, block_x: i32, block_y: i32, block_z: i32) -> bool {
         let mut distance_sqr = [i32::MAX; 4];
         let mut closest = [0_usize; 4];
-        for &(x, y, z, index) in self.anchor_cells() {
+        let cells = self.current_cells();
+        for &(x, y, z, index) in &cells {
             let dx = x.wrapping_sub(block_x);
             let dy = y.wrapping_sub(block_y);
             let dz = z.wrapping_sub(block_z);
@@ -978,6 +980,7 @@ impl NoiseBasedAquifer {
             }
             AnchorState::Asked(_) => {}
         }
+        self.load_cells();
         let cells = *self.anchor_cells();
         let first = self.aquifer_status(program, ctx, cells[0].3);
         let mut summary = AnchorSummary {
@@ -995,11 +998,42 @@ impl NoiseBasedAquifer {
         Some(summary)
     }
 
-    /// Moves to grid anchor `(x_anchor, y_anchor, z_anchor)`: the centres of its 12 cells
-    /// (`aquiferLocationCache`, computed on first use) in Vanilla's search order.
-    fn set_anchor(&mut self, (x_anchor, y_anchor, z_anchor): (i32, i32, i32)) {
-        let anchor = Some((x_anchor, y_anchor, z_anchor));
-        self.anchor = anchor;
+    /// The cells of the current anchor, also when they are not loaded: then from the
+    /// location cache, which holds them once the anchor has its summary (the only case in
+    /// which they are asked without being loaded).
+    fn current_cells(&self) -> AnchorCells {
+        let slot = &self.anchor_slots[self.current_slot];
+        if slot.0 == self.anchor {
+            return slot.1;
+        }
+        let Some((x_anchor, y_anchor, z_anchor)) = self.anchor else {
+            return slot.1;
+        };
+        let mut cells = [(0, 0, 0, 0); 12];
+        let mut cell = 0;
+        for x1 in 0..=1 {
+            for y1 in -1..=1 {
+                for z1 in 0..=1 {
+                    let index = self.index(x_anchor + x1, y_anchor + y1, z_anchor + z1);
+                    let pos = BlockPos::from_long(self.location_cache[index]);
+                    cells[cell] = (pos.x, pos.y, pos.z, index);
+                    cell += 1;
+                }
+            }
+        }
+        cells
+    }
+
+    /// Loads the centres of the 12 cells of the current anchor (`aquiferLocationCache`,
+    /// computed on first use) in Vanilla's search order.
+    fn load_cells(&mut self) {
+        let anchor = self.anchor;
+        if self.anchor_slots[self.current_slot].0 == anchor {
+            return;
+        }
+        let Some((x_anchor, y_anchor, z_anchor)) = anchor else {
+            return;
+        };
         if let Some(slot) = self.anchor_slots.iter().position(|(a, _)| *a == anchor) {
             self.current_slot = slot;
             return;
