@@ -195,34 +195,37 @@ impl Sleep {
             log::info!("Sleep mode: off (performance.sleep.after is disabled)");
             return;
         };
-        let p = &config.properties;
         let plugins = global.plugin.plugins.plugins_keeping_awake();
-        let blocker = if !cfg!(unix) {
-            Some("(it needs Linux or another Unix system)".to_owned())
-        } else if p.pause_when_empty_seconds <= 0 {
-            // An unpaused empty server ticks on (Vanilla): sleeping would stop its game time.
-            Some(
-                "because pause-when-empty-seconds is 0 (the empty server keeps ticking)".to_owned(),
-            )
-        } else if p.enable_rcon || p.enable_query {
-            Some("while RCON or Query is on".to_owned())
-        } else if config.server.bedrock.enabled {
-            Some("while the Bedrock frontend is on".to_owned())
-        } else if !plugins.is_empty() && !config.server.sleep.with_plugins {
-            Some(format!(
-                "while plugins are loaded ({}); performance.sleep.with-plugins lets it sleep \
-                 with them",
-                plugins.join(", ")
-            ))
-        } else {
-            None
-        };
-        if let Some(why) = blocker {
+        if let Some(why) = blocker(config, &plugins) {
             log::info!("Sleep mode: off {why}");
         } else {
             log::info!("Sleep mode: after {} without players", duration(seconds));
             self.after = Some(u64::from(seconds) * 20);
         }
+    }
+}
+
+/// Why the server never sleeps, for the startup log; `None` when it may. `plugins` are the
+/// loaded plugins that keep it awake ([`soulshale_plugin_host::PluginHost::plugins_keeping_awake`]).
+fn blocker(config: &soulshale_config::Config, plugins: &[String]) -> Option<String> {
+    let p = &config.properties;
+    if !cfg!(unix) {
+        Some("(it needs Linux or another Unix system)".to_owned())
+    } else if p.pause_when_empty_seconds <= 0 {
+        // An unpaused empty server ticks on (Vanilla): sleeping would stop its game time.
+        Some("because pause-when-empty-seconds is 0 (the empty server keeps ticking)".to_owned())
+    } else if p.enable_rcon || p.enable_query {
+        Some("while RCON or Query is on".to_owned())
+    } else if config.server.bedrock.enabled {
+        Some("while the Bedrock frontend is on".to_owned())
+    } else if !plugins.is_empty() && !config.server.sleep.with_plugins {
+        Some(format!(
+            "while plugins are loaded ({}); performance.sleep.with-plugins lets it sleep \
+             with them",
+            plugins.join(", ")
+        ))
+    } else {
+        None
     }
 }
 
@@ -250,8 +253,12 @@ impl Server {
             return;
         }
         // Asleep there is no connection to the relay: the tunnel (#673) keeps the server awake.
-        // A scheduled restart would be lost in the sleep: it runs first.
-        if self.tunnel().is_some() || self.frame.operator.restart.plan().is_some() {
+        // A scheduled restart would be lost in the sleep: it runs first. A plugin's running
+        // job (`lifecycle.keep_awake`) holds the sleep back like a backup.
+        if self.tunnel().is_some()
+            || self.frame.operator.restart.plan().is_some()
+            || self.global.plugin.plugins.holds_awake()
+        {
             return;
         }
         if self
@@ -298,6 +305,10 @@ impl Server {
         self.running = false;
     }
 }
+
+#[cfg(test)]
+#[path = "sleep_tests.rs"]
+mod sleep_tests;
 
 #[cfg(test)]
 #[path = "pause_tests.rs"]

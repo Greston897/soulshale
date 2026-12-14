@@ -1061,6 +1061,13 @@ static SoulStatus conf_call_Lifecycle_find_service(ConfCall *c, const void *tabl
     return conf_done(c, t->find_service(c->plugin, a1, out));
 }
 
+static SoulStatus conf_call_Lifecycle_keep_awake(ConfCall *c, const void *table) {
+    const SoulLifecycle *t = (const SoulLifecycle *)table;
+    SoulBool a1;
+    a1 = conf_bool(c);
+    return conf_done(c, t->keep_awake(c->plugin, a1));
+}
+
 static SoulStatus conf_call_Data_config_load(ConfCall *c, const void *table) {
     const SoulData *t = (const SoulData *)table;
     SoulStr a1;
@@ -6531,13 +6538,14 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 519
+#define CONF_FUNCTIONS 520
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
     {0, "provide_service", offsetof(SoulLifecycle, provide_service), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Lifecycle_provide_service},
     {0, "withdraw_service", offsetof(SoulLifecycle, withdraw_service), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Lifecycle_withdraw_service},
     {0, "find_service", offsetof(SoulLifecycle, find_service), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Lifecycle_find_service},
+    {0, "keep_awake", offsetof(SoulLifecycle, keep_awake), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Lifecycle_keep_awake},
     {1, "config_load", offsetof(SoulData, config_load), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Data_config_load},
     {1, "config_string", offsetof(SoulData, config_string), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN | CONF_F_STR_OUT, conf_call_Data_config_string},
     {1, "config_int", offsetof(SoulData, config_int), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Data_config_int},

@@ -69,8 +69,9 @@ mod world;
 pub use command::{ArgType, Command, Invocation, Sender, SuggestRequest, run_console, update};
 pub use ctx::{Ctx, Owner};
 pub use data::{
-    Config, block_type, data_dir, find_service, in_tag, item_type, plugins, provide_service,
-    registry_entries, registry_entry, registry_tags, server_rule, tag_entries, withdraw_service,
+    Config, block_type, data_dir, find_service, in_tag, item_type, keep_awake, plugins,
+    provide_service, registry_entries, registry_entry, registry_tags, server_rule, tag_entries,
+    withdraw_service,
 };
 pub use entity::{EntityMut, Goal};
 pub use entry::{Concurrent, Mode, Serialized};

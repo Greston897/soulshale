@@ -138,7 +138,10 @@ rules! {
             /// time is lost: a paused server runs no ticks either. It stays awake while RCON,
             /// Query or the Bedrock frontend are on, and while plugins are loaded unless
             /// `with-plugins` is set (plugins whose `plugin.toml` says `sleep-safe = true`, such
-            /// as the voice chat, do not count). The startup log says whether and when it sleeps.
+            /// as the bundled trim, voice chat, tab-list and distant-terrain plugins, do not
+            /// count; Paper/Spigot plugins always do). A running backup, pregeneration or a
+            /// plugin's running job (a trim) holds the sleep back until it ended. The startup
+            /// log says whether and when it sleeps.
             after: DisabledOr<u32> = "after", Setting, range = [1, 86_400], restart = true,
                 vanilla = DisabledOr::Value(1800);
             /// Sleeps with plugins loaded too: for them a sleep is a stop and the wake a

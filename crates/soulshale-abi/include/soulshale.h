@@ -11004,7 +11004,7 @@ struct SoulTrimRun {
 /* Tier: core. */
 #define SOUL_LIFECYCLE_NAME "soulshale.lifecycle"
 #define SOUL_LIFECYCLE_MAJOR 1
-#define SOUL_LIFECYCLE_MINOR 0
+#define SOUL_LIFECYCLE_MINOR 1
 struct SoulLifecycle {
     uint32_t size;
     uint16_t major;
@@ -11031,6 +11031,12 @@ struct SoulLifecycle {
      * The newest table offered under a name; `status::NOT_FOUND` when nobody offers it.
      */
     SoulStatus (*find_service)(SoulPluginId plugin, SoulStr name, SoulServiceInfo *out);
+    /**
+     * Since 1.1. Holds an empty server awake (`performance.sleep`) while `awake` is true:
+     * for work of a plugin that a sleep would interrupt (a running job), also of a plugin
+     * that is otherwise `sleep-safe`. A disabled plugin holds nothing.
+     */
+    SoulStatus (*keep_awake)(SoulPluginId plugin, SoulBool awake);
 };
 
 /**
