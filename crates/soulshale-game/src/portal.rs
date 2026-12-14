@@ -16,6 +16,7 @@
 
 use soulshale_base::{BlockPos, ChunkPos, Direction, Vec3};
 use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::property::{AXIS, FACING};
 use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_worldgen::behaviour::{HorizontalAxis, StateExt, relative_n};
@@ -1085,7 +1086,7 @@ pub fn create_portal_by(
             }
         }
     }
-    let portal = ids::NETHER_PORTAL.default_state().set("axis", axis.name());
+    let portal = ids::NETHER_PORTAL.default_state().set(AXIS, axis.axis());
     for width in 0..2 {
         for height in 0..3 {
             level.set_block(
@@ -1173,9 +1174,7 @@ pub fn place_exit_portal(level: &mut Level, origin: BlockPos, active: bool) {
         Direction::South,
         Direction::West,
     ] {
-        let torch = ids::WALL_TORCH
-            .default_state()
-            .set_direction("facing", facing);
+        let torch = ids::WALL_TORCH.default_state().set(FACING, facing);
         level.set_block_and_update(pillar.relative(facing), torch);
     }
 }

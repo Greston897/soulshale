@@ -11,11 +11,13 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{CHEST_TYPE, FACING, LEVEL, OPEN};
+use soulshale_data::block::values::ChestType;
 use soulshale_data::block::{BlockId, BlockKind, BlockState};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
+use soulshale_worldgen::behaviour::PosExt;
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::item::ItemStack;
@@ -309,12 +311,12 @@ pub fn has_pending_loot(level: &Level, pos: BlockPos) -> bool {
     ) {
         return false;
     }
-    let side = match state.value("type") {
-        Some("left") => soulshale_worldgen::behaviour::clockwise,
-        Some("right") => soulshale_worldgen::behaviour::counter_clockwise,
+    let side = match state.get(CHEST_TYPE) {
+        Some(ChestType::Left) => soulshale_worldgen::behaviour::clockwise,
+        Some(ChestType::Right) => soulshale_worldgen::behaviour::counter_clockwise,
         _ => return false,
     };
-    let facing = state.direction("facing").unwrap_or(Direction::North);
+    let facing = state.get(FACING).unwrap_or(Direction::North);
     super::chest_loot::has_loot(level, pos.relative(side(facing)))
 }
 
@@ -420,7 +422,7 @@ fn menu_provider_for(
                         return None;
                     }
                     // `FIRST` (the right half) holds slots 0–26.
-                    let right_first = state.value("type") == Some("right");
+                    let right_first = state.get(CHEST_TYPE) == Some(ChestType::Right);
                     let (first, second) = if right_first {
                         (pos, other)
                     } else {
@@ -667,12 +669,12 @@ fn cat_sitting_on(ents: &crate::entities::Entities, pos: BlockPos) -> bool {
 
 /// The other half of a double chest (`ChestBlock.getConnectedBlockPos`), if it is there.
 pub fn double_chest_partner(level: &Level, state: BlockState, pos: BlockPos) -> Option<BlockPos> {
-    let kind = state.value("type")?;
-    if kind == "single" {
+    let kind = state.get(CHEST_TYPE)?;
+    if kind == ChestType::Single {
         return None;
     }
-    let facing = state.direction("facing")?;
-    let connected = if kind == "left" {
+    let facing = state.get(FACING)?;
+    let connected = if kind == ChestType::Left {
         clockwise(facing)
     } else {
         clockwise(facing).opposite()
@@ -680,9 +682,9 @@ pub fn double_chest_partner(level: &Level, state: BlockState, pos: BlockPos) -> 
     let other = pos.relative(connected);
     let other_state = level.block(other);
     (other_state.block() == state.block()
-        && other_state.value("type") != Some("single")
-        && other_state.value("type") != Some(kind)
-        && other_state.value("facing") == state.value("facing")
+        && other_state.get(CHEST_TYPE) != Some(ChestType::Single)
+        && other_state.get(CHEST_TYPE) != Some(kind)
+        && other_state.get(FACING) == state.get(FACING)
         && matches!(level.block_entity(other), Some(BlockEntity::Container(_))))
     .then_some(other)
 }
@@ -690,7 +692,7 @@ pub fn double_chest_partner(level: &Level, state: BlockState, pos: BlockPos) -> 
 /// `ShulkerBoxBlock.canOpen` for a closed box: the half block the lid opens into must be
 /// free of block collisions.
 fn shulker_lid_blocked(level: &Level, state: BlockState, pos: BlockPos) -> bool {
-    let facing = state.direction("facing").unwrap_or(Direction::Up);
+    let facing = state.get(FACING).unwrap_or(Direction::Up);
     let [dx, dy, dz] = facing.normal();
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
     // `Shulker.getProgressDeltaAabb(1, facing, 0, 0.5)`: the block box moved 0–0.5 blocks
@@ -845,7 +847,7 @@ pub fn drop_item_stack(level: &mut Level, pos: BlockPos, mut stack: ItemStack) {
 
 /// The `level` of a composter state.
 fn composter_level(state: BlockState) -> i32 {
-    state.int("level").unwrap_or(0)
+    state.get(LEVEL).unwrap_or(0)
 }
 
 // --- Viewers ---------------------------------------------------------------------------------
@@ -1122,7 +1124,7 @@ fn openers_changed(
         }
         Kind::Barrel => {
             if opened || closed {
-                let facing = state.direction("facing").unwrap_or(Direction::North);
+                let facing = state.get(FACING).unwrap_or(Direction::North);
                 let [dx, dy, dz] = facing.normal();
                 let sound = if opened {
                     "block.barrel.open"
@@ -1140,7 +1142,7 @@ fn openers_changed(
                     0.5,
                     pitch,
                 );
-                level.set_block_and_update(pos, state.set_flag("open", opened));
+                level.set_block_and_update(pos, state.set(OPEN, opened));
             }
         }
         Kind::ShulkerBox => {
@@ -1161,15 +1163,15 @@ fn openers_changed(
 
 /// `ChestBlockEntity.playSound`: once per double chest, between the halves.
 fn chest_sound(level: &mut Level, state: BlockState, pos: BlockPos, open: bool) {
-    let kind = state.value("type").unwrap_or("single");
-    if kind == "left" {
+    let kind = state.get(CHEST_TYPE).unwrap_or(ChestType::Single);
+    if kind == ChestType::Left {
         return;
     }
     let mut x = f64::from(pos.x) + 0.5;
     let y = f64::from(pos.y) + 0.5;
     let mut z = f64::from(pos.z) + 0.5;
-    if kind == "right"
-        && let Some(facing) = state.direction("facing")
+    if kind == ChestType::Right
+        && let Some(facing) = state.get(FACING)
     {
         let [dx, _, dz] = clockwise(facing).opposite().normal();
         x += f64::from(dx) * 0.5;

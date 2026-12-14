@@ -12,6 +12,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::OPEN;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{BlockDestruction, SoundSource};
@@ -285,7 +286,7 @@ fn door_is_open(t: &Tick<'_, '_>, door: &mut DoorState) -> bool {
         door.has_door = false;
         return false;
     }
-    state.value("open") == Some("true")
+    state.get(OPEN) == Some(true)
 }
 
 /// `DoorInteractGoal.canUse`: a wooden door on the next nodes of the path (or above the

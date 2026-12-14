@@ -1,6 +1,7 @@
 //! Ruined portals (`RuinedPortalStructure`, `RuinedPortalPiece`).
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::PERSISTENT;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -25,7 +26,6 @@ use crate::structure::{
 };
 use crate::template::TemplateRef;
 use crate::template::rule::{BlockEntityModifier, PosRuleTest, ProcessorRule, RuleTest};
-use crate::template::transform::direction_name;
 use crate::template::{BoundingBox, Mirror, Rotation, StructureProcessor, StructureTemplate};
 
 /// `STRUCTURE_LOCATION_PORTALS`.
@@ -611,9 +611,7 @@ impl RuinedPortalPiece {
         }
         if behaviour::is_collision_face_full(state, direction) {
             let vine = ids::VINE.default_state();
-            let vine = vine
-                .with(direction_name(direction.opposite()), "true")
-                .unwrap_or(vine);
+            let vine = vine.set(behaviour::direction_property(direction.opposite()), true);
             level.set_block_and_update(neighbour, vine);
         }
     }
@@ -635,7 +633,7 @@ impl RuinedPortalPiece {
             && level.block(above).is_air()
         {
             let leaves = ids::JUNGLE_LEAVES.default_state();
-            let leaves = leaves.with("persistent", "true").unwrap_or(leaves);
+            let leaves = leaves.with(PERSISTENT, true).unwrap_or(leaves);
             level.set_block_and_update(above, leaves);
         }
     }

@@ -13,6 +13,8 @@
 
 use soulshale_base::{Aabb, BlockPos, ChunkPos, Direction, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::CHEST_TYPE;
+use soulshale_data::block::values::ChestType;
 
 use super::copper_golem::{GolemState, golem_mut};
 use crate::block::container::{ContainerRef, Kind as ContainerKind, kind_of};
@@ -444,7 +446,7 @@ fn target_container(t: &Tick<'_, '_>, pos: BlockPos, state: BlockState) -> Optio
     if crate::block::container::chest_blocked_with(level, t.ents, other) {
         return None;
     }
-    Some(if state.value("type") == Some("right") {
+    Some(if state.get(CHEST_TYPE) == Some(ChestType::Right) {
         ContainerRef::Double(pos, other)
     } else {
         ContainerRef::Double(other, pos)

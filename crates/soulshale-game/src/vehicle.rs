@@ -11,6 +11,7 @@
 use soulshale_base::math::{ceil, floor};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::property::DRAG;
 use soulshale_data::entity::EntityTypeId;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
@@ -685,7 +686,7 @@ fn bubble_columns(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Ent
             && cell.precise
             && cell.state.block() == soulshale_data::block::ids::BUBBLE_COLUMN
         {
-            columns.push((cell.pos, cell.state.value("drag") == Some("true")));
+            columns.push((cell.pos, cell.state.get(DRAG) == Some(true)));
         }
         true
     });

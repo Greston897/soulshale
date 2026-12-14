@@ -2,6 +2,7 @@
 //! matching handlers of `ServerGamePacketListenerImpl`).
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::{EYE, LIT, WATERLOGGED};
 use std::collections::HashMap;
 
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
@@ -953,8 +954,8 @@ fn open_menu(
 /// (and, for campfires and candles, dry) one.
 fn can_light(state: BlockState) -> bool {
     let blocks = &soulshale_worldgen::behaviour::tags().blocks;
-    let unlit = state.value("lit") == Some("false");
-    let dry = state.value("waterlogged") == Some("false");
+    let unlit = state.get(LIT) == Some(false);
+    let dry = state.get(WATERLOGGED) == Some(false);
     if blocks.campfires.contains(state) || blocks.candles.contains(state) {
         unlit && dry
     } else {
@@ -966,11 +967,11 @@ fn can_light(state: BlockState) -> bool {
 fn use_ender_eye(ctx: &mut PlayContext<'_>, hand: Hand, pos: BlockPos) -> bool {
     let state = ctx.level.block(pos);
     if state.block() != soulshale_data::block::ids::END_PORTAL_FRAME
-        || state.value("eye") != Some("false")
+        || state.get(EYE) != Some(false)
     {
         return false;
     }
-    let filled = state.with("eye", "true").unwrap_or(state);
+    let filled = state.with(EYE, true).unwrap_or(state);
     // `Block.pushEntitiesUp`: entities on the frame move onto the eye.
     if let Some(level) = ctx.level.level_mut() {
         let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
@@ -1019,7 +1020,7 @@ pub(crate) fn apply_block_state_component(
     for _ in 0..n.clamp(0, 64) {
         let key = r.string(32767).ok()?;
         let value = r.string(32767).ok()?;
-        if let Some(s) = out.with(key, value) {
+        if let Some(s) = out.with_by_name(key, value) {
             out = s;
         }
     }

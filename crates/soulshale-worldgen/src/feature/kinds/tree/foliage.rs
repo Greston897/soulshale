@@ -5,10 +5,10 @@ use soulshale_base::jcast;
 use soulshale_base::math::floor_f;
 use soulshale_base::random::{DecorationRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{PERSISTENT, WATERLOGGED};
 
 use super::{
-    Axis, HORIZONTAL, TreeWriter, clockwise, dist_manhattan, has_property, is_water_source,
-    relative, try_set_bool, with_axis,
+    Axis, HORIZONTAL, TreeWriter, clockwise, dist_manhattan, is_water_source, relative, with_axis,
 };
 use crate::Error;
 use crate::carver::providers::IntProvider;
@@ -590,13 +590,13 @@ fn try_place_extension(
 /// `FoliagePlacer.tryPlaceLeaf`.
 fn try_place_leaf(w: &mut TreeWriter<'_, '_, '_>, pos: BlockPos) -> bool {
     let current = w.level().block(pos);
-    let persistent = current.value("persistent") == Some("true");
+    let persistent = current.get(PERSISTENT) == Some(true);
     if persistent || !w.valid_tree_pos(pos) {
         return false;
     }
     let mut state = w.foliage_state(pos);
-    if has_property(state, "waterlogged") {
-        state = try_set_bool(state, "waterlogged", is_water_source(w.level().fluid(pos)));
+    if state.has_property(WATERLOGGED) {
+        state = state.set(WATERLOGGED, is_water_source(w.level().fluid(pos)));
     }
     w.set_foliage(pos, state);
     true

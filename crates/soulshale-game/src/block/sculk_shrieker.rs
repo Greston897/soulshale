@@ -9,10 +9,10 @@
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::{CAN_SUMMON, SHRIEKING};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::sculk_vibration::{self, Listenable, Vibration, VibrationData};
 use super::{BlockBehaviour, sound_id};
@@ -157,13 +157,13 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 }
 
 fn is_shrieking(state: BlockState) -> bool {
-    state.value("shrieking") == Some("true")
+    state.get(SHRIEKING) == Some(true)
 }
 
 /// `SculkShriekerBlock.tick`: the shriek ends and the shrieker answers.
 fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     if is_shrieking(state) {
-        level.set_block_and_update(pos, state.set("shrieking", "false"));
+        level.set_block_and_update(pos, state.set(SHRIEKING, false));
         let now = level.block(pos);
         try_respond(level, pos, now);
     }
@@ -311,7 +311,7 @@ pub fn try_warn(level: &mut Level, pos: BlockPos, trigger: EntityId) -> Option<i
 /// `shriek(level, sourceEntity)`.
 fn shriek(level: &mut Level, pos: BlockPos, source: Option<EntityId>) {
     let state = level.block(pos);
-    level.set_block(pos, state.set("shrieking", "true"), update::CLIENTS);
+    level.set_block(pos, state.set(SHRIEKING, true), update::CLIENTS);
     level.schedule_block_tick(pos, state.block(), SHRIEKING_TICKS);
     level.level_event(None, SHRIEK_EVENT, pos, 0);
     level.game_event_block(events().shriek, pos, GameEventContext::of(source));
@@ -319,9 +319,7 @@ fn shriek(level: &mut Level, pos: BlockPos, source: Option<EntityId>) {
 
 /// `canRespond`: a shrieker that can summon, not in peaceful, with `spawnWardens`.
 fn can_respond(level: &Level, state: BlockState) -> bool {
-    state.value("can_summon") == Some("true")
-        && !level.settings.peaceful
-        && level.settings.spawn_wardens
+    state.get(CAN_SUMMON) == Some(true) && !level.settings.peaceful && level.settings.spawn_wardens
 }
 
 /// `tryRespond`: a summoning shrieker that warned answers with a warden (level 4) or the

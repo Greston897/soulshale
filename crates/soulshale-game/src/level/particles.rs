@@ -8,6 +8,7 @@
 )]
 
 use soulshale_base::Vec3;
+use soulshale_data::block::property::DRAG;
 use soulshale_protocol::codec::write_varint;
 pub use soulshale_protocol::packets::play::clientbound::{LevelParticles, Particle};
 
@@ -240,7 +241,7 @@ pub fn bubble_column_drag(
     v: Vec3,
 ) -> (Vec3, bool) {
     let state = level.block(pos);
-    let drag_down = state.value("drag") == Some("true");
+    let drag_down = state.get(DRAG) == Some(true);
     let above = level.block(soulshale_base::BlockPos::new(pos.x, pos.y + 1, pos.z));
     let nothing_above = above.collision_shape().is_empty() && above.fluid_state().is_empty();
     let yd = match (nothing_above, drag_down) {

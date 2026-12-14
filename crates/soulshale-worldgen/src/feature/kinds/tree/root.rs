@@ -5,8 +5,9 @@ use soulshale_base::jcast;
 use soulshale_base::random::{DecorationRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::WATERLOGGED;
 
-use super::{HORIZONTAL, TreeWriter, dist_manhattan, has_property, is_water, try_set_bool};
+use super::{HORIZONTAL, TreeWriter, dist_manhattan, is_water};
 use crate::Error;
 use crate::blocks::BlockSet;
 use crate::carver::providers::IntProvider;
@@ -228,8 +229,8 @@ impl RootPlacer {
 
 /// `RootPlacer.getPotentiallyWaterloggedState`.
 fn waterlogged(level: &WorldGenRegion<'_>, pos: BlockPos, state: BlockState) -> BlockState {
-    if has_property(state, "waterlogged") {
-        try_set_bool(state, "waterlogged", is_water(level.fluid(pos)))
+    if state.has_property(WATERLOGGED) {
+        state.set(WATERLOGGED, is_water(level.fluid(pos)))
     } else {
         state
     }

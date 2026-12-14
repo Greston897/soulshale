@@ -10,6 +10,7 @@
 //! jump to their place when the server sends the end of the move.
 
 use rustc_hash::FxHashMap;
+use soulshale_data::block::property::EXTENDED;
 use soulshale_data::block::{BlockState, PushReaction, flags};
 
 use super::Session;
@@ -136,7 +137,7 @@ fn movable(state: u32, pull: bool) -> bool {
         return false;
     }
     if crate::blockentity::piston_facing(state).is_some() {
-        return s.value("extended") != Some("true");
+        return !s.flag(EXTENDED);
     }
     match s.misc().push_reaction {
         PushReaction::PushPull => true,

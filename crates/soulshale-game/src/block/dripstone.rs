@@ -13,6 +13,8 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{LEVEL, THICKNESS, VERTICAL_DIRECTION, WATERLOGGED};
+use soulshale_data::block::values::DripstoneThickness;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_worldgen::behaviour::{PosExt, StateExt, is_solid_render, tags};
 
@@ -44,7 +46,7 @@ enum Drip {
 
 /// `isSpeleothemWithDirection`.
 fn is_with_direction(state: BlockState, tip: Direction) -> bool {
-    tags().blocks.speleothems.contains(state) && state.direction("vertical_direction") == Some(tip)
+    tags().blocks.speleothems.contains(state) && state.get(VERTICAL_DIRECTION) == Some(tip)
 }
 
 /// `isStalactite`.
@@ -62,16 +64,18 @@ fn is_tip(state: BlockState, include_merged: bool) -> bool {
     if !tags().blocks.speleothems.contains(state) {
         return false;
     }
-    match state.value("thickness") {
-        Some("tip") => true,
-        Some("tip_merge") => include_merged,
+    match state.get(THICKNESS) {
+        Some(DripstoneThickness::Tip) => true,
+        Some(DripstoneThickness::TipMerge) => include_merged,
         _ => false,
     }
 }
 
 /// `isFreeHangingStalactite`.
 fn is_free_hanging_stalactite(state: BlockState) -> bool {
-    is_stalactite(state) && state.value("thickness") == Some("tip") && !state.flag("waterlogged")
+    is_stalactite(state)
+        && state.get(THICKNESS) == Some(DripstoneThickness::Tip)
+        && !state.flag(WATERLOGGED)
 }
 
 /// `isStalactiteStartPos`.
@@ -114,13 +118,13 @@ fn find_tip(
     if is_tip(state, include_merged) {
         return Some(pos);
     }
-    let dir = state.direction("vertical_direction")?;
+    let dir = state.get(VERTICAL_DIRECTION)?;
     let block = state.block();
     find_vertical(
         level,
         pos,
         dir == Direction::Up,
-        |_, s| s.is(block) && s.direction("vertical_direction") == Some(dir),
+        |_, s| s.is(block) && s.get(VERTICAL_DIRECTION) == Some(dir),
         |s| is_tip(s, include_merged),
         max,
     )
@@ -157,7 +161,7 @@ fn fluid_above(
         level,
         pos,
         true,
-        |_, s| s.is(block) && s.direction("vertical_direction") == Some(Direction::Down),
+        |_, s| s.is(block) && s.get(VERTICAL_DIRECTION) == Some(Direction::Down),
         |s| !s.is(block),
         SEARCH,
     )?;
@@ -334,7 +338,7 @@ fn grow_if_possible(level: &mut Level, state: BlockState, pos: BlockPos) {
 
 /// `canTipGrow`.
 fn can_tip_grow(level: &Level, block: BlockId, tip_state: BlockState, tip: BlockPos) -> bool {
-    let Some(dir) = tip_state.direction("vertical_direction") else {
+    let Some(dir) = tip_state.get(VERTICAL_DIRECTION) else {
         return false;
     };
     let at = level.block(tip.relative(dir));
@@ -346,7 +350,7 @@ fn can_tip_grow(level: &Level, block: BlockId, tip_state: BlockState, tip: Block
 
 /// `isUnmergedTipWithDirection`.
 fn is_unmerged_tip(state: BlockState, block: BlockId, dir: Direction) -> bool {
-    is_tip(state, false) && state.direction("vertical_direction") == Some(dir) && state.is(block)
+    is_tip(state, false) && state.get(VERTICAL_DIRECTION) == Some(dir) && state.is(block)
 }
 
 /// `grow(level, growFromPos, growToDirection)`.
@@ -356,27 +360,44 @@ fn grow(level: &mut Level, block: BlockId, from: BlockPos, dir: Direction) {
     // `shouldMergeTips`: icicles never merge.
     if is_unmerged_tip(existing, block, dir.opposite()) && block != ids::ICICLE {
         // `createMergedTips`.
-        let (stalactite, stalagmite) =
-            if existing.direction("vertical_direction") == Some(Direction::Up) {
-                (target.above(), target)
-            } else {
-                (target, target.below())
-            };
-        create(level, block, stalactite, Direction::Down, "tip_merge");
-        create(level, block, stalagmite, Direction::Up, "tip_merge");
+        let (stalactite, stalagmite) = if existing.get(VERTICAL_DIRECTION) == Some(Direction::Up) {
+            (target.above(), target)
+        } else {
+            (target, target.below())
+        };
+        create(
+            level,
+            block,
+            stalactite,
+            Direction::Down,
+            DripstoneThickness::TipMerge,
+        );
+        create(
+            level,
+            block,
+            stalagmite,
+            Direction::Up,
+            DripstoneThickness::TipMerge,
+        );
     } else if existing.is_air() || existing.is(ids::WATER) {
-        create(level, block, target, dir, "tip");
+        create(level, block, target, dir, DripstoneThickness::Tip);
     }
 }
 
 /// `createSpeleothem`.
-fn create(level: &mut Level, block: BlockId, pos: BlockPos, dir: Direction, thickness: &str) {
+fn create(
+    level: &mut Level,
+    block: BlockId,
+    pos: BlockPos,
+    dir: Direction,
+    thickness: DripstoneThickness,
+) {
     let waterlogged = level.fluid(pos).is_source_of(fluid::WATER);
     let state = block
         .default_state()
-        .set_direction("vertical_direction", dir)
-        .set("thickness", thickness)
-        .set_flag("waterlogged", waterlogged);
+        .set(VERTICAL_DIRECTION, dir)
+        .set(THICKNESS, thickness)
+        .set(WATERLOGGED, waterlogged);
     level.set_block_and_update(pos, state);
 }
 
@@ -470,11 +491,11 @@ pub(super) fn cauldron_tick(level: &mut Level, state: BlockState, pos: BlockPos)
         }
     } else {
         // A water cauldron fills up by one level.
-        let fill = state.int("level").unwrap_or(3);
+        let fill = state.get(LEVEL).unwrap_or(3);
         if fill >= 3 {
             return;
         }
-        (state.set_int("level", fill + 1), DRIP_WATER_INTO_CAULDRON)
+        (state.set(LEVEL, fill + 1), DRIP_WATER_INTO_CAULDRON)
     };
     if !super::cauldron::may_change(
         level,

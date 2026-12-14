@@ -58,7 +58,7 @@ fn state(name: &str, properties: &[(&str, &str)]) -> u16 {
         .default_state();
     for (property, value) in properties {
         state = state
-            .with(property, value)
+            .with_by_name(property, value)
             .unwrap_or_else(|| panic!("{name} has no {property}={value}"));
     }
     state.0

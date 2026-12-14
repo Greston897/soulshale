@@ -5,6 +5,7 @@
 
 use crate::hooks::codes::cauldron_reason;
 use soulshale_base::BlockPos;
+use soulshale_data::block::property::LEVEL;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::item::ids as items;
 use soulshale_protocol::components::ids as components;
@@ -56,11 +57,11 @@ pub fn may_change(
 
 /// The state of a layered cauldron one level lower (`lowerFillLevel`).
 fn lowered(state: BlockState) -> BlockState {
-    let new_level = state.int("level").unwrap_or(1) - 1;
+    let new_level = state.get(LEVEL).unwrap_or(1) - 1;
     if new_level == 0 {
         ids::CAULDRON.default_state()
     } else {
-        state.set_int("level", new_level)
+        state.set(LEVEL, new_level)
     }
 }
 
@@ -82,7 +83,7 @@ fn use_item_on(
     let water = block == ids::WATER_CAULDRON;
     // `addDefaultInteractions`: every cauldron takes the three filled buckets.
     if id == items::WATER_BUCKET {
-        let full = ids::WATER_CAULDRON.default_state().set_int("level", 3);
+        let full = ids::WATER_CAULDRON.default_state().set(LEVEL, 3);
         return empty_bucket(level, pos, ctx, stack, full, "item.bucket.empty");
     }
     if id == items::LAVA_BUCKET {
@@ -96,9 +97,7 @@ fn use_item_on(
         if is_under_water(level, pos) {
             return ItemInteraction::Done(Interaction::Consume);
         }
-        let full = ids::POWDER_SNOW_CAULDRON
-            .default_state()
-            .set_int("level", 3);
+        let full = ids::POWDER_SNOW_CAULDRON.default_state().set(LEVEL, 3);
         return empty_bucket(
             level,
             pos,
@@ -108,7 +107,7 @@ fn use_item_on(
             "item.bucket.empty_powder_snow",
         );
     }
-    let full = state.int("level") == Some(3);
+    let full = state.get(LEVEL) == Some(3);
     if block == ids::CAULDRON {
         if id == items::POTION && is_water_potion(stack) {
             let new = ids::WATER_CAULDRON.default_state();
@@ -166,8 +165,8 @@ fn use_item_on(
             }
             // The stat reads the hand stack after `createFilledResult`: a survival player's
             // last potion is gone by then (`used:air`).
-            let level_now = state.int("level").unwrap_or(1);
-            let new = state.set_int("level", level_now % 3 + 1);
+            let level_now = state.get(LEVEL).unwrap_or(1);
+            let new = state.set(LEVEL, level_now % 3 + 1);
             if !may_change(
                 level,
                 pos,
@@ -502,7 +501,7 @@ pub fn burning_inside(level: &mut Level, pos: BlockPos) {
     let state = if state.is(ids::POWDER_SNOW_CAULDRON) {
         ids::WATER_CAULDRON
             .default_state()
-            .set_int("level", state.int("level").unwrap_or(1))
+            .set(LEVEL, state.get(LEVEL).unwrap_or(1))
     } else if state.is(ids::WATER_CAULDRON) {
         state
     } else {

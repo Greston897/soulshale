@@ -2,6 +2,7 @@
 //! `ChorusPlantBlock.getStateWithConnections`.
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::AGE;
 use std::sync::LazyLock;
 
 use serde_json::Value;
@@ -11,7 +12,7 @@ use soulshale_data::block::{BlockState, ids};
 
 use crate::Error;
 use crate::blocks::BlockSet;
-use crate::feature::kinds::vegetation::util::{HORIZONTAL, with, with_bool};
+use crate::feature::kinds::vegetation::util::HORIZONTAL;
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{FeatureContext, FeatureParser, FeatureType};
 
@@ -20,11 +21,13 @@ const MAX_HORIZONTAL_SPREAD: i32 = 8;
 
 /// The chorus plant states by connection mask (bit = `Direction` ordinal).
 static PLANT_STATES: LazyLock<[BlockState; 64]> = LazyLock::new(|| {
-    const PROPERTY: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
     std::array::from_fn(|mask| {
         let mut state = ids::CHORUS_PLANT.default_state();
-        for (bit, property) in PROPERTY.iter().enumerate() {
-            state = with_bool(state, property, mask & (1 << bit) != 0);
+        for (bit, direction) in Direction::ALL.into_iter().enumerate() {
+            state = state.set(
+                crate::behaviour::direction_property(direction),
+                mask & (1 << bit) != 0,
+            );
         }
         state
     })
@@ -32,7 +35,7 @@ static PLANT_STATES: LazyLock<[BlockState; 64]> = LazyLock::new(|| {
 
 /// `chorus_flower` with `age=5`, the dead flower that ends every branch.
 static DEAD_FLOWER: LazyLock<BlockState> =
-    LazyLock::new(|| with(ids::CHORUS_FLOWER.default_state(), "age", "5"));
+    LazyLock::new(|| ids::CHORUS_FLOWER.default_state().set(AGE, 5));
 
 /// `chorus_plant`: a chorus tree on a block that supports chorus plants.
 #[derive(Debug)]

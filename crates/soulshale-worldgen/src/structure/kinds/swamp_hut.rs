@@ -3,6 +3,8 @@
 use serde_json::Value;
 use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::property::STAIRS_SHAPE;
+use soulshale_data::block::values::StairsShape;
 use soulshale_data::block::{BlockState, ids};
 
 use soulshale_nbt::Compound;
@@ -126,11 +128,11 @@ impl StructurePiece for SwampHutPiece {
         self.generate_box(level, bb, 0, 4, 2, 0, 4, 7, east, east, false);
         self.generate_box(level, bb, 6, 4, 2, 6, 4, 7, west, west, false);
         self.generate_box(level, bb, 0, 4, 8, 6, 4, 8, south, south, false);
-        let shape = |state: BlockState, shape: &str| state.with("shape", shape).unwrap_or(state);
-        self.place_block(level, shape(north, "outer_right"), 0, 4, 1, bb);
-        self.place_block(level, shape(north, "outer_left"), 6, 4, 1, bb);
-        self.place_block(level, shape(south, "outer_left"), 0, 4, 8, bb);
-        self.place_block(level, shape(south, "outer_right"), 6, 4, 8, bb);
+        let shape = |state: BlockState, shape| state.set(STAIRS_SHAPE, shape);
+        self.place_block(level, shape(north, StairsShape::OuterRight), 0, 4, 1, bb);
+        self.place_block(level, shape(north, StairsShape::OuterLeft), 6, 4, 1, bb);
+        self.place_block(level, shape(south, StairsShape::OuterLeft), 0, 4, 8, bb);
+        self.place_block(level, shape(south, StairsShape::OuterRight), 6, 4, 8, bb);
         for z in [2, 7] {
             for x in [1, 5] {
                 self.fill_column_down(level, log, x, -1, z, bb);

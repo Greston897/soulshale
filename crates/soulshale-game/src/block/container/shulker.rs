@@ -2,8 +2,8 @@
 //! and the entities it pushes.
 
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::FACING;
 use soulshale_data::block::{BlockKind, BlockState};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{LidStatus, ShulkerLid};
 use crate::level::{BlockEntity, Level};
@@ -112,7 +112,7 @@ fn progress_delta_aabb(direction: Direction, from: f32, to: f32, at: Vec3) -> Aa
 /// box grown by half the lid's progress (`getProgress(1)`) towards its facing, relative to the
 /// block.
 pub fn shulker_box_shape(state: BlockState, lid: &ShulkerLid) -> [f64; 6] {
-    let facing = state.direction("facing").unwrap_or(Direction::Up);
+    let facing = state.get(FACING).unwrap_or(Direction::Up);
     // `Mth.lerp(1, progressOld, progress)` in float.
     let progress = lid.progress_old + 1.0 * (lid.progress - lid.progress_old);
     let b = progress_delta_aabb(facing, -1.0, 0.5 * progress, Vec3::new(0.5, 0.0, 0.5));
@@ -125,7 +125,7 @@ pub fn shulker_box_shape(state: BlockState, lid: &ShulkerLid) -> [f64; 6] {
 /// client opens the lid too.
 fn move_collided_entities(level: &mut Level, pos: BlockPos, state: BlockState, old: f32, now: f32) {
     use soulshale_data::entity::ids as entity_ids;
-    let facing = state.direction("facing").unwrap_or(Direction::Up);
+    let facing = state.get(FACING).unwrap_or(Direction::Up);
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),

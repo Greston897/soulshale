@@ -9,10 +9,11 @@
 
 use serde_json::Value;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{CHARGES, FACING, LIT, OPEN, PART};
+use soulshale_data::block::values::BedPart;
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::{Dimensions, EntityId};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};
@@ -163,11 +164,11 @@ pub fn respawn_anchor_works(level: &Level, pos: BlockPos) -> bool {
 
 /// The bed's `facing`.
 pub fn facing(state: BlockState) -> Direction {
-    state.direction("facing").unwrap_or(Direction::North)
+    state.get(FACING).unwrap_or(Direction::North)
 }
 
 fn is_head(state: BlockState) -> bool {
-    state.value("part") == Some("head")
+    state.get(PART) == Some(BedPart::Head)
 }
 
 /// `getConnectedDirection`: from this half towards the other.
@@ -211,7 +212,7 @@ pub(crate) fn is_burning(state: BlockState) -> bool {
         || block == ids::LAVA
         || block == ids::MAGMA_BLOCK
         || block == ids::LAVA_CAULDRON
-        || (tags::CAMPFIRES.has(state) && state.flag("lit"))
+        || (tags::CAMPFIRES.has(state) && state.flag(LIT))
 }
 
 /// `EntityType.isBlockDangerous` of an entity that is not fire immune and immune to no block
@@ -237,7 +238,7 @@ fn non_climbable_top(state: BlockState) -> Option<f64> {
     let climbable = in_tag(state, "minecraft:climbable", |n| {
         n.ends_with("ladder") || n.ends_with("vines") || n == "minecraft:scaffolding"
     });
-    let open_trapdoor = state.block().info().kind == BlockKind::TrapDoorBlock && state.flag("open");
+    let open_trapdoor = state.block().info().kind == BlockKind::TrapDoorBlock && state.flag(OPEN);
     if climbable || open_trapdoor {
         return None;
     }
@@ -448,7 +449,7 @@ fn bed_use_without_item(
 }
 
 fn charges(state: BlockState) -> i32 {
-    state.int("charges").unwrap_or(0)
+    state.get(CHARGES).unwrap_or(0)
 }
 
 /// `RespawnAnchorBlock.charge`: one more charge, with its game event and sound.
@@ -458,7 +459,7 @@ pub fn charge_anchor(
     pos: BlockPos,
     state: BlockState,
 ) {
-    let charged = state.set_int("charges", charges(state) + 1);
+    let charged = state.set(CHARGES, charges(state) + 1);
     level.set_block_and_update(pos, charged);
     let context = GameEventContext::with_state(source, charged);
     level.game_event_block(events().block_change, pos, context);

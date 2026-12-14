@@ -4,6 +4,7 @@
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::ids;
+use soulshale_data::block::property::{CHARGES, ROTATION};
 use soulshale_data::item::ids as items;
 use soulshale_worldgen::behaviour::StateExt;
 
@@ -217,7 +218,7 @@ pub(super) fn wither_skull(
         let segment = ((y_rot / 22.5 + 0.5).floor() as i32) & 15;
         let skull = soulshale_data::block::ids::WITHER_SKELETON_SKULL
             .default_state()
-            .set_int("rotation", segment);
+            .set(ROTATION, segment);
         level.set_block_and_update(target, skull);
         level.game_event_at(None, events().block_place, target);
         let seed = crate::mob::new_entity_seed();
@@ -262,7 +263,7 @@ pub(super) fn glowstone(
     if !state.is(ids::RESPAWN_ANCHOR) {
         return default_execute(level, source, stack);
     }
-    let charge = state.int("charges").unwrap_or(0);
+    let charge = state.get(CHARGES).unwrap_or(0);
     if charge == 4 {
         *success = false;
         return stack;

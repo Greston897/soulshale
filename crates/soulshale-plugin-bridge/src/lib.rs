@@ -242,7 +242,7 @@ pub fn parse_state(text: &str) -> Option<BlockState> {
         .filter(|p| !p.trim().is_empty())
     {
         let (key, value) = pair.split_once('=')?;
-        state = state.with(key.trim(), value.trim())?;
+        state = state.with_by_name(key.trim(), value.trim())?;
     }
     Some(state)
 }

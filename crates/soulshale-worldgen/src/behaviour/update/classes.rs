@@ -2,12 +2,17 @@
 //! and passes every other class on to the next group.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{
+    AGE, BOTTOM, CHEST_TYPE, DISTANCE, FACING, IN_WALL, LOCKED, POWERED, SIGNAL_FIRE, SNOWY,
+    STAIRS_SHAPE, TIP,
+};
+use soulshale_data::block::values::{ChestType, WallSide};
 use soulshale_data::block::{BlockState, ids};
 
 use super::super::class::{Class, class_of};
 use super::super::props::{
-    Axis, HORIZONTAL, IntProperty, PosExt, StateExt, axis, clockwise, cycle, direction_name,
-    is_horizontal, with_properties_of,
+    Axis, HORIZONTAL, PosExt, StateExt, axis, clockwise, direction_property, is_horizontal,
+    wall_side_property, with_properties_of,
 };
 use super::super::survive::{
     can_survive, chest_connected_direction, diode_can_survive_on, hanging_moss_can_stay,
@@ -46,8 +51,7 @@ pub(super) fn supported_shape(
             state
         }
         Class::WallSign => {
-            if Some(dir.opposite()) == state.direction("facing") && !can_survive(level, state, pos)
-            {
+            if Some(dir.opposite()) == state.get(FACING) && !can_survive(level, state, pos) {
                 return AIR;
             }
             water_tick_if_waterlogged(level, state, pos);
@@ -66,7 +70,7 @@ pub(super) fn supported_shape(
                 level,
                 state,
                 pos,
-                Some(dir) == state.direction("facing").map(Direction::opposite),
+                Some(dir) == state.get(FACING).map(Direction::opposite),
             )
         }
         Class::Lantern => {
@@ -86,8 +90,7 @@ pub(super) fn supported_shape(
             state
         }
         Class::Ladder => {
-            if Some(dir.opposite()) == state.direction("facing") && !can_survive(level, state, pos)
-            {
+            if Some(dir.opposite()) == state.get(FACING) && !can_survive(level, state, pos) {
                 return AIR;
             }
             water_tick_if_waterlogged(level, state, pos);
@@ -156,8 +159,8 @@ pub(super) fn supported_shape(
             }
         },
         Class::Observer => {
-            if Some(dir) == state.direction("facing")
-                && !state.flag("powered")
+            if Some(dir) == state.get(FACING)
+                && !state.flag(POWERED)
                 && !level.has_block_tick(pos, state.block())
             {
                 level.schedule_block_tick(pos, state.block(), 2);
@@ -185,8 +188,8 @@ pub(super) fn plant_shape(
             } else {
                 (ids::PUMPKIN, ids::PUMPKIN_STEM)
             };
-            if !neighbour.is(fruit) && Some(dir) == state.direction("facing") {
-                return stem.default_state().set_int("age", 7);
+            if !neighbour.is(fruit) && Some(dir) == state.get(FACING) {
+                return stem.default_state().set(AGE, 7);
             }
             break_unless_survives(level, state, pos)
         }
@@ -203,9 +206,9 @@ pub(super) fn plant_shape(
             tick_unless_survives(level, state, pos);
             if dir == Direction::Up
                 && neighbour.is(ids::BAMBOO)
-                && neighbour.int("age") > state.int("age")
+                && neighbour.get(AGE) > state.get(AGE)
             {
-                cycle(state, "age")
+                state.cycle(AGE)
             } else {
                 state
             }
@@ -216,12 +219,7 @@ pub(super) fn plant_shape(
         }
         Class::BaseCoralWallFan => {
             water_tick_if_waterlogged(level, state, pos);
-            break_if(
-                level,
-                state,
-                pos,
-                Some(dir.opposite()) == state.direction("facing"),
-            )
+            break_if(level, state, pos, Some(dir.opposite()) == state.get(FACING))
         }
         Class::CoralPlant | Class::CoralFan => {
             if dir == Direction::Down && !can_survive(level, state, pos) {
@@ -234,7 +232,7 @@ pub(super) fn plant_shape(
             break_if(level, state, pos, dir == Direction::Down)
         }
         Class::CoralWallFan => {
-            let facing = state.direction("facing");
+            let facing = state.get(FACING);
             if Some(dir.opposite()) == facing && !can_survive(level, state, pos) {
                 return AIR;
             }
@@ -302,7 +300,7 @@ pub(super) fn connecting_shape(
         Class::Campfire => {
             water_tick_if_waterlogged(level, state, pos);
             if dir == Direction::Down {
-                state.set_flag("signal_fire", neighbour.is(ids::HAY_BLOCK))
+                state.set(SIGNAL_FIRE, neighbour.is(ids::HAY_BLOCK))
             } else {
                 state
             }
@@ -311,7 +309,7 @@ pub(super) fn connecting_shape(
         Class::CopperChest => {
             let result = chest(level, state, pos, dir, neighbour);
             if chest_can_connect_to(state, neighbour)
-                && result.value("type") != Some("single")
+                && result.get(CHEST_TYPE) != Some(ChestType::Single)
                 && chest_connected_direction(result) == dir
             {
                 return with_properties_of(neighbour.block(), result);
@@ -327,7 +325,7 @@ pub(super) fn connecting_shape(
                 || neighbour.is(ids::CHORUS_FLOWER)
                 || dir == Direction::Down
                     && tags().blocks.supports_chorus_plant.contains(neighbour);
-            state.set_flag(direction_name(dir), connect)
+            state.set(direction_property(dir), connect)
         }
         Class::Comparator => {
             if dir == Direction::Down && !diode_can_survive_on(level, pos.below(), neighbour) {
@@ -337,11 +335,11 @@ pub(super) fn connecting_shape(
             }
         }
         Class::Repeater => {
-            let facing = state.direction("facing").unwrap_or(Direction::North);
+            let facing = state.get(FACING).unwrap_or(Direction::North);
             if dir == Direction::Down && !diode_can_survive_on(level, pos.below(), neighbour) {
                 AIR
             } else if axis(dir) != axis(facing) {
-                state.set_flag("locked", repeater_alternate_signal(level, pos, facing) > 0)
+                state.set(LOCKED, repeater_alternate_signal(level, pos, facing) > 0)
             } else {
                 state
             }
@@ -353,7 +351,7 @@ pub(super) fn connecting_shape(
             double_plant(level, state, pos, dir, neighbour)
         }
         Class::PitcherCrop => {
-            if state.int("age").is_some_and(|age| age >= 3) {
+            if state.get(AGE).is_some_and(|age| age >= 3) {
                 double_plant(level, state, pos, dir, neighbour)
             } else {
                 break_unless_survives(level, state, pos)
@@ -367,8 +365,8 @@ pub(super) fn connecting_shape(
             let face = dir.opposite();
             let solid =
                 face_sturdy_at(level, pos.relative(dir), neighbour, face, SupportType::Full);
-            state.set_flag(
-                direction_name(dir),
+            state.set(
+                direction_property(dir),
                 fence_connects_to(state, neighbour, solid, face),
             )
         }
@@ -387,17 +385,17 @@ pub(super) fn connecting_shape(
             let attaches = !is_exception_for_connection(neighbour) && solid
                 || class_of(neighbour) == Class::IronBars
                 || tags().blocks.walls.contains(neighbour);
-            state.set_flag(direction_name(dir), attaches)
+            state.set(direction_property(dir), attaches)
         }
         Class::FenceGate => {
-            let facing = state.direction("facing").unwrap_or(Direction::North);
+            let facing = state.get(FACING).unwrap_or(Direction::North);
             if axis(clockwise(facing)) != axis(dir) {
                 return state;
             }
             let walls = &tags().blocks.walls;
             let in_wall = walls.contains(neighbour)
                 || walls.contains(level.block(pos.relative(dir.opposite())));
-            state.set_flag("in_wall", in_wall)
+            state.set(IN_WALL, in_wall)
         }
         Class::Wall => wall(level, state, pos, dir, neighbour),
         _ => other_shape(level, class, state, pos, dir, neighbour),
@@ -418,7 +416,7 @@ pub(super) fn other_shape(
         Class::Stair => {
             water_tick_if_waterlogged(level, state, pos);
             if is_horizontal(dir) {
-                state.set("shape", stairs_shape(level, state, pos))
+                state.set(STAIRS_SHAPE, stairs_shape(level, state, pos))
             } else {
                 state
             }
@@ -439,7 +437,7 @@ pub(super) fn other_shape(
         }
         Class::Fire => {
             if can_survive(level, state, pos) {
-                fire_state_with_age(level, pos, state.int("age").unwrap_or(0))
+                fire_state_with_age(level, pos, state.get(AGE).unwrap_or(0))
             } else {
                 AIR
             }
@@ -463,11 +461,11 @@ pub(super) fn other_shape(
                 level.schedule_block_tick(pos, state.block(), 1);
             }
             let below = level.block(pos.below());
-            state.set_flag("tip", !below.is(state.block()))
+            state.set(TIP, !below.is(state.block()))
         }
         Class::HugeMushroom => {
             if neighbour.block() == state.block() {
-                state.set_flag(direction_name(dir), false)
+                state.set(direction_property(dir), false)
             } else {
                 state
             }
@@ -475,7 +473,7 @@ pub(super) fn other_shape(
         Class::Leaves => {
             water_tick_if_waterlogged(level, state, pos);
             let distance = leaves_distance_at(neighbour) + 1;
-            if IntProperty::distance().get(state) != Some(distance) {
+            if state.get(DISTANCE) != Some(distance) {
                 level.schedule_block_tick(pos, state.block(), 1);
             }
             state
@@ -520,10 +518,10 @@ pub(super) fn face_shape(
                 return AIR;
             }
             let updated = mossy_carpet_updated_state(level, state, pos);
-            let has_faces = updated.flag("bottom")
+            let has_faces = updated.flag(BOTTOM)
                 || HORIZONTAL
                     .into_iter()
-                    .any(|d| updated.value(direction_name(d)) != Some("none"));
+                    .any(|d| updated.get(wall_side_property(d)) != Some(WallSide::None));
             if has_faces { updated } else { AIR }
         }
         Class::Multiface => {
@@ -535,7 +533,7 @@ pub(super) fn face_shape(
                 return AIR;
             }
             if multiface_has_face(state, dir) && !can_attach_multiface(neighbour, dir) {
-                let removed = state.set_flag(direction_name(dir), false);
+                let removed = state.set(direction_property(dir), false);
                 let any = Direction::ALL
                     .into_iter()
                     .any(|d| multiface_has_face(removed, d));
@@ -554,7 +552,7 @@ pub(super) fn face_shape(
         Class::RedstoneWire => redstone_wire(level, state, pos, dir, neighbour),
         Class::Snowy => {
             if dir == Direction::Up {
-                state.set_flag("snowy", tags().blocks.snow.contains(neighbour))
+                state.set(SNOWY, tags().blocks.snow.contains(neighbour))
             } else {
                 state
             }
@@ -565,11 +563,11 @@ pub(super) fn face_shape(
                 return state;
             }
             let connect = if neighbour.is(ids::TRIPWIRE_HOOK) {
-                neighbour.direction("facing") == Some(dir.opposite())
+                neighbour.get(FACING) == Some(dir.opposite())
             } else {
                 neighbour.is(ids::TRIPWIRE)
             };
-            state.set_flag(direction_name(dir), connect)
+            state.set(direction_property(dir), connect)
         }
         Class::Vine => {
             if dir == Direction::Down {

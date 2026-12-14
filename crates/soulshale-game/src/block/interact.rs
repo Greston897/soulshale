@@ -5,6 +5,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{AGE, BERRIES, COPPER_GOLEM_POSE, FACING, LEVEL};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_data::item::ids as items;
 use soulshale_world::entity::EntityId;
@@ -62,7 +63,7 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 /// facing its way (`playSpawnSound`).
 fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
     use crate::mob::{Kind, MobData};
-    let y_rot = match state.direction("facing").unwrap_or(Direction::South) {
+    let y_rot = match state.get(FACING).unwrap_or(Direction::South) {
         Direction::West => 90.0,
         Direction::North => 180.0,
         Direction::East => 270.0,
@@ -293,9 +294,7 @@ fn pumpkin_use_item_on(
         1.0,
         1.0,
     );
-    let carved = ids::CARVED_PUMPKIN
-        .default_state()
-        .set_direction("facing", direction);
+    let carved = ids::CARVED_PUMPKIN.default_state().set(FACING, direction);
     level.set_block(pos, carved, update::ALL_IMMEDIATE);
     if !ctx.infinite {
         super::hurt_used_item(level, stack, 1, ctx.player, ctx.hand_slot(), ctx.infinite);
@@ -355,7 +354,7 @@ pub fn cave_vines_use(
     state: BlockState,
     pos: BlockPos,
 ) -> Interaction {
-    if !state.flag("berries") {
+    if !state.flag(BERRIES) {
         return Interaction::Pass;
     }
     let harvest = interact_loot(level, "minecraft:harvest/cave_vine", state);
@@ -375,7 +374,7 @@ pub fn cave_vines_use(
         1.0,
         pitch,
     );
-    let new_state = state.set_flag("berries", false);
+    let new_state = state.set(BERRIES, false);
     level.set_block(pos, new_state, update::CLIENTS);
     level.game_event_block(
         events().block_change,
@@ -397,7 +396,7 @@ fn sweet_berry_use_item_on(
     _: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    if state.int("age") != Some(3) && item::item_id(stack) == items::BONE_MEAL {
+    if state.get(AGE) != Some(3) && item::item_id(stack) == items::BONE_MEAL {
         ItemInteraction::Pass
     } else {
         ItemInteraction::TryWithEmptyHand
@@ -411,7 +410,7 @@ fn sweet_berry_use_without_item(
     pos: BlockPos,
     ctx: &UseContext,
 ) -> Interaction {
-    if state.int("age").unwrap_or(0) <= 1 {
+    if state.get(AGE).unwrap_or(0) <= 1 {
         return Interaction::Pass;
     }
     let harvest = interact_loot(level, "minecraft:harvest/sweet_berry_bush", state);
@@ -431,7 +430,7 @@ fn sweet_berry_use_without_item(
         1.0,
         pitch,
     );
-    let new_state = state.set_int("age", 1);
+    let new_state = state.set(AGE, 1);
     level.set_block(pos, new_state, update::CLIENTS);
     level.game_event_block(
         events().block_change,
@@ -482,8 +481,8 @@ fn light_use_without_item(
     if !ctx.game_master {
         return Interaction::Consume;
     }
-    let next = (state.int("level").unwrap_or(0) + 1) % 16;
-    level.set_block(pos, state.set_int("level", next), update::CLIENTS);
+    let next = (state.get(LEVEL).unwrap_or(0) + 1) % 16;
+    level.set_block(pos, state.set(LEVEL, next), update::CLIENTS);
     Interaction::SuccessServer
 }
 
@@ -521,9 +520,9 @@ fn statue_use_item_on(
         1.0,
     );
     // `Pose.getNextPose`: standing, sitting, running, star, then standing again.
-    let pose = state.value_index("copper_golem_pose").unwrap_or(0);
+    let pose = state.index_of(COPPER_GOLEM_POSE).unwrap_or(0);
     let next = state
-        .with_index("copper_golem_pose", (pose + 1) % 4)
+        .with_index(COPPER_GOLEM_POSE, (pose + 1) % 4)
         .unwrap_or(state);
     level.set_block_and_update(pos, next);
     level.game_event_at(Some(ctx.player), events().block_change, pos);

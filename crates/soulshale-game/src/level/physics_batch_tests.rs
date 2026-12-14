@@ -5,11 +5,11 @@
 
 #![allow(clippy::unwrap_used, reason = "a test: a failed step fails it")]
 
+use soulshale_data::block::property::LIT;
 use std::sync::{Arc, Mutex};
 
 use soulshale_base::BlockPos;
 use soulshale_data::block::{BlockId, BlockState, ids};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::neighbors::UPDATE_ORDER;
 use super::tests::flat_level;
@@ -124,7 +124,7 @@ fn batched_physics_events_match_the_single_events() {
         assert_eq!(batched_world, world, "{name}: world");
         for &(i, block) in layout {
             if block == lamp {
-                let lit = world[i + 1].flag("lit");
+                let lit = world[i + 1].flag(LIT);
                 assert_eq!(lit, !cancel.contains(&i), "{name}: lamp {i}");
             }
         }

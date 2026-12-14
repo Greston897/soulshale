@@ -446,70 +446,12 @@ pub const fn direction_name(direction: Direction) -> &'static str {
     }
 }
 
-/// `Direction.Axis`, by its block state value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Axis {
-    X,
-    Y,
-    Z,
-}
-
-impl Axis {
-    /// The axis of a direction (`Direction.getAxis`).
-    pub const fn of(direction: Direction) -> Self {
-        match direction {
-            Direction::Down | Direction::Up => Self::Y,
-            Direction::North | Direction::South => Self::Z,
-            Direction::West | Direction::East => Self::X,
-        }
-    }
-
-    /// The value of the `axis` property.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::X => "x",
-            Self::Y => "y",
-            Self::Z => "z",
-        }
-    }
-}
-
-/// `state.trySetValue(property, value)`: the state with the property set, or unchanged if the
-/// block has no such property (or value).
-#[inline]
-pub fn try_set(state: BlockState, property: &str, value: &str) -> BlockState {
-    state.with(property, value).unwrap_or(state)
-}
-
-/// [`try_set`] for a boolean property.
-#[inline]
-pub fn try_set_bool(state: BlockState, property: &str, value: bool) -> BlockState {
-    try_set(state, property, if value { "true" } else { "false" })
-}
-
-/// [`try_set`] for an integer property.
-#[inline]
-pub fn try_set_int(state: BlockState, property: &str, value: i32) -> BlockState {
-    const DIGITS: [&str; 26] = [
-        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-        "17", "18", "19", "20", "21", "22", "23", "24", "25",
-    ];
-    match usize::try_from(value).ok().and_then(|v| DIGITS.get(v)) {
-        Some(digits) => try_set(state, property, digits),
-        None => state,
-    }
-}
+pub use soulshale_data::block::Axis;
 
 /// `state.trySetValue(RotatedPillarBlock.AXIS, axis)`.
 #[inline]
 pub fn with_axis(state: BlockState, axis: Axis) -> BlockState {
-    try_set(state, "axis", axis.name())
-}
-
-/// Whether the state has a property.
-#[inline]
-pub fn has_property(state: BlockState, property: &str) -> bool {
-    state.value(property).is_some()
+    state.set(soulshale_data::block::property::AXIS, axis)
 }
 
 /// `fluid.is(FluidTags.WATER)`.

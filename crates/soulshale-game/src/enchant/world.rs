@@ -517,7 +517,7 @@ impl StateProvider {
                     return Some(state);
                 };
                 let value = values.sample(random).to_string();
-                Some(state.with(property.name, &value).unwrap_or(state))
+                Some(state.with_by_name(property.name, &value).unwrap_or(state))
             }
             StateProvider::Rotated(source, direction) => {
                 // `Direction.getRandom(random)` before the source's state.
@@ -1031,7 +1031,7 @@ pub fn apply(level: &mut Level, a: &EnchantAction) -> Option<EntityId> {
             let modified = change
                 .properties
                 .iter()
-                .fold(state, |s, (k, v)| s.with(k, v).unwrap_or(s));
+                .fold(state, |s, (k, v)| s.with_by_name(k, v).unwrap_or(s));
             if modified != state && level.set_block_and_update(pos, modified) {
                 game_event(level, change.game_event.as_deref(), entity, pos);
             }

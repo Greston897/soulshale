@@ -11,10 +11,10 @@
 )]
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{FACING, ROTATION};
 use soulshale_data::block::{BlockId, BlockKind, BlockState};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::text::Component;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::ItemStack;
@@ -248,10 +248,10 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 
 /// `getYRotationDegrees`.
 fn y_rotation(state: BlockState) -> f32 {
-    if let Some(rotation) = state.int("rotation") {
+    if let Some(rotation) = state.get(ROTATION) {
         return rotation as f32 * 22.5;
     }
-    match state.direction("facing") {
+    match state.get(FACING) {
         Some(Direction::West) => 90.0,
         Some(Direction::North) => 180.0,
         Some(Direction::East) => 270.0,
@@ -479,7 +479,7 @@ fn use_item_on(
     let chains = match state.block().info().kind {
         BlockKind::CeilingHangingSignBlock => context.face == Direction::Down,
         BlockKind::WallHangingSignBlock => {
-            let facing = state.direction("facing").unwrap_or(Direction::North);
+            let facing = state.get(FACING).unwrap_or(Direction::North);
             axis(context.face) != axis(facing)
         }
         _ => false,

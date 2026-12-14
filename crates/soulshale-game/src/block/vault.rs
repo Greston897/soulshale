@@ -11,6 +11,8 @@
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::{OMINOUS, VAULT_STATE};
+pub use soulshale_data::block::values::VaultState;
 use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::EntityId;
@@ -27,35 +29,9 @@ const DEFAULT_LOOT_TABLE: &str = "minecraft:chests/trial_chambers/reward";
 /// `MAX_REWARD_PLAYERS`.
 const MAX_REWARD_PLAYERS: usize = 128;
 
-/// `VaultState`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum VaultState {
-    Inactive,
-    Active,
-    Unlocking,
-    Ejecting,
-}
-
-impl VaultState {
-    /// The property value.
-    pub fn name(self) -> &'static str {
-        match self {
-            VaultState::Inactive => "inactive",
-            VaultState::Active => "active",
-            VaultState::Unlocking => "unlocking",
-            VaultState::Ejecting => "ejecting",
-        }
-    }
-
-    /// The state of a block state.
-    pub fn of(state: BlockState) -> VaultState {
-        match state.value("vault_state") {
-            Some("active") => VaultState::Active,
-            Some("unlocking") => VaultState::Unlocking,
-            Some("ejecting") => VaultState::Ejecting,
-            _ => VaultState::Inactive,
-        }
-    }
+/// `VaultState` of a block state (`inactive` for blocks without it).
+pub fn vault_state(state: BlockState) -> VaultState {
+    state.get(VAULT_STATE).unwrap_or(VaultState::Inactive)
 }
 
 /// The block entity of a vault.
@@ -451,9 +427,9 @@ fn set_vault_state(
     to: VaultState,
     player: u128,
 ) {
-    let from = VaultState::of(block);
-    let ominous = block.value("ominous") == Some("true");
-    if let Some(next) = block.with("vault_state", to.name()) {
+    let from = vault_state(block);
+    let ominous = block.get(OMINOUS) == Some(true);
+    if let Some(next) = block.with(VAULT_STATE, to) {
         // `VAULT_CHANGE_STATE` (Paper's `VaultChangeStateEvent`): cancelled, it stays.
         if !super::hook_events::passes(level, crate::hooks::EventKind::VaultChangeState, |base| {
             crate::hooks::Event {
@@ -522,7 +498,7 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: VaultState) -> Vau
 /// `VaultBlockEntity.Server.tick`.
 pub fn tick(level: &mut Level, pos: BlockPos, block: BlockState) {
     let time = level.game_time();
-    let state = VaultState::of(block);
+    let state = vault_state(block);
     if time % 20 == 0 && state == VaultState::Active {
         cycle_display_item(level, pos, state);
     }
@@ -555,7 +531,7 @@ pub fn use_item_on(
     stack: &ItemStack,
 ) -> Option<bool> {
     let block = level.block(pos);
-    if stack.is_empty() || VaultState::of(block) != VaultState::Active {
+    if stack.is_empty() || vault_state(block) != VaultState::Active {
         return None;
     }
     let time = level.game_time();

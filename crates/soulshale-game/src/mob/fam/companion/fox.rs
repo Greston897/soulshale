@@ -11,6 +11,7 @@
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::{AGE, BERRIES};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
@@ -806,13 +807,8 @@ fn hide_pos(t: &mut Tick<'_, '_>) -> Option<Vec3> {
 fn berry_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let state = t.level.block(pos);
     match state.block().name() {
-        "minecraft:sweet_berry_bush" => state
-            .value("age")
-            .and_then(|a| a.parse::<i32>().ok())
-            .is_some_and(|a| a >= 2),
-        "minecraft:cave_vines" | "minecraft:cave_vines_plant" => {
-            state.value("berries") == Some("true")
-        }
+        "minecraft:sweet_berry_bush" => state.get(AGE).is_some_and(|a| a >= 2),
+        "minecraft:cave_vines" | "minecraft:cave_vines_plant" => state.get(BERRIES) == Some(true),
         _ => false,
     }
 }
@@ -1376,7 +1372,7 @@ fn eat_berries(t: &mut Tick<'_, '_>, pos: BlockPos) {
     let state = t.level.block(pos);
     match state.block().name() {
         "minecraft:sweet_berry_bush" => {
-            let age: i32 = state.value("age").and_then(|a| a.parse().ok()).unwrap_or(0);
+            let age: i32 = state.get(AGE).unwrap_or(0);
             let mut count = 1 + t.mob().random.next_int_bounded(2) + i32::from(age == 3);
             if t.mob_ref()
                 .equipment
@@ -1400,7 +1396,7 @@ fn eat_berries(t: &mut Tick<'_, '_>, pos: BlockPos) {
                 1.0,
                 1.0,
             );
-            if let Some(s) = state.with("age", "1") {
+            if let Some(s) = state.with(AGE, 1) {
                 t.cx.actions
                     .push(crate::mob::WorldAction::SetBlock(pos, s, 2));
             }
@@ -1410,7 +1406,7 @@ fn eat_berries(t: &mut Tick<'_, '_>, pos: BlockPos) {
             let berries = equipment::stack("minecraft:glow_berries");
             crate::mob::equipment::spawn_at_location(t, berries, 0.0);
             crate::mob::kinds::play_sound(t, "minecraft:block.cave_vines.pick_berries", 1.0, 1.0);
-            if let Some(s) = state.with("berries", "false") {
+            if let Some(s) = state.with(BERRIES, false) {
                 t.cx.actions
                     .push(crate::mob::WorldAction::SetBlock(pos, s, 2));
             }

@@ -4,6 +4,7 @@
 use crate::hooks::EventKind;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{DISTANCE, FACING, LAYERS, PERSISTENT, SNOWY, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
 use soulshale_worldgen::behaviour::{PosExt, StateExt, merged_face_occludes};
 
@@ -40,7 +41,7 @@ fn light_dampening_into(from: BlockState, to: BlockState, direction: Direction) 
 /// `SpreadingSnowyBlock.canStayAlive`.
 fn can_stay_alive(level: &Level, state: BlockState, pos: BlockPos) -> bool {
     let above = level.block(pos.above());
-    if above.is(ids::SNOW) && above.int("layers") == Some(1) {
+    if above.is(ids::SNOW) && above.get(LAYERS) == Some(1) {
         return true;
     }
     if above.fluid_state().info().amount == 8 {
@@ -78,7 +79,7 @@ pub(super) fn spreading_snowy_dirt_random_tick(
         let target = pos.offset(dx, dy, dz);
         if level.block(target).is(base) && can_propagate(level, spread, target) {
             let snowy = block_tags().snow.contains(level.block(target.above()));
-            let grown = spread.set_flag("snowy", snowy);
+            let grown = spread.set(SNOWY, snowy);
             he::set_block_and_update(level, EventKind::BlockSpread, target, grown);
         }
     }
@@ -109,7 +110,7 @@ fn leaves_distance_at(state: BlockState) -> i32 {
             | BlockKind::UntintedParticleLeavesBlock
     ) {
         // `hasProperty(DISTANCE)`: only leaves; scaffolding's `distance` is another property.
-        state.int("distance").unwrap_or(7)
+        state.get(DISTANCE).unwrap_or(7)
     } else {
         7
     }
@@ -124,12 +125,12 @@ pub(super) fn leaves_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
             break;
         }
     }
-    level.set_block_and_update(pos, state.set_int("distance", distance));
+    level.set_block_and_update(pos, state.set(DISTANCE, distance));
 }
 
 /// `LeavesBlock.randomTick`: leaves too far from logs decay.
 pub(super) fn leaves_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if !state.flag("persistent") && state.int("distance") == Some(7) {
+    if !state.flag(PERSISTENT) && state.get(DISTANCE) == Some(7) {
         if let Some(hooks) = level.hooks_for(EventKind::LeavesDecay) {
             let mut ev = crate::hooks::Event {
                 pos,
@@ -246,11 +247,11 @@ pub(super) fn coral_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
         return;
     }
     let mut dead_state = dead.default_state();
-    if dead_state.value("waterlogged").is_some() {
-        dead_state = dead_state.set_flag("waterlogged", false);
+    if dead_state.get(WATERLOGGED).is_some() {
+        dead_state = dead_state.set(WATERLOGGED, false);
     }
-    if let Some(facing) = state.direction("facing") {
-        dead_state = dead_state.set_direction("facing", facing);
+    if let Some(facing) = state.get(FACING) {
+        dead_state = dead_state.set(FACING, facing);
     }
     he::set_block(
         level,

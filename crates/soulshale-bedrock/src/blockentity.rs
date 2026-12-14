@@ -4,7 +4,10 @@
 //! the block actor; Java pots are blocks without a block entity), shulker box facings, piston
 //! arms, decorated pot sherds, campfire items, spawner mobs and the book of lecterns.
 
+use soulshale_base::Direction;
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::{CHEST_TYPE, EXTENDED, FACING, HAS_BOOK, ROTATION};
+use soulshale_data::block::values::ChestType;
 use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound as JCompound, Tag};
 
@@ -170,11 +173,16 @@ pub(crate) fn head_textures(nbt: &JCompound) -> Option<String> {
 }
 
 /// The Bedrock facing (`Direction` 3D data value: down, up, north, south, west, east).
-fn facing_id(name: &str) -> Option<u8> {
-    ["down", "up", "north", "south", "west", "east"]
-        .iter()
-        .position(|d| *d == name)
-        .and_then(|i| u8::try_from(i).ok())
+/// The 3D data value of a direction (down, up, north, south, west, east).
+fn facing_id(direction: Direction) -> u8 {
+    match direction {
+        Direction::Down => 0,
+        Direction::Up => 1,
+        Direction::North => 2,
+        Direction::South => 3,
+        Direction::West => 4,
+        Direction::East => 5,
+    }
 }
 
 /// The plain text of a text component in NBT form.
@@ -238,19 +246,19 @@ fn sign_side(side: Option<&JCompound>) -> Compound {
 
 /// The partner of a double chest half: its offset (x, z) and whether this half leads.
 fn chest_pair(state: BlockState) -> Option<([i32; 2], bool)> {
-    let kind = state.value("type")?;
-    let facing = state.value("facing")?;
+    let kind = state.get(CHEST_TYPE)?;
+    let facing = state.get(FACING)?;
     // `ChestBlock.getConnectedDirection`: clockwise of the facing for the left half.
     let clockwise = match facing {
-        "north" => [1, 0],
-        "east" => [0, 1],
-        "south" => [-1, 0],
+        Direction::North => [1, 0],
+        Direction::East => [0, 1],
+        Direction::South => [-1, 0],
         _ => [0, -1],
     };
     match kind {
-        "left" => Some((clockwise, true)),
-        "right" => Some((clockwise.map(|v: i32| v.saturating_neg()), false)),
-        _ => None,
+        ChestType::Left => Some((clockwise, true)),
+        ChestType::Right => Some((clockwise.map(|v: i32| v.saturating_neg()), false)),
+        ChestType::Single => None,
     }
 }
 
@@ -386,8 +394,8 @@ pub fn translate(
     } else if let Some(kind) = skull_type(name) {
         // Floor skulls turn in 16 steps; wall skulls face their wall (the block state).
         let rotation = state
-            .value("rotation")
-            .and_then(|r| r.parse::<u8>().ok())
+            .get(ROTATION)
+            .and_then(|r| u8::try_from(r).ok())
             .map_or(0.0, |r| f32::from(r) * 22.5);
         c.string("id", "Skull")
             .float("Rotation", rotation)
@@ -401,11 +409,11 @@ pub fn translate(
             c.raw_compound("PlantBlock", plant);
         }
     } else if name.ends_with("shulker_box") {
-        let facing = state.value("facing").and_then(facing_id).unwrap_or(1);
+        let facing = state.get(FACING).map_or(1, facing_id);
         c.string("id", "ShulkerBox").byte("facing", facing);
     } else if name == "minecraft:piston" || name == "minecraft:sticky_piston" {
         // A resting piston: its arm out or in (Bedrock draws the arm from the block actor).
-        let out = state.value("extended") == Some("true");
+        let out = state.flag(EXTENDED);
         let (progress, s) = if out { (1.0, 2) } else { (0.0, 0) };
         c.string("id", "PistonArm")
             .float("Progress", progress)
@@ -415,7 +423,7 @@ pub fn translate(
             .byte("Sticky", u8::from(name == "minecraft:sticky_piston"));
     } else if name == "minecraft:lectern" {
         // Java sends the book only to the reader; any book shows on the stand.
-        let has_book = state.value("has_book") == Some("true");
+        let has_book = state.flag(HAS_BOOK);
         c.string("id", "Lectern")
             .byte("hasBook", u8::from(has_book));
         if has_book {
@@ -485,7 +493,7 @@ pub fn piston_facing(state: u32) -> Option<u8> {
     {
         return None;
     }
-    s.value("facing").and_then(facing_id)
+    s.get(FACING).map(facing_id)
 }
 
 /// The unit vector of a 3D direction id (down, up, north, south, west, east).
@@ -510,7 +518,7 @@ pub fn extended_piston(state: u32) -> bool {
                 s.block().name(),
                 "minecraft:piston" | "minecraft:sticky_piston"
             )
-            && s.value("extended") == Some("true")
+            && s.flag(EXTENDED)
     })
 }
 
@@ -570,7 +578,7 @@ mod tests {
             let block = soulshale_data::block::BlockId::by_name(name).unwrap();
             let mut s = block.default_state();
             for (k, v) in props {
-                s = s.with(k, v).unwrap();
+                s = s.with_by_name(k, v).unwrap();
             }
             u32::from(s.0)
         };

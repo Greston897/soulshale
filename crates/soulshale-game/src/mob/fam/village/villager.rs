@@ -9,6 +9,7 @@
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::OCCUPIED;
 use soulshale_data::item::ids as items;
 use soulshale_nbt::Compound;
 use soulshale_world::entity::{EntityId, Pose};
@@ -935,7 +936,7 @@ pub fn start_sleeping(t: &mut Tick<'_, '_>, bed: BlockPos) -> bool {
         f64::from(bed.y) + h + 0.125,
         f64::from(bed.z) + 0.5,
     );
-    if let Some(occupied) = state.with("occupied", "true") {
+    if let Some(occupied) = state.with(OCCUPIED, true) {
         t.cx.actions.push(WorldAction::SetBlock(
             bed,
             occupied,
@@ -962,13 +963,13 @@ pub fn stop_sleeping(t: &mut Tick<'_, '_>) {
     if t.level.is_loaded(bed) {
         let state = t.level.block(bed);
         if is_villager_bed(state) {
-            if let Some(free) = state.with("occupied", "false") {
+            if let Some(free) = state.with(OCCUPIED, false) {
                 t.cx.actions
                     .push(WorldAction::SetBlock(bed, free, crate::level::update::ALL));
             }
-            let forward =
-                <BlockState as soulshale_worldgen::behaviour::StateExt>::direction(state, "facing")
-                    .unwrap_or(soulshale_base::Direction::North);
+            let forward = state
+                .get(soulshale_data::block::property::FACING)
+                .unwrap_or(soulshale_base::Direction::North);
             let yaw = t.core().rot().y_rot;
             let dims = crate::mob::kinds::mob_dimensions(t.mob_ref());
             let stand =

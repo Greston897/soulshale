@@ -11,7 +11,7 @@ use std::path::PathBuf;
 fn state(name: &str, props: &[(&str, &str)]) -> BlockState {
     let mut s = BlockId::by_name(name).expect("block").default_state();
     for (k, v) in props {
-        s = s.with(k, v).expect("property");
+        s = s.with_by_name(k, v).expect("property");
     }
     s
 }

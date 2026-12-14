@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::{Result, read, read_json};
 
+mod block_props;
 mod datafix;
 
 const HEADER: &str =
@@ -235,6 +236,7 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
     };
     let BlockList {
         props,
+        handles,
         infos,
         sound_types,
         mut block_facts,
@@ -255,7 +257,8 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
     let mut tables = state_tables(&blocks, &block_facts, &state_block)?;
 
     let mut o = String::from(HEADER);
-    o.push_str("\nuse crate::block::{BlockId, BlockInfo, CollisionGrid, PropertyInfo, SoundType, StateMisc};\n\n");
+    o.push_str("\nuse crate::block::{BlockId, BlockInfo, CollisionGrid, PropertyInfo, PropertySlot, SoundType, StateMisc};\n\n");
+    handles.write(&mut o);
     let mut kinds: Vec<String> = blocks.iter().map(|b| kind_of(b).to_owned()).collect();
     kinds.sort();
     kinds.dedup();
@@ -304,15 +307,16 @@ fn blocks(data: &Path, regs: &Value) -> Result<String> {
         "pub static PROPERTIES: [PropertyInfo; {}] = [",
         props.len()
     );
-    for (name, values) in &props {
+    for (p, (name, values)) in props.iter().enumerate() {
         let _ = writeln!(
             o,
-            "    PropertyInfo {{ name: {name:?}, values: &[{}] }},",
+            "    PropertyInfo {{ name: {name:?}, values: &[{}], {} }},",
             values
                 .iter()
                 .map(|v| format!("{v:?}"))
                 .collect::<Vec<_>>()
-                .join(", ")
+                .join(", "),
+            handles.tables(p)
         );
     }
     let _ = writeln!(
@@ -438,6 +442,7 @@ fn write_state_tables(
 /// distinct sound types and each state's block and facts.
 struct BlockList {
     props: Vec<(String, Vec<String>)>,
+    handles: block_props::Handles,
     infos: String,
     sound_types: Vec<String>,
     block_facts: Vec<serde_json::Map<String, Value>>,
@@ -452,7 +457,8 @@ fn block_list(blocks: &[Value], regs: &Value) -> Result<BlockList> {
 
     let mut props: Vec<(String, Vec<String>)> = Vec::new();
     let mut prop_index: HashMap<(String, Vec<String>), usize> = HashMap::new();
-    let mut infos = String::new();
+    let mut infos = Vec::new();
+    let mut block_pidx = Vec::new();
     let mut block_facts = Vec::new();
     let mut state_block = Vec::new();
     for (id, b) in blocks.iter().enumerate() {
@@ -483,10 +489,11 @@ fn block_list(blocks: &[Value], regs: &Value) -> Result<BlockList> {
             }
         };
         let count = num(&b["state_count"])?;
+        let mut info = String::new();
         let _ = writeln!(
-            infos,
+            info,
             "    BlockInfo {{ name: {name:?}, first_state: {}, state_count: {count}, default_state: {}, \
-             properties: &[{}], hardness: {}, blast_resistance: {}, friction: {}, speed_factor: {}, \
+             properties: &[{}], slots: &[@SLOTS@], hardness: {}, blast_resistance: {}, friction: {}, speed_factor: {}, \
              jump_factor: {}, max_horizontal_offset: {}, max_vertical_offset: {}, dynamic_shape: {}, \
              interactable: {}, item: {}, block_entity: {}, kind: BlockKind::{}, sound: {} }},",
             num(&b["first_state"])?,
@@ -514,15 +521,23 @@ fn block_list(blocks: &[Value], regs: &Value) -> Result<BlockList> {
                 }
             },
         );
+        infos.push(info);
+        block_pidx.push(pidx);
         let facts = b["facts"].as_object().ok_or("block facts")?.clone();
         for _ in 0..count {
             state_block.push(id);
             block_facts.push(facts.clone());
         }
     }
+    let handles = block_props::Handles::new(&props)?;
+    let mut all = String::new();
+    for (info, pidx) in infos.iter().zip(&block_pidx) {
+        all.push_str(&info.replace("@SLOTS@", &handles.slots(&props, pidx)?));
+    }
     Ok(BlockList {
         props,
-        infos,
+        handles,
+        infos: all,
         sound_types,
         block_facts,
         state_block,

@@ -8,6 +8,7 @@
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction};
+use soulshale_data::block::property::{ATTACHED, DISARMED, FACING, POWERED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 use soulshale_worldgen::behaviour::StateExt;
@@ -58,7 +59,7 @@ fn wire_affect_neighbors_after_removal(
     moved: bool,
 ) {
     if !moved {
-        update_source(level, pos, state.set_flag("powered", true));
+        update_source(level, pos, state.set(POWERED, true));
     }
 }
 
@@ -75,7 +76,7 @@ pub fn wire_player_will_destroy(
     if holding_shears && state.is(ids::TRIPWIRE) {
         level.set_block(
             pos,
-            state.set_flag("disarmed", true),
+            state.set(DISARMED, true),
             update::INVISIBLE | update::SKIP_BLOCK_ENTITY_SIDEEFFECTS,
         );
         level.game_event_at(player, crate::level::game_event::events().shear, pos);
@@ -89,7 +90,7 @@ fn update_source(level: &mut Level, pos: BlockPos, state: BlockState) {
             let test = step(pos, direction, i);
             let block = level.block(test);
             if block.is(ids::TRIPWIRE_HOOK) {
-                if block.direction("facing") == Some(direction.opposite()) {
+                if block.get(FACING) == Some(direction.opposite()) {
                     calculate_state(level, test, block, false, true, i, Some(state));
                 }
                 break;
@@ -118,7 +119,7 @@ fn wire_tick(level: &mut Level, _state: BlockState, pos: BlockPos) {
     if powered(level.block(pos)) {
         // `checkPressed(level, pos)`: the entities in the string's shape bounds.
         let state = level.block(pos);
-        let aabb = wire_bounds(pos, state.flag("attached"));
+        let aabb = wire_bounds(pos, state.flag(ATTACHED));
         let store = &level.entities.store;
         let mut pressed = false;
         store.for_each_in(&aabb, false, |id| {
@@ -147,7 +148,7 @@ fn check_pressed_with(level: &mut Level, pos: BlockPos, should_be_pressed: bool)
     let mut state = level.block(pos);
     let was_pressed = powered(state);
     if should_be_pressed != was_pressed {
-        state = state.set_flag("powered", should_be_pressed);
+        state = state.set(POWERED, should_be_pressed);
         level.set_block_and_update(pos, state);
         update_source(level, pos, state);
     }
@@ -181,11 +182,11 @@ fn calculate_state(
     wire_source: i32,
     wire_source_state: Option<BlockState>,
 ) {
-    let Some(direction) = state.direction("facing") else {
+    let Some(direction) = state.get(FACING) else {
         return;
     };
-    let was_attached = state.flag("attached");
-    let was_powered = state.flag("powered");
+    let was_attached = state.flag(ATTACHED);
+    let was_powered = state.flag(POWERED);
     let block = state.block();
     let mut attached = !being_destroyed;
     let mut powered_now = false;
@@ -195,7 +196,7 @@ fn calculate_state(
         let test = step(pos, direction, i);
         let mut wire = level.block(test);
         if wire.is(ids::TRIPWIRE_HOOK) {
-            if wire.direction("facing") == Some(direction.opposite()) {
+            if wire.get(FACING) == Some(direction.opposite()) {
                 receiver = i;
             }
             break;
@@ -207,8 +208,8 @@ fn calculate_state(
             if i == wire_source {
                 wire = wire_source_state.unwrap_or(wire);
             }
-            let armed = !wire.flag("disarmed");
-            let wire_powered = wire.flag("powered");
+            let armed = !wire.flag(DISARMED);
+            let wire_powered = wire.flag(POWERED);
             powered_now |= armed && wire_powered;
             wires[jcast::index(i)] = Some(wire);
             if i == wire_source {
@@ -221,12 +222,12 @@ fn calculate_state(
     powered_now &= attached;
     let new_state = block
         .default_state()
-        .set_flag("attached", attached)
-        .set_flag("powered", powered_now);
+        .set(ATTACHED, attached)
+        .set(POWERED, powered_now);
     if receiver > 0 {
         let test = step(pos, direction, receiver);
         let opposite = direction.opposite();
-        level.set_block_and_update(test, new_state.set_direction("facing", opposite));
+        level.set_block_and_update(test, new_state.set(FACING, opposite));
         notify_neighbors(level, block, test, opposite);
         if !level.block(pos).is(ids::TRIPWIRE_HOOK) {
             on_removed(level, new_state, pos);
@@ -243,7 +244,7 @@ fn calculate_state(
     }
     emit_state(level, pos, attached, powered_now, was_attached, was_powered);
     if !being_destroyed {
-        level.set_block_and_update(pos, new_state.set_direction("facing", direction));
+        level.set_block_and_update(pos, new_state.set(FACING, direction));
         if can_update {
             notify_neighbors(level, block, pos, direction);
         }
@@ -260,7 +261,7 @@ fn calculate_state(
             let over_hook =
                 current.is(ids::TRIPWIRE_HOOK) && level.settings.exploits.string_duplication;
             if current.is(ids::TRIPWIRE) || over_hook {
-                level.set_block_and_update(test, wire.set_flag("attached", attached));
+                level.set_block_and_update(test, wire.set(ATTACHED, attached));
             }
         }
     }
@@ -348,12 +349,12 @@ fn hook_affect_neighbors_after_removal(
 
 /// `onRemoved(state, level, pos)`.
 fn on_removed(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let attached = state.flag("attached");
-    let is_powered = state.flag("powered");
+    let attached = state.flag(ATTACHED);
+    let is_powered = state.flag(POWERED);
     if attached || is_powered {
         calculate_state(level, pos, state, true, false, -1, None);
     }
-    if is_powered && let Some(facing) = state.direction("facing") {
+    if is_powered && let Some(facing) = state.get(FACING) {
         notify_neighbors(level, state.block(), pos, facing);
     }
 }
@@ -370,7 +371,7 @@ fn hook_direct_signal(
     _pos: BlockPos,
     direction: Direction,
 ) -> i32 {
-    if powered(state) && state.direction("facing") == Some(direction) {
+    if powered(state) && state.get(FACING) == Some(direction) {
         15
     } else {
         0

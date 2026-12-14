@@ -223,7 +223,7 @@ fn map_state(data_version: u32, line: &str) -> (Option<u16>, bool) {
     let mut state = block.default_state();
     let mut exact = name == block.name();
     for (key, value) in &properties {
-        match state.with(key, value) {
+        match state.with_by_name(key, value) {
             Some(with) => state = with,
             None => exact = false,
         }
@@ -414,7 +414,7 @@ pub(crate) mod tests {
     #[test]
     fn states_keep_the_properties_the_block_still_has() {
         let block = BlockId::by_name("minecraft:oak_log").unwrap();
-        let x = block.default_state().with("axis", "x").unwrap();
+        let x = block.default_state().with_by_name("axis", "x").unwrap();
         assert_eq!(
             map_state(DATA_VERSION.cast_unsigned(), "minecraft:oak_log[axis=x]"),
             (Some(x.0), true)

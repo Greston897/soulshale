@@ -3,6 +3,7 @@
 use super::super::physics::Blocks;
 use super::PathType;
 use soulshale_base::BlockPos;
+use soulshale_data::block::property::{LAYERS, LIT, OPEN, WATERLOGGED};
 use soulshale_data::block::{BlockState, STATE_COUNT, flags, ids};
 use soulshale_worldgen::behaviour::{Class, class_of_block};
 use std::sync::OnceLock;
@@ -90,24 +91,18 @@ fn compute_pathfindable(state: BlockState, ty: Computation) -> bool {
         return false;
     }
     let block = state.block();
-    let open = state.value("open") == Some("true");
+    let open = state.get(OPEN) == Some(true);
     let water = super::super::is_water(state);
     let full = state.has(flags::COLLISION_FULL_BLOCK);
     match class_of_block(block) {
         Class::Door | Class::FenceGate => ty != Computation::Water && open,
         Class::TrapDoor => match ty {
-            Computation::Water => state.value("waterlogged") == Some("true"),
+            Computation::Water => state.get(WATERLOGGED) == Some(true),
             _ => open,
         },
         Class::Liquid => !block.name().ends_with("lava"),
         Class::Slab | Class::Shelf | Class::CopperGolemStatue => ty == Computation::Water && water,
-        Class::SnowLayer => {
-            ty == Computation::Land
-                && state
-                    .value("layers")
-                    .and_then(|l| l.parse::<u8>().ok())
-                    .is_some_and(|l| l < 5)
-        }
+        Class::SnowLayer => ty == Computation::Land && state.get(LAYERS).is_some_and(|l| l < 5),
         _ if block == ids::POWDER_SNOW => true,
         _ => match ty {
             Computation::Water => water,
@@ -173,12 +168,12 @@ fn compute_state_type(state: BlockState) -> PathType {
         || block == ids::SOUL_FIRE
         || block == ids::MAGMA_BLOCK
         || block == ids::LAVA_CAULDRON
-        || (class == Class::Campfire && state.value("lit") == Some("true"));
+        || (class == Class::Campfire && state.get(LIT) == Some(true));
     if burning {
         return PathType::Fire;
     }
     if class == Class::Door {
-        if state.value("open") == Some("true") {
+        if state.get(OPEN) == Some(true) {
             return PathType::DoorOpen;
         }
         return if name == "minecraft:iron_door" {
@@ -198,7 +193,7 @@ fn compute_state_type(state: BlockState) -> PathType {
     }
     if class == Class::Fence
         || class == Class::Wall
-        || (class == Class::FenceGate && state.value("open") != Some("true"))
+        || (class == Class::FenceGate && state.get(OPEN) != Some(true))
     {
         return PathType::Fence;
     }

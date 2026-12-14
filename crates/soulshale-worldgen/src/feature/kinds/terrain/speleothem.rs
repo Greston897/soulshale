@@ -8,10 +8,12 @@ use soulshale_base::math::{clamped_map, cos, d2i, floor, java_max, sin};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::property::{ATTACHED, THICKNESS, VERTICAL_DIRECTION, WATERLOGGED};
+use soulshale_data::block::values::DripstoneThickness;
 use soulshale_data::block::{BlockId, BlockState, ids};
 
 use super::column::Column;
-use super::{HORIZONTAL, direction_name, is, is_water, random_direction, state_field};
+use super::{HORIZONTAL, is, is_water, random_direction, state_field};
 use crate::Error;
 use crate::blocks::{BlockSet, parse_block_state};
 use crate::carver::providers::{
@@ -24,11 +26,11 @@ use crate::feature::{
 use crate::mth::{clamp_f, sqrt_f};
 
 /// `SpeleothemThickness` property values.
-const TIP_MERGE: &str = "tip_merge";
-const TIP: &str = "tip";
-const FRUSTUM: &str = "frustum";
-const MIDDLE: &str = "middle";
-const BASE: &str = "base";
+const TIP_MERGE: DripstoneThickness = DripstoneThickness::TipMerge;
+const TIP: DripstoneThickness = DripstoneThickness::Tip;
+const FRUSTUM: DripstoneThickness = DripstoneThickness::Frustum;
+const MIDDLE: DripstoneThickness = DripstoneThickness::Middle;
+const BASE: DripstoneThickness = DripstoneThickness::Base;
 
 /// The blocks a speleothem feature works with (`baseBlock`, `pointedBlock`,
 /// `replaceableBlocks`).
@@ -64,12 +66,10 @@ impl SpeleothemBlocks {
     }
 
     /// `SpeleothemUtils.createPointedBlock`.
-    fn pointed_block(&self, direction: Direction, thickness: &str) -> BlockState {
+    fn pointed_block(&self, direction: Direction, thickness: DripstoneThickness) -> BlockState {
         let state = self.pointed.default_state();
-        let state = state
-            .with("vertical_direction", direction_name(direction))
-            .unwrap_or(state);
-        state.with("thickness", thickness).unwrap_or(state)
+        let state = state.with(VERTICAL_DIRECTION, direction).unwrap_or(state);
+        state.set(THICKNESS, thickness)
     }
 
     /// `SpeleothemUtils.growSpeleothem`: builds the column base to tip if the block behind the
@@ -88,19 +88,14 @@ impl SpeleothemBlocks {
         }
         let mut pos = start;
         let mut first = true;
-        let mut place = |thickness: &str, level: &mut WorldGenRegion<'_>| {
+        let mut place = |thickness: DripstoneThickness, level: &mut WorldGenRegion<'_>| {
             let mut state = self.pointed_block(tip_direction, thickness);
             // `BaseBlockTransformer.SET_ATTACHED` on the column's base (26.4).
             if std::mem::replace(&mut first, false) && attach_base {
-                state = state.with("attached", "true").unwrap_or(state);
+                state = state.set(ATTACHED, true);
             }
             if is(state, self.pointed) {
-                let water = if is_water(level.fluid(pos)) {
-                    "true"
-                } else {
-                    "false"
-                };
-                state = state.with("waterlogged", water).unwrap_or(state);
+                state = state.set(WATERLOGGED, is_water(level.fluid(pos)));
             }
             level.set_block(pos, state, flags::CLIENTS);
             pos = pos.relative(tip_direction);

@@ -10,6 +10,7 @@
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::DRAG;
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity, Rotation};
@@ -609,7 +610,7 @@ pub fn bubble_columns(
     };
     let (pos, dims, aabb) = (e.pos(), e.dims(), e.aabb());
     let mut columns: Vec<(BlockPos, bool)> = Vec::new();
-    let drag_down = |state: BlockState| state.value("drag") == Some("true");
+    let drag_down = |state: BlockState| state.get(DRAG) == Some(true);
     match from {
         Some(from) => {
             let way = [crate::survival::inside::Movement::plain(from, pos)];

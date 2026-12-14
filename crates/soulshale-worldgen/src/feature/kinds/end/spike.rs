@@ -4,6 +4,7 @@
 //! bedrock and fire under and in it.
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::{EAST, NORTH, SOUTH, WEST};
 use std::sync::LazyLock;
 
 use serde_json::Value;
@@ -13,7 +14,7 @@ use soulshale_data::block::{BlockState, ids};
 
 use crate::Error;
 use crate::blocks::BlockSet;
-use crate::feature::kinds::vegetation::util::{parse_block_pos, shuffle, with_bool};
+use crate::feature::kinds::vegetation::util::{parse_block_pos, shuffle};
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{FeatureContext, FeatureParser, FeatureType, bool_or, field, int_or};
 
@@ -77,10 +78,10 @@ pub fn spikes_for_seed(seed: i64) -> [EndSpike; NUMBER_OF_SPIKES] {
 static IRON_BARS: LazyLock<[BlockState; 16]> = LazyLock::new(|| {
     std::array::from_fn(|mask| {
         let bars = ids::IRON_BARS.default_state();
-        let bars = with_bool(bars, "north", mask & 1 != 0);
-        let bars = with_bool(bars, "south", mask & 2 != 0);
-        let bars = with_bool(bars, "west", mask & 4 != 0);
-        with_bool(bars, "east", mask & 8 != 0)
+        let bars = bars.set(NORTH, mask & 1 != 0);
+        let bars = bars.set(SOUTH, mask & 2 != 0);
+        let bars = bars.set(WEST, mask & 4 != 0);
+        bars.set(EAST, mask & 8 != 0)
     })
 });
 

@@ -257,7 +257,7 @@ pub fn read_block_state(c: &Compound) -> BlockState {
     if let Some(Tag::Compound(props)) = c.get("Properties") {
         for (key, value) in props.iter() {
             if let Tag::String(value) = value {
-                state = state.with(key, value).unwrap_or(state);
+                state = state.with_by_name(key, value).unwrap_or(state);
             }
         }
     }
@@ -278,7 +278,7 @@ pub fn read_state_codec(tag: &Tag) -> Option<BlockState> {
                 if let Some(Tag::Compound(props)) = c.get("properties") {
                     for (key, value) in props.iter() {
                         if let Tag::String(value) = value {
-                            state = state.with(key, value).unwrap_or(state);
+                            state = state.with_by_name(key, value).unwrap_or(state);
                         }
                     }
                 }

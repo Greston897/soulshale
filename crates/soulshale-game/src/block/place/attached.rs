@@ -2,7 +2,13 @@
 //! multiface blocks, candles, …
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{
+    ATTACHED, ATTACHMENT, CANDLES, EAST, FACE, FACING, NORTH, PICKLES, POWERED, ROTATION, SOUTH,
+    THICKNESS, UP, VERTICAL_DIRECTION, WATERLOGGED, WEST,
+};
+use soulshale_data::block::values::{AttachFace, BellAttachType, DripstoneThickness};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, Shape, ids};
+use soulshale_worldgen::behaviour::direction_property;
 
 use super::tags;
 use super::util::{self, DirExt, HORIZONTAL, StateExt, Support};
@@ -21,16 +27,16 @@ pub(super) fn state_for_placement(
         // `WallTorchBlock`; `RedstoneWallTorchBlock` takes the facing of `Blocks.WALL_TORCH`'s
         // placement, which has the same survival rule.
         K::WallTorchBlock | K::RedstoneWallTorchBlock => first_horizontal(ctx, |direction| {
-            let state = default.set_dir("facing", direction.opposite());
+            let state = default.set(FACING, direction.opposite());
             wall_torch_survives(level, pos, direction.opposite()).then_some(state)
         }),
         K::StandingSignBlock => Some(util::waterlogged(
-            default.set_int("rotation", util::rotation_segment(ctx.rotation() + 180.0)),
+            default.set(ROTATION, util::rotation_segment(ctx.rotation() + 180.0)),
             ctx,
             level,
         )),
         K::WallSignBlock => first_horizontal(ctx, |direction| {
-            let state = default.set_dir("facing", direction.opposite());
+            let state = default.set(FACING, direction.opposite());
             can_survive(state, pos, level).then(|| util::waterlogged(state, ctx, level))
         }),
         K::CeilingHangingSignBlock => Some(ceiling_hanging_sign_placement(default, ctx, level)),
@@ -38,7 +44,7 @@ pub(super) fn state_for_placement(
             let mut state = default;
             for direction in ctx.nearest_looking_directions() {
                 if direction.is_horizontal() && direction.axis() != ctx.face.axis() {
-                    state = state.set_dir("facing", direction.opposite());
+                    state = state.set(FACING, direction.opposite());
                     if can_survive(state, pos, level)
                         && wall_hanging_sign_can_place(state, pos, level)
                     {
@@ -49,28 +55,27 @@ pub(super) fn state_for_placement(
             None
         }
         K::BannerBlock => {
-            Some(default.set_int("rotation", util::rotation_segment(ctx.rotation() + 180.0)))
+            Some(default.set(ROTATION, util::rotation_segment(ctx.rotation() + 180.0)))
         }
         K::WallBannerBlock => first_horizontal(ctx, |direction| {
-            let state = default.set_dir("facing", direction.opposite());
+            let state = default.set(FACING, direction.opposite());
             can_survive(state, pos, level).then_some(state)
         }),
         // `AbstractSkullBlock` + `SkullBlock`.
         K::SkullBlock | K::WitherSkullBlock | K::PlayerHeadBlock => Some(
             default
-                .set_bool("powered", super::signal::has_neighbor_signal(level, pos))
-                .set_int("rotation", util::rotation_segment(ctx.rotation())),
+                .set(POWERED, super::signal::has_neighbor_signal(level, pos))
+                .set(ROTATION, util::rotation_segment(ctx.rotation())),
         ),
         // `AbstractSkullBlock` + `WallSkullBlock`.
         K::WallSkullBlock
         | K::WitherWallSkullBlock
         | K::PlayerWallHeadBlock
         | K::PiglinWallSkullBlock => {
-            let mut state =
-                default.set_bool("powered", super::signal::has_neighbor_signal(level, pos));
+            let mut state = default.set(POWERED, super::signal::has_neighbor_signal(level, pos));
             for direction in ctx.nearest_looking_directions() {
                 if direction.is_horizontal() {
-                    state = state.set_dir("facing", direction.opposite());
+                    state = state.set(FACING, direction.opposite());
                     if !super::can_be_replaced(level.state(pos.relative(direction)), ctx) {
                         return Some(state);
                     }
@@ -84,18 +89,18 @@ pub(super) fn state_for_placement(
                 let state = if direction.is_vertical() {
                     default
                         .set(
-                            "face",
+                            FACE,
                             if direction == Direction::Up {
-                                "ceiling"
+                                AttachFace::Ceiling
                             } else {
-                                "floor"
+                                AttachFace::Floor
                             },
                         )
-                        .set_dir("facing", ctx.horizontal_direction())
+                        .set(FACING, ctx.horizontal_direction())
                 } else {
                     default
-                        .set("face", "wall")
-                        .set_dir("facing", direction.opposite())
+                        .set(FACE, AttachFace::Wall)
+                        .set(FACING, direction.opposite())
                 };
                 if can_survive(state, pos, level) {
                     return Some(state);
@@ -107,19 +112,17 @@ pub(super) fn state_for_placement(
         K::EndRodBlock => {
             let face = ctx.face;
             let behind = level.state(pos.relative(face.opposite()));
-            let facing = if behind.is(block) && behind.get_dir("facing") == Some(face) {
+            let facing = if behind.is(block) && behind.get(FACING) == Some(face) {
                 face.opposite()
             } else {
                 face
             };
-            Some(default.set_dir("facing", facing))
+            Some(default.set(FACING, facing))
         }
         K::LightningRodBlock
         | K::WeatheringLightningRodBlock
         | K::AmethystClusterBlock
-        | K::IceCrystalBlock => {
-            Some(util::waterlogged(default, ctx, level).set_dir("facing", ctx.face))
-        }
+        | K::IceCrystalBlock => Some(util::waterlogged(default, ctx, level).set(FACING, ctx.face)),
         _ => state_for_placement_more(block, ctx, level),
     }
 }
@@ -136,15 +139,13 @@ fn state_for_placement_more(
     let pos = ctx.pos;
     match block.info().kind {
         K::CocoaBlock => first_horizontal(ctx, |direction| {
-            let state = default.set_dir("facing", direction);
+            let state = default.set(FACING, direction);
             can_survive(state, pos, level).then_some(state)
         }),
         K::TripWireHookBlock => {
-            let default = default
-                .set_bool("powered", false)
-                .set_bool("attached", false);
+            let default = default.set(POWERED, false).set(ATTACHED, false);
             first_horizontal(ctx, |direction| {
-                let state = default.set_dir("facing", direction.opposite());
+                let state = default.set(FACING, direction.opposite());
                 can_survive(state, pos, level).then_some(state)
             })
         }
@@ -152,12 +153,12 @@ fn state_for_placement_more(
             let mut state = default;
             for direction in HORIZONTAL {
                 let connect = tripwire_connects_to(level.state(pos.relative(direction)), direction);
-                state = state.set_bool(direction.name(), connect);
+                state = state.set(direction_property(direction), connect);
             }
             Some(state)
         }
         K::ShelfMushroomBlock => first_horizontal(ctx, |direction| {
-            let state = default.set_dir("facing", direction.opposite());
+            let state = default.set(FACING, direction.opposite());
             can_survive(state, pos, level).then_some(state)
         }),
         K::PointedDripstoneBlock | K::SulfurSpikeBlock => {
@@ -166,11 +167,11 @@ fn state_for_placement_more(
         // `IcicleBlock.getStateForPlacement`: `attached` at the root of a stalactite or a
         // stalagmite.
         K::IcicleBlock => speleothem_placement(block, default, ctx, level).map(|state| {
-            let behind = match state.get_dir("vertical_direction") {
+            let behind = match state.get(VERTICAL_DIRECTION) {
                 Some(Direction::Down) => util::above(pos),
                 _ => util::below(pos),
             };
-            state.set_bool("attached", !level.state(behind).is(block))
+            state.set(ATTACHED, !level.state(behind).is(block))
         }),
         K::MultifaceBlock | K::GlowLichenBlock | K::SculkVeinBlock => {
             let old = level.state(pos);
@@ -184,10 +185,10 @@ fn state_for_placement_more(
             let result = if clicked_vine { clicked } else { default };
             for direction in ctx.nearest_looking_directions() {
                 if direction != Direction::Down {
-                    let face = direction.name();
-                    let occupied = clicked_vine && clicked.get_bool(face);
+                    let face = direction_property(direction);
+                    let occupied = clicked_vine && clicked.flag(face);
                     if !occupied && vine_can_support_at_face(block, level, pos, direction) {
-                        return Some(result.set_bool(face, true));
+                        return Some(result.set(face, true));
                     }
                 }
             }
@@ -213,8 +214,8 @@ fn state_for_placement_more(
             let existing = level.state(pos);
             if existing.is(block) {
                 // `state.cycle(CANDLES)`.
-                let next = existing.get_int("candles") % 4 + 1;
-                Some(existing.set_int("candles", next))
+                let next = existing.get(CANDLES).unwrap_or(0) % 4 + 1;
+                Some(existing.set(CANDLES, next))
             } else {
                 Some(util::waterlogged(default, ctx, level))
             }
@@ -222,7 +223,7 @@ fn state_for_placement_more(
         K::SeaPickleBlock => {
             let existing = level.state(pos);
             if existing.is(block) {
-                Some(existing.set_int("pickles", (existing.get_int("pickles") + 1).min(4)))
+                Some(existing.set(PICKLES, (existing.get(PICKLES).unwrap_or(0) + 1).min(4)))
             } else {
                 Some(util::waterlogged(default, ctx, level))
             }
@@ -241,14 +242,14 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         K::TorchBlock | K::RedstoneTorchBlock => {
             util::can_support_center(level, util::below(pos), Direction::Up)
         }
-        K::WallTorchBlock | K::RedstoneWallTorchBlock => match state.get_dir("facing") {
+        K::WallTorchBlock | K::RedstoneWallTorchBlock => match state.get(FACING) {
             Some(facing) => wall_torch_survives(level, pos, facing),
             None => false,
         },
         K::StandingSignBlock | K::BannerBlock | K::CandleCakeBlock => {
             level.state(util::below(pos)).is_solid()
         }
-        K::WallSignBlock | K::WallBannerBlock => match state.get_dir("facing") {
+        K::WallSignBlock | K::WallBannerBlock => match state.get(FACING) {
             Some(facing) => level.state(pos.relative(facing.opposite())).is_solid(),
             None => false,
         },
@@ -267,7 +268,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
             }
         }
         K::AmethystClusterBlock | K::IceCrystalBlock | K::ShelfMushroomBlock => {
-            match state.get_dir("facing") {
+            match state.get(FACING) {
                 Some(facing) => util::sturdy(
                     level,
                     pos.relative(facing.opposite()),
@@ -277,11 +278,11 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
                 None => false,
             }
         }
-        K::CocoaBlock => match state.get_dir("facing") {
+        K::CocoaBlock => match state.get(FACING) {
             Some(facing) => tags::SUPPORTS_COCOA.has(level.state(pos.relative(facing))),
             None => false,
         },
-        K::TripWireHookBlock => match state.get_dir("facing") {
+        K::TripWireHookBlock => match state.get(FACING) {
             Some(facing) => {
                 facing.is_horizontal()
                     && util::sturdy(
@@ -294,7 +295,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
             None => false,
         },
         K::PointedDripstoneBlock | K::SulfurSpikeBlock | K::IcicleBlock => {
-            match state.get_dir("vertical_direction") {
+            match state.get(VERTICAL_DIRECTION) {
                 Some(tip) => speleothem_valid_placement(state.block(), level, pos, tip),
                 None => false,
             }
@@ -302,7 +303,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         K::MultifaceBlock | K::GlowLichenBlock | K::SculkVeinBlock => {
             let mut has_face = false;
             for direction in Direction::ALL {
-                if state.get_bool(direction.name()) {
+                if state.flag(direction_property(direction)) {
                     if !multiface_can_attach_at(level, pos, direction) {
                         return false;
                     }
@@ -352,7 +353,7 @@ pub(super) fn can_be_replaced(state: BlockState, ctx: &PlaceContext) -> bool {
             !util::holds_item_of(ctx, block)
                 || Direction::ALL
                     .iter()
-                    .any(|direction| !state.get_bool(direction.name()))
+                    .any(|&direction| !state.flag(direction_property(direction)))
         }
         // The clicked state is the state at the placement position, i.e. `state`.
         K::VineBlock => vine_count_faces(state) < 5,
@@ -366,11 +367,15 @@ pub(super) fn can_be_replaced(state: BlockState, ctx: &PlaceContext) -> bool {
             !(result && util::holds_item_of(ctx, head)) && result
         }
         K::CandleBlock => {
-            (!ctx.sneaking && util::holds_item_of(ctx, block) && state.get_int("candles") < 4)
+            (!ctx.sneaking
+                && util::holds_item_of(ctx, block)
+                && state.get(CANDLES).unwrap_or(0) < 4)
                 || util::default_can_be_replaced(state, ctx)
         }
         K::SeaPickleBlock => {
-            (!ctx.sneaking && util::holds_item_of(ctx, block) && state.get_int("pickles") < 4)
+            (!ctx.sneaking
+                && util::holds_item_of(ctx, block)
+                && state.get(PICKLES).unwrap_or(0) < 4)
                 || util::default_can_be_replaced(state, ctx)
         }
         _ => util::default_can_be_replaced(state, ctx),
@@ -394,7 +399,7 @@ pub(super) fn wall_hanging_sign_can_place(
     pos: BlockPos,
     level: &dyn BlockReader,
 ) -> bool {
-    let Some(facing) = state.get_dir("facing") else {
+    let Some(facing) = state.get(FACING) else {
         return false;
     };
     let clockwise = facing.clockwise();
@@ -402,7 +407,7 @@ pub(super) fn wall_hanging_sign_can_place(
     let can_attach_to = |attach_pos: BlockPos, attach_face: Direction| {
         let attach = level.state(attach_pos);
         if tags::WALL_HANGING_SIGNS.has(attach) {
-            attach.get_dir("facing").map(DirExt::axis) == Some(facing.axis())
+            attach.get(FACING).map(DirExt::axis) == Some(facing.axis())
         } else {
             attach.sturdy(attach_face, Support::Full)
         }
@@ -444,22 +449,19 @@ fn can_attach(level: &dyn BlockReader, pos: BlockPos, direction: Direction) -> b
 
 /// `FaceAttachedHorizontalDirectionalBlock.getConnectedDirection`.
 fn face_connected_direction(state: BlockState) -> Direction {
-    match state.get("face") {
-        Some("ceiling") => Direction::Down,
-        Some("floor") => Direction::Up,
-        _ => state.get_dir("facing").unwrap_or(Direction::North),
+    match state.get(FACE) {
+        Some(AttachFace::Ceiling) => Direction::Down,
+        Some(AttachFace::Floor) => Direction::Up,
+        _ => state.get(FACING).unwrap_or(Direction::North),
     }
 }
 
 /// `BellBlock.getConnectedDirection`.
 fn bell_connected_direction(state: BlockState) -> Direction {
-    match state.get("attachment") {
-        Some("floor") => Direction::Up,
-        Some("ceiling") => Direction::Down,
-        _ => state
-            .get_dir("facing")
-            .unwrap_or(Direction::North)
-            .opposite(),
+    match state.get(ATTACHMENT) {
+        Some(BellAttachType::Floor) => Direction::Up,
+        Some(BellAttachType::Ceiling) => Direction::Down,
+        _ => state.get(FACING).unwrap_or(Direction::North).opposite(),
     }
 }
 
@@ -475,14 +477,14 @@ fn bell_placement(
     if axis == util::Axis::Y {
         let state = default
             .set(
-                "attachment",
+                ATTACHMENT,
                 if face == Direction::Down {
-                    "ceiling"
+                    BellAttachType::Ceiling
                 } else {
-                    "floor"
+                    BellAttachType::Floor
                 },
             )
-            .set_dir("facing", ctx.horizontal_direction());
+            .set(FACING, ctx.horizontal_direction());
         return can_survive(state, pos, level).then_some(state);
     }
     let sturdy_pair = |a: Direction, b: Direction| {
@@ -493,15 +495,26 @@ fn bell_placement(
         util::Axis::X => sturdy_pair(Direction::West, Direction::East),
         _ => sturdy_pair(Direction::North, Direction::South),
     };
-    let state = default.set_dir("facing", face.opposite()).set(
-        "attachment",
-        if double { "double_wall" } else { "single_wall" },
+    let state = default.set(FACING, face.opposite()).set(
+        ATTACHMENT,
+        if double {
+            BellAttachType::DoubleWall
+        } else {
+            BellAttachType::SingleWall
+        },
     );
     if can_survive(state, pos, level) {
         return Some(state);
     }
     let below = util::sturdy(level, util::below(pos), Direction::Up, Support::Full);
-    let state = state.set("attachment", if below { "floor" } else { "ceiling" });
+    let state = state.set(
+        ATTACHMENT,
+        if below {
+            BellAttachType::Floor
+        } else {
+            BellAttachType::Ceiling
+        },
+    );
     can_survive(state, pos, level).then_some(state)
 }
 
@@ -517,12 +530,12 @@ fn ceiling_hanging_sign_placement(
     let mut attached_to_middle =
         !util::face_full(above.collision_shape(), Direction::Down) || ctx.sneaking;
     if below_hanging_sign && !ctx.sneaking {
-        if let Some(above_facing) = above.get_dir("facing") {
+        if let Some(above_facing) = above.get(FACING) {
             if above_facing.axis() == direction.axis() {
                 attached_to_middle = false;
             }
-        } else if above.has_prop("rotation") {
-            let above_direction = match above.get_int("rotation") {
+        } else if above.has_property(ROTATION) {
+            let above_direction = match above.get(ROTATION).unwrap_or(0) {
                 0 => Some(Direction::North),
                 4 => Some(Direction::East),
                 8 => Some(Direction::South),
@@ -541,8 +554,8 @@ fn ceiling_hanging_sign_placement(
     };
     util::waterlogged(
         default
-            .set_bool("attached", attached_to_middle)
-            .set_int("rotation", rotation),
+            .set(ATTACHED, attached_to_middle)
+            .set(ROTATION, rotation),
         ctx,
         level,
     )
@@ -551,7 +564,7 @@ fn ceiling_hanging_sign_placement(
 /// `TripWireBlock.shouldConnectTo`.
 fn tripwire_connects_to(state: BlockState, direction: Direction) -> bool {
     if state.is(ids::TRIPWIRE_HOOK) {
-        state.get_dir("facing") == Some(direction.opposite())
+        state.get(FACING) == Some(direction.opposite())
     } else {
         state.is(ids::TRIPWIRE)
     }
@@ -559,7 +572,7 @@ fn tripwire_connects_to(state: BlockState, direction: Direction) -> bool {
 
 /// `SpeleothemBlock.isSpeleothemWithDirection`.
 fn speleothem_with_direction(state: BlockState, tip: Direction) -> bool {
-    tags::SPELEOTHEMS.has(state) && state.get_dir("vertical_direction") == Some(tip)
+    tags::SPELEOTHEMS.has(state) && state.get(VERTICAL_DIRECTION) == Some(tip)
 }
 
 /// `SpeleothemBlock.isValidSpeleothemPlacement`.
@@ -595,27 +608,29 @@ fn speleothem_placement(
     let base = tip.opposite();
     let in_front = level.state(pos.relative(tip));
     let thickness = if speleothem_with_direction(in_front, base) && in_front.is(block) {
-        if !merge_opposing_tips && in_front.get("thickness") != Some("tip_merge") {
-            "tip"
+        if !merge_opposing_tips && in_front.get(THICKNESS) != Some(DripstoneThickness::TipMerge) {
+            DripstoneThickness::Tip
         } else {
-            "tip_merge"
+            DripstoneThickness::TipMerge
         }
     } else if !speleothem_with_direction(in_front, tip) {
-        "tip"
-    } else if let Some("tip" | "tip_merge") = in_front.get("thickness") {
-        "frustum"
+        DripstoneThickness::Tip
+    } else if let Some(DripstoneThickness::Tip | DripstoneThickness::TipMerge) =
+        in_front.get(THICKNESS)
+    {
+        DripstoneThickness::Frustum
     } else {
         let behind = level.state(pos.relative(base));
         if speleothem_with_direction(behind, tip) {
-            "middle"
+            DripstoneThickness::Middle
         } else {
-            "base"
+            DripstoneThickness::Base
         }
     };
     Some(util::waterlogged(
         default
-            .set_dir("vertical_direction", tip)
-            .set("thickness", thickness),
+            .set(VERTICAL_DIRECTION, tip)
+            .set(THICKNESS, thickness),
         ctx,
         level,
     ))
@@ -659,27 +674,27 @@ fn multiface_state_for(
     pos: BlockPos,
     direction: Direction,
 ) -> Option<BlockState> {
-    let face = direction.name();
+    let face = direction_property(direction);
     let valid =
-        (!old.is(block) || !old.get_bool(face)) && multiface_can_attach_at(level, pos, direction);
+        (!old.is(block) || !old.flag(face)) && multiface_can_attach_at(level, pos, direction);
     if !valid {
         return None;
     }
     let state = if old.is(block) {
         old
     } else if old.fluid_state().is_source_of(util::fluid::WATER) {
-        block.default_state().set_bool("waterlogged", true)
+        block.default_state().set(WATERLOGGED, true)
     } else {
         block.default_state()
     };
-    Some(state.set_bool(face, true))
+    Some(state.set(face, true))
 }
 
 /// Number of faces of a vine (`up`, `north`, `east`, `south`, `west`).
 fn vine_count_faces(state: BlockState) -> usize {
-    ["up", "north", "east", "south", "west"]
-        .iter()
-        .filter(|face| state.get_bool(face))
+    [UP, NORTH, EAST, SOUTH, WEST]
+        .into_iter()
+        .filter(|&face| state.flag(face))
         .count()
 }
 
@@ -700,22 +715,22 @@ fn vine_can_support_at_face(
         return false;
     }
     let above = level.state(util::above(pos));
-    above.is(block) && above.get_bool(direction.name())
+    above.is(block) && above.flag(direction_property(direction))
 }
 
 /// `VineBlock.getUpdatedState`.
 fn vine_updated_state(mut state: BlockState, level: &dyn BlockReader, pos: BlockPos) -> BlockState {
     let block = state.block();
-    if state.get_bool("up") {
-        state = state.set_bool("up", multiface_can_attach_at(level, pos, Direction::Up));
+    if state.flag(UP) {
+        state = state.set(UP, multiface_can_attach_at(level, pos, Direction::Up));
     }
     let above = level.state(util::above(pos));
     for direction in HORIZONTAL {
-        let face = direction.name();
-        if state.get_bool(face) {
+        let face = direction_property(direction);
+        if state.flag(face) {
             let support = vine_can_support_at_face(block, level, pos, direction)
-                || (above.is(block) && above.get_bool(face));
-            state = state.set_bool(face, support);
+                || (above.is(block) && above.flag(face));
+            state = state.set(face, support);
         }
     }
     state
@@ -817,9 +832,10 @@ fn growing_plant_survives(state: BlockState, pos: BlockPos, level: &dyn BlockRea
 #[cfg(test)]
 mod tests {
     use soulshale_base::{BlockPos, Direction, Vec3};
+    use soulshale_data::block::property::CANDLES;
 
     use super::super::tests::*;
-    use super::super::util::StateExt;
+
     use super::super::{can_survive, state_for_placement};
 
     #[test]
@@ -951,10 +967,7 @@ mod tests {
         );
         assert!(!c.replace_clicked);
         // Four candles are full.
-        level.set(
-            candle_pos,
-            block("candle").default_state().set_int("candles", 4),
-        );
+        level.set(candle_pos, block("candle").default_state().set(CANDLES, 4));
         let c = ctx(&level, "candle", candle_pos, Direction::Up, 0.0, 60.0);
         assert!(!c.replace_clicked);
     }

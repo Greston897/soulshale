@@ -14,10 +14,10 @@
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::LIT;
 use soulshale_data::item::ids as items;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::text::Component;
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::item::{self, ItemStack};
 use crate::level::{BlockEntity, Level};
@@ -384,7 +384,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     let mut state = state;
     if was_lit != is_lit {
         changed = true;
-        state = state.set_flag("lit", is_lit);
+        state = state.set(LIT, is_lit);
         level.set_block_and_update(pos, state);
     }
     if changed {

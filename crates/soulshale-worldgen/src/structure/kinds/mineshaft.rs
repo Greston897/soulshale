@@ -11,10 +11,12 @@ use serde_json::Value;
 use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_chunk::HeightmapKind;
+use soulshale_data::block::property::{EAST, RAIL_SHAPE, WEST};
+use soulshale_data::block::values::RailShape;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, List, Tag};
 
-use super::legacy::{is_falling_block, place_spawner, with_props};
+use super::legacy::{is_falling_block, place_spawner};
 use crate::Error;
 use crate::behaviour::{self, SupportType};
 use crate::feature::field;
@@ -969,7 +971,9 @@ impl MineshaftPiece {
             self.place_double_lower_or_upper_support(level, bb, 0, -1, length - 2);
         }
         if has_rails {
-            let rail = with_props(ids::RAIL.default_state(), &[("shape", "north_south")]);
+            let rail = ids::RAIL
+                .default_state()
+                .set(RAIL_SHAPE, RailShape::NorthSouth);
             for z in 0..=length {
                 let floor = self.get_block(level, 1, -1, z, bb);
                 if !floor.is_air() && behaviour::is_solid_render(floor) {
@@ -1004,11 +1008,11 @@ impl MineshaftPiece {
             return false;
         }
         let shape = if random.next_boolean() {
-            "north_south"
+            RailShape::NorthSouth
         } else {
-            "east_west"
+            RailShape::EastWest
         };
-        let rail = with_props(ids::RAIL.default_state(), &[("shape", shape)]);
+        let rail = ids::RAIL.default_state().set(RAIL_SHAPE, shape);
         self.place_block(level, rail, x, y, z, bb);
         // The chest minecart with `setLootTable(ABANDONED_MINESHAFT, random.nextLong())`.
         let seed = random.next_long();
@@ -1122,8 +1126,8 @@ impl MineshaftPiece {
         let air = ids::CAVE_AIR.default_state();
         let planks = self.mineshaft_type.planks();
         let fence = self.mineshaft_type.fence();
-        let west = with_props(fence, &[("west", "true")]);
-        let east = with_props(fence, &[("east", "true")]);
+        let west = fence.set(WEST, true);
+        let east = fence.set(EAST, true);
         self.generate_box(level, bb, x0, y0, z, x0, y1 - 1, z, west, air, false);
         self.generate_box(level, bb, x1, y0, z, x1, y1 - 1, z, east, air, false);
         if random.next_int_bounded(4) == 0 {

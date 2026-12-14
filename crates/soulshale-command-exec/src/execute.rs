@@ -252,7 +252,7 @@ pub fn block_matches(
         && pred
             .properties
             .iter()
-            .all(|(k, v)| state.value(k) == Some(v.as_str()))
+            .all(|(k, v)| state.value_by_name(k) == Some(v.as_str()))
         && pred.nbt.as_ref().is_none_or(|nbt| {
             env.level.block_entity_nbt(pos).is_some_and(|actual| {
                 super::nbt_ops::matches(&Tag::Compound(nbt.clone()), &Tag::Compound(actual))

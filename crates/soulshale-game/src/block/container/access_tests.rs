@@ -1,9 +1,10 @@
 //! A plugin's slot writes into block containers ([`ContainerRef::set_slots`]).
 
-use soulshale_base::BlockPos;
+use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::ids;
+use soulshale_data::block::property::{CHEST_TYPE, FACING};
+use soulshale_data::block::values::ChestType;
 use soulshale_data::item::ids as items;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::ContainerRef;
 use crate::item::ItemStack;
@@ -18,10 +19,10 @@ fn set_slots_writes_a_double_chest_like_a_hopper() {
     let mut level = flat_level();
     let y = -60;
     let (first, second) = (BlockPos::new(0, y, 0), BlockPos::new(0, y, 1));
-    let chest = ids::CHEST.default_state().set("facing", "west");
-    assert!(level.set_block(first, chest.set("type", "right"), update::ALL));
-    assert!(level.set_block(second, chest.set("type", "left"), update::ALL));
-    let comparator = ids::COMPARATOR.default_state().set("facing", "west");
+    let chest = ids::CHEST.default_state().set(FACING, Direction::West);
+    assert!(level.set_block(first, chest.set(CHEST_TYPE, ChestType::Right), update::ALL));
+    assert!(level.set_block(second, chest.set(CHEST_TYPE, ChestType::Left), update::ALL));
+    let comparator = ids::COMPARATOR.default_state().set(FACING, Direction::West);
     assert!(level.set_block(BlockPos::new(1, y, 0), comparator, update::ALL));
     level.neighbor_changed(BlockPos::new(1, y, 0), ids::STONE);
     tick(&mut level);

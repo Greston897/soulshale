@@ -38,7 +38,7 @@ pub fn parse_block_state(json: &Value) -> Result<BlockState, Error> {
                 .as_str()
                 .ok_or_else(|| Error::new(format!("{name}: property {key} is not a string")))?;
             state = state
-                .with(key, value)
+                .with_by_name(key, value)
                 .ok_or_else(|| Error::new(format!("{name}: invalid property {key}={value}")))?;
         }
     }

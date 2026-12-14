@@ -3,6 +3,7 @@
 //! copper block a copper golem (the copper block turns into a copper chest).
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::FACING;
 use soulshale_data::block::{BlockId, BlockState, ids as block_ids};
 use soulshale_world::entity::{EntityId, Rotation};
 use soulshale_worldgen::behaviour::StateExt;
@@ -179,7 +180,7 @@ pub fn try_spawn_golem(level: &mut Level, top: BlockPos) -> Option<EntityId> {
         let copper = level.block(m.block(0, 1));
         let facing = level
             .block(m.block(0, 0))
-            .direction("facing")
+            .get(FACING)
             .unwrap_or(Direction::North);
         let mut golem = MobData::new(Kind::CopperGolem, super::new_entity_seed());
         super::fam::mount::copper_golem::golem_mut(&mut golem).weather = weather_of(copper.block());

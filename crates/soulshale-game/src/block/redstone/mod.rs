@@ -19,9 +19,10 @@ mod tests;
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{FACE, FACING};
+use soulshale_data::block::values::AttachFace;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::BlockBehaviour;
 
@@ -250,10 +251,10 @@ fn sound(parts: &[&str]) -> u16 {
 /// `FaceAttachedHorizontalDirectionalBlock.getConnectedDirection(state)`: the direction from
 /// the block to what it is attached to, reversed (ceiling: down, floor: up, wall: facing).
 pub(crate) fn connected_direction(state: BlockState) -> Direction {
-    match state.value("face") {
-        Some("ceiling") => Direction::Down,
-        Some("floor") => Direction::Up,
-        _ => state.direction("facing").unwrap_or(Direction::North),
+    match state.get(FACE) {
+        Some(AttachFace::Ceiling) => Direction::Down,
+        Some(AttachFace::Floor) => Direction::Up,
+        _ => state.get(FACING).unwrap_or(Direction::North),
     }
 }
 

@@ -4,6 +4,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{EAST, NORTH, SOUTH, WEST};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_worldgen::feature::kinds::end::EndSpike;
 
@@ -56,13 +57,11 @@ pub fn place_spike(level: &mut Level, env: &mut Env<'_>, spike: &EndSpike) {
                         let x_edge = dx == -2 || dx == 2 || top;
                         let z_edge = dz == -2 || dz == 2 || top;
                         let bars = state(ids::IRON_BARS);
-                        let set = |s: BlockState, p: &str, v: bool| {
-                            s.with(p, if v { "true" } else { "false" }).unwrap_or(s)
-                        };
-                        let bars = set(bars, "north", x_edge && dz != -2);
-                        let bars = set(bars, "south", x_edge && dz != 2);
-                        let bars = set(bars, "west", z_edge && dx != -2);
-                        let bars = set(bars, "east", z_edge && dx != 2);
+                        let bars = bars
+                            .set(NORTH, x_edge && dz != -2)
+                            .set(SOUTH, x_edge && dz != 2)
+                            .set(WEST, z_edge && dx != -2)
+                            .set(EAST, z_edge && dx != 2);
                         level.set_block_and_update(
                             BlockPos::new(cx + dx, spike.height + dy, cz + dz),
                             bars,

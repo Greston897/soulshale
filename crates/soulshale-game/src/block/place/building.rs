@@ -5,6 +5,15 @@
 //! states only.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{
+    AXIS, BOTTOM, CHEST_TYPE, CRACKED, CREAKING_HEART_STATE, DISTANCE, DOUBLE_BLOCK_HALF, DOWN,
+    FACING, HALF, HANGING, HINGE, IN_WALL, LAYERS, OPEN, PART, PERSISTENT, POWERED, SLAB_TYPE,
+    SNOWY, STAIRS_SHAPE, UP, WATERLOGGED,
+};
+use soulshale_data::block::values::{
+    BedPart, ChestType, CreakingHeartState, DoorHingeSide, DoubleBlockHalf, Half, SlabType,
+    StairsShape, WallSide,
+};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 
 use super::signal;
@@ -33,31 +42,27 @@ pub(super) fn state_for_placement(
         K::DoorBlock | K::WeatheringCopperDoorBlock => return door(default, ctx, level),
         K::TrapDoorBlock | K::WeatheringCopperTrapDoorBlock => trapdoor(default, ctx, level),
         K::RotatedPillarBlock | K::InfestedRotatedPillarBlock | K::HayBlock => {
-            default.set_axis("axis", ctx.face.axis())
+            default.set(AXIS, ctx.face.axis())
         }
         K::ChainBlock | K::WeatheringCopperChainBlock => {
-            util::waterlogged(default.set_axis("axis", ctx.face.axis()), ctx, level)
+            util::waterlogged(default.set(AXIS, ctx.face.axis()), ctx, level)
         }
-        K::CreakingHeartBlock => {
-            creaking_heart(default.set_axis("axis", ctx.face.axis()), pos, level)
-        }
-        K::GlazedTerracottaBlock => {
-            default.set_dir("facing", ctx.horizontal_direction().opposite())
-        }
+        K::CreakingHeartBlock => creaking_heart(default.set(AXIS, ctx.face.axis()), pos, level),
+        K::GlazedTerracottaBlock => default.set(FACING, ctx.horizontal_direction().opposite()),
         K::LadderBlock => return ladder(block, ctx, level),
         K::MossyCarpetBlock => mossy_carpet_updated(default, level, pos, true),
         K::ScaffoldingBlock => {
             let distance = scaffolding_distance(level, pos);
             let bottom = distance > 0 && !level.state(below(pos)).is(block);
             util::waterlogged(default, ctx, level)
-                .set_int("distance", distance)
-                .set_bool("bottom", bottom)
+                .set(DISTANCE, distance)
+                .set(BOTTOM, bottom)
         }
         K::SnowLayerBlock => {
             let existing = level.state(pos);
             if existing.is(block) {
-                let layers = existing.get_int("layers");
-                existing.set_int("layers", (layers + 1).min(8))
+                let layers = existing.get(LAYERS).unwrap_or(0);
+                existing.set(LAYERS, (layers + 1).min(8))
             } else {
                 default
             }
@@ -68,26 +73,26 @@ pub(super) fn state_for_placement(
             if !super::can_be_replaced(level.state(head), ctx) || !level.within_border(head) {
                 return None;
             }
-            default.set_dir("facing", facing)
+            default.set(FACING, facing)
         }
         K::ChestBlock | K::TrappedChestBlock => chest(default, ctx, level, |s| s.is(block)),
         K::CopperChestBlock | K::WeatheringCopperChestBlock => {
             let state = chest(default, ctx, level, |s| {
-                tags::COPPER_CHESTS.has(s) && s.has_prop("type")
+                tags::COPPER_CHESTS.has(s) && s.has_property(CHEST_TYPE)
             });
             least_oxidized_copper_chest(state, pos, level)
         }
         K::EnderChestBlock | K::CopperGolemStatueBlock | K::WeatheringCopperGolemStatueBlock => {
             util::waterlogged(
-                default.set_dir("facing", ctx.horizontal_direction().opposite()),
+                default.set(FACING, ctx.horizontal_direction().opposite()),
                 ctx,
                 level,
             )
         }
         K::ShelfBlock => util::waterlogged(
             default
-                .set_dir("facing", ctx.horizontal_direction().opposite())
-                .set_bool("powered", signal::has_neighbor_signal(level, pos)),
+                .set(FACING, ctx.horizontal_direction().opposite())
+                .set(POWERED, signal::has_neighbor_signal(level, pos)),
             ctx,
             level,
         ),
@@ -98,22 +103,22 @@ pub(super) fn state_for_placement(
         | K::MangroveRootsBlock => util::waterlogged(default, ctx, level),
         K::ConduitBlock => {
             let here = level.state(pos);
-            default.set_bool(
-                "waterlogged",
+            default.set(
+                WATERLOGGED,
                 util::fluid_is_water(here) && util::fluid_amount(here) == 8,
             )
         }
         K::DecoratedPotBlock => util::waterlogged(
             default
-                .set_dir("facing", ctx.horizontal_direction())
-                .set_bool("cracked", false),
+                .set(FACING, ctx.horizontal_direction())
+                .set(CRACKED, false),
             ctx,
             level,
         ),
         K::LanternBlock | K::WeatheringLanternBlock => {
             for direction in ctx.nearest_looking_directions() {
                 if direction.is_vertical() {
-                    let state = default.set_bool("hanging", direction == Direction::Up);
+                    let state = default.set(HANGING, direction == Direction::Up);
                     if lantern_survives(state, pos, level) {
                         return Some(util::waterlogged(state, ctx, level));
                     }
@@ -148,7 +153,7 @@ fn state_for_placement_more(
                 Direction::West,
             ] {
                 let connected = !level.state(pos.relative(direction)).is(block);
-                state = state.set_bool(direction.name(), connected);
+                state = state.set(util::direction_property(direction), connected);
             }
             state
         }
@@ -156,13 +161,13 @@ fn state_for_placement_more(
         | K::MangroveLeavesBlock
         | K::TintedParticleLeavesBlock
         | K::UntintedParticleLeavesBlock => {
-            let state = util::waterlogged(default.set_bool("persistent", true), ctx, level);
+            let state = util::waterlogged(default.set(PERSISTENT, true), ctx, level);
             leaves_distance(state, pos, level)
         }
         K::ChorusPlantBlock => chorus_plant_connections(default, pos, level),
-        K::AnvilBlock => default.set_dir("facing", ctx.horizontal_direction().clockwise()),
+        K::AnvilBlock => default.set(FACING, ctx.horizontal_direction().clockwise()),
         K::GrassBlock | K::MyceliumBlock | K::SnowyBlock => {
-            default.set_bool("snowy", tags::SNOW.has(level.state(above(pos))))
+            default.set(SNOWY, tags::SNOW.has(level.state(above(pos))))
         }
         K::FarmlandBlock => {
             if farmland_survives(pos, level) {
@@ -198,13 +203,13 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         K::DoorBlock | K::WeatheringCopperDoorBlock => {
             let below_pos = below(pos);
             let below_state = level.state(below_pos);
-            if state.get("half") == Some("lower") {
+            if state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Lower) {
                 below_state.sturdy(Direction::Up, Support::Full)
             } else {
                 below_state.is(state.block())
             }
         }
-        K::LadderBlock => match state.get_dir("facing") {
+        K::LadderBlock => match state.get(FACING) {
             Some(facing) => util::sturdy(
                 level,
                 pos.relative(facing.opposite()),
@@ -216,10 +221,10 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         K::CarpetBlock | K::WoolCarpetBlock => !level.state(below(pos)).is_air(),
         K::MossyCarpetBlock => {
             let below_state = level.state(below(pos));
-            if state.get_bool("bottom") {
+            if state.flag(BOTTOM) {
                 !below_state.is_air()
             } else {
-                below_state.is(state.block()) && below_state.get_bool("bottom")
+                below_state.is(state.block()) && below_state.flag(BOTTOM)
             }
         }
         K::ScaffoldingBlock => scaffolding_distance(level, pos) < 7,
@@ -232,7 +237,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
                 true
             } else {
                 util::face_full(below_state.collision_shape(), Direction::Up)
-                    || (below_state.is(state.block()) && below_state.get_int("layers") == 8)
+                    || (below_state.is(state.block()) && below_state.get(LAYERS).unwrap_or(0) == 8)
             }
         }
         K::LanternBlock | K::WeatheringLanternBlock => lantern_survives(state, pos, level),
@@ -249,13 +254,13 @@ pub(super) fn can_be_replaced(state: BlockState, ctx: &PlaceContext) -> bool {
     use BlockKind as K;
     match state.kind() {
         K::SlabBlock | K::WeatheringCopperSlabBlock => {
-            let kind = state.get("type");
-            if kind == Some("double") || !util::holds_item_of(ctx, state.block()) {
+            let kind = state.get(SLAB_TYPE);
+            if kind == Some(SlabType::Double) || !util::holds_item_of(ctx, state.block()) {
                 false
             } else if ctx.replace_clicked {
                 let upper = ctx.hit.y - f64::from(ctx.pos.y) > 0.5;
                 let face = ctx.face;
-                if kind == Some("bottom") {
+                if kind == Some(SlabType::Bottom) {
                     face == Direction::Up || (upper && face.is_horizontal())
                 } else {
                     face == Direction::Down || (!upper && face.is_horizontal())
@@ -266,7 +271,7 @@ pub(super) fn can_be_replaced(state: BlockState, ctx: &PlaceContext) -> bool {
         }
         K::ScaffoldingBlock => util::holds_item_of(ctx, state.block()),
         K::SnowLayerBlock => {
-            let layers = state.get_int("layers");
+            let layers = state.get(LAYERS).unwrap_or(0);
             if !util::holds_item_of(ctx, state.block()) || layers >= 8 {
                 layers == 1
             } else if ctx.replace_clicked {
@@ -293,11 +298,14 @@ pub(super) fn placed_extra(
     use BlockKind as K;
     match state.kind() {
         K::DoorBlock | K::WeatheringCopperDoorBlock => {
-            out.push((above(pos), state.set("half", "upper")));
+            out.push((
+                above(pos),
+                state.set(DOUBLE_BLOCK_HALF, DoubleBlockHalf::Upper),
+            ));
         }
         K::BedBlock | K::StrawBedBlock => {
-            if let Some(facing) = state.get_dir("facing") {
-                out.push((pos.relative(facing), state.set("part", "head")));
+            if let Some(facing) = state.get(FACING) {
+                out.push((pos.relative(facing), state.set(PART, BedPart::Head)));
             }
         }
         _ => {}
@@ -317,10 +325,12 @@ pub(super) fn destroy_extra(
         // `DoorBlock.playerWillDestroy` → `DoublePlantBlock.preventDropFromBottomPart`;
         // `creative` is `preventsBlockDrops() || !hasCorrectToolForDrops(state)`.
         K::DoorBlock | K::WeatheringCopperDoorBlock => {
-            if creative && state.get("half") == Some("upper") {
+            if creative && state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Upper) {
                 let bottom_pos = below(pos);
                 let bottom = level.state(bottom_pos);
-                if bottom.is(state.block()) && bottom.get("half") == Some("lower") {
+                if bottom.is(state.block())
+                    && bottom.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Lower)
+                {
                     let replacement = if util::fluid_is_water(bottom) {
                         super::water()
                     } else {
@@ -333,12 +343,12 @@ pub(super) fn destroy_extra(
         // `AbstractBedBlock.playerWillDestroy`: breaking the foot in creative removes the head.
         K::BedBlock | K::StrawBedBlock => {
             if creative
-                && state.get("part") == Some("foot")
-                && let Some(facing) = state.get_dir("facing")
+                && state.get(PART) == Some(BedPart::Foot)
+                && let Some(facing) = state.get(FACING)
             {
                 let head_pos = pos.relative(facing);
                 let head = level.state(head_pos);
-                if head.is(state.block()) && head.get("part") == Some("head") {
+                if head.is(state.block()) && head.get(PART) == Some(BedPart::Head) {
                     out.push((head_pos, BlockState::AIR));
                 }
             }
@@ -353,14 +363,14 @@ pub(super) fn scaffolding_distance(level: &dyn BlockReader, pos: BlockPos) -> i3
     let below_state = level.state(below_pos);
     let mut distance = 7;
     if below_state.is(ids::SCAFFOLDING) {
-        distance = below_state.get_int("distance");
+        distance = below_state.get(DISTANCE).unwrap_or(0);
     } else if below_state.sturdy(Direction::Up, Support::Full) {
         return 0;
     }
     for direction in HORIZONTAL {
         let state = level.state(pos.relative(direction));
         if state.is(ids::SCAFFOLDING) {
-            distance = distance.min(state.get_int("distance") + 1);
+            distance = distance.min(state.get(DISTANCE).unwrap_or(0) + 1);
             if distance == 1 {
                 break;
             }
@@ -390,45 +400,45 @@ fn stairs(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> B
     let face = ctx.face;
     let bottom = face != Direction::Down && (face == Direction::Up || !upper_half_click(ctx));
     let state = default
-        .set_dir("facing", ctx.horizontal_direction())
-        .set("half", if bottom { "bottom" } else { "top" });
+        .set(FACING, ctx.horizontal_direction())
+        .set(HALF, if bottom { Half::Bottom } else { Half::Top });
     let state = util::waterlogged(state, ctx, level);
-    state.set("shape", stairs_shape(state, level, ctx.pos))
+    state.set(STAIRS_SHAPE, stairs_shape(state, level, ctx.pos))
 }
 
 /// `StairBlock.getStairsShape`.
-fn stairs_shape(state: BlockState, level: &dyn BlockReader, pos: BlockPos) -> &'static str {
-    let Some(facing) = state.get_dir("facing") else {
-        return "straight";
+fn stairs_shape(state: BlockState, level: &dyn BlockReader, pos: BlockPos) -> StairsShape {
+    let Some(facing) = state.get(FACING) else {
+        return StairsShape::Straight;
     };
-    let half = state.get("half");
+    let half = state.get(HALF);
     let behind = level.state(pos.relative(facing));
     if is_stairs(behind)
-        && half == behind.get("half")
-        && let Some(behind_facing) = behind.get_dir("facing")
+        && half == behind.get(HALF)
+        && let Some(behind_facing) = behind.get(FACING)
         && behind_facing.axis() != facing.axis()
         && stairs_can_take_shape(state, level, pos, behind_facing.opposite())
     {
         return if behind_facing == facing.counter_clockwise() {
-            "outer_left"
+            StairsShape::OuterLeft
         } else {
-            "outer_right"
+            StairsShape::OuterRight
         };
     }
     let front = level.state(pos.relative(facing.opposite()));
     if is_stairs(front)
-        && half == front.get("half")
-        && let Some(front_facing) = front.get_dir("facing")
+        && half == front.get(HALF)
+        && let Some(front_facing) = front.get(FACING)
         && front_facing.axis() != facing.axis()
         && stairs_can_take_shape(state, level, pos, front_facing)
     {
         return if front_facing == facing.counter_clockwise() {
-            "inner_left"
+            StairsShape::InnerLeft
         } else {
-            "inner_right"
+            StairsShape::InnerRight
         };
     }
-    "straight"
+    StairsShape::Straight
 }
 
 /// `StairBlock.canTakeShape`.
@@ -440,8 +450,8 @@ fn stairs_can_take_shape(
 ) -> bool {
     let other = level.state(pos.relative(neighbour));
     !is_stairs(other)
-        || other.get("facing") != state.get("facing")
-        || other.get("half") != state.get("half")
+        || other.get(FACING) != state.get(FACING)
+        || other.get(HALF) != state.get(HALF)
 }
 
 /// `SlabBlock.getStateForPlacement`.
@@ -449,15 +459,19 @@ fn slab(block: BlockId, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockSta
     let existing = level.state(ctx.pos);
     if existing.is(block) {
         return existing
-            .set("type", "double")
-            .set_bool("waterlogged", false);
+            .set(SLAB_TYPE, SlabType::Double)
+            .set(WATERLOGGED, false);
     }
-    let state = util::waterlogged(block.default_state().set("type", "bottom"), ctx, level);
+    let state = util::waterlogged(
+        block.default_state().set(SLAB_TYPE, SlabType::Bottom),
+        ctx,
+        level,
+    );
     let face = ctx.face;
     if face != Direction::Down && (face == Direction::Up || !upper_half_click(ctx)) {
         state
     } else {
-        state.set("type", "top")
+        state.set(SLAB_TYPE, SlabType::Top)
     }
 }
 
@@ -476,7 +490,7 @@ fn is_bars(state: BlockState) -> bool {
 fn fence_gate_connects(state: BlockState, direction: Direction) -> bool {
     state.kind() == BlockKind::FenceGateBlock
         && state
-            .get_dir("facing")
+            .get(FACING)
             .is_some_and(|f| f.axis() == direction.clockwise().axis())
 }
 
@@ -503,8 +517,8 @@ fn fence(block: BlockId, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockSt
         Direction::West,
     ] {
         let (other, sturdy) = neighbour(level, ctx.pos, direction);
-        state = state.set_bool(
-            direction.name(),
+        state = state.set(
+            util::direction_property(direction),
             connects(other, sturdy, direction.opposite()),
         );
     }
@@ -524,7 +538,7 @@ fn bars(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> Blo
         let attaches = (!util::is_exception_for_connection(other) && sturdy)
             || is_bars(other)
             || tags::WALLS.has(other);
-        state = state.set_bool(direction.name(), attaches);
+        state = state.set(util::direction_property(direction), attaches);
     }
     util::waterlogged(state, ctx, level)
 }
@@ -541,10 +555,10 @@ fn fence_gate(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) 
     };
     let open = signal::has_neighbor_signal(level, pos);
     default
-        .set_dir("facing", direction)
-        .set_bool("open", open)
-        .set_bool("powered", open)
-        .set_bool("in_wall", in_wall)
+        .set(FACING, direction)
+        .set(OPEN, open)
+        .set(POWERED, open)
+        .set(IN_WALL, in_wall)
 }
 
 /// `WallBlock.TEST_SHAPES_WALL` on the face below the block above, as `[min_x, min_z, max_x,
@@ -589,19 +603,23 @@ fn wall_update_shape(state: BlockState, top: BlockState, connected: [bool; 4]) -
     let mut state = state;
     for (i, direction) in HORIZONTAL.into_iter().enumerate() {
         let side = if !connected[i] {
-            "none"
+            WallSide::None
         } else if covered(wall_test_rect(direction)) {
-            "tall"
+            WallSide::Tall
         } else {
-            "low"
+            WallSide::Low
         };
-        state = state.set(direction.name(), side);
+        state = state.set(util::wall_side_property(direction), side);
     }
     // `shouldRaisePost`.
-    let raise = if top.kind() == BlockKind::WallBlock && top.get_bool("up") {
+    let raise = if top.kind() == BlockKind::WallBlock && top.flag(UP) {
         true
     } else {
-        let side = |d: Direction| state.get(d.name()).unwrap_or("none");
+        let side = |d: Direction| {
+            state
+                .get(util::wall_side_property(d))
+                .unwrap_or(WallSide::None)
+        };
         let (north, south, east, west) = (
             side(Direction::North),
             side(Direction::South),
@@ -609,22 +627,22 @@ fn wall_update_shape(state: BlockState, top: BlockState, connected: [bool; 4]) -
             side(Direction::West),
         );
         let (n_none, s_none, e_none, w_none) = (
-            north == "none",
-            south == "none",
-            east == "none",
-            west == "none",
+            north == WallSide::None,
+            south == WallSide::None,
+            east == WallSide::None,
+            west == WallSide::None,
         );
         let has_corner =
             (n_none && s_none && w_none && e_none) || n_none != s_none || w_none != e_none;
         if has_corner {
             true
         } else {
-            let high_wall =
-                (north == "tall" && south == "tall") || (east == "tall" && west == "tall");
+            let high_wall = (north == WallSide::Tall && south == WallSide::Tall)
+                || (east == WallSide::Tall && west == WallSide::Tall);
             !high_wall && (tags::WALL_POST_OVERRIDE.has(top) || covered(WALL_POST_RECT))
         }
     };
-    state.set_bool("up", raise)
+    state.set(UP, raise)
 }
 
 // --- Doors, trapdoors, ladders -------------------------------------------------------------
@@ -647,16 +665,16 @@ fn door(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> Opt
         signal::has_neighbor_signal(level, pos) || signal::has_neighbor_signal(level, above(pos));
     Some(
         default
-            .set_dir("facing", ctx.horizontal_direction())
-            .set("hinge", door_hinge(ctx, level))
-            .set_bool("powered", powered)
-            .set_bool("open", powered)
-            .set("half", "lower"),
+            .set(FACING, ctx.horizontal_direction())
+            .set(HINGE, door_hinge(ctx, level))
+            .set(POWERED, powered)
+            .set(OPEN, powered)
+            .set(DOUBLE_BLOCK_HALF, DoubleBlockHalf::Lower),
     )
 }
 
 /// `DoorBlock.getHinge`.
-fn door_hinge(ctx: &PlaceContext, level: &dyn BlockReader) -> &'static str {
+fn door_hinge(ctx: &PlaceContext, level: &dyn BlockReader) -> DoorHingeSide {
     let pos = ctx.pos;
     let place_direction = ctx.horizontal_direction();
     let above_pos = above(pos);
@@ -668,12 +686,14 @@ fn door_hinge(ctx: &PlaceContext, level: &dyn BlockReader) -> &'static str {
     let right_above = level.state(above_pos.relative(right));
     let full = |s: BlockState| i32::from(s.collision_full_block());
     let balance = -full(left_state) - full(left_above) + full(right_state) + full(right_above);
-    let door_left = is_door(left_state) && left_state.get("half") == Some("lower");
-    let door_right = is_door(right_state) && right_state.get("half") == Some("lower");
+    let door_left =
+        is_door(left_state) && left_state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Lower);
+    let door_right =
+        is_door(right_state) && right_state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Lower);
     if (door_left && !door_right) || balance > 0 {
-        "right"
+        DoorHingeSide::Right
     } else if (door_right && !door_left) || balance < 0 {
-        "left"
+        DoorHingeSide::Left
     } else {
         let step_x = place_direction.step_x();
         let step_z = place_direction.step_z();
@@ -684,7 +704,11 @@ fn door_hinge(ctx: &PlaceContext, level: &dyn BlockReader) -> &'static str {
             && (step_x <= 0 || click_z <= 0.5)
             && (step_z >= 0 || click_x <= 0.5)
             && (step_z <= 0 || click_x >= 0.5);
-        if left_hinge { "left" } else { "right" }
+        if left_hinge {
+            DoorHingeSide::Left
+        } else {
+            DoorHingeSide::Right
+        }
     }
 }
 
@@ -692,28 +716,28 @@ fn door_hinge(ctx: &PlaceContext, level: &dyn BlockReader) -> &'static str {
 fn trapdoor(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockState {
     let face = ctx.face;
     let state = if !ctx.replace_clicked && face.is_horizontal() {
-        default.set_dir("facing", face).set(
-            "half",
+        default.set(FACING, face).set(
+            HALF,
             if upper_half_click(ctx) {
-                "top"
+                Half::Top
             } else {
-                "bottom"
+                Half::Bottom
             },
         )
     } else {
         default
-            .set_dir("facing", ctx.horizontal_direction().opposite())
+            .set(FACING, ctx.horizontal_direction().opposite())
             .set(
-                "half",
+                HALF,
                 if face == Direction::Up {
-                    "bottom"
+                    Half::Bottom
                 } else {
-                    "top"
+                    Half::Top
                 },
             )
     };
     let state = if signal::has_neighbor_signal(level, ctx.pos) {
-        state.set_bool("open", true).set_bool("powered", true)
+        state.set(OPEN, true).set(POWERED, true)
     } else {
         state
     };
@@ -724,14 +748,14 @@ fn trapdoor(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) ->
 fn ladder(block: BlockId, ctx: &PlaceContext, level: &dyn BlockReader) -> Option<BlockState> {
     if !ctx.replace_clicked {
         let behind = level.state(ctx.pos.relative(ctx.face.opposite()));
-        if behind.is(block) && behind.get_dir("facing") == Some(ctx.face) {
+        if behind.is(block) && behind.get(FACING) == Some(ctx.face) {
             return None;
         }
     }
     let default = block.default_state();
     for direction in ctx.nearest_looking_directions() {
         if direction.is_horizontal() {
-            let state = default.set_dir("facing", direction.opposite());
+            let state = default.set(FACING, direction.opposite());
             if can_survive(state, ctx.pos, level) {
                 return Some(util::waterlogged(state, ctx, level));
             }
@@ -750,8 +774,8 @@ fn chest_partner_facing(
     can_connect: &dyn Fn(BlockState) -> bool,
 ) -> Option<Direction> {
     let state = level.state(pos.relative(direction));
-    if can_connect(state) && state.get("type") == Some("single") {
-        state.get_dir("facing")
+    if can_connect(state) && state.get(CHEST_TYPE) == Some(ChestType::Single) {
+        state.get(FACING)
     } else {
         None
     }
@@ -765,7 +789,7 @@ fn chest(
     can_connect: impl Fn(BlockState) -> bool,
 ) -> BlockState {
     let pos = ctx.pos;
-    let mut kind = "single";
+    let mut kind = ChestType::Single;
     let mut facing = ctx.horizontal_direction().opposite();
     let secondary = ctx.sneaking;
     let face = ctx.face;
@@ -777,25 +801,25 @@ fn chest(
     {
         facing = neighbour_facing;
         kind = if neighbour_facing.counter_clockwise() == face.opposite() {
-            "right"
+            ChestType::Right
         } else {
-            "left"
+            ChestType::Left
         };
     }
-    if kind == "single" && !secondary {
+    if kind == ChestType::Single && !secondary {
         kind = if chest_partner_facing(level, pos, facing.clockwise(), &can_connect) == Some(facing)
         {
-            "left"
+            ChestType::Left
         } else if chest_partner_facing(level, pos, facing.counter_clockwise(), &can_connect)
             == Some(facing)
         {
-            "right"
+            ChestType::Right
         } else {
-            "single"
+            ChestType::Single
         };
     }
     util::waterlogged(
-        default.set_dir("facing", facing).set("type", kind),
+        default.set(FACING, facing).set(CHEST_TYPE, kind),
         ctx,
         level,
     )
@@ -803,8 +827,8 @@ fn chest(
 
 /// `ChestBlock.getConnectedDirection`.
 fn chest_connected_direction(state: BlockState) -> Option<Direction> {
-    let facing = state.get_dir("facing")?;
-    Some(if state.get("type") == Some("left") {
+    let facing = state.get(FACING)?;
+    Some(if state.get(CHEST_TYPE) == Some(ChestType::Left) {
         facing.clockwise()
     } else {
         facing.counter_clockwise()
@@ -819,21 +843,21 @@ pub fn copper_chest_from_block(
     pos: BlockPos,
     level: &dyn BlockReader,
 ) -> BlockState {
-    let can_connect = |s: BlockState| tags::COPPER_CHESTS.has(s) && s.has_prop("type");
+    let can_connect = |s: BlockState| tags::COPPER_CHESTS.has(s) && s.has_property(CHEST_TYPE);
     let kind = if chest_partner_facing(level, pos, facing.clockwise(), &can_connect) == Some(facing)
     {
-        "left"
+        ChestType::Left
     } else if chest_partner_facing(level, pos, facing.counter_clockwise(), &can_connect)
         == Some(facing)
     {
-        "right"
+        ChestType::Right
     } else {
-        "single"
+        ChestType::Single
     };
     let state = chest
         .default_state()
-        .set_dir("facing", facing)
-        .set("type", kind);
+        .set(FACING, facing)
+        .set(CHEST_TYPE, kind);
     least_oxidized_copper_chest(state, pos, level)
 }
 
@@ -849,7 +873,7 @@ fn least_oxidized_copper_chest(
     pos: BlockPos,
     level: &dyn BlockReader,
 ) -> BlockState {
-    if state.get("type") == Some("single") {
+    if state.get(CHEST_TYPE) == Some(ChestType::Single) {
         return state;
     }
     let Some(direction) = chest_connected_direction(state) else {
@@ -868,14 +892,7 @@ fn least_oxidized_copper_chest(
         ids::COPPER_CHEST.0
     };
     let block = BlockId(base + ordinal.min(other_ordinal));
-    with_properties_of(block, state)
-}
-
-/// `Block.withPropertiesOf(state)`.
-fn with_properties_of(block: BlockId, state: BlockState) -> BlockState {
-    state
-        .properties()
-        .fold(block.default_state(), |s, (k, v)| s.set(k, v))
+    soulshale_worldgen::behaviour::with_properties_of(block, state)
 }
 
 // --- Lanterns, leaves, chorus plants, creaking hearts ----------------------------------------
@@ -883,7 +900,7 @@ fn with_properties_of(block: BlockId, state: BlockState) -> BlockState {
 /// `LanternBlock.canSurvive`.
 fn lantern_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
     // `getConnectedDirection(state).getOpposite()`.
-    let direction = if state.get_bool("hanging") {
+    let direction = if state.flag(HANGING) {
         Direction::Up
     } else {
         Direction::Down
@@ -909,7 +926,7 @@ fn leaves_distance(state: BlockState, pos: BlockPos, level: &dyn BlockReader) ->
         let at = if tags::PREVENTS_NEARBY_LEAF_DECAY.has(neighbour) {
             0
         } else if is_leaves(neighbour) {
-            neighbour.get_int("distance")
+            neighbour.get(DISTANCE).unwrap_or(0)
         } else {
             7
         };
@@ -918,7 +935,7 @@ fn leaves_distance(state: BlockState, pos: BlockPos, level: &dyn BlockReader) ->
             break;
         }
     }
-    state.set_int("distance", distance)
+    state.set(DISTANCE, distance)
 }
 
 /// `ChorusPlantBlock.getStateWithConnections`.
@@ -930,7 +947,7 @@ fn chorus_plant_connections(
     let block = state.block();
     let plant = |s: BlockState| s.is(block) || s.is(ids::CHORUS_FLOWER);
     let down = level.state(below(pos));
-    let mut state = state.set_bool("down", plant(down) || tags::SUPPORTS_CHORUS_PLANT.has(down));
+    let mut state = state.set(DOWN, plant(down) || tags::SUPPORTS_CHORUS_PLANT.has(down));
     for direction in [
         Direction::Up,
         Direction::North,
@@ -938,8 +955,8 @@ fn chorus_plant_connections(
         Direction::South,
         Direction::West,
     ] {
-        state = state.set_bool(
-            direction.name(),
+        state = state.set(
+            util::direction_property(direction),
             plant(level.state(pos.relative(direction))),
         );
     }
@@ -969,17 +986,17 @@ fn chorus_plant_survives(block: BlockId, pos: BlockPos, level: &dyn BlockReader)
 /// (`EnvironmentAttributes.CREAKING_ACTIVE`), which is not known here: a heart between logs is
 /// dormant, [`crate::block::creaking_heart::placement_state`] wakes it at night.
 fn creaking_heart(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> BlockState {
-    let Some(axis) = state.get_axis("axis") else {
+    let Some(axis) = state.get(AXIS) else {
         return state;
     };
     let has_logs = [util::from_axis(axis, false), util::from_axis(axis, true)]
         .into_iter()
         .all(|d| {
             let n = level.state(pos.relative(d));
-            tags::PALE_OAK_LOGS.has(n) && n.get_axis("axis") == Some(axis)
+            tags::PALE_OAK_LOGS.has(n) && n.get(AXIS) == Some(axis)
         });
-    if has_logs && state.get("creaking_heart_state") == Some("uprooted") {
-        state.set("creaking_heart_state", "dormant")
+    if has_logs && state.get(CREAKING_HEART_STATE) == Some(CreakingHeartState::Uprooted) {
+        state.set(CREAKING_HEART_STATE, CreakingHeartState::Dormant)
     } else {
         state
     }
@@ -1041,34 +1058,36 @@ fn mossy_carpet_updated(
     pos: BlockPos,
     create_sides: bool,
 ) -> BlockState {
-    let base = state.get_bool("bottom");
+    let base = state.flag(BOTTOM);
     let create_sides = create_sides || base;
     let mut state = state;
     let mut above_state = None;
     let mut below_state = None;
     for direction in HORIZONTAL {
-        let prop = direction.name();
+        let prop = util::wall_side_property(direction);
         let mut side = if multiface_can_attach_to(level, pos, direction) {
             if create_sides {
-                "low"
+                WallSide::Low
             } else {
-                state.get(prop).unwrap_or("none")
+                state.get(prop).unwrap_or(WallSide::None)
             }
         } else {
-            "none"
+            WallSide::None
         };
-        if side == "low" {
+        if side == WallSide::Low {
             let above_state = *above_state.get_or_insert_with(|| level.state(above(pos)));
             if above_state.is(ids::PALE_MOSS_CARPET)
-                && above_state.get(prop) != Some("none")
-                && !above_state.get_bool("bottom")
+                && above_state.get(prop) != Some(WallSide::None)
+                && !above_state.flag(BOTTOM)
             {
-                side = "tall";
+                side = WallSide::Tall;
             }
             if !base {
                 let below_state = *below_state.get_or_insert_with(|| level.state(below(pos)));
-                if below_state.is(ids::PALE_MOSS_CARPET) && below_state.get(prop) == Some("none") {
-                    side = "none";
+                if below_state.is(ids::PALE_MOSS_CARPET)
+                    && below_state.get(prop) == Some(WallSide::None)
+                {
+                    side = WallSide::None;
                 }
             }
         }
@@ -1119,23 +1138,21 @@ pub(super) fn mossy_carpet_topper(
     let above_pos = above(pos);
     let previous = level.state(above_pos);
     let is_carpet = previous.is(ids::PALE_MOSS_CARPET);
-    if (is_carpet && previous.get_bool("bottom")) || (!is_carpet && !previous.replaceable()) {
+    if (is_carpet && previous.flag(BOTTOM)) || (!is_carpet && !previous.replaceable()) {
         return None;
     }
-    let base = ids::PALE_MOSS_CARPET
-        .default_state()
-        .set_bool("bottom", false);
+    let base = ids::PALE_MOSS_CARPET.default_state().set(BOTTOM, false);
     let mut topper = mossy_carpet_updated(base, &level, above_pos, true);
     for direction in HORIZONTAL {
-        let prop = direction.name();
-        if topper.get(prop) != Some("none") && !keep_side() {
-            topper = topper.set(prop, "none");
+        let prop = util::wall_side_property(direction);
+        if topper.get(prop) != Some(WallSide::None) && !keep_side() {
+            topper = topper.set(prop, WallSide::None);
         }
     }
-    let has_faces = topper.get_bool("bottom")
+    let has_faces = topper.flag(BOTTOM)
         || HORIZONTAL
             .into_iter()
-            .any(|d| topper.get(d.name()) != Some("none"));
+            .any(|d| topper.get(util::wall_side_property(d)) != Some(WallSide::None));
     (has_faces && topper != previous).then_some(topper)
 }
 

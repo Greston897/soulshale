@@ -3,6 +3,8 @@
 //! (`ChangeOverTimeBlock`).
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::{AGE, CHEST_TYPE, DOUBLE_BLOCK_HALF, LAYERS, LEVEL, LIT};
+use soulshale_data::block::values::{ChestType, DoubleBlockHalf};
 use std::sync::{Arc, OnceLock};
 
 use crate::hooks::EventKind;
@@ -71,14 +73,9 @@ pub fn tick_precipitation(level: &mut Level, pos: BlockPos) {
     if max_height > 0 && should_snow(level, top) {
         let state = level.block(top);
         if state.is(ids::SNOW) {
-            let layers: i32 = state
-                .value("layers")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(1);
+            let layers: i32 = state.get(LAYERS).unwrap_or(1);
             if layers < max_height.min(8) {
-                let grown = state
-                    .with("layers", &(layers + 1).to_string())
-                    .unwrap_or(state);
+                let grown = state.with(LAYERS, layers + 1).unwrap_or(state);
                 if he::allows(level, EventKind::BlockForm, top, grown) {
                     // `Block.pushEntitiesUp`: the collision grows by one layer.
                     super::contact::push_entities_up_states(level, top, state, grown);
@@ -150,14 +147,9 @@ fn handle_precipitation(
         } else {
             Precipitation::Snow
         };
-        let fill: i32 = state
-            .value("level")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(3);
+        let fill: i32 = state.get(LEVEL).unwrap_or(3);
         if cauldron_fills(level, precipitation) && fill != 3 && precipitation == kind {
-            let new = state
-                .with("level", &(fill + 1).to_string())
-                .unwrap_or(state);
+            let new = state.with(LEVEL, fill + 1).unwrap_or(state);
             if !super::cauldron::may_change(
                 level,
                 pos,
@@ -262,7 +254,7 @@ pub(super) fn frosted_ice_tick(level: &mut Level, state: BlockState, pos: BlockP
         } else {
             level.max_local_raw_brightness(pos)
         };
-        let age = state.int("age").unwrap_or(0);
+        let age = state.get(AGE).unwrap_or(0);
         if brightness > 11 - age - i32::from(state.light_dampening())
             && slightly_melt(level, state, pos)
         {
@@ -299,9 +291,9 @@ fn propagate_melting(level: &mut Level, pos: BlockPos, block: BlockId) {
 /// `CrackingIceBlock.slightlyMelt`: one age older (brittle ice cracks audibly, with particles
 /// at age 0; a `block_change` game event), or melted at age 3.
 fn slightly_melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
-    let age = state.int("age").unwrap_or(0);
+    let age = state.get(AGE).unwrap_or(0);
     if age < 3 {
-        level.set_block(pos, state.set_int("age", age + 1), update::CLIENTS);
+        level.set_block(pos, state.set(AGE, age + 1), update::CLIENTS);
         if state.is(ids::BRITTLE_ICE) {
             level.play_block_sound(
                 None,
@@ -420,8 +412,8 @@ pub fn redstone_ore_interact(level: &mut Level, state: BlockState, pos: BlockPos
             level.random().next_float();
         }
     }
-    if !state.flag("lit") {
-        level.set_block_and_update(pos, state.set_flag("lit", true));
+    if !state.flag(LIT) {
+        level.set_block_and_update(pos, state.set(LIT, true));
     }
 }
 
@@ -463,8 +455,8 @@ pub(super) fn redstone_ore_use_item_on(
 
 /// `RedStoneOreBlock.randomTick`: lit ore goes dark again.
 pub(super) fn redstone_ore_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if state.flag("lit") {
-        level.set_block_and_update(pos, state.set_flag("lit", false));
+    if state.flag(LIT) {
+        level.set_block_and_update(pos, state.set(LIT, false));
     }
 }
 
@@ -585,13 +577,13 @@ pub(super) fn weathers(block: BlockId) -> bool {
 /// `ChangeOverTimeBlock.changeOverTime` of weathering copper.
 pub(super) fn copper_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     // Doors weather from their lower half only.
-    if state.value("half") == Some("upper") {
+    if state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Upper) {
         return;
     }
     // `WeatheringCopperChestBlock.randomTick`: not the right half of a double chest, and only
     // while nobody has the chest open.
     if state.block().info().kind == soulshale_data::block::BlockKind::WeatheringCopperChestBlock
-        && (state.value("type") == Some("right")
+        && (state.get(CHEST_TYPE) == Some(ChestType::Right)
             || !matches!(
                 level.block_entity(pos),
                 Some(crate::level::block_entity::BlockEntity::Container(c)) if c.openers == 0

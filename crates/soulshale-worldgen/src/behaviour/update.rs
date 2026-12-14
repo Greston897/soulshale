@@ -5,14 +5,22 @@
 //! (`BlockBehaviour.updateShape`) returns the state unchanged.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{
+    AGE, ATTACHMENT, BERRIES, BOTTOM, CHEST_TYPE, DISTANCE, DOUBLE_BLOCK_HALF, FACING, HALF,
+    INSTRUMENT, OCCUPIED, PART, POTENT_SULFUR_STATE, POWERED, THICKNESS, UP, VERTICAL_DIRECTION,
+};
+use soulshale_data::block::values::{
+    BedPart, BellAttachType, ChestType, DoubleBlockHalf, DripstoneThickness, NoteBlockInstrument,
+    PotentSulfurState, RedstoneSide, StairsShape, WallSide,
+};
 use soulshale_data::block::{BlockId, BlockState, INSTRUMENTS, flags, ids};
 
 use super::BlockLevel;
 use super::class::{Class, class_of};
 use super::geometry::{Rect, face_covers};
 use super::props::{
-    Axis, HORIZONTAL, IntProperty, PosExt, StateExt, axis, clockwise, counter_clockwise,
-    direction_name, is_horizontal, wire_properties,
+    Axis, HORIZONTAL, PosExt, StateExt, axis, clockwise, counter_clockwise, direction_property,
+    is_horizontal, wall_side_property, wire_properties,
 };
 use super::survive::{
     bell_connected_direction, can_survive, chest_connected_direction, face_connected_direction,
@@ -93,20 +101,12 @@ pub(crate) fn update_shape(
         | Class::Cake
         | Class::CandleCake => break_if(level, state, pos, dir == Direction::Down),
         Class::SporeBlossom => break_if(level, state, pos, dir == Direction::Up),
-        Class::Cocoa => break_if(level, state, pos, Some(dir) == state.direction("facing")),
-        Class::WallBanner | Class::ShelfMushroom => break_if(
-            level,
-            state,
-            pos,
-            Some(dir.opposite()) == state.direction("facing"),
-        ),
+        Class::Cocoa => break_if(level, state, pos, Some(dir) == state.get(FACING)),
+        Class::WallBanner | Class::ShelfMushroom => {
+            break_if(level, state, pos, Some(dir.opposite()) == state.get(FACING))
+        }
         Class::WallTorch | Class::RedstoneWallTorch | Class::TripWireHook | Class::PistonHead => {
-            break_if(
-                level,
-                state,
-                pos,
-                Some(dir.opposite()) == state.direction("facing"),
-            )
+            break_if(level, state, pos, Some(dir.opposite()) == state.get(FACING))
         }
         Class::FaceAttachedHorizontalDirectional | Class::Grindstone => break_if(
             level,
@@ -206,9 +206,9 @@ fn try_schedule_coral_die_tick(level: &mut impl BlockLevel, state: BlockState, p
 
 /// `AbstractBedBlock.updateShape`.
 fn bed(state: BlockState, dir: Direction, neighbour: BlockState) -> BlockState {
-    let part = state.value("part");
-    let facing = state.direction("facing").unwrap_or(Direction::North);
-    let towards_other_half = if part == Some("foot") {
+    let part = state.get(PART);
+    let facing = state.get(FACING).unwrap_or(Direction::North);
+    let towards_other_half = if part == Some(BedPart::Foot) {
         facing
     } else {
         facing.opposite()
@@ -216,8 +216,8 @@ fn bed(state: BlockState, dir: Direction, neighbour: BlockState) -> BlockState {
     if dir != towards_other_half {
         return state;
     }
-    if neighbour.block() == state.block() && neighbour.value("part") != part {
-        state.set_flag("occupied", neighbour.flag("occupied"))
+    if neighbour.block() == state.block() && neighbour.get(PART) != part {
+        state.set(OCCUPIED, neighbour.flag(OCCUPIED))
     } else {
         AIR
     }
@@ -231,23 +231,28 @@ fn bell(
     dir: Direction,
     neighbour: BlockState,
 ) -> BlockState {
-    let attachment = state.value("attachment");
+    let attachment = state.get(ATTACHMENT);
     let connected = bell_connected_direction(state).opposite();
-    if connected == dir && !can_survive(level, state, pos) && attachment != Some("double_wall") {
+    if connected == dir
+        && !can_survive(level, state, pos)
+        && attachment != Some(BellAttachType::DoubleWall)
+    {
         return AIR;
     }
-    let facing = state.direction("facing").unwrap_or(Direction::North);
+    let facing = state.get(FACING).unwrap_or(Direction::North);
     if axis(dir) == axis(facing) {
-        if attachment == Some("double_wall") && !is_face_sturdy(neighbour, dir, SupportType::Full) {
+        if attachment == Some(BellAttachType::DoubleWall)
+            && !is_face_sturdy(neighbour, dir, SupportType::Full)
+        {
             return state
-                .set("attachment", "single_wall")
-                .set_direction("facing", dir.opposite());
+                .set(ATTACHMENT, BellAttachType::SingleWall)
+                .set(FACING, dir.opposite());
         }
-        if attachment == Some("single_wall")
+        if attachment == Some(BellAttachType::SingleWall)
             && connected.opposite() == dir
             && is_face_sturdy(neighbour, facing, SupportType::Full)
         {
-            return state.set("attachment", "double_wall");
+            return state.set(ATTACHMENT, BellAttachType::DoubleWall);
         }
     }
     state
@@ -256,7 +261,7 @@ fn bell(
 /// `ChestBlock.chestCanConnectTo` (and `CopperChestBlock`'s override).
 fn chest_can_connect_to(state: BlockState, other: BlockState) -> bool {
     if class_of(state) == Class::CopperChest {
-        tags().blocks.copper_chests.contains(other) && other.value("type").is_some()
+        tags().blocks.copper_chests.contains(other) && other.has_property(CHEST_TYPE)
     } else {
         other.block() == state.block()
     }
@@ -272,21 +277,21 @@ fn chest(
 ) -> BlockState {
     water_tick_if_waterlogged(level, state, pos);
     if chest_can_connect_to(state, neighbour) && is_horizontal(dir) {
-        let neighbour_type = neighbour.value("type");
-        if state.value("type") == Some("single")
-            && neighbour_type != Some("single")
-            && state.direction("facing") == neighbour.direction("facing")
+        let neighbour_type = neighbour.get(CHEST_TYPE);
+        if state.get(CHEST_TYPE) == Some(ChestType::Single)
+            && neighbour_type != Some(ChestType::Single)
+            && state.get(FACING) == neighbour.get(FACING)
             && chest_connected_direction(neighbour) == dir.opposite()
         {
             let opposite = match neighbour_type {
-                Some("left") => "right",
-                Some("right") => "left",
-                _ => "single",
+                Some(ChestType::Left) => ChestType::Right,
+                Some(ChestType::Right) => ChestType::Left,
+                _ => ChestType::Single,
             };
-            return state.set("type", opposite);
+            return state.set(CHEST_TYPE, opposite);
         }
     } else if chest_connected_direction(state) == dir {
-        return state.set("type", "single");
+        return state.set(CHEST_TYPE, ChestType::Single);
     }
     state
 }
@@ -299,12 +304,14 @@ fn door(
     dir: Direction,
     neighbour: BlockState,
 ) -> BlockState {
-    let half = state.value("half").unwrap_or("lower");
-    let lower = half == "lower";
+    let half = state
+        .get(DOUBLE_BLOCK_HALF)
+        .unwrap_or(DoubleBlockHalf::Lower);
+    let lower = half == DoubleBlockHalf::Lower;
     if axis(dir) != Axis::Y || lower != (dir == Direction::Up) {
         break_if(level, state, pos, lower && dir == Direction::Down)
-    } else if class_of(neighbour) == Class::Door && neighbour.value("half") != Some(half) {
-        neighbour.set("half", half)
+    } else if class_of(neighbour) == Class::Door && neighbour.get(DOUBLE_BLOCK_HALF) != Some(half) {
+        neighbour.set(DOUBLE_BLOCK_HALF, half)
     } else {
         AIR
     }
@@ -318,11 +325,11 @@ fn double_plant(
     dir: Direction,
     neighbour: BlockState,
 ) -> BlockState {
-    let half = state.value("half");
-    let lower = half == Some("lower");
+    let half = state.get(DOUBLE_BLOCK_HALF);
+    let lower = half == Some(DoubleBlockHalf::Lower);
     if axis(dir) != Axis::Y
         || lower != (dir == Direction::Up)
-        || neighbour.block() == state.block() && neighbour.value("half") != half
+        || neighbour.block() == state.block() && neighbour.get(DOUBLE_BLOCK_HALF) != half
     {
         if lower && dir == Direction::Down && !can_survive(level, state, pos) {
             AIR
@@ -350,7 +357,7 @@ fn is_exception_for_connection(state: BlockState) -> bool {
 fn fence_gate_connects_to(state: BlockState, direction: Direction) -> bool {
     class_of(state) == Class::FenceGate
         && state
-            .direction("facing")
+            .get(FACING)
             .is_some_and(|facing| axis(facing) == axis(clockwise(direction)))
 }
 
@@ -397,7 +404,7 @@ fn wall(
     neighbour: BlockState,
 ) -> BlockState {
     water_tick_if_waterlogged(level, state, pos);
-    let connected = |d: Direction| state.value(direction_name(d)) != Some("none");
+    let connected = |d: Direction| state.get(wall_side_property(d)) != Some(WallSide::None);
     match dir {
         Direction::Down => state,
         Direction::Up => {
@@ -430,77 +437,75 @@ fn wall_shape(state: BlockState, top: BlockState, sides: [bool; 4]) -> BlockStat
     let mut result = state;
     for (i, direction) in HORIZONTAL.into_iter().enumerate() {
         let side = if !sides[i] {
-            "none"
+            WallSide::None
         } else if covered(WALL_SIDES[i]) {
-            "tall"
+            WallSide::Tall
         } else {
-            "low"
+            WallSide::Low
         };
-        result = result.set(direction_name(direction), side);
+        result = result.set(wall_side_property(direction), side);
     }
     // `shouldRaisePost`.
-    let raise = if class_of(top) == Class::Wall && top.flag("up") {
+    let raise = if class_of(top) == Class::Wall && top.flag(UP) {
         true
     } else {
-        let [north, east, south, west] = HORIZONTAL.map(|d| result.value(direction_name(d)));
-        let none = |v: Option<&str>| v == Some("none");
+        let [north, east, south, west] = HORIZONTAL.map(|d| result.get(wall_side_property(d)));
+        let none = |v: Option<WallSide>| v == Some(WallSide::None);
         let corner = none(north) && none(south) && none(west) && none(east)
             || none(north) != none(south)
             || none(west) != none(east);
         if corner {
             true
         } else {
-            let tall = |v: Option<&str>| v == Some("tall");
+            let tall = |v: Option<WallSide>| v == Some(WallSide::Tall);
             let high_wall = tall(north) && tall(south) || tall(east) && tall(west);
             !high_wall && (tags().blocks.wall_post_override.contains(top) || covered(WALL_POST))
         }
     };
-    result.set_flag("up", raise)
+    result.set(UP, raise)
 }
 
 /// `StairBlock.getStairsShape`.
-fn stairs_shape(level: &impl BlockLevel, state: BlockState, pos: BlockPos) -> &'static str {
-    let Some(facing) = state.direction("facing") else {
-        return "straight";
+fn stairs_shape(level: &impl BlockLevel, state: BlockState, pos: BlockPos) -> StairsShape {
+    let Some(facing) = state.get(FACING) else {
+        return StairsShape::Straight;
     };
-    let half = state.value("half");
+    let half = state.get(HALF);
     let is_stairs = |s: BlockState| class_of(s) == Class::Stair;
     // `canTakeShape`.
     let can_take_shape = |side: Direction| {
         let other = level.block(pos.relative(side));
-        !is_stairs(other)
-            || other.direction("facing") != Some(facing)
-            || other.value("half") != half
+        !is_stairs(other) || other.get(FACING) != Some(facing) || other.get(HALF) != half
     };
     let behind = level.block(pos.relative(facing));
     if is_stairs(behind)
-        && behind.value("half") == half
-        && let Some(behind_facing) = behind.direction("facing")
+        && behind.get(HALF) == half
+        && let Some(behind_facing) = behind.get(FACING)
         && axis(behind_facing) != axis(facing)
         && can_take_shape(behind_facing.opposite())
     {
         return if behind_facing == counter_clockwise(facing) {
-            "outer_left"
+            StairsShape::OuterLeft
         } else {
-            "outer_right"
+            StairsShape::OuterRight
         };
     }
 
     let front = level.block(pos.relative(facing.opposite()));
     if is_stairs(front)
-        && front.value("half") == half
-        && let Some(front_facing) = front.direction("facing")
+        && front.get(HALF) == half
+        && let Some(front_facing) = front.get(FACING)
         && axis(front_facing) != axis(facing)
         && can_take_shape(front_facing)
     {
         return if front_facing == counter_clockwise(facing) {
-            "inner_left"
+            StairsShape::InnerLeft
         } else {
-            "inner_right"
+            StairsShape::InnerRight
         };
     }
 
-    "straight"
+    StairsShape::Straight
 }
 
 /// `BubbleColumnBlock.canOccupy(bubbleColumn, state)` for a state other than a bubble column.
@@ -551,11 +556,11 @@ pub fn fire_state_with_age(level: &impl BlockLevel, pos: BlockPos, age: i32) -> 
         for direction in Direction::ALL {
             if direction != Direction::Down {
                 let burns = can_burn(level.block(pos.relative(direction)));
-                fire = fire.set_flag(direction_name(direction), burns);
+                fire = fire.set(direction_property(direction), burns);
             }
         }
     }
-    fire.set_int("age", age)
+    fire.set(AGE, age)
 }
 
 /// `GrowingPlantHeadBlock.updateShape`.
@@ -574,7 +579,7 @@ fn growing_plant_head(
     let to_body = |head_state: BlockState| {
         let body_state = body.default_state();
         if class == Class::CaveVines {
-            body_state.set_flag("berries", head_state.flag("berries"))
+            body_state.set(BERRIES, head_state.flag(BERRIES))
         } else {
             body_state
         }
@@ -617,9 +622,9 @@ fn growing_plant_body(
     if dir == growth && !neighbour.is(body) && !neighbour.is(head) {
         // `headBlock.getStateForPlacement(random)`, then `updateHeadAfterConvertedFromBody`.
         let age = level.random_int(25);
-        let head_state = head.default_state().set_int("age", age);
+        let head_state = head.default_state().set(AGE, age);
         return if class == Class::CaveVinesPlant {
-            head_state.set_flag("berries", state.flag("berries"))
+            head_state.set(BERRIES, state.flag(BERRIES))
         } else {
             head_state
         };
@@ -635,7 +640,7 @@ fn leaves_distance_at(state: BlockState) -> i32 {
     if tags().blocks.prevents_nearby_leaf_decay.contains(state) {
         0
     } else if class_of(state) == Class::Leaves {
-        IntProperty::distance().get(state).unwrap_or(7)
+        state.get(DISTANCE).unwrap_or(7)
     } else {
         7
     }
@@ -647,37 +652,37 @@ fn mossy_carpet_updated_state(
     state: BlockState,
     pos: BlockPos,
 ) -> BlockState {
-    let base = state.flag("bottom");
+    let base = state.flag(BOTTOM);
     let mut above: Option<BlockState> = None;
     let mut below: Option<BlockState> = None;
     let mut result = state;
     for direction in HORIZONTAL {
-        let property = direction_name(direction);
+        let property = wall_side_property(direction);
         // `canSupportAtFace`: never up (only horizontal directions are asked here).
         let supported = can_attach_multiface(level.block(pos.relative(direction)), direction);
         let mut side = if supported {
             if base {
-                "low"
+                WallSide::Low
             } else {
-                state.value(property).unwrap_or("none")
+                state.get(property).unwrap_or(WallSide::None)
             }
         } else {
-            "none"
+            WallSide::None
         };
-        if side == "low" {
+        if side == WallSide::Low {
             let above_state = *above.get_or_insert_with(|| level.block(pos.above()));
             if above_state.is(ids::PALE_MOSS_CARPET)
-                && above_state.value(property) != Some("none")
-                && !above_state.flag("bottom")
+                && above_state.get(property) != Some(WallSide::None)
+                && !above_state.flag(BOTTOM)
             {
-                side = "tall";
+                side = WallSide::Tall;
             }
             if !base {
                 let below_state = *below.get_or_insert_with(|| level.block(pos.below()));
                 if below_state.is(ids::PALE_MOSS_CARPET)
-                    && below_state.value(property) == Some("none")
+                    && below_state.get(property) == Some(WallSide::None)
                 {
-                    side = "none";
+                    side = WallSide::None;
                 }
             }
         }
@@ -694,15 +699,15 @@ pub(crate) fn vine_updated_state(
 ) -> BlockState {
     let above_pos = pos.above();
     let mut result = state;
-    if result.flag("up") {
-        result = result.set_flag(
-            "up",
+    if result.flag(UP) {
+        result = result.set(
+            UP,
             can_attach_multiface(level.block(above_pos), Direction::Down),
         );
     }
     let mut above: Option<BlockState> = None;
     for direction in HORIZONTAL {
-        let property = direction_name(direction);
+        let property = direction_property(direction);
         if result.flag(property) {
             // `canSupportAtFace`, then the vine above as a fallback (both test the same).
             let supported = can_attach_multiface(level.block(pos.relative(direction)), direction)
@@ -710,7 +715,7 @@ pub(crate) fn vine_updated_state(
                     let above_state = *above.get_or_insert_with(|| level.block(above_pos));
                     above_state.is(ids::VINE) && above_state.flag(property)
                 };
-            result = result.set_flag(property, supported);
+            result = result.set(property, supported);
         }
     }
     result
@@ -732,38 +737,43 @@ fn note_block_instrument(level: &impl BlockLevel, state: BlockState, pos: BlockP
                 | "custom_head"
         )
     };
+    let value =
+        |name: &str| NoteBlockInstrument::from_name(name).unwrap_or(NoteBlockInstrument::Harp);
     let above = instrument(level.block(pos.above()));
     if works_above(above) {
-        return state.set("instrument", above);
+        return state.set(INSTRUMENT, value(above));
     }
     let below = instrument(level.block(pos.below()));
     state.set(
-        "instrument",
-        if works_above(below) { "harp" } else { below },
+        INSTRUMENT,
+        if works_above(below) {
+            NoteBlockInstrument::Harp
+        } else {
+            value(below)
+        },
     )
 }
 
 /// `PotentSulfurBlock.validBlockState` (without the geyser countdown reset of its block
 /// entity).
 fn potent_sulfur_state(level: &impl BlockLevel, state: BlockState, pos: BlockPos) -> BlockState {
-    const PROPERTY: &str = "potent_sulfur_state";
     if !is_water_source(level.fluid(pos.above())) {
-        return state.set(PROPERTY, "dry");
+        return state.set(POTENT_SULFUR_STATE, PotentSulfurState::Dry);
     }
     let below = level.block(pos.below());
     let fluid = below.fluid_state();
     let source_if_fluid = fluid.is_empty() || fluid.info().source;
     let t = &tags().blocks;
     if t.causes_continuous_geyser_eruptions.contains(below) && source_if_fluid {
-        state.set(PROPERTY, "continuous")
+        state.set(POTENT_SULFUR_STATE, PotentSulfurState::Continuous)
     } else if t.causes_periodic_geyser_eruptions.contains(below) && source_if_fluid {
-        if state.value(PROPERTY) == Some("erupting") {
+        if state.get(POTENT_SULFUR_STATE) == Some(PotentSulfurState::Erupting) {
             state
         } else {
-            state.set(PROPERTY, "dormant")
+            state.set(POTENT_SULFUR_STATE, PotentSulfurState::Dormant)
         }
     } else {
-        state.set(PROPERTY, "wet")
+        state.set(POTENT_SULFUR_STATE, PotentSulfurState::Wet)
     }
 }
 
@@ -781,7 +791,7 @@ fn repeater_alternate_signal(level: &impl BlockLevel, pos: BlockPos, facing: Dir
                 _ => return 0,
             };
             // `DiodeBlock.getSignal`: `ownSignal` towards its facing.
-            if other.direction("facing") == Some(side) && other.flag("powered") {
+            if other.get(FACING) == Some(side) && other.flag(POWERED) {
                 output
             } else {
                 0
@@ -851,11 +861,11 @@ pub fn should_wire_connect_to(state: BlockState, direction: Option<Direction>) -
     match class_of(state) {
         Class::RedstoneWire => true,
         Class::Repeater => {
-            let facing = state.direction("facing");
+            let facing = state.get(FACING);
             direction.is_some()
                 && (facing == direction || facing.map(Direction::opposite) == direction)
         }
-        Class::Observer => direction.is_some() && state.direction("facing") == direction,
+        Class::Observer => direction.is_some() && state.get(FACING) == direction,
         _ => state.has(flags::SIGNAL_SOURCE) && direction.is_some(),
     }
 }
@@ -866,7 +876,7 @@ pub fn wire_connecting_side(
     pos: BlockPos,
     direction: Direction,
     can_connect_up: bool,
-) -> &'static str {
+) -> RedstoneSide {
     let side_pos = pos.relative(direction);
     let side = level.block(side_pos);
     if can_connect_up {
@@ -880,9 +890,9 @@ pub fn wire_connecting_side(
                 direction.opposite(),
                 SupportType::Full,
             ) {
-                "up"
+                RedstoneSide::Up
             } else {
-                "side"
+                RedstoneSide::Side
             };
         }
     }
@@ -890,9 +900,9 @@ pub fn wire_connecting_side(
         && (side.has(flags::REDSTONE_CONDUCTOR)
             || !should_wire_connect_to(level.block(side_pos.below()), None))
     {
-        "none"
+        RedstoneSide::None
     } else {
-        "side"
+        RedstoneSide::Side
     }
 }
 
@@ -948,7 +958,7 @@ fn speleothem(
     if !matches!(dir, Direction::Up | Direction::Down) {
         return state;
     }
-    let Some(tip) = state.direction("vertical_direction") else {
+    let Some(tip) = state.get(VERTICAL_DIRECTION) else {
         return state;
     };
     if tip == Direction::Down && level.has_block_tick(pos, state.block()) {
@@ -962,9 +972,9 @@ fn speleothem(
         );
         return state;
     }
-    let merge = state.value("thickness") == Some("tip_merge");
+    let merge = state.get(THICKNESS) == Some(DripstoneThickness::TipMerge);
     state.set(
-        "thickness",
+        THICKNESS,
         speleothem_thickness(level, state, pos, tip, merge),
     )
 }
@@ -976,28 +986,30 @@ fn speleothem_thickness(
     pos: BlockPos,
     tip: Direction,
     merge_opposing_tips: bool,
-) -> &'static str {
+) -> DripstoneThickness {
     let base = tip.opposite();
     let in_front = level.block(pos.relative(tip));
     if is_speleothem_with_direction(in_front, base) && in_front.block() == state.block() {
-        if !merge_opposing_tips && in_front.value("thickness") != Some("tip_merge") {
-            "tip"
+        if !merge_opposing_tips && in_front.get(THICKNESS) != Some(DripstoneThickness::TipMerge) {
+            DripstoneThickness::Tip
         } else {
-            "tip_merge"
+            DripstoneThickness::TipMerge
         }
     } else if !is_speleothem_with_direction(in_front, tip) {
-        "tip"
+        DripstoneThickness::Tip
     } else {
-        let front_thickness = in_front.value("thickness");
-        if front_thickness != Some("tip") && front_thickness != Some("tip_merge") {
+        let front_thickness = in_front.get(THICKNESS);
+        if front_thickness != Some(DripstoneThickness::Tip)
+            && front_thickness != Some(DripstoneThickness::TipMerge)
+        {
             let behind = level.block(pos.relative(base));
             if is_speleothem_with_direction(behind, tip) {
-                "middle"
+                DripstoneThickness::Middle
             } else {
-                "base"
+                DripstoneThickness::Base
             }
         } else {
-            "frustum"
+            DripstoneThickness::Frustum
         }
     }
 }

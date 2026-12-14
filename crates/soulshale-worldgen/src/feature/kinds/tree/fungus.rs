@@ -3,9 +3,9 @@
 use serde_json::Value;
 use soulshale_base::BlockPos;
 use soulshale_base::random::{DecorationRandom, RandomSource};
+use soulshale_data::block::property::AGE;
 use soulshale_data::block::{BlockState, ids};
 
-use super::try_set_int;
 use crate::Error;
 use crate::behaviour;
 use crate::blocks::parse_block_state;
@@ -232,7 +232,7 @@ fn try_place_weeping_vines(
         if level.is_empty_block(pos) {
             if height == goal_height || !level.is_empty_block(pos.offset(0, -1, 0)) {
                 let age = next_int(random, 23, 25);
-                let head = try_set_int(ids::WEEPING_VINES.default_state(), "age", age);
+                let head = ids::WEEPING_VINES.default_state().set(AGE, age);
                 level.set_block(pos, head, UPDATE_CLIENTS);
                 break;
             }

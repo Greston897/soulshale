@@ -791,7 +791,7 @@ impl Session {
             let s = soulshale_data::block::BlockState(s);
             s.is_valid()
                 && s.block().name() == "minecraft:lectern"
-                && s.value("has_book") == Some("true")
+                && s.flag(soulshale_data::block::property::HAS_BOOK)
         });
         if let Some(w) = &mut self.world {
             if with_book {

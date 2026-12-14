@@ -4,7 +4,8 @@
 //! world (lighting a frame, creating exit portals).
 
 use soulshale_base::{BlockPos, Direction};
-use soulshale_data::block::{BlockState, ids};
+use soulshale_data::block::property::AXIS;
+use soulshale_data::block::{Axis, BlockState, ids};
 
 use super::{BlockLevel, StateExt, tags};
 
@@ -40,11 +41,19 @@ impl HorizontalAxis {
         }
     }
 
+    /// The axis as a `Direction.Axis`.
+    pub const fn axis(self) -> Axis {
+        match self {
+            Self::X => Axis::X,
+            Self::Z => Axis::Z,
+        }
+    }
+
     /// The `axis` property of a state, if it has a horizontal one.
     pub fn of(state: BlockState) -> Option<Self> {
-        match state.value("axis") {
-            Some("x") => Some(Self::X),
-            Some("z") => Some(Self::Z),
+        match state.get(AXIS) {
+            Some(Axis::X) => Some(Self::X),
+            Some(Axis::Z) => Some(Self::Z),
             _ => None,
         }
     }
@@ -192,7 +201,7 @@ impl PortalShape {
     pub fn portal_state(&self) -> BlockState {
         ids::NETHER_PORTAL
             .default_state()
-            .set("axis", self.axis.name())
+            .set(AXIS, self.axis.axis())
     }
 
     /// The inner positions in `createPortalBlocks` order (`BlockPos.betweenClosed`: x fastest,

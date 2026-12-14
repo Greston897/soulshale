@@ -15,9 +15,10 @@ use crate::hooks::EventKind;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{BLOOM, CAN_SUMMON, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, List, Tag};
-use soulshale_worldgen::behaviour::{StateExt, can_be_replaced, tags};
+use soulshale_worldgen::behaviour::{StateExt, can_be_replaced, direction_property, tags};
 
 use super::{BlockBehaviour, is_face_sturdy, sound_id};
 use crate::level::game_event::{containing, events};
@@ -163,8 +164,8 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 
 /// `SculkCatalystBlock.tick`: the bloom ends.
 fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if state.value("bloom") == Some("true") {
-        level.set_block_and_update(pos, state.set("bloom", "false"));
+    if state.get(BLOOM) == Some(true) {
+        level.set_block_and_update(pos, state.set(BLOOM, false));
     }
 }
 
@@ -261,7 +262,7 @@ fn bloom(level: &mut Level, pos: BlockPos) {
     if !state.is(ids::SCULK_CATALYST) {
         return;
     }
-    level.set_block_and_update(pos, state.set("bloom", "true"));
+    level.set_block_and_update(pos, state.set(BLOOM, true));
     level.schedule_block_tick(pos, state.block(), PULSE_TICKS);
     level.send_particles(
         crate::level::particles::simple("minecraft:sculk_soul"),
@@ -552,14 +553,12 @@ fn can_place_growth(level: &Level, pos: BlockPos) -> bool {
 /// `SculkBlock.getRandomGrowthState` of the level: shriekers cannot summon.
 fn random_growth_state(level: &mut Level, pos: BlockPos) -> BlockState {
     let state = if level.random().next_int_bounded(11) == 0 {
-        ids::SCULK_SHRIEKER
-            .default_state()
-            .set("can_summon", "false")
+        ids::SCULK_SHRIEKER.default_state().set(CAN_SUMMON, false)
     } else {
         ids::SCULK_SENSOR.default_state()
     };
     if !level.fluid(pos).is_empty()
-        && let Some(waterlogged) = state.with("waterlogged", "true")
+        && let Some(waterlogged) = state.with(WATERLOGGED, true)
     {
         return waterlogged;
     }
@@ -748,7 +747,7 @@ fn direction_by_name(name: &str) -> Option<Direction> {
 
 /// `MultifaceBlock.hasFace`.
 pub(super) fn has_face(state: BlockState, face: Direction) -> bool {
-    state.value(direction_name(face)) == Some("true")
+    state.flag(direction_property(face))
 }
 
 /// `MultifaceBlock.hasAnyFace`.
@@ -900,11 +899,11 @@ fn place_vein(level: &mut Level, pos: BlockPos, face: Direction) -> bool {
     let base = if old.is(ids::SCULK_VEIN) {
         old
     } else if fluid.info().source && is_water(old) {
-        ids::SCULK_VEIN.default_state().set("waterlogged", "true")
+        ids::SCULK_VEIN.default_state().set(WATERLOGGED, true)
     } else {
         ids::SCULK_VEIN.default_state()
     };
-    let Some(state) = base.with(direction_name(face), "true") else {
+    let Some(state) = base.with(direction_property(face), true) else {
         return false;
     };
     super::hook_events::set_block(level, EventKind::BlockSpread, pos, state, update::CLIENTS)
@@ -918,7 +917,7 @@ fn regrow(level: &mut Level, pos: BlockPos, existing: BlockState, faces: u8) -> 
         if faces & (1 << face as u8) == 0 || !can_attach_to(level, pos, face) {
             continue;
         }
-        if let Some(s) = state.with(direction_name(face), "true") {
+        if let Some(s) = state.with(direction_property(face), true) {
             state = s;
             any = true;
         }
@@ -927,7 +926,7 @@ fn regrow(level: &mut Level, pos: BlockPos, existing: BlockState, faces: u8) -> 
         return false;
     }
     if !existing.fluid_state().is_empty() {
-        state = state.set("waterlogged", "true");
+        state = state.set(WATERLOGGED, true);
     }
     level.set_block_and_update(pos, state);
     true
@@ -941,7 +940,7 @@ fn vein_on_discharged(level: &mut Level, state: BlockState, pos: BlockPos) {
     let mut state = state;
     for direction in Direction::ALL {
         if has_face(state, direction) && level.block(pos.relative(direction)).is(ids::SCULK) {
-            state = state.set(direction_name(direction), "false");
+            state = state.set(direction_property(direction), false);
         }
     }
     if !has_any_face(state) {

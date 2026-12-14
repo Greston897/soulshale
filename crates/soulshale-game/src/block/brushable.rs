@@ -7,6 +7,7 @@
 )]
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::DUSTED;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
@@ -215,7 +216,7 @@ pub fn brush_block(
     let state = level.block(pos);
     level.schedule_block_tick(pos, state.block(), 2);
     if previous != completion {
-        level.set_block_and_update(pos, state.set_int("dusted", completion));
+        level.set_block_and_update(pos, state.set(DUSTED, completion));
     }
     level.block_entities.touch(pos.chunk());
     false
@@ -316,7 +317,7 @@ pub fn check_reset(level: &mut Level, pos: BlockPos) {
         b.brush_count = (b.brush_count - 2).max(0);
         let completion = b.completion();
         if previous != completion {
-            new_state = Some(state.set_int("dusted", completion));
+            new_state = Some(state.set(DUSTED, completion));
         }
         b.resets_at = time + 4;
     }

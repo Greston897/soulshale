@@ -4,6 +4,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::UNSTABLE;
 use soulshale_data::block::{BlockState, ids};
 use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
@@ -233,7 +234,7 @@ pub fn player_will_destroy(level: &mut Level, state: BlockState, pos: BlockPos, 
     if state.is(ids::TNT) {
         // `TntBlock.playerWillDestroy`: unstable TNT primes without a source.
         if !creative
-            && state.flag("unstable")
+            && state.flag(UNSTABLE)
             && super::tnt::may_prime(
                 level,
                 pos,

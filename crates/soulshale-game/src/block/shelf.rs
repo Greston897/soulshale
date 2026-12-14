@@ -3,8 +3,9 @@
 //! hotbar with the chain.
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{FACING, POWERED, SIDE_CHAIN};
+use soulshale_data::block::values::SideChainPart;
 use soulshale_data::block::{BlockId, BlockKind, BlockState};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::place::tags::WOODEN_SHELVES;
 use super::place::util::DirExt;
@@ -13,7 +14,6 @@ use crate::item::ItemStack;
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
 
-const PART: &str = "side_chain";
 /// `getMaxChainLength`.
 const MAX_CHAIN: usize = 3;
 
@@ -28,20 +28,20 @@ enum Part {
 
 impl Part {
     fn of(state: BlockState) -> Part {
-        match state.value(PART) {
-            Some("right") => Part::Right,
-            Some("center") => Part::Center,
-            Some("left") => Part::Left,
+        match state.get(SIDE_CHAIN) {
+            Some(SideChainPart::Right) => Part::Right,
+            Some(SideChainPart::Center) => Part::Center,
+            Some(SideChainPart::Left) => Part::Left,
             _ => Part::Unconnected,
         }
     }
 
-    fn name(self) -> &'static str {
+    fn value(self) -> SideChainPart {
         match self {
-            Part::Unconnected => "unconnected",
-            Part::Right => "right",
-            Part::Center => "center",
-            Part::Left => "left",
+            Part::Unconnected => SideChainPart::Unconnected,
+            Part::Right => SideChainPart::Right,
+            Part::Center => SideChainPart::Center,
+            Part::Left => SideChainPart::Left,
         }
     }
 
@@ -103,12 +103,12 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 }
 
 fn facing(state: BlockState) -> Direction {
-    state.direction("facing").unwrap_or(Direction::North)
+    state.get(FACING).unwrap_or(Direction::North)
 }
 
 /// `isConnectable`: a powered wooden shelf.
 fn connectable(state: BlockState) -> bool {
-    WOODEN_SHELVES.contains(state.block()) && state.flag("powered")
+    WOODEN_SHELVES.contains(state.block()) && state.flag(POWERED)
 }
 
 /// `Neighbors.createNewNeighbor`: the part of a shelf that can join a chain facing `facing`.
@@ -159,7 +159,7 @@ fn offset(pos: BlockPos, dir: Direction, steps: usize) -> BlockPos {
 fn set_part(level: &mut Level, pos: BlockPos, part: Part) {
     let state = level.block(pos);
     if Part::of(state) != part {
-        level.set_block_and_update(pos, state.set(PART, part.name()));
+        level.set_block_and_update(pos, state.set(SIDE_CHAIN, part.value()));
     }
 }
 
@@ -214,7 +214,7 @@ fn powering_up(level: &mut Level, pos: BlockPos, state: BlockState, old: BlockSt
 }
 
 fn on_place(level: &mut Level, state: BlockState, pos: BlockPos, old: BlockState, _moved: bool) {
-    if state.flag("powered") {
+    if state.flag(POWERED) {
         powering_up(level, pos, state, old);
     } else {
         powering_down(level, pos, state);
@@ -223,12 +223,12 @@ fn on_place(level: &mut Level, state: BlockState, pos: BlockPos, old: BlockState
 
 fn neighbor_changed(level: &mut Level, state: BlockState, pos: BlockPos, _: BlockId, _: bool) {
     let signal = level.has_neighbor_signal(pos);
-    if state.flag("powered") == signal {
+    if state.flag(POWERED) == signal {
         return;
     }
-    let mut new = state.set_flag("powered", signal);
+    let mut new = state.set(POWERED, signal);
     if !signal {
-        new = new.set(PART, Part::Unconnected.name());
+        new = new.set(SIDE_CHAIN, SideChainPart::Unconnected);
     }
     level.set_block_and_update(pos, new);
     let sound = if signal {
@@ -310,7 +310,7 @@ pub fn use_item_on(
         return None;
     }
     let slot = super::bookshelf::selectable_hit_slot(face, facing(state), pos, hit, 1, 3)?;
-    if !state.flag("powered") {
+    if !state.flag(POWERED) {
         // `swapSingleItem`.
         let held = hotbar.get(selected).cloned().unwrap_or(ItemStack::EMPTY);
         let held_empty = held.is_empty();

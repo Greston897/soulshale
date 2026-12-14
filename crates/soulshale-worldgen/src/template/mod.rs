@@ -110,7 +110,7 @@ pub fn parse_state_string(text: &str) -> Option<BlockState> {
                 return None;
             }
             seen.push(key);
-            state = state.with(key, value.trim())?;
+            state = state.with_by_name(key, value.trim())?;
         }
         let after = properties[end + 1..].trim_start();
         if !after.is_empty() && !after.starts_with('{') {
@@ -126,13 +126,16 @@ pub fn parse_state_string(text: &str) -> Option<BlockState> {
 mod tests {
     use super::*;
     use crate::test_support::packs;
+    use soulshale_base::Direction;
+    use soulshale_data::block::property::{FACING, HALF};
+    use soulshale_data::block::values::Half;
 
     #[test]
     fn block_state_strings_parse() {
         let stairs =
             parse_state_string("minecraft:oak_stairs[facing=east,half=top]{a:1}").expect("stairs");
-        assert_eq!(stairs.value("facing"), Some("east"));
-        assert_eq!(stairs.value("half"), Some("top"));
+        assert_eq!(stairs.get(FACING), Some(Direction::East));
+        assert_eq!(stairs.get(HALF), Some(Half::Top));
         assert!(parse_state_string("minecraft:stone[nope=1]").is_none());
         assert!(parse_state_string("minecraft:air").is_some());
     }

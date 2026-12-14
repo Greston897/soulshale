@@ -2,7 +2,9 @@
 //! and furnaces, relaxing on a sleeping owner, the ocelot's pounce attack, variants.
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
-use soulshale_base::{BlockPos, Vec3};
+use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{FACING, LIT, PART};
+use soulshale_data::block::values::BedPart;
 use soulshale_nbt::Compound;
 use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
@@ -598,8 +600,8 @@ fn sit_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
             t.level.block_entity(pos),
             Some(crate::level::block_entity::BlockEntity::Container(c)) if c.openers >= 1
         ),
-        "minecraft:furnace" => state.value("lit") == Some("true"),
-        _ if tags::BEDS.has(state) => state.value("part") != Some("head"),
+        "minecraft:furnace" => state.get(LIT) == Some(true),
+        _ if tags::BEDS.has(state) => state.get(PART) != Some(BedPart::Head),
         _ => true,
     }
 }
@@ -666,11 +668,11 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             if !crate::block::place::tags::CATS_CAN_LIE_ON.has(state) {
                 return false;
             }
-            let target = match state.value("facing") {
-                Some("north") => BlockPos::new(op.x, op.y, op.z + 1),
-                Some("south") => BlockPos::new(op.x, op.y, op.z - 1),
-                Some("west") => BlockPos::new(op.x + 1, op.y, op.z),
-                Some("east") => BlockPos::new(op.x - 1, op.y, op.z),
+            let target = match state.get(FACING) {
+                Some(Direction::North) => BlockPos::new(op.x, op.y, op.z + 1),
+                Some(Direction::South) => BlockPos::new(op.x, op.y, op.z - 1),
+                Some(Direction::West) => BlockPos::new(op.x + 1, op.y, op.z),
+                Some(Direction::East) => BlockPos::new(op.x - 1, op.y, op.z),
                 _ => op,
             };
             *goal_pos = Some(target);

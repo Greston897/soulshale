@@ -503,7 +503,9 @@ pub(super) fn block_matches(
         return false;
     }
     p.state.iter().all(|(name, matcher)| {
-        let (Some(values), Some(actual)) = (property_values(block, name), state.value(name)) else {
+        let (Some(values), Some(actual)) =
+            (property_values(block, name), state.value_by_name(name))
+        else {
             return false;
         };
         let Some(actual) = property_key(values, actual) else {
@@ -531,7 +533,7 @@ pub(super) fn copy_state(stack: &mut ItemStack, state: BlockState, properties: &
         .and_then(decode_block_state)
         .unwrap_or_default();
     for name in properties {
-        if let Some(value) = state.value(name) {
+        if let Some(value) = state.value_by_name(name) {
             match pairs.iter_mut().find(|(k, _)| k == name.as_ref()) {
                 Some(pair) => value.clone_into(&mut pair.1),
                 None => pairs.push((name.to_string(), value.to_owned())),

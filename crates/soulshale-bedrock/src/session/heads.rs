@@ -3,7 +3,9 @@
 //! ([`Skin::skull`]) at the block, like Geyser (MIT) does it. Its skin is the profile's Java skin.
 
 use rustc_hash::FxHashMap;
+use soulshale_base::Direction;
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::{FACING, ROTATION};
 
 use super::Session;
 use crate::packets::{self as bp, id};
@@ -36,12 +38,12 @@ fn placement(pos: [i32; 3], state: u32) -> Option<([f32; 3], f32)> {
     }
     let [x, y, z] = pos.map(|v| crate::num::f32_of(f64::from(v)));
     let (mut x, mut y, mut z) = (x + 0.5, y - 0.01, z + 0.5);
-    let yaw = if let Some(facing) = s.value("facing") {
+    let yaw = if let Some(facing) = s.get(FACING) {
         y += 0.25;
         let (yaw, dx, dz) = match facing {
-            "north" => (180.0, 0.0, 0.24),
-            "south" => (0.0, 0.0, -0.24),
-            "west" => (90.0, 0.24, 0.0),
+            Direction::North => (180.0, 0.0, 0.24),
+            Direction::South => (0.0, 0.0, -0.24),
+            Direction::West => (90.0, 0.24, 0.0),
             _ => (270.0, -0.24, 0.0),
         };
         x += dx;
@@ -49,8 +51,8 @@ fn placement(pos: [i32; 3], state: u32) -> Option<([f32; 3], f32)> {
         yaw
     } else {
         let r = s
-            .value("rotation")
-            .and_then(|r| r.parse::<u8>().ok())
+            .get(ROTATION)
+            .and_then(|r| u8::try_from(r).ok())
             .unwrap_or(0);
         (180.0 + f32::from(r) * 22.5) % 360.0
     };
@@ -172,7 +174,7 @@ mod tests {
     fn heads_sit_on_their_block() {
         let state = |name: &str, k: &str, v: &str| {
             let b = soulshale_data::block::BlockId::by_name(name).unwrap();
-            u32::from(b.default_state().with(k, v).unwrap().0)
+            u32::from(b.default_state().with_by_name(k, v).unwrap().0)
         };
         let floor = state("minecraft:player_head", "rotation", "4");
         assert_eq!(placement([1, 2, 3], floor), Some(([1.5, 1.99, 3.5], 270.0)));

@@ -10,9 +10,9 @@
 use crate::hooks::EventKind;
 use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::{HAS_BOTTLE_0, HAS_BOTTLE_1, HAS_BOTTLE_2};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::text::Component;
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::hooks::HookWorld;
 use crate::inventory_events;
@@ -422,8 +422,11 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     }
     if bottles_changed {
         let mut new = state;
-        for (i, has) in bottles.into_iter().enumerate() {
-            new = new.set_flag(&format!("has_bottle_{i}"), has);
+        for (property, has) in [HAS_BOTTLE_0, HAS_BOTTLE_1, HAS_BOTTLE_2]
+            .into_iter()
+            .zip(bottles)
+        {
+            new = new.set(property, has);
         }
         level.set_block(pos, new, crate::level::update::CLIENTS);
     }

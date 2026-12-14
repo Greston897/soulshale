@@ -12,10 +12,9 @@
 
 use soulshale_base::math::{floor, frac};
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_data::block::property::{BOTTOM, DISTANCE, LEVEL};
 use soulshale_data::block::{BlockState, CollisionGrid, Shape, flags, ids};
 use soulshale_data::fluid::FluidState;
-
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::level::Level;
 use crate::level::border::WorldBorder;
@@ -250,7 +249,7 @@ pub fn context_shape(state: BlockState, oy: f64, bottom: Option<f64>) -> Shape {
     let eps = f64::from(1.0e-5_f32);
     if bottom > oy + 1.0 - eps {
         state.collision_shape()
-    } else if state.int("distance") != Some(0) && state.flag("bottom") && bottom > oy - eps {
+    } else if state.get(DISTANCE) != Some(0) && state.flag(BOTTOM) && bottom > oy - eps {
         &[[0.0, 0.0, 0.0, 1.0, 0.125, 1.0]]
     } else {
         &[]
@@ -574,7 +573,7 @@ fn scan_box(
                 let (ox, oy, oz) = (f64::from(x), f64::from(y), f64::from(z));
                 if let Some(bottom) = lava_bottom
                     && state.block() == ids::LAVA
-                    && state.int("level") == Some(0)
+                    && state.get(LEVEL) == Some(0)
                     && bottom > oy + LAVA_STABLE_TOP - f64::from(1.0e-5_f32)
                     && blocks.state(BlockPos::new(x, y + 1, z)).block() != ids::LAVA
                 {

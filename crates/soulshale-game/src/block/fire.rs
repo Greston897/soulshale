@@ -4,6 +4,7 @@
 //! (`soulshale_worldgen::behaviour`); the portal check of `onPlace` is in [`super::portal`].
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::{AGE, WATERLOGGED};
 use std::sync::OnceLock;
 
 use crate::hooks::EventKind;
@@ -296,7 +297,7 @@ fn odds_table() -> &'static [(u8, u8)] {
 }
 
 fn waterlogged(state: BlockState) -> bool {
-    state.value("waterlogged") == Some("true")
+    state.get(WATERLOGGED) == Some(true)
 }
 
 /// `FireBlock.getBurnOdds(state)`.
@@ -398,7 +399,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
     }
     let below = level.block(pos.below());
     let infiniburn = level.settings.infiniburn.contains(below);
-    let age = state.int("age").unwrap_or(0);
+    let age = state.get(AGE).unwrap_or(0);
     if !infiniburn
         && level.is_raining()
         && is_near_rain(level, pos)
@@ -411,7 +412,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
     }
     let new_age = (age + level.random().next_int_bounded(3) / 2).min(15);
     if age != new_age {
-        state = state.set_int("age", new_age);
+        state = state.set(AGE, new_age);
         level.set_block(
             pos,
             state,

@@ -14,6 +14,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use soulshale_data::block::property::{EXTENDED, OCCUPIED, PART};
+use soulshale_data::block::values::BedPart;
 use std::sync::Arc;
 
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -23,7 +25,6 @@ use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{Animate, SystemChat};
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::{EntityId, Pose};
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::bed::{self, BedRule, PlayerBlockUse};
@@ -176,7 +177,7 @@ fn use_bed(level: &mut Level, player: EntityId, pos: BlockPos, hooks: &dyn GameH
         }
         return;
     }
-    if state.flag("occupied") {
+    if state.flag(OCCUPIED) {
         if !kick_villager_out_of_bed(level, pos) {
             send_overlay(level, player, translatable("block.minecraft.bed.occupied"));
         }
@@ -313,7 +314,7 @@ fn free_at(level: &Level, pos: BlockPos) -> bool {
         return false;
     }
     if block == ids::PISTON || block == ids::STICKY_PISTON {
-        return state.value("extended") != Some("false");
+        return state.get(EXTENDED) != Some(false);
     }
     let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);
     !(full
@@ -337,7 +338,7 @@ pub fn plugin_sleep(
         return false;
     }
     let mut pos = pos;
-    if state.value("part") != Some("head") {
+    if state.get(PART) != Some(BedPart::Head) {
         let [x, _, z] = bed::facing(state).normal();
         pos = pos.offset(x, 0, z);
         state = level.block(pos);
@@ -450,7 +451,7 @@ fn start_sleeping(level: &mut Level, player: EntityId, pos: BlockPos) -> bool {
     if level.entities.vehicle_of(player).is_some() {
         crate::riding::stop_riding_in_level(level, player);
     }
-    level.set_block_and_update(pos, state.set_flag("occupied", true));
+    level.set_block_and_update(pos, state.set(OCCUPIED, true));
     if let Some(mut e) = level.entities.store.get_mut(player) {
         e.set_pos(Vec3::new(
             f64::from(pos.x) + 0.5,
@@ -531,7 +532,7 @@ pub fn stop_sleep_in_bed(
     // `LivingEntity.stopSleeping`.
     let state = level.block(bed_pos);
     if level.is_loaded(bed_pos) && bed::is_bed(state) {
-        level.set_block_and_update(bed_pos, state.set_flag("occupied", false));
+        level.set_block_and_update(bed_pos, state.set(OCCUPIED, false));
         if bed::bed_rule(level, state, bed_pos).destroy_on_leave && bed::is_straw_bed(state) {
             destroy_straw_bed(level, bed_pos);
         }

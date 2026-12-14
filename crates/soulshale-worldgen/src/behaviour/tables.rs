@@ -1,6 +1,7 @@
 //! Lookup tables of block behaviour: the block and fluid tags it reads (`BlockTags`,
 //! `FluidTags`), resolved once from the loaded data packs, and `FireBlock`'s flammable blocks.
 
+use soulshale_data::block::property::WATERLOGGED;
 use std::sync::OnceLock;
 
 use soulshale_data::block::{BlockId, BlockState};
@@ -568,5 +569,5 @@ pub fn can_burn(state: BlockState) -> bool {
         }
         set
     });
-    set.contains(state) && state.value("waterlogged") != Some("true")
+    set.contains(state) && state.get(WATERLOGGED) != Some(true)
 }

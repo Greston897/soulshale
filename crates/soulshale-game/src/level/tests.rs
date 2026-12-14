@@ -6,11 +6,15 @@
     reason = "test data: golden counts, indices and hashes fit the target types"
 )]
 
+use soulshale_data::block::property::{
+    ATTACHED, ENABLED, FACING, LEVEL, POWER, POWERED, RAIL_SHAPE, SCULK_SENSOR_PHASE, TRIGGERED,
+};
+use soulshale_data::block::values::{RailShape, SculkSensorPhase};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_chunk::ProtoChunk;
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
@@ -295,8 +299,8 @@ fn chunks_going_live_between_ticks_end_as_in_the_next_tick() {
     }
 }
 
-fn level_of(state: BlockState) -> Option<&'static str> {
-    state.value("level")
+fn level_of(state: BlockState) -> Option<i32> {
+    state.get(LEVEL)
 }
 
 #[test]
@@ -310,11 +314,11 @@ fn water_spreads_seven_blocks_and_lava_source_turns_to_obsidian() {
     for distance in 1..=7 {
         let state = level.block(BlockPos::new(distance, -60, 0));
         assert!(state.is(ids::WATER), "distance {distance}: {state:?}");
-        assert_eq!(level_of(state), Some(distance.to_string().as_str()));
+        assert_eq!(level_of(state), Some(distance));
     }
     assert!(level.block(BlockPos::new(8, -60, 0)).is_air());
     // Diagonal neighbours are reached around the corner.
-    assert_eq!(level_of(level.block(BlockPos::new(3, -60, 3))), Some("6"));
+    assert_eq!(level_of(level.block(BlockPos::new(3, -60, 3))), Some(6));
 
     // `LiquidBlock.shouldSpreadLiquid`: a lava source next to water becomes obsidian, flowing
     // lava becomes cobblestone.
@@ -322,7 +326,7 @@ fn water_spreads_seven_blocks_and_lava_source_turns_to_obsidian() {
     level.set_block(lava, ids::LAVA.default_state(), update::ALL);
     assert!(level.block(lava).is(ids::OBSIDIAN));
     let flowing = BlockPos::new(-2, -60, 0);
-    let flowing_lava = ids::LAVA.default_state().with("level", "2").unwrap();
+    let flowing_lava = ids::LAVA.default_state().with(LEVEL, 2).unwrap();
     level.set_block(flowing, flowing_lava, update::ALL);
     assert!(level.block(flowing).is(ids::COBBLESTONE));
 }
@@ -347,6 +351,7 @@ fn sand_falls_as_entity_and_lands_on_the_ground() {
 
 mod pistons {
     use soulshale_base::{BlockPos, Direction};
+    use soulshale_data::block::property::{EXTENDED, FACING};
     use soulshale_data::block::{BlockState, ids};
     use soulshale_worldgen::behaviour::StateExt;
 
@@ -375,7 +380,7 @@ mod pistons {
     }
 
     fn piston(block: soulshale_data::block::BlockId, facing: Direction) -> BlockState {
-        block.default_state().set_direction("facing", facing)
+        block.default_state().set(FACING, facing)
     }
 
     const Y: i32 = -60;
@@ -407,7 +412,7 @@ mod pistons {
         let power = BlockPos::new(0, Y, 1);
         level.set_block_and_update(power, ids::REDSTONE_BLOCK.default_state());
         run(&mut level, 4);
-        assert!(level.block(at(0)).flag("extended"));
+        assert!(level.block(at(0)).flag(EXTENDED));
         assert!(level.block(at(1)).is(ids::PISTON_HEAD));
         assert!(level.block(at(2)).is(ids::STONE));
         assert!(level.block_entities.is_empty());
@@ -415,7 +420,7 @@ mod pistons {
         level.set_block_and_update(power, BlockState::AIR);
         run(&mut level, 4);
         assert!(level.block(at(0)).is(ids::PISTON));
-        assert!(!level.block(at(0)).flag("extended"));
+        assert!(!level.block(at(0)).flag(EXTENDED));
         assert!(level.block(at(1)).is_air());
         assert!(level.block(at(2)).is(ids::STONE));
     }
@@ -446,7 +451,7 @@ mod pistons {
             }
             level.set_block_and_update(BlockPos::new(0, Y, 1), ids::REDSTONE_BLOCK.default_state());
             run(&mut level, 4);
-            assert_eq!(level.block(at(0)).flag("extended"), moves, "{count} blocks");
+            assert_eq!(level.block(at(0)).flag(EXTENDED), moves, "{count} blocks");
             assert_eq!(
                 level.block(at(count + 1)).is(ids::STONE),
                 moves,
@@ -489,7 +494,7 @@ mod pistons {
         level.set_block_and_update(at(1), ids::OBSIDIAN.default_state());
         level.set_block_and_update(BlockPos::new(0, Y, 1), ids::REDSTONE_BLOCK.default_state());
         run(&mut level, 4);
-        assert!(!level.block(at(0)).flag("extended"));
+        assert!(!level.block(at(0)).flag(EXTENDED));
         assert!(level.block(at(1)).is(ids::OBSIDIAN));
         let _ = update::ALL;
     }
@@ -564,22 +569,22 @@ fn powered_rails_carry_power_eight_rails_from_the_source() {
         level.set_block_and_update(BlockPos::new(x, y, 0), ids::POWERED_RAIL.default_state());
     }
     assert_eq!(
-        level.block(BlockPos::new(5, y, 0)).value("shape"),
-        Some("east_west")
+        level.block(BlockPos::new(5, y, 0)).get(RAIL_SHAPE),
+        Some(RailShape::EastWest)
     );
     // A powered target block as the source (it emits its `power` to every side).
     let source = BlockPos::new(-1, y, 0);
-    let target = |power: &str| ids::TARGET.default_state().with("power", power).unwrap();
-    level.set_block(source, target("15"), update::ALL | update::SKIP_ON_PLACE);
+    let target = |power: i32| ids::TARGET.default_state().with(POWER, power).unwrap();
+    level.set_block(source, target(15), update::ALL | update::SKIP_ON_PLACE);
     for x in 0..12 {
         let state = level.block(BlockPos::new(x, y, 0));
-        assert_eq!(state.flag("powered"), x <= 8, "rail {x}: {state:?}");
+        assert_eq!(state.flag(POWERED), x <= 8, "rail {x}: {state:?}");
     }
     // Removing the source turns the whole line off.
-    level.set_block(source, target("0"), update::ALL | update::SKIP_ON_PLACE);
+    level.set_block(source, target(0), update::ALL | update::SKIP_ON_PLACE);
     for x in 0..12 {
         assert!(
-            !level.block(BlockPos::new(x, y, 0)).flag("powered"),
+            !level.block(BlockPos::new(x, y, 0)).flag(POWERED),
             "rail {x}"
         );
     }
@@ -592,9 +597,15 @@ fn rail_curves_towards_two_neighbours() {
     let center = BlockPos::new(0, y, 0);
     level.set_block_and_update(center, ids::RAIL.default_state());
     level.set_block_and_update(BlockPos::new(1, y, 0), ids::RAIL.default_state());
-    assert_eq!(level.block(center).value("shape"), Some("east_west"));
+    assert_eq!(
+        level.block(center).get(RAIL_SHAPE),
+        Some(RailShape::EastWest)
+    );
     level.set_block_and_update(BlockPos::new(0, y, 1), ids::RAIL.default_state());
-    assert_eq!(level.block(center).value("shape"), Some("south_east"));
+    assert_eq!(
+        level.block(center).get(RAIL_SHAPE),
+        Some(RailShape::SouthEast)
+    );
 }
 
 #[test]
@@ -603,32 +614,32 @@ fn tripwire_hooks_attach_over_string() {
     let y = -60;
     level.set_block_and_update(BlockPos::new(-1, y, 0), ids::STONE.default_state());
     level.set_block_and_update(BlockPos::new(5, y, 0), ids::STONE.default_state());
-    let hook = |facing: &str| {
+    let hook = |facing: Direction| {
         ids::TRIPWIRE_HOOK
             .default_state()
-            .with("facing", facing)
+            .with(FACING, facing)
             .unwrap()
     };
     let a = BlockPos::new(0, y, 0);
     let b = BlockPos::new(4, y, 0);
-    level.set_block_and_update(a, hook("east"));
+    level.set_block_and_update(a, hook(Direction::East));
     let state = level.block(a);
     crate::block::tripwire::hook_set_placed_by(&mut level, a, state);
     for x in 1..4 {
         level.set_block_and_update(BlockPos::new(x, y, 0), ids::TRIPWIRE.default_state());
     }
-    level.set_block_and_update(b, hook("west"));
+    level.set_block_and_update(b, hook(Direction::West));
     let state = level.block(b);
     crate::block::tripwire::hook_set_placed_by(&mut level, b, state);
-    assert!(level.block(a).flag("attached"), "{:?}", level.block(a));
-    assert!(level.block(b).flag("attached"), "{:?}", level.block(b));
+    assert!(level.block(a).flag(ATTACHED), "{:?}", level.block(a));
+    assert!(level.block(b).flag(ATTACHED), "{:?}", level.block(b));
     for x in 1..4 {
         assert!(
-            level.block(BlockPos::new(x, y, 0)).flag("attached"),
+            level.block(BlockPos::new(x, y, 0)).flag(ATTACHED),
             "string {x}"
         );
     }
-    assert!(!level.block(a).flag("powered"));
+    assert!(!level.block(a).flag(POWERED));
 }
 
 #[test]
@@ -638,9 +649,9 @@ fn note_block_plays_on_rising_signal() {
     level.set_block(note, ids::NOTE_BLOCK.default_state(), update::ALL);
     level.output().block_events.clear();
     // A powered lectern next to it gives a signal of 15.
-    let lectern = ids::LECTERN.default_state().set_flag("powered", true);
+    let lectern = ids::LECTERN.default_state().set(POWERED, true);
     level.set_block(BlockPos::new(3, -60, 2), lectern, update::ALL);
-    assert!(level.block(note).flag("powered"));
+    assert!(level.block(note).flag(POWERED));
     tick(&mut level);
     let events = &level.output().block_events;
     assert_eq!(events.len(), 1);
@@ -668,16 +679,19 @@ fn sculk_sensor_activates_after_the_vibration_travelled() {
     for i in 0..7 {
         tick(&mut level);
         assert_eq!(
-            level.block(sensor).value("sculk_sensor_phase"),
-            Some("inactive"),
+            level.block(sensor).get(SCULK_SENSOR_PHASE),
+            Some(SculkSensorPhase::Inactive),
             "tick {i}"
         );
     }
     tick(&mut level);
     let state = level.block(sensor);
-    assert_eq!(state.value("sculk_sensor_phase"), Some("active"));
+    assert_eq!(
+        state.get(SCULK_SENSOR_PHASE),
+        Some(SculkSensorPhase::Active)
+    );
     // `getRedstoneStrengthForDistance(8, 8)`: 15 - floor(15 / 8 * 8), at least 1.
-    assert_eq!(state.int("power"), Some(1));
+    assert_eq!(state.get(POWER), Some(1));
     assert_eq!(level.signal(sensor, soulshale_base::Direction::West), 1);
     // `block_place` has frequency 13.
     assert_eq!(
@@ -689,16 +703,16 @@ fn sculk_sensor_activates_after_the_vibration_travelled() {
         tick(&mut level);
     }
     assert_eq!(
-        level.block(sensor).value("sculk_sensor_phase"),
-        Some("cooldown")
+        level.block(sensor).get(SCULK_SENSOR_PHASE),
+        Some(SculkSensorPhase::Cooldown)
     );
-    assert_eq!(level.block(sensor).int("power"), Some(0));
+    assert_eq!(level.block(sensor).get(POWER), Some(0));
     for _ in 0..10 {
         tick(&mut level);
     }
     assert_eq!(
-        level.block(sensor).value("sculk_sensor_phase"),
-        Some("inactive")
+        level.block(sensor).get(SCULK_SENSOR_PHASE),
+        Some(SculkSensorPhase::Inactive)
     );
 }
 
@@ -723,8 +737,8 @@ fn wool_occludes_vibrations() {
         tick(&mut level);
     }
     assert_eq!(
-        level.block(sensor).value("sculk_sensor_phase"),
-        Some("inactive")
+        level.block(sensor).get(SCULK_SENSOR_PHASE),
+        Some(SculkSensorPhase::Inactive)
     );
 }
 
@@ -783,8 +797,8 @@ fn dispenser_triggers_and_fails_empty_and_hopper_locks() {
         ids::REDSTONE_BLOCK.default_state(),
         update::ALL,
     );
-    assert_eq!(level.block(dispenser).value("triggered"), Some("true"));
-    assert_eq!(level.block(hopper).value("enabled"), Some("false"));
+    assert_eq!(level.block(dispenser).get(TRIGGERED), Some(true));
+    assert_eq!(level.block(hopper).get(ENABLED), Some(false));
     level.output().level_events.clear();
     for _ in 0..4 {
         tick(&mut level);

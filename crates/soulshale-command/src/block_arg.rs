@@ -225,7 +225,7 @@ impl<'r, 'a, 's> Parser<'r, 'a, 's> {
                 )
                 .at(self.r));
             };
-            self.state = self.state.and_then(|s| s.with(prop.name, value));
+            self.state = self.state.and_then(|s| s.with_by_name(prop.name, value));
             self.properties
                 .push((prop.name.to_owned(), value.to_owned()));
             self.suggest = Suggest::NextPropertyOrEnd;
@@ -596,8 +596,8 @@ mod tests {
         assert_eq!(s.block, "minecraft:oak_stairs");
         let expected = BlockId::by_name("minecraft:oak_stairs")
             .map(BlockId::default_state)
-            .and_then(|s| s.with("facing", "east"))
-            .and_then(|s| s.with("half", "top"));
+            .and_then(|s| s.with_by_name("facing", "east"))
+            .and_then(|s| s.with_by_name("half", "top"));
         assert_eq!(Some(BlockState(s.state)), expected);
         assert_eq!(s.properties.len(), 2);
         assert!(s.nbt.is_some());
@@ -605,7 +605,7 @@ mod tests {
         assert!(v.is_ok());
         assert_eq!(c, 5);
         let s = state("wheat[age=05]");
-        assert_eq!(BlockState(s.state).value("age"), Some("5"));
+        assert_eq!(BlockState(s.state).value_by_name("age"), Some("5"));
     }
 
     #[test]

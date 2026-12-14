@@ -594,8 +594,12 @@ mod tests {
             b.water
         );
         let stairs = state("minecraft:oak_stairs");
-        let wet = stairs.with("waterlogged", "true").expect("waterlogged");
-        let dry = stairs.with("waterlogged", "false").expect("waterlogged");
+        let wet = stairs
+            .with(soulshale_data::block::property::WATERLOGGED, true)
+            .expect("waterlogged");
+        let dry = stairs
+            .with(soulshale_data::block::property::WATERLOGGED, false)
+            .expect("waterlogged");
         assert_ne!(b.entry(u32::from(wet.0)) & WATERLOGGED, 0);
         assert_eq!(b.entry(u32::from(dry.0)) & WATERLOGGED, 0);
         assert_eq!(biome_id("minecraft:plains"), 1);

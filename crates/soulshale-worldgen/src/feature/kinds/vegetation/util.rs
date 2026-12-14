@@ -6,7 +6,6 @@ use serde_json::Value;
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
-use soulshale_data::block::BlockState;
 use soulshale_data::fluid::FluidState;
 
 use crate::Error;
@@ -72,23 +71,6 @@ pub(crate) fn dist_manhattan(a: BlockPos, b: BlockPos) -> i32 {
     let yd = jcast::i2f(b.y.wrapping_sub(a.y)).abs();
     let zd = jcast::i2f(b.z.wrapping_sub(a.z)).abs();
     jcast::f2i(xd + yd + zd)
-}
-
-/// `state.setValue(property, value)`. A block without the property (a data pack's state where
-/// Vanilla throws and stops the server) keeps its state.
-pub(crate) fn with(state: BlockState, property: &str, value: &str) -> BlockState {
-    state.with(property, value).unwrap_or(state)
-}
-
-/// `state.setValue(property, flag)` for a boolean property (see [`with`]).
-pub(crate) fn with_bool(state: BlockState, property: &str, flag: bool) -> BlockState {
-    with(state, property, if flag { "true" } else { "false" })
-}
-
-/// `state.getValue(property)` of a boolean property; `false` if the state has none
-/// (`getValueOrElse(property, false)`).
-pub(crate) fn bool_value(state: BlockState, property: &str) -> bool {
-    state.value(property) == Some("true")
 }
 
 /// `fluidState.is(FluidTags.WATER)`.

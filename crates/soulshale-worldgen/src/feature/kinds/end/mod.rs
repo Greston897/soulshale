@@ -5,12 +5,12 @@ mod column;
 mod delta;
 mod spike;
 
-use soulshale_base::jcast;
+use soulshale_data::block::property::FACING;
 use std::sync::LazyLock;
 
 use serde_json::Value;
 use soulshale_base::random::RandomSource;
-use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_base::{BlockPos, ChunkPos, Direction, jcast};
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::Tag;
@@ -20,7 +20,7 @@ pub use column::SteppedColumnClusterFeature;
 pub use delta::DeltaFeature;
 pub use spike::{EndSpike, EndSpikeFeature, spikes_for_seed};
 
-use super::vegetation::util::{HORIZONTAL, parse_block_pos, shuffle, with};
+use super::vegetation::util::{HORIZONTAL, parse_block_pos, shuffle};
 use crate::Error;
 use crate::behaviour::can_survive;
 use crate::feature::region::WorldGenRegion;
@@ -205,10 +205,10 @@ impl FeatureType for EndPlatformFeature {
 static PODIUM_TORCHES: LazyLock<[BlockState; 4]> = LazyLock::new(|| {
     let torch = ids::WALL_TORCH.default_state();
     [
-        with(torch, "facing", "north"),
-        with(torch, "facing", "east"),
-        with(torch, "facing", "south"),
-        with(torch, "facing", "west"),
+        torch.set(FACING, Direction::North),
+        torch.set(FACING, Direction::East),
+        torch.set(FACING, Direction::South),
+        torch.set(FACING, Direction::West),
     ]
 });
 

@@ -3,9 +3,10 @@
 //! a ringing bell make it resonate and then glow.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{ATTACHMENT, FACING, POWERED};
+use soulshale_data::block::values::BellAttachType;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::level::game_event::events;
@@ -58,11 +59,11 @@ fn from_3d(value: i32) -> Direction {
 /// `BellBlock.neighborChanged`: a rising signal rings the bell.
 fn neighbor_changed(level: &mut Level, state: BlockState, pos: BlockPos, _: BlockId, _: bool) {
     let signal = level.has_neighbor_signal(pos);
-    if signal != state.flag("powered") {
+    if signal != state.flag(POWERED) {
         if signal {
             attempt_to_ring(level, None, pos, None);
         }
-        level.set_block_and_update(pos, state.set_flag("powered", signal));
+        level.set_block_and_update(pos, state.set(POWERED, signal));
     }
 }
 
@@ -123,12 +124,12 @@ fn is_proper_hit(state: BlockState, face: Direction, click_y: f64) -> bool {
     if vertical(face) || click_y > f64::from(0.8124f32) {
         return false;
     }
-    let facing = state.direction("facing").unwrap_or(Direction::North);
+    let facing = state.get(FACING).unwrap_or(Direction::North);
     let same_axis = x_axis(facing) == x_axis(face);
-    match state.value("attachment") {
-        Some("floor") => same_axis,
-        Some("single_wall" | "double_wall") => !same_axis,
-        Some("ceiling") => true,
+    match state.get(ATTACHMENT) {
+        Some(BellAttachType::Floor) => same_axis,
+        Some(BellAttachType::SingleWall | BellAttachType::DoubleWall) => !same_axis,
+        Some(BellAttachType::Ceiling) => true,
         _ => false,
     }
 }
@@ -146,7 +147,7 @@ pub fn attempt_to_ring(
         return false;
     }
     let direction = direction
-        .or_else(|| state.direction("facing"))
+        .or_else(|| state.get(FACING))
         .unwrap_or(Direction::North);
     // `BELL_RING` (Bukkit's `BellRingEvent`).
     let he = crate::block::hook_events::uuid(level, entity);

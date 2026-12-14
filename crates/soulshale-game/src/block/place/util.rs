@@ -1,44 +1,17 @@
-//! Shared helpers of the placement rules: directions and axes, typed state property access,
-//! fluids, face sturdiness (`SupportType`) and shape faces.
+//! Shared helpers of the placement rules: directions and axes, fluids, face sturdiness (`SupportType`) and shape faces.
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
-use soulshale_data::block::{BlockId, BlockKind, BlockState, Shape, flags, ids};
+use soulshale_data::block::property::WATERLOGGED;
+use soulshale_data::block::{BlockId, BlockKind, BlockState, Shape, ids};
 
 use super::tags;
 use super::{BlockReader, PlaceContext};
 
-/// `Direction.Axis`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Axis {
-    X,
-    Y,
-    Z,
-}
-
-impl Axis {
-    /// The property value (`x`, `y`, `z`).
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::X => "x",
-            Self::Y => "y",
-            Self::Z => "z",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "x" => Some(Self::X),
-            "y" => Some(Self::Y),
-            "z" => Some(Self::Z),
-            _ => None,
-        }
-    }
-
-    pub const fn is_horizontal(self) -> bool {
-        !matches!(self, Self::Y)
-    }
-}
+pub use soulshale_worldgen::behaviour::{
+    Axis, StateExt, SupportType as Support, direction_property, wall_side_property,
+    wire_side_property,
+};
 
 /// The four horizontal directions in 2D data order (`Direction.Plane.HORIZONTAL` iterates
 /// north, east, south, west; see [`HORIZONTAL`]).
@@ -243,166 +216,6 @@ pub fn rotation_segment_dir(direction: Direction) -> i32 {
     }
 }
 
-/// Integer property values as strings (`0` … `25`).
-const NUMBERS: [&str; 26] = [
-    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-    "17", "18", "19", "20", "21", "22", "23", "24", "25",
-];
-
-/// Typed access to block state properties. Setters leave the state unchanged when the block has
-/// no such property or value (Vanilla would throw; callers only use valid properties).
-pub trait StateExt: Copy {
-    fn kind(self) -> BlockKind;
-    /// `BlockState.is(Block)`.
-    fn is(self, block: BlockId) -> bool;
-    fn has_prop(self, prop: &str) -> bool;
-    #[must_use]
-    fn set(self, prop: &str, value: &str) -> Self;
-    #[must_use]
-    fn set_bool(self, prop: &str, value: bool) -> Self;
-    #[must_use]
-    fn set_int(self, prop: &str, value: i32) -> Self;
-    #[must_use]
-    fn set_dir(self, prop: &str, value: Direction) -> Self;
-    #[must_use]
-    fn set_axis(self, prop: &str, value: Axis) -> Self;
-    fn get(self, prop: &str) -> Option<&'static str>;
-    /// `false` when missing.
-    fn get_bool(self, prop: &str) -> bool;
-    /// `0` when missing.
-    fn get_int(self, prop: &str) -> i32;
-    fn get_dir(self, prop: &str) -> Option<Direction>;
-    fn get_axis(self, prop: &str) -> Option<Axis>;
-    /// `BlockState.isFaceSturdy(level, pos, direction, support)` (from the generated, level
-    /// independent facts).
-    fn sturdy(self, direction: Direction, support: Support) -> bool;
-    /// `BlockState.isSolid()` (legacy solid).
-    fn is_solid(self) -> bool;
-    /// `BlockState.canBeReplaced()` (the replaceable flag).
-    fn replaceable(self) -> bool;
-    /// `BlockState.blocksMotion()`.
-    fn blocks_motion(self) -> bool;
-    /// `BlockState.isRedstoneConductor` (generated, level independent).
-    fn is_redstone_conductor(self) -> bool;
-    /// `BlockState.isCollisionShapeFullBlock`.
-    fn collision_full_block(self) -> bool;
-}
-
-impl StateExt for BlockState {
-    #[inline]
-    fn kind(self) -> BlockKind {
-        self.block().info().kind
-    }
-
-    #[inline]
-    fn is(self, block: BlockId) -> bool {
-        self.block() == block
-    }
-
-    #[inline]
-    fn has_prop(self, prop: &str) -> bool {
-        self.value(prop).is_some()
-    }
-
-    #[inline]
-    fn set(self, prop: &str, value: &str) -> Self {
-        self.with(prop, value).unwrap_or(self)
-    }
-
-    #[inline]
-    fn set_bool(self, prop: &str, value: bool) -> Self {
-        self.set(prop, if value { "true" } else { "false" })
-    }
-
-    #[inline]
-    fn set_int(self, prop: &str, value: i32) -> Self {
-        match usize::try_from(value).ok().and_then(|i| NUMBERS.get(i)) {
-            Some(v) => self.set(prop, v),
-            None => self,
-        }
-    }
-
-    #[inline]
-    fn set_dir(self, prop: &str, value: Direction) -> Self {
-        self.set(prop, value.name())
-    }
-
-    #[inline]
-    fn set_axis(self, prop: &str, value: Axis) -> Self {
-        self.set(prop, value.name())
-    }
-
-    #[inline]
-    fn get(self, prop: &str) -> Option<&'static str> {
-        self.value(prop)
-    }
-
-    #[inline]
-    fn get_bool(self, prop: &str) -> bool {
-        self.value(prop) == Some("true")
-    }
-
-    #[inline]
-    fn get_int(self, prop: &str) -> i32 {
-        self.value(prop).and_then(|v| v.parse().ok()).unwrap_or(0)
-    }
-
-    #[inline]
-    fn get_dir(self, prop: &str) -> Option<Direction> {
-        self.value(prop).and_then(dir_from_name)
-    }
-
-    #[inline]
-    fn get_axis(self, prop: &str) -> Option<Axis> {
-        self.value(prop).and_then(Axis::from_name)
-    }
-
-    #[inline]
-    fn sturdy(self, direction: Direction, support: Support) -> bool {
-        let misc = self.misc();
-        let mask = match support {
-            Support::Full => misc.sturdy_full,
-            Support::Center => misc.sturdy_center,
-            Support::Rigid => misc.sturdy_rigid,
-        };
-        mask >> (direction as u8) & 1 != 0
-    }
-
-    #[inline]
-    fn is_solid(self) -> bool {
-        self.has(flags::SOLID)
-    }
-
-    #[inline]
-    fn replaceable(self) -> bool {
-        self.has(flags::REPLACEABLE)
-    }
-
-    #[inline]
-    fn blocks_motion(self) -> bool {
-        let block = self.block();
-        block != ids::COBWEB && block != ids::BAMBOO_SAPLING && self.is_solid()
-    }
-
-    #[inline]
-    fn is_redstone_conductor(self) -> bool {
-        self.has(flags::REDSTONE_CONDUCTOR)
-    }
-
-    #[inline]
-    fn collision_full_block(self) -> bool {
-        self.has(flags::COLLISION_FULL_BLOCK)
-    }
-}
-
-/// `SupportType`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Support {
-    Full,
-    Center,
-    Rigid,
-}
-
 /// `level.getBlockState(pos).isFaceSturdy(level, pos, direction, support)`.
 #[inline]
 pub fn sturdy(
@@ -486,8 +299,8 @@ pub fn fluid_amount(state: BlockState) -> i32 {
 /// `getStateForPlacement` idiom. States without the property are returned unchanged.
 #[inline]
 pub fn waterlogged(state: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockState {
-    if state.has_prop("waterlogged") {
-        state.set_bool("waterlogged", is_water_source(level, ctx.pos))
+    if state.has_property(WATERLOGGED) {
+        state.set(WATERLOGGED, is_water_source(level, ctx.pos))
     } else {
         state
     }

@@ -4,6 +4,7 @@
 //! The commands run on the server's dispatcher through the level's [`CommandRunner`]
 //! (`level.getServer().getCommands()`), synchronously inside the block tick like Vanilla.
 
+use soulshale_data::block::property::{CONDITIONAL, FACING};
 use std::sync::Arc;
 
 use soulshale_base::{BlockPos, Direction, Vec3};
@@ -326,10 +327,7 @@ fn y_rot(direction: Direction) -> f32 {
 
 /// The source of a command block: the block's centre, facing its direction.
 fn block_source(level: &Level, pos: BlockPos) -> (Vec3, (f32, f32), Option<EntityId>) {
-    let facing = level
-        .block(pos)
-        .direction("facing")
-        .unwrap_or(Direction::North);
+    let facing = level.block(pos).get(FACING).unwrap_or(Direction::North);
     let center = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
@@ -427,7 +425,7 @@ fn command_block_mut(level: &mut Level, pos: BlockPos) -> Option<&mut CommandBlo
 /// `CommandBlockEntity.isConditional`.
 fn is_conditional(level: &Level, pos: BlockPos) -> bool {
     let state = level.block(pos);
-    is_command_block(state) && state.value("conditional") == Some("true")
+    is_command_block(state) && state.get(CONDITIONAL) == Some(true)
 }
 
 fn is_command_block(state: BlockState) -> bool {
@@ -439,10 +437,7 @@ fn is_command_block(state: BlockState) -> bool {
 fn mark_condition_met(level: &mut Level, pos: BlockPos) -> bool {
     let mut met = true;
     if is_conditional(level, pos) {
-        let facing = level
-            .block(pos)
-            .direction("facing")
-            .unwrap_or(Direction::North);
+        let facing = level.block(pos).get(FACING).unwrap_or(Direction::North);
         let behind = pos.relative(facing.opposite());
         met = is_command_block(level.block(behind))
             && command_block(level, behind).is_some_and(|c| c.base.success_count > 0);
@@ -566,7 +561,7 @@ fn execute(level: &mut Level, state: BlockState, pos: BlockPos, command_set: boo
     } else if let Some(c) = command_block_mut(level, pos) {
         c.base.success_count = 0;
     }
-    let facing = state.direction("facing").unwrap_or(Direction::North);
+    let facing = state.get(FACING).unwrap_or(Direction::North);
     execute_chain(level, pos, facing);
 }
 
@@ -598,7 +593,7 @@ fn execute_chain(level: &mut Level, start: BlockPos, mut direction: Direction) {
                 c.base.success_count = 0;
             }
         }
-        direction = state.direction("facing").unwrap_or(Direction::North);
+        direction = state.get(FACING).unwrap_or(Direction::North);
     }
     if iterations <= 0 {
         log::warn!(
@@ -690,7 +685,7 @@ pub fn handle(level: &mut Level, packet: SetCommandBlock, editor: &Editor<'_>) {
     }
     let old_mode = Mode::of(level.block(pos));
     let current = level.block(pos);
-    let facing = current.direction("facing").unwrap_or(Direction::North);
+    let facing = current.get(FACING).unwrap_or(Direction::North);
     let mode = Mode::from_id(packet.mode);
     let block = match mode {
         Mode::Sequence => ids::CHAIN_COMMAND_BLOCK,
@@ -699,8 +694,8 @@ pub fn handle(level: &mut Level, packet: SetCommandBlock, editor: &Editor<'_>) {
     };
     let state = block
         .default_state()
-        .set_direction("facing", facing)
-        .set_flag("conditional", packet.conditional);
+        .set(FACING, facing)
+        .set(CONDITIONAL, packet.conditional);
     if state != current {
         // `setBlock(pos, state, UPDATE_CLIENTS)`, then the same block entity again.
         let entity = level.block_entity(pos).cloned();

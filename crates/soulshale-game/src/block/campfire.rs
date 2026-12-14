@@ -3,9 +3,9 @@
 
 use crate::hooks::EventKind;
 use soulshale_base::BlockPos;
+use soulshale_data::block::property::LIT;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_nbt::{Compound, Tag};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext};
 use crate::hooks::HookWorld;
@@ -111,7 +111,7 @@ fn recipes() -> Option<std::sync::Arc<crate::player::play::GameData>> {
 /// The ticker: `cookTick` while lit, `cooldownTick` otherwise (Vanilla picks the ticker by the
 /// `lit` state).
 pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
-    if state.flag("lit") {
+    if state.flag(LIT) {
         cook_tick(level, pos, state);
     } else {
         cooldown_tick(level, pos);
@@ -220,14 +220,14 @@ fn use_item_on(
     }
     let douses = crate::player::play::game_data()
         .is_some_and(|d| d.item_in_tag(stack.item, "minecraft:douses_campfires"));
-    if douses && state.flag("lit") {
+    if douses && state.flag(LIT) {
         level.level_event(None, 1009, pos, 0);
         level.game_event_block(
             events().block_change,
             pos,
             GameEventContext::of(Some(ctx.player)),
         );
-        level.set_block_and_update(pos, state.set_flag("lit", false));
+        level.set_block_and_update(pos, state.set(LIT, false));
         super::hurt_used_item(level, stack, 1, ctx.player, ctx.hand_slot(), ctx.infinite);
         return ItemInteraction::Done(Interaction::Success);
     }

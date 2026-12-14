@@ -3,6 +3,7 @@
 //! the jigsaw blocks they expose to `JigsawPlacement`.
 
 use soulshale_base::jcast;
+use soulshale_data::block::property::ORIENTATION;
 use std::cmp::Reverse;
 use std::sync::Arc;
 
@@ -20,7 +21,7 @@ use crate::structure::StructureParser;
 use crate::structure::piece::PieceContext;
 use crate::structure::pool::Projection;
 use crate::template::structure::JointType;
-use crate::template::transform::{direction_by_name, transform};
+use crate::template::transform::transform;
 use crate::template::{
     BoundingBox, LiquidSettings, Mirror, Rotation, StructurePlaceSettings, StructureProcessor,
     StructureTemplate, StructureTemplateManager,
@@ -553,8 +554,8 @@ impl SinglePoolElement {
 
 /// The front and top of a jigsaw block state (`orientation`, e.g. `down_south`).
 fn orientation(state: BlockState) -> Option<(Direction, Direction)> {
-    let (front, top) = state.value("orientation")?.split_once('_')?;
-    Some((direction_by_name(front)?, direction_by_name(top)?))
+    let orientation = state.get(ORIENTATION)?;
+    Some((orientation.front(), orientation.top()))
 }
 
 /// `ListPoolElement`: several elements placed at the same position.

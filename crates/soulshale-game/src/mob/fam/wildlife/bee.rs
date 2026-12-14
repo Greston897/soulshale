@@ -8,6 +8,8 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_data::block::property::{AGE, BERRIES, DOUBLE_BLOCK_HALF, WATERLOGGED};
+use soulshale_data::block::values::DoubleBlockHalf;
 use soulshale_nbt::Compound;
 
 use super::{Goal, block_tags, st, st_mut};
@@ -322,10 +324,11 @@ pub(crate) fn attracts_bees(state: soulshale_data::block::BlockState) -> bool {
     if !block_tags().bee_attractive.contains(state) {
         return false;
     }
-    if state.value("waterlogged") == Some("true") {
+    if state.get(WATERLOGGED) == Some(true) {
         return false;
     }
-    state.block() != soulshale_data::block::ids::SUNFLOWER || state.value("half") == Some("upper")
+    state.block() != soulshale_data::block::ids::SUNFLOWER
+        || state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Upper)
 }
 
 /// `Bee.tick` after `super.tick()`: a bee with nectar drips it now and then. The server
@@ -889,7 +892,6 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
 /// (`adjustedTickDelay(30)`: the goal is not ticked every tick).
 fn grow_crop(t: &mut Tick<'_, '_>) {
     use soulshale_data::block::BlockKind as K;
-    use soulshale_worldgen::behaviour::StateExt;
     if t.mob().random.next_int_bounded(reduced(30)) != 0 {
         return;
     }
@@ -900,7 +902,7 @@ fn grow_crop(t: &mut Tick<'_, '_>) {
         if !block_tags().bee_growables.contains(state) {
             continue;
         }
-        let age = || state.int("age").unwrap_or(0);
+        let age = || state.get(AGE).unwrap_or(0);
         let block = state.block();
         // Crops, stems and berry bushes a stage; cave vines get berries
         // (`CaveVines.performBonemeal`, flags 2, before the level event).
@@ -914,10 +916,10 @@ fn grow_crop(t: &mut Tick<'_, '_>) {
                     .then(|| crate::block::growth::crop_state_for_age(block, age() + 1)),
                 3,
             ),
-            K::StemBlock => ((age() < 7).then(|| state.set_int("age", age() + 1)), 3),
-            K::SweetBerryBushBlock => ((age() < 3).then(|| state.set_int("age", age() + 1)), 3),
-            K::CaveVinesBlock | K::CaveVinesPlantBlock => (state.value("berries") == Some("false"))
-                .then(|| state.with("berries", "true"))
+            K::StemBlock => ((age() < 7).then(|| state.set(AGE, age() + 1)), 3),
+            K::SweetBerryBushBlock => ((age() < 3).then(|| state.set(AGE, age() + 1)), 3),
+            K::CaveVinesBlock | K::CaveVinesPlantBlock => (state.get(BERRIES) == Some(false))
+                .then(|| state.with(BERRIES, true))
                 .flatten()
                 .map_or((None, 3), |g| (Some(g), 2)),
             _ => (None, 3),

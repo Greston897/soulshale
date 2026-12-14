@@ -12,9 +12,9 @@ use crate::mob::brain::behavior::{self as bh};
 use crate::mob::brain::{Activity, MemoryType as M, brain_ref};
 use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;
+use soulshale_data::block::property::OCCUPIED;
 use soulshale_data::item::ids as items;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 pub fn behavior_check(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
     match b {
@@ -206,7 +206,7 @@ fn sleep_ok(t: &Tick<'_, '_>) -> bool {
         }
     }
     let state = t.level.block(home.pos);
-    closer_to_center(home.pos, t.pos(), 2.0) && v::is_villager_bed(state) && !state.flag("occupied")
+    closer_to_center(home.pos, t.pos(), 2.0) && v::is_villager_bed(state) && !state.flag(OCCUPIED)
 }
 
 fn breeding_possible(t: &Tick<'_, '_>) -> bool {

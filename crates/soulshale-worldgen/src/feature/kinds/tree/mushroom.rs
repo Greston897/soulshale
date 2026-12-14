@@ -5,8 +5,8 @@ use serde_json::Value;
 use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;
 use soulshale_data::block::BlockState;
+use soulshale_data::block::property::{EAST, NORTH, SOUTH, UP, WEST};
 
-use super::{has_property, try_set_bool};
 use crate::Error;
 use crate::blocks::BlockSet;
 use crate::feature::region::WorldGenRegion;
@@ -162,14 +162,14 @@ impl MushroomShape for HugeBrownMushroomFeature {
                 let north = min_z || x_edge && dz == 1 - r;
                 let south = max_z || x_edge && dz == r - 1;
                 let mut state = config.cap_provider.get_state(ctx.level, ctx.random, origin);
-                if ["west", "east", "north", "south"]
-                    .iter()
-                    .all(|p| has_property(state, p))
+                if [WEST, EAST, NORTH, SOUTH]
+                    .into_iter()
+                    .all(|p| state.has_property(p))
                 {
-                    state = try_set_bool(state, "west", west);
-                    state = try_set_bool(state, "east", east);
-                    state = try_set_bool(state, "north", north);
-                    state = try_set_bool(state, "south", south);
+                    state = state.set(WEST, west);
+                    state = state.set(EAST, east);
+                    state = state.set(NORTH, north);
+                    state = state.set(SOUTH, south);
                 }
                 config.place_mushroom_block(ctx.level, pos, state);
             }
@@ -222,15 +222,15 @@ impl MushroomShape for HugeRedMushroomFeature {
                     }
                     let pos = origin.offset(dx, dy, dz);
                     let mut state = config.cap_provider.get_state(ctx.level, ctx.random, origin);
-                    if ["west", "east", "north", "south", "up"]
-                        .iter()
-                        .all(|p| has_property(state, p))
+                    if [WEST, EAST, NORTH, SOUTH, UP]
+                        .into_iter()
+                        .all(|p| state.has_property(p))
                     {
-                        state = try_set_bool(state, "up", dy >= tree_height - 1);
-                        state = try_set_bool(state, "west", dx < -center);
-                        state = try_set_bool(state, "east", dx > center);
-                        state = try_set_bool(state, "north", dz < -center);
-                        state = try_set_bool(state, "south", dz > center);
+                        state = state.set(UP, dy >= tree_height - 1);
+                        state = state.set(WEST, dx < -center);
+                        state = state.set(EAST, dx > center);
+                        state = state.set(NORTH, dz < -center);
+                        state = state.set(SOUTH, dz > center);
                     }
                     config.place_mushroom_block(ctx.level, pos, state);
                 }

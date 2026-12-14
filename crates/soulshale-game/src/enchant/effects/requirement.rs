@@ -295,7 +295,7 @@ impl Requirement {
                     })
                 }) && properties
                     .iter()
-                    .all(|(k, m)| s.value(k).is_some_and(|v| m.matches(v)))
+                    .all(|(k, m)| s.value_by_name(k).is_some_and(|v| m.matches(v)))
             }),
             Requirement::Reference(id) => {
                 Self::referenced(id).is_some_and(|r| r.test(cx, level, random))

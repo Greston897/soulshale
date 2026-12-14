@@ -2,6 +2,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_data::block::property::{LEVEL, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_data::item::{ItemId, ids as items};
 use soulshale_world::entity::EntityId;
@@ -20,7 +21,7 @@ pub(super) fn empty_bucket_contents(level: &mut Level, fluid: BlockId, pos: Bloc
 
 /// `clicked instanceof LiquidBlockContainer`: blocks that can hold water.
 pub(crate) fn is_liquid_container(state: BlockState) -> bool {
-    state.value("waterlogged").is_some() || is_closed_container(state.block())
+    state.get(WATERLOGGED).is_some() || is_closed_container(state.block())
 }
 
 /// `BucketItem.emptyContents(user, level, pos, hitResult)`: `hit` is the clicked block and
@@ -42,7 +43,7 @@ pub(crate) fn empty_bucket_contents_by(
         && (crate::block::can_be_replaced(state) || !crate::block::is_solid(state));
     let water = fluid == ids::WATER;
     // `BarrierBlock.canPlaceLiquid`: only creative players waterlog a barrier.
-    let waterloggable = state.value("waterlogged").is_some()
+    let waterloggable = state.get(WATERLOGGED).is_some()
         && (!state.is(ids::BARRIER)
             || user.is_some_and(|u| {
                 level
@@ -168,7 +169,7 @@ pub(crate) fn pickup_block(level: &mut Level, pos: BlockPos, creative: bool) -> 
     let state = level.block(pos);
     match state.block().info().kind {
         BlockKind::LiquidBlock => {
-            if state.int("level") != Some(0) {
+            if state.get(LEVEL) != Some(0) {
                 return None;
             }
             level.set_block(pos, BlockState::AIR, update::ALL_IMMEDIATE);
@@ -189,9 +190,9 @@ pub(crate) fn pickup_block(level: &mut Level, pos: BlockPos, creative: bool) -> 
         }
         // `BarrierBlock.pickupBlock`: only for creative players.
         _ if state.is(ids::BARRIER) && !creative => None,
-        _ if state.flag("waterlogged") => {
+        _ if state.flag(WATERLOGGED) => {
             // `SimpleWaterloggedBlock.pickupBlock`.
-            level.set_block(pos, state.set_flag("waterlogged", false), update::ALL);
+            level.set_block(pos, state.set(WATERLOGGED, false), update::ALL);
             if !level.can_survive(state, pos) {
                 level.destroy_block(pos, true, None);
             }

@@ -4,6 +4,7 @@ use super::super::Level;
 use super::{BlockEntity, update_tag};
 use crate::item::ItemStack;
 use soulshale_base::BlockPos;
+use soulshale_data::block::property::{COPPER_GOLEM_POSE, HONEY_LEVEL, LEVEL, TEST_BLOCK_MODE};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::components::ids as components;
 use soulshale_protocol::text::Component;
@@ -533,10 +534,10 @@ pub fn pick_stack(level: &Level, pos: BlockPos, item: u16, include_data: bool) -
         Some(BlockEntity::Banner(_)) => collect_all(&mut stack),
         Some(BlockEntity::CopperGolemStatue(_)) => {
             collect_all(&mut stack);
-            if let Some(pose) = state.value("copper_golem_pose") {
+            if let Some(pose) = state.get(COPPER_GOLEM_POSE) {
                 stack.set_component(
                     components::BLOCK_STATE,
-                    block_state_property("copper_golem_pose", pose),
+                    block_state_property("copper_golem_pose", pose.name()),
                 );
             }
         }
@@ -550,20 +551,26 @@ pub fn pick_stack(level: &Level, pos: BlockPos, item: u16, include_data: bool) -
     }
     if name == "minecraft:test_block" {
         // `TestBlock.getCloneItemStack`: `setModeOnStack`.
-        if let Some(mode) = state.value("mode") {
-            stack.set_component(components::BLOCK_STATE, block_state_property("mode", mode));
+        if let Some(mode) = state.get(TEST_BLOCK_MODE) {
+            stack.set_component(
+                components::BLOCK_STATE,
+                block_state_property("mode", mode.name()),
+            );
         }
     } else if name == "minecraft:light" {
-        if let Some(l) = state.value("level") {
-            stack.set_component(components::BLOCK_STATE, block_state_property("level", l));
+        if let Some(l) = state.get(LEVEL) {
+            stack.set_component(
+                components::BLOCK_STATE,
+                block_state_property("level", &l.to_string()),
+            );
         }
     } else if include_data
         && matches!(name, "minecraft:beehive" | "minecraft:bee_nest")
-        && let Some(h) = state.value("honey_level")
+        && let Some(h) = state.get(HONEY_LEVEL)
     {
         stack.set_component(
             components::BLOCK_STATE,
-            block_state_property("honey_level", h),
+            block_state_property("honey_level", &h.to_string()),
         );
     }
     if include_data && let Some(entity) = entity {

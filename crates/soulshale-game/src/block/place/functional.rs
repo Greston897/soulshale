@@ -6,7 +6,15 @@
 //! lock only needs diode states.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_data::block::property::{
+    ENABLED, EXTENDED, EYE, FACING, HAS_BOOK, INSTRUMENT, LIT, LOCKED, ORIENTATION, PISTON_TYPE,
+    PLAYLIST_MODE, RAIL_SHAPE, SIGNAL_FIRE, TRIGGERED, WATERLOGGED,
+};
+use soulshale_data::block::values::{
+    self, FrontAndTop, NoteBlockInstrument, PistonType, RailShape,
+};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
+use soulshale_worldgen::behaviour::direction_property;
 
 use super::signal;
 use super::tags;
@@ -30,23 +38,23 @@ pub(super) fn state_for_placement(
         K::RedstoneWireBlock => wire_placement_state(default, pos, level),
         // `DiodeBlock.getStateForPlacement`, plus the repeater's lock.
         K::RepeaterBlock => {
-            let state = default.set_dir("facing", ctx.horizontal_direction().opposite());
-            state.set_bool("locked", repeater_locked(state, pos, level))
+            let state = default.set(FACING, ctx.horizontal_direction().opposite());
+            state.set(LOCKED, repeater_locked(state, pos, level))
         }
-        K::ComparatorBlock => default.set_dir("facing", ctx.horizontal_direction().opposite()),
-        K::JukeboxBlock => default.set_bool(
-            "playlist_mode",
+        K::ComparatorBlock => default.set(FACING, ctx.horizontal_direction().opposite()),
+        K::JukeboxBlock => default.set(
+            PLAYLIST_MODE,
             level
                 .level()
                 .is_some_and(|l| crate::block::jukebox::is_in_playlist_mode(l, pos)),
         ),
         // `ObserverBlock`: the nearest looking direction (opposite of the opposite).
-        K::ObserverBlock => default.set_dir("facing", ctx.nearest_looking_direction()),
+        K::ObserverBlock => default.set(FACING, ctx.nearest_looking_direction()),
         K::PistonBaseBlock => default
-            .set_dir("facing", ctx.nearest_looking_direction().opposite())
-            .set_bool("extended", false),
+            .set(FACING, ctx.nearest_looking_direction().opposite())
+            .set(EXTENDED, false),
         K::DispenserBlock | K::DropperBlock | K::CommandBlock | K::BarrelBlock => {
-            default.set_dir("facing", ctx.nearest_looking_direction().opposite())
+            default.set(FACING, ctx.nearest_looking_direction().opposite())
         }
         K::CrafterBlock => {
             let front = ctx.nearest_looking_direction().opposite();
@@ -56,8 +64,8 @@ pub(super) fn state_for_placement(
                 _ => Direction::Up,
             };
             default
-                .set("orientation", front_and_top(front, top))
-                .set_bool("triggered", signal::has_neighbor_signal(level, pos))
+                .set(ORIENTATION, front_and_top(front, top))
+                .set(TRIGGERED, signal::has_neighbor_signal(level, pos))
         }
         K::HopperBlock => {
             let direction = ctx.face.opposite();
@@ -66,7 +74,7 @@ pub(super) fn state_for_placement(
             } else {
                 direction
             };
-            default.set_dir("facing", facing).set_bool("enabled", true)
+            default.set(FACING, facing).set(ENABLED, true)
         }
         // `BaseRailBlock.getStateForPlacement`.
         K::RailBlock | K::PoweredRailBlock | K::DetectorRailBlock => {
@@ -74,21 +82,21 @@ pub(super) fn state_for_placement(
             let east_west = matches!(direction, Direction::East | Direction::West);
             default
                 .set(
-                    "shape",
+                    RAIL_SHAPE,
                     if east_west {
-                        "east_west"
+                        RailShape::EastWest
                     } else {
-                        "north_south"
+                        RailShape::NorthSouth
                     },
                 )
-                .set_bool("waterlogged", util::is_water_source(level, pos))
+                .set(WATERLOGGED, util::is_water_source(level, pos))
         }
         // The book flag of game masters' items with block entity data: the player's placement.
         K::LecternBlock => default
-            .set_dir("facing", ctx.horizontal_direction().opposite())
-            .set_bool("has_book", false),
+            .set(FACING, ctx.horizontal_direction().opposite())
+            .set(HAS_BOOK, false),
         K::NoteBlock => note_block_instrument(default, pos, level),
-        K::RedstoneLampBlock => default.set_bool("lit", signal::has_neighbor_signal(level, pos)),
+        K::RedstoneLampBlock => default.set(LIT, signal::has_neighbor_signal(level, pos)),
         K::JigsawBlock => {
             let front = ctx.face;
             let top = if front.is_vertical() {
@@ -96,14 +104,14 @@ pub(super) fn state_for_placement(
             } else {
                 Direction::Up
             };
-            default.set("orientation", front_and_top(front, top))
+            default.set(ORIENTATION, front_and_top(front, top))
         }
         K::SculkSensorBlock | K::SculkShriekerBlock => {
-            default.set_bool("waterlogged", util::is_water_source(level, pos))
+            default.set(WATERLOGGED, util::is_water_source(level, pos))
         }
         K::CalibratedSculkSensorBlock => default
-            .set_bool("waterlogged", util::is_water_source(level, pos))
-            .set_dir("facing", ctx.horizontal_direction()),
+            .set(WATERLOGGED, util::is_water_source(level, pos))
+            .set(FACING, ctx.horizontal_direction()),
         K::FurnaceBlock
         | K::BlastFurnaceBlock
         | K::SmokerBlock
@@ -112,22 +120,22 @@ pub(super) fn state_for_placement(
         | K::LoomBlock
         | K::StonecutterBlock
         | K::CarvedPumpkinBlock
-        | K::VaultBlock => default.set_dir("facing", ctx.horizontal_direction().opposite()),
+        | K::VaultBlock => default.set(FACING, ctx.horizontal_direction().opposite()),
         K::EndPortalFrameBlock => default
-            .set_dir("facing", ctx.horizontal_direction().opposite())
-            .set_bool("eye", false),
+            .set(FACING, ctx.horizontal_direction().opposite())
+            .set(EYE, false),
         K::CampfireBlock => {
             let water = util::is_water_source(level, pos);
             default
-                .set_bool("waterlogged", water)
-                .set_bool(
-                    "signal_fire",
+                .set(WATERLOGGED, water)
+                .set(
+                    SIGNAL_FIRE,
                     level.state(util::below(pos)).is(ids::HAY_BLOCK),
                 )
-                .set_bool("lit", !water)
-                .set_dir("facing", ctx.horizontal_direction())
+                .set(LIT, !water)
+                .set(FACING, ctx.horizontal_direction())
         }
-        K::ShulkerBoxBlock => default.set_dir("facing", ctx.face),
+        K::ShulkerBoxBlock => default.set(FACING, ctx.face),
         K::FireBlock => fire_state(level, pos),
         // `BaseFireBlock.getStateForPlacement` → `BaseFireBlock.getState`.
         K::SoulFireBlock => base_fire_state(level, pos),
@@ -156,12 +164,12 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
                 || util::can_support_center(level, below, Direction::Up)
         }
         K::PistonHeadBlock => {
-            let Some(facing) = state.get_dir("facing") else {
+            let Some(facing) = state.get(FACING) else {
                 return false;
             };
             let base = level.state(pos.relative(facing.opposite()));
             is_fitting_piston_base(state, base)
-                || (base.is(ids::MOVING_PISTON) && base.get_dir("facing") == Some(facing))
+                || (base.is(ids::MOVING_PISTON) && base.get(FACING) == Some(facing))
         }
         K::FireBlock => {
             util::sturdy(level, below, Direction::Up, Support::Full)
@@ -204,7 +212,7 @@ pub(super) fn destroy_extra(
     out: &mut Vec<(BlockPos, BlockState)>,
 ) {
     if state.kind() == BlockKind::PistonHeadBlock && creative {
-        let Some(facing) = state.get_dir("facing") else {
+        let Some(facing) = state.get(FACING) else {
             return;
         };
         let base_pos = pos.relative(facing.opposite());
@@ -218,53 +226,55 @@ pub(super) fn destroy_extra(
 
 /// `PistonHeadBlock.isFittingBase`.
 fn is_fitting_piston_base(head: BlockState, base: BlockState) -> bool {
-    let base_block = if head.get("type") == Some("sticky") {
+    let base_block = if head.get(PISTON_TYPE) == Some(PistonType::Sticky) {
         ids::STICKY_PISTON
     } else {
         ids::PISTON
     };
     base.is(base_block)
-        && base.get_bool("extended")
-        && base.get_dir("facing").is_some()
-        && base.get_dir("facing") == head.get_dir("facing")
+        && base.flag(EXTENDED)
+        && base.get(FACING).is_some()
+        && base.get(FACING) == head.get(FACING)
 }
 
 /// `FrontAndTop.fromFrontAndTop(front, top).getSerializedName()`.
-fn front_and_top(front: Direction, top: Direction) -> &'static str {
+fn front_and_top(front: Direction, top: Direction) -> FrontAndTop {
     use Direction as D;
     match (front, top) {
-        (D::Down, D::East) => "down_east",
-        (D::Down, D::North) => "down_north",
-        (D::Down, D::South) => "down_south",
-        (D::Down, D::West) => "down_west",
-        (D::Up, D::East) => "up_east",
-        (D::Up, D::North) => "up_north",
-        (D::Up, D::South) => "up_south",
-        (D::Up, D::West) => "up_west",
-        (D::West, _) => "west_up",
-        (D::East, _) => "east_up",
-        (D::North, _) => "north_up",
-        (D::South, _) => "south_up",
+        (D::Down, D::East) => FrontAndTop::DownEast,
+        (D::Down, D::North) => FrontAndTop::DownNorth,
+        (D::Down, D::South) => FrontAndTop::DownSouth,
+        (D::Down, D::West) => FrontAndTop::DownWest,
+        (D::Up, D::East) => FrontAndTop::UpEast,
+        (D::Up, D::North) => FrontAndTop::UpNorth,
+        (D::Up, D::South) => FrontAndTop::UpSouth,
+        (D::Up, D::West) => FrontAndTop::UpWest,
+        (D::West, _) => FrontAndTop::WestUp,
+        (D::East, _) => FrontAndTop::EastUp,
+        (D::North, _) => FrontAndTop::NorthUp,
+        (D::South, _) => FrontAndTop::SouthUp,
         // Vertical front with a vertical top does not exist; Vanilla's lookup yields null.
-        (D::Down, _) => "down_north",
-        (D::Up, _) => "up_north",
+        (D::Down, _) => FrontAndTop::DownNorth,
+        (D::Up, _) => FrontAndTop::UpNorth,
     }
 }
 
 /// `NoteBlock.setInstrument`: the instrument of the block above if it is a mob head, else the
 /// one below (a head below plays the harp).
 fn note_block_instrument(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> BlockState {
+    let value =
+        |name: &str| NoteBlockInstrument::from_name(name).unwrap_or(NoteBlockInstrument::Harp);
     let above = instrument(level.state(util::above(pos)));
     if works_above_note_block(above) {
-        return state.set("instrument", above);
+        return state.set(INSTRUMENT, value(above));
     }
     let below = instrument(level.state(util::below(pos)));
     state.set(
-        "instrument",
+        INSTRUMENT,
         if works_above_note_block(below) {
-            "harp"
+            NoteBlockInstrument::Harp
         } else {
-            below
+            value(below)
         },
     )
 }
@@ -308,7 +318,7 @@ static FLAMMABLE: &[u16] = &[
 
 /// `FireBlock.canBurn`: flammable and not waterlogged.
 fn can_burn(state: BlockState) -> bool {
-    !state.get_bool("waterlogged") && FLAMMABLE.binary_search(&state.block().0).is_ok()
+    !state.flag(WATERLOGGED) && FLAMMABLE.binary_search(&state.block().0).is_ok()
 }
 
 /// `FireBlock.isValidFireLocation`.
@@ -329,8 +339,8 @@ fn fire_state(level: &dyn BlockReader, pos: BlockPos) -> BlockState {
     let mut state = default;
     for direction in Direction::ALL {
         if direction != Direction::Down {
-            state = state.set_bool(
-                direction.name(),
+            state = state.set(
+                direction_property(direction),
                 can_burn(level.state(pos.relative(direction))),
             );
         }
@@ -359,18 +369,18 @@ pub(super) enum RedstoneSide {
 }
 
 impl RedstoneSide {
-    fn name(self) -> &'static str {
+    fn value(self) -> values::RedstoneSide {
         match self {
-            Self::None => "none",
-            Self::Side => "side",
-            Self::Up => "up",
+            Self::None => values::RedstoneSide::None,
+            Self::Side => values::RedstoneSide::Side,
+            Self::Up => values::RedstoneSide::Up,
         }
     }
 
-    fn parse(value: Option<&str>) -> Self {
+    fn of(value: Option<values::RedstoneSide>) -> Self {
         match value {
-            Some("side") => Self::Side,
-            Some("up") => Self::Up,
+            Some(values::RedstoneSide::Side) => Self::Side,
+            Some(values::RedstoneSide::Up) => Self::Up,
             _ => Self::None,
         }
     }
@@ -384,13 +394,13 @@ impl RedstoneSide {
 pub(super) type Sides = [RedstoneSide; 4];
 
 pub(super) fn wire_sides(state: BlockState) -> Sides {
-    HORIZONTAL.map(|d| RedstoneSide::parse(state.get(d.name())))
+    HORIZONTAL.map(|d| RedstoneSide::of(state.get(util::wire_side_property(d))))
 }
 
 fn with_sides(state: BlockState, sides: Sides) -> BlockState {
     let mut state = state;
     for (direction, side) in HORIZONTAL.iter().zip(sides) {
-        state = state.set(direction.name(), side.name());
+        state = state.set(util::wire_side_property(*direction), side.value());
     }
     state
 }
@@ -487,18 +497,18 @@ fn should_wire_connect_to(state: BlockState, direction: Option<Direction>) -> bo
     match state.kind() {
         BlockKind::RedstoneWireBlock => true,
         BlockKind::RepeaterBlock => {
-            let facing = state.get_dir("facing");
+            let facing = state.get(FACING);
             direction.is_some()
                 && (facing == direction || facing.map(Direction::opposite) == direction)
         }
-        BlockKind::ObserverBlock => direction.is_some() && state.get_dir("facing") == direction,
+        BlockKind::ObserverBlock => direction.is_some() && state.get(FACING) == direction,
         _ => state.has(flags::SIGNAL_SOURCE) && direction.is_some(),
     }
 }
 
 /// `RepeaterBlock.isLocked`: a powered diode pointing into either side.
 fn repeater_locked(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
-    let Some(facing) = state.get_dir("facing") else {
+    let Some(facing) = state.get(FACING) else {
         return false;
     };
     [facing.clockwise(), facing.counter_clockwise()]
@@ -517,10 +527,10 @@ fn repeater_locked(state: BlockState, pos: BlockPos, level: &dyn BlockReader) ->
 #[cfg(test)]
 mod tests {
     use soulshale_base::{BlockPos, Direction};
+    use soulshale_data::block::property::{EXTENDED, FACING, POWERED};
 
     use super::super::state_for_placement;
     use super::super::tests::*;
-    use super::super::util::StateExt;
 
     fn ground() -> (TestLevel, BlockPos) {
         let mut level = TestLevel::new();
@@ -642,8 +652,8 @@ mod tests {
         // A powered repeater pointing into the side (its input to the north) locks it.
         let side = block("repeater")
             .default_state()
-            .set("facing", "north")
-            .set_bool("powered", true);
+            .set(FACING, Direction::North)
+            .set(POWERED, true);
         level.set_block(BlockPos::new(0, 64, -1), "stone");
         level.set(BlockPos::new(0, 65, -1), side);
         let c = ctx(&level, "repeater", pos, Direction::Up, 90.0, 60.0);
@@ -749,9 +759,11 @@ mod tests {
         let (mut level, _) = ground();
         let base = block("piston")
             .default_state()
-            .set("facing", "up")
-            .set_bool("extended", true);
-        let head = block("piston_head").default_state().set("facing", "up");
+            .set(FACING, Direction::Up)
+            .set(EXTENDED, true);
+        let head = block("piston_head")
+            .default_state()
+            .set(FACING, Direction::Up);
         level.set(BlockPos::new(0, 65, 0), base);
         let mut out = Vec::new();
         super::super::destroy_extra(head, BlockPos::new(0, 66, 0), &level, true, &mut out);
