@@ -32,12 +32,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_block::BlockLevel;
 use soulshale_chunk::slots::{self, ChunkGenerator, ChunkStatus, Neighbours, WorldInfo};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Budget, Tag};
 use soulshale_storage::region::RegionFile;
 use soulshale_storage::{AnvilCodec, Compression};
-use soulshale_worldgen::behaviour::{self, BlockLevel};
 use soulshale_worldgen::{DimensionSpec, TerrainGenerator, VanillaChunkGenerator};
 
 fn env(name: &str) -> Option<String> {
@@ -319,7 +319,7 @@ fn decorate(
                 if state.block() == ids::WATER || state.block() == ids::LAVA {
                     continue;
                 }
-                let new = behaviour::update_from_neighbour_shapes(&mut { grid }, state, p);
+                let new = soulshale_block::update_from_neighbour_shapes(&mut { grid }, state, p);
                 if new != state {
                     changes.push((p, new));
                 }

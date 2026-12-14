@@ -5,13 +5,13 @@
 //! `can_place_on` / `can_break` predicates are evaluated here too.
 
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{AGE, CHEST_TYPE, FACING, LIT};
 use soulshale_data::block::values::ChestType;
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids as blocks};
 use soulshale_data::item::ids as items;
 use soulshale_protocol::components::ids;
 use soulshale_protocol::packets::play::serverbound::Hand;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{PlayContext, hurt_and_break};
 
@@ -256,7 +256,7 @@ fn is_copper_chest(state: BlockState) -> bool {
 
 /// `ChestBlock.getConnectedBlockPos`.
 fn connected_chest_pos(pos: BlockPos, state: BlockState) -> BlockPos {
-    use soulshale_worldgen::behaviour::clockwise;
+    use soulshale_block::clockwise;
     let facing = state.get(FACING).unwrap_or(Direction::North);
     let side = if state.get(CHEST_TYPE) == Some(ChestType::Left) {
         clockwise(facing)

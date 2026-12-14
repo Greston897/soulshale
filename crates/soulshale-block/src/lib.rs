@@ -4,7 +4,7 @@
 //!
 //! Every block maps to the Vanilla class that gives it its behaviour (a table derived from
 //! `Blocks.java`); the functions here dispatch on that class and read the level through
-//! [`BlockLevel`], which the generation region ([`WorldGenRegion`]) and the game's live level
+//! [`BlockLevel`], which the generation region (`soulshale_worldgen`'s `WorldGenRegion`) and the game's live level
 //! implement. Block and fluid tags come from the data packs ([`init`]).
 //!
 //! Kept unchanged here (the game's level does them): `BeehiveBlock.updateShape` (releases
@@ -14,24 +14,28 @@
 //! offset blocks (bamboo, pointed dripstone, …), as everywhere in generation.
 
 mod class;
+mod direction;
+mod faces;
+mod fluids;
 mod geometry;
 mod portal;
 mod props;
+mod set;
 mod survive;
 mod tables;
 mod update;
 
-#[cfg(test)]
-mod tests;
-
-use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::{BlockId, BlockState, flags, ids};
 use soulshale_data::fluid::FluidState;
 
-use crate::feature::region::WorldGenRegion;
-
 pub use class::{Class, class_of, class_of_block};
+pub use direction::{
+    BY_2D, DirExt, dir_from_name, from_2d, from_axis, from_y_rot, rotation_segment,
+    rotation_segment_dir, round_f,
+};
+pub use faces::{face_covers, face_full, is_shape_full_block, shape_is_empty};
+pub use fluids::{fluid_lava, fluid_water};
 pub use geometry::{is_full_block, merged_face_occludes};
 pub use portal::{HorizontalAxis, MAX_PORTAL_SIZE, PortalShape, is_frame, relative_n};
 pub use props::{
@@ -39,6 +43,7 @@ pub use props::{
     counter_clockwise, direction_by_name, direction_name, direction_property, is_horizontal,
     wall_side_property, wire_properties, wire_side_property, with_properties_of,
 };
+pub use set::BlockSet;
 pub use survive::{redstone_wire_can_survive_on, scaffolding_distance};
 pub use tables::{BlockTags, FluidTags, Tags, can_burn, init, tags};
 pub use update::{
@@ -100,58 +105,6 @@ pub trait BlockLevel {
     /// `ComparatorBlockEntity.getOutputSignal()` of the comparator at `pos`.
     fn comparator_output(&self, _pos: BlockPos) -> i32 {
         0
-    }
-}
-
-impl BlockLevel for WorldGenRegion<'_> {
-    #[inline]
-    fn block(&self, pos: BlockPos) -> BlockState {
-        WorldGenRegion::block(self, pos)
-    }
-
-    /// Chunks in the features stage are not lit yet: the block light engine has no data (0) and
-    /// the sky light engine reports full light (15) for columns it has not seen. Dimensions
-    /// without sky light have no sky engine (0).
-    fn raw_brightness(&self, _pos: BlockPos) -> i32 {
-        if self.has_sky_light() { 15 } else { 0 }
-    }
-
-    fn random_int(&mut self, bound: i32) -> i32 {
-        self.random().next_int_bounded(bound)
-    }
-
-    /// Generation ticks are stored with delay 0 (`WorldGenTickAccess`); a live world gets the
-    /// delay.
-    fn schedule_block_tick(&mut self, pos: BlockPos, block: BlockId, delay: i32) {
-        if let Some(live) = self.live_level() {
-            return live.schedule_block_tick(pos, block, delay);
-        }
-        WorldGenRegion::schedule_block_tick(self, pos, block);
-    }
-
-    fn schedule_fluid_tick(&mut self, pos: BlockPos, fluid: u16) {
-        if let Some(live) = self.live_level() {
-            // `Fluid.getTickDelay` of the overworld: water 5, lava 30.
-            let delay = if matches!(fluid, 3 | 4) { 30 } else { 5 };
-            return live.schedule_fluid_tick(pos, fluid, delay);
-        }
-        WorldGenRegion::schedule_fluid_tick(self, pos, fluid);
-    }
-
-    fn has_block_tick(&self, pos: BlockPos, block: BlockId) -> bool {
-        self.chunk(pos).block_ticks().has(block, pos)
-    }
-
-    /// From the block entity data.
-    fn comparator_output(&self, pos: BlockPos) -> i32 {
-        match self
-            .chunk(pos)
-            .block_entity(pos)
-            .and_then(|tag| tag.get("OutputSignal"))
-        {
-            Some(soulshale_nbt::Tag::Int(value)) => *value,
-            _ => 0,
-        }
     }
 }
 

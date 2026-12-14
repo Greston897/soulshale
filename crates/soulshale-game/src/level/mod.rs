@@ -58,13 +58,13 @@ use std::sync::Arc;
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, SectionPos};
+use soulshale_block::BlockLevel;
 use soulshale_chunk::ProtoChunk;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::fluid::FluidState;
 use soulshale_world::chunks::Chunks;
 use soulshale_world::entity::{EntityId, NetworkIds};
 use soulshale_world::ticks::TickPriority;
-use soulshale_worldgen::behaviour::BlockLevel;
 
 use crate::block::weather::Climate;
 use crate::block::{self, Behaviours};

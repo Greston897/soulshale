@@ -934,7 +934,7 @@ fn least_oxidized_copper_chest(
         ids::COPPER_CHEST.0
     };
     let block = BlockId(base + ordinal.min(other_ordinal));
-    soulshale_worldgen::behaviour::with_properties_of(block, state)
+    soulshale_block::with_properties_of(block, state)
 }
 
 // --- Lanterns, leaves, chorus plants, creaking hearts ----------------------------------------

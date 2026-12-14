@@ -528,10 +528,10 @@ fn trigger_raid_and_breed(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> b
 /// `loadedAndEntityCanStandOn(pos, entity)`.
 fn stand_on(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let state = t.level.block(pos);
-    soulshale_worldgen::behaviour::is_face_sturdy(
+    soulshale_block::is_face_sturdy(
         state,
         soulshale_base::Direction::Up,
-        soulshale_worldgen::behaviour::SupportType::Full,
+        soulshale_block::SupportType::Full,
     )
 }
 

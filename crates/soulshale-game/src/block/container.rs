@@ -11,13 +11,13 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::PosExt;
 use soulshale_data::block::property::{CHEST_TYPE, FACING, LEVEL, OPEN};
 use soulshale_data::block::values::ChestType;
 use soulshale_data::block::{BlockId, BlockKind, BlockState};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::PosExt;
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::item::ItemStack;
@@ -312,8 +312,8 @@ pub fn has_pending_loot(level: &Level, pos: BlockPos) -> bool {
         return false;
     }
     let side = match state.get(CHEST_TYPE) {
-        Some(ChestType::Left) => soulshale_worldgen::behaviour::clockwise,
-        Some(ChestType::Right) => soulshale_worldgen::behaviour::counter_clockwise,
+        Some(ChestType::Left) => soulshale_block::clockwise,
+        Some(ChestType::Right) => soulshale_block::counter_clockwise,
         _ => return false,
     };
     let facing = state.get(FACING).unwrap_or(Direction::North);

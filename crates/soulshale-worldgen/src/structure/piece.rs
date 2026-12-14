@@ -16,7 +16,6 @@ use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::{BlockState, flags, ids};
 use soulshale_nbt::{Compound, Tag};
 
-use crate::behaviour;
 use crate::feature::kinds::terrain::schedule_fluid_tick;
 use crate::feature::region::{WorldGenRegion, block_entity_type};
 use crate::generator::TerrainGenerator;
@@ -692,7 +691,7 @@ pub fn reorient(level: &WorldGenRegion<'_>, pos: BlockPos, state: BlockState) ->
         if neighbour.block() == ids::CHEST {
             return state;
         }
-        if behaviour::is_solid_render(neighbour) {
+        if soulshale_block::is_solid_render(neighbour) {
             if solid_neighbor.is_some() {
                 solid_neighbor = None;
                 break;
@@ -704,7 +703,7 @@ pub fn reorient(level: &WorldGenRegion<'_>, pos: BlockPos, state: BlockState) ->
         return with_facing(state, direction.opposite());
     }
     let mut lock = state.get(FACING).unwrap_or(Direction::North);
-    let solid = |d: Direction| behaviour::is_solid_render(level.block(pos.relative(d)));
+    let solid = |d: Direction| soulshale_block::is_solid_render(level.block(pos.relative(d)));
     if solid(lock) {
         lock = lock.opposite();
     }

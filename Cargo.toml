@@ -29,6 +29,7 @@ microbench = { path = "tools/microbench" }
 soulshale-abi = { path = "crates/soulshale-abi", version = "0.1.0-beta.33" }
 soulshale-base = { path = "crates/soulshale-base", version = "0.1.0-beta.33" }
 soulshale-bedrock = { path = "crates/soulshale-bedrock", version = "0.1.0-beta.33" }
+soulshale-block = { path = "crates/soulshale-block", version = "0.1.0-beta.33" }
 soulshale-chunk = { path = "crates/soulshale-chunk", version = "0.1.0-beta.33" }
 soulshale-command = { path = "crates/soulshale-command", version = "0.1.0-beta.33" }
 soulshale-command-exec = { path = "crates/soulshale-command-exec", version = "0.1.0-beta.33" }
@@ -188,6 +189,10 @@ debug = false
 opt-level = 3
 
 # The light engine recomputes whole chunk areas; its parity tests and scenarios run optimised.
+# The shared block behaviour runs inside world generation's feature placement (see above).
+[profile.dev.package.soulshale-block]
+opt-level = 3
+
 [profile.dev.package.soulshale-light]
 opt-level = 3
 

@@ -8,11 +8,11 @@
 
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_block::StateExt;
 use soulshale_chunk::slots::BlockEntityData;
 use soulshale_data::block::BlockState;
 use soulshale_data::block::property::TRIGGERED;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::Level;
 use super::game_event::{GameEventListeners, Listener};
@@ -814,7 +814,7 @@ fn is_valid(entity: &BlockEntity, state: BlockState) -> bool {
 /// `shouldChangedStateKeepBlockEntity`: copper chests and copper golem statues keep their block
 /// entity (stacks, components) when they weather, get waxed or scraped.
 fn keeps_block_entity(old: BlockState, new: BlockState) -> bool {
-    let tags = &soulshale_worldgen::behaviour::tags().blocks;
+    let tags = &soulshale_block::tags().blocks;
     (tags.copper_chests.contains(old) && tags.copper_chests.contains(new))
         || (is_golem_statue(new.block()) && tags.copper_golem_statues.contains(old))
 }

@@ -11,9 +11,9 @@
 
 use soulshale_base::math::{atan2, cos, floor, sin, wrap_degrees_f};
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{MinecartData, MinecartKind};
 use crate::block::is_rail;

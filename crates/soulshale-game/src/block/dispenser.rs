@@ -23,12 +23,12 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::PosExt;
 use soulshale_data::block::property::{FACING, HONEY_LEVEL, LIT, TRIGGERED, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_data::item::{ItemId, ids as items};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::PosExt;
 
 use super::container::ContainerRef;
 use super::{BlockBehaviour, block_tags, sound_id};

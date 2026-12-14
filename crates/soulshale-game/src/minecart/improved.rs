@@ -10,9 +10,9 @@
 
 use soulshale_base::math::{floor, wrap_degrees_f};
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::LerpStep;
 use super::movement::{

@@ -16,7 +16,6 @@ use super::settings::{StructurePlaceSettings, TemplateRandom};
 use super::transform::{Mirror, Rotation, mirror_state, rotate_state, transform, transform_vec3};
 use super::voxel::BitSetVoxelShape;
 use crate::Error;
-use crate::behaviour;
 use crate::feature::region::{WorldGenRegion, block_entity_type};
 
 /// `StructureTemplate.StructureBlockInfo`: a block of a template, template relative or placed.
@@ -1029,7 +1028,8 @@ impl StructureTemplate {
             for &(pos, _) in &placed {
                 if !settings.known_shape && neighbours_in_region(level, pos) {
                     let state = level.block(pos);
-                    let new_state = behaviour::update_from_neighbour_shapes(level, state, pos);
+                    let new_state =
+                        soulshale_block::update_from_neighbour_shapes(level, state, pos);
                     if state != new_state {
                         level.set_block(
                             pos,
@@ -1195,11 +1195,11 @@ pub fn update_shape_at_edge(
         let state = level.block(pos);
         let neighbour = level.block(neighbour_pos);
         let new_state =
-            behaviour::update_shape(level, state, pos, direction, neighbour_pos, neighbour);
+            soulshale_block::update_shape(level, state, pos, direction, neighbour_pos, neighbour);
         if state != new_state {
             level.set_block(pos, new_state, flags);
         }
-        let new_neighbour = behaviour::update_shape(
+        let new_neighbour = soulshale_block::update_shape(
             level,
             neighbour,
             neighbour_pos,

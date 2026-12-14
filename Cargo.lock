@@ -1784,6 +1784,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soulshale-block"
+version = "0.1.0-beta.33"
+dependencies = [
+ "soulshale-base",
+ "soulshale-data",
+ "soulshale-datapack",
+]
+
+[[package]]
 name = "soulshale-chunk"
 version = "0.1.0-beta.33"
 dependencies = [
@@ -1812,6 +1821,7 @@ dependencies = [
  "serde_json",
  "soulshale-abi",
  "soulshale-base",
+ "soulshale-block",
  "soulshale-chunk",
  "soulshale-command",
  "soulshale-config",
@@ -1982,6 +1992,7 @@ dependencies = [
  "sha1",
  "sha2",
  "soulshale-base",
+ "soulshale-block",
  "soulshale-chunk",
  "soulshale-command",
  "soulshale-config",
@@ -2106,6 +2117,7 @@ dependencies = [
  "soulshale-abi",
  "soulshale-base",
  "soulshale-bedrock",
+ "soulshale-block",
  "soulshale-chunk",
  "soulshale-command",
  "soulshale-command-exec",
@@ -2199,6 +2211,7 @@ dependencies = [
  "soulshale-abi",
  "soulshale-base",
  "soulshale-bedrock",
+ "soulshale-block",
  "soulshale-chunk",
  "soulshale-command",
  "soulshale-command-exec",
@@ -2284,6 +2297,7 @@ dependencies = [
  "sha1",
  "sha2",
  "soulshale-base",
+ "soulshale-block",
  "soulshale-chunk",
  "soulshale-config",
  "soulshale-data",
@@ -2355,6 +2369,7 @@ dependencies = [
  "rustc-hash",
  "serde_json",
  "soulshale-base",
+ "soulshale-block",
  "soulshale-chunk",
  "soulshale-data",
  "soulshale-datafix",

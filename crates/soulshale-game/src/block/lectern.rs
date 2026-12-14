@@ -5,10 +5,10 @@
 use crate::hooks::EventKind;
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::{FACING, HAS_BOOK, POWERED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::hooks::HookWorld;

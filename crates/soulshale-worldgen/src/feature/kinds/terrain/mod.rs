@@ -113,24 +113,7 @@ pub(crate) fn parse_fluid_state(json: &Value) -> Result<FluidState, Error> {
         .ok_or_else(|| Error::new(format!("no fluid state for {json}")))
 }
 
-/// The `minecraft:fluid` registry id of `name` (0, the empty fluid, if it is unknown).
-fn fluid_id(name: &str) -> u16 {
-    Registry::by_name("minecraft:fluid")
-        .and_then(|r| r.id(name))
-        .unwrap_or(0)
-}
-
-/// `Fluids.WATER`'s registry id.
-pub(crate) fn fluid_water() -> u16 {
-    static ID: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
-    *ID.get_or_init(|| fluid_id("minecraft:water"))
-}
-
-/// `Fluids.LAVA`'s registry id.
-pub(crate) fn fluid_lava() -> u16 {
-    static ID: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
-    *ID.get_or_init(|| fluid_id("minecraft:lava"))
-}
+pub(crate) use soulshale_block::{fluid_lava, fluid_water};
 
 /// `fluidState.is(FluidTags.WATER)`.
 #[inline]
@@ -401,7 +384,7 @@ impl Climates {
         }
         let state = level.block(pos);
         (state.is_air() || is(state, ids::SNOW))
-            && crate::behaviour::can_survive(level, ids::SNOW.default_state(), pos)
+            && soulshale_block::can_survive(level, ids::SNOW.default_state(), pos)
     }
 }
 

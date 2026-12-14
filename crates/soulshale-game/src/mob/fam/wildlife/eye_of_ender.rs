@@ -7,10 +7,10 @@
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_config::GameMode;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityId, NetworkIds, Rotation};
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::entities::Entities;
 use crate::item::ItemStack;

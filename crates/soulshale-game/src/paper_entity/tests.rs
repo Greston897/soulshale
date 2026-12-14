@@ -1,7 +1,7 @@
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::ids;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::level::Level;
 use crate::level::tests::{flat_level, tick};

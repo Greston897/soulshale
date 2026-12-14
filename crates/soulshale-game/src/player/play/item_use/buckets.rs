@@ -2,11 +2,11 @@
 //! `PlayerBucketFillEvent`.
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{LEVEL, WATERLOGGED};
 use soulshale_data::block::{BlockKind, BlockState, ids as blocks};
 use soulshale_data::item::ids as items;
 use soulshale_protocol::packets::play::serverbound::Hand;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{
     PlayContext, Used, can_place_on, filled_result, held, may_interact, pov_hit, used_stat,

@@ -661,7 +661,7 @@ impl ContainerView<'_> {
                 _ => None,
             };
             if let Some(block) = damaged {
-                let new = soulshale_worldgen::behaviour::with_properties_of(block, state);
+                let new = soulshale_block::with_properties_of(block, state);
                 self.level
                     .set_block(pos, new, crate::level::update::CLIENTS);
                 self.level.level_event(None, 1030, pos, 0);
@@ -1138,7 +1138,7 @@ impl ContainerView<'_> {
                         soulshale_base::BlockPos::new(pos.x + x / 2, pos.y + y, pos.z + z / 2);
                     // `enchantment_power_provider` (bookshelves) with a
                     // `enchantment_power_transmitter` (replaceable) block between.
-                    let tags = &soulshale_worldgen::behaviour::tags().blocks;
+                    let tags = &soulshale_block::tags().blocks;
                     if tags
                         .enchantment_power_provider
                         .contains(self.level.block(shelf))

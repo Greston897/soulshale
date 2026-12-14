@@ -13,6 +13,8 @@
 )]
 
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::{self as shared, Class, class_of};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::{
     BOTTOM, DISTANCE, FACING, LAYERS, THICKNESS, VERTICAL_DIRECTION, WATERLOGGED,
 };
@@ -20,8 +22,6 @@ use soulshale_data::block::values::DripstoneThickness;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
-use soulshale_worldgen::behaviour::{self as shared, Class, class_of};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{can_be_replaced, drops, fluid, is_fire};
 use crate::entities::FallingBlockData;
@@ -93,7 +93,7 @@ pub fn scaffolding_on_place(
 /// `ScaffoldingBlock.tick`: takes its distance to support; without support it falls (if it
 /// had none before) or breaks.
 pub fn scaffolding_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    let distance = soulshale_worldgen::behaviour::scaffolding_distance(level, pos);
+    let distance = soulshale_block::scaffolding_distance(level, pos);
     let bottom = distance > 0 && !level.block(pos.below()).is(ids::SCAFFOLDING);
     let new = state.set(DISTANCE, distance).set(BOTTOM, bottom);
     if distance == 7 {

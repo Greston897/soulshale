@@ -3,10 +3,10 @@
 //! copper block a copper golem (the copper block turns into a copper chest).
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::FACING;
 use soulshale_data::block::{BlockId, BlockState, ids as block_ids};
 use soulshale_world::entity::{EntityId, Rotation};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{Kind, MobData};
 use crate::level::{Level, update};

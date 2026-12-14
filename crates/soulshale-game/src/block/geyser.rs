@@ -5,11 +5,11 @@
 
 use soulshale_base::random::{PositionalRandomFactory, RandomSource, XoroshiroRandom};
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::POTENT_SULFUR_STATE;
 use soulshale_data::block::values::PotentSulfurState;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, sound_id};
 use crate::level::game_event::{GameEventContext, events};

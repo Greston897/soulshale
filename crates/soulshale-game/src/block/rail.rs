@@ -6,11 +6,11 @@
 //! minecart to comparators.
 
 use soulshale_base::{Aabb, BlockPos, Direction};
+use soulshale_block::{self as shared, PosExt, StateExt};
 use soulshale_data::block::property::{POWERED, RAIL_SHAPE};
 use soulshale_data::block::values;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
-use soulshale_worldgen::behaviour::{self as shared, PosExt, StateExt};
 
 use super::{BlockBehaviour, drops, is_rail};
 use crate::level::Level;

@@ -13,10 +13,10 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{PosExt, StateExt, is_solid_render, tags};
 use soulshale_data::block::property::{LEVEL, THICKNESS, VERTICAL_DIRECTION, WATERLOGGED};
 use soulshale_data::block::values::DripstoneThickness;
 use soulshale_data::block::{BlockId, BlockState, ids};
-use soulshale_worldgen::behaviour::{PosExt, StateExt, is_solid_render, tags};
 
 use super::{falling, fluid};
 use crate::level::Level;

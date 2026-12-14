@@ -10,9 +10,9 @@ use std::sync::{Arc, OnceLock};
 use crate::hooks::EventKind;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{PosExt, StateExt, with_properties_of};
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, ids};
-use soulshale_worldgen::behaviour::{PosExt, StateExt, with_properties_of};
 use soulshale_worldgen::biome::{BiomeManager, BiomeRegistry};
 
 use super::hook_events as he;

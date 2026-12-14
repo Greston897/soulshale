@@ -15,6 +15,7 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{FACING, HONEY_LEVEL, LIT};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
@@ -22,7 +23,6 @@ use soulshale_data::item::ids as items;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_protocol::components::ids as components;
 use soulshale_world::entity::{EntityFlags, EntityId};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, block_tags, sound_id};
 use crate::item::ItemStack;

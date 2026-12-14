@@ -3,11 +3,11 @@
 use super::{BlockEntity, Level, UPDATE_LIMIT, game_event, neighbors, update};
 use crate::block;
 use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_block::{self as shared, StateExt};
 use soulshale_data::block::property::POTENT_SULFUR_STATE;
 use soulshale_data::block::values::PotentSulfurState;
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::{self as shared, StateExt};
 
 impl Level {
     /// `setBlock(pos, state, flags)` with Vanilla's update depth.

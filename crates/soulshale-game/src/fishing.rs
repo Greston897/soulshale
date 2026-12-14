@@ -13,12 +13,12 @@
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_config::GameMode;
 use soulshale_nbt::Compound;
 use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};

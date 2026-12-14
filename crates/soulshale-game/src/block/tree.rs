@@ -12,12 +12,12 @@ use std::sync::Arc;
 use soulshale_base::BlockPos;
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{DecorationRandom, LegacyRandom, RandomSource};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::registry::{HolderSetRef, is_identifier, qualify};
 use soulshale_datapack::LoadedPacks;
 use soulshale_world::chunks::Chunks;
 use soulshale_worldgen::anchor::WorldGenerationContext;
-use soulshale_worldgen::behaviour::StateExt;
 use soulshale_worldgen::biome::BiomeRegistry;
 use soulshale_worldgen::feature::region::LiveLevel;
 use soulshale_worldgen::feature::{

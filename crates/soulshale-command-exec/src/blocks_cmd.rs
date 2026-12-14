@@ -7,6 +7,7 @@
 use std::collections::VecDeque;
 
 use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_block as shared;
 use soulshale_chunk::PalettedContainer;
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, BlockPredicateArg, BlockStateArg, GameValue};
@@ -16,7 +17,6 @@ use soulshale_game::level::{Level, update};
 use soulshale_game::survival::rules::Rule;
 use soulshale_protocol::packets::play::clientbound::{ChunkBiomeData, ChunksBiomes};
 use soulshale_protocol::text::{Arg, Component};
-use soulshale_worldgen::behaviour as shared;
 
 use super::execute::{block_matches, dimension, loaded_block_pos};
 use super::source::CommandSource;

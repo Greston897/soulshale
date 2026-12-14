@@ -8,10 +8,10 @@
 use soulshale_base::jcast;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{ATTACHED, DISARMED, FACING, POWERED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::plate::ignores_block_triggers;
 use super::{BlockBehaviour, sound_id};

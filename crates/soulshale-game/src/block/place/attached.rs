@@ -2,13 +2,13 @@
 //! multiface blocks, candles, …
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::direction_property;
 use soulshale_data::block::property::{
     ATTACHED, ATTACHMENT, CANDLES, EAST, FACE, FACING, NORTH, PICKLES, POWERED, ROTATION, SOUTH,
     THICKNESS, UP, VERTICAL_DIRECTION, WATERLOGGED, WEST,
 };
 use soulshale_data::block::values::{AttachFace, BellAttachType, DripstoneThickness};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, Shape, ids};
-use soulshale_worldgen::behaviour::direction_property;
 
 use super::tags;
 use super::util::{self, DirExt, HORIZONTAL, StateExt, Support};

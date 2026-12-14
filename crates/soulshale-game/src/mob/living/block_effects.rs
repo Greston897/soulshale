@@ -110,9 +110,8 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
             }
         } else if ravager_griefs
             && matches!(
-                soulshale_worldgen::behaviour::class_of_block(block),
-                soulshale_worldgen::behaviour::Class::Crop
-                    | soulshale_worldgen::behaviour::Class::PitcherCrop
+                soulshale_block::class_of_block(block),
+                soulshale_block::Class::Crop | soulshale_block::Class::PitcherCrop
             )
         {
             // `CropBlock.entityInside` / `PitcherCropBlock.entityInside`.

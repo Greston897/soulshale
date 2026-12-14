@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, ChunkPos};
-use soulshale_worldgen::behaviour as shared;
+use soulshale_block as shared;
 
 use super::tiles::{PHASE_PART, Phases};
 use super::timings::{BlockCost, Timer, Untimed};

@@ -10,10 +10,10 @@ use soulshale_nbt::{Compound, List, Tag};
 
 use super::{HORIZONTAL, is, safe_set_block};
 use crate::Error;
-use crate::behaviour::{is_solid, is_solid_render};
 use crate::blocks::BlockSet;
 use crate::feature::region::{WorldGenRegion, block_entity_type, flags};
 use crate::feature::{FeatureContext, FeatureParser, FeatureType};
+use soulshale_block::{is_solid, is_solid_render};
 
 /// `MOBS`: the spawner's entity, picked uniformly (zombie twice).
 const MOBS: [&str; 4] = [

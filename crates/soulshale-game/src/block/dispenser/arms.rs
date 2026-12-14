@@ -3,10 +3,10 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::ids;
 use soulshale_data::block::property::{CHARGES, ROTATION};
 use soulshale_data::item::ids as items;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{
     Source, WAX_ON, consume_with_remainder, default_execute, dispense_equipment,

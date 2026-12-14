@@ -32,11 +32,11 @@
 use soulshale_base::hash::FxHashSet;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::LIT;
 use soulshale_data::block::{BlockKind, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{Level, update};
 use crate::block::{drops, tnt};
@@ -835,7 +835,7 @@ impl Level {
         for &pos in targets {
             if self.random.next_int_bounded(3) == 0
                 && self.block(pos).is_air()
-                && soulshale_worldgen::behaviour::is_solid_render(self.block(pos.offset(0, -1, 0)))
+                && soulshale_block::is_solid_render(self.block(pos.offset(0, -1, 0)))
             {
                 let fire = crate::block::place::fire_state(self.game_data(), &*self, pos);
                 self.set_block_and_update(pos, fire);

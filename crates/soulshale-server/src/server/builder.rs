@@ -571,7 +571,7 @@ fn level_setup(
 fn init_behaviour_tags(packs: Option<&LoadedPacks>, phases: &mut crate::startup::StartupPhases) {
     // Block behaviour reads its tags in every world, also without the noise generator.
     if let Some(packs) = packs {
-        soulshale_worldgen::behaviour::init(packs);
+        soulshale_block::init(packs);
     }
     phases.lap("behaviour tags");
 }

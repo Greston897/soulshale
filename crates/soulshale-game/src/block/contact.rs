@@ -2,9 +2,9 @@
 //! `FarmlandBlock.fallOn` trampling.
 
 use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::level::Level;
 use crate::level::game_event::{GameEventContext, events};

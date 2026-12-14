@@ -3,6 +3,7 @@
 
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{
     BITES, CHARGES, COMPARATOR_MODE, COPPER_GOLEM_POSE, DELAY, EYE, FACING, HONEY_LEVEL, LEVEL,
     POWERED,
@@ -10,7 +11,6 @@ use soulshale_data::block::property::{
 use soulshale_data::block::values::{ComparatorMode, CopperGolemPose};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::ticks::TickPriority;
-use soulshale_worldgen::behaviour::StateExt;
 
 use crate::block::{AnalogFn, Interaction, UseContext, drops};
 use crate::level::block_entity::BlockEntity;

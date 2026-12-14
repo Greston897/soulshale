@@ -15,11 +15,11 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::{CHEST_TYPE, HAS_RECORD, PLAYLIST_MODE};
 use soulshale_data::block::values::ChestType;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext};
 use crate::item::ItemStack;
@@ -249,7 +249,7 @@ pub fn is_in_playlist_mode(level: &Level, pos: BlockPos) -> bool {
 
 /// Whether a block is a `ChestBlock` (chests, trapped and copper chests).
 fn is_chest(state: BlockState) -> bool {
-    use soulshale_worldgen::behaviour::{Class, class_of};
+    use soulshale_block::{Class, class_of};
     matches!(class_of(state), Class::Chest | Class::CopperChest)
 }
 

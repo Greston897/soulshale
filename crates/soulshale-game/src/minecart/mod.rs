@@ -16,6 +16,7 @@ mod movement;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::PosExt;
 use soulshale_data::block::property::{FACING, LIT};
 use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_data::entity::{EntityTypeId, ids};
@@ -25,7 +26,6 @@ use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
-use soulshale_worldgen::behaviour::PosExt;
 
 use crate::entities::Entities;
 use crate::item::ItemStack;

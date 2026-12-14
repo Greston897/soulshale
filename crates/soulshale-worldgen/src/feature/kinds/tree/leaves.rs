@@ -6,7 +6,6 @@ use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
 
 use super::{JavaHashSet, TREE_UPDATE_FLAGS, TreeBlocks};
-use crate::behaviour;
 use crate::feature::region::WorldGenRegion;
 use soulshale_data::block::property::DISTANCE;
 
@@ -234,11 +233,11 @@ pub fn update_shape_at_edge(
         let state = level.block(pos);
         let neighbour = level.block(neighbour_pos);
         let new_state =
-            behaviour::update_shape(level, state, pos, direction, neighbour_pos, neighbour);
+            soulshale_block::update_shape(level, state, pos, direction, neighbour_pos, neighbour);
         if state != new_state {
             level.set_block(pos, new_state, flags);
         }
-        let new_neighbour = behaviour::update_shape(
+        let new_neighbour = soulshale_block::update_shape(
             level,
             neighbour,
             neighbour_pos,

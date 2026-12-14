@@ -4,9 +4,9 @@
 use crate::hooks::EventKind;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{PosExt, StateExt, merged_face_occludes};
 use soulshale_data::block::property::{DISTANCE, FACING, LAYERS, PERSISTENT, SNOWY, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
-use soulshale_worldgen::behaviour::{PosExt, StateExt, merged_face_occludes};
 
 use super::hook_events as he;
 use super::{block_tags, drops, fluid};
@@ -196,7 +196,7 @@ fn mushroom_can_spread_to(level: &Level, pos: BlockPos) -> bool {
     let below = level.block(pos.below());
     super::place::tags::OVERRIDES_MUSHROOM_LIGHT_REQUIREMENT.has(level.game_data(), below)
         || (level.raw_brightness(pos) < 13
-            && soulshale_worldgen::behaviour::can_support_center(level, pos.below(), Direction::Up))
+            && soulshale_block::can_support_center(level, pos.below(), Direction::Up))
 }
 
 fn random_offset(level: &mut Level, pos: BlockPos) -> BlockPos {

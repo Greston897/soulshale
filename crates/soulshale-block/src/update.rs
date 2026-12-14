@@ -147,7 +147,7 @@ pub(crate) fn update_shape(
 
 /// `ticks.scheduleTick(pos, Fluids.WATER, ...)`.
 fn water_tick(level: &mut impl BlockLevel, pos: BlockPos) {
-    level.schedule_fluid_tick(pos, crate::feature::kinds::terrain::fluid_water());
+    level.schedule_fluid_tick(pos, crate::fluid_water());
 }
 
 /// The water tick of `SimpleWaterloggedBlock`s: `if (state.getValue(WATERLOGGED))`.

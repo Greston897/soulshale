@@ -282,7 +282,7 @@ pub(crate) fn install() {
             &tag("minecraft:blocks_motion_in_heightmap_no_leaves"),
             u32::try_from(biomes).unwrap_or(u32::MAX),
         );
-        soulshale_worldgen::behaviour::init(&packs);
+        soulshale_block::init(&packs);
         let _ = PACK.set((
             soulshale_server::load_damage_types(&packs),
             soulshale_server::load_block_facts(&packs),

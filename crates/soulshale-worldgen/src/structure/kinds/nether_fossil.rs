@@ -11,7 +11,6 @@ use soulshale_data::block::ids;
 use soulshale_nbt::Compound;
 
 use crate::Error;
-use crate::behaviour::{self, SupportType};
 use crate::carver::providers::HeightProvider;
 use crate::feature::field;
 use crate::structure::piece::PieceContext;
@@ -22,6 +21,7 @@ use crate::structure::{
 use crate::template::TemplateRef;
 use crate::template::transform::rotate_state;
 use crate::template::{BoundingBox, Rotation, StructureProcessor, StructureTemplate};
+use soulshale_block::SupportType;
 
 /// `NetherFossilPieces.FOSSILS`.
 const FOSSILS: [&str; 14] = [
@@ -78,7 +78,7 @@ impl StructureType for NetherFossilStructure {
             let below = column.block(y);
             if current.is_air()
                 && (below.block() == ids::SOUL_SAND
-                    || behaviour::is_face_sturdy(below, Direction::Up, SupportType::Full))
+                    || soulshale_block::is_face_sturdy(below, Direction::Up, SupportType::Full))
             {
                 break;
             }

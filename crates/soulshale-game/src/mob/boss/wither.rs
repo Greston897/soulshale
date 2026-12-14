@@ -17,11 +17,11 @@ use std::sync::OnceLock;
 use crate::hooks::codes::spawn_reason;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockState, ids as block_ids};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{EntityId, NewEntity, Rotation};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::data;
 use super::special::SpecialData;

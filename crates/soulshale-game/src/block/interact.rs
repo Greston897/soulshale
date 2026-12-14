@@ -5,11 +5,11 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{AGE, BERRIES, COPPER_GOLEM_POSE, FACING, LEVEL};
 use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_data::item::ids as items;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};

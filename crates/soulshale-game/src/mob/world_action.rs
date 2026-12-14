@@ -231,8 +231,7 @@ impl WorldAction {
                 level.destroy_block(pos, drop, None);
             }
             WorldAction::PlaceShaped(pos, state) => {
-                let state =
-                    soulshale_worldgen::behaviour::update_from_neighbour_shapes(level, state, pos);
+                let state = soulshale_block::update_from_neighbour_shapes(level, state, pos);
                 level.set_block(pos, state, 3);
             }
             WorldAction::StatueName(pos, ref name) => set_statue_name(level, pos, name.as_deref()),

@@ -4,11 +4,11 @@ use super::super::Level;
 use super::{BlockEntity, update_tag};
 use crate::item::ItemStack;
 use soulshale_base::BlockPos;
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{COPPER_GOLEM_POSE, HONEY_LEVEL, LEVEL, TEST_BLOCK_MODE};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::components::ids as components;
 use soulshale_protocol::text::Component;
-use soulshale_worldgen::behaviour::StateExt;
 
 /// `BlockEntity.collectComponents`: the value of component `id` the block entity puts on the
 /// item it drops (loot `copy_components`), as a wire value: its own (implicit) value, else the

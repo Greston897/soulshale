@@ -23,13 +23,13 @@ pub use simple_block::SimpleBlockFeature;
 use self::multiface::can_attach_at;
 use self::util::parse_direction;
 use crate::Error;
-use crate::behaviour::{SupportType, can_survive, is_face_sturdy};
 use crate::blocks::BlockSet;
 use crate::carver::providers::IntProvider;
 use crate::feature::{
     BlockPredicate, BlockStateProvider, FeatureContext, FeatureParser, FeatureType,
     PlacedFeatureId, field, float_field, float_or, int_field,
 };
+use soulshale_block::{SupportType, can_survive, is_face_sturdy};
 
 /// A float within `0..=1` (`Codec.floatRange(0, 1)`).
 fn unit_float(value: f32, name: &str) -> Result<f32, Error> {

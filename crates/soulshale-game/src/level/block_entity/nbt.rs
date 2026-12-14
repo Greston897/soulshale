@@ -3,9 +3,9 @@
 use super::{BlockEntity, new_block_entity};
 use crate::block::piston::MovingPiston;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::StateExt;
 use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_worldgen::behaviour::StateExt;
 
 /// `BlockEntity.loadWithComponents`: the live block entity of `state` from its stored data.
 pub(super) fn load(

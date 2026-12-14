@@ -17,8 +17,8 @@ use super::placement::parse_heightmap;
 use super::region::WorldGenRegion;
 use crate::Error;
 use crate::anchor::{VerticalAnchor, codec_int};
-use crate::behaviour::{self, SupportType};
 use crate::blocks::{BlockSet, parse_block_state};
+use soulshale_block::SupportType;
 
 /// A block predicate (`BlockPredicate`).
 #[derive(Clone, Debug)]
@@ -211,17 +211,17 @@ impl BlockPredicate {
             }
             Self::BelowHeightmap { heightmap } => pos.y < level.height_at(*heightmap, pos.x, pos.z),
             Self::MatchingBiomes { biomes } => biomes.contains(&level.biome(pos)),
-            Self::HasSturdyFace { offset, direction } => behaviour::is_face_sturdy(
+            Self::HasSturdyFace { offset, direction } => soulshale_block::is_face_sturdy(
                 state_at(level, pos, *offset),
                 *direction,
                 SupportType::Full,
             ),
-            Self::Solid { offset } => behaviour::is_solid(state_at(level, pos, *offset)),
+            Self::Solid { offset } => soulshale_block::is_solid(state_at(level, pos, *offset)),
             Self::Replaceable { offset } => {
-                behaviour::can_be_replaced(state_at(level, pos, *offset))
+                soulshale_block::can_be_replaced(state_at(level, pos, *offset))
             }
             Self::WouldSurvive { offset, state } => {
-                behaviour::can_survive(level, *state, offset_pos(pos, *offset))
+                soulshale_block::can_survive(level, *state, offset_pos(pos, *offset))
             }
             Self::InsideWorldBounds { offset } => {
                 !level.is_outside_build_height(offset_pos(pos, *offset).y)

@@ -2,11 +2,11 @@
 //! disabled; a redstone pulse crafts one result and ejects it in front.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{CRAFTING, ORIENTATION, TRIGGERED};
 use soulshale_data::block::values::FrontAndTop;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::BlockBehaviour;
 use crate::item::{self, ItemStack};

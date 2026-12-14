@@ -17,7 +17,6 @@ use super::{
     random_horizontal, relative, shuffle,
 };
 use crate::Error;
-use crate::behaviour;
 use crate::feature::{
     BlockStateProvider, FeatureContext, FeatureId, FeatureParser, field, float_field, int_or,
 };
@@ -77,7 +76,7 @@ impl<'d, 'r, 'a> DecoratorContext<'d, 'r, 'a> {
     fn place_vine(&mut self, pos: BlockPos, side: Direction) {
         let vine = ids::VINE
             .default_state()
-            .set(behaviour::direction_property(side), true);
+            .set(soulshale_block::direction_property(side), true);
         self.set_block(pos, vine);
     }
 
@@ -89,7 +88,7 @@ impl<'d, 'r, 'a> DecoratorContext<'d, 'r, 'a> {
 
     /// `isReplaceable(pos)`.
     fn is_replaceable(&self, pos: BlockPos) -> bool {
-        behaviour::can_be_replaced(self.block(pos))
+        soulshale_block::can_be_replaced(self.block(pos))
     }
 
     /// `isWaterOrWaterNearby(pos)`.
@@ -760,7 +759,7 @@ fn place_on_ground(
         let above = pos.offset(0, 1, 0);
         let above_state = c.block(above);
         if (above_state.is_air() || above_state.block() == ids::VINE)
-            && behaviour::is_solid_render(c.block(pos))
+            && soulshale_block::is_solid_render(c.block(pos))
             && c.ctx
                 .level
                 .heightmap_pos(HeightmapKind::MotionBlockingNoLeaves, pos)

@@ -8,7 +8,7 @@ use soulshale_data::block::{BlockId, BlockState};
 use soulshale_data::fluid::FluidState;
 use soulshale_datapack::LoadedPacks;
 
-use crate::blocks::BlockSet;
+use crate::BlockSet;
 
 macro_rules! block_tags {
     ($($field:ident),* $(,)?) => {
@@ -280,7 +280,7 @@ pub struct Tags {
 static TAGS: OnceLock<Tags> = OnceLock::new();
 
 /// Resolves the block and fluid tags block behaviour reads from `packs`. Called by
-/// [`crate::feature::FeatureSet::load`]; the first call wins (all dimensions of a server share
+/// `soulshale_worldgen::feature::FeatureSet::load`; the first call wins (all dimensions of a server share
 /// their data packs).
 pub fn init(packs: &LoadedPacks) {
     TAGS.get_or_init(|| Tags {

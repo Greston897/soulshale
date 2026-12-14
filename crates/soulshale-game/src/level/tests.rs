@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use soulshale_base::{BlockPos, ChunkPos, Direction};
+use soulshale_block::StateExt;
 use soulshale_chunk::ProtoChunk;
 use soulshale_chunk::light::ChunkLight;
 use soulshale_chunk::slots::{
@@ -26,7 +27,6 @@ use soulshale_world::chunks::{
     ChunkSettings, ChunkSlots, Chunks, Executor, InlineExecutor, Visibility,
 };
 use soulshale_world::entity::NetworkIds;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::{Level, LevelSettings, update};
 use crate::block::Behaviours;
@@ -54,7 +54,7 @@ fn install_tags() {
         let pack = soulshale_datapack::vanilla::ensure_vanilla_pack(&cache, jar.as_deref())
             .expect("Vanilla data pack (set SOULSHALE_SERVER_JAR for an offline copy)");
         let packs = soulshale_datapack::load(&[pack.as_path()]).expect("load Vanilla data pack");
-        soulshale_worldgen::behaviour::init(&packs);
+        soulshale_block::init(&packs);
     });
 }
 
@@ -351,9 +351,9 @@ fn sand_falls_as_entity_and_lands_on_the_ground() {
 
 mod pistons {
     use soulshale_base::{BlockPos, Direction};
+    use soulshale_block::StateExt;
     use soulshale_data::block::property::{EXTENDED, FACING};
     use soulshale_data::block::{BlockState, ids};
-    use soulshale_worldgen::behaviour::StateExt;
 
     use super::{flat_level_with, tick};
     use crate::block::{Behaviours, BlockBehaviour};
@@ -1013,7 +1013,7 @@ mod hook_reads {
     use soulshale_base::{BlockPos, Vec3};
     use soulshale_data::block::{BlockState, ids};
 
-    use soulshale_worldgen::behaviour::StateExt;
+    use soulshale_block::StateExt;
 
     use super::{flat_level, tick, update};
     use crate::hooks::{Event, GameHooks, HookWorld, NewText};

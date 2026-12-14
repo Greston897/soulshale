@@ -1,5 +1,5 @@
 //! `BlockState.canSurvive(level, pos)`: the `canSurvive` and `mayPlaceOn` overrides of every
-//! block class, read from a [`WorldGenRegion`].
+//! block class, read from a [`crate::BlockLevel`].
 
 use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::property::{

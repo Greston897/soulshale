@@ -116,7 +116,7 @@ impl BlocksGlobal for Services {
         face: u32,
         support: u32,
     ) -> Result<bool> {
-        use soulshale_worldgen::behaviour::{SupportType, is_face_sturdy};
+        use soulshale_block::{SupportType, is_face_sturdy};
         let support = match support {
             support_type::FULL => SupportType::Full,
             support_type::CENTER => SupportType::Center,

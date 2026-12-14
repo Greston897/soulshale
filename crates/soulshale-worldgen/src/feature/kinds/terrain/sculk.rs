@@ -14,11 +14,11 @@ use soulshale_data::block::{BlockState, flags as state_flags, ids};
 
 use super::{axis, is, is_face_full, is_source, is_still_water, shuffle, shuffled_directions};
 use crate::Error;
-use crate::behaviour::{SupportType, can_be_replaced, direction_property, is_face_sturdy};
 use crate::blocks::BlockSet;
 use crate::feature::region::{WorldGenRegion, flags};
 use crate::feature::{FeatureContext, FeatureParser, FeatureType, int_field};
 use crate::mth::{floor_f, min_f, square_f};
+use soulshale_block::{SupportType, can_be_replaced, direction_property, is_face_sturdy};
 
 /// `SculkSpreader.createWorldGenSpreader()`: growth spawn cost.
 const GROWTH_SPAWN_COST: i32 = 50;

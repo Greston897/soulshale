@@ -4,9 +4,9 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::UNSTABLE;
 use soulshale_data::block::{BlockState, ids};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use crate::item::ItemStack;
 use crate::level::Level;

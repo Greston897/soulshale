@@ -599,8 +599,8 @@ pub fn inside_blocks(
 /// `EntityInsideBlockEvent` of these fires in [`inside_blocks_vetoed`], of the others in
 /// `Level::entity_inside`.
 pub fn acts_inside(state: BlockState) -> bool {
+    use soulshale_block::{Class, class_of_block};
     use soulshale_data::block::BlockKind as K;
-    use soulshale_worldgen::behaviour::{Class, class_of_block};
     matches!(
         state.block().info().kind,
         K::FireBlock

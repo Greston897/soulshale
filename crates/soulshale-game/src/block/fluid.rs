@@ -12,10 +12,10 @@ use std::sync::OnceLock;
 
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::{PosExt, StateExt};
+use soulshale_block::{is_full_block, merged_face_occludes};
 use soulshale_data::block::{BLOCK_COUNT, BLOCKS, BlockId, BlockKind, BlockState, PROPERTIES, ids};
 use soulshale_data::fluid::{FLUID_STATES, FluidState};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
-use soulshale_worldgen::behaviour::{is_full_block, merged_face_occludes};
 
 use super::{block_tags, drops, is_liquid, is_solid};
 use crate::level::{Level, update};

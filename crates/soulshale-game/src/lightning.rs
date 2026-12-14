@@ -8,10 +8,10 @@
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
+use soulshale_block::PosExt;
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::entity::ids;
 use soulshale_world::entity::{EntityId, NewEntity};
-use soulshale_worldgen::behaviour::PosExt;
 
 use crate::block::redstone::{is_lightning_rod, strike_lightning_rod};
 use crate::block::{fire, place, weather};

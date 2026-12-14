@@ -78,7 +78,6 @@ pub fn on_pos(
     let tags = crate::block::block_tags();
     let keeps = (f64::from(offset) <= 0.5 && tags.fences.contains(state))
         || tags.walls.contains(state)
-        || soulshale_worldgen::behaviour::class_of_block(state.block())
-            == soulshale_worldgen::behaviour::Class::FenceGate;
+        || soulshale_block::class_of_block(state.block()) == soulshale_block::Class::FenceGate;
     if keeps { s } else { BlockPos::new(s.x, y, s.z) }
 }

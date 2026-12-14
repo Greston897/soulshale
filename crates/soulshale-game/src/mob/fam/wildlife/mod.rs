@@ -372,7 +372,7 @@ pub(crate) fn goal_interruptable(g: &Goal) -> bool {
 }
 
 /// A block of the given block tag (the tag tables of the data packs).
-pub(crate) fn block_tags() -> &'static soulshale_worldgen::behaviour::BlockTags {
+pub(crate) fn block_tags() -> &'static soulshale_block::BlockTags {
     crate::block::block_tags()
 }
 

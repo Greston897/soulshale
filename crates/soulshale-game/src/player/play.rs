@@ -957,7 +957,7 @@ fn open_menu(
 /// `CampfireBlock.canLight`, `CandleBlock.canLight` and `CandleCakeBlock.canLight`: an unlit
 /// (and, for campfires and candles, dry) one.
 fn can_light(state: BlockState) -> bool {
-    let blocks = &soulshale_worldgen::behaviour::tags().blocks;
+    let blocks = &soulshale_block::tags().blocks;
     let unlit = state.get(LIT) == Some(false);
     let dry = state.get(WATERLOGGED) == Some(false);
     if blocks.campfires.contains(state) || blocks.candles.contains(state) {

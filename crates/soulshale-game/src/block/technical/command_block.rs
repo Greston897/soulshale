@@ -8,12 +8,12 @@ use soulshale_data::block::property::{CONDITIONAL, FACING};
 use std::sync::Arc;
 
 use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::serverbound::{SetCommandBlock, SetCommandMinecart};
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::Editor;
 use crate::block::BlockBehaviour;

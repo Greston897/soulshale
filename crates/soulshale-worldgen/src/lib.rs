@@ -9,7 +9,7 @@
 
 pub mod anchor;
 pub mod aquifer;
-pub mod behaviour;
+mod behaviour;
 pub mod biome;
 pub mod blending;
 pub mod blocks;

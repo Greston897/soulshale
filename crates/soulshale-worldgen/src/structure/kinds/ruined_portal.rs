@@ -14,7 +14,6 @@ use super::nether_fossil::ignore_structure_and_air;
 use soulshale_nbt::Compound;
 
 use crate::Error;
-use crate::behaviour;
 use crate::blocks::BlockSet;
 use crate::carver::providers::random_between_inclusive;
 use crate::feature::{WorldGenRegion, field, float_field};
@@ -609,9 +608,12 @@ impl RuinedPortalPiece {
         if !level.block(neighbour).is_air() {
             return;
         }
-        if behaviour::is_collision_face_full(state, direction) {
+        if soulshale_block::is_collision_face_full(state, direction) {
             let vine = ids::VINE.default_state();
-            let vine = vine.set(behaviour::direction_property(direction.opposite()), true);
+            let vine = vine.set(
+                soulshale_block::direction_property(direction.opposite()),
+                true,
+            );
             level.set_block_and_update(neighbour, vine);
         }
     }

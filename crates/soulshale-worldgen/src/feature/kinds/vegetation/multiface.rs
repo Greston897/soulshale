@@ -10,13 +10,13 @@ use soulshale_data::block::{BlockId, BlockState, Shape, flags as block_flags, id
 
 use super::util::{axis, dist_manhattan, is_water_fluid, is_water_source, shuffle};
 use crate::Error;
-use crate::behaviour::direction_property;
-use crate::behaviour::{SupportType, can_be_replaced, is_face_sturdy};
 use crate::blocks::BlockSet;
 use crate::feature::region::WorldGenRegion;
 use crate::feature::{
     FeatureContext, FeatureParser, FeatureType, bool_or, field, float_or, int_or,
 };
+use soulshale_block::direction_property;
+use soulshale_block::{SupportType, can_be_replaced, is_face_sturdy};
 use soulshale_data::registry::qualify;
 
 /// `PipeBlock.PROPERTY_BY_DIRECTION` names, indexed by `Direction` ordinal.

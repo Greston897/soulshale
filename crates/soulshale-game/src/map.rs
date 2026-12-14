@@ -697,10 +697,10 @@ fn map_color(state: BlockState) -> u8 {
 fn fluid_corrected(state: BlockState) -> BlockState {
     let fluid = state.fluid_state();
     if !fluid.is_empty()
-        && !soulshale_worldgen::behaviour::is_face_sturdy(
+        && !soulshale_block::is_face_sturdy(
             state,
             soulshale_base::Direction::Up,
-            soulshale_worldgen::behaviour::SupportType::Full,
+            soulshale_block::SupportType::Full,
         )
     {
         fluid.block_state()

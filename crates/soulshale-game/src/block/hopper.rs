@@ -7,9 +7,9 @@
 
 use crate::hooks::EventKind;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
+use soulshale_block::StateExt;
 use soulshale_data::block::property::{ENABLED, FACING};
 use soulshale_data::block::{BlockId, BlockState, ids};
-use soulshale_worldgen::behaviour::StateExt;
 
 use super::container::ContainerRef;
 use super::{BlockBehaviour, dispenser};

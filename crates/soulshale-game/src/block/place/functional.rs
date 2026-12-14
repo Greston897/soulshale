@@ -6,6 +6,7 @@
 //! lock only needs diode states.
 
 use soulshale_base::{BlockPos, Direction};
+use soulshale_block::direction_property;
 use soulshale_data::block::property::{
     ENABLED, EXTENDED, EYE, FACING, HAS_BOOK, INSTRUMENT, LIT, LOCKED, ORIENTATION, PISTON_TYPE,
     PLAYLIST_MODE, RAIL_SHAPE, SIGNAL_FIRE, TRIGGERED, WATERLOGGED,
@@ -14,7 +15,6 @@ use soulshale_data::block::values::{
     self, FrontAndTop, NoteBlockInstrument, PistonType, RailShape,
 };
 use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
-use soulshale_worldgen::behaviour::direction_property;
 
 use super::signal;
 use super::tags;

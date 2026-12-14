@@ -8,10 +8,10 @@
 
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::{EGGS, FACING, HATCH, HYDRATION, WATERLOGGED};
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::{EntityId, Rotation};
-use soulshale_worldgen::behaviour::{PosExt, StateExt};
 
 use super::{BlockBehaviour, block_tags, sound_id};
 use crate::level::game_event::{GameEventContext, events};

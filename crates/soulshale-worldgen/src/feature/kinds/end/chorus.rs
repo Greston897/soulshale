@@ -25,7 +25,7 @@ static PLANT_STATES: LazyLock<[BlockState; 64]> = LazyLock::new(|| {
         let mut state = ids::CHORUS_PLANT.default_state();
         for (bit, direction) in Direction::ALL.into_iter().enumerate() {
             state = state.set(
-                crate::behaviour::direction_property(direction),
+                soulshale_block::direction_property(direction),
                 mask & (1 << bit) != 0,
             );
         }
