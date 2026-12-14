@@ -81,6 +81,12 @@ enum Node {
         if_true: CondId,
         then_run: u32,
     },
+    /// A [`Node::Condition`] whose rule is [`Node::Block`]`(state)`: places `state` where the
+    /// condition holds.
+    ConditionBlock {
+        if_true: CondId,
+        state: BlockState,
+    },
 }
 
 /// A `StoneDepthCondition` of the tree: true where the stone depth (above for a floor, below for
@@ -190,7 +196,10 @@ impl FoldedRules {
                 None => {
                     let then_run = self.fold(rules, folds, bounds, then_run)?;
                     self.note_stone_depths(rules, if_true);
-                    Node::Condition { if_true, then_run }
+                    match self.nodes[then_run as usize] {
+                        Node::Block(state) => Node::ConditionBlock { if_true, state },
+                        _ => Node::Condition { if_true, then_run },
+                    }
                 }
             },
         };
@@ -201,7 +210,7 @@ impl FoldedRules {
         // Only a node's own condition: testing it first is what evaluating the node does.
         let above_surface = matches!(
             node,
-            Node::Condition { if_true, .. }
+            Node::Condition { if_true, .. } | Node::ConditionBlock { if_true, .. }
                 if matches!(
                     rules.conditions[if_true as usize],
                     Condition::AbovePreliminarySurface
@@ -261,6 +270,9 @@ impl FoldedRules {
                 let [lo, hi] = condition_y_bounds(rules, input.generation, if_true);
                 let [min, max] = self.y_bounds[then_run as usize];
                 [lo.max(min), hi.min(max)]
+            }
+            Node::ConditionBlock { if_true, .. } => {
+                condition_y_bounds(rules, input.generation, if_true)
             }
         }
     }
@@ -329,6 +341,13 @@ impl FoldedRules {
                     },
                 }
             }
+            Node::ConditionBlock { if_true, state } => {
+                match condition_at(rules, generation, if_true, mode, y) {
+                    Some(false) => BelowSurface::Nothing,
+                    Some(true) => BelowSurface::Place(state),
+                    None => BelowSurface::Unknown,
+                }
+            }
         }
     }
 
@@ -338,7 +357,7 @@ impl FoldedRules {
             Node::Block(_) | Node::Bandlands => true,
             // A sequence ends at its first member that always places a block.
             Node::Sequence { end, .. } => self.always_places(self.members[end as usize - 1]),
-            Node::OreVein(_) | Node::Condition { .. } => false,
+            Node::OreVein(_) | Node::Condition { .. } | Node::ConditionBlock { .. } => false,
         }
     }
 }
@@ -450,6 +469,9 @@ impl MaterialRuleContext<'_> {
                     }
                     node = then_run;
                 }
+                Node::ConditionBlock { if_true, state } => {
+                    return self.test(if_true).then_some(state);
+                }
                 Node::Sequence { start, end } => {
                     let members = &rules.members[start as usize..end as usize];
                     let (&last, rest) = members.split_last()?;
@@ -470,6 +492,12 @@ impl MaterialRuleContext<'_> {
                                     continue;
                                 }
                                 self.apply(rules, then_run, x, y, z)
+                            }
+                            Node::ConditionBlock { if_true, state } => {
+                                if !self.test(if_true) {
+                                    continue;
+                                }
+                                return Some(state);
                             }
                             Node::OreVein(vein) => self.ore_vein(vein as usize, x, y, z),
                             _ => self.apply(rules, member, x, y, z),
