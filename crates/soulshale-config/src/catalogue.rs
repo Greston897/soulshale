@@ -370,9 +370,11 @@ rules! {
             /// them slower), so thousands of commands in a burst all run, in order.
             max_inbound_packets: u32 = "max-inbound-packets", Security,
                 range = [256, 1_000_000], restart = true, vanilla = 4096;
-            /// Connections that have not finished logging in, in total (Vanilla: no limit).
-            /// More are closed at once, so connections that never finish their login cannot
-            /// take the room of players. At most 8 of them per IP address (IPv6: per /64).
+            /// Connections that have not finished logging in, in total (Vanilla: no limit), so
+            /// connections that never finish their login cannot take the room of players. At
+            /// most 8 of them per IP address (IPv6: per /64). More wait unread for room (as
+            /// many as this limit, 8 per IP address) for up to 10 seconds; the rest are closed
+            /// at once.
             max_pending_connections: u32 = "max-pending-connections", Security,
                 range = [16, 100_000], restart = true, vanilla = 256;
             /// New connections per IP address (IPv6: per /64) within 10 seconds, server list

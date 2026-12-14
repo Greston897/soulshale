@@ -49,6 +49,8 @@ const WIDE_FACTOR: u32 = 4;
 /// A pending connection younger than this is never evicted for a newcomer, so a slow but
 /// honest login is not cut off.
 const MIN_EVICT_AGE: Duration = Duration::from_secs(2);
+/// Connections waiting for room in the pending pool, as a multiple of `max_pending`.
+const WAITING_FACTOR: usize = 1;
 
 /// A network of addresses: one address or a CIDR block such as `10.0.0.0/8`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,9 +138,88 @@ struct LimiterState {
     trusted: Vec<IpAddr>,
     /// Networks configured as trusted (proxies, NAT gateways).
     configured: Vec<IpNet>,
+    /// Connections waiting for room in the pending pool, oldest first
+    /// ([`Admission::Wait`]).
+    waiting: std::collections::VecDeque<Waiter>,
+}
+
+/// A connection waiting for room in the pending pool: it gets its guard through `grant`.
+#[derive(Debug)]
+struct Waiter {
+    ip: IpAddr,
+    grant: tokio::sync::oneshot::Sender<ConnectionGuard>,
+}
+
+/// What [`ConnectionLimiter::admit_or_wait`] decided for a new connection.
+#[derive(Debug)]
+pub enum Admission {
+    /// Admitted at once.
+    Admitted(ConnectionGuard),
+    /// The pending pool has no room for the connection's address group right now: the guard
+    /// comes once a pending connection joins or ends. Dropping the receiver gives up the wait.
+    Wait(tokio::sync::oneshot::Receiver<ConnectionGuard>),
+    /// Over a limit that waiting does not help (total, throttle, too many waiting).
+    Refused,
 }
 
 impl LimiterState {
+    fn is_trusted(&self, ip: IpAddr) -> bool {
+        self.trusted.contains(&ip_key(ip)) || self.configured.iter().any(|n| n.contains(ip))
+    }
+
+    /// Whether the per-address limits leave room for one more pending connection of `ip`
+    /// (the pool's own cap is checked apart).
+    fn has_room(&self, limits: &ConnectionLimits, ip: IpAddr, trusted: bool) -> bool {
+        if trusted {
+            return true;
+        }
+        let allowed = allowance(limits.max_pending_per_ip, self.pending, limits.max_pending);
+        if self.per_ip.get(&ip_key(ip)).copied().unwrap_or(0) >= allowed {
+            return false;
+        }
+        wide_key(ip).is_none_or(|w| {
+            self.per_wide.get(&w).copied().unwrap_or(0) < allowed.saturating_mul(WIDE_FACTOR)
+        })
+    }
+
+    /// Whether the throttle lets one more new connection of `ip` in; `count` counts it.
+    fn throttle(
+        &mut self,
+        limits: &ConnectionLimits,
+        ip: IpAddr,
+        trusted: bool,
+        now: Instant,
+        count: bool,
+    ) -> bool {
+        if limits.max_new_per_ip == 0 || trusted || ip.is_loopback() || is_mapped_loopback(ip) {
+            return true;
+        }
+        let window = limits.throttle_window;
+        let (since, n) = self.recent.entry(ip, now, || (now, 0));
+        if now.saturating_duration_since(*since) >= window {
+            *since = now;
+            *n = 0;
+        }
+        if *n >= limits.max_new_per_ip {
+            return false;
+        }
+        if count {
+            *n = n.saturating_add(1);
+        }
+        true
+    }
+
+    /// Whether one more connection of address group `key` may wait for room: as many as
+    /// the pool holds in total, and per address group as many as it may hold pending.
+    fn may_wait(&mut self, limits: &ConnectionLimits, key: IpAddr, trusted: bool) -> bool {
+        self.waiting.retain(|w| !w.grant.is_closed());
+        if self.waiting.len() >= limits.max_pending.saturating_mul(WAITING_FACTOR) {
+            return false;
+        }
+        let own = self.waiting.iter().filter(|w| ip_key(w.ip) == key).count();
+        trusted || own < usize::try_from(limits.max_pending_per_ip).unwrap_or(usize::MAX)
+    }
+
     /// Gives back the pending counts of `p` once.
     fn release(&mut self, p: &Pending) {
         if p.released.swap(true, Ordering::Relaxed) {
@@ -233,6 +314,7 @@ impl ConnectionLimiter {
                 recent: AddressMap::new(limits.throttle_window, THROTTLE_TRACKED),
                 trusted: Vec::new(),
                 configured: Vec::new(),
+                waiting: std::collections::VecDeque::new(),
             }),
         })
     }
@@ -247,41 +329,62 @@ impl ConnectionLimiter {
 
     /// Admits a connection or refuses it.
     pub fn admit(self: &Arc<Self>, ip: IpAddr) -> Option<ConnectionGuard> {
+        match self.decide(ip, false) {
+            Admission::Admitted(guard) => Some(guard),
+            Admission::Wait(_) | Admission::Refused => None,
+        }
+    }
+
+    /// Admits a connection, refuses it, or lets it wait when only the pending pool is too
+    /// full for its address group: under a burst of logins the connection then waits for
+    /// room instead of being closed. Waiting connections are bounded in total and per
+    /// address group and cost nothing but their unread socket.
+    pub fn admit_or_wait(self: &Arc<Self>, ip: IpAddr) -> Admission {
+        self.decide(ip, true)
+    }
+
+    fn decide(self: &Arc<Self>, ip: IpAddr, may_wait: bool) -> Admission {
         let limits = &self.limits;
         let key = ip_key(ip);
-        let mut g = self.state.lock().ok()?;
+        let Ok(mut g) = self.state.lock() else {
+            return Admission::Refused;
+        };
         let s = &mut *g;
         let now = soulshale_platform::time::now();
         if s.total >= limits.max_total {
-            return None;
+            return Admission::Refused;
         }
-        let trusted = s.trusted.contains(&key) || s.configured.iter().any(|n| n.contains(ip));
-        let count = s.per_ip.get(&key).copied().unwrap_or(0);
-        let allowed = allowance(limits.max_pending_per_ip, s.pending, limits.max_pending);
-        if !trusted && count >= allowed {
-            return None;
+        let trusted = s.is_trusted(ip);
+        if !s.throttle(limits, ip, trusted, now, false) {
+            return Admission::Refused;
         }
+        let room = s.has_room(limits, ip, trusted)
+            && (s.pending < limits.max_pending || s.evict_for(key, now));
+        if room {
+            s.throttle(limits, ip, trusted, now, true);
+            return Admission::Admitted(self.grant(s, ip, trusted, now));
+        }
+        if !may_wait || !s.may_wait(limits, key, trusted) {
+            return Admission::Refused;
+        }
+        s.throttle(limits, ip, trusted, now, true);
+        let (grant, wait) = tokio::sync::oneshot::channel();
+        s.waiting.push_back(Waiter { ip, grant });
+        Admission::Wait(wait)
+    }
+
+    /// Counts a connection of `ip` as pending and gives it its guard.
+    fn grant(
+        self: &Arc<Self>,
+        s: &mut LimiterState,
+        ip: IpAddr,
+        trusted: bool,
+        now: Instant,
+    ) -> ConnectionGuard {
+        let limits = &self.limits;
+        let key = ip_key(ip);
         let wide = wide_key(ip).filter(|_| !trusted);
-        if let Some(w) = wide
-            && s.per_wide.get(&w).copied().unwrap_or(0) >= allowed.saturating_mul(WIDE_FACTOR)
-        {
-            return None;
-        }
-        if s.pending >= limits.max_pending && !s.evict_for(key, now) {
-            return None;
-        }
-        if limits.max_new_per_ip > 0 && !trusted && !ip.is_loopback() && !is_mapped_loopback(ip) {
-            let window = limits.throttle_window;
-            let (since, n) = s.recent.entry(key, now, || (now, 0));
-            if now.saturating_duration_since(*since) >= window {
-                *since = now;
-                *n = 0;
-            }
-            if *n >= limits.max_new_per_ip {
-                return None;
-            }
-            *n = n.saturating_add(1);
-        }
+        let count = s.per_ip.get(&key).copied().unwrap_or(0);
         s.per_ip.insert(key, count.saturating_add(1));
         if let Some(w) = wide {
             let c = s.per_wide.entry(w).or_insert(0);
@@ -303,12 +406,44 @@ impl ConnectionLimiter {
             });
         }
         s.queue.push(Arc::downgrade(&pending));
-        Some(ConnectionGuard {
+        ConnectionGuard {
             slot: Arc::new(Slot {
                 limiter: Arc::clone(self),
             }),
             pending: Some(pending),
-        })
+        }
+    }
+
+    /// Admits waiting connections, oldest first, while the pool has room for them. Guards
+    /// whose waiter gave up are returned: dropping them takes the lock, so the caller drops
+    /// them after unlocking.
+    fn admit_waiting(self: &Arc<Self>, s: &mut LimiterState) -> Vec<ConnectionGuard> {
+        let mut unclaimed = Vec::new();
+        if s.waiting.is_empty() {
+            return unclaimed;
+        }
+        let limits = &self.limits;
+        let now = soulshale_platform::time::now();
+        let mut i = 0;
+        while i < s.waiting.len() && s.pending < limits.max_pending && s.total < limits.max_total {
+            let Some(w) = s.waiting.get(i) else { break };
+            if w.grant.is_closed() {
+                s.waiting.remove(i);
+                continue;
+            }
+            let ip = w.ip;
+            let trusted = s.is_trusted(ip);
+            if !s.has_room(limits, ip, trusted) {
+                i = i.saturating_add(1);
+                continue;
+            }
+            let Some(w) = s.waiting.remove(i) else { break };
+            let guard = self.grant(s, ip, trusted, now);
+            if let Err(guard) = w.grant.send(guard) {
+                unclaimed.push(guard);
+            }
+        }
+        unclaimed
     }
 
     /// `ip` proved to be a trusted proxy (it sent valid forwarding data): its address group is
@@ -495,9 +630,15 @@ impl ConnectionGuard {
     }
 
     fn release_pending(&self, p: &Pending) {
-        if let Ok(mut g) = self.slot.limiter.state.lock() {
-            g.release(p);
-        }
+        let limiter = &self.slot.limiter;
+        let unclaimed = match limiter.state.lock() {
+            Ok(mut g) => {
+                g.release(p);
+                limiter.admit_waiting(&mut g)
+            }
+            Err(_) => Vec::new(),
+        };
+        drop(unclaimed);
     }
 }
 
@@ -681,6 +822,32 @@ mod tests {
         assert!(
             limiter.admit(ip("192.0.2.3")).is_some(),
             "a joined one frees it"
+        );
+    }
+
+    /// A connection over the pending limits waits for room instead of being refused, and
+    /// gets its guard once a pending connection joins.
+    #[test]
+    fn waits_for_room_in_the_pending_pool() {
+        let limiter = ConnectionLimiter::with_limits(ConnectionLimits {
+            max_pending: 2,
+            ..ConnectionLimits::new(16, 8)
+        });
+        let mut first = limiter.admit(ip("192.0.2.1"));
+        let second = limiter.admit(ip("192.0.2.2"));
+        assert!(first.is_some() && second.is_some());
+        let Admission::Wait(mut wait) = limiter.admit_or_wait(ip("192.0.2.3")) else {
+            panic!("a full pool lets the newcomer wait");
+        };
+        assert!(wait.try_recv().is_err(), "no room yet");
+        if let Some(g) = first.as_mut() {
+            g.joined();
+        }
+        let third = wait.try_recv();
+        assert!(third.is_ok(), "a joined one makes room for it");
+        assert!(
+            limiter.admit(ip("192.0.2.4")).is_none(),
+            "the waiter took the room"
         );
     }
 
