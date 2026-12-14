@@ -116,7 +116,7 @@ export function hostCores(maximum) {
 // runs the settings mode instead of the server). Calls `onOutput(text, stream)` with the
 // console output, `onEvent(object)` with each status event (`{event: 'ready'}`, …, see
 // `src/events.rs`) and `onExit(code, error)` once when it ended.
-export async function startServer({ bytes, module, limits, maximum, spawn, channel, storage, mounts, env, args = [], gateway, apiRelay, onOutput, onEvent = () => {}, onExit }) {
+export async function startServer({ bytes, module, limits, maximum, spawn, channel, storage, mounts, env, args = [], gateway, preferredGateway, apiRelay, onOutput, onEvent = () => {}, onExit }) {
   if (!module) {
     module = await WebAssembly.compile(bytes);
     limits = memoryImport(bytes);
@@ -151,7 +151,7 @@ export async function startServer({ bytes, module, limits, maximum, spawn, chann
     });
     if (kernel.addEventListener) kernel.addEventListener('error', failed);
     else if (kernel.on) kernel.on('error', failed);
-    kernel.postMessage({ init: { memory, storage, mounts: mounts ?? [], gateway, apiRelay } });
+    kernel.postMessage({ init: { memory, storage, mounts: mounts ?? [], gateway, preferredGateway, apiRelay } });
   });
 
   function end(code, error) {
