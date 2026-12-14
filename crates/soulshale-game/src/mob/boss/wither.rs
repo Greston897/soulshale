@@ -306,7 +306,7 @@ pub fn check_spawn(
     };
     make_invulnerable(&mut m);
     m.y_body_rot = yaw;
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let id = crate::mob::spawn(
         &mut level.entities,
@@ -393,7 +393,7 @@ impl WitherGoal {
 
 /// `registerGoals`.
 pub fn register_goals(m: &mut MobData) {
-    let bar = crate::mob::random_uuid(&mut m.random);
+    let bar = crate::seeds::random_uuid(&mut m.random);
     if let Some(s) = state_mut(m) {
         s.bar_id = bar;
     }
@@ -908,7 +908,7 @@ fn perform_ranged_attack(t: &mut Tick<'_, '_>, head: usize, at: Vec3, dangerous:
     let direction = (at - from).normalize();
     let rot = t.core().rot();
     let owner = t.id;
-    let uuid = crate::mob::new_entity_uuid(&t.level.seeds);
+    let uuid = crate::seeds::new_entity_uuid(&t.level.seeds);
     spawn_skull(
         t.level, t.ents, owner, from, direction, rot, dangerous, uuid,
     );
@@ -1233,7 +1233,7 @@ pub fn on_death(
         return;
     };
     // `spawnAtLocation`: `new ItemEntity(level, x, y, z, stack)` draws from its own random.
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     let mut data = crate::item_entity::ItemData::new(
         crate::item::ItemStack::new(item, 1),
         10,

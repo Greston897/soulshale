@@ -91,11 +91,11 @@ pub fn use_boat_item(
     {
         return false;
     }
-    let mut data = BoatData::new(kind, crate::mob::new_entity_seed(env.seeds));
+    let mut data = BoatData::new(kind, crate::seeds::new_entity_seed(env.seeds));
     data.custom_name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
-    let uuid = crate::mob::new_uuid(env.seeds);
+    let uuid = crate::seeds::new_uuid(env.seeds);
     let id = spawn_boat(ents, network_ids, uuid, hit, rot.y_rot, data);
     apply_stack_entity_data(ents, id, stack, false);
     if !crate::minecart::hooks::created(level, ents, id, player) {

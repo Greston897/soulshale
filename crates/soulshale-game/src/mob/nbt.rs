@@ -151,7 +151,7 @@ pub fn load_special(
     // Generated entities (the pillars' crystals) have no UUID yet.
     let uuid = uuid_of(tag).unwrap_or_else(|| {
         let mut r = soulshale_base::random::LegacyRandom::new(seed);
-        super::random_uuid(&mut r)
+        crate::seeds::random_uuid(&mut r)
     });
     Some((kind, pos, velocity, rot, uuid, data))
 }
@@ -413,7 +413,7 @@ pub fn load_mob(tag: &Compound, seed: i64) -> Option<LoadedMob> {
     let (y_rot, x_rot) = entity_nbt::rotation(tag.get("Rotation")).unwrap_or_default();
     let uuid = uuid_of(tag).unwrap_or_else(|| {
         let mut r = soulshale_base::random::LegacyRandom::new(seed);
-        super::random_uuid(&mut r)
+        crate::seeds::random_uuid(&mut r)
     });
     let mut m = MobData::new(kind, seed);
     read_mob(&mut m, tag);
@@ -610,7 +610,7 @@ pub fn save_orb(core: &EntityRef<'_>, o: &ExperienceOrbData) -> Compound {
 
 /// An experience orb from entity NBT.
 pub fn load_orb(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     tag: &Compound,
 ) -> Option<(Vec3, Vec3, u128, ExperienceOrbData)> {
     if type_of(tag)? != ids::EXPERIENCE_ORB {
@@ -632,7 +632,7 @@ pub fn load_orb(
             tick_count: 0,
             fire_ticks: 0,
             // A summon replaces it with the seed its constructor took.
-            random_state: soulshale_base::random::LegacyRandom::new(crate::mob::new_unique_seed(
+            random_state: soulshale_base::random::LegacyRandom::new(crate::seeds::new_unique_seed(
                 seeds,
             ))
             .state(),
@@ -798,7 +798,7 @@ fn hit_sound(a: &super::projectile::ArrowData) -> &'static str {
 /// An arrow from entity NBT (its owner is not resolved). Its own random starts from `seed`,
 /// the seed its constructor already took, or else from the next entity seed.
 pub fn load_arrow(
-    seeds: &super::Seeds,
+    seeds: &crate::seeds::Seeds,
     tag: &Compound,
     seed: Option<i64>,
 ) -> Option<(LoadedEntity, super::projectile::ArrowData)> {
@@ -1139,7 +1139,7 @@ mod tests {
         );
         tag.insert("Owner", Tag::uuid(owner));
         tag.insert("UUID", Tag::uuid(9));
-        let (_, arrow) = load_arrow(&crate::mob::Seeds::default(), &tag, Some(1))
+        let (_, arrow) = load_arrow(&crate::seeds::Seeds::default(), &tag, Some(1))
             .unwrap_or_else(|| panic!("arrow"));
         assert_eq!(arrow.owner, None);
         assert_eq!(arrow.owner_uuid, Some(owner));

@@ -83,8 +83,8 @@ pub fn throw(
         crate::survival::sound_seed(env.seeds),
     );
     // The pearl's own random (its constructor), then `shootFromRotation` draws from it.
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(env.seeds));
-    let pearl_uuid = crate::mob::new_uuid(env.seeds);
+    let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(env.seeds));
+    let pearl_uuid = crate::seeds::new_uuid(env.seeds);
     let rad = crate::mob::DEG_TO_RAD;
     let (y, x) = (rot.y_rot * rad, rot.x_rot * rad);
     let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
@@ -527,7 +527,7 @@ pub fn arrived(ents: &mut Entities, id: EntityId, is_player: impl FnOnce(u128) -
 /// `loadAndSpawnEnderPearl` when its owner joins: the pearl back in this world. Returns its
 /// chunk for the ender pearl ticket.
 pub fn spawn_saved(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,

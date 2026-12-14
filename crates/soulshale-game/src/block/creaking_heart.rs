@@ -581,7 +581,7 @@ fn spawn_protector(level: &mut Level, pos: BlockPos) -> Option<EntityId> {
         }
         // `EntityType.create`: the yaw, then `finalizeSpawn(SPAWNER)`.
         let mut mob =
-            crate::mob::MobData::new(Kind::Creaking, crate::mob::new_entity_seed(&level.seeds));
+            crate::mob::MobData::new(Kind::Creaking, crate::seeds::new_entity_seed(&level.seeds));
         let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
         let extra = super::spawner::finalize_spawner_mob(
             level,

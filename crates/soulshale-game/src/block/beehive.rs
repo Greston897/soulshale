@@ -407,7 +407,8 @@ fn release_occupant(
             Tag::Double(0.0),
         ])),
     );
-    let mut mob = crate::mob::nbt::load_mob(&tag, crate::mob::new_entity_seed(&level.seeds))?.data;
+    let mut mob =
+        crate::mob::nbt::load_mob(&tag, crate::seeds::new_entity_seed(&level.seeds))?.data;
     if mob.kind != Kind::Bee {
         return None;
     }

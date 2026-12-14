@@ -5,7 +5,7 @@ use super::*;
 /// #272).
 #[test]
 fn infested_silverfish_play_their_hurt_sound() {
-    let seeds = &crate::mob::Seeds::default();
+    let seeds = &crate::seeds::Seeds::default();
     let mut fx = ActiveEffects::default();
     fx.force_add(crate::effect::EffectInstance::new(
         MobEffect::INFESTED,

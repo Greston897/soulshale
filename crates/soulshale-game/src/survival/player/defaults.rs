@@ -79,7 +79,7 @@ impl Default for Survival {
             using_item: None,
             stabbed: Vec::new(),
             blocked_by_item: None,
-            random: LegacyRandom::new(crate::mob::generate_unique_seed().cast_signed()),
+            random: LegacyRandom::new(crate::seeds::generate_unique_seed().cast_signed()),
             cooldowns: crate::player::cooldowns::ItemCooldowns::default(),
             carried_maps: Vec::new(),
             last_main_hand_item: 0,

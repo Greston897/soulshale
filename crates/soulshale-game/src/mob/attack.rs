@@ -1203,7 +1203,7 @@ pub(crate) fn inventory_slot(selected: usize, index: usize) -> EquipmentSlot {
 /// (`EnchantmentHelper.modifyArmorEffectiveness`: Breach); `None` when its enchantments do
 /// not change it.
 pub fn armor_effectiveness<'t>(
-    seeds: &'t crate::mob::Seeds,
+    seeds: &'t crate::seeds::Seeds,
     data: Option<&'t soulshale_gamedata::GameData>,
     ents: &Entities,
     types: &'t crate::survival::damage::DamageTypes,

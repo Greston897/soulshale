@@ -72,7 +72,7 @@ pub struct ItemData {
 
 impl ItemData {
     /// A new item entity's data.
-    /// `random` is the state of its own random ([`crate::mob::new_item_entity`],
+    /// `random` is the state of its own random ([`crate::seeds::new_item_entity`],
     /// [`loaded_random`]).
     pub fn new(
         stack: ItemStack,

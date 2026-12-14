@@ -290,8 +290,8 @@ pub(crate) struct WorldFactory {
     /// What the memory limit allows ([`crate::budget::MemoryPlan`]).
     pub(crate) memory_plan: crate::budget::MemoryPlan,
     pub(crate) harness: bool,
-    /// The seed streams every new level shares ([`soulshale_game::mob::Seeds::share_parity`]).
-    pub(crate) parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>>>,
+    /// The seed streams every new level shares ([`soulshale_game::seeds::Seeds::share_parity`]).
+    pub(crate) parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::seeds::ParitySeeds>>>,
     pub(crate) behaviours: Arc<soulshale_game::block::Behaviours>,
     pub(crate) terrains: crate::world_setup::GeneratorsByDimension,
     pub(crate) extra_gens: crate::world_setup::ExtraWorldGens,

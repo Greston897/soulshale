@@ -164,13 +164,13 @@ pub fn try_spawn_golem(level: &mut Level, top: BlockPos) -> Option<EntityId> {
         return Some(spawn_golem(
             level,
             &m,
-            MobData::new(Kind::SnowGolem, super::new_entity_seed(&level.seeds)),
+            MobData::new(Kind::SnowGolem, crate::seeds::new_entity_seed(&level.seeds)),
             spawn,
         ));
     }
     let iron = |s: BlockState| s.is(block_ids::IRON_BLOCK);
     if let Some(m) = find(level, top, &IRON, &iron) {
-        let mut golem = MobData::new(Kind::IronGolem, super::new_entity_seed(&level.seeds));
+        let mut golem = MobData::new(Kind::IronGolem, crate::seeds::new_entity_seed(&level.seeds));
         super::fam::wildlife::st_mut(&mut golem).player_created = true;
         let spawn = m.block(1, 2);
         return Some(spawn_golem(level, &m, golem, spawn));
@@ -182,7 +182,10 @@ pub fn try_spawn_golem(level: &mut Level, top: BlockPos) -> Option<EntityId> {
             .block(m.block(0, 0))
             .get(FACING)
             .unwrap_or(Direction::North);
-        let mut golem = MobData::new(Kind::CopperGolem, super::new_entity_seed(&level.seeds));
+        let mut golem = MobData::new(
+            Kind::CopperGolem,
+            crate::seeds::new_entity_seed(&level.seeds),
+        );
         super::fam::mount::copper_golem::golem_mut(&mut golem).weather = weather_of(copper.block());
         let spawn = m.block(0, 0);
         let id = spawn_golem(level, &m, golem, spawn);
@@ -260,7 +263,7 @@ fn spawn_golem(level: &mut Level, m: &Match, golem: MobData, spawn: BlockPos) ->
             level.level_event(None, 2001, p, i32::from(state.0));
         }
     }
-    let uuid = super::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     // `snapTo(x, y, z, 0, 0)` keeps the constructor's head yaw.
     let rot = Rotation {

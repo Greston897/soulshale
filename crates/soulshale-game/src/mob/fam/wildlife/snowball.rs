@@ -674,7 +674,7 @@ fn egg_variant(item: Option<&ItemStack>) -> i32 {
 /// A chick from an egg (`EntityType.CHICKEN.create`, `setAge(-24000)`, `snapTo`, the egg's
 /// variant, `fudgePositionAfterSizeChange(ZERO)`): `false` when it finds no room.
 fn spawn_chick(t: &mut MissileTick<'_, '_>, at: Vec3, y_rot: f32, variant: i32) -> bool {
-    let seed = crate::mob::new_entity_seed(&t.level.seeds);
+    let seed = crate::seeds::new_entity_seed(&t.level.seeds);
     let mut chick = crate::mob::MobData::new(Kind::Chicken, seed);
     chick.age = crate::mob::age_lock::baby_start_age(chick.kind);
     chick.baby = true;
@@ -711,7 +711,7 @@ fn spawn_chick(t: &mut MissileTick<'_, '_>, at: Vec3, y_rot: f32, variant: i32) 
     crate::mob::spawn(
         t.ents,
         &network_ids,
-        crate::mob::new_uuid(&t.level.seeds),
+        crate::seeds::new_uuid(&t.level.seeds),
         pos,
         Rotation {
             y_rot,
@@ -772,12 +772,12 @@ fn egg_throw_event(
 /// A mob of another type than a chick hatched from an egg (a handler of `PLAYER_EGG_THROW`
 /// chose it): spawned as an adult where the egg broke.
 fn spawn_hatched(t: &mut MissileTick<'_, '_>, kind: Kind, at: Vec3, y_rot: f32) {
-    let mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed(&t.level.seeds));
+    let mob = crate::mob::MobData::new(kind, crate::seeds::new_entity_seed(&t.level.seeds));
     let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
     crate::mob::spawn(
         t.ents,
         &network_ids,
-        crate::mob::new_uuid(&t.level.seeds),
+        crate::seeds::new_uuid(&t.level.seeds),
         at,
         Rotation {
             y_rot,

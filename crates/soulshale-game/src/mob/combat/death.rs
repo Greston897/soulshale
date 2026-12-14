@@ -379,7 +379,7 @@ fn charged_creeper_heads(
             if let Some(c) = ents.mob_mut(cause) {
                 super::super::fam::classic::creeper_mut(c).dropped_skulls = true;
             }
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
             env.out.push(Effect::DropItem {
                 dropper: None,
                 random: item_random,
@@ -529,7 +529,7 @@ fn spawn_death_drops(
 ) {
     for stack in drops {
         // `spawnAtLocation`: an item entity with the default random motion.
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+        let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
         env.out.push(Effect::DropItem {
             dropper: None,
             random: item_random,
@@ -591,7 +591,7 @@ pub fn create_wither_rose(
     let Some(item) = soulshale_data::registry::ITEM.id("minecraft:wither_rose") else {
         return;
     };
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,

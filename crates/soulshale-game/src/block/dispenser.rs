@@ -592,12 +592,12 @@ fn dispense_boat(level: &mut Level, source: Source, mut stack: ItemStack) -> Ite
     } else {
         0.0
     };
-    let mut data = crate::vehicle::BoatData::new(kind, crate::mob::new_entity_seed(&level.seeds));
+    let mut data = crate::vehicle::BoatData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     data.custom_name = stack
         .component(soulshale_protocol::components::ids::CUSTOM_NAME)
         .map(Into::into);
     let yaw = ((crate::decoration::data_2d(source.facing) & 3) * 90) as f32;
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let (ents, network_ids, _) = level.entity_parts();
     let id = crate::vehicle::spawn_boat(
         ents,

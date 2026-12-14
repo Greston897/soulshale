@@ -193,7 +193,7 @@ pub fn has_enchantment_tag(
 /// south, without `finalizeSpawn`.
 fn spawn_infestation(level: &mut Level, pos: BlockPos) {
     let kind = crate::mob::Kind::Silverfish;
-    let mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed(&level.seeds));
+    let mob = crate::mob::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),

@@ -641,7 +641,7 @@ pub struct Env<'a> {
     /// The server's game data (loot tables, recipes, tags); `None` without data packs.
     pub data: Option<&'a soulshale_gamedata::GameData>,
     /// The level's seeds of new entities and sounds.
-    pub seeds: &'a crate::mob::Seeds,
+    pub seeds: &'a crate::seeds::Seeds,
     pub types: &'a DamageTypes,
     pub facts: &'a BlockFacts,
     pub blocks: &'a dyn BlockAccess,

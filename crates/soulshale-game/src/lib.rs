@@ -57,6 +57,7 @@ pub mod random_sequences;
 pub mod recipe;
 pub mod riding;
 pub mod scoreboard;
+pub mod seeds;
 pub mod spear;
 pub mod stats;
 pub mod survival;

@@ -235,7 +235,7 @@ pub fn spawner_spawn_rules(level: &mut Level, kind: Kind, pos: BlockPos, trial: 
 pub fn create_mob(level: &mut Level, data: &SpawnData, pos: Vec3) -> Option<(MobData, Vec3)> {
     let kind = Kind::of(data.entity_type()?)?;
     // The new entity's random takes the next seed of the entity seed stream.
-    let seed = crate::mob::new_entity_seed(&level.seeds);
+    let seed = crate::seeds::new_entity_seed(&level.seeds);
     let entity = data.entity()?;
     if entity.len() <= 1 {
         return Some((MobData::new(kind, seed), pos));

@@ -51,7 +51,7 @@ pub fn only_op_can_set_nbt(ty: EntityTypeId) -> bool {
 /// operator; the UUID stays) and loaded into `ents`. The new entity, not yet announced.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn load_egg_entity(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
@@ -73,7 +73,7 @@ fn load_egg_entity(
             .ok()
         })
     };
-    let uuid = crate::mob::new_uuid(seeds);
+    let uuid = crate::seeds::new_uuid(seeds);
     let mut nbt = Compound::new();
     nbt.insert("id", ty.name());
     nbt.insert(
@@ -228,7 +228,7 @@ pub(super) fn spawn_offspring(
         return false;
     };
     let kind = m.kind;
-    let seed = crate::mob::new_entity_seed(&level.seeds);
+    let seed = crate::seeds::new_entity_seed(&level.seeds);
     let mut child;
     if kind.ageable() {
         if kind == Kind::WanderingTrader {
@@ -304,7 +304,7 @@ pub(super) fn spawn_offspring(
     if let Some(name) = stack.component(soulshale_protocol::components::ids::CUSTOM_NAME) {
         child.custom_name = Some(name.into());
     }
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     // `snapTo(pos, 0, 0)` keeps the constructor's head yaw.
     let rot = Rotation {
         y_head_rot: super::super::constructor_y_rot(seed),
@@ -348,7 +348,7 @@ pub fn use_spawn_egg_on(
         pos.relative(face)
     };
     let below_face = spawn_pos != pos && face == soulshale_base::Direction::Up;
-    let seed = crate::mob::new_entity_seed(env.seeds);
+    let seed = crate::seeds::new_entity_seed(env.seeds);
     let mut m = MobData::new(kind, seed);
     // `EntityType.spawn(..., shouldOffsetY, shouldOffsetYMore)`: above the block's shape,
     // facing a random yaw, then `finalizeSpawn`.
@@ -376,7 +376,7 @@ pub fn use_spawn_egg_on(
         x_rot: 0.0,
         y_head_rot: yaw,
     };
-    let uuid = crate::mob::new_uuid(env.seeds);
+    let uuid = crate::seeds::new_uuid(env.seeds);
     m.y_body_rot = yaw;
     let id = super::super::spawn(ents, network_ids, uuid, p, rot, m);
     super::super::item_components::apply_spawn_item(env.data, ents, id, stack);
@@ -416,7 +416,7 @@ pub fn spawn_from_item(
     moved_up: bool,
 ) -> Option<EntityId> {
     let level_data = level.game_data_arc().cloned();
-    let seed = crate::mob::new_entity_seed(&level.seeds);
+    let seed = crate::seeds::new_entity_seed(&level.seeds);
     let mut m = MobData::new(kind, seed);
     let y_off = if try_move_down {
         spawn_y_offset(level, pos, moved_up, kind.type_id())
@@ -450,7 +450,7 @@ pub fn spawn_from_item(
         y_head_rot: yaw,
     };
     let seeds = level.seeds.clone();
-    let uuid = crate::mob::new_uuid(&seeds);
+    let uuid = crate::seeds::new_uuid(&seeds);
     let (ents, network_ids, _) = level.entity_parts();
     let id = super::super::spawn(ents, network_ids, uuid, p, rot, m);
     super::super::item_components::apply_spawn_item(level_data.as_deref(), ents, id, stack);

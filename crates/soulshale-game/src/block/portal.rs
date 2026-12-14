@@ -65,7 +65,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         return;
     }
     let at = pos.above();
-    let mut mob = crate::mob::MobData::new(kind, crate::mob::new_entity_seed(&level.seeds));
+    let mut mob = crate::mob::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let env = level.spawner_env.env;
     let extra = crate::mob::spawn::with_level_random(level, |level, random| {

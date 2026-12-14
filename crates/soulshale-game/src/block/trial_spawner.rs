@@ -887,7 +887,7 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
                     // `EntityType.loadEntityRecursive` of the display entity: it takes the
                     // next entity id, and its random the next seed of the stream.
                     let _ = level.network_ids().next();
-                    let _ = crate::mob::new_entity_seed(&level.seeds);
+                    let _ = crate::seeds::new_entity_seed(&level.seeds);
                 }
                 if let Some(s) = spawner_mut(level, pos) {
                     s.display = has;

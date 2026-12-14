@@ -324,9 +324,9 @@ pub enum Goal {
     },
 }
 
-use crate::mob::Seeds;
 /// `Goal.Flag` bits.
 use crate::mob::goals::flag;
+use crate::seeds::Seeds;
 use soulshale_gamedata::GameData;
 
 /// Adds a status effect to a mob or player, applied by `source`.

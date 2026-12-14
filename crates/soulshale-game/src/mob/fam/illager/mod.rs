@@ -852,7 +852,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn missile_load(
-        _seeds: &crate::mob::Seeds,
+        _seeds: &crate::seeds::Seeds,
         _data: Option<&soulshale_gamedata::GameData>,
         d: &mut super::super::missile::MissileData,
         tag: &Compound,

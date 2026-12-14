@@ -962,7 +962,7 @@ pub(crate) fn spawn_at_location(
     stack: ItemStack,
     dropper: Option<(u128, soulshale_data::entity::EntityTypeId)>,
 ) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper,
         random: item_random,
@@ -1000,7 +1000,7 @@ pub(crate) fn drop_contents(env: &mut Env<'_>, pos: Vec3, items: &[ItemStack]) {
             let velocity = Vec3::new(triangle(0.0), triangle(0.2), triangle(0.0));
             // `new ItemEntity(level, x, y, z, stack)` draws its yaw and first motion from the
             // item's own random.
-            let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
             env.out.push(Effect::DropItem {
                 dropper: None,
                 random: item_random,

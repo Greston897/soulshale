@@ -381,7 +381,7 @@ pub fn use_on(
         return Placed::Consume;
     }
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let rot = match &decor.data {
         DecorData::Frame(f) => rotation_of(kind, f.attached.direction),
         DecorData::Painting(p) => rotation_of(kind, p.attached.direction),
@@ -484,7 +484,7 @@ fn create_painting(
     if placeable.is_empty() {
         return None;
     }
-    let mut random = LegacyRandom::new(crate::mob::new_entity_seed(&level.seeds));
+    let mut random = LegacyRandom::new(crate::seeds::new_entity_seed(&level.seeds));
     let mut fits: Vec<u32> = placeable
         .into_iter()
         .filter(|&v| {

@@ -66,7 +66,7 @@ pub struct Decor {
 
 impl Decor {
     /// A decoration with the `Entity` defaults (`new Entity`: a fresh random).
-    pub fn new(seeds: &crate::mob::Seeds, data: DecorData) -> Decor {
+    pub fn new(seeds: &crate::seeds::Seeds, data: DecorData) -> Decor {
         Decor {
             data,
             name: None,
@@ -75,7 +75,7 @@ impl Decor {
             invulnerable: false,
             tick_count: 0,
             extra: Compound::new(),
-            random: soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(seeds)),
+            random: soulshale_base::random::LegacyRandom::new(crate::seeds::new_entity_seed(seeds)),
         }
     }
 }
@@ -108,7 +108,7 @@ pub(crate) fn spawn_item(
     if stack.is_empty() {
         return;
     }
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(crate::survival::Effect::DropItem {
         dropper,
         random: item_random,
@@ -695,7 +695,7 @@ pub fn save(ents: &Entities, id: EntityId) -> Option<Compound> {
 
 /// `EntityType.create` + `load` of stored decoration data; `None` for other kinds.
 pub fn load(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     tag: &Compound,
 ) -> Option<(
     EntityTypeId,

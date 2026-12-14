@@ -1263,7 +1263,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                 // random's yaw, added at once.
                 let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
                 for _ in 0..count {
-                    let seed = crate::mob::new_entity_seed(&t.level.seeds);
+                    let seed = crate::seeds::new_entity_seed(&t.level.seeds);
                     let mut slime = crate::mob::MobData::new(crate::mob::Kind::Slime, seed);
                     crate::mob::fam::undead::cubes::set_size(&mut slime, 2, true);
                     // `setSize` turns head and body to the constructor's yaw, `snapTo` only
@@ -1274,7 +1274,7 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                     let id = crate::mob::spawn(
                         t.ents,
                         &network_ids,
-                        crate::mob::new_uuid(&t.level.seeds),
+                        crate::seeds::new_uuid(&t.level.seeds),
                         Vec3::new(pos.x, pos.y + 0.5, pos.z),
                         soulshale_world::entity::Rotation {
                             y_rot,
@@ -1490,7 +1490,7 @@ mod slots;
 pub use death::player_death_effects;
 
 mod bare;
-use crate::mob::Seeds;
+use crate::seeds::Seeds;
 use bare::{BareHost, BareMobHost};
 
 #[cfg(test)]

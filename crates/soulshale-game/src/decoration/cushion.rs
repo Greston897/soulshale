@@ -331,7 +331,7 @@ pub fn use_on(
         .map(Box::from);
     let yaw = (super::data_2d(super::from_y_rot(y_rot)) * 90) as f32;
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
-    let uuid = crate::mob::new_uuid(&level.seeds);
+    let uuid = crate::seeds::new_uuid(&level.seeds);
     let id = super::spawn(
         level_data.as_deref(),
         &mut level.entities,

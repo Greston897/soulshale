@@ -169,7 +169,7 @@ fn spawn(level: &mut Level, s: &mut TraderSpawner, input: &TraderInput<'_>) -> b
     }
     let mut trader = MobData::new(
         Kind::WanderingTrader,
-        crate::mob::new_entity_seed(&level.seeds),
+        crate::seeds::new_entity_seed(&level.seeds),
     );
     let trader_id = spawn_event(level, input, &mut trader, pos);
     for _ in 0..2 {
@@ -178,8 +178,10 @@ fn spawn(level: &mut Level, s: &mut TraderSpawner, input: &TraderInput<'_>) -> b
             BlockPos::containing(p.x, p.y, p.z)
         });
         if let Some(lpos) = find_spawn_position(level, s, at, 4) {
-            let mut llama =
-                MobData::new(Kind::TraderLlama, crate::mob::new_entity_seed(&level.seeds));
+            let mut llama = MobData::new(
+                Kind::TraderLlama,
+                crate::seeds::new_entity_seed(&level.seeds),
+            );
             let llama_id = spawn_event(level, input, &mut llama, lpos);
             // `setLeashedTo(trader, true)`.
             level.entities.set_leash(llama_id, trader_id);

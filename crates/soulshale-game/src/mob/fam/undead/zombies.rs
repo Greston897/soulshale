@@ -365,7 +365,7 @@ pub fn init(m: &mut MobData) {
             // gets its seed: the draw is not from the mob's random.
             let professions = soulshale_data::registry::VILLAGER_PROFESSION.entries.len();
             let p = soulshale_base::random::LegacyRandom::new(
-                crate::mob::generate_unique_seed().cast_signed(),
+                crate::seeds::generate_unique_seed().cast_signed(),
             )
             .next_int_bounded(i32::try_from(professions).unwrap_or(1).max(1));
             let plains = soulshale_data::registry::VILLAGER_TYPE
@@ -875,7 +875,7 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
     {
         return;
     }
-    let seed = crate::mob::new_entity_seed(&h.level.seeds);
+    let seed = crate::seeds::new_entity_seed(&h.level.seeds);
     let mut new = MobData::new(kind, seed);
     let (x, y, z) = (
         soulshale_base::math::floor(pos.x),
@@ -926,7 +926,7 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
         let z = zs_mut(&mut new);
         z.callee_charge = true;
         z.refresh_reinforcement();
-        let uuid = crate::mob::new_uuid(&h.level.seeds);
+        let uuid = crate::seeds::new_uuid(&h.level.seeds);
         // `setPos` only: `LivingEntity`'s constructor yaw, the head facing it, the body at 0.
         let y_rot = crate::mob::constructor_y_rot(seed);
         let rot = soulshale_world::entity::Rotation {

@@ -650,9 +650,9 @@ fn hit_by_bullet(h: &mut Hurt<'_, '_>) {
     if h.env.random.next_float() < failure {
         return;
     }
-    let mut baby = MobData::new(Kind::Shulker, crate::mob::new_entity_seed(&h.level.seeds));
+    let mut baby = MobData::new(Kind::Shulker, crate::seeds::new_entity_seed(&h.level.seeds));
     st_mut(&mut baby).color = color;
-    let uuid = crate::mob::new_uuid(&h.level.seeds);
+    let uuid = crate::seeds::new_uuid(&h.level.seeds);
     let id = super::super::super::spawn(
         h.ents,
         h.level.network_ids(),

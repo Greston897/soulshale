@@ -104,7 +104,7 @@ fn breath_cloud(
 
 /// The UUID of a new non-living entity (its seed from the entity seed stream).
 fn new_uuid(env: &mut Env<'_>) -> u128 {
-    crate::mob::new_entity_uuid(env.seeds)
+    crate::seeds::new_entity_uuid(env.seeds)
 }
 
 /// Adds an end crystal at `pos` (`new EndCrystal(level, x, y, z)`; its yaw is random).

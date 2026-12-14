@@ -447,7 +447,7 @@ impl PlayLevel for WorldLevel<'_> {
         Some(self.level)
     }
 
-    fn seeds(&self) -> &soulshale_game::mob::Seeds {
+    fn seeds(&self) -> &soulshale_game::seeds::Seeds {
         &self.level.seeds
     }
 
@@ -574,7 +574,7 @@ impl PlayLevel for WorldLevel<'_> {
         placing: &soulshale_game::gameplay_actions::Placing<'_>,
     ) -> bool {
         // `new EndCrystal(...)`: the UUID comes from the new entity's own random, not the level's.
-        let uuid = soulshale_game::mob::new_entity_uuid(&self.level.seeds);
+        let uuid = soulshale_game::seeds::new_entity_uuid(&self.level.seeds);
         soulshale_game::mob::boss::dragon::fight::use_end_crystal(self.level, uuid, on, placing)
     }
 

@@ -58,10 +58,8 @@ pub use fam::undead::cubes::Archetypes as SulfurArchetypes;
 pub use kinds::Kind;
 pub use soulshale_world::entity::Dimensions;
 
-mod seeds;
 mod tick_access;
 mod world_action;
-pub use seeds::*;
 pub use world_action::*;
 
 /// The attribute values a mob uses (`AttributeMap` with the base values and the spawn

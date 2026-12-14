@@ -513,7 +513,7 @@ pub fn spawn_at_location(t: &mut Tick<'_, '_>, stack: ItemStack, y_offset: f64) 
     }
     let p = t.pos();
     let pos = Vec3::new(p.x, p.y + y_offset, p.z);
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
     let dropper = Some((t.core().uuid(), t.core().kind()));
     t.env.out.push(Effect::DropItem {
         dropper,

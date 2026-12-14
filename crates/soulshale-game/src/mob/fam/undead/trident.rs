@@ -50,7 +50,7 @@ pub fn has_foil(item: &ItemStack) -> bool {
 
 /// The return acceleration of a trident (`getTridentReturnToOwnerAcceleration`: Loyalty).
 pub fn loyalty(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     data: Option<&soulshale_gamedata::GameData>,
     item: &ItemStack,
 ) -> i32 {
@@ -112,7 +112,7 @@ fn returns_to(
 
 /// `spawnAtLocation(getPickupItem(), 0.1)` of a trident whose owner is gone.
 fn drop_pickup_item(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3) {
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -654,7 +654,7 @@ pub fn save(d: &MissileData, out: &mut Compound) {
 
 /// Reads `ThrownTrident` NBT.
 pub fn load(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     data: Option<&soulshale_gamedata::GameData>,
     d: &mut MissileData,
     tag: &Compound,
@@ -763,7 +763,7 @@ mod tests {
     /// (#272, I3-28).
     #[test]
     fn trident_nbt_keeps_arrow_state() {
-        let seeds = &crate::mob::Seeds::default();
+        let seeds = &crate::seeds::Seeds::default();
         let data: Option<&soulshale_gamedata::GameData> = None;
         let mut d = MissileData::new(MissileKind::Trident);
         d.shake = 5;

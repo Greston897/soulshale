@@ -262,7 +262,7 @@ pub fn entity_nbt(
 /// keys ([`soulshale_game::mob::entity_nbt::load_base`]) and the kind's data. Players
 /// cannot be changed (`commands.data.entity.invalid`).
 pub fn apply_entity_nbt(
-    seeds: &soulshale_game::mob::Seeds,
+    seeds: &soulshale_game::seeds::Seeds,
     game_data: Option<&soulshale_gamedata::GameData>,
     entities: &mut Entities,
     id: EntityId,
@@ -392,7 +392,7 @@ pub fn apply_entity_nbt(
 /// orbs, arrows, area effect clouds (a new radius resizes it), falling blocks, projectiles
 /// and special entities.
 fn apply_object_nbt(
-    seeds: &soulshale_game::mob::Seeds,
+    seeds: &soulshale_game::seeds::Seeds,
     game_data: Option<&soulshale_gamedata::GameData>,
     entities: &mut Entities,
     id: EntityId,

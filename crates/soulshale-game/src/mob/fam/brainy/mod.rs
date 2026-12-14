@@ -237,7 +237,7 @@ pub fn convert_to(
         let c = t.core();
         (c.pos(), c.velocity(), c.rot())
     };
-    let uuid = crate::mob::new_uuid(&t.level.seeds);
+    let uuid = crate::seeds::new_uuid(&t.level.seeds);
     if !t.ents.transforming(t.id, kind.type_id(), uuid, reason) {
         return None;
     }

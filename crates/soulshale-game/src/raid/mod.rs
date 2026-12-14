@@ -137,7 +137,7 @@ pub struct Raid {
 impl Default for Raid {
     fn default() -> Self {
         Raid::new(
-            &crate::mob::Seeds::default(),
+            &crate::seeds::Seeds::default(),
             BlockPos::ZERO,
             Difficulty::Normal,
         )
@@ -150,9 +150,9 @@ fn raid_name() -> Component {
 
 impl Raid {
     /// `new Raid(center, difficulty)`.
-    pub fn new(seeds: &crate::mob::Seeds, center: BlockPos, difficulty: Difficulty) -> Raid {
-        let mut random = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
-        let id = crate::mob::random_uuid(&mut random);
+    pub fn new(seeds: &crate::seeds::Seeds, center: BlockPos, difficulty: Difficulty) -> Raid {
+        let mut random = LegacyRandom::new(crate::seeds::new_entity_seed(seeds));
+        let id = crate::seeds::random_uuid(&mut random);
         let mut bar = BossBar::new(
             id,
             raid_name(),
@@ -696,7 +696,7 @@ impl Raids {
     #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     pub fn create_or_extend_raid(
         &mut self,
-        seeds: &crate::mob::Seeds,
+        seeds: &crate::seeds::Seeds,
         ents: &Entities,
         player: EntityId,
         pos: BlockPos,
@@ -769,7 +769,7 @@ impl Raids {
     }
 
     /// `Raids.load(tag)`.
-    pub fn load(seeds: &crate::mob::Seeds, tag: &Compound) -> Raids {
+    pub fn load(seeds: &crate::seeds::Seeds, tag: &Compound) -> Raids {
         let mut out = Raids {
             dirty: false,
             ..Raids::default()
@@ -819,7 +819,7 @@ fn save_raid(id: i32, r: &Raid) -> Compound {
         )
 }
 
-fn load_raid(seeds: &crate::mob::Seeds, c: &Compound) -> Option<(i32, Raid)> {
+fn load_raid(seeds: &crate::seeds::Seeds, c: &Compound) -> Option<(i32, Raid)> {
     let id = int(c, "id")?;
     let center = match c.get("center") {
         Some(Tag::IntArray(v)) if v.len() == 3 => BlockPos::new(v[0], v[1], v[2]),
@@ -995,7 +995,7 @@ impl Raid {
                 + self.potential_bonus_spawns(kind, wave, cx.difficulty, bonus);
             let mut ravagers = 0;
             for _ in 0..n {
-                let seed = crate::mob::new_entity_seed(&level.seeds);
+                let seed = crate::seeds::new_entity_seed(&level.seeds);
                 let mut mob = MobData::new(kind, seed);
                 if !leader_set && can_be_leader(kind) {
                     // `setPatrolLeader(true)` also sets `patrolling`.
@@ -1024,7 +1024,7 @@ impl Raid {
                     };
                     ravagers += 1;
                     if let (Some(rk), Some(vehicle)) = (rider, id) {
-                        let seed = crate::mob::new_entity_seed(&level.seeds);
+                        let seed = crate::seeds::new_entity_seed(&level.seeds);
                         let look = (0.0, (constructor_y_rot(seed), 0.0));
                         let mob = (MobData::new(rk, seed), look);
                         // `snapTo(pos, 0, 0)` afterwards: yaw 0, the head keeps its yaw.
@@ -1327,7 +1327,7 @@ pub struct PlayerOmen {
 /// `ServerLevel.getRaids().createOrExtendRaid` for the players whose Raid Omen ran out this
 /// tick (`RaidOmenMobEffect.applyEffectTick`), after their effects ticked.
 pub fn start_pending_raids(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     raids_rule: bool,
     can_start: &dyn Fn(BlockPos) -> bool,

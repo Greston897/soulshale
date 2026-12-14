@@ -347,7 +347,7 @@ fn apply_explode(level: &mut Level, a: &EnchantAction, e: &Explode) {
 /// Runs `f` with the random of an entity (`Entity.getRandom`) while the entities are out of
 /// the level: a mob's or player's own, else the shared entity random.
 pub fn with_ents_random<T>(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut crate::entities::Entities,
     id: EntityId,
     f: impl FnOnce(&mut LegacyRandom) -> T,
@@ -364,7 +364,7 @@ pub fn with_ents_random<T>(
 /// `SpawnParticlesEffect.apply` on `entity` at `pos`: the packet, its coordinates drawn from
 /// the entity's random now.
 pub fn spawn_particles(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut crate::entities::Entities,
     effect: &ParticleSpawn,
     entity: EntityId,
@@ -380,7 +380,7 @@ pub fn spawn_particles(
 /// `PlaySoundEffect.apply` on `entity` at `pos` (nothing for a silent entity): the sound,
 /// its source, volume and pitch (drawn from the entity's random now).
 pub fn sound(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut crate::entities::Entities,
     sounds: &[String],
     volume: &FloatProvider,

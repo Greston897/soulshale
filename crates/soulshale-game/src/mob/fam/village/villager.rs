@@ -852,7 +852,10 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         if !found {
             continue;
         }
-        let mut mob = MobData::new(Kind::IronGolem, crate::mob::new_entity_seed(&t.level.seeds));
+        let mut mob = MobData::new(
+            Kind::IronGolem,
+            crate::seeds::new_entity_seed(&t.level.seeds),
+        );
         // `EntityType.create`: `snapTo` with a random yaw before `finalizeSpawn`.
         let yaw = soulshale_base::math::wrap_degrees_f(t.env.random.next_float() * 360.0);
         mob.y_body_rot = yaw;
@@ -885,7 +888,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         if !rules_ok || !crate::mob::spawn::check_spawn_obstruction(t.level, &env, &mob, at) {
             continue;
         }
-        let uuid = crate::mob::new_uuid(&t.level.seeds);
+        let uuid = crate::seeds::new_uuid(&t.level.seeds);
         let y_rot = mob.y_body_rot;
         let id = crate::mob::spawn(
             t.ents,
@@ -1113,7 +1116,10 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
     } else {
         t.ents.mob(partner).map(|m| vs(m).villager_type)?
     };
-    let mut child = MobData::new(Kind::Villager, crate::mob::new_entity_seed(&t.level.seeds));
+    let mut child = MobData::new(
+        Kind::Villager,
+        crate::seeds::new_entity_seed(&t.level.seeds),
+    );
     {
         let v = vs_mut(&mut child);
         v.villager_type = ty;
@@ -1128,7 +1134,7 @@ pub fn breed(t: &mut Tick<'_, '_>, partner: EntityId) -> Option<EntityId> {
     child.baby = true;
     rebuild_brain(&mut child, Some((t.game_time(), t.cx.env.day_time)));
     let pos = t.pos();
-    let uuid = crate::mob::new_uuid(&t.level.seeds);
+    let uuid = crate::seeds::new_uuid(&t.level.seeds);
     if let Some(hooks) = t.ents.hooks_for(crate::hooks::EventKind::EntityBreed)
         && crate::mob::animal::breed_event(
             &*hooks,
@@ -1171,7 +1177,7 @@ pub fn throw_item(t: &mut Tick<'_, '_>, stack: ItemStack, target: Vec3) {
     let d = Vec3::new(aim.x - p.x, aim.y - p.y, aim.z - p.z).normalize();
     let v = f64::from(0.3_f32);
     let velocity = Vec3::new(d.x * v, d.y * v, d.z * v);
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+    let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
     let dropper = Some((t.core().uuid(), t.core().kind()));
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper,

@@ -116,7 +116,7 @@ pub trait PlayLevel {
         None
     }
     /// The seeds of new entities and sounds: the level's.
-    fn seeds(&self) -> &crate::mob::Seeds;
+    fn seeds(&self) -> &crate::seeds::Seeds;
     /// The server's game data (loot tables, recipes, tags): the level's.
     fn game_data(&self) -> Option<&soulshale_gamedata::GameData> {
         self.level().and_then(crate::level::Level::game_data)

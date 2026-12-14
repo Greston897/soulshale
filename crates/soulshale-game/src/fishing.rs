@@ -184,7 +184,7 @@ pub fn use_rod(
 
 /// `new FishingHook(player, level, luck, lureSpeed)` and `addFreshEntity`.
 fn cast(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     player: EntityId,
@@ -196,8 +196,8 @@ fn cast(
     };
     let (pos, rot, uuid) = (e.pos(), e.rot(), e.uuid());
     let eye = missile::eye_height(ents, player);
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
-    let hook_uuid = crate::mob::new_uuid(seeds);
+    let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(seeds));
+    let hook_uuid = crate::seeds::new_uuid(seeds);
     let rad = crate::mob::DEG_TO_RAD;
     let pi = std::f32::consts::PI;
     let sin = |a: f32| soulshale_base::math::sin(f64::from(a));
@@ -1096,7 +1096,7 @@ fn retrieve(
         }
         let mut own = LegacyRandom::from_state(d.random_state);
         for stack in items {
-            let (item_uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (item_uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
             let amount = own.next_int_bounded(6) + 1;
             let world = crate::hooks::HookWorld::split(level, ents);
             let Some(amount) = catch_event(env, world, uuid, &mut catch, item_uuid, &stack, amount)

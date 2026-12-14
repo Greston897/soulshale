@@ -106,7 +106,7 @@ pub fn bind_player_mobs(
     if mine.is_empty() {
         return false;
     }
-    let uuid = crate::mob::new_entity_uuid(env.seeds);
+    let uuid = crate::seeds::new_entity_uuid(env.seeds);
     let knots = ents.knot_count();
     let knot = knot_at(ents, network_ids, pos, uuid);
     if ents.knot_count() > knots

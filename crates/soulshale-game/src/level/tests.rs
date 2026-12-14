@@ -1135,7 +1135,7 @@ mod hook_reads {
 
     #[test]
     fn spawn_events_lend_the_level() {
-        let seeds = &crate::mob::Seeds::default();
+        let seeds = &crate::seeds::Seeds::default();
         let mut level = flat_level();
         let hooks = std::sync::Arc::new(Spawns::default());
         level.set_hooks(hooks.clone());

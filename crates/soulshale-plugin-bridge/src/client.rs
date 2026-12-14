@@ -979,7 +979,7 @@ impl ClientGlobal for Services {
     fn fake_spawn(&self, caller: &Caller<'_>, spec: &FakeEntitySpec) -> Result<i32> {
         let global = self.live()?;
         // Client-side fakes belong to no level: fresh unique seeds.
-        let level_seeds = &soulshale_game::mob::Seeds::default();
+        let level_seeds = &soulshale_game::seeds::Seeds::default();
         let spec = fake_spec(&*global, spec)?;
         global
             .plugin()
@@ -999,7 +999,7 @@ impl ClientGlobal for Services {
     fn fake_data(&self, caller: &Caller<'_>, id: i32, nbt: &[u8]) -> Result<()> {
         let global = self.live()?;
         // Client-side fakes belong to no level: fresh unique seeds.
-        let seeds = &soulshale_game::mob::Seeds::default();
+        let seeds = &soulshale_game::seeds::Seeds::default();
         global
             .plugin()
             .client_views

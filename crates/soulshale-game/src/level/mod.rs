@@ -311,7 +311,7 @@ pub struct Level {
     /// without data packs ([`Level::set_game_data`]).
     game_data: Option<Arc<soulshale_gamedata::GameData>>,
     /// The seeds of new entities, their UUIDs and sounds (not the level random).
-    pub seeds: crate::mob::Seeds,
+    pub seeds: crate::seeds::Seeds,
     network_ids: Arc<NetworkIds>,
     climate: Option<Arc<Climate>>,
     /// The trees saplings grow into.
@@ -543,7 +543,7 @@ impl Level {
             settings,
             behaviours,
             game_data: None,
-            seeds: crate::mob::Seeds::default(),
+            seeds: crate::seeds::Seeds::default(),
             network_ids,
             climate: None,
             tree_features: None,
@@ -1395,7 +1395,7 @@ impl Level {
     }
 
     /// Restarts the seeds of new entities' randoms from `seed` (in the parity streams this
-    /// level shares, see [`crate::mob::ParitySeeds::set_entity_stream`]).
+    /// level shares, see [`crate::seeds::ParitySeeds::set_entity_stream`]).
     pub fn set_entity_seed(&mut self, seed: i64) {
         self.seeds.parity_mut().set_entity_stream(Some(seed));
     }
@@ -1416,11 +1416,11 @@ impl Level {
     /// [`Self::new_uuid`] with the seed of the new entity's own random.
     pub fn new_uuid_and_seed(&mut self) -> (u128, i64) {
         // A new entity: it takes its seed like Vanilla's constructor.
-        let seed = crate::mob::new_entity_seed(&self.seeds);
+        let seed = crate::seeds::new_entity_seed(&self.seeds);
         // Unique per process like Vanilla's: a random seeded from the world seed would give
         // every dimension and every restart the same UUIDs, and a loaded entity whose UUID is
         // live already is discarded.
-        (crate::mob::new_uuid(&self.seeds), seed)
+        (crate::seeds::new_uuid(&self.seeds), seed)
     }
 
     /// Whether `pos` lies in a chunk where blocks tick.

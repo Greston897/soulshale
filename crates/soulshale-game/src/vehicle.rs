@@ -1282,7 +1282,7 @@ pub fn hurt_boat(
         if let Some(n) = name {
             stack.set_component(soulshale_protocol::components::ids::CUSTOM_NAME, n);
         }
-        let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+        let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
         env.out.push(Effect::DropItem {
             dropper: ents.dropper(id),
             random: item_random,

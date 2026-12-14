@@ -245,8 +245,8 @@ pub(crate) fn spawn_primed(
 }
 
 /// `Mth.createInsecureUUID(entity.random)`: entities draw their UUID from their own random,
-/// not the level's, so spawning one does not shift the level random ([`crate::mob::Seeds::uuid`]).
-pub fn insecure_uuid(seeds: &crate::mob::Seeds) -> u128 {
+/// not the level's, so spawning one does not shift the level random ([`crate::seeds::Seeds::uuid`]).
+pub fn insecure_uuid(seeds: &crate::seeds::Seeds) -> u128 {
     seeds.uuid()
 }
 

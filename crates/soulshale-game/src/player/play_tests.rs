@@ -21,11 +21,11 @@ use crate::player::world::{PlayLevel, SoundSource};
 struct TestLevel {
     changed: HashMap<BlockPos, BlockState>,
     sounds: Vec<u16>,
-    seeds: crate::mob::Seeds,
+    seeds: crate::seeds::Seeds,
 }
 
 impl PlayLevel for TestLevel {
-    fn seeds(&self) -> &crate::mob::Seeds {
+    fn seeds(&self) -> &crate::seeds::Seeds {
         &self.seeds
     }
     fn block(&self, pos: BlockPos) -> BlockState {

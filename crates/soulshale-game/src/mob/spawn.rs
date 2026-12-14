@@ -985,7 +985,7 @@ pub fn spawn_for_chunk_generation(
                         let kind = Kind::of(entry.type_id);
                         let y_rot = random.next_float() * 360.0;
                         if let Some(kind) = kind {
-                            let seed = crate::mob::new_entity_seed(&level.seeds);
+                            let seed = crate::seeds::new_entity_seed(&level.seeds);
                             let mut mob = MobData::new(kind, seed);
                             if mob_check_spawn_rules(level, env, &mob, block)
                                 && check_spawn_obstruction(level, env, &mob, at)
@@ -1222,7 +1222,7 @@ fn spawn_cat(
     pos: BlockPos,
     in_hut: bool,
 ) {
-    let seed = crate::mob::new_entity_seed(&level.seeds);
+    let seed = crate::seeds::new_entity_seed(&level.seeds);
     let mut cat = MobData::new(Kind::Cat, seed);
     let extra = with_level_random(level, |level, random| {
         finalize(

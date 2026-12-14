@@ -390,7 +390,7 @@ pub struct Target {
 /// which reports whether the weapon broke. `random` is the shooter's.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,

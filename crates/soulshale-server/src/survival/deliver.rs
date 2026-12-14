@@ -553,7 +553,7 @@ fn tracking(entities: &Entities, effect: &Effect) -> Option<(EntityId, Vec3, boo
 /// `random` is the level random.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub(super) fn deliver_simple(
-    seeds: &soulshale_game::mob::Seeds,
+    seeds: &soulshale_game::seeds::Seeds,
     effects: &[Effect],
     entities: &mut Entities,
     level: Option<&soulshale_game::level::Level>,

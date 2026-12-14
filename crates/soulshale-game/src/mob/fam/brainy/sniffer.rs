@@ -363,7 +363,8 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
         let items = super::gift_loot(t, "minecraft:gameplay/sniffer_digging");
         let dropper = Some((t.core().uuid(), t.core().kind()));
         for stack in items {
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+            let (uuid, y_rot, velocity, item_random) =
+                crate::seeds::new_item_entity(&t.level.seeds);
             t.env.out.push(crate::survival::Effect::DropItem {
                 dropper,
                 random: item_random,
@@ -398,7 +399,7 @@ pub fn spawn_child_from_breeding(t: &mut Tick<'_, '_>, partner: EntityId) {
     let r = &mut t.mob().random;
     let pitch = (r.next_float() - r.next_float()) * 0.2 + 0.5;
     crate::mob::kinds::play_sound(t, "minecraft:entity.sniffer.egg_plop", 1.0, pitch);
-    let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(&t.level.seeds);
+    let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
     let pos = t.pos();
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper: None,

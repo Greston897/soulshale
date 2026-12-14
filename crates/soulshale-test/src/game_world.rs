@@ -437,8 +437,8 @@ pub(crate) const PARITY_SHUFFLE_SEED: i64 = 0x5348_5546;
 
 /// The seed streams of a parity scenario, shared by all its levels: the recorder seeds every
 /// shuffled behaviour list's random alike (`ParityHooks.shuffleRandom`).
-pub(crate) fn parity_seeds() -> Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>> {
-    let mut seeds = soulshale_game::mob::ParitySeeds::default();
+pub(crate) fn parity_seeds() -> Arc<std::sync::Mutex<soulshale_game::seeds::ParitySeeds>> {
+    let mut seeds = soulshale_game::seeds::ParitySeeds::default();
     seeds.set_shuffle_seed(Some(PARITY_SHUFFLE_SEED));
     Arc::new(std::sync::Mutex::new(seeds))
 }

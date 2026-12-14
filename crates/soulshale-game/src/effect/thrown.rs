@@ -66,7 +66,7 @@ pub fn kind_of(stack: &ItemStack) -> Option<EntityTypeId> {
 /// owner. Returns the potion entity.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn_shot(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -79,9 +79,9 @@ pub fn spawn_shot(
     let kind = kind_of(stack)?;
     // The potion's own random (its constructor takes the next entity seed), then `shoot`
     // draws the spread from it.
-    let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(seeds));
+    let mut own = soulshale_base::random::LegacyRandom::new(crate::seeds::new_entity_seed(seeds));
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, power, uncertainty);
-    let mut new = NewEntity::new(kind, network_ids.next(), crate::mob::new_uuid(seeds), at);
+    let mut new = NewEntity::new(kind, network_ids.next(), crate::seeds::new_uuid(seeds), at);
     new.velocity = velocity;
     new.rot = rot;
     new.flags = EntityFlags::HAS_IMPULSE;
@@ -142,9 +142,10 @@ pub fn throw(
     );
     // The potion's own random (its constructor takes the next entity seed), then `shoot`
     // draws the spread from it.
-    let mut own = soulshale_base::random::LegacyRandom::new(crate::mob::new_entity_seed(env.seeds));
+    let mut own =
+        soulshale_base::random::LegacyRandom::new(crate::seeds::new_entity_seed(env.seeds));
     let (velocity, rot) = crate::mob::projectile::shoot(&mut own, dir, 0.5, 1.0);
-    let uuid = crate::mob::new_uuid(env.seeds);
+    let uuid = crate::seeds::new_uuid(env.seeds);
     let on_ground = flags.contains(EntityFlags::ON_GROUND);
     let velocity = velocity
         + Vec3::new(

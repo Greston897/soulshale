@@ -62,8 +62,8 @@ pub fn fireworks(stack: &ItemStack) -> (i32, usize) {
 
 /// A new rocket at `pos` (`FireworkRocketEntity(level, x, y, z, stack)`): its random draws
 /// the start motion and the lifetime. Returns the data, the motion and the random's state.
-fn new_rocket(seeds: &crate::mob::Seeds, stack: &ItemStack) -> (MissileData, Vec3) {
-    let mut own = LegacyRandom::new(crate::mob::new_entity_seed(seeds));
+fn new_rocket(seeds: &crate::seeds::Seeds, stack: &ItemStack) -> (MissileData, Vec3) {
+    let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(seeds));
     let (flight, _) = fireworks(stack);
     let x = own.triangle(0.0, 0.002_297);
     let z = own.triangle(0.0, 0.002_297);
@@ -78,7 +78,7 @@ fn new_rocket(seeds: &crate::mob::Seeds, stack: &ItemStack) -> (MissileData, Vec
 /// Spawns a rocket (`Projectile.spawnProjectile`).
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn spawn_rocket(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     owner: Option<EntityId>,
@@ -88,7 +88,7 @@ pub fn spawn_rocket(
     shot: Option<Vec3>,
 ) -> EntityId {
     let (mut d, mut velocity) = new_rocket(seeds, stack);
-    let uuid = crate::mob::new_uuid(seeds);
+    let uuid = crate::seeds::new_uuid(seeds);
     d.owner = owner;
     d.owner_uuid = owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
     if let Some(a) = attached {
@@ -116,7 +116,7 @@ pub fn spawn_rocket(
 /// it and sets the motion.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn crossbow_rocket(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     owner: EntityId,
@@ -133,7 +133,7 @@ pub fn crossbow_rocket(
     d.ints[SHOT_AT_ANGLE] = 1;
     d.owner = Some(owner);
     d.owner_uuid = ents.store.get(owner).map(|e| e.uuid());
-    let uuid = crate::mob::new_uuid(seeds);
+    let uuid = crate::seeds::new_uuid(seeds);
     let id = missile::spawn(
         ents,
         network_ids,

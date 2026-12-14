@@ -500,7 +500,7 @@ fn is_affected_by_potions(ents: &Entities, id: EntityId) -> bool {
 /// `ThrownLingeringPotion.onHitAsPotion`: a cloud of radius 3 that shrinks to nothing in 600
 /// ticks and by 0.5 per use, after a wait of 10 ticks.
 pub fn spawn_lingering(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -564,14 +564,14 @@ pub fn owner(ents: &mut Entities, id: EntityId) -> Option<EntityId> {
 
 /// Adds an area effect cloud.
 pub fn spawn_cloud(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
     pos: Vec3,
     data: CloudData,
 ) -> EntityId {
-    let uuid = crate::experience_orb::with_entity_random(seeds, crate::mob::random_uuid);
+    let uuid = crate::experience_orb::with_entity_random(seeds, crate::seeds::random_uuid);
     let mut data = data;
     data.owner_uuid = data.owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
     let radius = data.radius;

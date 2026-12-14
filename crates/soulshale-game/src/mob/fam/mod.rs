@@ -179,7 +179,7 @@ pub enum GroupData {
 #[derive(Debug)]
 pub struct SpawnContext<'a> {
     /// The level's seeds of new entities.
-    pub seeds: crate::mob::Seeds,
+    pub seeds: crate::seeds::Seeds,
     pub difficulty: Difficulty,
     /// `DifficultyInstance.getSpecialMultiplier`.
     pub special_multiplier: f32,
@@ -212,7 +212,7 @@ impl<'a> SpawnContext<'a> {
     pub fn simple(difficulty: Difficulty, reason: SpawnReason) -> SpawnContext<'static> {
         let instance = DifficultyInstance::new(difficulty, 0, 0, 0.0);
         SpawnContext {
-            seeds: crate::mob::Seeds::default(),
+            seeds: crate::seeds::Seeds::default(),
             difficulty,
             special_multiplier: instance.special_multiplier(),
             effective_difficulty: instance.effective,
@@ -641,7 +641,7 @@ pub trait FamilyHooks {
     fn missile_save(_d: &super::missile::MissileData, _out: &mut Compound) {}
     /// Reads the projectile's own NBT.
     fn missile_load(
-        _seeds: &crate::mob::Seeds,
+        _seeds: &crate::seeds::Seeds,
         _data: Option<&soulshale_gamedata::GameData>,
         _d: &mut super::missile::MissileData,
         _tag: &Compound,
@@ -1121,7 +1121,7 @@ pub fn missile_save(d: &super::missile::MissileData, out: &mut Compound) {
     by_missile!(d.kind, missile_save(d, out));
 }
 pub fn missile_load(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     data: Option<&soulshale_gamedata::GameData>,
     d: &mut super::missile::MissileData,
     tag: &Compound,

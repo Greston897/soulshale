@@ -200,7 +200,7 @@ pub fn breed(
     let Some(pos) = ents.store.get(parent).map(|e| e.pos()) else {
         return;
     };
-    let seed = crate::mob::new_entity_seed(env.seeds);
+    let seed = crate::seeds::new_entity_seed(env.seeds);
     let child_kind = match (ents.mob(parent), ents.mob(partner)) {
         (Some(a), Some(b)) if kind.family() != super::Family::Classic => {
             super::fam::offspring_kind(a, b)
@@ -237,7 +237,7 @@ pub fn breed(
     }
     child.age = crate::mob::age_lock::baby_start_age(child.kind);
     child.baby = true;
-    let uuid = crate::mob::new_uuid(env.seeds);
+    let uuid = crate::seeds::new_uuid(env.seeds);
     // The breed event (`crate::hooks::EventKind::EntityBreed`): the experience is drawn from
     // the parent's random first, which nothing else draws from in between.
     let mut experience = None;
@@ -585,7 +585,7 @@ fn fill_held_with(
         *s = filled;
     } else if !p.inventory.add(None, &mut filled, false) {
         // `drop(filled, false)`: it falls in front of the player.
-        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+        let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
         env.out.push(Effect::DropItem {
             dropper: None,
             random: item_random,
@@ -1140,7 +1140,7 @@ pub(crate) fn shear_sheep(
                 return;
             };
             // `spawnAtLocation(stack, 1.0F)`: an item one block up with the default motion.
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
             let r = &mut m.random;
             let extra = Vec3::new(
                 f64::from((r.next_float() - r.next_float()) * 0.1),

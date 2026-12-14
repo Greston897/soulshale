@@ -27,7 +27,8 @@ use crate::block::portal;
 use crate::boss_bar::BossBar;
 use crate::level::Level;
 use crate::level::explosion::BlockInteraction;
-use crate::mob::{Kind, MobContext, random_uuid};
+use crate::mob::{Kind, MobContext};
+use crate::seeds::random_uuid;
 use crate::survival::damage::DamageSource;
 use crate::survival::player::Env;
 use crate::survival::rules::Rule;
@@ -571,9 +572,9 @@ impl DragonFight {
     /// `createNewDragon`: a dragon in its holding pattern 128 above the origin.
     fn create_new_dragon(&mut self, level: &mut Level, _env: &mut Env<'_>) -> Option<EntityId> {
         let yaw = level.random().next_float() * 360.0;
-        let seed = crate::mob::new_entity_seed(&level.seeds);
+        let seed = crate::seeds::new_entity_seed(&level.seeds);
         super::part_seeds(&level.seeds);
-        let uuid = crate::mob::new_uuid(&level.seeds);
+        let uuid = crate::seeds::new_uuid(&level.seeds);
         let mob = super::new_dragon(seed, self.origin);
         let pos = Vec3::new(
             f64::from(self.origin.x),

@@ -464,7 +464,7 @@ pub(crate) fn game_data_of<W: ReadWorld + ?Sized>(
 }
 
 /// The seeds of new entities of `w`'s level (fresh unique ones without a level).
-pub(crate) fn seeds_of<W: ReadWorld + ?Sized>(w: &W) -> soulshale_game::mob::Seeds {
+pub(crate) fn seeds_of<W: ReadWorld + ?Sized>(w: &W) -> soulshale_game::seeds::Seeds {
     w.level().map(|l| l.seeds.clone()).unwrap_or_default()
 }
 

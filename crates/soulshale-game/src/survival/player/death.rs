@@ -264,7 +264,7 @@ fn throw_drops(
     for stack in drops {
         // `new ItemEntity(level, x, y, z, stack)`; the throw replaces its motion and draws
         // from the player's own random.
-        let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+        let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
         let pow = random.next_float() * 0.5;
         let dir = random.next_float() * std::f32::consts::TAU;
         let velocity = Vec3::new(

@@ -140,7 +140,7 @@ pub fn game_event(out: &mut Vec<Effect>, event: u16, pos: Vec3, source: Option<E
 
 /// The seed of a sound (`Level.soundSeedGenerator`, a random of its own that Vanilla never
 /// seeds): sounds draw nothing from the level's or an entity's random.
-pub fn sound_seed(seeds: &crate::mob::Seeds) -> i64 {
+pub fn sound_seed(seeds: &crate::seeds::Seeds) -> i64 {
     seeds.sound_seed()
 }
 
@@ -183,7 +183,7 @@ pub fn play_sound(
 /// like [`play_sound`].
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn play_entity_sound(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     out: &mut Vec<Effect>,
     ents: &crate::entities::Entities,
     except: Option<EntityId>,

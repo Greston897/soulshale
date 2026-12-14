@@ -222,12 +222,12 @@ pub(crate) fn shear(
     };
     let (pos, rot, height) = (e.pos(), e.rot(), f64::from(e.dims().height));
     // `convertTo(COW, ConversionParams.single(this, false, false))`.
-    let seed = crate::mob::new_entity_seed(env.seeds);
+    let seed = crate::seeds::new_entity_seed(env.seeds);
     let mut cow = MobData::new(Kind::Cow, seed);
     crate::mob::conversion::copy_data(env.data, m, &mut cow, false, false);
     let flags = crate::mob::conversion::copied_flags(e.flags(), m);
     let velocity = e.velocity();
-    let uuid = crate::mob::new_uuid(env.seeds);
+    let uuid = crate::seeds::new_uuid(env.seeds);
     if !ents.transforming(
         target,
         Kind::Cow.type_id(),
@@ -281,7 +281,7 @@ pub(crate) fn shear(
     let dropper = ents.dropper(target);
     for drop in drops {
         for _ in 0..drop.count {
-            let (uuid, y_rot, velocity, item_random) = crate::mob::new_item_entity(env.seeds);
+            let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
             env.out.push(Effect::DropItem {
                 dropper,
                 random: item_random,

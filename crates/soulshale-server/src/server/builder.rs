@@ -24,7 +24,7 @@ pub struct ServerBuilder {
     /// The parity harness drives the server (`test-support`).
     pub(super) harness: bool,
     /// The seed streams the parity harness shares with every level (`test-support`).
-    pub(super) parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>>>,
+    pub(super) parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::seeds::ParitySeeds>>>,
     /// Wraps whatever fills the `chunk-generator` slot (`test-support`).
     pub(super) wrap_generator: Option<GeneratorWrap>,
     memory_release: Option<fn()>,
@@ -1181,7 +1181,7 @@ struct FactoryParts<'a> {
     tracker: Box<dyn EntityTrackerProvider>,
     slots: Slots,
     harness: bool,
-    parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::mob::ParitySeeds>>>,
+    parity_seeds: Option<Arc<std::sync::Mutex<soulshale_game::seeds::ParitySeeds>>>,
     behaviours: Arc<soulshale_game::block::Behaviours>,
     random_sequences: RandomSequences,
     spawn_table: Option<Arc<soulshale_game::mob::spawn::SpawnTable>>,

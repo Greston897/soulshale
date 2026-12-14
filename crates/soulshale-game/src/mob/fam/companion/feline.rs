@@ -838,7 +838,7 @@ fn give_morning_gift(t: &mut Tick<'_, '_>) {
     );
     let dropper = Some((t.core().uuid(), t.core().kind()));
     for stack in crate::mob::fam::brainy::gift_loot(t, "minecraft:gameplay/cat_morning_gift") {
-        let (uuid, y_rot, velocity, random) = crate::mob::new_item_entity(&t.level.seeds);
+        let (uuid, y_rot, velocity, random) = crate::seeds::new_item_entity(&t.level.seeds);
         t.env.out.push(crate::survival::Effect::DropItem {
             dropper,
             random,

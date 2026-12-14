@@ -303,7 +303,7 @@ impl TrackIteration {
 }
 
 /// `NewMinecartBehavior.moveAlongTrack`.
-fn move_along_track(seeds: &crate::mob::Seeds, c: &mut Cart<'_, '_>) {
+fn move_along_track(seeds: &crate::seeds::Seeds, c: &mut Cart<'_, '_>) {
     let mut path: Vec<Movement> = Vec::new();
     let mut it = TrackIteration {
         movement_left: 0.0,
@@ -559,7 +559,7 @@ fn redstone_direction(c: &Cart<'_, '_>, pos: BlockPos) -> Vec3 {
 /// `NewMinecartBehavior.stepAlongTrack`: moves towards the rail's exit; returns the movement
 /// left for the next rail.
 fn step_along_track(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     c: &mut Cart<'_, '_>,
     path: &mut Vec<Movement>,
     pos: BlockPos,
@@ -661,7 +661,7 @@ fn is_descending(movement: Vec3, shape: RailShape) -> bool {
 /// `AbstractMinecart.move(SELF, delta)` with the experiment: the move, then the entities it
 /// meets; if it picked one up without pushing, the rest of the way.
 pub(super) fn move_cart(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     c: &mut Cart<'_, '_>,
     delta: Vec3,
     path: &mut Vec<Movement>,

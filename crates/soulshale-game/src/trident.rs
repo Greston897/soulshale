@@ -56,7 +56,7 @@ fn next_damage_breaks(stack: &ItemStack) -> bool {
 
 /// `EnchantmentHelper.getTridentSpinAttackStrength`.
 pub fn riptide_strength(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     data: Option<&soulshale_gamedata::GameData>,
     stack: &ItemStack,
 ) -> f32 {

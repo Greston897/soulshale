@@ -147,7 +147,7 @@ pub fn drop_from_player(
         p.stats.award(crate::stats::custom::DROP, 1);
         crate::gameplay_events::fire_player_stats(env.hook_world.level, ents, player);
     }
-    let (uuid, y_rot, _, item_random) = crate::mob::new_item_entity(env.seeds);
+    let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
         random: item_random,

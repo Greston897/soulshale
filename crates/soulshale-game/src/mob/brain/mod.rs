@@ -130,7 +130,7 @@ pub struct Node {
     /// Children of gates and sequences: node index, weight and the shuffle key.
     pub children: Vec<Child>,
     /// The own random of a shuffled gate (`ShufflingList.random`), seeded at its first
-    /// shuffle ([`crate::mob::Seeds::shuffle_seed`]): nothing draws from it before.
+    /// shuffle ([`crate::seeds::Seeds::shuffle_seed`]): nothing draws from it before.
     pub random: Option<Box<LegacyRandom>>,
 }
 

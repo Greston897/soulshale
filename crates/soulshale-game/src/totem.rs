@@ -91,7 +91,7 @@ pub fn apply_effects(
 /// `PlaySoundConsumeEffect.apply`: `playSound(null, entity.blockPosition(), sound,
 /// entity.getSoundSource(), 1, 1)`.
 pub fn play_consume_sound(
-    seeds: &crate::mob::Seeds,
+    seeds: &crate::seeds::Seeds,
     out: &mut Vec<Effect>,
     pos: soulshale_base::Vec3,
     sound: &str,
