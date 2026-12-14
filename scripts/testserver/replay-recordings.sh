@@ -24,9 +24,10 @@
 # A recording whose replay was aborted twice without getting further (killed, out of memory)
 # is given up as such. No new recording starts after MAX_MINUTES
 # (default 35) or MAX_RECORDINGS (default 60), so a run ends within its time limit and the rest
-# follows the next run (#347). Then, in the time left, kept recordings whose result is older than
-# RECHECK_HOURS (default 48) are replayed again from their kept copy, so their results are the
-# current build's. <out dir>/session-replay/summary.md lists them all.
+# follows the next run (#347). Then, in the time left, kept recordings whose result names an
+# unregistered divergence and predates the registry's last change, then those whose result is
+# older than RECHECK_HOURS (default 48), are replayed again from their kept copy, so their
+# results are the current build's. <out dir>/session-replay/summary.md lists them all.
 set -uo pipefail
 state=${1:?usage: replay-recordings.sh <state dir> <out dir>}
 out=${2:?usage: replay-recordings.sh <state dir> <out dir>}
@@ -181,12 +182,20 @@ done
 # Kept recordings (a divergence or failure) whose result is older than RECHECK_HOURS are
 # replayed again from their kept copy, oldest result first, in the time left: fixes since then
 # show (an equal replay drops the kept copy, replay-results.py), and every divergence stays the
-# current build's. Their result's time is set first, so one that breaks the replay waits as long.
+# current build's. Before them, a kept recording whose result names a divergence not registered
+# in scenarios/divergences/ and is older than the registry's last change: a fix drops the
+# registration of what it fixed, and the old result would report it as unregistered until the
+# next recheck. Their result's time is set first, so one that breaks the replay waits as long.
+registry=crates/soulshale-test/scenarios/divergences
 for name in $(find "$state/kept" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | while read -r k; do
     r=$state/state/results/$k.json
-    [ -f "$state/kept/$k/packets.jsonl" ] && [ -f "$r" ] \
-        && [ -n "$(find "$r" -mmin +$((recheck_hours * 60)))" ] && echo "$(stat -c %Y "$r") $k"
-done | sort -n | cut -d' ' -f2); do
+    [ -f "$state/kept/$k/packets.jsonl" ] && [ -f "$r" ] || continue
+    if [ -n "$(find "$r" -mmin +$((recheck_hours * 60)))" ]; then
+        echo "1 $(stat -c %Y "$r") $k"
+    elif [ "$registry" -nt "$r" ] && python3 -I "$here/replay-unregistered.py" "$registry" "$r"; then
+        echo "0 $(stat -c %Y "$r") $k"
+    fi
+done | sort -k1,1n -k2,2n | cut -d' ' -f3); do
     if [ "$((done + rechecked))" -ge "$max_recordings" ] || [ "$SECONDS" -ge $((max_minutes * 60)) ]; then
         break
     fi
@@ -210,7 +219,8 @@ done
         echo "$done recording(s) replayed in $((SECONDS / 60)) min ($replayed_marked marked with" \
             "\`/soulshale session mark\`, the others by activity score), $left left for the next run."
     fi
-    [ "$rechecked" = 0 ] || echo "$rechecked kept recording(s) replayed again (results older than $recheck_hours h)."
+    [ "$rechecked" = 0 ] || echo "$rechecked kept recording(s) replayed again (results older than $recheck_hours h" \
+        "or than a change of the divergence registry)."
     if [ "${#skipped[@]}" -gt 0 ]; then
         echo
         echo "Skipped as near idle (activity score below $min_activity): ${skipped[*]}."
