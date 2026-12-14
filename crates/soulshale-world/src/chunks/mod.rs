@@ -272,6 +272,9 @@ struct Holder {
     warm_since: u64,
     /// A job packs the chunk.
     packing: bool,
+    /// How many of the eight chunks around it have a holder; kept by [`Holders::insert`] and
+    /// [`Holders::remove`], so [`neighbours_full`] needs no neighbour lookups.
+    neighbours: u8,
     /// The last purge a tracked read of the chunk ran in ([`Holders::stamp`], #432).
     read: holders::ReadStamp,
     /// A stored full chunk loaded while its level asks for less: Vanilla keeps it a proto chunk
@@ -1071,16 +1074,41 @@ fn tick_check(
     pos: ChunkPos,
 ) -> bool {
     simulation.level(pos) <= BLOCK_TICKING_LEVEL
-        && holders
-            .get(&pos)
-            .is_some_and(|h| h.entities_loaded && h.level <= BLOCK_TICKING_LEVEL)
-        && neighbours_full(holders, pos)
+        && holders.get(&pos).is_some_and(|h| {
+            h.entities_loaded
+                && h.level <= BLOCK_TICKING_LEVEL
+                && holder_neighbours_full(holders, h, pos)
+        })
 }
 
 /// Whether the eight chunks around `pos` are full (`ChunkMap.prepareTickingChunk` waits for
 /// the 3 × 3 area at `FULL` before a chunk ticks). A ticking chunk's neighbours are within the
 /// accessible level, so a block change next to it never has to load a chunk synchronously.
 fn neighbours_full(holders: &FxHashMap<ChunkPos, Holder>, pos: ChunkPos) -> bool {
+    match holders.get(&pos) {
+        Some(holder) => holder_neighbours_full(holders, holder, pos),
+        None => look_up_neighbours(holders, pos),
+    }
+}
+
+/// [`neighbours_full`] of the chunk of `holder` at `pos`, from its neighbour count.
+#[inline]
+fn holder_neighbours_full(
+    holders: &FxHashMap<ChunkPos, Holder>,
+    holder: &Holder,
+    pos: ChunkPos,
+) -> bool {
+    let full = holder.neighbours == 8;
+    debug_assert_eq!(
+        full,
+        look_up_neighbours(holders, pos),
+        "{pos:?}: the neighbour count is off"
+    );
+    full
+}
+
+/// [`neighbours_full`] by looking every neighbour up.
+fn look_up_neighbours(holders: &FxHashMap<ChunkPos, Holder>, pos: ChunkPos) -> bool {
     (-1..=1).all(|dz| {
         (-1..=1).all(|dx| {
             (dx == 0 && dz == 0)

@@ -206,7 +206,7 @@ impl Chunks {
         let mut save = Vec::new();
         for pos in ready {
             self.unload_candidates.remove(&pos);
-            let Some(mut holder) = self.holders.map_mut().remove(&pos) else {
+            let Some(mut holder) = self.holders.remove(pos) else {
                 continue;
             };
             self.ticking_epoch += 1;

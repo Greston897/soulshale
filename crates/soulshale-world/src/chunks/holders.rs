@@ -141,6 +141,36 @@ impl Holders {
         &mut self.map
     }
 
+    /// Adds the holder of `pos` (a new epoch) and keeps the neighbour counts
+    /// ([`Holder::neighbours`]) of it and of the chunks around it.
+    pub(super) fn insert(&mut self, pos: ChunkPos, mut holder: Holder) -> Option<Holder> {
+        let map = self.map_mut();
+        let old = map.remove(&pos);
+        holder.neighbours = 0;
+        for next in neighbours(pos) {
+            if let Some(other) = map.get_mut(&next) {
+                holder.neighbours += 1;
+                if old.is_none() {
+                    other.neighbours += 1;
+                }
+            }
+        }
+        map.insert(pos, holder);
+        old
+    }
+
+    /// Removes the holder of `pos` (a new epoch), like [`Holders::insert`].
+    pub(super) fn remove(&mut self, pos: ChunkPos) -> Option<Holder> {
+        let map = self.map_mut();
+        let old = map.remove(&pos)?;
+        for next in neighbours(pos) {
+            if let Some(other) = map.get_mut(&next) {
+                other.neighbours -= 1;
+            }
+        }
+        Some(old)
+    }
+
     /// Marks the chunk unsaved ([`Holder::touch`]) without moving the epoch: the mark changes
     /// no block, no chunk and not the set of full chunks, so read keys and the section pointers
     /// threads cached stay valid (the sections live in the chunk, not in the holder).
@@ -320,6 +350,14 @@ impl Holders {
         });
         Some((section, loaded_now))
     }
+}
+
+/// The eight chunks around `pos`.
+fn neighbours(pos: ChunkPos) -> impl Iterator<Item = ChunkPos> {
+    (-1..=1)
+        .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
+        .filter(|&d| d != (0, 0))
+        .map(move |(dx, dz)| ChunkPos::new(pos.x.wrapping_add(dx), pos.z.wrapping_add(dz)))
 }
 
 impl Deref for Holders {
