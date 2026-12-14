@@ -278,6 +278,9 @@ pub struct Budget {
     thread_release: OnceLock<fn()>,
     /// What the allocator holds (registered by the binary).
     allocator: OnceLock<fn() -> AllocatorMemory>,
+    /// Gives the calling thread a heap no other thread allocates from (registered by the
+    /// binary; run by idle-class compute workers, [`Budget::worker_started`]).
+    worker_heap: OnceLock<fn()>,
     /// Bumped by [`Budget::release_memory`]: threads that saw an older round run
     /// `thread_release` at their next idle point ([`Budget::release_thread_memory`]).
     release_round: AtomicU64,
@@ -330,6 +333,7 @@ impl Budget {
             release: OnceLock::new(),
             thread_release: OnceLock::new(),
             allocator: OnceLock::new(),
+            worker_heap: OnceLock::new(),
             release_round: AtomicU64::new(0),
             idle_wakers: Mutex::new(Vec::new()),
             keep_rebuildable: AtomicBool::new(false),
@@ -403,6 +407,12 @@ impl Budget {
     /// [`Budget::release_memory`] has each thread run it once at its next idle point.
     pub fn set_thread_memory_release(&self, release: fn()) {
         let _ = self.thread_release.set(release);
+    }
+
+    /// Registers the allocator's way to give a thread a heap of its own
+    /// ([`crate::ServerBuilder::worker_heap`]).
+    pub fn set_worker_heap(&self, heap: fn()) {
+        let _ = self.worker_heap.set(heap);
     }
 
     /// Registers the allocator's way to tell what it holds.
@@ -574,8 +584,16 @@ impl Budget {
     }
 
     /// Called by every compute worker when it starts: lower OS priority, so the tick threads
-    /// win the core whenever both want it.
+    /// win the core whenever both want it. In the idle class it also takes a heap of its own
+    /// ([`Budget::set_worker_heap`]): an idle-class worker preempted while it holds a lock of
+    /// the allocator may not get a core again for hundreds of milliseconds, and a tick thread
+    /// that allocated from the same heap waited that long.
     pub(crate) fn worker_started(&self) {
+        if self.worker_idle
+            && let Some(heap) = self.worker_heap.get()
+        {
+            heap();
+        }
         if self.worker_nice > 0 {
             lower_thread_priority(self.worker_nice);
         }
