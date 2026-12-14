@@ -829,7 +829,7 @@ impl Level {
             Some(c) if c.pos == at => Some(c),
             _ => self.chunks.biome_chunk(at),
         };
-        found.map_or(default, |chunk| stored_biome(chunk, pos))
+        found.map_or(default, |chunk| stored_biome(&chunk.chunk, pos))
     }
 
     /// The block behaviours.
@@ -1460,12 +1460,13 @@ impl BlockLevel for Level {
     clippy::cast_sign_loss,
     reason = "Java's primitive cast"
 )]
-fn stored_biome(chunk: &ProtoChunk, pos: BlockPos) -> u16 {
-    let sections = chunk.chunk.biome_sections();
-    let min_y = chunk.chunk.min_section() * 16;
-    let y = pos
-        .y
-        .clamp(min_y, min_y + jcast::len(sections.len()) * 16 - 1);
-    let index = (y - min_y) >> 4;
-    sections[index as usize].biome((pos.x & 15) as u32, (y & 15) as u32, (pos.z & 15) as u32)
+pub fn stored_biome(chunk: &soulshale_chunk::Chunk, pos: BlockPos) -> u16 {
+    let sections = chunk.biome_sections();
+    let min_y = chunk.min_section() * 16;
+    let max_y = (min_y + jcast::len(sections.len()) * 16 - 1).max(min_y);
+    let y = pos.y.clamp(min_y, max_y);
+    let index = usize::try_from((y - min_y) >> 4).unwrap_or(0);
+    sections.get(index).map_or(0, |s| {
+        s.biome((pos.x & 15) as u32, (y & 15) as u32, (pos.z & 15) as u32)
+    })
 }

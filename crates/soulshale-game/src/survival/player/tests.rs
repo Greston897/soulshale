@@ -153,3 +153,21 @@ fn sprinting_player_slows_down_less_in_water() {
     assert_eq!(slow(EntityFlags::SPRINTING), 0.9);
     assert_eq!(slow(EntityFlags::SPRINTING | EntityFlags::ON_GROUND), 0.9);
 }
+
+/// CraftBukkit's `getPlayerTime`: a fixed time counts from the start of the day with Java's
+/// remainder, so a negative clock rounds toward zero.
+#[test]
+fn fixed_player_time_counts_from_the_start_of_the_day() {
+    let fixed = PlayerTime {
+        offset: 6000,
+        relative: false,
+    };
+    assert_eq!(fixed.ticks(50_000), 54_000);
+    assert_eq!(fixed.ticks(-100), 6000);
+    assert_eq!(fixed.ticks(-30_000), -18_000);
+    let relative = PlayerTime {
+        offset: 10,
+        relative: true,
+    };
+    assert_eq!(relative.ticks(-100), -90);
+}

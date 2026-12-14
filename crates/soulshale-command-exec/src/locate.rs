@@ -16,6 +16,7 @@ use soulshale_platform::time::Instant;
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Args, GameValue, ResourceOrTag};
+use soulshale_data::registry::qualify;
 use soulshale_game::commands::{LocateOp, PlaceOp};
 use soulshale_game::hooks::HookWorld;
 use soulshale_game::level::locate::{
@@ -572,9 +573,9 @@ pub fn plugin_locate_biome(
         let name = &terrain.biomes().get(id).name;
         biomes.iter().any(|b| match b.strip_prefix('#') {
             Some(tag) => biome_tags
-                .and_then(|t| t.get(tag))
+                .and_then(|t| t.get(&*qualify(tag)))
                 .is_some_and(|members| members.iter().any(|m| m == name)),
-            None => b == name,
+            None => soulshale_data::registry::is_identifier(name, b),
         })
     };
     let search = (
@@ -622,7 +623,7 @@ pub fn plugin_locate(
         match entry.strip_prefix('#') {
             Some(tag) => wanted.extend(
                 tags.get("minecraft:worldgen/structure")
-                    .and_then(|t| t.get(tag))
+                    .and_then(|t| t.get(&*qualify(tag)))
                     .into_iter()
                     .flatten()
                     .filter_map(|n| registry.structure_id(n)),
@@ -668,7 +669,7 @@ impl soulshale_game::map::Explorer for MapExplorer {
         for entry in destination {
             match entry.strip_prefix('#') {
                 Some(tag) => wanted.extend(
-                    tags.and_then(|t| t.get(tag))
+                    tags.and_then(|t| t.get(&*qualify(tag)))
                         .into_iter()
                         .flatten()
                         .filter_map(|n| terrain.structures().structure_id(n)),

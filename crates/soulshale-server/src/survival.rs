@@ -279,21 +279,9 @@ pub(crate) fn raining_at(
     let Some(climate) = climate else {
         return true;
     };
-    let biome = block_biome(&chunk.chunk, pos);
+    let biome = soulshale_game::level::stored_biome(&chunk.chunk, pos);
     let data = climate.biomes.get(biome);
     data.has_precipitation && data.warm_enough_to_rain(pos.x, pos.y, pos.z, climate.sea_level)
-}
-
-/// `ChunkAccess.getBiome`: the block's biome, Y clamped to the chunk.
-fn block_biome(chunk: &soulshale_chunk::Chunk, pos: BlockPos) -> u16 {
-    let sections = chunk.biome_sections();
-    let min_y = chunk.min_section() * 16;
-    let count = i32::try_from(sections.len()).unwrap_or(0);
-    let y = pos.y.clamp(min_y, min_y + count * 16 - 1);
-    let index = usize::try_from((y - min_y) >> 4).unwrap_or(0);
-    sections.get(index).map_or(0, |s| {
-        s.biome((pos.x & 15) as u32, (y & 15) as u32, (pos.z & 15) as u32)
-    })
 }
 
 fn chunk_of(pos: Vec3) -> ChunkPos {

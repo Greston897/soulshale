@@ -61,8 +61,12 @@ fn format_from_nbt(tag: &Tag) -> Option<NumberFormat> {
     })
 }
 
+/// `Codec.BOOL` read from NBT (`NbtOps.getBooleanValue`): `doubleValue() != 0`, so `256` and
+/// `0.5` are `true`.
 fn flag(c: &Compound, key: &str, default: bool) -> bool {
-    c.get(key).and_then(Tag::as_i64).map_or(default, |v| v != 0)
+    c.get(key)
+        .and_then(Tag::as_f64)
+        .map_or(default, |v| v != 0.0)
 }
 
 fn compounds<'a>(data: &'a Compound, key: &str) -> impl Iterator<Item = &'a Compound> {
@@ -302,6 +306,21 @@ impl Scoreboard {
 mod tests {
     use super::*;
     use crate::scoreboard::Team;
+
+    /// Scoreboard booleans are `Codec.BOOL`: `doubleValue() != 0` of any number.
+    #[test]
+    fn flags_read_like_codec_bool() {
+        let mut c = Compound::new();
+        c.insert("a", Tag::Int(256));
+        c.insert("b", Tag::Double(0.5));
+        c.insert("c", Tag::Byte(0));
+        c.insert("d", Tag::String("x".into()));
+        assert!(flag(&c, "a", false));
+        assert!(flag(&c, "b", false));
+        assert!(!flag(&c, "c", true));
+        assert!(flag(&c, "d", true));
+        assert!(!flag(&c, "missing", false));
+    }
 
     #[test]
     fn scoreboard_round_trips_through_nbt() {

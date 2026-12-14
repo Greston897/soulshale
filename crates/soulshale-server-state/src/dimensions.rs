@@ -460,7 +460,7 @@ fn environment_facts(
     facts.can_start_raid = flag("minecraft:gameplay/can_start_raid", true);
     facts.piglins_zombify = flag("minecraft:gameplay/piglins_zombify", true);
     let mut timelines = DimensionTimelines::default();
-    let mut add = |id: &str| match id {
+    let mut add = |id: &str| match &*soulshale_data::registry::qualify(id) {
         "minecraft:day" => timelines.day = true,
         "minecraft:moon" => timelines.moon = true,
         "minecraft:early_game" => timelines.early_game = true,
@@ -469,7 +469,7 @@ fn environment_facts(
     let mut entry = |s: &str| match s.strip_prefix('#') {
         Some(tag) => packs
             .and_then(|p| p.tags("minecraft:timeline"))
-            .and_then(|t| t.get(tag))
+            .and_then(|t| t.get(&*soulshale_data::registry::qualify(tag)))
             .into_iter()
             .flatten()
             .for_each(|id| add(id)),
@@ -594,6 +594,27 @@ mod tests {
             (end.ambient_light, end.monster_light_test),
             (0.25, (15, 15))
         );
+    }
+
+    /// Timeline `#tag`s and ids without a namespace are `minecraft` ones.
+    #[test]
+    fn timelines_without_namespace() {
+        use soulshale_platform::fs;
+        let dir = std::env::temp_dir().join(format!("ss-timeline-tag-{}", std::process::id()));
+        let data = dir.join("data/minecraft");
+        fs::create_dir_all(data.join("timeline")).unwrap();
+        fs::create_dir_all(data.join("tags/timeline")).unwrap();
+        fs::write(data.join("timeline/day.json"), "{}").unwrap();
+        fs::write(
+            data.join("tags/timeline/daylight.json"),
+            r#"{"values": ["minecraft:day"]}"#,
+        )
+        .unwrap();
+        let packs = soulshale_datapack::load(&[dir.as_path()]).unwrap();
+        fs::remove_dir_all(&dir).ok();
+        let json = serde_json::json!({"timelines": ["#daylight", "moon"]});
+        let f = environment_facts(Some(&packs), "example:lobby", Some(&json));
+        assert!(f.timelines.day && f.timelines.moon && !f.timelines.early_game);
     }
 
     /// `logicalHeight` comes from the dimension type (chorus fruit clamp, I1-04 of #272).

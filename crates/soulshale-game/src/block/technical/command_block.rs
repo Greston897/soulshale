@@ -51,11 +51,11 @@ impl Default for BaseCommandBlock {
     }
 }
 
+/// `ValueInput.getBooleanOr`: `byteValue() != 0` of any number.
 fn flag(nbt: &Compound, key: &str, default: bool) -> bool {
-    match nbt.get(key) {
-        Some(Tag::Byte(v)) => *v != 0,
-        _ => default,
-    }
+    nbt.get(key)
+        .and_then(crate::mob::entity_nbt::bool_value)
+        .unwrap_or(default)
 }
 
 /// `BlockEntity.parseCustomNameSafe`.
@@ -778,6 +778,21 @@ impl Level {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Flags read like `getBooleanOr`: any number, `byteValue() != 0`.
+    #[test]
+    fn flags_read_any_number_like_java() {
+        let mut nbt = Compound::new();
+        nbt.insert("powered", Tag::Int(1));
+        nbt.insert("auto", Tag::Int(256));
+        nbt.insert("TrackOutput", Tag::Short(0));
+        nbt.insert("conditionMet", Tag::String("1".into()));
+        assert!(flag(&nbt, "powered", false));
+        assert!(!flag(&nbt, "auto", true));
+        assert!(!flag(&nbt, "TrackOutput", true));
+        assert!(!flag(&nbt, "conditionMet", false));
+        assert!(flag(&nbt, "UpdateLastExecution", true));
+    }
 
     #[test]
     fn nbt_round_trips_like_vanilla() {
